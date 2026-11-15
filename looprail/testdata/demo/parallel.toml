@@ -1,0 +1,35 @@
+name = "parallel"
+description = "A dummy parallel looprail for trying the live page: a haiku agent splits one request into six sub-asks, each runs through two agent steps and a shell gate at once, and one gate fails on purpose so a person has to step in. Needs claude-agent-acp, and costs 13 small haiku turns."
+
+# Run it with: nbot-dev lr-demo parallel
+
+[inputs.static]
+request = { type = "string", description = "What the person asked the house.", default = "Get the house ready for a movie night: dim the living room, close the blinds, start the TV, lock up, set the thermostat, and start the popcorn maker." }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 3
+
+[[step.split]]
+kind = "agent"
+description = "Haiku splits the request into six sub-asks."
+agent = { command = ["claude-agent-acp"], model = "haiku" }
+brief = "split.md"
+on_fail = "split"
+max_loops = 2
+
+[step.split.outputs]
+count = { type = "int", description = "How many sub-asks there are, at least 5.", min = 5 }
+items = { type = "list", description = "The sub-asks, numbered from 1.", items = { id = { type = "int" }, ask = { type = "string", min_length = 1 } } }
+
+[[step.each]]
+kind = "looprail"
+description = "Runs sub-ask.toml on every sub-ask, at the same time."
+looprail = "sub-ask.toml"
+needs = ["split"]
+for_each = "{{ steps.split.outputs.items }}"
+
+[[step.report]]
+kind = "shell"
+description = "Reports how many sub-asks ran."
+needs = ["each"]
+run = ["echo ran {{ steps.split.outputs.count }} sub-asks"]

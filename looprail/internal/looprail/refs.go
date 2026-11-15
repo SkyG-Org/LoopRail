@@ -1,0 +1,373 @@
+package looprail
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/SkyG-Org/LoopRail/internal/tmpl"
+)
+
+var listDecl = &Decl{Type: "list"}
+
+// scope is what a step's references may see.
+type scope struct {
+	step *Step
+	each bool
+	// fields are what the items of the step's for_each list are known to
+	// hold, and closed is set when they hold nothing else.
+	fields map[string]*Decl
+	closed bool
+	// env is set in the request fields of an api or mcp step, the only
+	// place an env reference may go.
+	env bool
+}
+
+func (v *validator) refs(s *Step) {
+	s.templates = nil
+	sc := scope{step: s}
+	if s.ForEach != "" {
+		v.forEach(s, &sc)
+	}
+	if s.When != "" {
+		e, err := tmpl.ParseWhen(s.When)
+		if err != nil {
+			v.errs = append(v.errs, atErr(s.Field+".when", "", err))
+		} else if t := v.exprType(sc, s.Field+".when", e); t != "" && t != "bool" {
+			v.add(s.Field+".when", ruleWhenNotBool)
+		} else {
+			s.WhenExpr = e
+		}
+	}
+	s.CwdT = v.template(sc, s.Field+".cwd", s.Cwd)
+	s.AskT = v.template(sc, s.Field+".ask", s.Ask)
+	s.StateT = v.template(sc, s.Field+".state", s.State)
+	s.Commands = make([]tmpl.Template, len(s.Run))
+	for i, c := range s.Run {
+		field := fmt.Sprintf("%s.run[%d]", s.Field, i)
+		s.Commands[i] = v.template(sc, field, c)
+		if err := s.Commands[i].CheckShell(); err != nil {
+			v.errs = append(v.errs, atErr(field, "", err))
+		}
+	}
+	if s.Brief != "" {
+		if text, ok := v.readBrief(s); ok {
+			s.BriefText = text
+			s.BriefT = v.template(sc, s.Field+".brief", text)
+		}
+	}
+	if s.Kind == KindAPI || s.Kind == KindMCP {
+		v.requestRefs(sc, s)
+	}
+}
+
+func (v *validator) forEach(s *Step, sc *scope) {
+	field := s.Field + ".for_each"
+	t, err := tmpl.Parse(s.ForEach)
+	if err != nil {
+		v.errs = append(v.errs, atErr(field, "", err))
+		return
+	}
+	r, ok := t.Single()
+	if !ok {
+		v.add(field, ruleForEachSingle)
+		return
+	}
+	d, ok := v.ref(scope{step: s}, field, r)
+	if !ok {
+		return
+	}
+	if d == nil || d.Type != "list" {
+		v.add(field, ruleForEachList, r)
+		return
+	}
+	s.ForEachRef = &r
+	sc.each = true
+	sc.fields, sc.closed = v.itemShape(r)
+}
+
+func (v *validator) template(sc scope, field, text string) tmpl.Template {
+	if text == "" {
+		return nil
+	}
+	t, err := tmpl.Parse(text)
+	if err != nil {
+		v.errs = append(v.errs, atErr(field, "", err))
+		return nil
+	}
+	for _, r := range t.Refs() {
+		v.ref(sc, field, r)
+	}
+	sc.step.templates = append(sc.step.templates, t)
+	return t
+}
+
+// ref checks that a reference resolves from the step and returns its
+// declaration when its type is known.
+func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Decl, bool) {
+	d, err := v.resolve(sc, r)
+	if err != nil {
+		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
+		return nil, false
+	}
+	return d, true
+}
+
+func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
+	p := r.Parts
+	switch p[0] {
+	case "inputs":
+		return v.input(p)
+	case "steps":
+		return v.stepRef(sc, p)
+	case "each":
+		if !sc.each {
+			return nil, ruleEachOutside.Err()
+		}
+		return eachField(sc, p)
+	case EnvNamespace:
+		return envRef(sc, p)
+	}
+	return nil, ruleNamespace.Err(p[0])
+}
+
+func (v *validator) input(p []string) (*Decl, error) {
+	if len(p) != 2 {
+		return nil, ruleInputForm.Err()
+	}
+	for i := range v.f.Static {
+		if v.f.Static[i].Name == p[1] {
+			return &v.f.Static[i].Decl, nil
+		}
+	}
+	if slices.ContainsFunc(v.f.Derived, func(d Derived) bool { return d.Name == p[1] }) {
+		return &Decl{Type: "string"}, nil
+	}
+	return nil, ruleNoSuchInput.Err(p[1])
+}
+
+func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
+	if len(p) < 3 {
+		return nil, ruleStepRefForm.Err()
+	}
+	target := v.byName[p[1]]
+	switch {
+	case target == nil:
+		return nil, ruleNoSuchStep.Err(p[1])
+	case !v.upstream[sc.step.Name][target.Name]:
+		return nil, ruleUnreachable.Err(p[1])
+	}
+	if p[2] != "outputs" {
+		if len(p) > 3 {
+			return nil, ruleStepFieldParts.Err(p[2])
+		}
+		switch p[2] {
+		case "status":
+			return &Decl{Type: "enum", Values: Statuses}, nil
+		case "loops":
+			return &Decl{Type: "int"}, nil
+		case "accepted":
+			return &Decl{Type: "bool"}, nil
+		}
+		return nil, ruleStepField.Err(p[2])
+	}
+	if target.ForEach != "" {
+		if len(p) > 3 {
+			return nil, ruleForEachOutputs.Err(p[1])
+		}
+		return listDecl, nil
+	}
+	if len(p) != 4 {
+		return nil, ruleOutputForm.Err(tmpl.QuoteName(p[1]))
+	}
+	d, ok := target.Out[p[3]]
+	if !ok {
+		return nil, ruleNoSuchOutput.Err(p[1], p[3], describeOutputs(target))
+	}
+	return d, nil
+}
+
+func describeOutputs(s *Step) string {
+	if len(s.Out) == 0 {
+		return "none"
+	}
+	return strings.Join(sortedKeys(s.Out), ", ")
+}
+
+// exprType checks a when expression and returns its type: bool, string,
+// number, list, or "" when it is not known until the run.
+func (v *validator) exprType(sc scope, field string, e tmpl.Expr) string {
+	switch e := e.(type) {
+	case tmpl.Lit:
+		return litType(e.Value)
+	case tmpl.RefExpr:
+		d, ok := v.ref(sc, field, e.Ref)
+		if !ok || d == nil {
+			return ""
+		}
+		return declType(d)
+	case tmpl.Not:
+		v.boolOperand(sc, field, "!", e.X)
+		return "bool"
+	case tmpl.Binary:
+		if e.Op == "&&" || e.Op == "||" {
+			v.boolOperand(sc, field, e.Op, e.L)
+			v.boolOperand(sc, field, e.Op, e.R)
+			return "bool"
+		}
+		v.compare(sc, field, e)
+		return "bool"
+	}
+	return ""
+}
+
+func (v *validator) boolOperand(sc scope, field, op string, e tmpl.Expr) {
+	if t := v.exprType(sc, field, e); t != "" && t != "bool" {
+		v.add(field, ruleWhenOperand, op, article(t))
+	}
+}
+
+// compare checks an == or != comparison: both sides must be of one type,
+// and a choice or enum compared with a literal must name one of its values.
+func (v *validator) compare(sc scope, field string, e tmpl.Binary) {
+	lt, rt := v.exprType(sc, field, e.L), v.exprType(sc, field, e.R)
+	if lt != "" && rt != "" && lt != rt {
+		v.add(field, ruleWhenTypes, e.Op, article(lt), article(rt))
+		return
+	}
+	for _, pair := range [][2]tmpl.Expr{{e.L, e.R}, {e.R, e.L}} {
+		ref, isRef := pair[0].(tmpl.RefExpr)
+		lit, isLit := pair[1].(tmpl.Lit)
+		if !isRef || !isLit {
+			continue
+		}
+		d, err := v.resolve(sc, ref.Ref)
+		if err != nil || d == nil || d.Type != "enum" {
+			continue
+		}
+		if s, ok := lit.Value.(string); ok && !slices.Contains(d.Values, s) {
+			v.add(field, ruleWhenEnum, s, ref.Ref, strings.Join(d.Values, ", "))
+		}
+	}
+}
+
+func litType(v any) string {
+	switch v.(type) {
+	case string:
+		return "string"
+	case bool:
+		return "bool"
+	}
+	return "number"
+}
+
+func declType(d *Decl) string {
+	switch d.Type {
+	case "string", "enum":
+		return "string"
+	case "int", "float":
+		return "number"
+	}
+	return d.Type
+}
+
+type inputValues map[string]any
+
+func (in inputValues) Resolve(r tmpl.Ref) (any, bool, error) {
+	if len(r.Parts) != 2 || r.Parts[0] != "inputs" {
+		return nil, false, fmt.Errorf("%s is not an input", r)
+	}
+	v, ok := in[r.Parts[1]]
+	return v, ok, nil
+}
+
+// Derive computes the derived inputs from the static ones and returns both.
+func (f *File) Derive(static map[string]any) (map[string]any, error) {
+	all := make(map[string]any, len(static)+len(f.Derived))
+	for k, v := range static {
+		all[k] = v
+	}
+	for _, d := range f.Derived {
+		text, err := d.T.Plain(inputValues(static))
+		if err != nil {
+			return nil, fmt.Errorf("inputs.derived.%s: %w", tmpl.QuoteName(d.Name), err)
+		}
+		all[d.Name] = text
+	}
+	return all, nil
+}
+
+// itemShape works out what the items of a for_each list hold: the items
+// of a list output declare theirs with items, and the entries of a for_each
+// step hold its source's item fields plus its own outputs. The shape is
+// closed only when every field is declared.
+func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
+	p := r.Parts
+	if p[0] != "steps" || len(p) < 3 || v.byName[p[1]] == nil {
+		return nil, false
+	}
+	src := v.byName[p[1]]
+	if len(p) == 4 {
+		d := src.Out[p[3]]
+		if d == nil || d.Items == nil {
+			return nil, false
+		}
+		return d.Items, true
+	}
+	fields, closed := map[string]*Decl{}, false
+	if t, err := tmpl.Parse(src.ForEach); err == nil {
+		if ref, ok := t.Single(); ok {
+			var from map[string]*Decl
+			from, closed = v.itemShape(ref)
+			for k, d := range from {
+				fields[k] = d
+			}
+		}
+	}
+	for k, d := range outputs(src) {
+		fields[k] = d
+	}
+	return fields, closed
+}
+
+func eachField(sc scope, p []string) (*Decl, error) {
+	if len(p) == 1 {
+		return nil, nil
+	}
+	d, ok := sc.fields[p[1]]
+	switch {
+	case ok && len(p) > 2:
+		return nil, ruleEachFieldParts.Err(tmpl.QuoteName(p[1]), article(d.Type))
+	case !ok && sc.closed:
+		return nil, ruleNoSuchItem.Err(p[1], strings.Join(sortedKeys(sc.fields), ", "))
+	}
+	return d, nil
+}
+
+// Refs lists the references the step's templates and its when expression
+// hold, the for_each source included, once the file has loaded. A reference
+// may appear more than once. The templates are the ones the validator
+// checked, so a templated field the validator learns is listed here too.
+func (s *Step) Refs() []tmpl.Ref {
+	var out []tmpl.Ref
+	if s.ForEachRef != nil {
+		out = append(out, *s.ForEachRef)
+	}
+	out = append(out, exprRefs(s.WhenExpr)...)
+	for _, t := range s.templates {
+		out = append(out, t.Refs()...)
+	}
+	return out
+}
+
+func exprRefs(e tmpl.Expr) []tmpl.Ref {
+	switch e := e.(type) {
+	case tmpl.RefExpr:
+		return []tmpl.Ref{e.Ref}
+	case tmpl.Not:
+		return exprRefs(e.X)
+	case tmpl.Binary:
+		return append(exprRefs(e.L), exprRefs(e.R)...)
+	}
+	return nil
+}

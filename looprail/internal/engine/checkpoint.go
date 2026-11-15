@@ -1,0 +1,208 @@
+package engine
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"sync"
+)
+
+// Checkpoint is what a run has finished, so a caller can continue it. Work
+// in flight has no entry: a unit that did not finish runs again.
+type Checkpoint struct {
+	Steps map[string]*StepCheckpoint `json:"steps"`
+}
+
+type StepCheckpoint struct {
+	// Status is passed or skipped for a finished step, and pending
+	// otherwise.
+	Status   string         `json:"status"`
+	Loops    int            `json:"loops"`
+	Returns  int            `json:"returns,omitempty"`
+	Accepted bool           `json:"accepted,omitempty"`
+	Outputs  map[string]any `json:"outputs,omitempty"`
+	Entries  []any          `json:"entries,omitempty"`
+	Error    string         `json:"error,omitempty"`
+	Outcome  string         `json:"outcome,omitempty"`
+	Failover string         `json:"failover,omitempty"`
+	// Active says run Loops was in flight; Items and Units belong to it.
+	Active bool `json:"active,omitempty"`
+	// Items are the for_each items that finished, by index.
+	Items map[string]ItemState `json:"items,omitempty"`
+	// Units are the shell commands that exited 0, by unit: "step" for the
+	// step itself, or an item's index.
+	Units map[string]*UnitProgress `json:"units,omitempty"`
+}
+
+type UnitProgress struct {
+	Commands []int `json:"commands"`
+	// Outputs is the outputs file as the last of those commands left it.
+	Outputs string `json:"outputs,omitempty"`
+}
+
+// CheckpointSaver keeps the checkpoint. Save is called after each unit of
+// work, one call at a time.
+type CheckpointSaver interface {
+	Save(Checkpoint) error
+}
+
+// Finished reports whether the checkpoint says the step is done.
+func (s *StepCheckpoint) Finished() bool {
+	return s != nil && (s.Status == Passed || s.Status == Skipped)
+}
+
+const stepUnit = "step"
+
+func unitKey(item int, hasItem bool) string {
+	if hasItem {
+		return strconv.Itoa(item)
+	}
+	return stepUnit
+}
+
+// checkpoints holds the run's checkpoint. The engine's loop and the
+// workers both update it, so it has its own lock.
+type checkpoints struct {
+	mu     sync.Mutex
+	steps  map[string]*StepCheckpoint
+	saver  CheckpointSaver
+	failed func(error)
+	err    error
+}
+
+func newCheckpoints(resume *Checkpoint, saver CheckpointSaver, failed func(error)) *checkpoints {
+	c := &checkpoints{steps: map[string]*StepCheckpoint{}, saver: saver, failed: failed}
+	if resume != nil {
+		for name, s := range resume.Steps {
+			cp := *s
+			c.steps[name] = &cp
+		}
+	}
+	return c
+}
+
+func (c *checkpoints) entry(name string) *StepCheckpoint {
+	s := c.steps[name]
+	if s == nil {
+		s = &StepCheckpoint{Status: Pending}
+		c.steps[name] = s
+	}
+	return s
+}
+
+func (c *checkpoints) save() {
+	if c.saver == nil || c.err != nil {
+		return
+	}
+	cp := Checkpoint{Steps: make(map[string]*StepCheckpoint, len(c.steps))}
+	for name, s := range c.steps {
+		copied := *s
+		copied.Items = maps.Clone(s.Items)
+		copied.Units = make(map[string]*UnitProgress, len(s.Units))
+		for k, u := range s.Units {
+			cu := *u
+			cu.Commands = slices.Clone(u.Commands)
+			copied.Units[k] = &cu
+		}
+		cp.Steps[name] = &copied
+	}
+	if err := c.saver.Save(cp); err != nil {
+		c.err = err
+		c.failed(fmt.Errorf("writing the checkpoint: %w", err))
+	}
+}
+
+// begin marks run loop of a step as in flight. Progress kept for that same
+// run, from the checkpoint a run continues, stays.
+func (c *checkpoints) begin(st StepState) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.entry(st.Name)
+	if !e.Active || e.Loops != st.Loops {
+		e.Items, e.Units = nil, nil
+	}
+	e.Status, e.Active, e.Loops, e.Returns = Pending, true, st.Loops, st.Returns
+}
+
+// settle records a step that is no longer running: finished when it passed
+// or was skipped, and to run again otherwise.
+func (c *checkpoints) settle(st StepState) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := &StepCheckpoint{Status: Pending, Loops: st.Loops, Returns: st.Returns}
+	if st.Status == Passed || st.Status == Skipped {
+		e.Status, e.Accepted, e.Outputs, e.Entries = st.Status, st.Accepted, st.Outputs, st.Entries
+		e.Error, e.Outcome, e.Failover = st.Error, st.Outcome, st.Failover
+	}
+	c.steps[st.Name] = e
+	c.save()
+}
+
+func (c *checkpoints) current(name string, loop int) *StepCheckpoint {
+	e := c.steps[name]
+	if e == nil || !e.Active || e.Loops != loop {
+		return nil
+	}
+	return e
+}
+
+func (c *checkpoints) unit(name string, loop int, key string) *UnitProgress {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.current(name, loop)
+	if e == nil || e.Units[key] == nil {
+		return nil
+	}
+	u := *e.Units[key]
+	u.Commands = slices.Clone(u.Commands)
+	return &u
+}
+
+func (c *checkpoints) command(name string, loop int, key string, i int, outputs string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.current(name, loop)
+	if e == nil {
+		return
+	}
+	if e.Units == nil {
+		e.Units = map[string]*UnitProgress{}
+	}
+	u := e.Units[key]
+	if u == nil {
+		u = &UnitProgress{}
+		e.Units[key] = u
+	}
+	if !slices.Contains(u.Commands, i) {
+		u.Commands = append(u.Commands, i)
+	}
+	u.Outputs = outputs
+	c.save()
+}
+
+func (c *checkpoints) item(name string, loop, i int) (ItemState, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.current(name, loop)
+	if e == nil {
+		return ItemState{}, false
+	}
+	it, ok := e.Items[strconv.Itoa(i)]
+	return it, ok
+}
+
+func (c *checkpoints) itemDone(name string, loop int, it ItemState) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.current(name, loop)
+	if e == nil {
+		return
+	}
+	if e.Items == nil {
+		e.Items = map[string]ItemState{}
+	}
+	e.Items[strconv.Itoa(it.Index)] = it
+	delete(e.Units, strconv.Itoa(it.Index))
+	c.save()
+}

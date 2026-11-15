@@ -1,0 +1,266 @@
+package harness
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/SkyG-Org/LoopRail/bgtask"
+)
+
+// otherUpdate is the method a session/update notification of a kind the SDK
+// does not know is renamed to before the SDK reads it.
+const otherUpdate = "_nbotlr/session_update"
+
+// sdkKinds are the sessionUpdate kinds acp-go-sdk decodes. It does not drop
+// any other kind: it guesses a variant from the update's fields, so an
+// async_task_state_update with a toolCallId would reach SessionUpdate as a
+// tool call update.
+var sdkKinds = map[string]bool{
+	"user_message_chunk": true, "agent_message_chunk": true, "agent_thought_chunk": true,
+	"tool_call": true, "tool_call_update": true, "plan": true, "plan_update": true, "plan_removed": true,
+	"available_commands_update": true, "current_mode_update": true, "config_option_update": true,
+	"session_info_update": true, "usage_update": true,
+}
+
+// updateFilter renames each session/update notification of a kind the SDK
+// does not know to otherUpdate, which reaches HandleExtensionMethod through
+// the same queue as the other notifications, so the task updates keep their
+// place among the message chunks.
+type updateFilter struct {
+	r   *bufio.Reader
+	buf []byte
+	err error
+	// long is set inside a line longer than the reader's buffer, which is
+	// passed on as it comes: no task update is that long, and holding it
+	// whole would hold whatever the harness sends.
+	long bool
+}
+
+func newUpdateFilter(r io.Reader) *updateFilter {
+	return &updateFilter{r: bufio.NewReaderSize(r, 1<<20)}
+}
+
+func (f *updateFilter) Read(p []byte) (int, error) {
+	for len(f.buf) == 0 && f.err == nil {
+		chunk, err := f.r.ReadSlice('\n')
+		whole := !f.long && err == nil
+		f.long = errors.Is(err, bufio.ErrBufferFull)
+		if f.long {
+			err = nil
+		}
+		if whole {
+			f.buf = renameUpdate(chunk)
+		} else {
+			f.buf = append([]byte(nil), chunk...)
+		}
+		f.err = err
+	}
+	n := copy(p, f.buf)
+	f.buf = f.buf[n:]
+	if len(f.buf) == 0 && f.err != nil {
+		return n, f.err
+	}
+	return n, nil
+}
+
+func renameUpdate(line []byte) []byte {
+	if !bytes.Contains(line, []byte(`"session/update"`)) {
+		return line
+	}
+	var msg struct {
+		Method string          `json:"method"`
+		ID     json.RawMessage `json:"id"`
+		Params struct {
+			Update struct {
+				Kind string `json:"sessionUpdate"`
+			} `json:"update"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(line, &msg) != nil || msg.Method != "session/update" || msg.ID != nil || sdkKinds[msg.Params.Update.Kind] {
+		return line
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(line, &m) != nil {
+		return line
+	}
+	m["method"] = json.RawMessage(`"` + otherUpdate + `"`)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return line
+	}
+	return append(b, '\n')
+}
+
+// HandleExtensionMethod hears the session updates updateFilter renamed:
+// the background task updates go to the tracker, and the other kinds are
+// ignored.
+func (c *client) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
+	c.tasks.Touch()
+	if method != otherUpdate {
+		return nil, acp.NewMethodNotFound(method)
+	}
+	var n struct {
+		Update json.RawMessage `json:"update"`
+	}
+	if json.Unmarshal(params, &n) != nil {
+		return nil, nil
+	}
+	u, ok := bgtask.Parse(n.Update)
+	if !ok {
+		return nil, nil
+	}
+	started := c.tasks.Apply(u)
+	c.mu.Lock()
+	if started || (u.Kind == bgtask.KindState && bgtask.Task{State: u.State}.Terminal() && !c.tasks.Prompting()) {
+		// After the prompt, what the agent says next answers the task's
+		// notification: an autonomous turn, which claude-agent-acp before 0.99
+		// does not announce, so its message is the new last message. During the
+		// prompt a task's end is no message boundary.
+		c.fresh = true
+	}
+	c.mu.Unlock()
+	if c.onTask != nil {
+		c.onTask(u)
+	}
+	select {
+	case c.applied <- struct{}{}:
+	default:
+	}
+	c.reportWaiting()
+	return nil, nil
+}
+
+// reportWaiting tells onWaiting what the turn waits for, when a wait is on
+// and it changed.
+func (c *client) reportWaiting() {
+	c.mu.Lock()
+	if !c.waiting || c.onWaiting == nil {
+		c.mu.Unlock()
+		return
+	}
+	now := c.tasks.Waiting()
+	changed := now != c.waitingFor
+	c.waitingFor = now
+	c.mu.Unlock()
+	if changed {
+		c.onWaiting(now)
+	}
+}
+
+func (c *client) setWaiting(on bool) {
+	c.mu.Lock()
+	c.waiting = on
+	c.mu.Unlock()
+	if on {
+		c.reportWaiting()
+		return
+	}
+	c.mu.Lock()
+	was := c.waitingFor
+	c.waitingFor = ""
+	c.mu.Unlock()
+	if was != "" && c.onWaiting != nil {
+		c.onWaiting("")
+	}
+}
+
+func (c *client) lastText() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.text.String()
+}
+
+// BackgroundTasks reports whether the harness speaks the AIR asyncTasks
+// extension: it advertised it, or sent a task update.
+func (s *Session) BackgroundTasks() bool {
+	return s.async || s.client.tasks.Seen()
+}
+
+// Tasks returns every background task the harness reported.
+func (s *Session) Tasks() []bgtask.Task {
+	return s.client.tasks.Tasks()
+}
+
+// waitTasks keeps the session's turn going after session/prompt returned
+// while a background task or an autonomous turn is live, so their updates
+// and the autonomous turns' messages are heard. When the last message is
+// not Final, it waits a moment more for a task that is yet to be reported.
+func (s *Session) waitTasks(ctx context.Context) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		select {
+		case <-s.exited:
+			cancel(fmt.Errorf("the harness exited (%v) while looprail waited for its background tasks", s.cmd.ProcessState))
+		case <-s.conn.Done():
+			// A harness that exits closes its connection first, so its exit
+			// status is waited for, as call does.
+			select {
+			case <-s.exited:
+				cancel(fmt.Errorf("the harness exited (%v) while looprail waited for its background tasks", s.cmd.ProcessState))
+			case <-time.After(closeWait):
+				cancel(errors.New("the harness closed its connection while looprail waited for its background tasks"))
+			}
+		case <-ctx.Done():
+		}
+	}()
+	s.client.setWaiting(true)
+	defer s.client.setWaiting(false)
+	for {
+		if err := s.client.tasks.Wait(ctx, s.spec.IdleLimit); err != nil {
+			if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+				return cause
+			}
+			var idle *bgtask.IdleError
+			if errors.As(err, &idle) {
+				return err
+			}
+			return fmt.Errorf("waiting for background tasks: %w", err)
+		}
+		s.client.reportWaiting()
+		if s.spec.Final == nil || s.spec.Final(s.client.lastText()) || !s.BackgroundTasks() {
+			return nil
+		}
+		busy, err := s.settle(ctx)
+		if err != nil || !busy {
+			return err
+		}
+	}
+}
+
+// settle waits up to the grace for a background task to be reported, and
+// reports whether one was.
+func (s *Session) settle(ctx context.Context) (bool, error) {
+	timer := time.NewTimer(s.grace())
+	defer timer.Stop()
+	for {
+		if s.client.tasks.Busy() {
+			return true, nil
+		}
+		select {
+		case <-s.client.applied:
+		case <-timer.C:
+			return s.client.tasks.Busy(), nil
+		case <-ctx.Done():
+			if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
+				return false, cause
+			}
+			return false, fmt.Errorf("waiting for background tasks: %w", ctx.Err())
+		}
+	}
+}
+
+func (s *Session) grace() time.Duration {
+	if s.spec.Grace > 0 {
+		return s.spec.Grace
+	}
+	return bgtask.DefaultGrace
+}

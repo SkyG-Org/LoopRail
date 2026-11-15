@@ -1,0 +1,251 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SkyG-Org/LoopRail/internal/acptest"
+)
+
+// fakePath makes PATH a fresh directory holding claude-agent-acp, a script
+// that starts the fake agent with flags, and nothing else, so doctor finds
+// no real harness.
+func fakePath(t *testing.T, flags ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	var words []string
+	for _, a := range acptest.Command(t, "TestFakeAgent", flags...) {
+		words = append(words, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
+	}
+	script := "#!/bin/sh\nexec " + strings.Join(words, " ") + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude-agent-acp"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+func doctorJSON(t *testing.T, args ...string) (int, map[string]any) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := cli(context.Background(), append([]string{"doctor", "--json"}, args...), nil, &out, &errOut)
+	var r map[string]any
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		t.Fatalf("exit %d, stdout is not JSON: %v\n%s\nstderr: %s", code, err, out.String(), errOut.String())
+	}
+	return code, r
+}
+
+// wantKeys fails unless m holds exactly the required keys, and of the
+// optional ones only those.
+func wantKeys(t *testing.T, what string, m map[string]any, required, optional []string) {
+	t.Helper()
+	for _, k := range required {
+		if _, ok := m[k]; !ok {
+			t.Errorf("%s has no %q: %v", what, k, m)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(required, k) && !slices.Contains(optional, k) {
+			t.Errorf("%s has the undocumented field %q", what, k)
+		}
+	}
+}
+
+var (
+	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "providers"}
+	harnessKeys  = []string{"command", "found", "ok", "models"}
+	harnessOpt   = []string{"path", "error", "name", "version", "default_model"}
+	stepKeys     = []string{"step", "kind", "model", "env", "ok"}
+	stepOpt      = []string{"description", "command", "provider", "error"}
+	providerKeys = []string{"name", "implemented"}
+)
+
+func checkShape(t *testing.T, r map[string]any) {
+	t.Helper()
+	wantKeys(t, "the report", r, reportKeys, []string{"workflow"})
+	for _, h := range r["harnesses"].([]any) {
+		wantKeys(t, "a harness", h.(map[string]any), harnessKeys, harnessOpt)
+		for _, m := range h.(map[string]any)["models"].([]any) {
+			wantKeys(t, "a model", m.(map[string]any), []string{"id"}, []string{"name"})
+		}
+	}
+	for _, s := range r["steps"].([]any) {
+		wantKeys(t, "a step", s.(map[string]any), stepKeys, stepOpt)
+	}
+	for _, p := range r["providers"].([]any) {
+		wantKeys(t, "a provider", p.(map[string]any), providerKeys, []string{"note"})
+	}
+}
+
+func byField(list any, field, value string) map[string]any {
+	for _, e := range list.([]any) {
+		if m := e.(map[string]any); m[field] == value {
+			return m
+		}
+	}
+	return nil
+}
+
+func TestDoctorJSONGlobal(t *testing.T) {
+	fakePath(t, "-models", "small,big")
+	code, r := doctorJSON(t)
+	checkShape(t, r)
+	if code != 0 || r["ok"] != true || r["exit"] != 0.0 || r["version"] != "dev" || r["workflow"] != nil {
+		t.Errorf("exit %d: %v", code, r)
+	}
+	if steps := r["steps"].([]any); len(steps) != 0 {
+		t.Errorf("steps with no looprail: %v", steps)
+	}
+	hs := r["harnesses"].([]any)
+	if len(hs) != 2 {
+		t.Fatalf("harnesses %v", hs)
+	}
+	claude, codex := hs[0].(map[string]any), hs[1].(map[string]any)
+	if claude["found"] != true || claude["ok"] != true || claude["name"] != "fake" || claude["version"] != "1" || claude["default_model"] != "small" || !strings.HasSuffix(claude["path"].(string), "/claude-agent-acp") {
+		t.Errorf("claude-agent-acp %v", claude)
+	}
+	if models := fmt.Sprint(claude["models"]); models != "[map[id:small name:small] map[id:big name:big]]" {
+		t.Errorf("models %s", models)
+	}
+	if codex["found"] != false || codex["ok"] != false || codex["error"] != "codex-acp is not on PATH" || len(codex["models"].([]any)) != 0 {
+		t.Errorf("codex-acp %v", codex)
+	}
+	if p := byField(r["providers"], "name", "jev"); p == nil || p["implemented"] != false {
+		t.Errorf("providers %v", r["providers"])
+	}
+
+	var out bytes.Buffer
+	if code := cli(context.Background(), []string{"doctor"}, nil, &out, &bytes.Buffer{}); code != 0 ||
+		!strings.Contains(out.String(), "ok    claude-agent-acp: fake 1, models small, big, default small") ||
+		!strings.Contains(out.String(), "-     codex-acp: codex-acp is not on PATH") ||
+		!strings.Contains(out.String(), "-     decision-model provider jev is not implemented") {
+		t.Errorf("doctor with no looprail: exit %d\n%s", code, out.String())
+	}
+}
+
+func TestDoctorJSONGlobalFails(t *testing.T) {
+	dir := fakePath(t)
+	os.WriteFile(filepath.Join(dir, "codex-acp"), []byte("#!/bin/sh\nexit 3\n"), 0o755)
+	code, r := doctorJSON(t)
+	checkShape(t, r)
+	codex := r["harnesses"].([]any)[1].(map[string]any)
+	if code != 1 || r["ok"] != false || codex["found"] != true || codex["ok"] != false || codex["error"] == nil {
+		t.Errorf("exit %d: %v", code, r)
+	}
+	if claude := r["harnesses"].([]any)[0].(map[string]any); claude["ok"] != true || len(claude["models"].([]any)) != 0 || claude["default_model"] != nil {
+		t.Errorf("a harness with no model option: %v", claude)
+	}
+}
+
+func TestDoctorJSONLooprail(t *testing.T) {
+	fakePath(t, "-models", "small,big")
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
+	good := agentVector(t, "-models", "small,big")
+	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+name = "child"
+
+[inputs.static]
+slug = { type = "string", description = "The slug." }
+
+[[step.fix]]
+kind = "agent"
+description = "Runs fix."
+agent = { command = %s, model = "big" }
+brief = "brief.md"
+`, good))
+	wf := filepath.Join(dir, "wf.toml")
+	os.WriteFile(wf, []byte(fmt.Sprintf(`
+name = "d"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = ["claude-agent-acp"], model = "huge" }
+brief = "brief.md"
+env = { FAKE_RELAY = "x", B = "" }
+
+[[step.review]]
+kind = "agent-gate"
+description = "Runs review."
+agent = { command = %s }
+brief = "brief.md"
+accept = "ok"
+
+[[step.file]]
+kind = "decision-model"
+description = "Runs file."
+provider = "jev"
+state = "s"
+
+[step.file.questions.ok]
+type = "yes-no"
+
+[[step.run]]
+kind = "looprail"
+description = "Runs run."
+looprail = %q
+
+[[step.run.override]]
+match = { slug = "x" }
+agent = { command = %s, model = "small" }
+`, good, child, good)), 0o644)
+
+	code, r := doctorJSON(t, wf)
+	checkShape(t, r)
+	if code != 1 || r["ok"] != false || r["exit"] != 1.0 || r["workflow"] != wf {
+		t.Errorf("exit %d: %v", code, r)
+	}
+	codeStep := byField(r["steps"], "step", "code")
+	if codeStep == nil || codeStep["ok"] != false || codeStep["kind"] != "agent" || codeStep["model"] != "huge" ||
+		fmt.Sprint(codeStep["env"]) != "[B FAKE_RELAY]" || fmt.Sprint(codeStep["command"]) != "[claude-agent-acp]" ||
+		!strings.Contains(codeStep["error"].(string), "model huge is not offered; the harness offers small, big") {
+		t.Errorf("code %v", codeStep)
+	}
+	for name, kind := range map[string]string{"review": "agent-gate", "run/fix": "agent", "step.run.override[0]": "override"} {
+		if s := byField(r["steps"], "step", name); s == nil || s["ok"] != true || s["kind"] != kind || s["error"] != nil {
+			t.Errorf("%s %v", name, s)
+		}
+	}
+	if s := byField(r["steps"], "step", "review"); s["model"] != "" || len(s["env"].([]any)) != 0 {
+		t.Errorf("review %v", s)
+	}
+	if s := byField(r["steps"], "step", "file"); s == nil || s["ok"] != false || s["provider"] != "jev" || s["kind"] != "decision-model" || !strings.Contains(s["error"].(string), "#317") {
+		t.Errorf("file %v", s)
+	}
+	for name, desc := range map[string]any{"code": "Runs code.", "run/fix": "Runs fix.", "file": "Runs file.", "step.run.override[0]": nil} {
+		if s := byField(r["steps"], "step", name); s["description"] != desc {
+			t.Errorf("%s description %v, want %v", name, s["description"], desc)
+		}
+	}
+	hs := r["harnesses"].([]any)
+	if len(hs) != 3 || fmt.Sprint(hs[2].(map[string]any)["command"]) != fmt.Sprint(acptest.Command(t, "TestFakeAgent", "-models", "small,big")) {
+		t.Errorf("harnesses: the known two, then the one the looprail names: %v", hs)
+	}
+
+	code, r = doctorJSON(t, "--set", "code", "model=big", wf)
+	if s := byField(r["steps"], "step", "code"); s["ok"] != true || s["model"] != "big" {
+		t.Errorf("--set code model=big: %v", s)
+	}
+	if code != 1 {
+		t.Errorf("exit %d with the decision-model step still failing", code)
+	}
+}
+
+func TestDoctorUsage(t *testing.T) {
+	for _, args := range [][]string{{"a.toml", "b.toml"}, {"--set", "code", "model=x"}, {"--set", "code"}} {
+		var errOut bytes.Buffer
+		if code := cli(context.Background(), append([]string{"doctor"}, args...), nil, &bytes.Buffer{}, &errOut); code != 2 || errOut.Len() == 0 {
+			t.Errorf("%q: exit %d, %s", args, code, errOut.String())
+		}
+	}
+}

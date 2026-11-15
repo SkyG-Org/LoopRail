@@ -1,0 +1,36 @@
+name = "sub-ask"
+description = "One sub-ask: two agent steps work out a device and an action, and a shell gate checks them against the real list."
+
+[inputs.static]
+id = { type = "int", description = "The sub-ask's number.", min = 1 }
+ask = { type = "string", description = "What this part of the request asks for.", min_length = 1 }
+devices = { type = "string", description = "The Home Assistant entities the house has, separated by spaces.", default = "light.living_room_lamp light.living_room_strip cover.living_room_blinds media_player.living_room_tv lock.front_door lock.back_door climate.hallway_thermostat switch.popcorn_maker fan.bedroom_fan" }
+
+[[step.draft]]
+kind = "agent"
+description = "Haiku turns the sub-ask into a first device and action."
+agent = { command = ["claude-agent-acp"], model = "haiku" }
+brief = "draft.md"
+
+[step.draft.outputs]
+device = { type = "string", description = "The entity id the sub-ask is about, from the list.", min_length = 1 }
+action = { type = "enum", description = "What to do to the device.", values = ["turn_on", "turn_off", "toggle", "lock", "unlock", "open", "close"] }
+
+[[step.refine]]
+kind = "agent"
+description = "Haiku reviews the draft against the list and gives the final device and action."
+needs = ["draft"]
+agent = { command = ["claude-agent-acp"], model = "haiku" }
+brief = "refine.md"
+
+[step.refine.outputs]
+device = { type = "string", description = "The final entity id, from the list.", min_length = 1 }
+action = { type = "enum", description = "The final action.", values = ["turn_on", "turn_off", "toggle", "lock", "unlock", "open", "close"] }
+note = { type = "string", description = "What the review changed or confirmed, in one sentence.", min_length = 1 }
+
+[[step.verify]]
+kind = "shell-gate"
+description = "After a short random wait, checks the device and action against the real list. Sub-ask 4 fails on purpose."
+needs = ["refine"]
+run = ["sh check.sh {{ inputs.id }} {{ inputs.devices }} {{ steps.refine.outputs.device }} {{ steps.refine.outputs.action }}"]
+accept_exit = [0]

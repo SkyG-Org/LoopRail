@@ -1,0 +1,12 @@
+# built binaries and nix output
+/looprail/looprail
+result
+result-*
+
+# local tooling and state
+.direnv/
+.looprail/
+.nbot-wf/
+.pi/
+.tmp/
+.worktree*

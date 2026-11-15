@@ -1,0 +1,59 @@
+package looprail
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The kind limits cap the steps of each kind running at once across every
+// run of one user, whichever run or server started them. They count load,
+// where a looprail's own [limits] cap one run.
+const (
+	KindLimitAgent = "agent"
+	KindLimitShell = "shell"
+	KindLimitMCP   = "mcp"
+	KindLimitAPI   = "api"
+)
+
+var KindLimitKeys = []string{KindLimitAgent, KindLimitShell, KindLimitMCP, KindLimitAPI}
+
+// DefaultKindLimits are the kind limits when nothing overrides them: 30
+// agents, 10 shells per CPU, 50 MCP calls and 50 API calls.
+func DefaultKindLimits(cpus int) map[string]int {
+	return map[string]int{KindLimitAgent: 30, KindLimitShell: max(cpus, 1) * 10, KindLimitMCP: 50, KindLimitAPI: 50}
+}
+
+// KindLimit is the kind limit a step counts against, or "" for one that
+// takes no slot: a human step, or a looprail step, whose own steps count.
+// A decision-model step is an API call to its provider.
+func (s *Step) KindLimit() string {
+	switch s.Kind {
+	case KindAgent, KindAgentGate:
+		return KindLimitAgent
+	case KindShell, KindShellGate:
+		return KindLimitShell
+	case KindMCP:
+		return KindLimitMCP
+	case KindAPI, KindDecisionModel:
+		return KindLimitAPI
+	}
+	return ""
+}
+
+// ParseKindLimit parses a --kind-limit argument, kind=N.
+func ParseKindLimit(arg string) (string, int, error) {
+	key, value, ok := strings.Cut(arg, "=")
+	if !ok {
+		return "", 0, fmt.Errorf("--kind-limit %s: write it as kind=N, such as agent=10", arg)
+	}
+	if !slices.Contains(KindLimitKeys, key) {
+		return "", 0, fmt.Errorf("--kind-limit %s: %q is not a kind limit; use one of %s", arg, key, strings.Join(KindLimitKeys, ", "))
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 {
+		return "", 0, fmt.Errorf("--kind-limit %s: %q is not a whole number of at least 1", arg, value)
+	}
+	return key, n, nil
+}

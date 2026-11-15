@@ -1,0 +1,325 @@
+// Package catalog validates looprail files and lists the looprails of a
+// project and of the home directory. looprail validate and list print what
+// it finds, and so do the MCP tools.
+package catalog
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/internal/std"
+	"github.com/SkyG-Org/LoopRail/internal/tui"
+)
+
+const (
+	ScopeProject = "project"
+	ScopeGlobal  = "global"
+)
+
+// LoadError is one load error as JSON: the same field and message the text
+// output prints as "field: message", the rule it breaks and, for a run
+// block whose looprail does not load, that looprail's own errors.
+type LoadError struct {
+	Field    string      `json:"field"`
+	Message  string      `json:"message"`
+	Rule     string      `json:"rule,omitempty"`
+	Looprail string      `json:"workflow,omitempty"`
+	Errors   []LoadError `json:"errors,omitempty"`
+}
+
+func loadErrors(errs looprail.Errors) []LoadError {
+	out := make([]LoadError, len(errs))
+	for i, e := range errs {
+		out[i] = LoadError{Field: e.Field, Message: e.Msg, Rule: e.Rule, Looprail: e.Looprail, Errors: loadErrors(e.Nested)}
+	}
+	return out
+}
+
+// LoadAll loads the looprail at path and every looprail it runs, with run
+// block paths relative to base, and returns what is wrong.
+func LoadAll(path, base string) (*looprail.File, looprail.Errors) {
+	f, err := looprail.Load(path)
+	if err == nil {
+		err = f.LoadRuns(base)
+	}
+	if err == nil {
+		return f, nil
+	}
+	var errs looprail.Errors
+	if !errors.As(err, &errs) {
+		errs = looprail.Errors{{Msg: err.Error()}}
+	}
+	return nil, errs
+}
+
+// Validation is what looprail validate reports for one file.
+type Validation struct {
+	File   string      `json:"file"`
+	Valid  bool        `json:"valid"`
+	Errors []LoadError `json:"errors"`
+
+	errs looprail.Errors
+}
+
+// Validate loads the looprail at path and every looprail it runs, with run
+// block paths relative to base.
+func Validate(path, base string) Validation {
+	_, v := Load(path, base)
+	return v
+}
+
+// Load is Validate with the file it loaded, for a command that reports the
+// same errors and then works on the looprail.
+func Load(path, base string) (*looprail.File, Validation) {
+	f, errs := LoadAll(path, base)
+	return f, Validation{File: path, Valid: len(errs) == 0, Errors: loadErrors(errs), errs: errs}
+}
+
+func (v Validation) JSON() []byte {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	return append(b, '\n')
+}
+
+func (v Validation) Text() string {
+	if v.Valid {
+		return v.File + " is valid\n"
+	}
+	return fmt.Sprintf("%s is not valid:\n%s\n", v.File, v.ErrorText())
+}
+
+// ErrorText is the errors as Text prints them, without the line naming the
+// file.
+func (v Validation) ErrorText() string {
+	return fmt.Sprint(v.errs)
+}
+
+// Listed is one looprail file found by List. A file that does not load has
+// no description or inputs, and carries its errors. Its name is still its
+// name field when that can be read, or else its file name, so it keeps the
+// name from a file of another scope.
+type Listed struct {
+	Name        string      `json:"name,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Scope       string      `json:"scope"`
+	File        string      `json:"file"`
+	Inputs      []std.Field `json:"inputs,omitempty"`
+	Steps       []Step      `json:"steps,omitempty"`
+	Clash       bool        `json:"clash,omitempty"`
+	Errors      []LoadError `json:"errors,omitempty"`
+
+	decls []looprail.Input
+}
+
+// Step is one step or looprail step of a listed looprail. A looprail step has kind
+// run and no description.
+type Step struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Description string `json:"description,omitempty"`
+}
+
+func steps(f *looprail.File) []Step {
+	out := make([]Step, len(f.Steps))
+	for i, s := range f.Steps {
+		out[i] = Step{Name: s.Name, Kind: s.Kind, Description: s.Description}
+	}
+	return out
+}
+
+type Clash struct {
+	Name  string   `json:"name"`
+	Files []string `json:"files"`
+}
+
+type Listing struct {
+	Looprails []Listed `json:"workflows"`
+	Clashes   []Clash  `json:"clashes"`
+}
+
+// LooprailsDir is the looprails folder of a scope's directory. A directory
+// that has only .agents/workflows, the folder's name before the rename to
+// looprails, has that one, until the next release.
+func LooprailsDir(dir string) string {
+	now := filepath.Join(dir, ".agents", "looprails")
+	if _, err := os.Stat(now); err == nil {
+		return now
+	}
+	if st, err := os.Stat(filepath.Join(dir, ".agents", "workflows")); err == nil && st.IsDir() {
+		return filepath.Join(dir, ".agents", "workflows")
+	}
+	return now
+}
+
+// Files lists the looprail files in dir, the .toml and .json files, and
+// not those of its subfolders.
+func Files(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if ext != ".toml" && ext != ".json" {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		if st, err := os.Stat(path); err != nil || st.IsDir() {
+			continue
+		}
+		out = append(out, path)
+	}
+	return out, nil
+}
+
+// scan lists the looprail files in dir, a scope's looprails folder. A
+// folder that does not exist is an empty scope.
+func scan(dir, scope, base string) ([]Listed, error) {
+	paths, err := Files(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Listed
+	for _, path := range paths {
+		l := Listed{Scope: scope, File: path}
+		f, errs := LoadAll(path, base)
+		if errs != nil {
+			l.Name, l.Errors = nameOf(path), loadErrors(errs)
+		} else {
+			l.Name, l.Description, l.Inputs, l.Steps, l.decls = f.Name, f.Description, std.Fields(f.Static), steps(f), f.Static
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// List finds the looprails of the project in dir and the global ones in
+// home, or only the global ones. A name more than one file has is a clash.
+func List(dir, home string, global bool) (Listing, error) {
+	type place struct{ dir, scope string }
+	places := []place{{LooprailsDir(home), ScopeGlobal}}
+	project, _ := filepath.Abs(LooprailsDir(dir))
+	if abs, _ := filepath.Abs(LooprailsDir(home)); !global && project != abs {
+		places = append([]place{{LooprailsDir(dir), ScopeProject}}, places...)
+	}
+	res := Listing{Looprails: []Listed{}, Clashes: []Clash{}}
+	for _, p := range places {
+		found, err := scan(p.dir, p.scope, dir)
+		if err != nil {
+			return res, err
+		}
+		res.Looprails = append(res.Looprails, found...)
+	}
+	files := map[string][]string{}
+	var names []string
+	for _, l := range res.Looprails {
+		if l.Name == "" {
+			continue
+		}
+		if files[l.Name] == nil {
+			names = append(names, l.Name)
+		}
+		files[l.Name] = append(files[l.Name], l.File)
+	}
+	for _, name := range names {
+		if len(files[name]) > 1 {
+			res.Clashes = append(res.Clashes, Clash{Name: name, Files: files[name]})
+		}
+	}
+	for i, l := range res.Looprails {
+		res.Looprails[i].Clash = len(files[l.Name]) > 1
+	}
+	return res, nil
+}
+
+func (res Listing) JSON() []byte {
+	b, _ := json.MarshalIndent(res, "", "  ")
+	return append(b, '\n')
+}
+
+// WriteText writes the listing as looprail list prints it.
+func (res Listing) WriteText(w io.Writer) {
+	if len(res.Looprails) == 0 {
+		fmt.Fprintln(w, "no looprails found")
+		return
+	}
+	for _, l := range res.Looprails {
+		if l.Errors != nil {
+			fmt.Fprintf(w, "%s (%s) is not valid:\n", l.File, l.Scope)
+			for _, line := range errorLines(l.Errors) {
+				fmt.Fprintf(w, "  %s\n", line)
+			}
+			continue
+		}
+		fmt.Fprintf(w, "%s (%s) %s\n", l.Name, l.Scope, l.File)
+		if l.Description != "" {
+			fmt.Fprintf(w, "  %s\n", l.Description)
+		}
+		for _, in := range l.decls {
+			fmt.Fprintf(w, "  input %s: %s\n", in.Name, describe(in))
+			if in.Description != "" {
+				fmt.Fprintf(w, "    %s\n", in.Description)
+			}
+		}
+		for _, s := range l.Steps {
+			fmt.Fprintf(w, "  step %s (%s)\n", s.Name, s.Kind)
+			if s.Description != "" {
+				fmt.Fprintf(w, "    %s\n", s.Description)
+			}
+		}
+	}
+	for _, c := range res.Clashes {
+		fmt.Fprintf(w, "clash: %s is the name of %s\n", c.Name, strings.Join(c.Files, " and "))
+	}
+}
+
+func errorLines(errs []LoadError) []string {
+	var lines []string
+	for _, e := range errs {
+		text := e.Message
+		if e.Field != "" {
+			text = e.Field + ": " + text
+		}
+		lines = append(lines, strings.Split(text, "\n")...)
+	}
+	return lines
+}
+
+func describe(in looprail.Input) string {
+	d := tui.Describe(in.Decl)
+	if in.Default == nil {
+		d += ", required"
+	}
+	return d
+}
+
+// nameOf is the name field of a looprail file that does not load, or its
+// file name when the field cannot be read.
+func nameOf(path string) string {
+	var f struct {
+		Name string `toml:"name" json:"name"`
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		if strings.EqualFold(filepath.Ext(path), ".json") {
+			json.Unmarshal(data, &f)
+		} else {
+			toml.Unmarshal(data, &f)
+		}
+	}
+	if strings.TrimSpace(f.Name) != "" {
+		return f.Name
+	}
+	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+}

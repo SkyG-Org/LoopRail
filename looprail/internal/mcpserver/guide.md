@@ -1,0 +1,194 @@
+# Running and writing looprails
+
+A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec: `get_looprail_file_spec`, or the resource `nbot://looprails/spec`.
+
+## Find a looprail
+
+`list_looprails` lists the looprails in `.agents/looprails` of the project and of your home directory, with their inputs. A name that more than one file has is a clash; name the file you mean.
+
+```json
+{"scope": "all"}
+```
+
+`validate_looprail` loads a file and every looprail it runs, and lists what is wrong with each, naming the field. Nothing runs.
+
+```json
+{"file": ".agents/looprails/release.toml"}
+```
+
+## Start a run
+
+`start_looprail` starts a run and answers at once with its `run_id` and its state. It never waits for the run to finish.
+
+```json
+{"file": ".agents/looprails/release.toml", "inputs": {"version": "1.4.0"}}
+```
+
+Each run gets its own run folder under the runs folder (`LOOPRAIL_RUN_DIR`, by default `.tmp/agents/looprail/runs`), as `<run_id>`, so two runs of the same looprail with the same inputs never share one. The run works in the server's project folder, the folder it was started in unless it was given `--dir`.
+
+Leave `inputs` out, or give some of them, and the run is `awaiting_inputs`: its pending request of kind `inputs` carries the form's schema, one field per static input with its `name`, `type`, `description` and any `values`, `min`, `max`, `min_length`, `max_length` and `default`. A field with no default is required.
+
+Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for the one above), whose arguments are the looprail's inputs. Calling it is `start_looprail` with that file, and calling it with only `run_id` is `resume_looprail` for that run, which must be a run of the same looprail.
+
+```json
+{"version": "1.4.0"}
+```
+
+`"mode": "continue"` resumes the latest stopped run of the same file that left a checkpoint (with the same inputs, when you give them) instead of starting a new one. With none, the run starts from the first step and its status says so.
+
+## Watch a run
+
+`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Leave `run_id` out to see every run the server owns.
+
+```json
+{"run_id": "release-3f9a01c2", "wait_seconds": 60}
+```
+
+`wait_seconds` is how long a run that is running and asks for nothing is watched before the answer: 5 seconds when left out, `0` for an answer at once, at most 300. The answer comes as soon as anything changes. A run that waits for an answer, or has ended, is reported at once. While a run goes, pass 60 to 120 rather than calling quickly in a loop. `start_looprail` takes the same `wait_seconds`, so its answer already says how the run began: running, failed at once, or waiting for its inputs.
+
+Every status answer has the same parts, in this order:
+
+- `## Show the user`: the state line, the steps table and the `Tokens spent:` line. This is what the user sees from you after each call.
+- `## Waiting on you`, only when the run asks for something: each pending request and the call that answers it.
+- `## Details`: the run folder, the last event, the exit code, errors and the last output.
+- `## Next`: the one thing to do now, with a call ready to copy, such as `get_looprail_status {"run_id":"release-3f9a01c2","wait_seconds":120}` while the run goes.
+
+A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits: on each change and every 5 seconds, with the steps finished out of all the steps, and a message naming the running steps with their model and elapsed time, such as `review running (claude-agent-acp sonnet) 2m10s`. They stop when the call answers.
+
+| State | Meaning |
+|---|---|
+| `awaiting_inputs` | The run waits for its inputs. Nothing has run. |
+| `running` | Steps are running. |
+| `needs_input` | A step asks a person a question, or the run asks whether to continue from a checkpoint. |
+| `passed` | Every step passed or was skipped (exit 0). |
+| `failed` | A step failed, the file was not valid, or the run could not start (any other exit). The last output says why. |
+| `cancelled` | `cancel_looprail` stopped it. Its checkpoint is kept. |
+| `interrupted` | Its process stopped before it finished, for example when an earlier server was killed. Its checkpoint is kept. |
+
+A step whose harness hit a usage or rate limit fails with the outcome `limited`, and the status lists it. That is not a crash: wait for the limit to reset, then resume the run.
+
+## Report progress to the user
+
+`start_looprail` returns before the run finishes, so keep the user informed while it goes. Each answer tells you how: show the user its `## Show the user` part, and do what its `## Next` line says.
+
+- Say the run started, with the looprail, its `run_id` and its inputs.
+- Watch it with the call `## Next` gives, `get_looprail_status` with `wait_seconds` 60 to 120. After each wait, show the user the steps as a table, copied from the status's `Steps:` table, one row per step in the looprail's order, with these columns:
+
+  | Step | Status | Elapsed | Model | Tokens | Brief | Input | Output |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `code` | passed | 3m07s | claude-agent-acp opus | 120.4k in / 6.1k out | [code.md](file:///repo/briefs/code.md) | brief code.md [needs plan] | branch=fix-1 |
+  | `review` | running | 41s | claude-agent-acp sonnet | 38.2k context | [review.md](file:///repo/briefs/review.md) | brief review.md [needs code] | - |
+  | `test` | pending | - | - | - | - | go test ./... | - |
+
+  Tokens spent: 120.4k in / 6.1k out, 38.2k context
+
+  - **Status** is the step's status, with its loop, accepted, items or error notes.
+  - **Elapsed** is how long the step has run, still counting for a running step, and `-` before it starts.
+  - **Model** is the harness and model of an agent step, so say which model is running a step now. It is `-` for a step with no model.
+  - **Tokens** is what the step's agents spent: input (cached tokens included) and output of the turns that ended, over all the step's loops, and the context of a turn still running, the only figure a harness gives before the turn ends. It is `-` for a step that spent none. Copy the `Tokens spent:` line under the table too, the run's total so far.
+  - **Brief** links the step's brief file, and is `-` for a step without one.
+  - **Input** and **Output** are the status's one-line summaries of what the step is given and what it produced. Do not invent them for a step that has none; leave `-`.
+  Under the table, say in a line or two what changed: steps finished, the step running now, and output that matters.
+- In Claude Code, `looprail install` adds a status line (`looprail statusline`) that shows the active runs under the prompt, and a PostToolUse hook (`looprail hook post-tool-use`) that shows the user the run's state and a line per step after each `start_looprail`, `get_looprail_status` and `provide_looprail_input` call. The user sees that status without you, so when the hook is installed you may leave out the full table and say only what changed; still show the final table when the run ends.
+- When the run needs input, say what it asks. Answer it yourself only if the user already gave you the answer; otherwise ask them.
+- When it ends, show the table once more with the final state, and on a failure name the failed step and its last output. For `limited`, say when to resume.
+- Report only what the status says; never guess a step's result.
+
+## Answer a run
+
+A run in `awaiting_inputs` or `needs_input` does not move on until `provide_looprail_input` answers it. Each pending request has an `id` and a `kind`.
+
+The inputs, for a request of kind `inputs`. A value still wrong comes back in the request's `errors`, naming the field, and the run waits again:
+
+```json
+{"run_id": "release-3f9a01c2", "inputs": {"version": "1.4.0"}}
+```
+
+A question, of kind `question`, answered by its id. When a step runs for each item of a list, several questions can be open at once; answer each by its id, in any order:
+
+```json
+{"run_id": "release-3f9a01c2", "id": "q2", "text": "continue"}
+```
+
+What the text does is the step's business. For a human step it is the step's `answer` output, and `stop` ends the run at that step.
+
+A question may carry `choices`. When a step fails, its question also carries `failure`: the step's error, the end of the failed command's output and the path of its full log, which `get_looprail_status` shows under "Waiting on you". Answer it with one of its choices as `action`: `retry` to run the step again, with `text` as feedback that an agent or agent-gate step gets in its prompt beside the error, `skip` to go on past the failure or `stop` to end the run, with `text` beside those as a note if you like:
+
+```json
+{"run_id": "release-3f9a01c2", "id": "q3", "action": "retry", "text": "The test needs the fixture from testdata; use it."}
+```
+
+A step offers `retry` 3 times per loop, or as many as its `max_retries` says, and then only `skip` and `stop`. The step list shows each retry with its feedback.
+
+A human step that declares `choices` offers those, and the chosen one becomes its `answer`. An action the question does not offer is refused, and the question still waits. Plain `text` still answers any question.
+
+A checkpoint, of kind `checkpoint`: `true` continues from it, `false` starts from the first step:
+
+```json
+{"run_id": "release-3f9a01c2", "continue": true}
+```
+
+Give one kind of answer: `inputs`, `text` or `action` (or both) for a question, or `continue`. `id` may be left out when only one request of that kind is open.
+
+## Stop and resume a run
+
+`cancel_looprail` interrupts the run's process and everything it started, and keeps its checkpoint. The run is then `cancelled`.
+
+```json
+{"run_id": "release-3f9a01c2"}
+```
+
+`resume_looprail` continues a cancelled, failed or interrupted run from its checkpoint, in the same run folder, with the inputs the checkpoint recorded. What the checkpoint marks finished does not run again; a step in flight runs again. A resume is refused when the looprail file, a file it runs, a brief or the inputs changed since the checkpoint was saved: start a new run then.
+
+When the server starts, it looks in the runs folder and reports every run that left a checkpoint: as `interrupted` when it stopped before it finished, and as `failed` when it ended, for example when the harness that started an earlier server exited and the server stopped its runs. They are never started again on their own, and `resume_looprail` continues them.
+
+When the client closes the server, every run it owns is cancelled the same way, and keeps its checkpoint.
+
+## Capacity
+
+Runs are not capped by count, so a start or resume is never refused for how many runs are active. Instead every step takes a slot of its kind, shared by every run in your home, whichever server or terminal started it: at most 30 agent steps (`agent` and `agent-gate`), 10 shell steps per CPU (`shell` and `shell-gate`), 50 `mcp` steps and 50 API calls (`api` and `decision-model`) run at once. A step whose kind is full waits for a free slot, and the run says so in its output. The server passes its `--kind-limit kind=N` flags on to its runs.
+
+A looprail's `[limits.<key>] max_parallel` caps how many of its own units hold that key at once, such as `shell` or `agent.claude-agent-acp`. It caps each run on its own, not the server. `get_looprail_capacity` shows both: per kind the steps running in your home against its limit, and per limit key the slots in use and waiting summed over the runs, each run's share and its own `max`.
+
+## Write a looprail
+
+Put a project's looprails in `.agents/looprails/<name>.toml`, and your own in `~/.agents/looprails/`. A folder that has only `.agents/workflows/`, their old place, is read from there until the next release. A small one:
+
+```toml
+name = "release"
+description = "Tag a release after the tests pass and a person agrees."
+
+[inputs.static]
+version = { type = "string", description = "The version to tag, without the leading v.", min_length = 1 }
+
+[[step.test]]
+kind = "shell"
+description = "Runs the test suite."
+run = ["go test ./..."]
+
+[[step.approve]]
+kind = "human"
+description = "Asks a person whether to tag the release."
+needs = ["test"]
+ask = "Tag {{ inputs.version }}?"
+
+[[step.tag]]
+kind = "shell"
+description = "Tags the commit with the version."
+needs = ["approve"]
+run = ["git tag v{{ inputs.version }}"]
+```
+
+- Each step is `[[step.<name>]]` with a `kind`: `shell`, `shell-gate`, `agent`, `agent-gate`, `decision-model`, `human`, `api`, `mcp` or `looprail`, which runs another looprail file.
+- `needs` orders the steps; steps with nothing between them run at the same time.
+- Every static input, step and declared output has a `description`, one sentence on what it is for; a file that leaves one out does not load.
+- `{{ }}` references pass inputs and outputs between steps. A shell step writes outputs to `$NBOT_LR_OUTPUTS` and declares them under `[step.<name>.outputs]`.
+- `for_each` runs a step once per item of a list, and `on_fail` sends a failed step back to an earlier one.
+- An agent step names its harness and model in `agent` and reads its instructions from a `brief` file next to the looprail.
+- An `api` step sends one HTTP request, and an `mcp` step calls one tool on an MCP server. A token comes from looprail's environment as `{{ env.<NAME> }}`, which only their `url`, `headers`, `body`, `command` and `arguments` may hold, and its value is hidden from everything the run writes.
+
+The spec has every field, with examples. After you write or change a file, call `validate_looprail` and fix what it names before you start a run.
+
+## Update a looprail
+
+Change the file, then validate it. A run loads its looprail when it starts, so a change reaches the runs started after it. A stopped run whose file changed cannot be resumed from its checkpoint, because the checkpoint records the hash of every file it ran: start a new run.

@@ -1,0 +1,908 @@
+// Package harness drives an agent harness over the Agent Client Protocol:
+// it spawns the harness, opens a session, applies the model through the
+// session's config options and runs one prompt turn.
+package harness
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/SkyG-Org/LoopRail/bgtask"
+)
+
+const (
+	closeWait = 5 * time.Second
+	killWait  = 5 * time.Second
+)
+
+// Spec says which harness to start and how.
+type Spec struct {
+	// Command is the argument vector to spawn.
+	Command []string
+	Model   string
+	// Cwd is where the harness runs and the session's directory. Empty means
+	// the current directory.
+	Cwd string
+	Env []string
+	// Stderr receives the harness's own output.
+	Stderr io.Writer
+	// ReadOnly allows only tool calls of kind read, search and fetch, and
+	// refuses file writes through the client.
+	ReadOnly bool
+	// Commands lets a ReadOnly session run commands too.
+	Commands bool
+	// Override asks a person whether a ReadOnly session may make a call it
+	// would refuse. Nil refuses it.
+	Override func(context.Context, RefusedCall) (Allowance, error)
+	// OnContext hears each size of the running turn's context the harness
+	// reports, in tokens.
+	OnContext func(int)
+	// OnChange hears what each tool call that changed or read files did,
+	// once it completed.
+	OnChange func(Change)
+	// OnThought hears each chunk of the agent's thinking, as it streams.
+	OnThought func(string)
+	// OnMessage hears each chunk of what the agent says, as it streams.
+	OnMessage func(string)
+	// OnTool hears a line as each tool call starts and as it ends, and
+	// OnFile the path and start of each file a finished call wrote or read.
+	OnTool func(string)
+	OnFile func(string)
+	// MCPServers are the stdio MCP servers the session gets.
+	MCPServers []MCPServer
+	// IdleLimit is how long the turn may wait for its background tasks with
+	// no update before it fails. Zero waits without limit.
+	IdleLimit time.Duration
+	// Final reports whether a last message ends the turn once nothing is
+	// live. When it does not, the turn waits a moment for a background task
+	// the harness has yet to report. Nil takes every message as final.
+	Final func(text string) bool
+	// Grace is how long the turn waits for an autonomous turn after a
+	// background task ends, or for a task to be reported. Zero is
+	// bgtask.DefaultGrace.
+	Grace time.Duration
+	// Quiet is how long an autonomous turn the harness does not announce may
+	// go silent before it is taken to have ended. Zero is bgtask.DefaultQuiet.
+	Quiet time.Duration
+	// OnWaiting hears what the turn waits for, as bgtask.Tracker.Waiting
+	// says it, each time it changes after session/prompt returned, and ""
+	// once the wait ends.
+	OnWaiting func(string)
+	// OnTask hears each background task update.
+	OnTask func(bgtask.Update)
+}
+
+// MCPServer is a stdio MCP server the harness starts for the session, with
+// Env on top of what the harness gives it.
+type MCPServer struct {
+	Name    string            `json:"name"`
+	Command string            `json:"command"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+}
+
+func (s *Session) mcpServers() []acp.McpServer {
+	out := []acp.McpServer{}
+	for _, m := range s.spec.MCPServers {
+		env := []acp.EnvVariable{}
+		for _, k := range slices.Sorted(maps.Keys(m.Env)) {
+			env = append(env, acp.EnvVariable{Name: k, Value: m.Env[k]})
+		}
+		out = append(out, acp.McpServer{Stdio: &acp.McpServerStdio{Name: m.Name, Command: m.Command, Args: append([]string{}, m.Args...), Env: env}})
+	}
+	return out
+}
+
+// RefusedCall is a tool call a gate may not make: its title and its kind,
+// "none" when the harness gave none.
+type RefusedCall struct {
+	Tool string
+	Kind string
+}
+
+// Allowance is what a person decided about a refused call.
+type Allowance int
+
+const (
+	Refuse Allowance = iota
+	// AllowOnce allows this one call.
+	AllowOnce
+	// AllowKind allows this call and every later one of its kind in the session.
+	AllowKind
+)
+
+// LimitedError is a usage or rate limit refusal, which is its own outcome.
+type LimitedError struct {
+	Msg string
+}
+
+func (e *LimitedError) Error() string { return "the harness hit a usage limit: " + e.Msg }
+
+// PermissionError is a permission the session asked for and did not get.
+type PermissionError struct {
+	Tool string
+	Why  string
+}
+
+func (e *PermissionError) Error() string {
+	return fmt.Sprintf("permission refused for %s: %s", e.Tool, e.Why)
+}
+
+// Usage is what the harness reported a turn used. The figures are a lower
+// bound: a harness may leave work out of them.
+type Usage struct {
+	InputTokens  int  `json:"input_tokens"`
+	OutputTokens int  `json:"output_tokens"`
+	TotalTokens  int  `json:"total_tokens"`
+	CachedRead   int  `json:"cached_read_tokens,omitempty"`
+	CachedWrite  int  `json:"cached_write_tokens,omitempty"`
+	Thought      int  `json:"thought_tokens,omitempty"`
+	ContextUsed  int  `json:"context_used,omitempty"`
+	LowerBound   bool `json:"lower_bound"`
+}
+
+// Add is the usage of two turns of one session together.
+func (u Usage) Add(v Usage) Usage {
+	return Usage{
+		InputTokens: u.InputTokens + v.InputTokens, OutputTokens: u.OutputTokens + v.OutputTokens, TotalTokens: u.TotalTokens + v.TotalTokens,
+		CachedRead: u.CachedRead + v.CachedRead, CachedWrite: u.CachedWrite + v.CachedWrite, Thought: u.Thought + v.Thought,
+		ContextUsed: v.ContextUsed, LowerBound: u.LowerBound || v.LowerBound,
+	}
+}
+
+// Turn is the end of one prompt turn.
+type Turn struct {
+	// Text is the last assistant message.
+	Text  string
+	Stop  acp.StopReason
+	Usage Usage
+}
+
+// Session is a started harness with one open session.
+type Session struct {
+	spec   Spec
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	conn   *acp.ClientSideConnection
+	id     acp.SessionId
+	client *client
+	stderr *lockedWriter
+	exited chan struct{}
+	// async is set when the harness advertised the AIR asyncTasks
+	// capability.
+	async bool
+	// Agent and Version are the name and version the harness gave in
+	// initialize.
+	Agent   string
+	Version string
+	// Models are what the session's model option offers, and DefaultModel
+	// the one it held before any was applied. Both are empty when the
+	// harness has no model option.
+	Models       []Model
+	DefaultModel string
+}
+
+// Model is one value of a session's model option.
+type Model struct {
+	ID   string
+	Name string
+}
+
+// Start spawns the harness, initializes it, opens a session in the spec's
+// directory and applies the model. A model that is not offered, or not
+// applied, is an error naming the model.
+func Start(ctx context.Context, spec Spec) (*Session, error) {
+	if len(spec.Command) == 0 {
+		return nil, errors.New("the agent has no command")
+	}
+	cwd, err := filepath.Abs(cmp.Or(spec.Cwd, "."))
+	if err != nil {
+		return nil, err
+	}
+	stderr := &lockedWriter{w: cmp.Or[io.Writer](spec.Stderr, io.Discard)}
+	cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
+	cmd.Dir, cmd.Env, cmd.Stderr = cwd, spec.Env, stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = killWait
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("starting %s: %w", spec.Command[0], err)
+	}
+	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, override: spec.Override, onContext: spec.OnContext, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
+		onWaiting: spec.OnWaiting, onTask: spec.OnTask, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, log: stderr, banned: map[acp.ToolCallId]bool{},
+		applied: make(chan struct{}, 1)}
+	s := &Session{spec: spec, cmd: cmd, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
+	c.tasks = bgtask.New(bgtask.WithGrace(s.grace()), bgtask.WithQuiet(cmp.Or(spec.Quiet, bgtask.DefaultQuiet)))
+	go func() {
+		cmd.Wait()
+		close(s.exited)
+	}()
+	gate := &gatedReader{r: newUpdateFilter(stdout), open: make(chan struct{})}
+	s.conn = acp.NewClientSideConnection(s.client, stdin, gate)
+	s.conn.SetLogger(slog.New(slog.NewTextHandler(stderr, nil)))
+	close(gate.open)
+	if err := s.open(ctx, cwd); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// call runs one request, and fails it when the harness exits first.
+func call[T any](ctx context.Context, s *Session, what string, f func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-s.exited:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	v, err := f(ctx)
+	if err == nil {
+		return v, nil
+	}
+	select {
+	case <-s.conn.Done():
+		select {
+		case <-s.exited:
+			return v, fmt.Errorf("%s: the harness exited (%v)", what, s.cmd.ProcessState)
+		case <-time.After(closeWait):
+			return v, fmt.Errorf("%s: the harness closed its connection", what)
+		}
+	case <-s.exited:
+		return v, fmt.Errorf("%s: the harness exited (%v)", what, s.cmd.ProcessState)
+	default:
+	}
+	return v, fmt.Errorf("%s: %w", what, err)
+}
+
+func (s *Session) open(ctx context.Context, cwd string) error {
+	init, err := call(ctx, s, "initialize", func(ctx context.Context) (acp.InitializeResponse, error) {
+		return s.conn.Initialize(ctx, acp.InitializeRequest{
+			ProtocolVersion: acp.ProtocolVersionNumber,
+			ClientCapabilities: acp.ClientCapabilities{
+				Fs:   acp.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: !s.spec.ReadOnly},
+				Meta: bgtask.ClientMeta(nil),
+			},
+			ClientInfo: &acp.Implementation{Name: "looprail", Version: "1"},
+		})
+	})
+	if err != nil {
+		return err
+	}
+	if init.AgentInfo != nil {
+		s.Agent, s.Version = init.AgentInfo.Name, init.AgentInfo.Version
+	}
+	s.async = bgtask.Advertised(init.Meta)
+	sess, err := call(ctx, s, "session/new", func(ctx context.Context) (acp.NewSessionResponse, error) {
+		return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers()})
+	})
+	if err != nil {
+		return err
+	}
+	s.id = sess.SessionId
+	if opt := modelOption(sess.ConfigOptions); opt != nil {
+		s.Models, s.DefaultModel = models(opt), string(opt.CurrentValue)
+	}
+	if s.spec.Model == "" {
+		return nil
+	}
+	return s.setModel(ctx, sess.ConfigOptions)
+}
+
+// ModelNotOfferedError is the error of a model the harness does not offer.
+type ModelNotOfferedError struct {
+	Model   string
+	Offered []string
+}
+
+func (e *ModelNotOfferedError) Error() string {
+	return fmt.Sprintf("model %s is not offered; the harness offers %s", e.Model, strings.Join(e.Offered, ", "))
+}
+
+func (s *Session) setModel(ctx context.Context, options []acp.SessionConfigOption) error {
+	model := s.spec.Model
+	opt := modelOption(options)
+	if opt == nil {
+		return fmt.Errorf("model %s: the harness offers no model option in its session configOptions", model)
+	}
+	values := optionValues(opt)
+	if !slices.Contains(values, model) {
+		return &ModelNotOfferedError{Model: model, Offered: values}
+	}
+	resp, err := call(ctx, s, "session/set_config_option", func(ctx context.Context) (acp.SetSessionConfigOptionResponse, error) {
+		return s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
+			SessionId: s.id, ConfigId: opt.Id, Value: acp.SessionConfigValueId(model),
+		}})
+	})
+	if err != nil {
+		return fmt.Errorf("model %s: %w", model, err)
+	}
+	after := modelOption(resp.ConfigOptions)
+	if after == nil || string(after.CurrentValue) != model {
+		current := "nothing"
+		if after != nil {
+			current = string(after.CurrentValue)
+		}
+		return fmt.Errorf("model %s was not applied; the session's model is %s", model, current)
+	}
+	return nil
+}
+
+func modelOption(options []acp.SessionConfigOption) *acp.SessionConfigOptionSelect {
+	for _, o := range options {
+		if o.Select != nil && o.Select.Category != nil && *o.Select.Category == acp.SessionConfigOptionCategoryModel {
+			return o.Select
+		}
+	}
+	for _, o := range options {
+		if o.Select != nil && o.Select.Id == "model" {
+			return o.Select
+		}
+	}
+	return nil
+}
+
+func models(o *acp.SessionConfigOptionSelect) []Model {
+	var out []Model
+	add := func(v acp.SessionConfigSelectOption) {
+		out = append(out, Model{ID: string(v.Value), Name: v.Name})
+	}
+	if u := o.Options.Ungrouped; u != nil {
+		for _, v := range *u {
+			add(v)
+		}
+	}
+	if g := o.Options.Grouped; g != nil {
+		for _, group := range *g {
+			for _, v := range group.Options {
+				add(v)
+			}
+		}
+	}
+	return out
+}
+
+func optionValues(o *acp.SessionConfigOptionSelect) []string {
+	var out []string
+	for _, m := range models(o) {
+		out = append(out, m.ID)
+	}
+	return out
+}
+
+// limitKinds are the errorKind values claude-agent-acp puts in an error's
+// data for a rate limit, an overloaded API or an account with no quota left.
+var limitKinds = []string{"rate_limit", "overloaded", "billing_error", "account_on_hold"}
+
+// limitText matches the start of a usage limit message: the phrasings
+// claude-agent-acp's SDK uses (USAGE_LIMIT_ERROR_PREFIXES), Claude Code's
+// own message for an API error it gave up retrying with a 429 or a 529, and a
+// few plain ones. It is anchored, so an error that merely mentions a 429 or a
+// quota is still a crash.
+var limitText = regexp.MustCompile(`(?i)^(internal error: )?(you've hit your|you've reached your|you're out of usage|your org is out of usage|(claude ai )?usage limit (reached|exceeded)|rate limit(ed| reached| exceeded)|too many requests|api error: (429|529) )`)
+
+// statusText matches Claude Code's message for an API error it gave up
+// retrying with a 429 or a 529. claude-agent-acp sends a 529 with the kind
+// server_error, so the status in the message is the only sign of it.
+var statusText = regexp.MustCompile(`(?i)^(internal error: )?api error: (429|529) `)
+
+// isLimitText reports whether text, a reply or the message of an error,
+// starts its last line as a usage or rate limit refusal does.
+func isLimitText(text string) bool {
+	return limitText.MatchString(strings.TrimSpace(lastLine(text)))
+}
+
+// isLimitError reports whether a prompt's error is a usage limit refusal.
+// Only an error the harness sent counts: its errorKind when it has one, with
+// the API status in the message, and otherwise its message.
+func isLimitError(err error) bool {
+	var re *acp.RequestError
+	if !errors.As(err, &re) {
+		return false
+	}
+	if data, ok := re.Data.(map[string]any); ok {
+		if kind, ok := data["errorKind"].(string); ok {
+			return slices.Contains(limitKinds, kind) || statusText.MatchString(re.Message)
+		}
+	}
+	return isLimitText(re.Message)
+}
+
+// Prompt runs one turn and returns its last assistant message. When
+// session/prompt ends with end_turn while a background task or an
+// autonomous turn is live, the turn goes on until nothing is, and the last
+// autonomous turn's message is the last message; a wait that goes
+// IdleLimit with no update is a bgtask.IdleError. A permission the session
+// is refused ends the turn at once with a PermissionError. A usage limit is
+// a LimitedError, also when the turn ends with end_turn and its last line is
+// a limit notice.
+func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	s.client.begin(s.id, func(err error) { cancel(err) })
+	s.client.tasks.PromptStarted()
+	resp, err := call(ctx, s, "session/prompt", func(ctx context.Context) (acp.PromptResponse, error) {
+		return s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
+	})
+	s.client.tasks.PromptEnded()
+	if err == nil && resp.StopReason == acp.StopReasonEndTurn && context.Cause(ctx) == nil && !isLimitText(s.client.lastText()) {
+		err = s.waitTasks(ctx)
+	}
+	turn := s.client.end()
+	if resp.Usage != nil {
+		turn.Usage = Usage{
+			InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, TotalTokens: resp.Usage.TotalTokens,
+			CachedRead: deref(resp.Usage.CachedReadTokens), CachedWrite: deref(resp.Usage.CachedWriteTokens), Thought: deref(resp.Usage.ThoughtTokens),
+			ContextUsed: turn.Usage.ContextUsed,
+		}
+	}
+	turn.Usage.LowerBound = true
+	turn.Stop = resp.StopReason
+	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+		return turn, cause
+	}
+	if err != nil {
+		if isLimitError(err) {
+			return turn, &LimitedError{Msg: err.Error()}
+		}
+		return turn, err
+	}
+	if turn.Stop == acp.StopReasonRefusal {
+		return turn, errors.New("the harness refused the prompt")
+	}
+	if isLimitText(turn.Text) {
+		return turn, &LimitedError{Msg: string(turn.Stop) + ": " + lastLine(turn.Text)}
+	}
+	if turn.Stop == acp.StopReasonEndTurn {
+		return turn, nil
+	}
+	return turn, fmt.Errorf("the turn ended with %s, not end_turn", turn.Stop)
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return lines[len(lines)-1]
+}
+
+func deref(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+// Close ends the session and stops the harness: it closes stdin, waits a
+// moment for the harness to exit, then kills its process group.
+func (s *Session) Close() error {
+	s.stdin.Close()
+	select {
+	case <-s.exited:
+	case <-time.After(closeWait):
+		syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+		<-s.exited
+	}
+	return s.stderr.Close()
+}
+
+// client answers what the harness asks of looprail during a turn.
+type client struct {
+	readOnly  bool
+	commands  bool
+	override  func(context.Context, RefusedCall) (Allowance, error)
+	onContext func(int)
+	onChange  func(Change)
+	onThought func(string)
+	onTool    func(string)
+	onFile    func(string)
+	onMessage func(string)
+	onWaiting func(string)
+	onTask    func(bgtask.Update)
+	// log hears each call a gate was refused.
+	log   io.Writer
+	tasks *bgtask.Tracker
+	// applied hears that a task update was applied.
+	applied chan struct{}
+
+	mu     sync.Mutex
+	id     acp.SessionId
+	refuse func(error)
+	text   strings.Builder
+	// fresh is set after a tool call, so the next text starts a new message.
+	fresh bool
+	usage Usage
+	// refused counts the calls a gate was refused in this turn, and banned
+	// holds those it may not make, so one that runs anyway fails the step.
+	refused int
+	banned  map[acp.ToolCallId]bool
+	// allowed holds the kinds a person allowed for the rest of the session,
+	// and permitted the calls they allowed. A call's announcement can arrive
+	// after its permission was answered, so a permitted call is never banned.
+	allowed   map[string]bool
+	permitted map[acp.ToolCallId]bool
+	// waiting is set while the turn waits for its background tasks, and
+	// waitingFor is what onWaiting last heard.
+	waiting    bool
+	waitingFor string
+	// calls holds the tool calls still running, to count what each did.
+	calls map[acp.ToolCallId]*toolCall
+}
+
+// gateRefusals is how many calls a gate may be refused in one turn and go
+// on. An agent that keeps asking for what it may not do fails the step.
+const gateRefusals = 5
+
+func (c *client) begin(id acp.SessionId, refuse func(error)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.id, c.refuse = id, refuse
+	c.text.Reset()
+	c.fresh = false
+	c.refused, c.banned = 0, map[acp.ToolCallId]bool{}
+}
+
+func (c *client) end() Turn {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refuse = nil
+	return Turn{Text: c.text.String(), Usage: c.usage}
+}
+
+func (c *client) fail(err error) {
+	c.mu.Lock()
+	refuse := c.refuse
+	c.mu.Unlock()
+	if refuse != nil {
+		refuse(err)
+	}
+}
+
+// readOnlyKind reports whether a gate may make a tool call of this kind. Only
+// reading, searching and fetching are allowed; any other kind, a missing one
+// included, might change something, so a gate may not make it.
+func readOnlyKind(kind *acp.ToolKind) bool {
+	if kind == nil {
+		return false
+	}
+	switch *kind {
+	case acp.ToolKindRead, acp.ToolKindSearch, acp.ToolKindFetch:
+		return true
+	}
+	return false
+}
+
+// toolSearch is Claude Code's tool that loads the definitions of tools it has
+// not loaded yet. claude-agent-acp reports it as kind other, but it changes
+// nothing, and a tool it loads is checked when it is called.
+const toolSearch = "ToolSearch"
+
+func kindName(kind *acp.ToolKind) string {
+	if kind == nil || *kind == "" {
+		return "none"
+	}
+	return string(*kind)
+}
+
+// gateMay reports whether a gate may make the tool call. c.mu must be held.
+func (c *client) gateMay(kind *acp.ToolKind, title string) bool {
+	if readOnlyKind(kind) || c.commands && kind != nil && *kind == acp.ToolKindExecute || c.allowed[kindName(kind)] {
+		return true
+	}
+	return title == toolSearch && (kind == nil || *kind == acp.ToolKindOther)
+}
+
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func title(tc acp.ToolCallUpdate) string {
+	if tc.Title != nil && *tc.Title != "" {
+		return fmt.Sprintf("%q", *tc.Title)
+	}
+	return "tool call " + string(tc.ToolCallId)
+}
+
+func (c *client) RequestPermission(ctx context.Context, p acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	want := []acp.PermissionOptionKind{acp.PermissionOptionKindAllowOnce, acp.PermissionOptionKindAllowAlways}
+	why := "the harness offered no option that allows it"
+	c.mu.Lock()
+	refused := c.readOnly && !c.gateMay(p.ToolCall.Kind, derefString(p.ToolCall.Title))
+	c.mu.Unlock()
+	if refused && c.personAllows(ctx, p.ToolCall) {
+		refused = false
+	}
+	if refused {
+		want, why = nil, c.gateOnly()
+		reject, ok := rejectOption(p.Options)
+		c.mu.Lock()
+		c.banned[p.ToolCall.ToolCallId] = true
+		c.refused++
+		n := c.refused
+		c.mu.Unlock()
+		if ok && n <= gateRefusals {
+			fmt.Fprintf(c.log, "looprail: refused %s: %s; the agent goes on without it\n", title(p.ToolCall), c.gateOnly())
+			return selected(reject), nil
+		}
+		if ok {
+			why = fmt.Sprintf("%s, and the agent asked for %d calls it may not make", c.gateOnly(), n)
+		}
+	}
+	for _, kind := range want {
+		for _, o := range p.Options {
+			if o.Kind == kind {
+				c.permit(p.ToolCall.ToolCallId)
+				return selected(o), nil
+			}
+		}
+	}
+	c.fail(&PermissionError{Tool: title(p.ToolCall), Why: why})
+	if reject, ok := rejectOption(p.Options); ok {
+		return selected(reject), nil
+	}
+	return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}, nil
+}
+
+// permit records that a call was allowed. Its announcement may have come
+// with a kind a gate may not make, or come late, so it is never banned.
+func (c *client) permit(id acp.ToolCallId) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.banned, id)
+	c.permitted[id] = true
+}
+
+// personAllows asks the person, when there is one, whether the gate may make
+// a call it would refuse.
+func (c *client) personAllows(ctx context.Context, tc acp.ToolCallUpdate) bool {
+	if c.override == nil {
+		return false
+	}
+	kind := kindName(tc.Kind)
+	a, err := c.override(ctx, RefusedCall{Tool: title(tc), Kind: kind})
+	if err != nil || a == Refuse {
+		return false
+	}
+	if a == AllowKind {
+		c.mu.Lock()
+		c.allowed[kind] = true
+		c.mu.Unlock()
+	}
+	fmt.Fprintf(c.log, "looprail: a person allowed %s (kind %s)\n", title(tc), kind)
+	return true
+}
+
+func (c *client) gateOnly() string {
+	if c.commands {
+		return "a gate may only read, search, fetch and run commands"
+	}
+	return "a gate may only read, search and fetch"
+}
+
+func rejectOption(options []acp.PermissionOption) (acp.PermissionOption, bool) {
+	for _, o := range options {
+		if o.Kind == acp.PermissionOptionKindRejectOnce || o.Kind == acp.PermissionOptionKindRejectAlways {
+			return o, true
+		}
+	}
+	return acp.PermissionOption{}, false
+}
+
+func selected(o acp.PermissionOption) acp.RequestPermissionResponse {
+	return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Selected: &acp.RequestPermissionOutcomeSelected{OptionId: o.OptionId}}}
+}
+
+// running reports whether a tool call's status says it runs or ran.
+func running(s acp.ToolCallStatus) bool {
+	return s == acp.ToolCallStatusInProgress || s == acp.ToolCallStatusCompleted
+}
+
+func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
+	if u := n.Update; u.AgentMessageChunk != nil || u.AgentThoughtChunk != nil || u.ToolCall != nil || u.ToolCallUpdate != nil {
+		c.tasks.Working()
+	} else {
+		c.tasks.Touch()
+	}
+	if used, ok := c.update(n); ok && c.onContext != nil {
+		c.onContext(used)
+	}
+	te := c.toolEvent(n.Update)
+	if te.counts() && c.onChange != nil {
+		c.onChange(te.change)
+	}
+	if l := te.line(); l != "" && c.onTool != nil {
+		c.onTool(l)
+	}
+	for _, f := range te.files {
+		if c.onFile != nil {
+			c.onFile(f)
+		}
+	}
+	if u := n.Update.AgentThoughtChunk; u != nil && u.Content.Text != nil && c.onThought != nil {
+		c.onThought(u.Content.Text.Text)
+	}
+	if u := n.Update.AgentMessageChunk; u != nil && u.Content.Text != nil && c.onMessage != nil {
+		c.onMessage(u.Content.Text.Text)
+	}
+	return nil
+}
+
+// update records a session update, and returns the context size when it
+// reports one.
+func (c *client) update(n acp.SessionNotification) (int, bool) {
+	u := n.Update
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case u.AgentMessageChunk != nil && u.AgentMessageChunk.Content.Text != nil:
+		if c.fresh {
+			c.text.Reset()
+			c.fresh = false
+		}
+		c.text.WriteString(u.AgentMessageChunk.Content.Text.Text)
+	case u.ToolCall != nil:
+		c.fresh = true
+		// A call is announced before its permission is asked. It fails the
+		// step only once it runs: a refused one is rejected and never does.
+		if c.readOnly && !c.permitted[u.ToolCall.ToolCallId] && !c.gateMay(&u.ToolCall.Kind, u.ToolCall.Title) {
+			c.banned[u.ToolCall.ToolCallId] = true
+			if running(u.ToolCall.Status) && c.refuse != nil {
+				c.refuse(&PermissionError{Tool: fmt.Sprintf("%q", u.ToolCall.Title), Why: c.gateOnly()})
+			}
+		}
+	case u.ToolCallUpdate != nil:
+		c.fresh = true
+		up := u.ToolCallUpdate
+		if c.readOnly && c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) && c.refuse != nil {
+			c.refuse(&PermissionError{Tool: "tool call " + string(up.ToolCallId), Why: c.gateOnly() + ", and it ran without being allowed"})
+		}
+	case u.UsageUpdate != nil:
+		c.usage.ContextUsed = u.UsageUpdate.Used
+		return u.UsageUpdate.Used, true
+	}
+	return 0, false
+}
+
+func (c *client) ReadTextFile(_ context.Context, p acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
+	if !filepath.IsAbs(p.Path) {
+		return acp.ReadTextFileResponse{}, fmt.Errorf("path must be absolute: %s", p.Path)
+	}
+	b, err := os.ReadFile(p.Path)
+	if err != nil {
+		return acp.ReadTextFileResponse{}, err
+	}
+	content := string(b)
+	if p.Line != nil || p.Limit != nil {
+		lines := strings.SplitAfter(content, "\n")
+		start := 0
+		if p.Line != nil && *p.Line > 1 {
+			start = min(*p.Line-1, len(lines))
+		}
+		end := len(lines)
+		if p.Limit != nil && *p.Limit > 0 {
+			end = min(start+*p.Limit, end)
+		}
+		content = strings.Join(lines[start:end], "")
+	}
+	return acp.ReadTextFileResponse{Content: content}, nil
+}
+
+func (c *client) WriteTextFile(_ context.Context, p acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
+	if c.readOnly {
+		err := &PermissionError{Tool: "writing " + p.Path, Why: c.gateOnly()}
+		c.fail(err)
+		return acp.WriteTextFileResponse{}, err
+	}
+	if !filepath.IsAbs(p.Path) {
+		return acp.WriteTextFileResponse{}, fmt.Errorf("path must be absolute: %s", p.Path)
+	}
+	if err := os.MkdirAll(filepath.Dir(p.Path), 0o755); err != nil {
+		return acp.WriteTextFileResponse{}, err
+	}
+	return acp.WriteTextFileResponse{}, os.WriteFile(p.Path, []byte(p.Content), 0o644)
+}
+
+var errNoTerminal = errors.New("looprail offers no terminal")
+
+func (c *client) CreateTerminal(context.Context, acp.CreateTerminalRequest) (acp.CreateTerminalResponse, error) {
+	return acp.CreateTerminalResponse{}, errNoTerminal
+}
+
+func (c *client) KillTerminal(context.Context, acp.KillTerminalRequest) (acp.KillTerminalResponse, error) {
+	return acp.KillTerminalResponse{}, errNoTerminal
+}
+
+func (c *client) TerminalOutput(context.Context, acp.TerminalOutputRequest) (acp.TerminalOutputResponse, error) {
+	return acp.TerminalOutputResponse{}, errNoTerminal
+}
+
+func (c *client) ReleaseTerminal(context.Context, acp.ReleaseTerminalRequest) (acp.ReleaseTerminalResponse, error) {
+	return acp.ReleaseTerminalResponse{}, errNoTerminal
+}
+
+func (c *client) WaitForTerminalExit(context.Context, acp.WaitForTerminalExitRequest) (acp.WaitForTerminalExitResponse, error) {
+	return acp.WaitForTerminalExitResponse{}, errNoTerminal
+}
+
+// lockedWriter serializes writes, and drops them once closed: the
+// connection logs from its own goroutine after the session is closed.
+type lockedWriter struct {
+	mu     sync.Mutex
+	w      io.Writer
+	closed bool
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return len(p), nil
+	}
+	return l.w.Write(p)
+}
+
+func (l *lockedWriter) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = true
+	return nil
+}
+
+// MergeEnv returns the KEY=value entries of base that over does not set,
+// then over's variables, sorted by name.
+func MergeEnv(base []string, over map[string]string) []string {
+	if len(over) == 0 {
+		return base
+	}
+	out := make([]string, 0, len(base)+len(over))
+	for _, kv := range base {
+		name, _, _ := strings.Cut(kv, "=")
+		if _, ok := over[name]; !ok {
+			out = append(out, kv)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(over)) {
+		out = append(out, name+"="+over[name])
+	}
+	return out
+}
+
+// gatedReader holds every read until open is closed. The connection
+// starts its receive goroutine in its constructor, and that goroutine
+// reads the logger, so the logger has to be set before the first read.
+type gatedReader struct {
+	r    io.Reader
+	open chan struct{}
+}
+
+func (g *gatedReader) Read(p []byte) (int, error) {
+	<-g.open
+	return g.r.Read(p)
+}

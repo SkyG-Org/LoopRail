@@ -1,0 +1,802 @@
+// Package supervisor runs looprails as child processes of looprail run
+// --std, one per run, and keeps what each one said: its state, its steps,
+// the requests it is waiting on and its last output. The child is the
+// authority on the run; the supervisor reads its events and writes the
+// answers it is given.
+package supervisor
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/internal/rundir"
+)
+
+type State string
+
+const (
+	AwaitingInputs State = "awaiting_inputs"
+	Running        State = "running"
+	NeedsInput     State = "needs_input"
+	Passed         State = "passed"
+	Failed         State = "failed"
+	Cancelled      State = "cancelled"
+	Interrupted    State = "interrupted"
+)
+
+// Live says the state belongs to a run whose child is running.
+func (s State) Live() bool {
+	return s == AwaitingInputs || s == Running || s == NeedsInput
+}
+
+type Mode string
+
+const (
+	Fresh    Mode = "fresh"
+	Continue Mode = "continue"
+)
+
+const (
+	settleWait = 3 * time.Second
+	answerWait = 2 * time.Second
+	killAfter  = 10 * time.Second
+	MaxWait    = 300 * time.Second
+)
+
+type Config struct {
+	// Scope is the folder whose .looprail/runs holds the run folders, unless
+	// LOOPRAIL_RUN_DIR names a folder for every project's runs.
+	Scope string
+	// Cwd is where each child runs, and what a relative looprail path is
+	// relative to.
+	Cwd string
+	// Command starts looprail; "run" and its arguments follow it.
+	Command []string
+	// KindLimits override the kind limits each child caps its steps with,
+	// a kind (agent, shell, mcp or api) to N. A kind left out keeps its
+	// default.
+	KindLimits map[string]int
+	// Log receives the supervisor's own lines. Nil discards them.
+	Log io.Writer
+	// KillAfter is how long a child has to stop after SIGINT before its
+	// process group is killed. The child is told it too, so it kills its
+	// own process group that long after its server goes away.
+	KillAfter time.Duration
+	// SlotsDir is where the runs of the home share the kind limits, read
+	// for the capacity. Empty reports none running.
+	SlotsDir string
+}
+
+// EnvKillAfter tells a run's child how long after its server goes away,
+// when its stdin ends or it gets SIGTERM, it kills its own process group if
+// it has not stopped by then.
+const EnvKillAfter = "NBOT_LR_KILL_AFTER"
+
+type Supervisor struct {
+	cfg      Config
+	discover sync.Once
+
+	mu      sync.Mutex
+	runs    map[string]*run
+	order   []string
+	changed chan struct{}
+	closed  bool
+	wg      sync.WaitGroup
+
+	// changes logs the runs' state changes, oldest first, for the Tasks
+	// layer's status notifications; seq numbers them.
+	changes []Change
+	seq     uint64
+}
+
+// Change is one run entering a state.
+type Change struct {
+	Seq   uint64
+	Run   string
+	State State
+	At    time.Time
+}
+
+const keepChanges = 1000
+
+func New(cfg Config) *Supervisor {
+	if cfg.KillAfter <= 0 {
+		cfg.KillAfter = killAfter
+	}
+	if cfg.Log == nil {
+		cfg.Log = io.Discard
+	}
+	return &Supervisor{cfg: cfg, runs: map[string]*run{}, changed: make(chan struct{})}
+}
+
+// RunsDir is the folder that holds the run folders.
+func (s *Supervisor) RunsDir() string {
+	return rundir.RunsDir(s.cfg.Scope)
+}
+
+func (s *Supervisor) logf(format string, args ...any) {
+	fmt.Fprintf(s.cfg.Log, "looprail mcp: "+format+"\n", args...)
+}
+
+// notify logs the runs' state changes and wakes every long poll. It must
+// be called with s.mu held.
+func (s *Supervisor) notify() {
+	now := time.Now().UTC()
+	for _, id := range s.order {
+		r := s.runs[id]
+		if r.state == r.reported {
+			continue
+		}
+		r.reported = r.state
+		r.changed = now
+		s.seq++
+		s.changes = append(s.changes, Change{Seq: s.seq, Run: id, State: r.state, At: now})
+	}
+	if len(s.changes) > keepChanges {
+		s.changes = slices.Delete(s.changes, 0, len(s.changes)-keepChanges)
+	}
+	close(s.changed)
+	s.changed = make(chan struct{})
+}
+
+// Changes returns the state changes numbered after since, the number of
+// the latest one, and a channel closed at the next change.
+func (s *Supervisor) Changes(since uint64) ([]Change, uint64, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, _ := slices.BinarySearchFunc(s.changes, since+1, func(c Change, seq uint64) int { return cmp.Compare(c.Seq, seq) })
+	return slices.Clone(s.changes[i:]), s.seq, s.changed
+}
+
+// Discover finds the runs under RunsDir that left a checkpoint, and reports
+// them as interrupted, or as failed when their record says they ended. It
+// runs once; every other method calls it first.
+func (s *Supervisor) Discover() {
+	s.discover.Do(s.scan)
+}
+
+func (s *Supervisor) scan() {
+	entries, err := os.ReadDir(s.RunsDir())
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			s.logf("reading %s: %v", s.RunsDir(), err)
+		}
+		return
+	}
+	var found []*run
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(s.RunsDir(), e.Name())
+		st, err := rundir.Read(dir)
+		if err != nil || !rundir.HasCheckpoint(dir) || rundir.Owned(dir) {
+			continue
+		}
+		// A run whose server stopped it, as when the harness that started the
+		// server exits, ends failed but keeps its checkpoint, so it can go on.
+		project, ok := s.projectOf(st)
+		if !ok {
+			continue
+		}
+		state := Failed
+		if rundir.Interrupted(dir, st) {
+			state = Interrupted
+		}
+		r := newRun(e.Name(), dir, absIn(project, st.File))
+		r.project = project
+		r.looprail, r.state, r.started, r.finished, r.changes = st.Looprail, state, st.Started, st.Finished, st.Changes
+		r.discovered = true
+		r.reported = state
+		r.changed = st.Started
+		if st.Finished != nil {
+			r.changed = *st.Finished
+		}
+		for _, step := range st.Steps {
+			r.stepAt(step.Name).Status = step.Status
+			r.stepAt(step.Name).Kind = step.Kind
+		}
+		found = append(found, r)
+	}
+	slices.SortFunc(found, func(a, b *run) int { return a.started.Compare(b.started) })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range found {
+		if s.runs[r.id] == nil {
+			s.add(r)
+		}
+	}
+	if len(found) > 0 {
+		s.logf("found %d interrupted run(s) in %s", len(found), s.RunsDir())
+	}
+}
+
+func (s *Supervisor) add(r *run) {
+	s.runs[r.id] = r
+	s.order = append(s.order, r.id)
+}
+
+func (s *Supervisor) abs(path string) string {
+	return absIn(s.cfg.Cwd, path)
+}
+
+func absIn(dir, path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, path)
+}
+
+// projectOf is the folder a discovered run continues in: the project it
+// recorded while that folder is still there, else Cwd. A shared runs folder
+// holds other projects' runs too, and a server for one project adopts only
+// its own.
+func (s *Supervisor) projectOf(st rundir.State) (string, bool) {
+	if st.Project == "" {
+		return s.cfg.Cwd, true
+	}
+	if rundir.SharedRunsDir() != "" && s.cfg.Scope == s.cfg.Cwd && st.Project != s.cfg.Cwd {
+		return "", false
+	}
+	if info, err := os.Stat(st.Project); err != nil || !info.IsDir() {
+		return s.cfg.Cwd, true
+	}
+	return st.Project, true
+}
+
+var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+func (s *Supervisor) newID(file string) string {
+	base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+	base = strings.Trim(unsafeName.ReplaceAllString(base, "-"), "-.")
+	if base == "" {
+		base = "run"
+	}
+	for {
+		b := make([]byte, 4)
+		rand.Read(b)
+		id := base + "-" + hex.EncodeToString(b)
+		if _, taken := s.runs[id]; !taken && !exists(filepath.Join(s.RunsDir(), id)) {
+			return id
+		}
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// active counts the runs whose child is running. It must be called with
+// s.mu held.
+func (s *Supervisor) active() int {
+	n := 0
+	for _, r := range s.runs {
+		if r.proc != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// claim makes room for one more run. Runs are never refused for their
+// count: their steps wait for the kind limits instead. It must be called
+// with s.mu held.
+func (s *Supervisor) claim() error {
+	if s.closed {
+		return errors.New("the server is shutting down")
+	}
+	return nil
+}
+
+// Start starts a run of the looprail file and returns once the child has
+// said what it is doing, or after a few seconds. inputs is nil when the
+// caller gave none, and the child then asks for them. In Continue mode the
+// latest run of the same file that stopped with a checkpoint, and whose
+// inputs match when inputs are given, is resumed instead.
+func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]any, mode Mode) (Status, error) {
+	s.Discover()
+	if file == "" {
+		return Status{}, errors.New("start_looprail needs the looprail file")
+	}
+	file = s.abs(file)
+	if st, err := os.Stat(file); err != nil {
+		return Status{}, fmt.Errorf("cannot read the looprail file: %w", err)
+	} else if st.IsDir() {
+		return Status{}, fmt.Errorf("%s is a folder, not a looprail file", file)
+	}
+	var given string
+	if inputs != nil {
+		b, err := json.Marshal(inputs)
+		if err != nil {
+			return Status{}, fmt.Errorf("the inputs are not JSON: %w", err)
+		}
+		given = string(b)
+	}
+	note := ""
+	if mode == Continue {
+		if id := s.latestResumable(file, inputs); id != "" {
+			return s.Resume(ctx, id)
+		}
+		note = "no earlier run of this looprail left a checkpoint to continue from, so this run starts from the first step"
+	}
+	s.mu.Lock()
+	if err := s.claim(); err != nil {
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	id := s.newID(file)
+	r := newRun(id, filepath.Join(s.RunsDir(), id), file)
+	r.note = note
+	if err := s.spawn(r, Fresh, given); err != nil {
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	s.add(r)
+	s.notify()
+	s.mu.Unlock()
+	return s.settle(ctx, r, 0, settleWait), nil
+}
+
+// latestResumable is the id of the latest run of file that is stopped and
+// has a checkpoint, with the given inputs when inputs is not nil.
+func (s *Supervisor) latestResumable(file string, inputs map[string]any) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var best *run
+	for _, r := range s.runs {
+		if r.proc != nil || r.file != file || !rundir.HasCheckpoint(r.dir) {
+			continue
+		}
+		if inputs != nil && !sameInputs(r.dir, inputs) {
+			continue
+		}
+		if best == nil || r.started.After(best.started) {
+			best = r
+		}
+	}
+	if best == nil {
+		return ""
+	}
+	return best.id
+}
+
+func sameInputs(dir string, inputs map[string]any) bool {
+	cp, err := rundir.ReadCheckpoint(dir)
+	if err != nil {
+		return false
+	}
+	a, _ := json.Marshal(cp.Inputs)
+	b, _ := json.Marshal(inputs)
+	var x, y any
+	json.Unmarshal(a, &x)
+	json.Unmarshal(b, &y)
+	return fmt.Sprint(x) == fmt.Sprint(y)
+}
+
+// Resume continues a stopped run from its checkpoint, in its own folder.
+func (s *Supervisor) Resume(ctx context.Context, id string) (Status, error) {
+	s.Discover()
+	s.mu.Lock()
+	r := s.runs[id]
+	switch {
+	case r == nil:
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("no run has the id %q", id)
+	case r.proc != nil:
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("run %s is still %s", id, r.state)
+	case r.file == "":
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("run %s does not record its looprail file, so it cannot be resumed", id)
+	}
+	cp, err := rundir.ReadCheckpoint(r.dir)
+	if err != nil {
+		s.mu.Unlock()
+		if errors.Is(err, fs.ErrNotExist) {
+			return Status{}, fmt.Errorf("run %s has no checkpoint to continue from; start the looprail again", id)
+		}
+		return Status{}, err
+	}
+	inputs, err := json.Marshal(cp.Inputs)
+	if err != nil {
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	if err := s.claim(); err != nil {
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	r.reset()
+	if err := s.spawn(r, Continue, string(inputs)); err != nil {
+		r.state = Failed
+		r.errors = append(r.errors, err.Error())
+		s.notify()
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	s.notify()
+	since := r.version
+	s.mu.Unlock()
+	return s.settle(ctx, r, since, settleWait), nil
+}
+
+// spawn starts r's child. It must be
+// called with s.mu held.
+func (s *Supervisor) spawn(r *run, mode Mode, inputs string) error {
+	if err := os.MkdirAll(r.dir, 0o755); err != nil {
+		return err
+	}
+	lock, err := rundir.Hold(r.dir, rundir.ServerLock)
+	if err != nil {
+		return err
+	}
+	args := append(slices.Clone(s.cfg.Command), "run", "--std", "--dir", r.dir)
+	for _, kind := range slices.Sorted(maps.Keys(s.cfg.KindLimits)) {
+		args = append(args, "--kind-limit", fmt.Sprintf("%s=%d", kind, s.cfg.KindLimits[kind]))
+	}
+	args = append(args, "--"+string(mode), r.file)
+	if inputs != "" {
+		args = append(args, inputs)
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir = cmp.Or(r.project, s.cfg.Cwd)
+	cmd.Env = append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String())
+	childAttr(cmd)
+	cmd.WaitDelay = 2 * time.Second
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		lock.Close()
+		return err
+	}
+	outR, outW := io.Pipe()
+	errR, errW := io.Pipe()
+	cmd.Stdout, cmd.Stderr = outW, errW
+	if err := cmd.Start(); err != nil {
+		lock.Close()
+		return fmt.Errorf("starting looprail run: %w", err)
+	}
+	p := &proc{cmd: cmd, stdin: stdin, lock: lock, exited: make(chan struct{})}
+	r.proc, r.state, r.started, r.given = p, Running, time.Now().UTC(), inputs
+	s.logf("run %s started, pid %d, folder %s", r.id, cmd.Process.Pid, r.dir)
+	var readers sync.WaitGroup
+	readers.Add(2)
+	go func() {
+		defer readers.Done()
+		s.readEvents(r, outR)
+	}()
+	go func() {
+		defer readers.Done()
+		s.readOutput(r, errR)
+	}()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		err := p.wait()
+		outW.Close()
+		errW.Close()
+		readers.Wait()
+		s.exited(r, p, cmd.ProcessState, err)
+	}()
+	return nil
+}
+
+func (s *Supervisor) exited(r *run, p *proc, ps *os.ProcessState, waitErr error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p.stdin.Close()
+	p.lock.Close()
+	exit := -1
+	if ps != nil {
+		exit = ps.ExitCode()
+	}
+	if r.exit != nil {
+		exit = *r.exit
+	} else {
+		r.exit = &exit
+	}
+	now := time.Now().UTC()
+	r.finished = &now
+	r.pending = nil
+	switch {
+	case exit == 0:
+		r.state = Passed
+	case p.cancelled:
+		r.state = Cancelled
+	case !r.sawDone && rundir.HasCheckpoint(r.dir):
+		r.state = Interrupted
+	default:
+		r.state = Failed
+	}
+	if !r.sawDone && waitErr != nil {
+		r.errors = append(r.errors, fmt.Sprintf("looprail run ended without a done event: %v", waitErr))
+	}
+	r.proc = nil
+	r.version++
+	s.logf("run %s ended %s, exit %d", r.id, r.state, exit)
+	s.notify()
+	close(p.exited)
+}
+
+// Cancel interrupts a run's child and its process group, waits for it to
+// stop, and keeps its checkpoint.
+func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
+	s.Discover()
+	s.mu.Lock()
+	r := s.runs[id]
+	if r == nil {
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("no run has the id %q", id)
+	}
+	p := r.proc
+	if p == nil {
+		st := r.status()
+		s.mu.Unlock()
+		return st, fmt.Errorf("run %s is not running; it is %s", id, st.State)
+	}
+	s.interrupt(r)
+	s.mu.Unlock()
+	select {
+	case <-p.exited:
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return r.status(), nil
+}
+
+// interrupt sends SIGINT to r's process group, and SIGKILL after
+// KillAfter if it has not stopped. It must be called with s.mu held.
+func (s *Supervisor) interrupt(r *run) {
+	p := r.proc
+	if p.cancelled {
+		return
+	}
+	p.cancelled = true
+	p.signal(syscall.SIGINT)
+	go func() {
+		select {
+		case <-p.exited:
+		case <-time.After(s.cfg.KillAfter):
+			s.logf("run %s did not stop %s after SIGINT; killing it", r.id, s.cfg.KillAfter)
+			p.signal(syscall.SIGKILL)
+		}
+	}()
+}
+
+// Shutdown cancels every run the server owns and waits for their children
+// to stop. No run starts after it.
+func (s *Supervisor) Shutdown() {
+	s.mu.Lock()
+	s.closed = true
+	for _, r := range s.runs {
+		if r.proc != nil {
+			s.interrupt(r)
+		}
+	}
+	s.mu.Unlock()
+	s.wg.Wait()
+}
+
+// Provide answers a pending request of a run: inputs for its input form,
+// text, action or both for a question, cont for a checkpoint. id names the
+// request, and may be left out when only one of that kind is open.
+func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[string]any, text, action *string, cont *bool) (Status, error) {
+	s.Discover()
+	given := 0
+	for _, set := range []bool{inputs != nil, text != nil || action != nil, cont != nil} {
+		if set {
+			given++
+		}
+	}
+	if given != 1 {
+		return Status{}, errors.New("give exactly one of inputs (for the input form), text or action (for a question) or continue (for a checkpoint)")
+	}
+	s.mu.Lock()
+	r := s.runs[runID]
+	if r == nil {
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("no run has the id %q", runID)
+	}
+	if r.proc == nil {
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("run %s is not running; it is %s", runID, r.state)
+	}
+	kind := KindQuestion
+	switch {
+	case inputs != nil:
+		kind = KindInputs
+	case cont != nil:
+		kind = KindCheckpoint
+	}
+	req, err := r.request(kind, id)
+	if err != nil {
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	taken := r.pending[req]
+	if action != nil && !slices.Contains(taken.Choices, *action) {
+		s.mu.Unlock()
+		if len(taken.Choices) == 0 {
+			return Status{}, fmt.Errorf("question %s offers no choices; answer it with text", taken.ID)
+		}
+		return Status{}, fmt.Errorf("%q is not a choice of question %s; choose %s", *action, taken.ID, strings.Join(taken.Choices, ", "))
+	}
+	var line any
+	switch kind {
+	case KindInputs:
+		line = map[string]any{"inputs": inputs}
+	case KindCheckpoint:
+		line = map[string]any{"continue": *cont}
+	default:
+		answer := map[string]any{"answer": taken.ID}
+		if text != nil {
+			answer["text"] = *text
+		}
+		if action != nil {
+			answer["action"] = *action
+		}
+		line = answer
+	}
+	b, err := json.Marshal(line)
+	if err != nil {
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	if kind == KindInputs {
+		r.pending[req].Errors = nil
+	} else {
+		r.pending = slices.Delete(r.pending, req, req+1)
+	}
+	r.settleState()
+	s.notify()
+	p := r.proc
+	since := r.version
+	s.mu.Unlock()
+	p.wmu.Lock()
+	_, err = p.stdin.Write(append(b, '\n'))
+	p.wmu.Unlock()
+	if err != nil {
+		s.mu.Lock()
+		if r.proc == p {
+			r.restore(req, taken)
+			s.notify()
+		}
+		s.mu.Unlock()
+		return Status{}, fmt.Errorf("writing to the run: %w", err)
+	}
+	return s.settle(ctx, r, since, answerWait), nil
+}
+
+// settle waits until r has changed since version since, or has ended, or
+// wait has passed, and returns its status.
+func (s *Supervisor) settle(ctx context.Context, r *run, since uint64, wait time.Duration) Status {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		s.mu.Lock()
+		if r.version != since || r.proc == nil {
+			st := r.status()
+			s.mu.Unlock()
+			return st
+		}
+		ch := s.changed
+		s.mu.Unlock()
+		select {
+		case <-ch:
+		case <-timer.C:
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return r.status()
+		case <-ctx.Done():
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return r.status()
+		}
+	}
+}
+
+// Status reports one run, or every run when id is empty. With wait, when
+// nothing needs an answer, it waits up to wait for something to change.
+// A run needs no wait when it asks for something or has ended; with no id,
+// the wait ends early when any live run asks for something, or none is
+// live.
+func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) ([]Status, error) {
+	s.Discover()
+	wait = min(wait, MaxWait)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	s.mu.Lock()
+	if id != "" && s.runs[id] == nil {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("no run has the id %q", id)
+	}
+	if wait > 0 && !s.settled(id) {
+		ch := s.changed
+		s.mu.Unlock()
+		select {
+		case <-ch:
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+		s.mu.Lock()
+	}
+	defer s.mu.Unlock()
+	var out []Status
+	for _, rid := range s.order {
+		if id == "" || rid == id {
+			out = append(out, s.runs[rid].status())
+		}
+	}
+	return out, nil
+}
+
+func (s *Supervisor) settled(id string) bool {
+	if id != "" {
+		return s.runs[id].state != Running
+	}
+	live := false
+	for _, r := range s.runs {
+		if r.proc == nil {
+			continue
+		}
+		live = true
+		if r.state != Running {
+			return true
+		}
+	}
+	return !live
+}
+
+// Detail is a run's status with what started it and what it said last.
+type Detail struct {
+	Status
+	// Inputs are the run's static inputs: its checkpoint's, or those its
+	// child was started with.
+	Inputs map[string]any `json:"inputs,omitempty"`
+	// Updated is when the run entered its state.
+	Updated time.Time `json:"updated"`
+	// Events are the run's last events, oldest first.
+	Events []json.RawMessage `json:"events"`
+}
+
+// Detail reports one run with its inputs and its last n events.
+func (s *Supervisor) Detail(id string, n int) (Detail, error) {
+	s.Discover()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.runs[id]
+	if r == nil {
+		return Detail{}, fmt.Errorf("no run has the id %q", id)
+	}
+	d := Detail{Status: r.status(), Updated: r.changed, Events: slices.Clone(r.events[max(len(r.events)-n, 0):])}
+	if d.Updated.IsZero() {
+		d.Updated = r.started
+	}
+	if cp, err := rundir.ReadCheckpoint(r.dir); err == nil && cp.Inputs != nil {
+		d.Inputs = cp.Inputs
+	} else if r.given != "" {
+		json.Unmarshal([]byte(r.given), &d.Inputs)
+	}
+	if d.Events == nil {
+		d.Events = []json.RawMessage{}
+	}
+	return d, nil
+}

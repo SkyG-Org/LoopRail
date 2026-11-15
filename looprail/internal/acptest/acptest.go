@@ -1,0 +1,498 @@
+// Package acptest is a fake ACP agent for tests. A test binary serves it by
+// running itself again: Command gives the argument vector, and an entry test
+// calls Serve, which serves the fake and exits when the binary was started
+// that way.
+package acptest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/SkyG-Org/LoopRail/bgtask"
+)
+
+const marker = "looprail-fake-agent"
+
+// PromptSeparator ends each prompt the fake records.
+const PromptSeparator = "\n=====\n"
+
+// ReplySeparator splits the replies of -replies.
+const ReplySeparator = "\n-----\n"
+
+// Command is the argument vector that starts the fake, with flags such as
+// -models, -reply or -limit.
+func Command(t testing.TB, entry string, flags ...string) []string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append([]string{self, "-test.run=^" + entry + "$", "--", marker}, flags...)
+}
+
+// Serve serves the fake on stdin and stdout and exits when Command started
+// the binary. Otherwise it does nothing.
+func Serve() {
+	args := flag.Args()
+	if len(args) == 0 || args[0] != marker {
+		return
+	}
+	os.Exit(serve(args[1:]))
+}
+
+type options struct {
+	models        string
+	noApply       bool
+	reply         string
+	failoverReply string
+	edit          bool
+	ask           string
+	call          string
+	toolSearch    bool
+	askTimes      int
+	runAnyway     bool
+	context       int
+	announceAs    string
+	write         string
+	limit         bool
+	errMsg        string
+	errKind       string
+	crash         bool
+	prompts       string
+	replies       string
+	calls         string
+	envFile       string
+	think         string
+	air           bool
+	before        string
+	after         string
+}
+
+type agent struct {
+	opt   options
+	conn  *acp.AgentSideConnection
+	out   *output
+	mu    sync.Mutex
+	model string
+	// air is set once the agent advertised the asyncTasks capability.
+	air bool
+}
+
+// ScriptSeparator splits the updates of -before and -after.
+const ScriptSeparator = " || "
+
+// Script joins updates for -before and -after. Each is one of:
+//
+//	say:<text>                  an agent_message_chunk
+//	spawn:<id>:<type>:<desc>    an async_task_spawned, with the tool call tc-<id>
+//	progress:<id>:<desc>        an async_task_progress
+//	state:<id>:<state>          an async_task_state_update, with the tool call tc-<id>
+//	turn:<id>                   an autonomous turn's async_task_spawned, its id autonomous-turn-<id>
+//	turn-end:<id>               that turn's async_task_state_update, completed
+//	raw:<json>                  any update object
+func Script(updates ...string) string { return strings.Join(updates, ScriptSeparator) }
+
+// output serializes what the fake writes, so raw updates go out whole
+// between the connection's own lines, and closes answered once the
+// response of a prompt went out.
+type output struct {
+	mu       sync.Mutex
+	answered chan struct{}
+	once     sync.Once
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	n, err := os.Stdout.Write(p)
+	if strings.Contains(string(p), `"stopReason"`) {
+		o.once.Do(func() { close(o.answered) })
+	}
+	return n, err
+}
+
+// update sends a session/update notification with any update object.
+func (a *agent) update(id acp.SessionId, update map[string]any) error {
+	b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": id, "update": update}})
+	if err != nil {
+		return err
+	}
+	_, err = a.out.Write(append(b, '\n'))
+	return err
+}
+
+func (a *agent) script(id acp.SessionId, script string) error {
+	if script == "" {
+		return nil
+	}
+	for _, line := range strings.Split(script, ScriptSeparator) {
+		verb, rest, _ := strings.Cut(line, ":")
+		args := strings.SplitN(rest, ":", 3)
+		arg := func(i int) string {
+			if i < len(args) {
+				return args[i]
+			}
+			return ""
+		}
+		var u map[string]any
+		switch verb {
+		case "say":
+			u = map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": rest}}
+		case "spawn":
+			u = map[string]any{"sessionUpdate": "async_task_spawned", "asyncTaskId": arg(0), "name": "Bash", "taskType": arg(1), "description": arg(2),
+				"showInTranscript": true, "canStop": true, "toolCallId": "tc-" + arg(0)}
+		case "progress":
+			u = map[string]any{"sessionUpdate": "async_task_progress", "asyncTaskId": arg(0), "description": arg(1)}
+		case "state":
+			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": arg(0), "state": arg(1), "toolCallId": "tc-" + arg(0)}
+		case "turn":
+			u = map[string]any{"sessionUpdate": "async_task_spawned", "asyncTaskId": "autonomous-turn-" + arg(0), "name": "Claude is working", "taskType": "turn",
+				"showInTranscript": false, "canStop": false}
+		case "turn-end":
+			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": "autonomous-turn-" + arg(0), "state": "completed"}
+		case "raw":
+			if err := json.Unmarshal([]byte(rest), &u); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("unknown script update %q", line)
+		}
+		a.mu.Lock()
+		air := a.air
+		a.mu.Unlock()
+		if kind, _ := u["sessionUpdate"].(string); bgtask.IsKind(kind) && !air {
+			// The adapter tells only an AIR client of its tasks.
+			continue
+		}
+		if err := a.update(id, u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func serve(args []string) int {
+	var opt options
+	fs := flag.NewFlagSet(marker, flag.ContinueOnError)
+	fs.StringVar(&opt.models, "models", "", "comma-separated models offered")
+	fs.BoolVar(&opt.noApply, "no-apply", false, "accept set_config_option but keep the model")
+	fs.StringVar(&opt.reply, "reply", "", "the final message")
+	fs.StringVar(&opt.failoverReply, "failover-reply", "", "the final message when the prompt tells of a failure")
+	fs.BoolVar(&opt.edit, "edit", false, "ask permission to edit a file before replying")
+	fs.StringVar(&opt.ask, "ask", "", "ask permission for a tool call of this kind before replying, or with no kind for none; a rejected call fails and the turn goes on, as in Claude Code")
+	fs.IntVar(&opt.askTimes, "ask-times", 1, "ask for the -ask call this many times")
+	fs.StringVar(&opt.announceAs, "announce-as", "", "announce the -ask call with this kind, then ask for it with its own and run it in_progress before it completes")
+	fs.IntVar(&opt.context, "context", 0, "report this context size in a usage update before replying")
+	fs.BoolVar(&opt.runAnyway, "run-anyway", false, "run the -ask call even when it is rejected")
+	fs.BoolVar(&opt.toolSearch, "tool-search", false, "ask for and start a ToolSearch call of kind other, as Claude Code does, then reply")
+	fs.StringVar(&opt.call, "call", "", "start a tool call of this kind running without asking, then wait to be cancelled")
+	fs.StringVar(&opt.write, "write", "", "write this file through the client before replying")
+	fs.BoolVar(&opt.limit, "limit", false, "refuse the prompt with a usage limit")
+	fs.StringVar(&opt.errMsg, "error", "", "fail the prompt with this error message")
+	fs.StringVar(&opt.errKind, "error-kind", "", "the errorKind in the error's data, as claude-agent-acp sends")
+	fs.BoolVar(&opt.crash, "crash", false, "exit during the prompt")
+	fs.StringVar(&opt.prompts, "prompts", "", "append each prompt to this file")
+	fs.StringVar(&opt.replies, "replies", "", "the final message of each call in turn, split by ReplySeparator; the last one repeats")
+	fs.StringVar(&opt.calls, "calls", "", "count the calls in this file, for -replies")
+	fs.StringVar(&opt.envFile, "env-file", "", "write the environment it was started with to this file, one KEY=value per line")
+	fs.StringVar(&opt.think, "think", "", "stream this thought, a few characters a chunk, before replying")
+	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
+	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
+	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if opt.envFile != "" {
+		if err := os.WriteFile(opt.envFile, []byte(strings.Join(os.Environ(), "\n")+"\n"), 0o644); err != nil {
+			return 2
+		}
+	}
+	a := &agent{opt: opt}
+	if models := a.models(); len(models) > 0 {
+		a.model = models[0]
+	}
+	a.out = &output{answered: make(chan struct{})}
+	a.conn = acp.NewAgentSideConnection(a, a.out, os.Stdin)
+	fmt.Fprintln(os.Stderr, "fake agent: started")
+	<-a.conn.Done()
+	return 0
+}
+
+func (a *agent) models() []string {
+	if a.opt.models == "" {
+		return nil
+	}
+	return strings.Split(a.opt.models, ",")
+}
+
+func (a *agent) configOptions() []acp.SessionConfigOption {
+	models := a.models()
+	if len(models) == 0 {
+		return nil
+	}
+	opts := make(acp.SessionConfigSelectOptionsUngrouped, len(models))
+	for i, m := range models {
+		opts[i] = acp.SessionConfigSelectOption{Name: m, Value: acp.SessionConfigValueId(m)}
+	}
+	cat := acp.SessionConfigOptionCategoryModel
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{
+		Id: "model", Name: "Model", Type: "select", Category: &cat,
+		CurrentValue: acp.SessionConfigValueId(a.model),
+		Options:      acp.SessionConfigSelectOptions{Ungrouped: &opts},
+	}}}
+}
+
+func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.InitializeResponse, error) {
+	resp := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersionNumber, AgentInfo: &acp.Implementation{Name: "fake", Version: "1"}, AuthMethods: []acp.AuthMethod{}}
+	if a.opt.air && bgtask.Advertised(p.ClientCapabilities.Meta) {
+		resp.Meta = bgtask.ClientMeta(nil)
+		a.mu.Lock()
+		a.air = true
+		a.mu.Unlock()
+	}
+	return resp, nil
+}
+
+func (a *agent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+	return acp.NewSessionResponse{SessionId: "s-1", ConfigOptions: a.configOptions()}, nil
+}
+
+func (a *agent) SetSessionConfigOption(_ context.Context, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
+	if p.ValueId == nil || p.ValueId.ConfigId != "model" {
+		return acp.SetSessionConfigOptionResponse{}, acp.NewInvalidParams("unknown option")
+	}
+	if !a.opt.noApply {
+		a.mu.Lock()
+		a.model = string(p.ValueId.Value)
+		a.mu.Unlock()
+	}
+	return acp.SetSessionConfigOptionResponse{ConfigOptions: a.configOptions()}, nil
+}
+
+func (a *agent) say(ctx context.Context, id acp.SessionId, text string) error {
+	return a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: id, Update: acp.UpdateAgentMessageText(text)})
+}
+
+func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {
+	var text string
+	for _, b := range p.Prompt {
+		if b.Text != nil {
+			text += b.Text.Text
+		}
+	}
+	if a.opt.prompts != "" {
+		f, err := os.OpenFile(a.opt.prompts, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return acp.PromptResponse{}, err
+		}
+		fmt.Fprint(f, text+PromptSeparator)
+		f.Close()
+	}
+	switch {
+	case a.opt.crash:
+		os.Exit(3)
+	case a.opt.limit:
+		return acp.PromptResponse{}, &acp.RequestError{Code: -32603, Message: "Internal error: You've hit your limit · resets 5pm (UTC)"}
+	case a.opt.errMsg != "" || a.opt.errKind != "":
+		re := &acp.RequestError{Code: -32603, Message: "Internal error: " + a.opt.errMsg}
+		if a.opt.errKind != "" {
+			re.Data = map[string]any{"errorKind": a.opt.errKind}
+		}
+		return acp.PromptResponse{}, re
+	}
+	for rest := a.opt.think; rest != ""; {
+		chunk := rest[:min(len(rest), 7)]
+		rest = rest[len(chunk):]
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.UpdateAgentThoughtText(chunk)}); err != nil {
+			return acp.PromptResponse{}, err
+		}
+	}
+	if err := a.say(ctx, p.SessionId, "Working on it.\n"); err != nil {
+		return acp.PromptResponse{}, err
+	}
+	if a.opt.edit {
+		a.opt.ask = string(acp.ToolKindEdit)
+	}
+	for i := range max(a.opt.askTimes, 1) {
+		if a.opt.ask == "" {
+			break
+		}
+		kind := acp.ToolKind(a.opt.ask)
+		kindp := &kind
+		if a.opt.ask == "none" {
+			kindp = nil
+		}
+		title := map[acp.ToolKind]string{acp.ToolKindEdit: "Edit main.go"}[kind]
+		if title == "" {
+			title = "Use " + a.opt.ask
+		}
+		// Claude Code announces a call, pending, before it asks for it.
+		id := acp.ToolCallId(fmt.Sprintf("t-1-%d", i))
+		announced := kind
+		if a.opt.announceAs != "" {
+			announced = acp.ToolKind(a.opt.announceAs)
+		}
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+			Update: acp.StartToolCall(id, title, acp.WithStartKind(announced), acp.WithStartStatus(acp.ToolCallStatusPending))}); err != nil {
+			return acp.PromptResponse{}, err
+		}
+		resp, err := a.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+			SessionId: p.SessionId,
+			ToolCall:  acp.ToolCallUpdate{ToolCallId: id, Title: &title, Kind: kindp},
+			Options: []acp.PermissionOption{
+				{OptionId: "allow", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce},
+				{OptionId: "reject", Name: "Reject", Kind: acp.PermissionOptionKindRejectOnce},
+			},
+		})
+		if err != nil || resp.Outcome.Selected == nil {
+			<-ctx.Done()
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		}
+		status := acp.ToolCallStatusCompleted
+		if resp.Outcome.Selected.OptionId == "allow" && a.opt.announceAs != "" {
+			if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+				Update: acp.UpdateToolCall(id, acp.WithUpdateStatus(acp.ToolCallStatusInProgress))}); err != nil {
+				return acp.PromptResponse{}, err
+			}
+		}
+		if resp.Outcome.Selected.OptionId != "allow" {
+			status = acp.ToolCallStatusFailed
+			if a.opt.runAnyway {
+				status = acp.ToolCallStatusInProgress
+			}
+		}
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+			Update: acp.UpdateToolCall(id, acp.WithUpdateStatus(status))}); err != nil {
+			return acp.PromptResponse{}, err
+		}
+		if status == acp.ToolCallStatusInProgress {
+			<-ctx.Done()
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		}
+	}
+	if a.opt.toolSearch {
+		title, kind := "ToolSearch", acp.ToolKindOther
+		resp, err := a.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+			SessionId: p.SessionId,
+			ToolCall:  acp.ToolCallUpdate{ToolCallId: "t-4", Title: &title, Kind: &kind},
+			Options: []acp.PermissionOption{
+				{OptionId: "allow", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce},
+				{OptionId: "reject", Name: "Reject", Kind: acp.PermissionOptionKindRejectOnce},
+			},
+		})
+		if err != nil || resp.Outcome.Selected == nil || resp.Outcome.Selected.OptionId != "allow" {
+			<-ctx.Done()
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		}
+		update := acp.StartToolCall("t-4", title, acp.WithStartKind(kind))
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
+			return acp.PromptResponse{}, err
+		}
+	}
+	if a.opt.call != "" {
+		update := acp.StartToolCall("t-3", "Use "+a.opt.call, acp.WithStartKind(acp.ToolKind(a.opt.call)), acp.WithStartStatus(acp.ToolCallStatusInProgress))
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
+			return acp.PromptResponse{}, err
+		}
+		<-ctx.Done()
+		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+	}
+	if a.opt.write != "" {
+		if _, err := a.conn.WriteTextFile(ctx, acp.WriteTextFileRequest{SessionId: p.SessionId, Path: a.opt.write, Content: "written\n"}); err != nil {
+			<-ctx.Done()
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		}
+	}
+	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.StartToolCall("t-2", "Read files", acp.WithStartKind(acp.ToolKindRead))}); err != nil {
+		return acp.PromptResponse{}, err
+	}
+	reply := a.opt.reply
+	if a.opt.replies != "" {
+		n, err := countCall(a.opt.calls)
+		if err != nil {
+			return acp.PromptResponse{}, err
+		}
+		all := strings.Split(a.opt.replies, ReplySeparator)
+		reply = all[min(n, len(all))-1]
+	}
+	if a.opt.failoverReply != "" && strings.Contains(text, "A previous attempt at this step failed") {
+		reply = a.opt.failoverReply
+	}
+	if a.opt.context > 0 {
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+			Update: acp.SessionUpdate{UsageUpdate: &acp.SessionUsageUpdate{SessionUpdate: "usage_update", Used: a.opt.context, Size: 200000}}}); err != nil {
+			return acp.PromptResponse{}, err
+		}
+	}
+	if err := a.script(p.SessionId, a.opt.before); err != nil {
+		return acp.PromptResponse{}, err
+	}
+	if a.opt.after != "" {
+		go func() {
+			<-a.out.answered
+			if err := a.script(p.SessionId, a.opt.after); err != nil {
+				fmt.Fprintln(os.Stderr, "fake agent:", err)
+			}
+		}()
+	}
+	if half := len(reply) / 2; half > 0 {
+		if err := a.say(ctx, p.SessionId, "Done.\n"+reply[:half]); err != nil {
+			return acp.PromptResponse{}, err
+		}
+		if err := a.say(ctx, p.SessionId, reply[half:]); err != nil {
+			return acp.PromptResponse{}, err
+		}
+	}
+	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: &acp.Usage{InputTokens: 10, OutputTokens: 5, CachedReadTokens: new(100), TotalTokens: 115}}, nil
+}
+
+func (a *agent) Authenticate(context.Context, acp.AuthenticateRequest) (acp.AuthenticateResponse, error) {
+	return acp.AuthenticateResponse{}, nil
+}
+
+func (a *agent) Logout(context.Context, acp.LogoutRequest) (acp.LogoutResponse, error) {
+	return acp.LogoutResponse{}, nil
+}
+
+func (a *agent) Cancel(context.Context, acp.CancelNotification) error { return nil }
+
+func (a *agent) CloseSession(context.Context, acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
+	return acp.CloseSessionResponse{}, nil
+}
+
+func (a *agent) ListSessions(context.Context, acp.ListSessionsRequest) (acp.ListSessionsResponse, error) {
+	return acp.ListSessionsResponse{}, nil
+}
+
+func (a *agent) ResumeSession(context.Context, acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	return acp.ResumeSessionResponse{}, errors.New("not supported")
+}
+
+func (a *agent) SetSessionMode(context.Context, acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {
+	return acp.SetSessionModeResponse{}, nil
+}
+
+// countCall records one more call in path and returns how many there were.
+func countCall(path string) (int, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0o644)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	if _, err := f.WriteString("call\n"); err != nil {
+		return 0, err
+	}
+	b, err := os.ReadFile(path)
+	return strings.Count(string(b), "\n"), err
+}

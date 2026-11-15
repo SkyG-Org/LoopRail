@@ -1,0 +1,367 @@
+package mcpserver
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/LoopRail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/internal/supervisor"
+)
+
+func statusResult(st supervisor.Status) *mcp.CallToolResult {
+	return stepStatusResult(st, "")
+}
+
+// stepStatusResult is the status with the files and commands of the step
+// named step, the only step whose lists it carries.
+func stepStatusResult(st supervisor.Status, step string) *mcp.CallToolResult {
+	st = withFilesOf(st, step)
+	var b strings.Builder
+	writeStepStatus(&b, st, step)
+	return text(b.String(), asJSON(st))
+}
+
+// withFilesOf keeps the Files of the step named step and drops every other
+// step's, which would make every status long.
+func withFilesOf(st supervisor.Status, step string) supervisor.Status {
+	steps := slices.Clone(st.Steps)
+	for i := range steps {
+		if steps[i].Name != step {
+			steps[i].Files = nil
+		}
+	}
+	st.Steps = steps
+	return st
+}
+
+func writeStatus(w io.Writer, st supervisor.Status) {
+	writeStepStatus(w, st, "")
+}
+
+func writeStepStatus(w io.Writer, st supervisor.Status, step string) {
+	name := st.Looprail
+	if name == "" {
+		name = st.File
+	}
+	fmt.Fprintln(w, "## Show the user")
+	fmt.Fprintf(w, "Run %s (%s) is %s.\n", st.ID, name, st.State)
+	if st.Note != "" {
+		fmt.Fprintf(w, "Note: %s.\n", st.Note)
+	}
+	if len(st.Steps) > 0 {
+		writeStepTable(w, st.Steps, time.Now())
+		fmt.Fprintf(w, "Changes: %s\n", st.Changes)
+	}
+	if step != "" {
+		writeStepFiles(w, st.Steps, step)
+	}
+	writeViewCommands(w, st.Dir)
+	if len(st.Pending) > 0 {
+		fmt.Fprintln(w, "\n## Waiting on you")
+		for _, req := range st.Pending {
+			writeRequest(w, st.ID, req)
+		}
+	}
+	fmt.Fprintln(w, "\n## Details")
+	fmt.Fprintf(w, "Run folder: %s\n", st.Dir)
+	if st.LastEvent != nil {
+		fmt.Fprintf(w, "Last event: %s\n", st.LastEvent.Format(time.RFC3339))
+	}
+	if st.Exit != nil {
+		fmt.Fprintf(w, "Exit: %d\n", *st.Exit)
+	}
+	if len(st.Limited) > 0 {
+		fmt.Fprintf(w, "Limited (the harness hit a usage limit): %s\n", strings.Join(st.Limited, ", "))
+	}
+	for _, e := range st.Errors {
+		fmt.Fprintf(w, "Error: %s\n", e)
+	}
+	if lines := readableOutput(st.Output); len(lines) > 0 {
+		fmt.Fprintln(w, "Last output:")
+		for _, line := range lines {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
+	}
+	fmt.Fprintln(w, "\n## Next")
+	fmt.Fprintln(w, nextStep(st))
+}
+
+// writeViewCommands gives the commands that follow the run in a terminal and
+// in a browser, so the user can watch it without asking for them.
+func writeViewCommands(w io.Writer, dir string) {
+	q := "'" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+	fmt.Fprintf(w, "To follow the run, in a terminal: looprail status --watch %s\n", q)
+	fmt.Fprintf(w, "To follow the run, in a browser: looprail status --web %s\n", q)
+}
+
+var (
+	ansiCode = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+	// harnessNoise matches the lines a harness writes for its own debugging:
+	// claude-agent-acp's session timings and the ACP connection's info logs.
+	harnessNoise = regexp.MustCompile(`^(\[session/[a-z-]+\] sessionId=|time=\S+ level=(DEBUG|INFO) )`)
+)
+
+// readableOutput is the last output without colour codes or harness noise.
+func readableOutput(lines []string) []string {
+	var out []string
+	for _, line := range lines {
+		line = ansiCode.ReplaceAllString(line, "")
+		if harnessNoise.MatchString(line) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// nextStep is the one thing to do after this answer, with the call to make.
+func nextStep(st supervisor.Status) string {
+	run := call(map[string]any{"run_id": st.ID})
+	resume := ""
+	if st.Resumable {
+		resume = fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)
+	}
+	switch st.State {
+	case supervisor.Running:
+		return fmt.Sprintf("The run is still going. Call get_looprail_status %s, then show the user the table above and what changed.", call(map[string]any{"run_id": st.ID, "wait_seconds": 120}))
+	case supervisor.AwaitingInputs, supervisor.NeedsInput:
+		if len(st.Pending) == 0 {
+			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
+		}
+		return fmt.Sprintf("Ask the user what the run asks under \"Waiting on you\", unless they already answered it, then call provide_looprail_input %s with their answer.", answerCall(st.ID, st.Pending[0]))
+	case supervisor.Passed:
+		return "The run passed. Show the user the final table above, the tokens spent and the changes. There is nothing more to call."
+	case supervisor.Interrupted:
+		return "It stopped before it finished. Show the user the final table above." + cmp.Or(resume, " There is nothing more to call.")
+	case supervisor.Failed, supervisor.Cancelled:
+		what := "The run failed. Show the user the final table above, the step that failed and its last output."
+		if st.State == supervisor.Cancelled {
+			what = "The run was cancelled. Show the user the final table above."
+		}
+		return what + cmp.Or(resume, " There is nothing more to call.")
+	}
+	return "Show the user the table above." + resume
+}
+
+func answerCall(runID string, req supervisor.Request) string {
+	switch req.Kind {
+	case supervisor.KindInputs:
+		return fmt.Sprintf(`{"run_id":%q,"inputs":{...}}`, runID)
+	case supervisor.KindCheckpoint:
+		return call(map[string]any{"run_id": runID, "continue": true})
+	}
+	if len(req.Choices) > 0 {
+		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s>"}`, runID, req.ID, strings.Join(req.Choices, "|"))
+	}
+	return fmt.Sprintf(`{"run_id":%q,"id":%q,"text":"..."}`, runID, req.ID)
+}
+
+func call(args map[string]any) string {
+	b, _ := json.Marshal(args)
+	return string(b)
+}
+
+func writeStepTable(w io.Writer, steps []supervisor.Step, now time.Time) {
+	fmt.Fprintln(w, "Steps:")
+	fmt.Fprintln(w, "| Step | Status | Elapsed | Model | Tokens | Brief | Input | Output |")
+	fmt.Fprintln(w, "| --- | --- | --- | --- | --- | --- | --- | --- |")
+	var total *engine.Tokens
+	for _, s := range steps {
+		brief := "-"
+		if s.Brief != "" {
+			brief = fmt.Sprintf("[%s](file://%s)", filepath.Base(s.Brief), s.Brief)
+		}
+		tokens := stepTokens(s)
+		if tokens != nil {
+			if total == nil {
+				total = &engine.Tokens{}
+			}
+			*total = total.Add(*tokens)
+		}
+		fmt.Fprintf(w, "| %s | %s%s | %s | %s | %s | %s | %s | %s |\n", cell(s.Name), s.Status, cell(stepNotes(s)),
+			engine.Elapsed(s.Started, s.Finished, now), cell(dash(s.Model)), tokens, brief, cell(dash(s.Input)), cell(dash(s.Output)))
+	}
+	fmt.Fprintf(w, "Tokens spent: %s\n", total)
+}
+
+func stepTokens(s supervisor.Step) *engine.Tokens {
+	if s.Tokens == nil {
+		return nil
+	}
+	return &engine.Tokens{In: s.Tokens.In, Out: s.Tokens.Out, Context: s.Tokens.Context}
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func cell(s string) string {
+	return strings.ReplaceAll(s, "|", "\\|")
+}
+
+func stepNotes(s supervisor.Step) string {
+	var notes []string
+	if s.Loops > 1 {
+		notes = append(notes, fmt.Sprintf("loop %d", s.Loops))
+	}
+	for i, feedback := range s.Retries {
+		note := fmt.Sprintf("retry %d", i+1)
+		if feedback != "" {
+			note += fmt.Sprintf(": %q", feedback)
+		}
+		notes = append(notes, note)
+	}
+	if s.Accepted != nil && s.Status == "passed" {
+		notes = append(notes, map[bool]string{true: "accepted", false: "not accepted"}[*s.Accepted])
+	}
+	if len(s.Items) > 0 {
+		var parts []string
+		for _, status := range sortedKeys(s.Items) {
+			parts = append(parts, fmt.Sprintf("%d %s", s.Items[status], status))
+		}
+		notes = append(notes, "items: "+strings.Join(parts, ", "))
+	}
+	if s.Waiting != "" && s.Status == "running" {
+		notes = append(notes, "waiting for "+s.Waiting)
+	}
+	if s.Outcome != "" {
+		notes = append(notes, "outcome "+s.Outcome)
+	}
+	if s.Error != "" {
+		line, _, _ := strings.Cut(s.Error, "\n")
+		notes = append(notes, "error: "+line)
+	}
+	if len(notes) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(notes, "; ") + ")"
+}
+
+func writeRequest(w io.Writer, runID string, req supervisor.Request) {
+	switch req.Kind {
+	case supervisor.KindInputs:
+		fmt.Fprintf(w, "Waiting for the inputs. The form's fields: %s\n", req.Schema)
+		for _, e := range req.Errors {
+			fmt.Fprintf(w, "  %s: %s\n", e.Field, e.Message)
+		}
+		fmt.Fprintf(w, "  Answer with provide_looprail_input %s.\n", answerCall(runID, req))
+	case supervisor.KindQuestion:
+		where := req.Step
+		if req.Item != nil {
+			where += fmt.Sprintf(", item %d", *req.Item)
+		}
+		if f := req.Failure; f != nil {
+			fmt.Fprintf(w, "Waiting for an answer to question %s: step %s failed.\n", req.ID, where)
+			fmt.Fprintf(w, "  Error: %s\n", f.Error)
+			if f.Summary != "" {
+				fmt.Fprintf(w, "  Summary: %s\n", f.Summary)
+			}
+			if f.SessionError != "" {
+				fmt.Fprintf(w, "  Session: %s\n", f.SessionError)
+			}
+			if f.Investigation != "" {
+				fmt.Fprintln(w, "  Investigation:")
+				for _, line := range strings.Split(strings.TrimRight(f.Investigation, "\n"), "\n") {
+					fmt.Fprintf(w, "    %s\n", line)
+				}
+			}
+			if f.Output != "" {
+				fmt.Fprintln(w, "  End of its output:")
+				for _, line := range readableOutput(strings.Split(strings.TrimRight(f.Output, "\n"), "\n")) {
+					fmt.Fprintf(w, "    %s\n", line)
+				}
+			}
+			if f.Log != "" {
+				fmt.Fprintf(w, "  Full log: %s\n", f.Log)
+			}
+		} else {
+			fmt.Fprintf(w, "Waiting for an answer to question %s (step %s): %s\n", req.ID, where, req.Ask)
+		}
+		if len(req.Choices) > 0 {
+			fmt.Fprintf(w, "  Choices: %s\n", strings.Join(req.Choices, ", "))
+		}
+		fmt.Fprintf(w, "  Answer with provide_looprail_input %s.\n", answerCall(runID, req))
+	case supervisor.KindCheckpoint:
+		fmt.Fprintf(w, "Waiting on the checkpoint: %s\n", req.Ask)
+		fmt.Fprintf(w, "  Answer with provide_looprail_input %s, or false to start from the first step.\n", answerCall(runID, req))
+	}
+}
+
+func writeCapacity(w io.Writer, c supervisor.Capacity) {
+	fmt.Fprintf(w, "%d runs of this server are active. Runs are not capped by count: each step waits for a free slot of its kind, shared by every run in your home, and each run's limits.*.max_parallel caps only that run.\n", c.Active)
+	for _, kind := range sortedKeys(c.Kinds) {
+		k := c.Kinds[kind]
+		fmt.Fprintf(w, "%s steps: %d of %d running in your home\n", kind, k.Running, k.Max)
+	}
+	for _, key := range sortedKeys(c.Limits) {
+		u := c.Limits[key]
+		fmt.Fprintf(w, "%s: %d in use, %d waiting, across the runs\n", key, u.InUse, u.Waiting)
+		for _, r := range u.Runs {
+			limit := "no max"
+			if r.Max > 0 {
+				limit = fmt.Sprintf("max %d in that run", r.Max)
+			}
+			fmt.Fprintf(w, "  %s: %d in use, %d waiting, %s\n", r.ID, r.InUse, r.Waiting, limit)
+		}
+	}
+	for _, r := range c.Runs {
+		fmt.Fprintf(w, "Run %s is %s", r.ID, r.State)
+		if r.LastEvent != nil {
+			fmt.Fprintf(w, ", last event %s", r.LastEvent.Format(time.RFC3339))
+		}
+		if len(r.Limited) > 0 {
+			fmt.Fprintf(w, ", limited at %s", strings.Join(r.Limited, ", "))
+		}
+		fmt.Fprintln(w)
+	}
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	return slices.Sorted(maps.Keys(m))
+}
+
+// writeStepFiles lists the files the step named step read and edited and
+// the commands it ran.
+func writeStepFiles(w io.Writer, steps []supervisor.Step, step string) {
+	i := slices.IndexFunc(steps, func(s supervisor.Step) bool { return s.Name == step })
+	if i < 0 {
+		fmt.Fprintf(w, "\nThe run has no step %s.\n", step)
+		return
+	}
+	s := steps[i]
+	fmt.Fprintf(w, "\nStep %s: %s, changes %s.\n", step, s.Status, s.Changes)
+	var f engine.Files
+	if s.Files != nil {
+		f = *s.Files
+	}
+	writeList(w, "Files read", f.Read, f.ReadDropped)
+	writeList(w, "Files edited", f.Edited, f.EditedDropped)
+	writeList(w, "Commands run", f.Commands, f.CommandsDropped)
+}
+
+func writeList(w io.Writer, title string, list []string, dropped int) {
+	if len(list) == 0 {
+		fmt.Fprintf(w, "%s: none.\n", title)
+		return
+	}
+	fmt.Fprintf(w, "%s (%d):\n", title, len(list)+dropped)
+	for _, v := range list {
+		fmt.Fprintf(w, "- %s\n", strings.ReplaceAll(v, "\n", " "))
+	}
+	if dropped > 0 {
+		fmt.Fprintf(w, "- … and %d more not listed\n", dropped)
+	}
+}

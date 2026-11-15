@@ -1,0 +1,38 @@
+name = "demo"
+description = "A dummy smart-home looprail for trying the live page: an agent gate with haiku splits a question into intent, action and device, a shell step checks the device against the real list, and a shell step prints the Home Assistant call. Needs claude-agent-acp, and costs one small haiku turn."
+
+# Run it with: nbot-dev lr-demo
+
+[inputs.static]
+question = { type = "string", description = "What the person asked the house.", default = "can we turn the lights on in the kitchen?" }
+devices = { type = "string", description = "The Home Assistant entities the house has, separated by spaces.", default = "light.kitchen light.living_room_lamp light.bedroom_ceiling switch.coffee_maker fan.bedroom_fan lock.front_door climate.hallway_thermostat" }
+
+[[step.understand]]
+kind = "agent-gate"
+description = "Haiku splits the question into the person's intent, an action and one of the devices."
+agent = { command = ["claude-agent-acp"], model = "haiku" }
+brief = "understand.md"
+accept = "understood"
+
+[step.understand.outputs]
+human_intent = { type = "string", description = "What the person wants, in one short sentence.", min_length = 1 }
+action = { type = "enum", description = "What to do to the device.", values = ["turn_on", "turn_off", "toggle", "lock", "unlock"] }
+device = { type = "string", description = "The entity id of the device, from the list.", min_length = 1 }
+
+[[step.verify]]
+kind = "shell"
+description = "Checks that the device is in the real list and that the action suits it."
+needs = ["understand"]
+run = ["sh verify.sh {{ inputs.devices }} {{ steps.understand.outputs.device }} {{ steps.understand.outputs.action }}"]
+
+[step.verify.outputs]
+domain = { type = "string", description = "The device's domain, the part of its entity id before the dot.", min_length = 1 }
+
+[[step.call]]
+kind = "shell"
+description = "Prints the Home Assistant call the action turns into."
+needs = ["verify"]
+run = ["sh call.sh {{ steps.verify.outputs.domain }} {{ steps.understand.outputs.action }} {{ steps.understand.outputs.device }}"]
+
+[step.call.outputs]
+request = { type = "string", description = "The curl command that makes the call.", min_length = 1 }

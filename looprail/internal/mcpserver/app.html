@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>looprail</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --accent: #3b82f6; --bad: #dc2626; --good: #16a34a; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); }
+  button { font: inherit; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 4px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  input, select, textarea { font: inherit; padding: 2px 4px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 3em; }
+  .muted { color: var(--muted); }
+  .state { font-weight: 600; }
+  .state.failed, .state.interrupted, .error { color: var(--bad); }
+  .state.passed { color: var(--good); }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0; }
+  .row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 2px 0; }
+  a { color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="app"><p class="muted">Connecting…</p></div>
+<script>
+"use strict";
+const firstView = "__VIEW__";
+const live = new Set(["awaiting_inputs", "running", "needs_input"]);
+let nextID = 1, waiting = new Map(), view = firstView, runID = "", timer = null, busy = false, runLive = false;
+
+function send(msg) { window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
+function request(method, params) {
+  const id = nextID++;
+  send({ id, method, params });
+  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
+}
+window.addEventListener("message", (e) => {
+  const m = e.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id !== undefined && waiting.has(m.id) && !m.method) {
+    const w = waiting.get(m.id);
+    waiting.delete(m.id);
+    m.error ? w.reject(new Error(m.error.message)) : w.resolve(m.result);
+    return;
+  }
+  if (m.method === "ui/notifications/tool-input") pickRun(m.params && m.params.arguments);
+  if (m.method === "ui/notifications/tool-result") pickRun(dataOf(m.params));
+});
+
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k !== undefined && k !== null) n.append(k.nodeType ? k : String(k));
+  return n;
+}
+
+// dataOf is the JSON block of a tool result: the last text that parses as
+// an object.
+function dataOf(result) {
+  const content = (result && result.content) || [];
+  for (let i = content.length - 1; i >= 0; i--) {
+    try { const v = JSON.parse(content[i].text); if (v && typeof v === "object") return v; } catch (_) {}
+  }
+  return null;
+}
+
+async function call(name, args) {
+  const res = await request("tools/call", { name, arguments: args || {} });
+  if (res && res.isError) throw new Error(((res.content || [])[0] || {}).text || name + " failed");
+  return res;
+}
+
+function pickRun(v) {
+  if (v && typeof v.run_id === "string" && v.run_id) { runID = v.run_id; view = "run"; }
+  else if (v && Array.isArray(v.workflows)) view = "runs";
+  refresh();
+}
+
+function show(...kids) {
+  const app = document.getElementById("app");
+  app.replaceChildren(...kids);
+  send({ method: "ui/notifications/size-changed", params: { height: document.documentElement.scrollHeight } });
+}
+
+function failure(err) { return el("p", { class: "error" }, String(err && err.message || err)); }
+
+async function act(fn) {
+  if (busy) return;
+  busy = true;
+  try { await fn(); } catch (err) { alert(err.message || err); } finally { busy = false; refresh(); }
+}
+
+// drafts keeps what was typed into each form, by form key, so the
+// refresh that re-renders the page every 2 seconds does not lose it. raw
+// is what each field shows, values what is sent.
+const drafts = new Map();
+function draft(key) {
+  if (!drafts.has(key)) drafts.set(key, { values: {}, raw: {} });
+  return drafts.get(key);
+}
+
+function inputFields(fields, d) {
+  const set = (name, raw, value) => { d.raw[name] = raw; d.values[name] = value; };
+  const has = (name) => Object.prototype.hasOwnProperty.call(d.raw, name);
+  return (fields || []).map((f) => {
+    let input;
+    if (f.type === "bool") input = el("input", { type: "checkbox", checked: has(f.name) ? d.raw[f.name] : f.default === true, onchange: (e) => set(f.name, e.target.checked, e.target.checked) });
+    else if (f.type === "enum") {
+      const chosen = has(f.name) ? d.raw[f.name] : f.default;
+      input = el("select", { onchange: (e) => set(f.name, e.target.value, e.target.value) }, el("option", { value: "", selected: chosen === "" }, "—"), (f.values || []).map((v) => el("option", { value: v, selected: chosen === v }, v)));
+    } else input = el("input", { type: f.type === "int" || f.type === "float" ? "number" : "text", value: d.raw[f.name], placeholder: f.default !== undefined ? String(f.default) : "", oninput: (e) => {
+      const v = e.target.value;
+      set(f.name, v, f.type === "int" ? parseInt(v, 10) : f.type === "float" ? parseFloat(v) : v);
+    } });
+    return el("div", { class: "row" }, el("label", {}, f.name + (f.default === undefined ? " *" : "")), input, f.description ? el("span", { class: "muted" }, f.description) : null);
+  });
+}
+
+async function renderRuns() {
+  const [listing, status] = await Promise.all([call("list_looprails", {}), call("get_looprail_status", {})]);
+  const looprails = (dataOf(listing) || {}).workflows || [];
+  const runs = (dataOf(status) || {}).runs || [];
+  return [
+    el("h1", {}, "Looprails"),
+    looprails.length ? looprails.map((w) => {
+      if (w.errors) return el("div", { class: "card" }, el("b", {}, w.file), el("p", { class: "error" }, "not valid: " + w.errors.map((e) => (e.field ? e.field + ": " : "") + e.message).join("; ")));
+      const key = "start " + w.file, d = draft(key);
+      return el("div", { class: "card" },
+        el("div", { class: "row" }, el("b", {}, w.name), el("span", { class: "muted" }, w.scope + " · " + w.file)),
+        w.description ? el("p", {}, w.description) : null,
+        inputFields(w.inputs, d),
+        el("button", { class: "primary", onclick: () => act(async () => {
+          const res = await call("start_looprail", { file: w.file, inputs: d.values });
+          drafts.delete(key);
+          pickRun(dataOf(res));
+        }) }, "Start"));
+    }) : el("p", { class: "muted" }, "No looprails found."),
+    el("h2", {}, "Runs"),
+    runs.length ? el("table", {}, el("tr", {}, el("th", {}, "Run"), el("th", {}, "Looprail"), el("th", {}, "State"), el("th", {}, "Started")),
+      runs.slice().reverse().map((r) => el("tr", {},
+        el("td", {}, el("a", { onclick: () => { runID = r.run_id; view = "run"; refresh(); } }, r.run_id)),
+        el("td", {}, r.workflow || ""), el("td", { class: "state " + r.state }, r.state), el("td", {}, new Date(r.started).toLocaleString()))))
+      : el("p", { class: "muted" }, "No runs yet."),
+  ];
+}
+
+function elapsed(s) {
+  if (!s.started) return "";
+  const end = s.finished ? new Date(s.finished) : new Date();
+  return Math.round((end - new Date(s.started)) / 1000) + "s";
+}
+
+function pendingCard(st, p) {
+  const ask = p.ask ? el("p", {}, p.ask) : null;
+  const head = el("div", { class: "row" }, el("b", {}, p.id), el("span", { class: "muted" }, p.kind + (p.step ? " · step " + p.step : "") + (p.item !== undefined ? " · item " + p.item : "")));
+  const key = "answer " + st.run_id + " " + p.id, d = draft(key);
+  const provide = (args) => act(async () => {
+    await call("provide_looprail_input", Object.assign({ run_id: st.run_id, id: p.id }, args));
+    drafts.delete(key);
+  });
+  if (p.kind === "checkpoint") {
+    return el("div", { class: "card" }, head, ask, el("button", { class: "primary", onclick: () => provide({ continue: true }) }, "Continue"), el("button", { onclick: () => provide({ continue: false }) }, "Start over"));
+  }
+  if (p.kind === "inputs") {
+    let fields = [];
+    try { fields = typeof p.schema === "string" ? JSON.parse(p.schema) : (p.schema || []); } catch (_) {}
+    return el("div", { class: "card" }, head, (p.errors || []).map((e) => el("p", { class: "error" }, (e.field ? e.field + ": " : "") + e.message)),
+      inputFields(fields, d), el("button", { class: "primary", onclick: () => provide({ inputs: d.values }) }, "Send inputs"));
+  }
+  const answer = el("textarea", { placeholder: "Your answer", oninput: (e) => { d.raw.text = e.target.value; } }, d.raw.text);
+  return el("div", { class: "card" }, head, ask, answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer"));
+}
+
+function changesText(c) {
+  return "+" + c.added + " -" + c.removed + ", " + c.files_read + (c.files_read === 1 ? " file read" : " files read");
+}
+
+async function renderRun() {
+  const st = dataOf(await call("get_looprail_status", { run_id: runID }));
+  if (!st) throw new Error("get_looprail_status gave no run");
+  runLive = live.has(st.state);
+  let events = [];
+  try { events = (dataOf(await call(EVENTS_TOOL, { run_id: runID, limit: 20 })) || {}).events || []; } catch (_) {}
+  const tokens = (st.steps || []).reduce((n, s) => n + (s.tokens ? s.tokens.in + s.tokens.out : 0), 0);
+  return [
+    el("div", { class: "row" }, el("a", { onclick: () => { view = "runs"; refresh(); } }, "← all runs"), el("h1", {}, st.workflow || st.run_id)),
+    el("div", { class: "row" }, el("span", { class: "state " + st.state }, st.state), el("span", { class: "muted" }, st.run_id), st.pid ? el("span", { class: "muted" }, "pid " + st.pid) : null, tokens ? el("span", { class: "muted" }, tokens + " tokens") : null, st.changes ? el("span", { class: "muted" }, changesText(st.changes)) : null),
+    st.note ? el("p", { class: "muted" }, st.note) : null,
+    el("div", { class: "row" },
+      live.has(st.state) ? el("button", { onclick: () => act(async () => { await call("cancel_looprail", { run_id: st.run_id }); }) }, "Cancel") : null,
+      st.resumable ? el("button", { class: "primary", onclick: () => act(async () => { await call("resume_looprail", { run_id: st.run_id }); }) }, "Resume from checkpoint") : null),
+    (st.pending || []).length ? [el("h2", {}, "Waiting for"), st.pending.map((p) => pendingCard(st, p))] : null,
+    el("h2", {}, "Steps"),
+    el("table", {}, el("tr", {}, ["Step", "Kind", "Status", "Elapsed", "Model", "Tokens", "Changes", "Output"].map((h) => el("th", {}, h))),
+      (st.steps || []).map((s) => el("tr", {},
+        el("td", {}, s.name), el("td", {}, s.kind || ""),
+        el("td", { class: "state " + s.status }, s.status + (s.outcome ? " (" + s.outcome + ")" : "") + (s.items ? " " + Object.entries(s.items).map(([k, v]) => v + " " + k).join(", ") : "")),
+        el("td", {}, elapsed(s)), el("td", {}, s.model || ""), el("td", {}, s.tokens ? s.tokens.in + " in, " + s.tokens.out + " out" : ""), el("td", {}, s.changes ? changesText(s.changes) : ""),
+        el("td", {}, s.error ? el("span", { class: "error" }, s.error) : (s.output || ""))))),
+    el("h2", {}, "Checkpoint"),
+    el("p", {}, st.resumable ? "The run folder keeps a checkpoint: resume continues from it." : "Nothing to resume.", " ", el("span", { class: "muted" }, st.dir)),
+    (st.errors || []).length ? [el("h2", {}, "Errors"), st.errors.map((e) => el("pre", { class: "error" }, e))] : null,
+    events.length ? [el("h2", {}, "Last events"), events.map((e) => el("pre", {}, JSON.stringify(e)))] : null,
+    (st.last_output || []).length ? [el("h2", {}, "Last output"), el("pre", {}, st.last_output.join("\n"))] : null,
+  ];
+}
+const EVENTS_TOOL = "__EVENTS_TOOL__";
+
+async function refresh() {
+  clearTimeout(timer);
+  let liveRun = false;
+  try {
+    if (view === "run" && runID) {
+      show(...await renderRun());
+      liveRun = runLive;
+    } else show(...await renderRuns());
+  } catch (err) { show(failure(err)); }
+  const tick = () => {
+    if (busy || (document.activeElement && document.activeElement.matches("input, textarea, select"))) timer = setTimeout(tick, 2000);
+    else refresh();
+  };
+  if (view === "runs" || liveRun) timer = setTimeout(tick, 2000);
+}
+
+request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "looprail", version: "1" }, appCapabilities: {} })
+  .then(() => { send({ method: "ui/notifications/initialized", params: {} }); refresh(); })
+  .catch((err) => show(failure(err)));
+</script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+package looprail
+
+import (
+	"strings"
+
+	"github.com/SkyG-Org/LoopRail/internal/rules"
+)
+
+// The rules a file must pass to load. Each load error is built by one of
+// them, and the spec lists each with an example that breaks it.
+var (
+	ruleFileRead      = rules.New(rules.File, "file-read", "The looprail file cannot be read, as when it does not exist.", "%v")
+	ruleTOMLSyntax    = rules.New(rules.File, "toml-syntax", "The file is not valid TOML.", "line %d: %s")
+	ruleTOMLType      = rules.New(rules.File, "toml-type", "The TOML decoder rejects the file for a reason other than its syntax, most often a value of the wrong type for its field, such as a string where a list goes.", "%s")
+	ruleUnknownField  = rules.New(rules.File, "unknown-field", "The file sets a field the format does not have.", "unknown field")
+	ruleOverrideStep  = rules.New(rules.Looprails, "override-step", "An override sets anything but `match` and `agent`.", "an override can only replace an agent; it cannot add, remove or reorder a step")
+	ruleStepTwice     = rules.New(rules.File, "step-twice", "Two `[[step.<name>]]` tables share a name.", "two steps share the name %q")
+	ruleJSONObject    = rules.New(rules.File, "json-object", "A JSON file is not one JSON object.", "the file is not a JSON object: %v")
+	ruleJSONNull      = rules.New(rules.File, "json-null", "A JSON file holds `null`.", "null is not allowed")
+	ruleJSONNumber    = rules.New(rules.File, "json-number", "A JSON number is too large to hold.", "%s is too large to hold")
+	ruleJSONShape     = rules.New(rules.File, "json-shape", "A JSON file has text after its object, or an `inputs` that is not an object.", "%v")
+	ruleJSONStep      = rules.New(rules.File, "json-step", "A JSON file's `step` is not an object of step name to step.", "must be an object of step name to step")
+	ruleJSONStepEntry = rules.New(rules.File, "json-step-entry", "A step in a JSON file is not an object, or a list holding one object.", "must be an object, or a list holding one object")
+	ruleWholeNumber   = rules.New(rules.File, "whole-number", "A field that takes a whole number holds a fraction, such as `max_loops = 2.5`, an infinity or NaN, or a value that is not a number.", "%s"+notWhole)
+	ruleWholeRange    = rules.New(rules.File, "whole-number-range", "A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly.", "%s"+notWhole)
+	ruleJSONEncode    = rules.New(rules.File, "json-encode", "A JSON file cannot be turned into TOML.", "%v")
+
+	ruleNameRequired  = rules.New(rules.File, "name-required", "The file has no `name`, or a blank one.", "is required")
+	ruleNoSteps       = rules.New(rules.File, "no-steps", "The file has no step.", "the file has no steps")
+	ruleDerivedShared = rules.New(rules.Inputs, "derived-shares-name", "A derived input is named like a static input.", "a static input and a derived input share the name %q")
+	ruleDerivedRef    = rules.New(rules.Inputs, "derived-ref", "A derived input references anything but a static input.", "{{ %s }}: a derived input may only reference a static input")
+	ruleStepName      = rules.New(rules.Steps, "step-name", "A step name is empty or holds `\"`, `{` or `}`.", "a step name must not be empty or hold \", { or }")
+	ruleDescription   = rules.New(rules.Steps, "description-required", "A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none.", "is required")
+	ruleKind          = rules.New(rules.Steps, "kind", "A step's `kind` is not one of the kinds.", "%q is not a kind; use one of %s")
+	ruleKindNeeds     = rules.New(rules.Steps, "kind-needs", "A step leaves out a field its kind needs.", "%s step needs %s")
+	ruleKindHasNo     = rules.New(rules.Steps, "kind-has-no", "A step sets a field its kind does not have, or outputs on a kind whose outputs are its own.", "%s step has no %s")
+	ruleRunEmpty      = rules.New(rules.Steps, "run-empty", "A shell or shell-gate step's `run` is an empty list.", "is empty; %s step needs at least one command")
+	ruleAcceptEmpty   = rules.New(rules.Steps, "accept-exit-empty", "A shell-gate's `accept_exit` is an empty list.", "is empty; a gate that accepts no exit code can never pass")
+	ruleChoices       = rules.New(rules.Steps, "choices", "A human step's `choices` is an empty list, or holds a blank or repeated choice.", "%s")
+	ruleFailover      = rules.New(rules.Steps, "failover", "`failover` is not one of the failovers.", "%q is not a failover; use %s")
+	ruleFailoverAgent = rules.New(rules.Steps, "failover-agent", "A step that is not an agent or agent-gate sets `failover = \"agent\"`.", "only an agent or agent-gate step can fail over to an agent")
+	ruleMaxLoopsAlone = rules.New(rules.Loops, "max-loops-alone", "A step sets `max_loops` without `on_fail`.", "has no on_fail to cap")
+	ruleMaxLoopsLow   = rules.New(rules.Loops, "max-loops-low", "`max_loops` is below 1.", "%d is below 1")
+	ruleMaxRetriesLow = rules.New(rules.Loops, "max-retries-low", "`max_retries` is below 0.", "%d is below 0")
+	ruleIdleLimit     = rules.New(rules.Steps, "idle-limit", "An agent or agent-gate step's `idle_limit` is not a duration such as `30m` or `2h`, or `unlimited`.", "%q is not a duration such as 30m or 2h, or unlimited")
+	// --set env.NAME=VALUE checks the same as the env rules, with their messages.
+	ruleEnvName       = rules.New(rules.Steps, "env-name", "A name in a step's `env` is not letters, digits and `_`, or starts with a digit.", "a variable's name is letters, digits and _, not starting with a digit")
+	ruleEnvReserved   = rules.New(rules.Steps, "env-reserved", "A step's `env` sets a variable looprail uses itself.", "%s is reserved; %s may not set %s, or a variable starting with %s, which looprail uses itself")
+	ruleEnvNUL        = rules.New(rules.Steps, "env-nul", "A value in a step's `env` holds a NUL character.", "holds a NUL character, which no variable can hold")
+	ruleMethod        = rules.New(rules.Steps, "api-method", "An api step's `method` is not one of the methods.", "%q is not a method; use one of %s")
+	ruleMCPServer     = rules.New(rules.Steps, "mcp-server", "An mcp step sets neither `url` nor `command`, or both.", "an mcp step %s")
+	ruleMCPHeaders    = rules.New(rules.Steps, "mcp-headers", "An mcp step sets `headers` with `command`: headers go to a server it reaches at `url`.", "headers go with url; a server started with command gets env instead")
+	ruleMCPEnv        = rules.New(rules.Steps, "mcp-env", "An mcp step sets `env` with `url`: env goes to a server it starts with `command`.", "env goes with command; a server reached at url gets headers instead")
+	ruleMCPCommand    = rules.New(rules.Steps, "mcp-command", "An mcp step's `command` is an empty list, or holds an empty entry.", "is empty")
+	ruleProvider      = rules.New(rules.Steps, "provider", "A decision-model step or a limit names a provider looprail does not have.", "%q is not a provider; use one of %s")
+	ruleCommandNone   = rules.New(rules.Steps, "command-required", "An agent has no `command`, or an empty one.", "is required")
+	ruleCommandEmpty  = rules.New(rules.Steps, "command-empty-arg", "An entry of an agent's `command` is empty.", "is empty")
+	ruleQuestionsNone = rules.New(rules.Steps, "questions-empty", "A decision-model step's `questions` names no questions.", "names no questions")
+	ruleCriteriaNone  = rules.New(rules.Steps, "choice-criteria", "A `choice` question has no criteria.", "a choice needs criteria")
+	ruleCriteriaNot   = rules.New(rules.Steps, "criteria-not-choice", "A question that is not a `choice` sets `criteria`.", "only a choice has criteria")
+	ruleQuestionType  = rules.New(rules.Steps, "question-type", "A question's `type` is not one of the question types.", "%q is not a question type; use %s")
+	ruleVerdict       = rules.New(rules.Types, "verdict-declared", "An agent-gate declares an output named `verdict`, which is its own.", "verdict is the gate's own output")
+	ruleKindOutput    = rules.New(rules.Types, "kind-output-declared", "An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step.", "%s is %s step's own output")
+	ruleOutputDefault = rules.New(rules.Types, "output-default", "An output sets `default`.", "an output has no default")
+	ruleMatchNone     = rules.New(rules.Looprails, "override-match-required", "An override has no `match`, or an empty one.", "is required")
+	ruleMatchValue    = rules.New(rules.Looprails, "override-match-value", "An override's `match` holds a value that is not a string, a number or a boolean.", "must be a string, a number or true or false")
+	ruleOverrideAgent = rules.New(rules.Looprails, "override-agent-required", "An override has no `agent`.", "is required")
+	ruleNoSuchStep    = rules.New(rules.Loops, "no-such-step", "`needs`, `on_fail` or a reference names a step that does not exist.", "no step is named %q")
+	ruleNeedsSelf     = rules.New(rules.Loops, "needs-self", "A step lists itself in `needs`.", "a step cannot need itself")
+	ruleNeedsTwice    = rules.New(rules.Loops, "needs-twice", "A step lists a step twice in `needs`.", "%q is listed twice")
+	ruleNeedsCycle    = rules.New(rules.Loops, "needs-cycle", "The `needs` form a cycle.", "the needs form a cycle: %s")
+	ruleOnFailAside   = rules.New(rules.Loops, "on-fail-unrelated", "`on_fail` names a step neither upstream nor downstream of this one.", "%q is neither upstream nor downstream of this step through needs")
+	ruleOnFailAhead   = rules.New(rules.Loops, "on-fail-ahead", "`on_fail` names a step downstream of a step that is not a gate, or of a gate with `for_each`.", "%q is downstream of this step; only a gate without for_each may send its rejection ahead")
+	ruleAheadLoops    = rules.New(rules.Loops, "ahead-max-loops", "A gate sends its rejection ahead without `max_loops`.", "must be set, because on_fail sends this gate's rejection ahead to %q")
+	ruleBrief         = rules.New(rules.Briefs, "brief-read", "A brief cannot be read.", "%v")
+
+	ruleWhenNotBool    = rules.New(rules.When, "when-not-bool", "`when` is known not to be true or false.", "is not a true or false expression")
+	ruleWhenOperand    = rules.New(rules.When, "when-operand", "`!`, `&&` or `||` has an operand known not to be true or false.", "%s needs true or false, not %s")
+	ruleWhenTypes      = rules.New(rules.When, "when-compare-types", "`==` or `!=` compares two values whose types are known and differ.", "%s compares %s with %s")
+	ruleWhenEnum       = rules.New(rules.When, "when-enum-value", "An enum is compared with a string that is not one of its values.", "%q is not one of the values of %s (%s)")
+	ruleForEachSingle  = rules.New(rules.ForEach, "for-each-single", "`for_each` is not one reference.", "must be one reference to a list, such as {{ steps.review.outputs.findings }}")
+	ruleForEachList    = rules.New(rules.ForEach, "for-each-not-list", "`for_each` references something that is not a list.", "{{ %s }} is not a list")
+	ruleEachOutside    = rules.New(rules.ForEach, "each-outside", "A step without `for_each` references `each`.", "each is only valid in a step with for_each")
+	ruleNamespace      = rules.New(rules.References, "namespace", "A reference starts with something other than `inputs`, `steps`, `each` or `env`.", "%q is not a namespace; use inputs, steps, each or env")
+	ruleEnvPlace       = rules.New(rules.References, "env-ref-place", "An `env` reference sits anywhere but the `url`, `headers`, `body`, `command` or `arguments` of an api or mcp step.", "env may only be referenced in the url, headers, body, command or arguments of an api or mcp step, where its value is hidden from what the step writes")
+	ruleEnvForm        = rules.New(rules.References, "env-ref-form", "An env reference is not `env.<NAME>`, with a variable's name.", "write a variable as env.<NAME>: letters, digits and _, not starting with a digit")
+	ruleInputForm      = rules.New(rules.References, "input-ref-form", "An input reference is not `inputs.<name>`.", "write an input as inputs.<name>")
+	ruleNoSuchInput    = rules.New(rules.References, "no-such-input", "A reference names an input the file does not declare.", "no input is named %q")
+	ruleStepRefForm    = rules.New(rules.References, "step-ref-form", "A step reference names only the step.", "write a step reference as steps.<name>.outputs.<output>, or .status, .loops or .accepted")
+	ruleUnreachable    = rules.New(rules.References, "unreachable", "A reference names a step this one does not reach through `needs`.", "step %q is not reachable through needs, so it may not have run")
+	ruleStepFieldParts = rules.New(rules.References, "step-field-parts", "A reference goes past a step's `status`, `loops` or `accepted`.", "%s has no fields")
+	ruleStepField      = rules.New(rules.References, "step-field", "A reference names a step field other than `outputs`, `status`, `loops` or `accepted`.", "%q is not a step field; use outputs, status, loops or accepted")
+	ruleForEachOutputs = rules.New(rules.ForEach, "for-each-outputs", "A reference names one output of a for_each step, whose outputs are a list.", "step %q has for_each, so its outputs are a list of entries; iterate them with for_each")
+	ruleOutputForm     = rules.New(rules.References, "output-ref-form", "A reference to a step's outputs does not name exactly one output.", "name one output: steps.%s.outputs.<output>")
+	ruleNoSuchOutput   = rules.New(rules.References, "no-such-output", "A reference names an output the step does not have.", "step %q has no output %q (it has %s)")
+	ruleEachFieldParts = rules.New(rules.ForEach, "each-field-parts", "A reference goes past an item field that has no fields.", "each.%s is %s, which has no fields")
+	ruleNoSuchItem     = rules.New(rules.ForEach, "no-such-item-field", "A reference names an item field the items are known not to have.", "the items have no field %q (they have %s)")
+
+	ruleType          = rules.New(rules.Types, "type", "A declaration's `type` is not one of the types it may have.", "%q is not a type; use one of %s")
+	ruleEnumValues    = rules.New(rules.Types, "enum-values", "An enum has no `values`, or an empty list.", "an enum needs values")
+	ruleValuesNotEnum = rules.New(rules.Types, "values-not-enum", "A type that is not an enum sets `values`.", "only an enum has values")
+	ruleBoundType     = rules.New(rules.Types, "bound-type", "A bound is set on a type it does not apply to: `min_length` or `max_length` on anything but a string, `min` or `max` on anything but an int or a float.", "%s has no %s")
+	ruleLengthNeg     = rules.New(rules.Types, "min-length-negative", "`min_length` is negative.", "must not be negative")
+	ruleLengthOrder   = rules.New(rules.Types, "length-order", "`min_length` exceeds `max_length`.", "%d exceeds max_length %d")
+	ruleBoundOrder    = rules.New(rules.Types, "bound-order", "`min` exceeds `max`.", "%s exceeds max %s")
+	ruleIntBound      = rules.New(rules.Types, "int-bound", "An int's `min` or `max` is not a whole number.", "an int bound must be a whole number, not %s")
+	ruleItemsNotList  = rules.New(rules.Types, "items-not-list", "A type that is not a list sets `items`.", "only a list has items")
+	ruleItemsEmpty    = rules.New(rules.Types, "items-empty", "A list's `items` names no fields.", "names no fields")
+	ruleItemDefault   = rules.New(rules.Types, "item-default", "An item field sets `default`.", "an item field has no default")
+	ruleDefault       = rules.New(rules.Inputs, "default", "An input's `default` is of the wrong type, or outside its bounds or its `values`.", "%v")
+
+	ruleLimitNone = rules.New(rules.Limits, "limit-required", "A limit has no `max_parallel`.", "is required")
+	ruleLimitLow  = rules.New(rules.Limits, "limit-low", "A limit's `max_parallel` is below 1.", "%d is below 1")
+
+	ruleRunPath     = rules.New(rules.Looprails, "looprail-path", "A looprail step's looprail path cannot be made absolute.", "%v")
+	ruleRunSelf     = rules.New(rules.Looprails, "looprail-self", "A looprail step runs the file it is in, directly or through other looprails.", "%s runs itself%s")
+	ruleRunInvalid  = rules.New(rules.Looprails, "looprail-invalid", "The looprail a looprail step names does not load.", "%s is not valid:\n%v")
+	ruleRunNested   = rules.New(rules.Looprails, "looprail-nested", "A looprail step of the looprail a looprail step names fails.", "%s:\n%v")
+	ruleRunNoAgents = rules.New(rules.Looprails, "looprail-override-no-agent", "A looprail step has overrides, but its looprail has no agent or agent-gate step.", "%s has no agent or agent-gate step for an override to replace")
+)
+
+func at(field string, r *rules.Rule, args ...any) FieldError {
+	return FieldError{Field: field, Msg: r.Msg(args...), Rule: r.ID}
+}
+
+func atErr(field, prefix string, err error) FieldError {
+	fe := FieldError{Field: field, Msg: prefix + err.Error()}
+	if r := rules.Of(err); r != nil {
+		fe.Rule = r.ID
+	}
+	return fe
+}
+
+func (e FieldError) under(prefix string) FieldError {
+	e.Field = prefix + e.Field
+	return e
+}
+
+func article(name string) string {
+	if name != "" && strings.ContainsRune("aeiou", rune(name[0])) {
+		return "an " + name
+	}
+	return "a " + name
+}

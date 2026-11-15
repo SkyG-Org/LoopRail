@@ -1,0 +1,14 @@
+{
+  "name": "looprail-pi",
+  "private": true,
+  "description": "Start, follow, answer, resume and cancel looprails from pi, with live progress in the terminal UI.",
+  "type": "module",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}

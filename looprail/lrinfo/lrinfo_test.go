@@ -1,0 +1,64 @@
+package lrinfo
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDescribeListsTheStaticInputs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wf.toml")
+	os.WriteFile(path, []byte(`
+name = "demo"
+description = "Does a thing."
+
+[inputs.static]
+slug = { type = "string", description = "The slug.", min_length = 1, max_length = 40 }
+count = { type = "int", description = "The count.", min = 1, max = 5, default = 2 }
+mode = { type = "enum", description = "The mode.", values = ["a", "b"], default = "a" }
+
+[inputs.derived]
+branch = "x-{{ inputs.slug }}"
+
+[limits.agent.claude-agent-acp]
+max_parallel = 2
+
+[[step.hello]]
+kind = "shell"
+description = "Runs hello."
+run = ["echo {{ inputs.slug }}"]
+`), 0o644)
+	w, err := Describe(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(w)
+	want := `{"Name":"demo","Description":"Does a thing.","Inputs":[` +
+		`{"name":"slug","type":"string","description":"The slug.","required":true,"min_length":1,"max_length":40},` +
+		`{"name":"count","type":"int","description":"The count.","required":false,"default":2,"min":1,"max":5},` +
+		`{"name":"mode","type":"enum","description":"The mode.","required":false,"default":"a","values":["a","b"]}],` +
+		`"Limits":[{"key":"agent.claude-agent-acp","max":2},{"key":"shell"}]}`
+	if string(got) != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestDescribeRefusesAnInvalidFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wf.toml")
+	os.WriteFile(path, []byte("name = \"x\"\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
+	if _, err := Describe(path); err == nil || !strings.Contains(err.Error(), "kind") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSpecIsStable(t *testing.T) {
+	a, err := Spec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Spec(); string(a) != string(b) || !strings.Contains(string(a), "# ") {
+		t.Fatalf("spec starts %q", a[:min(len(a), 40)])
+	}
+}

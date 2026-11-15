@@ -1,0 +1,373 @@
+# stdio protocol
+
+<img src="assets/looprails.jpg" alt="nBot Looprails" width="160" align="right">
+
+`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail's own messages go to stderr.
+
+A file that fails validation prints its errors on stderr, and stdout gets only `{"event":"done","exit":2}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
+
+Answer a question by its id, or by the step's name when no question with that id is waiting. A line that is not a JSON object, or holds none of `inputs`, `continue` and `answer`, gets `bad input`.
+
+## Events
+
+<!-- BEGIN generated events -->
+| Name | When |
+| --- | --- |
+| `inputs` | Before anything runs, only when a static input is missing or wrong. |
+| `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
+| `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
+| `step` | A step, or one item of a for_each step, changed state. |
+| `question` | A human step, or a failover, asks a person. |
+| `limits` | How many units hold a slot of each limit key, and how many wait for one. |
+| `live` | A line of an agent's thinking, or a tool call of an agent, while its step runs. |
+| `done` | Always the last line. |
+
+### `inputs`
+
+Before anything runs, only when a static input is missing or wrong. An input with no default is required.
+
+```json
+{
+  "event": "inputs",
+  "fields": [
+    {
+      "description": "A short name for the branch.",
+      "min_length": 1,
+      "name": "slug",
+      "type": "string"
+    },
+    {
+      "default": 2,
+      "description": "How many to make.",
+      "min": 1,
+      "name": "count",
+      "type": "int"
+    }
+  ]
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `event` | string | Always inputs. |
+| `fields` | array | One entry per static input still to ask for, in the file's order. |
+| `fields.default` | any | The value an empty answer takes. Absent means the input is required. |
+| `fields.description` | string | What the input is for. |
+| `fields.max` | number | A number input's upper bound. |
+| `fields.max_length` | integer | A string input's longest length. |
+| `fields.min` | number | A number input's lower bound. |
+| `fields.min_length` | integer | A string input's shortest length. |
+| `fields.name` | string | The input's name. |
+| `fields.type` | string | The input's type: string, int, float, bool, enum or list. |
+| `fields.values` | array of string | An enum's allowed values. |
+
+### `error`
+
+A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, and field when it is about one input or continue) or not waiting (with id or step for an answer, or message for inputs or continue).
+
+```json
+{
+  "error": "bad input",
+  "event": "error",
+  "field": "slug",
+  "message": "\"\" is 0 characters, below min_length 1"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `error` | string | bad input or not waiting. |
+| `event` | string | Always error. |
+| `field` | string | The input the bad input is about, or continue. |
+| `id` | string | The question id a not waiting answer named. |
+| `message` | string | Why a bad input was refused, or which reply was not waited for. |
+| `step` | string | The step a not waiting answer named. |
+
+### `checkpoint`
+
+Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. Nothing runs until the reply comes.
+
+```json
+{
+  "dir": "/work/.looprail/runs/change-ab12cd34",
+  "event": "checkpoint",
+  "finished": [
+    "branch"
+  ],
+  "saved": "2026-11-09T10:00:00Z"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `dir` | string | The run folder. |
+| `event` | string | Always checkpoint. |
+| `finished` | array of string | The steps the checkpoint marks finished. |
+| `saved` | string | When the checkpoint was saved, RFC 3339. |
+
+### `step`
+
+A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>.
+
+```json
+{
+  "accepted": true,
+  "brief": "/w/briefs/check.md",
+  "changes": {
+    "added": 231,
+    "files_edited": 3,
+    "files_read": 12,
+    "removed": 23
+  },
+  "event": "step",
+  "files": {
+    "commands": [
+      "go test ./internal/check"
+    ],
+    "edited": [
+      "internal/check/check.go"
+    ],
+    "read": [
+      "go.mod",
+      "internal/check/check.go"
+    ]
+  },
+  "finished_at": "2026-11-09T10:03:07Z",
+  "input": "brief check.md",
+  "item": 2,
+  "loops": 1,
+  "model": "claude-agent-acp opus",
+  "output": "verdict=pass",
+  "run_changes": {
+    "added": 1231,
+    "files_edited": 17,
+    "files_read": 42,
+    "removed": 123
+  },
+  "started_at": "2026-11-09T10:00:00Z",
+  "status": "passed",
+  "step": "check",
+  "tokens": {
+    "in": 120400,
+    "out": 6100
+  }
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `accepted` | boolean | Set on a gate: whether it accepted. |
+| `brief` | string | The absolute path of an agent step's brief. |
+| `changes` | object | What the step's agents changed and read over every loop so far, counted from their finished tool calls, not from git. Absent before they changed or read anything. |
+| `changes.added` | integer | Lines the step's edits added: the lines of a diff's newText outside its common lines with oldText, every line of a new file. |
+| `changes.files_read` | integer | Distinct files the step's read tool calls named. |
+| `changes.removed` | integer | Lines the step's edits removed: the lines of a diff's oldText outside its common lines with newText. |
+| `error` | string | Why a failed step failed. |
+| `event` | string | Always step. |
+| `feedback` | string | What the person who asked for the retry said, absent when they said nothing. The step event of each retry carries its own. |
+| `files` | object | Which files the step's agents read and edited and which commands the step ran, over every loop so far: an agent's execute tool calls, failed ones included, and each command of a shell step's run. Sent when a list changed and when the step's status did, absent otherwise: keep the last one sent. Each list keeps its first 200 entries and counts the rest in its _dropped field. |
+| `files.commands` | array of string | The commands the step ran, in order, repeats included. |
+| `files.commands_dropped` | integer | Commands run past the first 200, not listed. Left out when none. |
+| `files.edited` | array of string | Distinct files the step's edit tool calls changed, in the order first edited, relative to the step's working directory when inside it. |
+| `files.edited_dropped` | integer | Files edited past the first 200, not listed. Left out when none. |
+| `files.read` | array of string | Distinct files the step's read tool calls named, in the order first read, relative to the step's working directory when inside it. |
+| `files.read_dropped` | integer | Files read past the first 200, not listed. Left out when none. |
+| `finished_at` | string | When the step ended, RFC 3339. Absent while it runs. |
+| `input` | string | One line on what the step is given. |
+| `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
+| `loops` | integer | How many times the step has run, counting the one in flight. |
+| `model` | string | The harness and model of an agent step. |
+| `outcome` | string | limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise. |
+| `output` | string | One line on what the step produced. |
+| `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry: 1 for the first. Absent before any retry. Retries do not count in loops. |
+| `run_changes` | object | The whole run's changes so far, those of its looprail steps included, on every step event once the run's agents changed or read anything. Each count only grows. |
+| `run_changes.added` | integer | Lines the run's edits added so far. |
+| `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
+| `run_changes.removed` | integer | Lines the run's edits removed so far. |
+| `started_at` | string | When the step started, RFC 3339. |
+| `status` | string | The step's status: pending, running, passed, failed or skipped. |
+| `step` | string | The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step. |
+| `tokens` | object | What the step's agents spent over every loop so far. |
+| `tokens.context` | integer | The context size of a turn still running. |
+| `tokens.in` | integer | Input tokens of the turns that ended, cached tokens included. |
+| `tokens.out` | integer | Output tokens of the turns that ended. |
+| `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: nbot-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
+
+### `question`
+
+A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with investigate after them when an agent can look into the failure; a human step's carries the choices it declares. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?
+
+```json
+{
+  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/ci/run-0.log. Continue, or stop?",
+  "choices": [
+    "retry",
+    "skip",
+    "stop"
+  ],
+  "event": "question",
+  "failure": {
+    "error": "run[0] (sh ci.sh) exited 1",
+    "log": "/w/.looprail/runs/x/ci/run-0.log",
+    "output": "FAIL TestLogin",
+    "summary": "TestLogin fails"
+  },
+  "id": "q3",
+  "step": "ci"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `ask` | string | The question, as the step asked it. |
+| `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by investigate when the failed step is an agent step or needs one, or a human step's declared choices. Absent when the question offers none. |
+| `event` | string | Always question. |
+| `failure` | object | Set when a step failed and asks whether to go on. |
+| `failure.error` | string | The step's error, without the output tail. |
+| `failure.investigation` | string | The report of the last investigation a person asked for, as the step's folder keeps it in investigation.md. The question is asked again with it after each investigate. Absent before any. |
+| `failure.log` | string | The absolute path of the failed command's full log, run-<i>.log. |
+| `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
+| `failure.session_error` | string | Why the last investigation, or the fix session that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |
+| `failure.summary` | string | A few sentences, written by an agent that saw the work, on what failed and the likely cause. Absent when the step has no agent upstream or the agent did not answer in time. |
+| `id` | string | The question's id, q1, q2, ... in the order the run asks. |
+| `item` | integer | The for_each item, when the step runs per item. |
+| `step` | string | The step that asks, named as in a step event. |
+
+### `limits`
+
+How many units hold a slot of each limit key, and how many wait for one. At most once every 250 ms, and only when the numbers changed; the last numbers always go out before done.
+
+```json
+{
+  "event": "limits",
+  "limits": {
+    "agent.claude-agent-acp": {
+      "in_use": 2,
+      "max": 2,
+      "waiting": 1
+    },
+    "shell": {
+      "in_use": 1
+    }
+  }
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `event` | string | Always limits. |
+| `limits` | object | One entry per limit key in use or capped. The key is the limit's name, such as shell or agent.claude-agent-acp. |
+| `limits.in_use` | integer | How many units hold a slot of the key. |
+| `limits.max` | integer | The cap, from the file or --limit. Absent when the key has no cap. |
+| `limits.waiting` | integer | How many units wait for a slot. Present only when the key has a cap. |
+
+### `live`
+
+A line of an agent's thinking, or a tool call of an agent, while its step runs. Not part of any step event, and not kept: a reader that wants a trail shows the last few. A thought goes out once its line is complete, at most 300 characters.
+
+```json
+{
+  "event": "live",
+  "kind": "tool",
+  "step": "code",
+  "text": "Read main.go"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `event` | string | Always live. |
+| `item` | integer | The item of a for_each step the line comes from. Absent for any other step. |
+| `kind` | string | thought for a line of thinking, tool for a tool call. |
+| `step` | string | The step the line comes from, named as in step events. |
+| `text` | string | The line. |
+
+### `done`
+
+Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong.
+
+```json
+{
+  "changes": {
+    "added": 1231,
+    "files_edited": 17,
+    "files_read": 42,
+    "removed": 123
+  },
+  "event": "done",
+  "exit": 0
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `changes` | object | What the whole run's agents changed and read, those of its looprail steps included, as the last step event's run_changes. Absent when they changed and read nothing. |
+| `changes.added` | integer | Lines the run's edits added. |
+| `changes.files_edited` | integer | Distinct files the run's agents edited. Left out when none. |
+| `changes.files_read` | integer | Distinct files the run's agents read. |
+| `changes.removed` | integer | Lines the run's edits removed. |
+| `event` | string | Always done. |
+| `exit` | integer | The run's exit code. |
+
+<!-- END generated events -->
+
+## Replies
+
+<!-- BEGIN generated replies -->
+| Name | When |
+| --- | --- |
+| `inputs` | Answers an inputs event. |
+| `continue` | Answers a checkpoint event. |
+| `answer` | Answers a question, with action, text or both. |
+
+### `inputs`
+
+Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again.
+
+```json
+{
+  "inputs": {
+    "slug": "fix-login"
+  }
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `inputs` | object | Values for the inputs the inputs event asked for, by name. |
+
+### `continue`
+
+Answers a checkpoint event. Anything other than true or false gets bad input with field continue.
+
+```json
+{
+  "continue": true
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `continue` | boolean | True continues from the checkpoint. False starts from the first step. |
+
+### `answer`
+
+Answers a question, with action, text or both. Answer by the question's id: answer is a question id first, and a step name only when no waiting question has that id, so a step named like an id, such as q2, is answered by name only while no question q2 waits. The step name is kept for older producers. For a for_each step, answer each question by its id. An action the question does not offer gets bad input with field action, and the question still waits. An answer with text alone means what it always has: stop stops, and anything else continues past a failure.
+
+```json
+{
+  "action": "skip",
+  "answer": "q3",
+  "text": "the flake is known"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first gets a fix session from the agent, when text is set), skip continues past it, stop ends the run, and investigate has the agent look into the failure, changing nothing, and asks again with its report. For a human step it becomes the step's answer output. |
+| `answer` | string | The question's id, or, for older producers, a step name when no question with that id is waiting. |
+| `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, and with investigate what the agent should look at. |
+
+<!-- END generated replies -->
+
+`looprail spec` prints the looprail file format. This page is only the line protocol.

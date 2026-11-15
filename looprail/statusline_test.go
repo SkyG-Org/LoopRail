@@ -1,0 +1,264 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/internal/rundir"
+)
+
+var lineNow = time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
+
+func ago(d time.Duration) *time.Time {
+	t := lineNow.Add(-d)
+	return &t
+}
+
+// writeLiveRun writes a run folder under scope's runs folder. A live run holds
+// its run lock until the test ends.
+func writeLiveRun(t *testing.T, scope, id string, st rundir.State, live bool) string {
+	t.Helper()
+	dir := filepath.Join(rundir.RunsDir(scope), id)
+	b, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, rundir.StateFile), string(b))
+	if live {
+		lock, err := rundir.Hold(dir, rundir.RunLock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { lock.Close() })
+	}
+	return dir
+}
+
+func ticketRun() rundir.State {
+	return rundir.State{Looprail: "single-ticket", Started: *ago(time.Hour), Steps: []engine.StepState{
+		{Name: "worktree", Status: engine.Passed, Started: ago(time.Hour), Finished: ago(59 * time.Minute)},
+		{Name: "plan", Status: engine.Skipped},
+		{Name: "code", Status: engine.Passed, Started: ago(50 * time.Minute), Finished: ago(10 * time.Minute), Model: "claude opus", Tokens: &engine.Tokens{In: 120000, Out: 10000}},
+		{Name: "review", Status: engine.Running, Started: ago(2*time.Minute + 10*time.Second), Model: "claude sonnet", Tokens: &engine.Tokens{Context: 30000}},
+		{Name: "docs", Status: engine.Pending},
+	}}
+}
+
+func docsRun() rundir.State {
+	return rundir.State{Looprail: "docs-sync", Started: *ago(time.Minute), Steps: []engine.StepState{
+		{Name: "diff", Status: engine.Passed, Started: ago(time.Minute), Finished: ago(50 * time.Second)},
+		{Name: "write", Status: engine.Running, Started: ago(50 * time.Second)},
+		{Name: "push", Status: engine.Pending},
+	}}
+}
+
+func sessionJSON(project string) string {
+	b, _ := json.Marshal(map[string]any{"cwd": filepath.Join(project, "sub"), "workspace": map[string]string{"current_dir": filepath.Join(project, "sub"), "project_dir": project}})
+	return string(b)
+}
+
+func statusLineFor(t *testing.T, stdin, home string) string {
+	t.Helper()
+	var out bytes.Buffer
+	writeStatusLine(strings.NewReader(stdin), &out, home, lineNow)
+	return out.String()
+}
+
+func TestStatusLine(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	if got := statusLineFor(t, sessionJSON(project), home); got != "" {
+		t.Errorf("no runs: %q", got)
+	}
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	finished := docsRun()
+	exit := 0
+	finished.Exit, finished.Finished = &exit, ago(0)
+	writeLiveRun(t, project, "docs-sync-done", finished, false)
+	writeLiveRun(t, project, "docs-sync-dead", docsRun(), false)
+	if got, want := statusLineFor(t, sessionJSON(project), home), "⚙ single-ticket 3/5 · review (claude sonnet) 2m10s · 160.0k tok\n"; got != want {
+		t.Errorf("one run:\n got %q\nwant %q", got, want)
+	}
+	writeLiveRun(t, project, "docs-sync-1", docsRun(), true)
+	if got, want := statusLineFor(t, sessionJSON(project), home), "⚙ 2 runs: single-ticket 3/5, docs-sync 1/3\n"; got != want {
+		t.Errorf("two runs:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestStatusLineCountsGlobalRunsOfTheProject(t *testing.T) {
+	t.Setenv(rundir.RunDirEnv, t.TempDir())
+	project, home, other := t.TempDir(), t.TempDir(), t.TempDir()
+	mine := docsRun()
+	mine.File = filepath.Join(project, ".agents/looprails/docs-sync.toml")
+	writeLiveRun(t, home, "docs-sync-1", mine, true)
+	theirs := ticketRun()
+	theirs.File = filepath.Join(other, "single-ticket.toml")
+	writeLiveRun(t, home, "single-ticket-1", theirs, true)
+	if got, want := statusLineFor(t, `{"cwd": "`+project+`"}`, home), "⚙ 2 runs: single-ticket 3/5, docs-sync 1/3\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestStatusLineSharedRunDir(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	t.Setenv(rundir.RunDirEnv, t.TempDir())
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	if got, want := statusLineFor(t, `{"cwd": "`+project+`"}`, home), "⚙ single-ticket 3/5 · review (claude sonnet) 2m10s · 160.0k tok\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestStatusLineFromASubfolder(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	sub := filepath.Join(project, "nbot", "cmd")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := statusLineFor(t, `{"cwd": "`+sub+`"}`, home), "⚙ single-ticket 3/5 · review (claude sonnet) 2m10s · 160.0k tok\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestStatusLineBadInput(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	for _, stdin := range []string{"", "not json", "[1, 2]", `{"cwd": 3}`, `{}`} {
+		var out, errOut bytes.Buffer
+		code := cli(t.Context(), []string{"statusline"}, strings.NewReader(stdin), &out, &errOut)
+		if code != 0 || out.Len() != 0 || errOut.Len() != 0 {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", stdin, code, out.String(), errOut.String())
+		}
+	}
+}
+
+func hookFor(t *testing.T, in map[string]any, home string) string {
+	t.Helper()
+	b, _ := json.Marshal(in)
+	var out bytes.Buffer
+	writeHook(bytes.NewReader(b), &out, home, lineNow)
+	if out.Len() == 0 {
+		return ""
+	}
+	var msg map[string]string
+	if err := json.Unmarshal(out.Bytes(), &msg); err != nil || len(msg) != 1 {
+		t.Fatalf("hook printed %q: %v", out.String(), err)
+	}
+	return msg["systemMessage"]
+}
+
+const ticketMessage = "⚙ single-ticket single-ticket-1: running, 3/5 steps done, 160.0k tok\n" +
+	"  ok passed   worktree  1m00s\n" +
+	"  -- skipped  plan      -\n" +
+	"  ok passed   code      40m00s  claude opus\n" +
+	"  .. running  review    2m10s   claude sonnet\n" +
+	"     pending  docs      -"
+
+func TestHookRunIDInToolInput(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	got := hookFor(t, map[string]any{
+		"tool_name":     "mcp__looprail__get_looprail_status",
+		"tool_input":    map[string]any{"run_id": "single-ticket-1", "wait_seconds": 60},
+		"tool_response": []any{map[string]any{"type": "text", "text": "Run single-ticket-1 is running."}},
+		"cwd":           project,
+	}, home)
+	if got != ticketMessage {
+		t.Errorf("got\n%s\nwant\n%s", got, ticketMessage)
+	}
+}
+
+func TestHookRunIDInToolResponse(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	got := hookFor(t, map[string]any{
+		"tool_name":  "mcp__looprail__start_looprail",
+		"tool_input": map[string]any{"file": "single-ticket.toml"},
+		"tool_response": []any{
+			map[string]any{"type": "text", "text": "Run single-ticket-1 (single-ticket) is running."},
+			map[string]any{"type": "text", "text": `{"run_id": "single-ticket-1", "state": "running"}`},
+		},
+		"cwd": project,
+	}, home)
+	if got != ticketMessage {
+		t.Errorf("got\n%s\nwant\n%s", got, ticketMessage)
+	}
+}
+
+func TestHookRunIDInTextOnlyResponse(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	got := hookFor(t, map[string]any{
+		"tool_name":  "mcp__looprail__start_looprail",
+		"tool_input": map[string]any{"file": "single-ticket.toml"},
+		"tool_response": []any{
+			map[string]any{"type": "text", "text": "## Show the user\nRun single-ticket-1 (single-ticket) is running.\nSteps:\n"},
+		},
+		"cwd": project,
+	}, home)
+	if got != ticketMessage {
+		t.Errorf("got\n%s\nwant\n%s", got, ticketMessage)
+	}
+}
+
+func TestHookFromASubfolder(t *testing.T) {
+	t.Setenv(rundir.RunDirEnv, t.TempDir())
+	home := t.TempDir()
+	project := filepath.Join(home, "project")
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	writeLiveRun(t, home, "docs-sync-1", docsRun(), true)
+	sub := filepath.Join(project, "nbot", "cmd")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := hookFor(t, map[string]any{
+		"tool_name":  "mcp__looprail__get_looprail_status",
+		"tool_input": map[string]any{"run_id": "single-ticket-1"},
+		"cwd":        sub,
+	}, home)
+	if got != ticketMessage {
+		t.Errorf("named run:\n got\n%s\nwant\n%s", got, ticketMessage)
+	}
+	got = hookFor(t, map[string]any{"tool_name": "mcp__looprail__get_looprail_status", "cwd": sub}, home)
+	if want := "⚙ single-ticket-1: single-ticket 3/5 · review (claude sonnet) 2m10s · 160.0k tok\n⚙ docs-sync-1: docs-sync 1/3 · write 50s"; got != want {
+		t.Errorf("every run: got %q, want %q", got, want)
+	}
+}
+
+func TestHookEveryRun(t *testing.T) {
+	t.Setenv(rundir.RunDirEnv, t.TempDir())
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	writeLiveRun(t, project, "docs-sync-dead", docsRun(), false)
+	got := hookFor(t, map[string]any{
+		"tool_name":     "mcp__looprail__get_looprail_status",
+		"tool_input":    map[string]any{},
+		"tool_response": []any{map[string]any{"type": "text", "text": `[{"run_id": "docs-sync-dead"}]`}},
+		"cwd":           project,
+	}, home)
+	if want := "⚙ single-ticket-1: single-ticket 3/5 · review (claude sonnet) 2m10s · 160.0k tok"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestHookBadInput(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	for _, stdin := range []string{"", "not json", `{"cwd": "` + project + `", "tool_input": {"run_id": "nope"}}`} {
+		var out, errOut bytes.Buffer
+		code := cli(t.Context(), []string{"hook", "post-tool-use"}, strings.NewReader(stdin), &out, &errOut)
+		if code != 0 || out.Len() != 0 || errOut.Len() != 0 {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", stdin, code, out.String(), errOut.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(rundir.RunsDir(project), "nope")); err == nil {
+		t.Error("the hook made a run folder")
+	}
+}

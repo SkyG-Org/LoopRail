@@ -1,0 +1,367 @@
+package web
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+)
+
+// message is one server-sent event. Type says which of the other fields it
+// carries.
+type message struct {
+	Type     string               `json:"type"`
+	Run      *runView             `json:"run,omitempty"`
+	Steps    []*stepView          `json:"steps,omitempty"`
+	Step     *stepView            `json:"step,omitempty"`
+	Requests []*request           `json:"requests,omitempty"`
+	Request  *request             `json:"request,omitempty"`
+	ID       string               `json:"id,omitempty"`
+	Name     string               `json:"name,omitempty"`
+	Line     *liveLine            `json:"line,omitempty"`
+	Limits   map[string]limitView `json:"limits,omitempty"`
+}
+
+// client is one page following the events. ch is closed when the page fell
+// so far behind that it is dropped; it reconnects and starts again from a
+// snapshot.
+type client struct {
+	ch chan []byte
+}
+
+// Token returns a fresh random token for the pages' address.
+func Token() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// Loopback reports whether host, an IP or a name, stays on this machine.
+func Loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func allowedHosts(addr string) []string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return []string{addr}
+	}
+	hosts := []string{addr, net.JoinHostPort("localhost", port)}
+	if host == "::1" || host == "127.0.0.1" {
+		hosts = append(hosts, net.JoinHostPort("127.0.0.1", port), net.JoinHostPort("::1", port))
+	}
+	return hosts
+}
+
+// broadcast sends m to every page. It is called with mu held, so the pages
+// get the events in the order they happened, after the snapshot each started
+// from.
+func (w *Web) broadcast(m message) {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return
+	}
+	for c := range w.clients {
+		select {
+		case c.ch <- b:
+		default:
+			close(c.ch)
+			delete(w.clients, c)
+		}
+	}
+}
+
+// Handler serves the page at /token/, its events at /token/events and takes
+// answers at /token/answer. It refuses a request whose Host is not this
+// server's loopback address, and a post from another site.
+func (w *Web) Handler() http.Handler {
+	return http.HandlerFunc(w.serve)
+}
+
+func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
+	if !w.hostOK(r.Host) {
+		http.Error(rw, "this server answers only on its loopback address", http.StatusMisdirectedRequest)
+		return
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/")
+	tok, sub, slash := strings.Cut(rest, "/")
+	if !ok || subtle.ConstantTimeCompare([]byte(tok), []byte(w.token)) != 1 {
+		http.NotFound(rw, r)
+		return
+	}
+	switch {
+	case !slash:
+		http.Redirect(rw, r, "/"+w.token+"/", http.StatusFound)
+	case sub == "" && r.Method == http.MethodGet:
+		w.servePage(rw)
+	case sub == "events" && r.Method == http.MethodGet:
+		w.serveEvents(rw, r)
+	case sub == "answer" && r.Method == http.MethodPost:
+		w.serveAnswer(rw, r)
+	case sub == "" || sub == "events" || sub == "answer":
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+	default:
+		http.NotFound(rw, r)
+	}
+}
+
+func (w *Web) hostOK(host string) bool {
+	for _, h := range w.hosts {
+		if strings.EqualFold(host, h) {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *Web) servePage(rw http.ResponseWriter) {
+	w.mu.Lock()
+	page := w.page
+	w.mu.Unlock()
+	if page == nil {
+		http.Error(rw, "the looprail is still loading; reload in a moment", http.StatusServiceUnavailable)
+		return
+	}
+	h := rw.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+	rw.Write(page)
+}
+
+// serveEvents sends the whole current state, then every change, until the
+// run is over or the page goes away.
+func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
+	rc := http.NewResponseController(rw)
+	h := rw.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	c := &client{ch: make(chan []byte, clientBuffer)}
+	w.mu.Lock()
+	snap, _ := json.Marshal(w.snapshot())
+	over := w.run.State == "done"
+	if !over {
+		w.clients[c] = true
+		w.pages.Add(1)
+	}
+	w.mu.Unlock()
+	if !over {
+		defer w.pages.Done()
+		defer w.drop(c)
+	}
+	rw.WriteHeader(http.StatusOK)
+	if writeEvent(rw, snap) != nil || rc.Flush() != nil || over {
+		return
+	}
+	tick := time.NewTicker(keepAlive)
+	defer tick.Stop()
+	for {
+		select {
+		case b, ok := <-c.ch:
+			if !ok {
+				return
+			}
+			if writeEvent(rw, b) != nil || rc.Flush() != nil {
+				return
+			}
+		case <-w.finished:
+			drain(rw, c.ch)
+			rc.Flush()
+			return
+		case <-tick.C:
+			if _, err := io.WriteString(rw, ": keep-alive\n\n"); err != nil || rc.Flush() != nil {
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+// drain writes the events still queued for the page, the run's end last.
+func drain(rw io.Writer, ch <-chan []byte) {
+	for {
+		select {
+		case b, ok := <-ch:
+			if !ok || writeEvent(rw, b) != nil {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
+func (w *Web) drop(c *client) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.clients[c] {
+		delete(w.clients, c)
+		close(c.ch)
+	}
+}
+
+func writeEvent(rw io.Writer, b []byte) error {
+	_, err := fmt.Fprintf(rw, "data: %s\n\n", b)
+	return err
+}
+
+func (w *Web) snapshot() message {
+	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits}
+	for _, name := range w.order {
+		m.Steps = append(m.Steps, w.steps[name])
+	}
+	if m.Requests == nil {
+		m.Requests = []*request{}
+	}
+	return m
+}
+
+// post is the body a page posts to answer a request.
+type post struct {
+	ID       string            `json:"id"`
+	Action   *string           `json:"action"`
+	Text     *string           `json:"text"`
+	Continue *bool             `json:"continue"`
+	Values   map[string]string `json:"values"`
+}
+
+type reply struct {
+	OK     bool       `json:"ok,omitempty"`
+	Error  string     `json:"error,omitempty"`
+	Errors []fieldErr `json:"errors,omitempty"`
+}
+
+func respond(rw http.ResponseWriter, code int, v reply) {
+	rw.Header().Set("Content-Type", "application/json")
+	rw.Header().Set("Cache-Control", "no-store")
+	rw.WriteHeader(code)
+	json.NewEncoder(rw).Encode(v)
+}
+
+// sameSite holds when the post comes from this server's own page: a
+// browser names the page's origin in Origin, and marks a post from another
+// site in Sec-Fetch-Site. The JSON body also needs a content type no plain
+// form can send.
+func (w *Web) sameSite(r *http.Request) error {
+	if o := r.Header.Get("Origin"); o != "" && !strings.EqualFold(o, "http://"+r.Host) {
+		return fmt.Errorf("a post from %s is refused: only the run's own page may answer", o)
+	}
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" && s != "none" {
+		return fmt.Errorf("a %s post is refused: only the run's own page may answer", s)
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		return errors.New("an answer is posted as application/json")
+	}
+	return nil
+}
+
+func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
+		return
+	}
+	var p post
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); err != nil {
+		respond(rw, http.StatusBadRequest, reply{Error: "the answer is not a JSON object"})
+		return
+	}
+	req := w.peek(p.ID)
+	if req == nil {
+		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
+		return
+	}
+	var a answer
+	switch req.Kind {
+	case kindInputs:
+		if p.Values == nil {
+			respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
+			return
+		}
+		a = answer{Values: p.Values, result: make(chan []fieldErr, 1)}
+	case kindQuestion:
+		if p.Text == nil && p.Action == nil {
+			respond(rw, http.StatusBadRequest, reply{Error: `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`})
+			return
+		}
+		if p.Text != nil {
+			a.Text = *p.Text
+		}
+		if p.Action != nil {
+			if !slices.Contains(req.Choices, *p.Action) {
+				respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not one of the question's choices (%s)", *p.Action, strings.Join(req.Choices, ", "))})
+				return
+			}
+			a.Action = *p.Action
+		}
+	default:
+		if p.Continue == nil {
+			respond(rw, http.StatusBadRequest, reply{Error: `a checkpoint is answered with {"id": "...", "continue": true or false}`})
+			return
+		}
+		a = answer{Continue: *p.Continue}
+	}
+	if req.Kind != kindInputs {
+		if w.take(p.ID) == nil {
+			respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
+			return
+		}
+		req.answer <- a
+		respond(rw, http.StatusOK, reply{OK: true})
+		return
+	}
+	select {
+	case req.answer <- a:
+	case <-req.gone:
+		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
+		return
+	case <-r.Context().Done():
+		return
+	}
+	var bad []fieldErr
+	select {
+	case bad = <-a.result:
+	case <-req.gone:
+		select {
+		case bad = <-a.result:
+		default:
+			respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
+			return
+		}
+	case <-r.Context().Done():
+		return
+	}
+	if len(bad) > 0 {
+		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
+		return
+	}
+	respond(rw, http.StatusOK, reply{OK: true})
+}
+
+func (w *Web) peek(id string) *request {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range w.requests {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
+}

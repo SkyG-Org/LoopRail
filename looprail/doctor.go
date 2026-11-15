@@ -1,0 +1,339 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/internal/harness"
+	"github.com/SkyG-Org/LoopRail/internal/looprail"
+)
+
+const doctorWait = 2 * time.Minute
+
+// knownHarnesses are the harnesses doctor looks for on PATH, besides the
+// ones a looprail names.
+var knownHarnesses = [][]string{{"claude-agent-acp"}, {"codex-acp"}}
+
+// doctorReport is what doctor --json prints. Its field names are stable:
+// README.md documents them, and nbot reads them.
+type doctorReport struct {
+	Version   string           `json:"version"`
+	Looprail  string           `json:"workflow,omitempty"`
+	OK        bool             `json:"ok"`
+	Exit      int              `json:"exit"`
+	Harnesses []harnessReport  `json:"harnesses"`
+	Steps     []stepReport     `json:"steps"`
+	Providers []providerReport `json:"providers"`
+}
+
+type harnessReport struct {
+	Command      []string      `json:"command"`
+	Found        bool          `json:"found"`
+	Path         string        `json:"path,omitempty"`
+	OK           bool          `json:"ok"`
+	Error        string        `json:"error,omitempty"`
+	Name         string        `json:"name,omitempty"`
+	Version      string        `json:"version,omitempty"`
+	Models       []modelReport `json:"models"`
+	DefaultModel string        `json:"default_model,omitempty"`
+}
+
+type modelReport struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+type stepReport struct {
+	Step        string   `json:"step"`
+	Kind        string   `json:"kind"`
+	Description string   `json:"description,omitempty"`
+	Command     []string `json:"command,omitempty"`
+	Model       string   `json:"model"`
+	Env         []string `json:"env"`
+	Provider    string   `json:"provider,omitempty"`
+	OK          bool     `json:"ok"`
+	Error       string   `json:"error,omitempty"`
+}
+
+type providerReport struct {
+	Name        string `json:"name"`
+	Implemented bool   `json:"implemented"`
+	Note        string `json:"note,omitempty"`
+}
+
+// check is one harness, model and env, and the steps that start them.
+type check struct {
+	agent looprail.StepAgent
+	steps []looprail.StepAgent
+	err   error
+}
+
+// doctorCmd checks the harnesses a looprail names, or with no looprail the
+// known ones on PATH: it starts each, sends initialize, opens a session
+// and applies the model as a step would. It needs no inputs and runs no
+// step.
+func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := newFlags("doctor", stderr)
+	asJSON := fs.Bool("json", false, "print the report as JSON")
+	sets := looprail.Sets{}
+	parseSets := setFlag(fs, sets)
+	args, err := pairSets(args)
+	if err == nil {
+		err = fs.Parse(args)
+		if err != nil {
+			err = errFlagsShown
+		}
+	}
+	if err == nil {
+		err = parseSets()
+	}
+	if err != nil {
+		if !errors.Is(err, errFlagsShown) {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+		}
+		return 2
+	}
+	if fs.NArg() > 1 || fs.NArg() == 0 && len(sets) > 0 {
+		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH: looprail doctor [--json] [--set step model=M]... [looprail.toml]")
+		return 2
+	}
+	r := doctorReport{Version: version, Steps: []stepReport{}}
+	var f *looprail.File
+	if fs.NArg() == 1 {
+		path := fs.Arg(0)
+		r.Looprail = path
+		f, err = looprail.Load(path)
+		if err == nil {
+			err = f.LoadRuns(".")
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n", path, err)
+			return 2
+		}
+		if err := f.ApplySets(sets); err != nil {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
+	}
+	var checks []*check
+	if f != nil {
+		checks = checkSteps(ctx, f, stderr)
+		r.Steps = stepReports(f, checks)
+	}
+	r.Harnesses = []harnessReport{}
+	if *asJSON || f == nil {
+		r.Harnesses = harnessReports(ctx, f, stderr)
+	}
+	for _, p := range looprail.Providers {
+		r.Providers = append(r.Providers, providerReport{Name: p, Note: providerNote(p)})
+	}
+	r.Exit = doctorExit(r)
+	r.OK = r.Exit == 0
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		enc.Encode(r)
+		return r.Exit
+	}
+	if f != nil {
+		printSteps(stdout, checks, r.Steps)
+	} else {
+		printHarnesses(stdout, r)
+	}
+	return r.Exit
+}
+
+func providerNote(p string) string {
+	return fmt.Sprintf("decision-model provider %s is not implemented (see #317)", p)
+}
+
+// doctorExit is 1 when a step of the looprail fails, or, with no looprail,
+// when a harness on PATH fails. A known harness that is not installed is
+// no failure.
+func doctorExit(r doctorReport) int {
+	if r.Looprail != "" {
+		if slices.ContainsFunc(r.Steps, func(s stepReport) bool { return !s.OK }) {
+			return 1
+		}
+		return 0
+	}
+	if slices.ContainsFunc(r.Harnesses, func(h harnessReport) bool { return h.Found && !h.OK }) {
+		return 1
+	}
+	return 0
+}
+
+func checkSteps(ctx context.Context, f *looprail.File, stderr io.Writer) []*check {
+	var out []*check
+	for _, sa := range f.Agents() {
+		i := slices.IndexFunc(out, func(c *check) bool { return c.agent.Same(sa) })
+		if i < 0 {
+			out = append(out, &check{agent: sa})
+			i = len(out) - 1
+		}
+		out[i].steps = append(out[i].steps, sa)
+	}
+	for _, c := range out {
+		c.err = doctorAgent(ctx, c.agent, stderr)
+	}
+	return out
+}
+
+func stepReports(f *looprail.File, checks []*check) []stepReport {
+	out := []stepReport{}
+	for _, c := range checks {
+		for _, sa := range c.steps {
+			s := stepReport{
+				Step: sa.Step, Kind: sa.Kind, Description: sa.Description, Command: sa.Agent.Command, Model: sa.Agent.Model,
+				Env: slices.Sorted(maps.Keys(sa.Env)), OK: c.err == nil,
+			}
+			if s.Env == nil {
+				s.Env = []string{}
+			}
+			if c.err != nil {
+				s.Error = c.err.Error()
+			}
+			out = append(out, s)
+		}
+	}
+	for _, d := range decisionSteps(f, "") {
+		out = append(out, stepReport{Step: d.name, Kind: looprail.KindDecisionModel, Description: d.description, Provider: d.provider, Env: []string{}, Error: providerNote(d.provider)})
+	}
+	return out
+}
+
+func printSteps(w io.Writer, checks []*check, steps []stepReport) {
+	for _, c := range checks {
+		var names []string
+		for _, sa := range c.steps {
+			names = append(names, sa.Step)
+		}
+		line := fmt.Sprintf("%s: harness %s%s", strings.Join(names, ", "), c.agent.Agent.Command[0], modelText(c.agent.Agent))
+		if c.err != nil {
+			fmt.Fprintf(w, "FAIL  %s: %v\n", line, c.err)
+			continue
+		}
+		fmt.Fprintf(w, "ok    %s\n", line)
+	}
+	for _, s := range steps {
+		if s.Kind == looprail.KindDecisionModel {
+			fmt.Fprintf(w, "FAIL  %s: %s\n", s.Step, s.Error)
+		}
+	}
+}
+
+func printHarnesses(w io.Writer, r doctorReport) {
+	for _, h := range r.Harnesses {
+		name := strings.Join(h.Command, " ")
+		switch {
+		case !h.Found:
+			fmt.Fprintf(w, "-     %s: %s\n", name, h.Error)
+		case !h.OK:
+			fmt.Fprintf(w, "FAIL  %s: %s\n", name, h.Error)
+		default:
+			var ids []string
+			for _, m := range h.Models {
+				ids = append(ids, m.ID)
+			}
+			models := "no model option"
+			if len(ids) > 0 {
+				models = "models " + strings.Join(ids, ", ") + ", default " + h.DefaultModel
+			}
+			fmt.Fprintf(w, "ok    %s: %s %s, %s\n", name, h.Name, h.Version, models)
+		}
+	}
+	for _, p := range r.Providers {
+		if !p.Implemented {
+			fmt.Fprintf(w, "-     %s\n", p.Note)
+		}
+	}
+}
+
+func modelText(a looprail.Agent) string {
+	if a.Model == "" {
+		return " (its default model)"
+	}
+	return ", model " + a.Model
+}
+
+// harnessReports starts each known harness and each one the looprail
+// names, with no model and no env, and reports what it offers.
+func harnessReports(ctx context.Context, f *looprail.File, stderr io.Writer) []harnessReport {
+	commands := slices.Clone(knownHarnesses)
+	if f != nil {
+		for _, sa := range f.Agents() {
+			if !slices.ContainsFunc(commands, func(c []string) bool { return slices.Equal(c, sa.Agent.Command) }) {
+				commands = append(commands, sa.Agent.Command)
+			}
+		}
+	}
+	out := []harnessReport{}
+	for _, cmd := range commands {
+		out = append(out, probe(ctx, cmd, stderr))
+	}
+	return out
+}
+
+func probe(ctx context.Context, cmd []string, stderr io.Writer) harnessReport {
+	h := harnessReport{Command: cmd, Models: []modelReport{}}
+	path, err := exec.LookPath(cmd[0])
+	if err != nil {
+		h.Error = fmt.Sprintf("%s is not on PATH", cmd[0])
+		return h
+	}
+	h.Found, h.Path = true, path
+	ctx, cancel := context.WithTimeout(ctx, doctorWait)
+	defer cancel()
+	s, err := harness.Start(ctx, harness.Spec{Command: cmd, Stderr: stderr})
+	if err != nil {
+		h.Error = err.Error()
+		return h
+	}
+	defer s.Close()
+	h.OK, h.Name, h.Version, h.DefaultModel = true, s.Agent, s.Version, s.DefaultModel
+	for _, m := range s.Models {
+		h.Models = append(h.Models, modelReport{ID: m.ID, Name: m.Name})
+	}
+	return h
+}
+
+func doctorAgent(ctx context.Context, sa looprail.StepAgent, stderr io.Writer) error {
+	ctx, cancel := context.WithTimeout(ctx, doctorWait)
+	defer cancel()
+	s, err := harness.Start(ctx, harness.Spec{
+		Command: sa.Agent.Command, Model: sa.Agent.Model, Stderr: stderr,
+		Env: harness.MergeEnv(os.Environ(), sa.Env),
+	})
+	if err != nil {
+		return err
+	}
+	return s.Close()
+}
+
+type decision struct {
+	name        string
+	description string
+	provider    string
+}
+
+func decisionSteps(f *looprail.File, prefix string) []decision {
+	var out []decision
+	for _, s := range f.Steps {
+		if s.Kind == looprail.KindDecisionModel {
+			out = append(out, decision{name: prefix + s.Name, description: s.Description, provider: s.Provider})
+		}
+		if s.Child != nil {
+			out = append(out, decisionSteps(s.Child, prefix+s.Name+"/")...)
+		}
+	}
+	return out
+}

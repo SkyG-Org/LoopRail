@@ -1,0 +1,356 @@
+package mcpserver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// The optional layers a client turns on by declaring them: the Tasks
+// extension, as capabilities.tasks or as this extension, and the App UI
+// extension.
+const (
+	TasksExtension = "io.modelcontextprotocol/tasks"
+	UIExtension    = "io.modelcontextprotocol/ui"
+)
+
+const (
+	metaClientCapabilities = "io.modelcontextprotocol/clientCapabilities"
+	metaClientInfo         = "io.modelcontextprotocol/clientInfo"
+)
+
+// Server is looprail's MCP server: the SDK's server, with the Tasks and App
+// UI layers on each connection whose client declares them. A client that
+// declares neither sees only the SDK's server.
+type Server struct {
+	*mcp.Server
+	h *handlers
+}
+
+func (s *Server) Connect(ctx context.Context, t mcp.Transport, opts *mcp.ServerSessionOptions) (*mcp.ServerSession, error) {
+	return s.Server.Connect(ctx, &extTransport{t: t, h: s.h}, opts)
+}
+
+func (s *Server) Run(ctx context.Context, t mcp.Transport) error {
+	return s.Server.Run(ctx, &extTransport{t: t, h: s.h})
+}
+
+type extTransport struct {
+	t mcp.Transport
+	h *handlers
+}
+
+func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
+	conn, err := t.t.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
+	return c, nil
+}
+
+// extConn serves the layers on one connection: it answers their methods
+// itself, and adds to the SDK's answers what the layers add to them.
+type extConn struct {
+	mcp.Connection
+	h      *handlers
+	ctx    context.Context
+	cancel context.CancelFunc
+	watch  sync.Once
+
+	mu    sync.Mutex
+	tasks bool
+	ui    bool
+	// textOnly is set for a client that shows the model and the user every
+	// content block as it is, so the JSON copy of an answer is noise there.
+	textOnly bool
+	// extend holds the calls whose answer the layers add to, by method.
+	extend map[jsonrpc.ID]string
+}
+
+func (c *extConn) Close() error {
+	c.cancel()
+	return c.Connection.Close()
+}
+
+func (c *extConn) Read(ctx context.Context) (jsonrpc.Message, error) {
+	for {
+		msg, err := c.Connection.Read(ctx)
+		if err != nil {
+			return msg, err
+		}
+		req, ok := msg.(*jsonrpc.Request)
+		if !ok || !c.take(req) {
+			return msg, nil
+		}
+	}
+}
+
+// take answers req when it is a layer's own, and notes the calls whose
+// answer a layer adds to.
+func (c *extConn) take(req *jsonrpc.Request) bool {
+	c.declared(req.Params)
+	c.client(req.Params)
+	if !req.IsCall() {
+		return false
+	}
+	c.mu.Lock()
+	tasks, ui := c.tasks, c.ui
+	c.mu.Unlock()
+	switch req.Method {
+	case "initialize", "server/discover", "tools/list", "resources/list":
+		c.mu.Lock()
+		c.extend[req.ID] = req.Method
+		c.mu.Unlock()
+		return false
+	case "tasks/get", "tasks/list", "tasks/cancel", "tasks/result":
+		if !tasks {
+			return false
+		}
+		c.watchTasks()
+		go c.answer(req, c.taskCall)
+		return true
+	case "resources/read":
+		if !ui || !strings.HasPrefix(uriOf(req.Params), appScheme) {
+			return false
+		}
+		go c.answer(req, c.readApp)
+		return true
+	case "tools/call":
+		if !ui || toolOf(req.Params) != EventsTool {
+			c.mu.Lock()
+			if c.textOnly && !c.ui {
+				c.extend[req.ID] = req.Method
+			}
+			c.mu.Unlock()
+			return false
+		}
+		go c.answer(req, c.eventsCall)
+		return true
+	}
+	return false
+}
+
+// declared turns a layer on once the client's capabilities, in initialize
+// or in a request's _meta, declare it.
+func (c *extConn) declared(params json.RawMessage) {
+	if !bytes.Contains(params, []byte("apabilities")) {
+		return
+	}
+	var p struct {
+		Capabilities json.RawMessage            `json:"capabilities"`
+		Meta         map[string]json.RawMessage `json:"_meta"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	for _, raw := range []json.RawMessage{p.Capabilities, p.Meta[metaClientCapabilities]} {
+		var caps struct {
+			Tasks      json.RawMessage            `json:"tasks"`
+			Extensions map[string]json.RawMessage `json:"extensions"`
+		}
+		if len(raw) == 0 || json.Unmarshal(raw, &caps) != nil {
+			continue
+		}
+		c.mu.Lock()
+		c.tasks = c.tasks || isSet(caps.Tasks) || isSet(caps.Extensions[TasksExtension])
+		c.ui = c.ui || isSet(caps.Extensions[UIExtension])
+		c.mu.Unlock()
+	}
+}
+
+// textOnlyClients name the clients that put every text block of an answer
+// in front of the model and the user, and draw none of them. Claude Code
+// shows only structuredContent when an answer has it, so the JSON copy
+// cannot move there either.
+var textOnlyClients = map[string]bool{"claude-code": true}
+
+// client notes the client's name, from initialize or from a request's _meta.
+func (c *extConn) client(params json.RawMessage) {
+	if !bytes.Contains(params, []byte("lientInfo")) {
+		return
+	}
+	type info struct {
+		Name string `json:"name"`
+	}
+	var p struct {
+		ClientInfo *info                      `json:"clientInfo"`
+		Meta       map[string]json.RawMessage `json:"_meta"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	if p.ClientInfo == nil {
+		p.ClientInfo = &info{}
+		if json.Unmarshal(p.Meta[metaClientInfo], p.ClientInfo) != nil {
+			return
+		}
+	}
+	c.mu.Lock()
+	c.textOnly = textOnlyClients[p.ClientInfo.Name]
+	c.mu.Unlock()
+}
+
+// dropJSON removes the text blocks of a tool's answer that hold only a JSON
+// object, keeping at least one block.
+func dropJSON(raw json.RawMessage) (json.RawMessage, error) {
+	var res map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return nil, err
+	}
+	var content []map[string]any
+	if err := json.Unmarshal(res["content"], &content); err != nil {
+		return nil, err
+	}
+	kept := content[:0:0]
+	for _, block := range content {
+		if s, _ := block["text"].(string); block["type"] == "text" && isJSONObject(s) {
+			continue
+		}
+		kept = append(kept, block)
+	}
+	if len(kept) == 0 || len(kept) == len(content) {
+		return raw, nil
+	}
+	b, err := json.Marshal(kept)
+	if err != nil {
+		return nil, err
+	}
+	res["content"] = b
+	return json.Marshal(res)
+}
+
+func isJSONObject(s string) bool {
+	s = strings.TrimSpace(s)
+	return strings.HasPrefix(s, "{") && json.Valid([]byte(s))
+}
+
+func isSet(raw json.RawMessage) bool {
+	return len(raw) > 0 && string(raw) != "null" && string(raw) != "false"
+}
+
+func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
+	resp, ok := msg.(*jsonrpc.Response)
+	if !ok {
+		return c.Connection.Write(ctx, msg)
+	}
+	c.mu.Lock()
+	method, extend := c.extend[resp.ID]
+	delete(c.extend, resp.ID)
+	tasks, ui := c.tasks, c.ui
+	c.mu.Unlock()
+	if extend && resp.Error == nil && method == "tools/call" {
+		if res, err := dropJSON(resp.Result); err == nil {
+			resp.Result = res
+		}
+	} else if extend && resp.Error == nil && (tasks || ui) {
+		if res, err := c.extendResult(method, resp.Result, tasks, ui); err == nil {
+			resp.Result = res
+		}
+	}
+	err := c.Connection.Write(ctx, msg)
+	if tasks && (method == "initialize" || method == "server/discover") {
+		c.watchTasks()
+	}
+	return err
+}
+
+func (c *extConn) extendResult(method string, raw json.RawMessage, tasks, ui bool) (json.RawMessage, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var res map[string]any
+	if err := dec.Decode(&res); err != nil || res == nil {
+		return nil, errors.New("not an object")
+	}
+	switch method {
+	case "initialize", "server/discover":
+		caps, _ := res["capabilities"].(map[string]any)
+		if caps == nil {
+			caps = map[string]any{}
+			res["capabilities"] = caps
+		}
+		exts, _ := caps["extensions"].(map[string]any)
+		if exts == nil {
+			exts = map[string]any{}
+		}
+		if tasks {
+			caps["tasks"] = map[string]any{"list": map[string]any{}, "cancel": map[string]any{}}
+			exts[TasksExtension] = map[string]any{}
+		}
+		if ui {
+			exts[UIExtension] = map[string]any{"mimeTypes": []string{AppMIMEType}}
+		}
+		caps["extensions"] = exts
+	case "tools/list":
+		if !ui {
+			return raw, nil
+		}
+		tools, _ := res["tools"].([]any)
+		for _, t := range tools {
+			if tool, ok := t.(map[string]any); ok {
+				linkApp(tool)
+			}
+		}
+		if res["nextCursor"] == nil {
+			res["tools"] = append(tools, eventsToolJSON())
+		}
+	case "resources/list":
+		if !ui || res["nextCursor"] != nil {
+			return raw, nil
+		}
+		list, _ := res["resources"].([]any)
+		for _, a := range Apps() {
+			list = append(list, map[string]any{"uri": a.URI, "name": a.Name, "description": a.Description, "mimeType": AppMIMEType})
+		}
+		res["resources"] = list
+	}
+	return json.Marshal(res)
+}
+
+// answer writes the answer of a call a layer takes.
+func (c *extConn) answer(req *jsonrpc.Request, call func(method string, params json.RawMessage) (any, error)) {
+	resp := &jsonrpc.Response{ID: req.ID}
+	res, err := call(req.Method, req.Params)
+	if err == nil {
+		resp.Result, err = json.Marshal(res)
+	}
+	if err != nil {
+		var wire *jsonrpc.Error
+		if !errors.As(err, &wire) {
+			wire = &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: err.Error()}
+		}
+		resp.Result, resp.Error = nil, wire
+	}
+	c.Connection.Write(c.ctx, resp)
+}
+
+func (c *extConn) notify(method string, params any) error {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	return c.Connection.Write(c.ctx, &jsonrpc.Request{Method: method, Params: raw})
+}
+
+func uriOf(params json.RawMessage) string {
+	var p struct {
+		URI string `json:"uri"`
+	}
+	json.Unmarshal(params, &p)
+	return p.URI
+}
+
+func toolOf(params json.RawMessage) string {
+	var p struct {
+		Name string `json:"name"`
+	}
+	json.Unmarshal(params, &p)
+	return p.Name
+}

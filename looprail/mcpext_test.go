@@ -1,0 +1,426 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/internal/mcpserver"
+	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/internal/waitfor"
+)
+
+// rawMCP speaks JSON-RPC lines to the server, as a client the SDK has no
+// options for, such as one that declares capabilities.tasks, would.
+type rawMCP struct {
+	t      *testing.T
+	in     *io.PipeWriter
+	stderr *lockedBuffer
+	code   chan int
+
+	mu      sync.Mutex
+	next    int
+	answers map[int]chan rawAnswer
+	notes   []rawNote
+}
+
+type rawAnswer struct {
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+type rawNote struct {
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+// startRawMCP serves the server for dir and initializes it with the
+// client capabilities caps, returning the initialize result.
+func startRawMCP(t *testing.T, dir, caps string) (*rawMCP, map[string]any) {
+	t.Helper()
+	return startRawMCPAs(t, dir, caps, "raw")
+}
+
+// startRawMCPAs is startRawMCP for a client that names itself client.
+func startRawMCPAs(t *testing.T, dir, caps, client string) (*rawMCP, map[string]any) {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	c := &rawMCP{t: t, in: inW, stderr: &lockedBuffer{}, code: make(chan int, 1), answers: map[int]chan rawAnswer{}}
+	self := selfCommand(t)
+	go func() {
+		code := serveMCP(context.Background(), []string{"--dir", dir}, inR, outW, c.stderr, self)
+		outW.Close()
+		c.code <- code
+	}()
+	go c.read(outR)
+	t.Cleanup(func() {
+		inW.Close()
+		select {
+		case <-c.code:
+		case <-time.After(30 * time.Second):
+			t.Errorf("the server did not stop\nstderr: %s", c.stderr)
+		}
+	})
+	var init map[string]any
+	c.ok("initialize", `{"protocolVersion":"2025-11-25","clientInfo":{"name":`+strconv.Quote(client)+`,"version":"1"},"capabilities":`+caps+`}`, &init)
+	c.write(`{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`)
+	return c, init
+}
+
+func (c *rawMCP) read(out io.Reader) {
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		var msg struct {
+			ID     *int   `json:"id"`
+			Method string `json:"method"`
+			rawAnswer
+			Params json.RawMessage `json:"params"`
+		}
+		if json.Unmarshal(sc.Bytes(), &msg) != nil {
+			continue
+		}
+		c.mu.Lock()
+		switch {
+		case msg.ID != nil && msg.Method == "":
+			if ch := c.answers[*msg.ID]; ch != nil {
+				ch <- msg.rawAnswer
+			}
+		case msg.ID == nil:
+			c.notes = append(c.notes, rawNote{Method: msg.Method, Params: msg.Params})
+		}
+		c.mu.Unlock()
+	}
+}
+
+func (c *rawMCP) write(line string) {
+	if _, err := io.WriteString(c.in, line+"\n"); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+func (c *rawMCP) call(method, params string) rawAnswer {
+	c.t.Helper()
+	c.mu.Lock()
+	c.next++
+	id := c.next
+	ch := make(chan rawAnswer, 1)
+	c.answers[id] = ch
+	c.mu.Unlock()
+	c.write(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`, id, method, params))
+	select {
+	case a := <-ch:
+		return a
+	case <-time.After(60 * time.Second):
+		c.t.Fatalf("%s got no answer\nstderr: %s", method, c.stderr)
+	}
+	return rawAnswer{}
+}
+
+func (c *rawMCP) ok(method, params string, out any) {
+	c.t.Helper()
+	a := c.call(method, params)
+	if a.Error != nil {
+		c.t.Fatalf("%s %s: %d %s", method, params, a.Error.Code, a.Error.Message)
+	}
+	if out != nil {
+		if err := json.Unmarshal(a.Result, out); err != nil {
+			c.t.Fatalf("%s: %v\n%s", method, err, a.Result)
+		}
+	}
+}
+
+func (c *rawMCP) fails(method, params string) string {
+	c.t.Helper()
+	a := c.call(method, params)
+	if a.Error == nil {
+		c.t.Fatalf("%s %s did not fail: %s", method, params, a.Result)
+	}
+	return a.Error.Message
+}
+
+// tool calls a tool that must succeed and decodes its JSON block.
+func (c *rawMCP) tool(name string, args any, out any) {
+	c.t.Helper()
+	b, _ := json.Marshal(map[string]any{"name": name, "arguments": args})
+	var res struct {
+		IsError bool `json:"isError"`
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	c.ok("tools/call", string(b), &res)
+	if res.IsError {
+		c.t.Fatalf("%s: %+v", name, res)
+	}
+	if out == nil {
+		return
+	}
+	for i := len(res.Content) - 1; i >= 0; i-- {
+		if json.Unmarshal([]byte(res.Content[i].Text), out) == nil {
+			return
+		}
+	}
+	c.t.Fatalf("%s has no JSON block: %+v", name, res)
+}
+
+// statuses are the task statuses the server notified for task id, in order.
+func (c *rawMCP) statuses(id string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, n := range c.notes {
+		var task mcpserver.Task
+		if n.Method == "notifications/tasks/status" && json.Unmarshal(n.Params, &task) == nil && task.ID == id {
+			out = append(out, task.Status)
+		}
+	}
+	return out
+}
+
+func (c *rawMCP) waitStatus(id, status string) {
+	c.t.Helper()
+	waitfor.WaitFor(c.t, fmt.Sprintf("task %s to be notified %s", id, status), func() bool {
+		return slices.Contains(c.statuses(id), status)
+	})
+}
+
+func capsOf(init map[string]any) map[string]any {
+	caps, _ := init["capabilities"].(map[string]any)
+	return caps
+}
+
+func extensionOf(init map[string]any, name string) any {
+	exts, _ := capsOf(init)["extensions"].(map[string]any)
+	return exts[name]
+}
+
+func TestMCPTasksFollowARunThatAsks(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeProjectLooprail(t, project, "ask.toml", "name = \"ask\"\n[inputs.static]\nwho = { type = \"string\", description = \"Who.\" }\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it, {{ inputs.who }}?\"\n")
+	c, init := startRawMCP(t, project, `{"tasks":{}}`)
+	if capsOf(init)["tasks"] == nil || extensionOf(init, mcpserver.TasksExtension) == nil {
+		t.Fatalf("capabilities %v", capsOf(init))
+	}
+	var st supervisor.Status
+	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml", "inputs": map[string]any{"who": "ari"}}, &st)
+	c.waitStatus(st.ID, "input_required")
+
+	var task mcpserver.Task
+	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	b, _ := json.Marshal(task.Meta[mcpserver.MetaRun])
+	var d supervisor.Detail
+	json.Unmarshal(b, &d)
+	if task.Status != "input_required" || task.Meta[mcpserver.MetaState] != "needs_input" || d.Inputs["who"] != "ari" || len(d.Events) == 0 || len(d.Pending) != 1 {
+		t.Fatalf("tasks/get %+v\nrun %s", task, b)
+	}
+	if !strings.Contains(task.StatusMessage, d.Pending[0].ID+" (question)") {
+		t.Errorf("status message %q", task.StatusMessage)
+	}
+	var list struct{ Tasks []mcpserver.Task }
+	c.ok("tasks/list", `{}`, &list)
+	if len(list.Tasks) != 1 || list.Tasks[0].ID != st.ID {
+		t.Errorf("tasks/list %+v", list)
+	}
+
+	c.tool("provide_looprail_input", map[string]any{"run_id": st.ID, "text": "yes"}, nil)
+	var res struct {
+		Meta map[string]map[string]string `json:"_meta"`
+	}
+	c.ok("tasks/result", `{"taskId":"`+st.ID+`"}`, &res)
+	if res.Meta["io.modelcontextprotocol/related-task"]["taskId"] != st.ID {
+		t.Errorf("tasks/result %+v", res)
+	}
+	c.waitStatus(st.ID, "completed")
+	if got := c.statuses(st.ID); !slices.Equal(got, []string{"working", "input_required", "working", "completed"}) {
+		t.Errorf("notified %v", got)
+	}
+	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	if task.Status != "completed" || task.Meta[mcpserver.MetaRetryable] != false {
+		t.Errorf("after the run %+v", task)
+	}
+	c.fails("tasks/get", `{"taskId":"nope"}`)
+}
+
+func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project, work := t.TempDir(), t.TempDir()
+	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
+	c, init := startRawMCP(t, project, `{"extensions":{"`+mcpserver.TasksExtension+`":{}}}`)
+	if capsOf(init)["tasks"] == nil {
+		t.Fatalf("capabilities %v", capsOf(init))
+	}
+	var st supervisor.Status
+	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}}, &st)
+	waitFile(t, filepath.Join(work, "waiting"))
+	shell := readPID(t, filepath.Join(work, "shellpid"))
+	var task mcpserver.Task
+	c.ok("tasks/cancel", `{"taskId":"`+st.ID+`"}`, &task)
+	if task.Status != "cancelled" || task.Meta[mcpserver.MetaRetryable] != true {
+		t.Errorf("tasks/cancel %+v", task)
+	}
+	if !gone(st.PID) || !gone(shell) {
+		t.Errorf("after tasks/cancel: looprail run gone %v, its shell gone %v", gone(st.PID), gone(shell))
+	}
+	if !rundir.HasCheckpoint(st.Dir) {
+		t.Error("the cancelled task left no checkpoint")
+	}
+	if msg := c.fails("tasks/cancel", `{"taskId":"`+st.ID+`"}`); !strings.Contains(msg, "already cancelled") {
+		t.Errorf("a second cancel: %s", msg)
+	}
+	c.waitStatus(st.ID, "cancelled")
+
+	c.tool("resume_looprail", map[string]any{"run_id": st.ID}, &st)
+	c.waitStatus(st.ID, "completed")
+	if got := c.statuses(st.ID); !slices.Equal(got, []string{"working", "cancelled", "working", "completed"}) {
+		t.Errorf("notified %v", got)
+	}
+}
+
+func TestMCPWithoutLayersIsUnchanged(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeProjectLooprail(t, project, "good.toml", "name = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	c, init := startRawMCP(t, project, `{}`)
+	if capsOf(init)["tasks"] != nil || capsOf(init)["extensions"] != nil {
+		t.Errorf("capabilities %v", capsOf(init))
+	}
+	if msg := c.fails("tasks/list", `{}`); !strings.Contains(strings.ToLower(msg), "method not found") {
+		t.Errorf("tasks/list: %s", msg)
+	}
+	var resources struct{ Resources []struct{ URI string } }
+	c.ok("resources/list", `{}`, &resources)
+	if len(resources.Resources) != 4 {
+		t.Errorf("resources %+v", resources)
+	}
+	c.fails("resources/read", `{"uri":"`+mcpserver.RunAppURI+`"}`)
+	var tools struct{ Tools []map[string]any }
+	c.ok("tools/list", `{}`, &tools)
+	for _, tool := range tools.Tools {
+		if tool["_meta"] != nil || tool["name"] == mcpserver.EventsTool {
+			t.Errorf("tool %v", tool)
+		}
+	}
+}
+
+func TestMCPAppsBesideTheTextResources(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeProjectLooprail(t, project, "ask.toml", "name = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
+	c, init := startRawMCP(t, project, `{"extensions":{"`+mcpserver.UIExtension+`":{"mimeTypes":["`+mcpserver.AppMIMEType+`"]}}}`)
+	if extensionOf(init, mcpserver.UIExtension) == nil || capsOf(init)["tasks"] != nil {
+		t.Fatalf("capabilities %v", capsOf(init))
+	}
+	var resources struct {
+		Resources []struct{ URI, MIMEType string }
+	}
+	c.ok("resources/list", `{}`, &resources)
+	var uris []string
+	for _, r := range resources.Resources {
+		uris = append(uris, r.URI)
+	}
+	slices.Sort(uris)
+	if !slices.Equal(uris, []string{mcpserver.GuideURI, mcpserver.SpecURI, mcpserver.LegacyGuideURI, mcpserver.LegacySpecURI, mcpserver.RunAppURI, mcpserver.RunsAppURI}) {
+		t.Errorf("resources %v", uris)
+	}
+	for _, app := range mcpserver.Apps() {
+		var read struct {
+			Contents []struct{ URI, MIMEType, Text string }
+		}
+		c.ok("resources/read", `{"uri":"`+app.URI+`"}`, &read)
+		if len(read.Contents) != 1 || read.Contents[0].MIMEType != mcpserver.AppMIMEType || !strings.Contains(read.Contents[0].Text, "ui/initialize") || strings.Contains(read.Contents[0].Text, "__VIEW__") {
+			t.Errorf("%s: %+v", app.URI, read.Contents)
+		}
+	}
+	want, err := spec.Markdown()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for uri, text := range map[string]string{mcpserver.SpecURI: string(want), mcpserver.GuideURI: mcpserver.Guide()} {
+		var read struct{ Contents []struct{ Text string } }
+		c.ok("resources/read", `{"uri":"`+uri+`"}`, &read)
+		if read.Contents[0].Text != text {
+			t.Errorf("%s changed for a UI client", uri)
+		}
+	}
+
+	var tools struct {
+		Tools []struct {
+			Name string
+			Meta map[string]map[string]any `json:"_meta"`
+		}
+	}
+	c.ok("tools/list", `{}`, &tools)
+	links := map[string]any{}
+	for _, tool := range tools.Tools {
+		links[tool.Name] = tool.Meta["ui"]["resourceUri"]
+	}
+	if links["start_looprail"] != mcpserver.RunAppURI || links["list_looprails"] != mcpserver.RunsAppURI || links["looprail_ask"] != mcpserver.RunAppURI || links["get_looprail_guide"] != nil {
+		t.Errorf("app links %v", links)
+	}
+	if _, ok := links[mcpserver.EventsTool]; !ok {
+		t.Errorf("no %s for the apps", mcpserver.EventsTool)
+	}
+
+	var st supervisor.Status
+	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml", "inputs": map[string]any{}}, &st)
+	var d supervisor.Detail
+	waitfor.WaitFor(t, "the run to ask", func() bool {
+		c.tool(mcpserver.EventsTool, map[string]any{"run_id": st.ID}, &d)
+		return d.State == supervisor.NeedsInput
+	})
+	if len(d.Events) == 0 || d.Pending[0].Kind != "question" {
+		t.Errorf("events %+v", d)
+	}
+	c.tool("provide_looprail_input", map[string]any{"run_id": st.ID, "text": "yes"}, nil)
+	waitfor.WaitFor(t, "the run to pass", func() bool {
+		c.tool(mcpserver.EventsTool, map[string]any{"run_id": st.ID}, &d)
+		return d.State == supervisor.Passed
+	})
+}
+
+func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeProjectLooprail(t, project, "good.toml", "name = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	ui := `{"extensions":{"` + mcpserver.UIExtension + `":{"mimeTypes":["` + mcpserver.AppMIMEType + `"]}}}`
+	for _, tc := range []struct {
+		client, caps string
+		json         bool
+	}{
+		{"claude-code", `{}`, false},
+		{"claude-code", ui, true},
+		{"raw", `{}`, true},
+	} {
+		c, _ := startRawMCPAs(t, project, tc.caps, tc.client)
+		for _, tool := range []string{"list_looprails", "get_looprail_capacity"} {
+			var res struct {
+				Content []struct{ Type, Text string } `json:"content"`
+			}
+			c.ok("tools/call", `{"name":"`+tool+`","arguments":{}}`, &res)
+			hasJSON := false
+			for _, block := range res.Content {
+				hasJSON = hasJSON || strings.HasPrefix(strings.TrimSpace(block.Text), "{")
+			}
+			if hasJSON != tc.json || len(res.Content) == 0 || strings.HasPrefix(res.Content[0].Text, "{") {
+				t.Errorf("%s %s %s: JSON block %v, want %v: %+v", tc.client, tc.caps, tool, hasJSON, tc.json, res.Content)
+			}
+		}
+	}
+}
