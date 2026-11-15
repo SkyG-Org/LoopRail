@@ -1,0 +1,73 @@
+name = "release"
+description = "Releases looprail from main when it changed since the last looprail release: syncs and pushes the docs, writes the notes, builds it and publishes a GitHub release."
+
+# Run from the main checkout, on a clean, up-to-date main, with gh logged in:
+#   looprail run .agents/looprails/release.toml
+#   looprail run .agents/looprails/release.toml '{"since": "053ea786"}'
+# Releases are tagged looprail-<version>, the version as flake.nix builds it
+# (YYYY.MM.DD-HHMMSS-<short sha>). When nothing under the paths below changed since
+# the last such release, every step after check is skipped and the run passes.
+# The release carries the static binaries built here. Publishing it also starts
+# .github/workflows/looprail-release.yml, which builds and attaches them again.
+
+[inputs.static]
+since = { type = "string", description = "The commit to release from when there is no earlier looprail release, or to override the last release's tag. Empty uses the last release, or the first commit when there is none.", default = "" }
+
+[inputs.derived]
+paths = "looprail docs/looprail-install.md flake.nix flake.lock nix"
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.check]]
+kind = "shell"
+description = "Finds the last looprail release and says whether looprail changed on main since its commit."
+run = ["sh .agents/looprails/scripts/release/check.sh {{ inputs.since }} {{ inputs.paths }}"]
+
+[step.check.outputs]
+previous = { type = "string", description = "The tag of the last looprail release, or none.", min_length = 1 }
+base = { type = "string", description = "The commit the release is compared against: the since input, the last release's commit, or the first commit.", min_length = 1 }
+changed = { type = "bool", description = "Whether anything looprail is built or documented from changed since base." }
+docs = { type = "list", description = "One docs-sync item against base when looprail changed, empty otherwise, so docs-sync is skipped.", items = { against = { type = "string" }, ref = { type = "string" } } }
+
+[[step.docs]]
+kind = "looprail"
+description = "Runs docs-sync against the last release when looprail's code or docs changed since it."
+looprail = ".agents/looprails/docs-sync.toml"
+needs = ["check"]
+for_each = "{{ steps.check.outputs.docs }}"
+
+[[step.commit-docs]]
+kind = "shell"
+description = "Commits the docs docs-sync changed, if any, and pushes them to main."
+needs = ["docs"]
+when = "{{ steps.check.outputs.changed }}"
+run = ["sh .agents/looprails/scripts/release/commit-docs.sh"]
+
+[[step.notes]]
+kind = "agent"
+description = "An agent writes the release notes: top-level features with links to their docs, then the fixes and small changes tied to their issues."
+needs = ["commit-docs"]
+when = "{{ steps.check.outputs.changed }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/release-notes.md"
+
+[step.notes.outputs]
+notes = { type = "string", description = "The release notes, in Markdown.", min_length = 1 }
+
+[[step.build]]
+kind = "shell"
+description = "Builds the static looprail binaries for linux-amd64, linux-arm64 and darwin-arm64, as looprail-release.yml does, with their SHA256SUMS."
+needs = ["commit-docs"]
+when = "{{ steps.check.outputs.changed }}"
+run = ["sh .agents/looprails/scripts/release/build.sh"]
+
+[[step.publish]]
+kind = "shell"
+description = "Creates and publishes the GitHub release looprail-<version> on main's commit, with the binaries attached."
+needs = ["notes", "build"]
+when = "{{ steps.check.outputs.changed }}"
+run = ["sh .agents/looprails/scripts/release/publish.sh {{ steps.notes.outputs.notes }}"]
+
+[step.publish.outputs]
+url = { type = "string", description = "The release's URL.", min_length = 1 }
