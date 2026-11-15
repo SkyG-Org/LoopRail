@@ -14,9 +14,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/flow"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/flow"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // screen is the terminal: it keeps what the TUI wrote and lets a test wait

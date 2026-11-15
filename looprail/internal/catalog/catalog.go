@@ -15,9 +15,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/std"
-	"github.com/SkyG-Org/LoopRail/internal/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/std"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
 const (

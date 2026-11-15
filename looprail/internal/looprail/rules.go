@@ -3,7 +3,7 @@ package looprail
 import (
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/internal/rules"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
 )
 
 // The rules a file must pass to load. Each load error is built by one of

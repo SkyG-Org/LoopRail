@@ -12,7 +12,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
-	"github.com/SkyG-Org/LoopRail/bgtask"
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 )
 
 // otherUpdate is the method a session/update notification of a kind the SDK

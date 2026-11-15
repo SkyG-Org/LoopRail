@@ -7,7 +7,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // Step is one step of a looprail, as a preview lists it.

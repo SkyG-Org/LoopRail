@@ -9,9 +9,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/SkyG-Org/LoopRail/internal/kinds"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/kinds"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 // The variables looprail reads to limit a run: the only models its agent steps

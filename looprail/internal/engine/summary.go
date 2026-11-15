@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // DefaultSummaryWait is how long an agent may take to summarise a failure

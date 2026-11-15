@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // The picture runs left to right in layers: a step sits one column to the

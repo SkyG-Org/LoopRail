@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
-	"github.com/SkyG-Org/LoopRail/internal/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
 func TestResumeCommand(t *testing.T) {

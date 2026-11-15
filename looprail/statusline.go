@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
-	"github.com/SkyG-Org/LoopRail/internal/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
 // maxHookInput caps what statusline and hook read from stdin, so a stray

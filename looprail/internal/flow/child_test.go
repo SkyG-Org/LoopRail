@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 type childFront struct {

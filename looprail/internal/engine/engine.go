@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/tmpl"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tmpl"
 )
 
 const (

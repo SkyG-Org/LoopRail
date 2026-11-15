@@ -10,9 +10,9 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/SkyG-Org/LoopRail/internal/kinds"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/rules"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/kinds"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
 )
 
 //go:embed spec.md.tmpl

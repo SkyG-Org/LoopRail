@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // Run from the module root, looprail/.
@@ -17,7 +17,7 @@ const (
 	SchemaFile   = "looprail.schema.json"
 )
 
-const schemaID = "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail.schema.json"
+const schemaID = "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail/looprail.schema.json"
 
 func newModel() (*model, error) {
 	return build(looprail.Schema(), fields, tables)

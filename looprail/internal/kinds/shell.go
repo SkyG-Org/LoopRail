@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // OutputsEnv names the file a shell step's commands write their outputs to,

@@ -8,7 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/SkyG-Org/LoopRail/internal/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
 // terminals returns stdin and stdout as files when both are terminals.

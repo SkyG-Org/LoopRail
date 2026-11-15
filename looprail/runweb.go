@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
-	"github.com/SkyG-Org/LoopRail/internal/web"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/web"
 )
 
 // webHooks lets tests open the page without a browser and learn its

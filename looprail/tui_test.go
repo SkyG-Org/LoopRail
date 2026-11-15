@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
 // terminal stands in for the terminal the TUI draws on.

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/bgtask"
-	"github.com/SkyG-Org/LoopRail/internal/rules"
-	"github.com/SkyG-Org/LoopRail/internal/tmpl"
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tmpl"
 )
 
 type validator struct {

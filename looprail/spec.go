@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/SkyG-Org/LoopRail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/lrinfo"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
 func specCmd(args []string, stdout, stderr io.Writer) int {

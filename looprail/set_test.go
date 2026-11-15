@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/acptest"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 func TestPairSets(t *testing.T) {

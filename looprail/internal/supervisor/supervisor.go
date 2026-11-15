@@ -26,7 +26,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 )
 
 type State string

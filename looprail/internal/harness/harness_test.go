@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
 )
 
 func TestFakeAgent(t *testing.T) { acptest.Serve() }

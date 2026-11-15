@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 )
 
 // Request kinds: what a run waits for.

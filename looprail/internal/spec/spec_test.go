@@ -17,8 +17,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/rules"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
 )
 
 func loadSchema(t *testing.T) checker {

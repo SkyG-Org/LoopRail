@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"html/template"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 //go:embed page.html.tmpl

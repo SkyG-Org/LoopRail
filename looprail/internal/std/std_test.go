@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/waitfor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 func TestAnswersGoToTheOldestQuestion(t *testing.T) {

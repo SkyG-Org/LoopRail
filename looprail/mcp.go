@@ -10,10 +10,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/mcpserver"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
-	"github.com/SkyG-Org/LoopRail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/mcpserver"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
 )
 
 func mcpCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {

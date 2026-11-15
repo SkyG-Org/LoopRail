@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // KindLimits are the kind limits this server's runs cap their steps with:

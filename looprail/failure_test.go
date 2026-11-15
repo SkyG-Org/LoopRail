@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/acptest"
-	"github.com/SkyG-Org/LoopRail/internal/supervisor"
-	"github.com/SkyG-Org/LoopRail/internal/waitfor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 const failingLooprail = `

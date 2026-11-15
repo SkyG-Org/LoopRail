@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/rules"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
 )
 
 type example struct {

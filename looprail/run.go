@@ -18,13 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/flow"
-	"github.com/SkyG-Org/LoopRail/internal/harness"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
-	"github.com/SkyG-Org/LoopRail/internal/std"
-	"github.com/SkyG-Org/LoopRail/internal/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/flow"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/std"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
 type runOptions struct {

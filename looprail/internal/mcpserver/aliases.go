@@ -17,9 +17,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/internal/catalog"
-	"github.com/SkyG-Org/LoopRail/internal/std"
-	"github.com/SkyG-Org/LoopRail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/std"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
 )
 
 // AliasPrefix starts the name of every looprail's own tool, so an alias

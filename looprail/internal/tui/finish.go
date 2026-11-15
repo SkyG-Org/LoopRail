@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 )
 
 // robot is what the banner draws, and message what the box beside it says, a

@@ -17,8 +17,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/SkyG-Org/LoopRail/internal/install"
-	"github.com/SkyG-Org/LoopRail/pi"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/install"
+	"github.com/SkyG-Org/LoopRail/looprail/pi"
 )
 
 type installFixture struct {

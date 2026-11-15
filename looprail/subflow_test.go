@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/acptest"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 )
 
 func TestFakeAgent(t *testing.T) { acptest.Serve() }

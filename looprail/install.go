@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/SkyG-Org/LoopRail/internal/install"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/install"
 )
 
 func installCmd(args []string, stdout, stderr io.Writer) int {

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/catalog"
-	"github.com/SkyG-Org/LoopRail/internal/render"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/render"
 )
 
 // renderHooks lets tests open the page without a browser and learn where

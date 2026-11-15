@@ -21,11 +21,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/internal/mcpserver"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
-	"github.com/SkyG-Org/LoopRail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/internal/supervisor"
-	"github.com/SkyG-Org/LoopRail/internal/waitfor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/mcpserver"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 const processMarker = "looprail-process"

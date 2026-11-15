@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 )
 
 var lineNow = time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)

@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/bgtask"
-	"github.com/SkyG-Org/LoopRail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/internal/harness"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 const failedMarker = "A previous attempt at this step failed"

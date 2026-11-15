@@ -4,7 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/SkyG-Org/LoopRail/internal/render"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/render"
 	"io"
 	"os"
 	"os/signal"

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // TestDemoLooprail loads the dummy looprail nbot-dev lr-demo serves, and runs

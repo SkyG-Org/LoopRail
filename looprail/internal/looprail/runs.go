@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/internal/tmpl"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/tmpl"
 )
 
 // LoadRuns loads and validates the looprail every looprail step names, and

@@ -8,7 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 
-	"github.com/SkyG-Org/LoopRail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
 )
 
 const (

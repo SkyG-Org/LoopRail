@@ -1,4 +1,4 @@
-module github.com/SkyG-Org/LoopRail
+module github.com/SkyG-Org/LoopRail/looprail
 
 go 1.26.8
 

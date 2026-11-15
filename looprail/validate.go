@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/SkyG-Org/LoopRail/internal/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/catalog"
 )
 
 // errFlagsShown is a parse error the flag set has already printed.

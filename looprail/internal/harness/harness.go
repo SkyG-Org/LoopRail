@@ -23,7 +23,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
-	"github.com/SkyG-Org/LoopRail/bgtask"
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 )
 
 const (

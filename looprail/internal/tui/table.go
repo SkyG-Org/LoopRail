@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 )
 
 const (

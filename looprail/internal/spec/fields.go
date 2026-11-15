@@ -3,8 +3,8 @@ package spec
 import (
 	"slices"
 
-	"github.com/SkyG-Org/LoopRail/internal/kinds"
-	"github.com/SkyG-Org/LoopRail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/kinds"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // field describes one field of the file at one place. fields is keyed by

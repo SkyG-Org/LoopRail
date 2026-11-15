@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 )
 
 // TestMain keeps the runs of tests that do not pick their own folder out of

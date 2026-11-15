@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 )
 
 // A question id always wins over a step of that name, so a producer that

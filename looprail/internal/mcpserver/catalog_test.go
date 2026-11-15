@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
 )
 
 func TestCatalogMatchesTheStatesAndTheTools(t *testing.T) {

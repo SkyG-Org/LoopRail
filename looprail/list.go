@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/SkyG-Org/LoopRail/internal/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/catalog"
 )
 
 func listCmd(args []string, stdout, stderr io.Writer) int {

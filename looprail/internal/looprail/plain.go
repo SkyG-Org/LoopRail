@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/internal/rules"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
 )
 
 var incompatible = regexp.MustCompile(`^incompatible types: TOML value has type (.+); destination has type (.+)$`)

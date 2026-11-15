@@ -1510,7 +1510,7 @@
       "type": "object"
     }
   },
-  "$id": "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail.schema.json",
+  "$id": "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail/looprail.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A looprail file, as TOML decodes it or as JSON writes it.",

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
 )
 
 // fakePath makes PATH a fresh directory holding claude-agent-acp, a script

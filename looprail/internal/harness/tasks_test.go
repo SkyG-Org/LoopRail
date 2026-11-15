@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/bgtask"
-	"github.com/SkyG-Org/LoopRail/internal/acptest"
-	"github.com/SkyG-Org/LoopRail/internal/waitfor"
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 func endsWithJSON(text string) bool {

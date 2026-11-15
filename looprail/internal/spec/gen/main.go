@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/SkyG-Org/LoopRail/internal/guidedoc"
-	"github.com/SkyG-Org/LoopRail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/guidedoc"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 const dir = "."
