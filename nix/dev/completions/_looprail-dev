@@ -18,6 +18,7 @@ _looprail_dev() {
     'ticket:read an open issue as the work for single-ticket'
     'pr-open:push the branch and open a draft pull request'
     'pr-merge:push the branch and merge its pull request'
+    'followup:file one follow-up issue with the review findings'
     'wave-plan:plan the first wave with an open ticket'
     'wave-done:exit 1 when the next wave should run'
     'wave-report:report the waves and their tickets'

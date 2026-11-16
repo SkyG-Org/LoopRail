@@ -10,8 +10,7 @@ description = "Releases looprail from main when it changed since the last loopra
 # skipped and the run passes. Otherwise docs-sync runs against that release,
 # its changes are committed and pushed to main, and the release is tagged
 # looprail-<version>, the version nix/packages/version.nix gives main's commit.
-# It carries the static binaries built here; publishing it also starts
-# .github/workflows/looprail-release.yml, which builds and attaches them again.
+# It carries the static binaries built here, the only place they are built.
 
 [inputs.static]
 since = { type = "string", description = "The commit to release from when there is no earlier looprail release, or to override the last release. Empty uses the last release, or the first commit when there is none.", default = "" }
@@ -69,7 +68,7 @@ targets = { type = "list", description = "The systems the static binaries are bu
 
 [[step.build]]
 kind = "shell"
-description = "Builds one static looprail binary, as looprail-release.yml does."
+description = "Builds one static looprail binary for a target."
 needs = ["version"]
 for_each = "{{ steps.version.outputs.targets }}"
 run = ["looprail-dev release-build {{ each.os }} {{ each.arch }} {{ steps.version.outputs.version }}"]

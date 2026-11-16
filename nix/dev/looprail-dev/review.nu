@@ -1,7 +1,14 @@
-# The must_fix findings the review loop leaves in a checkout.
+# The findings the review loop leaves in a checkout.
 use common.nu *
 
 export def findings-file [top: path] { $top | path join .tmp review findings.md }
+
+# The review's findings files, by category.
+const categories = [
+  { name: "must_fix", file: "findings.md", heading: "must_fix, left unfixed" }
+  { name: "optional_fix", file: "optional-findings.md", heading: "optional_fix" }
+  { name: "ignore", file: "ignored-findings.md", heading: "ignore" }
+]
 
 # Print the review's must_fix findings, from .tmp/review/findings.md.
 #
@@ -19,4 +26,49 @@ export def "main review-findings" [
   if not ($file | path exists) { return }
   print (open --raw $file)
   if $exit_code { exit 1 }
+}
+
+# Every category's findings the reviews left in TOP, empty ones left out.
+export def all-findings [top: path] {
+  $categories | each {|c|
+    let file = $top | path join .tmp review $c.file
+    let text = if ($file | path exists) { open --raw $file | str trim } else { "" }
+    $c | insert text $text
+  } | where {|c| $c.text | is-not-empty }
+}
+
+# The follow-up issue's body: a summary, then each category's findings, with
+# their `##` headings moved under the category's.
+export def followup-body [issue: int, pr: string, found: list] {
+  let sections = $found | each {|c|
+    [$"### ($c.heading)" ($c.text | str replace --all --regex '(?m)^## ' '#### ')] | str join "\n\n"
+  }
+  [
+    "## Summary"
+    $"The findings the reviews of #($issue) left, by category. The change merged in ($pr)."
+    "## Findings"
+    ...$sections
+    "## Acceptance criteria"
+    "Each must_fix and optional_fix finding is fixed or closed with a reason; the ignore findings are listed for the record."
+  ] | str join "\n\n"
+}
+
+# File one follow-up issue with every finding the reviews left, by category.
+#
+# Reads .tmp/review/findings.md (must_fix left unfixed),
+# optional-findings.md and ignored-findings.md. Files nothing when all are
+# empty. Prints {"url": <the issue's URL, or empty>}.
+export def "main followup" [
+  issue: int # the issue the reviewed change closes
+  title: string # that issue's title
+  pr: string # the merged pull request's URL
+] {
+  let found = all-findings (root)
+  if ($found | is-empty) {
+    print --stderr "The reviews left no findings; no follow-up issue."
+    return ({ url: "" } | to json --raw)
+  }
+  let url = ^gh issue create --title $"Follow-ups for #($issue): ($title)" --label chore --type Task --project "nbot looprails" --body (followup-body $issue $pr $found) | str trim | lines | last
+  print --stderr $"Filed ($url) with ($found | get name | str join ', ')."
+  { url: $url } | to json --raw
 }

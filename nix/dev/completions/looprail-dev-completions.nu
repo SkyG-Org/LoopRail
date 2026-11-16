@@ -51,6 +51,11 @@ export extern "looprail-dev pr-open" [
 export extern "looprail-dev pr-merge" [
   url: string
 ]
+export extern "looprail-dev followup" [
+  issue: int
+  title: string
+  pr: string
+]
 export extern "looprail-dev wave-plan" [
   waves: string
   root?: path

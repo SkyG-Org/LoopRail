@@ -45,10 +45,10 @@ export def "main ticket" [
 
 # Push the branch and open a draft pull request that closes ISSUE.
 #
-# A branch with no commit beyond origin/main gets an empty "Start #<issue>"
-# commit first, since GitHub opens no pull request without one. The push names
-# the full refspec, so it can only reach the branch. A pull request the branch
-# already has is kept. Prints {"url": ...}.
+# The push names the full refspec, so it can only reach the branch. A pull
+# request the branch already has open is kept, and none is opened again. A
+# branch with no commit beyond origin/main fails, since GitHub opens no pull
+# request for it. Prints {"url": ...}.
 export def "main pr-open" [
   issue: int # the issue the pull request closes
   title: string # the pull request's title
@@ -59,7 +59,7 @@ export def "main pr-open" [
     error make --unspanned { msg: $"($top) is not on a work branch." }
   }
   if (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
-    ^git -C $top commit --quiet --allow-empty -m $"Start #($issue): ($title)"
+    error make --unspanned { msg: $"($branch) has no commit beyond origin/main, so there is nothing for a pull request." }
   }
   push-branch $top
   let existing = ^gh pr view $branch --json url,state | complete

@@ -114,7 +114,7 @@ export def "main release-version" [] {
   { version: $version, targets: $release_targets } | to json --raw
 }
 
-# Build the static looprail binary for OS and ARCH, as looprail-release.yml does.
+# Build the static looprail binary for OS and ARCH.
 #
 # Writes .tmp/release/dist/looprail-<os>-<arch>, built with VERSION as its version.
 export def "main release-build" [

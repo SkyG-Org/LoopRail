@@ -7,7 +7,9 @@ description = "Reviews the worktree's change once against main and sorts the fin
 #   optional-findings.md  the optional_fix findings. It is kept between runs: a
 #                         finding already in it is known, and the audit leaves
 #                         it out when the review finds it again.
-# The ignore findings are only in the audit's output.
+#   ignored-findings.md   the ignore findings, with why, kept between runs like
+#                         optional-findings.md (single-ticket files all three
+#                         in one follow-up issue).
 #   looprail run .agents/looprails/review.toml '{"worktree": ".worktrees/live-trace"}'
 # The task the change implements is in .tmp/task/task.md, which implement writes.
 # Findings never fail the run: the review is an agent step, not a gate,

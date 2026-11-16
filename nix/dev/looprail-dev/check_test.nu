@@ -317,6 +317,24 @@ def "test release-docs pushes main and publishing needs every binary of the HEAD
   rm --recursive --force $top $origin
 }
 
+def "test the follow-up groups every finding the reviews left by category" [] {
+  let top = repo
+  assert equal (all-findings $top) []
+  let dir = $top | path join .tmp review
+  mkdir $dir
+  "## Leak\nThe handle leaks.\n" | save ($dir | path join findings.md)
+  "## Tests\nMore tests.\n" | save ($dir | path join optional-findings.md)
+  "" | save ($dir | path join ignored-findings.md)
+  let found = all-findings $top
+  assert equal ($found | get name) [must_fix optional_fix]
+  let body = followup-body 7 "https://example/pr/1" $found
+  assert str contains $body "### must_fix, left unfixed\n\n#### Leak\nThe handle leaks."
+  assert str contains $body "### optional_fix\n\n#### Tests\nMore tests."
+  assert str contains $body "#7"
+  assert not ($body | str contains "### ignore")
+  rm --recursive --force $top
+}
+
 def main [] {
   let tests = [
     { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
@@ -329,6 +347,7 @@ def main [] {
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge-main opens a conflicted merge and merge-commit closes it", run: { test merge-main opens a conflicted merge and merge-commit closes it } }
     { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
+    { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
     { name: "main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge", run: { test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
