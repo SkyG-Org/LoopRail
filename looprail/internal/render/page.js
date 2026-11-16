@@ -428,15 +428,15 @@ document.addEventListener('DOMContentLoaded', function () {
   // detail open it opens the box's detail instead. The live page may take
   // the pick, to deal the step's executions or open its failure.
   function pick(n) {
-    var v = cur.view;
-    if (!v || !v.order.has(n.dataset.id)) return;
-    selectedID = cur.id = n.dataset.id;
+    var v = cur.view, item = n.dataset.item, id = item === undefined ? n.dataset.id : n.dataset.parent;
+    if (!v || !v.order.has(id)) return;
+    selectedID = cur.id = id;
     mark(v);
     v.stepButton();
-    var e = new CustomEvent('looprail-pick', { cancelable: true, detail: { id: n.dataset.id, path: n.dataset.path || '', mode: mode } });
+    var e = new CustomEvent('looprail-pick', { cancelable: true, detail: { id: id, path: n.dataset.path || n.dataset.of || '', item: item === undefined ? null : +item, mode: mode } });
     if (!document.dispatchEvent(e)) return;
-    if (mode === 'detail') go(n.dataset.id, true);
-    else if (mode === 'graph') { sideCard(v, n.dataset.id); showDetails(true); }
+    if (mode === 'detail') go(id, true);
+    else if (mode === 'graph') { sideCard(v, id); showDetails(true); }
   }
 
   function deselect(v) {
@@ -669,7 +669,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     v.statusFilter.addEventListener('change', function () { applyFilter(v); });
     var svg = $('svg.flow', v.graph), graphGroup = null, zoom = 1;
-    $$('.node.k-looprail', v.graph).forEach(function (n) { if (toggleOf(n)) setOpen(n, false); });
+    $$('.node.nest', v.graph).forEach(function (n) { if (toggleOf(n)) setOpen(n, false); });
     layoutGraph(svg);
     // graphView lays the graph out, fits the whole of it, or of the group
     // drilled into, in the box at zoom 1, and centres it there; keep holds
@@ -716,11 +716,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // boxes fill the view, as far as the graph's own fit allows, and
     // centres them, so following a run shows what runs rather than all of it.
     v.reveal = function (ids, focus) {
-      var shut = $$('.node.k-looprail:not(.expanded)', v.graph).length;
+      var shut = $$('.node.nest:not(.expanded)', v.graph).length;
       var boxes = ids.map(function (id) { return v.nodes.get(id); }).filter(Boolean);
       boxes.forEach(function (n) { var up = n.parentNode.closest('.node'); if (up) openTo(up); });
       if (!focus || !boxes.length || !graphish()) {
-        if ($$('.node.k-looprail:not(.expanded)', v.graph).length !== shut) graphView(zoom !== 1);
+        if ($$('.node.nest:not(.expanded)', v.graph).length !== shut) graphView(zoom !== 1);
         return;
       }
       graphGroup = null; zoom = 1; graphView(false);
@@ -751,7 +751,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }, true);
     var drill = document.createElement('select'); drill.setAttribute('aria-label', 'Drill into a run group');
     var rootOption = document.createElement('option'); rootOption.value = ''; rootOption.textContent = 'Whole graph'; drill.append(rootOption);
-    v.nodes.forEach(function (n, id) { if (!n.classList.contains('k-looprail')) return;
+    v.nodes.forEach(function (n, id) { if (!n.classList.contains('nest')) return;
       var option = document.createElement('option'); option.value = id; option.textContent = n.dataset.path || n.getAttribute('aria-label'); drill.append(option);
     });
     $('.graph-tools', v.el).append(drill);
@@ -766,7 +766,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (b.dataset.graph === 'step') { if (selectedID && v.order.has(selectedID)) go(selectedID); return; }
       graphView(keep);
     }); });
-    v.graph.addEventListener('dblclick', function (e) { var n = !e.target.closest('.toggle') && e.target.closest('.node.k-looprail'); if (n) { graphGroup = n; zoom = 1; graphView(); } });
+    v.graph.addEventListener('dblclick', function (e) { var n = !e.target.closest('.toggle') && e.target.closest('.node.nest'); if (n) { graphGroup = n; zoom = 1; graphView(); } });
     v.panel.addEventListener('click', function (e) {
       var b = e.target.closest('.chip');
       if (!b) return;

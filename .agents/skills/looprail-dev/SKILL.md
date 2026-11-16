@@ -5,11 +5,13 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 
 # Using `looprail-dev`
 
-`looprail-dev` is in `nix develop` (source: `nix/dev/looprail-dev.nu`, a nushell script). Run it from anywhere in the repo. Use it instead of typing `gofmt`, `staticcheck` or `go run ./internal/spec/gen` by hand, so you run the same steps the local gates do.
+`looprail-dev` is in `nix develop` (source: `nix/dev/looprail-dev/`, nushell modules). Run it from anywhere in the repo. Use it instead of typing `gofmt`, `staticcheck` or `go run ./internal/spec/gen` by hand, so you run the same steps the local gates do.
 
 ```
 looprail-dev check <name>|all [--staged]
-looprail-dev list-checks
+looprail-dev list-checks [--failed [--exit-code]]
+looprail-dev task-init <task> [--feedback <text>]
+looprail-dev diff-compute [base]
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all
 looprail-dev gen spec|pages|all [--check]
@@ -19,11 +21,14 @@ looprail-dev <command> --help
 ```
 
 - `check` runs read-only named checks: `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `tooling`, `nix-build`, or `all`. `--staged` checks an isolated index export. All are pre-commit hooks; setup, selection and coverage limits are in `docs/checks.md`. No hook installation or staging happens automatically.
-- `list-checks` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A failed check writes that file with its output and exits 1; a passing one removes it. The code lives in `nix/dev/looprail-dev/`, one nushell module per use case.
+- `list-checks` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A failed check writes that file with its output and exits 1; a passing one removes it. `--exit-code` also exits 1 when any check failed, printing the failure files on stderr.
+- `task-init` writes `.tmp/task/task.md`, and `.tmp/task/feedback.md` only when feedback is given, removes old `.tmp/checks/*.failure` files, and prints `{"base": <tree>}`: the checkout before the coder starts.
+- `diff-compute` writes the change since `base` (by default the merge-base with origin/main), uncommitted and untracked files included, to `.tmp/diff/changes.diff`, and prints `{"file": ..., "files": [...]}`. It snapshots the checkout through a copy of the index, so the real one is never touched.
+- The code lives in `nix/dev/looprail-dev/`, one nushell module per use case.
 - `lint` rewrites what a formatter can fix (`gofmt -w` in `looprail/`, `nixpkgs-fmt` on every `.nix` file), then runs `go vet` and `staticcheck`, which only report. Every step runs even when one fails, and the exit code is non-zero if any failed. Fix what the report names by hand and run it again. `--watch` reruns on every change.
 - `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns.
 - `test` and `gen` are in the `looprail-testing` and `looprail-codegen` skills.
 
 Before you finish: `looprail-dev lint all`, `looprail-dev gen --check`, then the test mode the `looprail-testing` skill picks for the change.
 
-If you add or rename a mode or flag in `nix/dev/looprail-dev.nu`, update the completions in `nix/dev/completions/` and this skill.
+If you add or rename a mode or flag in `nix/dev/looprail-dev/`, update the completions in `nix/dev/completions/` and this skill.

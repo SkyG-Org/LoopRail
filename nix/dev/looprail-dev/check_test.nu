@@ -1,6 +1,8 @@
 # Regression tests for the check runner, run by `looprail-dev check tooling`.
 use std/assert
 use check.nu *
+use diff.nu [snapshot]
+use task.nu *
 
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
@@ -62,12 +64,38 @@ def "test every check is a hook and completes" [] {
   }
 }
 
+def "test a snapshot holds untracked files and leaves the index alone" [] {
+  let top = repo
+  "untracked\n" | save ($top | path join new.txt)
+  let before = ^git -C $top diff --cached --name-only | str trim
+  let tree = snapshot $top
+  assert equal (^git -C $top ls-tree --name-only $tree | lines) [file.txt new.txt]
+  assert equal (^git -C $top diff --cached --name-only | str trim) $before
+  rm --recursive --force $top
+}
+
+def "test task-init writes feedback only when given" [] {
+  let top = repo
+  let dir = $top | path join .tmp task
+  mkdir (failure-dir $top)
+  "old" | save (failure-dir $top | path join vet.failure)
+  do { cd $top; main task-init "the task" --feedback "fix it" } | ignore
+  assert equal (open --raw ($dir | path join task.md)) "the task"
+  assert equal (open --raw ($dir | path join feedback.md)) "fix it"
+  assert not (failure-dir $top | path join vet.failure | path exists)
+  do { cd $top; main task-init "the task" } | ignore
+  assert not ($dir | path join feedback.md | path exists)
+  rm --recursive --force $top
+}
+
 def main [] {
   let tests = [
     { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
+    { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
+    { name: "task-init writes feedback only when given", run: { test task-init writes feedback only when given } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

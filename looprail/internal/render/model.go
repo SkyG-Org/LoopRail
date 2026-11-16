@@ -29,12 +29,15 @@ var pageIDs = append([]string{indexID, overviewID, "prev", "next", "counter", "p
 // is not a step.
 const inputsKind = "inputs"
 
+// forEachIcon is the symbol that marks a step that runs once per item.
+const forEachIcon = "foreach"
+
 // iconID is the sprite symbol of a step kind's icon, which the page draws
 // beside the kind's name.
 func iconID(kind string) string { return "icon-" + kind }
 
 func iconIDs() []string {
-	ids := []string{iconID(inputsKind)}
+	ids := []string{iconID(inputsKind), iconID(forEachIcon)}
 	for _, k := range looprail.Kinds {
 		ids = append(ids, iconID(k))
 	}
@@ -143,6 +146,8 @@ type card struct {
 	// Params is what an inputs node shows: the inputs, derived inputs and
 	// limits of its looprail.
 	Params *looprailInfo
+	// ForEach is the expression a step runs once per item of, when it does.
+	ForEach string
 	// Path names the step as a run's events do, as checks/probe, on a
 	// live page only.
 	Path  string
@@ -372,7 +377,7 @@ func (b *builder) cards(f *looprail.File, prefix, path string, crumbs []link, sc
 	for i, s := range f.Steps {
 		cards[i] = &card{
 			ID: b.id(prefix + slug(s.Name, "_")), Name: s.Name, Kind: s.Kind, Class: "k-" + s.Kind,
-			Description: s.Description, Crumbs: crumbs, step: s,
+			Description: s.Description, Crumbs: crumbs, step: s, ForEach: s.ForEach,
 		}
 		if b.live {
 			cards[i].Path = path + s.Name
@@ -456,6 +461,8 @@ func picture(f *looprail.File, inputs *card, cards []*card, children []*unit) (*
 		n := &gnode{ID: cd.ID, Name: cd.Name, Kind: cd.Kind, Class: cd.Class, Card: cd, Note: marks(cd.step)}
 		if children[i] != nil {
 			n.Flow = children[i].Flow
+		} else if cd.ForEach != "" && cd.Path != "" {
+			n.Flow = &flow{}
 		}
 		nodes = append(nodes, n)
 		owner[n] = i

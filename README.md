@@ -115,7 +115,7 @@ looprail spec [--json]
 looprail version
 ```
 
-`looprail help <command>` (or `--help`) lists a command's flags. Flags and the two `run` arguments can come in any order. One argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin. A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
+`looprail help <command>` (or `--help`) lists a command's flags. Flags and the two `run` arguments can come in any order. One argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin. A looprail argument with no folder and no `.toml` or `.json` ending, such as `looprail run checks`, is a name when no file of that name is in the working directory: it runs the looprail with that file name or `name` from the project's `.agents/looprails` or the home's. When both have one, `run` asks which; `--std` fails at once instead. A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 
 | Exit | `run`                                                             | `validate`                                 | `doctor`                              | Other                                                                |
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------- |

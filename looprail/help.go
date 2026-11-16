@@ -22,7 +22,7 @@ type commandGroup struct {
 var commandGroups = []commandGroup{
 	{"Run", []command{
 		{"run", "[looprail] [inputs-json]", "Run a looprail",
-			"Opens a terminal UI. With --std, events go to stdout and answers come from stdin, one JSON object per line, and the looprail comes from stdin when no file is given. With --web, serves the run on 127.0.0.1 (--addr picks the address or port) and opens it in the browser: render's page of the looprail, with each step's progress as it happens and a form for whatever the run asks. It needs no terminal, and exits when the run ends."},
+			"The looprail is a file path or a bare name, such as checks, found in the project's or your home's looprails folder; when both have it, run asks which, and --std fails. Opens a terminal UI. With --std, events go to stdout and answers come from stdin, one JSON object per line, and the looprail comes from stdin when no file is given. With --web, serves the run on 127.0.0.1 (--addr picks the address or port) and opens it in the browser: render's page of the looprail, with each step's progress as it happens and a form for whatever the run asks. It needs no terminal, and exits when the run ends."},
 		{"runs", "", "List the project's runs", "Run looprail runs resume to continue one."},
 		{"runs resume", "[run]", "Continue a run from its checkpoint",
 			"Picks the run by name or prefix or, at a terminal, from the runs table."},

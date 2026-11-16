@@ -9,7 +9,9 @@
 // With it, a step is picked from the outline or the graph, or stepped to
 // with the arrow keys, and its card fills the detail panel. Live renders the
 // same page for a run in progress, with a run bar, the requests the run
-// makes, and each step's state on its box, entry and card.
+// makes, and each step's state on its box, entry and card. A step with a
+// for_each is a nested box there, marked with a for-loop icon, that holds a
+// box for each item the run reaches; an item's box opens a card of its own.
 package render
 
 import (

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/catalog"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/flow"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
@@ -191,6 +192,10 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		}
 		return 2
 	}
+	if err := resolveName(&opts, stdin, stdout); err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	if opts.web {
 		return runWeb(ctx, opts, stdin, stderr, webHooks{})
 	}
@@ -209,6 +214,68 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	code := runLooprail(ctx, opts, stdin, front, stderr, stderr, nil)
 	front.Done(code)
 	return code
+}
+
+// isName is whether the looprail argument is a bare name, such as checks,
+// and not a path: it has no folder, no .toml or .json ending, and no file of
+// that name in the working directory.
+func isName(path string) bool {
+	if fromStdin(path) || strings.ContainsAny(path, `/\`) {
+		return false
+	}
+	if ext := strings.ToLower(filepath.Ext(path)); ext == ".toml" || ext == ".json" {
+		return false
+	}
+	_, err := os.Stat(path)
+	return err != nil
+}
+
+// resolveName turns a bare looprail name into the file of the project's or
+// the home's looprails folder that has it. When both have one, the person
+// picks, and --std fails at once, as nothing there can be asked.
+func resolveName(opts *runOptions, stdin io.Reader, stdout io.Writer) error {
+	if !isName(opts.path) {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	found, err := catalog.Find(opts.path, ".", home)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(found) == 0:
+		return fmt.Errorf("no looprail named %q in .agents/looprails of the project or of your home; see looprail list", opts.path)
+	case len(found) == 1:
+		opts.path = found[0].File
+		return nil
+	case opts.std:
+		return fmt.Errorf("%q is the name of %d looprails (%s); pass the file's path", opts.path, len(found), matchList(found))
+	}
+	for i, m := range found {
+		fmt.Fprintf(stdout, "%2d  %s (%s)\n", i+1, m.File, m.Scope)
+	}
+	fmt.Fprintf(stdout, "Run which looprail [1-%d]? ", len(found))
+	line, err := readLine(stdin)
+	if err != nil {
+		return fmt.Errorf("no looprail picked: %w", err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || n < 1 || n > len(found) {
+		return fmt.Errorf("%q is not a number from 1 to %d", strings.TrimSpace(line), len(found))
+	}
+	opts.path = found[n-1].File
+	return nil
+}
+
+func matchList(found []catalog.Match) string {
+	files := make([]string, len(found))
+	for i, m := range found {
+		files[i] = m.File
+	}
+	return strings.Join(files, ", ")
 }
 
 func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {

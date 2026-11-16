@@ -8,6 +8,14 @@ def "nu-complete looprail-dev check" [] { [all go-format nix-format vet staticch
 export extern "looprail-dev" []
 export extern "looprail-dev list-checks" [
   --failed
+  --exit-code
+]
+export extern "looprail-dev task-init" [
+  task: string
+  --feedback: string
+]
+export extern "looprail-dev diff-compute" [
+  base?: string
 ]
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"

@@ -33,10 +33,11 @@ remain `looprail-dev lint all`, `looprail-dev gen --check` and
 
 ## The checks looprail
 
-`.agents/looprails/checks.toml` takes no inputs. It runs `looprail-dev list-checks`,
+`.agents/looprails/checks.toml` takes one optional input, `worktree`, the checkout
+to check (`.` by default, the directory looprail runs in). It runs `looprail-dev list-checks`,
 which prints `{"checks":[{"name":"go-format"}, ...]}`, then one
 `looprail-dev check {{ each.name }}` per name with `for_each`, so the runner runs
-them at once. Run it from the checkout to check, inside `nix develop`.
+them at once. Run it inside `nix develop`.
 
 A failed `looprail-dev check <name>` exits 1 and writes its output to
 `.tmp/checks/<name>.failure`, also with `--staged`; a passing one removes that

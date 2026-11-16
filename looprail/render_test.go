@@ -203,7 +203,7 @@ func TestRenderShowsTheGateTheLoopAndTheEdges(t *testing.T) {
 
 func TestRenderNestsTheChildUnderTheLooprailStep(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
-	box := element(t, page, `<g class="node k-looprail"`, "g")
+	box := element(t, page, `<g class="node k-looprail nest"`, "g")
 	for _, want := range []string{">probe<", ">verdict<"} {
 		if !strings.Contains(box, want) {
 			t.Errorf("the looprail step's box does not hold %q", want)

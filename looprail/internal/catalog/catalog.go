@@ -244,6 +244,49 @@ func List(dir, home string, global bool) (Listing, error) {
 	return res, nil
 }
 
+// Match is one looprail file a bare name stands for, and the scope it is in.
+type Match struct {
+	Scope string
+	File  string
+}
+
+// Find returns the looprail files of the project in dir and of the home that
+// a bare name stands for: files whose name without .toml or .json is name,
+// or whose name field is. Files that do not load still match, so run can
+// report why.
+func Find(name, dir, home string) ([]Match, error) {
+	places := []Match{{Scope: ScopeProject, File: LooprailsDir(dir)}, {Scope: ScopeGlobal, File: LooprailsDir(home)}}
+	var out []Match
+	seen := map[string]bool{}
+	for i, p := range places {
+		if i == 1 && sameDir(p.File, places[0].File) {
+			break
+		}
+		paths, err := Files(p.File)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range paths {
+			stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+			if stem != name && nameOf(path) != name || seen[path] {
+				continue
+			}
+			seen[path] = true
+			out = append(out, Match{Scope: p.Scope, File: path})
+		}
+	}
+	return out, nil
+}
+
+func sameDir(a, b string) bool {
+	a, _ = filepath.Abs(a)
+	b, _ = filepath.Abs(b)
+	return a == b
+}
+
 func (res Listing) JSON() []byte {
 	b, _ := json.MarshalIndent(res, "", "  ")
 	return append(b, '\n')

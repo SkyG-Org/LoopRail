@@ -6,6 +6,8 @@ use lint.nu *
 use test.nu *
 use gen.nu *
 use run.nu *
+use diff.nu *
+use task.nu *
 
 # Dev tooling for the LoopRail repo.
 def main [] {

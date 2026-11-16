@@ -1,16 +1,21 @@
 name = "checks"
 description = "Runs every repository check at once and lists the ones that failed."
 
-# Run from the checkout to check, inside nix develop:
+# Run inside nix develop, on the checkout looprail starts in or on worktree:
 #   looprail run .agents/looprails/checks.toml
+#   looprail run .agents/looprails/checks.toml '{"worktree": ".worktrees/named-agents"}'
 # A failed check leaves .tmp/checks/<name>.failure with its output. A check
 # that fails exits 1, which the gate accepts so the other checks and the
 # failures step still run; any other exit means the check itself broke, and
 # asks a person.
 
+[inputs.static]
+worktree = { type = "string", description = "The checkout to check, relative to the directory looprail runs in.", min_length = 1, default = "." }
+
 [[step.list]]
 kind = "shell"
 description = "Lists the checks to run."
+cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev list-checks > $NBOT_LR_OUTPUTS"]
 
 [step.list.outputs]
@@ -20,6 +25,7 @@ checks = { type = "list", description = "The checks, by name.", items = { name =
 kind = "shell-gate"
 description = "Runs one check, which exits 1 and writes its failure file when it fails."
 needs = ["list"]
+cwd = "{{ inputs.worktree }}"
 for_each = "{{ steps.list.outputs.checks }}"
 run = ["looprail-dev check {{ each.name }}"]
 accept_exit = [0, 1]
@@ -28,6 +34,7 @@ accept_exit = [0, 1]
 kind = "shell"
 description = "Lists the checks that failed, with their failure files."
 needs = ["check"]
+cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev list-checks --failed > $NBOT_LR_OUTPUTS"]
 
 [step.failures.outputs]

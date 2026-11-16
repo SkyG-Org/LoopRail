@@ -145,14 +145,14 @@ svg.flow .elabel { font-size: 11px; font-weight: 500; fill: var(--fail); paint-o
   stroke-width: 1.3; transition: stroke-width .12s, fill .12s, stroke .12s;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .07));
 }
-.node.k-looprail > .box { fill: color-mix(in srgb, var(--k) 4%, var(--panel)); stroke-dasharray: 6 4; filter: none }
+.node.nest > .box { fill: color-mix(in srgb, var(--k) 4%, var(--panel)); stroke-dasharray: 6 4; filter: none }
 .node:hover > .box { stroke: var(--k); stroke-width: 2 }
 .node:focus-visible > .box { stroke: var(--accent); stroke-width: 3 }
 .node.sel > .box {
   stroke: var(--k); stroke-width: 2.6; fill: color-mix(in srgb, var(--k) 16%, var(--card));
   filter: drop-shadow(0 3px 10px color-mix(in srgb, var(--k) 45%, transparent));
 }
-.node.k-looprail.sel > .box { fill: color-mix(in srgb, var(--k) 8%, var(--panel)) }
+.node.nest.sel > .box { fill: color-mix(in srgb, var(--k) 8%, var(--panel)) }
 svg.flow .kic { stroke-width: 1.4 }
 .node.dim { opacity: .3 }
 .node.dim .node.dim { opacity: 1 }
@@ -370,14 +370,14 @@ dd .note { font-size: .85rem }
 .execution-group summary { cursor: pointer; padding: .4rem; font-weight: 600; overflow-wrap: anywhere }
 .execution-row { margin: .3rem 0; font-size: .85rem }
 .js .activity .overview { display: block }
-.js .node.k-looprail:not(.expanded) > .sub { display: none }
+.js .node.nest:not(.expanded) > .sub { display: none }
 .toggle { cursor: pointer; outline: none }
 .toggle .tbox { fill: var(--card); stroke: color-mix(in srgb, var(--k) 55%, var(--line)); stroke-width: 1.2 }
 .toggle:hover .tbox { stroke: var(--k); fill: color-mix(in srgb, var(--k) 14%, var(--card)) }
 .toggle:focus-visible .tbox { stroke: var(--accent); stroke-width: 2.4 }
 .toggle rect:not(.tbox) { fill: var(--k) }
 .toggle path { fill: none; stroke: var(--k); stroke-width: 1.6; stroke-linecap: round }
-.node.k-looprail.expanded > .toggle .ic-open, .node.k-looprail:not(.expanded) > .toggle .ic-close { display: none }
+.node.nest.expanded > .toggle .ic-open, .node.nest:not(.expanded) > .toggle .ic-close { display: none }
 
 .js body[data-mode="graph"] > .requests { display: none }
 
@@ -415,3 +415,5 @@ dd .note { font-size: .85rem }
 .stagehead { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem }
 .stagehead > .panebtn { margin-bottom: 0; flex: none }
 .stagehead > .legend { padding-bottom: 0 }
+svg.flow .fic { stroke: var(--k); stroke-width: 1.4 }
+.pill.foreach { --k: var(--muted) }

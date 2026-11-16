@@ -12,6 +12,7 @@
 <body{{ if .Folder }} class="folder"{{ end }}>
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
 <symbol id="icon-inputs" viewBox="0 0 16 16"><path d="M1.5 8h8M6.5 4.5 10 8l-3.5 3.5M10 2.5h4v11h-4"/></symbol>
+<symbol id="icon-foreach" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3M6.5 6.2 9.5 8l-3 1.8z"/></symbol>
 <symbol id="icon-shell" viewBox="0 0 16 16"><path d="M2.5 4.5 6.5 8l-4 3.5M8 12h5.5"/></symbol>
 <symbol id="icon-agent" viewBox="0 0 16 16"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4z"/></symbol>
 <symbol id="icon-shell-gate" viewBox="0 0 16 16"><path d="M8 1.5 14.5 8 8 14.5 1.5 8zM5.5 8l1.8 1.8 3.2-3.4"/></symbol>
@@ -180,12 +181,15 @@
 </g>
 {{- end }}
 {{- define "node" }}
-<g class="node {{ .Class }}" transform="translate({{ .X }},{{ .Y }})" data-id="{{ .ID }}"{{ with .Card.Path }} data-path="{{ . }}"{{ end }} data-reads="{{ range .Card.Keys }}{{ . }} {{ end }}"{{ with .Card.Inputs }} data-inputs="{{ range . }}{{ . }} {{ end }}"{{ end }} data-layer="{{ .Layer }}" data-w="{{ .BW }}" data-h="{{ .BH }}"{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ with .Fail }} data-fail="{{ . }}" data-fail-label="{{ $.FailLabel }}"{{ end }} tabindex="0" role="button" aria-label="{{ .Name }}, {{ .Kind }}">
+<g class="node {{ .Class }}{{ if .Flow }} nest{{ end }}" transform="translate({{ .X }},{{ .Y }})" data-id="{{ .ID }}"{{ with .Card.Path }} data-path="{{ . }}"{{ end }} data-reads="{{ range .Card.Keys }}{{ . }} {{ end }}"{{ with .Card.Inputs }} data-inputs="{{ range . }}{{ . }} {{ end }}"{{ end }} data-layer="{{ .Layer }}" data-w="{{ .BW }}" data-h="{{ .BH }}"{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ with .Fail }} data-fail="{{ . }}" data-fail-label="{{ $.FailLabel }}"{{ end }} data-kind="{{ .Kind }}"{{ with .Card.ForEach }} data-foreach{{ end }} tabindex="0" role="button" aria-label="{{ .Name }}, {{ .Kind }}">
 <title>{{ .Name }}{{ with .Card.Description }}: {{ . }}{{ end }}</title>
 <rect class="box" width="{{ .W }}" height="{{ .H }}" rx="9"/>
 <a href="#{{ .ID }}" tabindex="-1"><text class="nname" x="{{ .TX }}" y="21">{{ .Name }}</text></a>
 <use class="ic kic" href="#{{ .Card.Icon }}" x="{{ .TX }}" y="26" width="13" height="13"/>
 <text class="nkind" x="{{ .TX }}" dx="18" y="37">{{ .Kind }}</text>
+{{- with .Card.ForEach }}
+<use class="ic fic" href="#icon-foreach" x="{{ $.ForEachX }}" y="26" width="13" height="13"><title>for_each {{ . }}</title></use>
+{{- end }}
 {{- with .Note }}
 <text class="nnote" x="{{ $.TX }}" y="52">{{ . }}</text>
 {{- end }}
@@ -266,7 +270,7 @@
 <nav class="crumbs" aria-label="Looprails this step sits in">
 {{- range $i, $c := .Crumbs }}{{ if $i }}<span class="sep" aria-hidden="true">&rsaquo;</span>{{ end }}<a href="#{{ $c.ID }}">{{ $c.Name }}</a>{{ end -}}
 </nav>
-<div class="chead"><h2 class="name">{{ .Name }}</h2><span class="pill {{ .Class }}">{{ template "icon" . }}{{ .Kind }}</span></div>
+<div class="chead"><h2 class="name">{{ .Name }}</h2><span class="pill {{ .Class }}">{{ template "icon" . }}{{ .Kind }}</span>{{ with .ForEach }}<span class="pill foreach" title="for_each {{ . }}"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#icon-foreach"/></svg>for_each</span>{{ end }}</div>
 {{- with .Description }}
 <p class="desc">{{ . }}</p>
 {{- end }}

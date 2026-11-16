@@ -40,8 +40,8 @@ document.addEventListener('DOMContentLoaded', function () {
     return e;
   }
 
-  function byAttr(path) {
-    return '[data-path="' + (window.CSS && CSS.escape ? CSS.escape(path) : path.replace(/["\\]/g, '\\$&')) + '"]';
+  function byAttr(path, attr) {
+    return '[' + (attr || 'data-path') + '="' + (window.CSS && CSS.escape ? CSS.escape(path) : path.replace(/["\\]/g, '\\$&')) + '"]';
   }
 
   var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
@@ -149,6 +149,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       if (c) { c.setAttribute('x', n.querySelector(':scope > .box').getAttribute('width')); c.textContent = many; }
     });
+    paintItems(path);
     $$('.tree li' + byAttr(path)).forEach(function (li) {
       var a = li.querySelector('a.entry');
       var b = a.querySelector('.st');
@@ -175,6 +176,52 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       else c.querySelector(':scope > .chead').after(fresh);
     });
+  }
+
+  // itemsOf is the items of the latest execution of the step at path, which
+  // a for_each step runs once each.
+  function itemsOf(path) {
+    var names = Array.from(byPath.get(path) || []), v = names.length && steps.get(names[names.length - 1]);
+    return v && v.items ? v.items : [];
+  }
+
+  var itemW = 132, itemH = 48, svgNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs, text) {
+    var e = document.createElementNS(svgNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // paintItems keeps a box in the nested group of a for_each step for each
+  // of its items, as it learns them, with the item's state on it.
+  function paintItems(path) {
+    var items = itemsOf(path), changed = false;
+    $$('.node.nest[data-foreach]' + byAttr(path)).forEach(function (n) {
+      var fl = n.querySelector(':scope > .sub > .fl');
+      if (!fl || n.classList.contains('k-looprail')) return;
+      var have = new Map();
+      $$(':scope > .node.item', fl).forEach(function (g) { have.set(g.dataset.item, g); });
+      items.forEach(function (it) {
+        var g = have.get(String(it.index));
+        if (!g) {
+          g = svgEl('g', { 'data-id': n.dataset.id + '~' + it.index, 'data-item': it.index, 'data-parent': n.dataset.id, 'data-of': path,
+            'data-layer': 0, 'data-w': itemW, 'data-h': itemH, tabindex: 0, role: 'button', 'aria-label': 'item ' + it.index });
+          g.append(svgEl('rect', { class: 'box', width: itemW, height: itemH, rx: 9 }),
+            svgEl('text', { class: 'nname', x: 12, y: 21 }, 'item ' + it.index),
+            svgEl('text', { class: 'nstat', x: itemW - 10, y: 37 }),
+            svgEl('use', { class: 'ic kic', href: '#icon-' + (n.dataset.kind || 'foreach'), x: 12, y: 26, width: 13, height: 13 }));
+          fl.append(g);
+          changed = true;
+        }
+        var cls = 'node item st-' + it.status + (deck && deck.item === it.index && deck.path === path ? ' picked' : '');
+        if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
+        g.querySelector('.nstat').textContent = says(it.status);
+        have.delete(String(it.index));
+      });
+      have.forEach(function (g) { g.replaceWith(); changed = true; });
+    });
+    if (changed && window.looprailGraph) window.looprailGraph.resized();
   }
 
   // icon draws a step kind's icon from the page's sprite.
@@ -312,6 +359,43 @@ document.addEventListener('DOMContentLoaded', function () {
     return dl;
   }
 
+  function itemUnitID(name, index) { return 'execution-' + encodeURIComponent(name) + '-item-' + index; }
+
+  // itemBody is what an item of a for_each step shows: its state, what it
+  // said and what it left, each in its own words rather than the step's.
+  function itemBody(v, it, into) {
+    var line = el('div', 'xhead statusline'), time = el('span', 'xtime', elapsed(it.started, it.finished));
+    if (it.started && !it.finished) time.dataset.started = it.started;
+    line.append(el('span', 'st st-' + it.status, says(it.status)), el('strong', 'xname', v.name + ' · item ' + it.index), icon(v.kind), el('span', 'xkind', v.kind || ''), time);
+    into.append(line);
+    if (it.error) into.append(el('pre', 'err', it.error));
+    var dl = el('dl', 'xmeta');
+    row(dl, 'Model', it.model);
+    row(dl, 'Tokens', tokens(it.tokens));
+    row(dl, 'Outcome', it.outcome);
+    if (dl.children.length) into.append(dl);
+    if (it.output) into.append(essential('Output', [el('pre', '', it.output)]));
+    var fd = feed((v.recent || []).filter(function (l) { return l.item === it.index; }), v.kind);
+    if (!fd.children.length) fd.append(el('p', 'quiet', it.status === 'running' ? 'Nothing streamed yet.' : 'Nothing was streamed.'));
+    into.append(fd);
+    (it.attempts || []).forEach(function (a, i) {
+      var d = el('details', 'execution');
+      d.append(el('summary', '', 'Attempt ' + attemptNumber(i, it.dropped) + ' · ' + (a.kind === 'retry' ? 'retried' : 'loop iteration') + ' · ' + says(a.status)));
+      if (a.output) d.append(el('pre', '', a.output));
+      if (a.error) d.append(el('pre', 'err', a.error));
+      into.append(d);
+    });
+  }
+
+  // itemUnit is an item of a for_each step, open in the step's card the way
+  // a looprail step's looprail is.
+  function itemUnit(v, it, path) {
+    var u = el('div', 'itemunit st-' + it.status);
+    u.id = itemUnitID(v.name, it.index);
+    itemBody(v, it, u);
+    return u;
+  }
+
   function section(path, st) {
     var s = el('section', 'live st-' + st);
     var head = el('div', 'livehead');
@@ -330,17 +414,8 @@ document.addEventListener('DOMContentLoaded', function () {
       if (f) part.append(answerButton(f));
       essentials(v).forEach(function (e) { part.append(e); });
       if (v.items && v.items.length) {
-        part.append(el('h4', '', 'Items'));
-        var ul = el('ul', 'items');
-        v.items.forEach(function (it) {
-          var li = el('li');
-          li.append(el('span', 'st st-' + it.status, says(it.status)), ' item ' + it.index);
-          var more = [elapsed(it.started, it.finished), it.model, tokens(it.tokens), it.output].filter(Boolean).join(' · ');
-          if (more) li.append(el('span', 'more', ' ' + more));
-          if (it.error) li.append(el('pre', 'err', it.error));
-          ul.append(li);
-        });
-        part.append(ul);
+        part.append(el('h4', '', 'Items · ' + v.items.length));
+        v.items.forEach(function (it) { part.append(itemUnit(v, it, path)); });
       }
       if (v.recent && v.recent.length) {
         var outputDetails = el('details', 'execution'); outputDetails.id = executionID(name) + '-output';
@@ -521,10 +596,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function deckNames() { return deck ? Array.from(byPath.get(deck.path) || []) : []; }
 
-  function openDeck(path, name, user) {
-    deck = { path: path, name: name || null, built: null };
+  function markPicked() {
     $$('.flow .node.picked').forEach(function (n) { n.classList.remove('picked'); });
-    $$('.flow .node' + byAttr(path)).forEach(function (n) { n.classList.add('picked'); });
+    if (!deck) return;
+    var sel = deck.item === null ? '.flow .node' + byAttr(deck.path) : '.flow .node.item' + byAttr(deck.path, 'data-of') + '[data-item="' + deck.item + '"]';
+    $$(sel).forEach(function (n) { n.classList.add('picked'); });
+  }
+
+  function openDeck(path, name, user, item) {
+    deck = { path: path, name: name || null, item: item === undefined ? null : item, built: null };
+    markPicked();
     paintDeck(null);
     paintStrip();
     if (user) deckBox.focus({ preventScroll: true });
@@ -539,6 +620,14 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function flip(delta) {
+    if (deck.item !== null) {
+      var list = itemsOf(deck.path), at = list.findIndex(function (it) { return it.index === deck.item; });
+      if (list.length < 2) return;
+      deck.item = list[(Math.max(0, at) + delta + list.length) % list.length].index;
+      markPicked();
+      paintDeck(null);
+      return;
+    }
     var names = deckNames();
     if (names.length < 2) return;
     var i = Math.max(0, names.indexOf(deck.name));
@@ -550,8 +639,41 @@ document.addEventListener('DOMContentLoaded', function () {
   // paintDeck shows the deck's front card. A flip deals the next card with
   // the old one flying off the top or tucked under the deck; an update
   // only refreshes the front card, keeping where its stream was scrolled.
+  function paintItemDeck() {
+    var list = itemsOf(deck.path), it = list.find(function (x) { return x.index === deck.item; }), card = cardOf.get(deck.path);
+    var names = Array.from(byPath.get(deck.path) || []), v = steps.get(names[names.length - 1]);
+    deckBox.hidden = false;
+    var head = deckBox.querySelector('.deckhead'), stack = deckBox.querySelector('.stack');
+    if (!head) { head = el('div', 'deckhead'); stack = el('div', 'stack'); deckBox.append(head, stack); }
+    var prev = el('button', 'btn', '‹'), next = el('button', 'btn', '›'), shut = el('button', 'btn', 'Close');
+    prev.type = next.type = shut.type = 'button';
+    prev.setAttribute('aria-label', 'Previous item');
+    next.setAttribute('aria-label', 'Next item');
+    prev.disabled = next.disabled = list.length < 2;
+    prev.addEventListener('click', function () { flip(-1); });
+    next.addEventListener('click', function () { flip(1); });
+    shut.addEventListener('click', closeDeck);
+    var at = list.indexOf(it);
+    head.replaceChildren(el('h3', 'decktitle', (card ? card.querySelector('.name').textContent : deck.path) + ' · item ' + deck.item),
+      el('span', 'deckcount', at < 0 ? 'not started' : (at + 1) + ' of ' + list.length + ' items'), prev, next, shut);
+    var fresh = el('article', 'xcard item st-' + (it ? it.status : 'pending') + ' k-' + (v ? v.kind : ''));
+    if (it && v) {
+      itemBody(v, it, fresh);
+      if (card) { var a = el('a', 'xlink', 'Open the full details'); a.href = detailHash(card.id, itemUnitID(v.name, it.index)); fresh.append(a); }
+    } else fresh.append(el('p', 'quiet', 'This item has not started.'));
+    var old = stack.querySelector('.xcard'), oldFeed = old && old.querySelector('.feed');
+    var stick = !oldFeed || oldFeed.scrollHeight - oldFeed.scrollTop - oldFeed.clientHeight < 40, top = oldFeed ? oldFeed.scrollTop : 0;
+    var opened = new Set(old ? $$('details', old).map(function (d, n) { return d.open ? n : -1; }) : []);
+    stack.replaceChildren(fresh);
+    $$('details', fresh).forEach(function (d, n) { if (opened.has(n)) d.open = true; });
+    var f = fresh.querySelector('.feed');
+    if (f) f.scrollTop = stick ? f.scrollHeight : top;
+    deck.built = null;
+  }
+
   function paintDeck(dir) {
     if (!deck) return;
+    if (deck.item !== null) { paintItemDeck(); return; }
     var names = deckNames();
     if (deck.name && names.indexOf(deck.name) < 0) deck.name = null;
     if (!deck.name && names.length) {
@@ -621,6 +743,12 @@ document.addEventListener('DOMContentLoaded', function () {
   // its deck.
   document.addEventListener('looprail-pick', function (e) {
     if (!e.detail.path) return;
+    if (e.detail.item !== null && e.detail.item !== undefined) {
+      e.preventDefault();
+      if (e.detail.mode === 'graph') openDeck(e.detail.path, null, true, e.detail.item);
+      else { var parent = cardOf.get(e.detail.path), names = Array.from(byPath.get(e.detail.path) || []); if (parent && names.length) location.hash = detailHash(parent.id, itemUnitID(names[names.length - 1], e.detail.item)); }
+      return;
+    }
     var f = failureOf(e.detail.path);
     if (f) {
       e.preventDefault();

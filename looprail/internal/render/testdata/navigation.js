@@ -124,7 +124,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   document.querySelector('[data-mode="graph"]').click(); await mode('graph');
   check(getComputedStyle(document.querySelector('.stage')).display !== 'none', 'graph workspace');
   check(document.documentElement.scrollWidth <= innerWidth, 'graph escaped workspace');
-  check(document.querySelector('svg.flow .node.k-looprail.expanded'), 'Follow live did not open the looprail step that holds what runs');
+  check(document.querySelector('svg.flow .node.nest.expanded'), 'Follow live did not open the looprail step that holds what runs');
   // Dragging the graph pans the graph and nothing around it.
   const g = document.querySelector('.graph');
   check(/contain/.test(getComputedStyle(g).overscrollBehaviorX) && /contain/.test(getComputedStyle(g).overscrollBehaviorY), 'scrolling past the graph scrolls the page');
@@ -138,9 +138,9 @@ document.addEventListener('DOMContentLoaded', async function () {
   await new Promise(resolve => setTimeout(resolve, 5));
   document.querySelector('[data-graph="fit"]').click();
   document.querySelector('.live-controls input[type="checkbox"]').click();
-  [...document.querySelectorAll('svg.flow .node.k-looprail.expanded > .toggle')].reverse().forEach(t => t.dispatchEvent(new MouseEvent('click', {bubbles:true})));
-  const shut = () => [...document.querySelectorAll('svg.flow .node.k-looprail:not(.expanded) > .toggle')].filter(t => !t.parentNode.parentNode.closest('.node.k-looprail:not(.expanded)'));
-  check(shut().length === 1 && document.querySelector('svg.flow .node.k-looprail').getBBox().height === +document.querySelector('svg.flow .node.k-looprail').dataset.h, 'looprail steps start closed');
+  [...document.querySelectorAll('svg.flow .node.nest.expanded > .toggle')].reverse().forEach(t => t.dispatchEvent(new MouseEvent('click', {bubbles:true})));
+  const shut = () => [...document.querySelectorAll('svg.flow .node.nest:not(.expanded) > .toggle')].filter(t => !t.parentNode.parentNode.closest('.node.nest:not(.expanded)'));
+  check(shut().length === 1 && document.querySelector('svg.flow .node.nest').getBBox().height === +document.querySelector('svg.flow .node.nest').dataset.h, 'looprail steps start closed');
   const box = document.querySelector('.graph').getBoundingClientRect(), pic = document.querySelector('svg.flow').getBoundingClientRect();
   check(Math.abs((pic.left + pic.right) - (box.left + box.right)) < 4 && Math.abs((pic.top + pic.bottom) - (box.top + box.bottom)) < 4, 'graph not centred');
   for (let t; (t = shut()[0]);) { const before = location.hash; t.dispatchEvent(new MouseEvent('click', {bubbles:true})); check(location.hash === before && t.getAttribute('aria-expanded') === 'true', 'toggle did not open its run block'); }
@@ -172,7 +172,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(lines('w/ticket/ci').length === 1 && said(lines('w/ticket/ci')[0]) === 'ticket: 2 values' && /710\n711/.test(lines('w/ticket/ci')[0].textContent), 'the items\' values do not show as a count');
   const childCi = document.querySelector('svg.flow .node[data-path="w/ci"]');
   check(+childCi.querySelector(':scope > .box').getAttribute('height') === +childCi.dataset.h0 + 15, 'the box did not grow for its input line');
-  const first = document.querySelector('svg.flow .node.k-looprail > .toggle');
+  const first = document.querySelector('svg.flow .node.nest > .toggle');
   first.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   check(first.getAttribute('aria-expanded') === 'false' && !first.parentNode.classList.contains('expanded'), 'Enter did not close a looprail step');
   const drill = document.querySelector('[aria-label="Drill into a run group"]'); drill.value = drill.options[1].value; drill.dispatchEvent(new Event('change'));

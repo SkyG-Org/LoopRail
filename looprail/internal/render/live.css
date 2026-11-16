@@ -26,9 +26,9 @@
 .node.st-passed > .box { fill: color-mix(in srgb, var(--st) 9%, var(--card)) }
 .node.st-failed > .box { fill: color-mix(in srgb, var(--st) 14%, var(--card)) }
 .node.st-skipped, .node.st-pending { opacity: .8 }
-.node.k-looprail[class*="st-"] > .box { fill: color-mix(in srgb, var(--st) 4%, var(--panel)) }
+.node.nest[class*="st-"] > .box { fill: color-mix(in srgb, var(--st) 4%, var(--panel)) }
 .node.st-running > .box { fill: color-mix(in srgb, var(--st) 12%, var(--card)); filter: drop-shadow(0 0 7px color-mix(in srgb, var(--st) 55%, transparent)) }
-.node.k-looprail.st-running > .box { fill: color-mix(in srgb, var(--st) 5%, var(--panel)); filter: none }
+.node.nest.st-running > .box { fill: color-mix(in srgb, var(--st) 5%, var(--panel)); filter: none }
 /* A box that several executions ran through is drawn as a small deck. */
 .node.many > .box { filter: drop-shadow(4px 4px 0 color-mix(in srgb, var(--st, var(--k)) 22%, var(--card))) drop-shadow(4px 4px 0 color-mix(in srgb, var(--st, var(--k)) 12%, var(--card))) }
 .node.many.st-running > .box { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--st) 55%, transparent)) drop-shadow(4px 4px 0 color-mix(in srgb, var(--st) 30%, var(--card))) drop-shadow(4px 4px 0 color-mix(in srgb, var(--st) 18%, var(--card))) }
@@ -226,3 +226,6 @@ dl.vals { grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr); gap
 .failform .msg { color: var(--st-failed); font-size: .85rem; white-space: pre-wrap }
 .failform .msg:empty { display: none }
 .xfiles { margin: 0; padding-left: 1.1rem; max-height: 12rem; overflow: auto; font-family: var(--mono); font-size: .78rem; overflow-wrap: anywhere }
+.itemunit { margin-top: .5rem; padding: .5rem .6rem; border-left: 3px solid var(--st); border-radius: 6px; background: color-mix(in srgb, var(--st) 5%, transparent) }
+.itemunit + .itemunit { margin-top: .4rem }
+svg.flow .node.item .nname { font-size: 12.5px }

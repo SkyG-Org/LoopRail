@@ -17,22 +17,23 @@ import (
 // gap right of its step, runs in a lane of its own below (or above) every
 // box, and comes back up the gap left of the step it sends the run to.
 const (
-	nodeMinW = 132
-	nodeH    = 48
-	noteH    = 15
-	nodePadX = 12
-	colGap   = 64
-	rowGap   = 18
-	passH    = 6
-	runInset = 14
-	failGap  = 22
-	laneGap  = 20
-	gapStep  = 7
-	corner   = 8
-	nameSize = 13
-	kindSize = 11
-	kindDot  = 20
-	framePad = 10
+	nodeMinW   = 132
+	nodeH      = 48
+	noteH      = 15
+	nodePadX   = 12
+	colGap     = 64
+	rowGap     = 18
+	passH      = 6
+	runInset   = 14
+	failGap    = 22
+	laneGap    = 20
+	gapStep    = 7
+	corner     = 8
+	nameSize   = 13
+	kindSize   = 11
+	kindDot    = 20
+	forEachDot = 20
+	framePad   = 10
 	// toggleW is the room a looprail step's name leaves for the button that
 	// opens and closes its picture on the page.
 	toggleW = 28
@@ -228,7 +229,7 @@ func size(n *gnode) {
 		text string
 		size int
 		pad  int
-	}{{n.Name, nameSize, toggle}, {n.Kind, kindSize, kindDot}, {n.Note, kindSize, 0}} {
+	}{{n.Name, nameSize, toggle}, {n.Kind, kindSize, kindDot + n.forEachW()}, {n.Note, kindSize, 0}} {
 		w = max(w, textW(t.text, t.size)+t.pad+2*nodePadX)
 	}
 	h := nodeH
@@ -428,4 +429,15 @@ func (f *flow) Layout() string { return layoutJSON }
 
 // ToggleX places a looprail step's button in its top right corner; page.js
 // moves it the same way when the box changes width.
+// forEachW is the room a for_each step's icon takes beside its kind.
+func (n *gnode) forEachW() int {
+	if n.Card != nil && n.Card.ForEach != "" {
+		return forEachDot
+	}
+	return 0
+}
+
+// ForEachX is where the icon of a for_each step sits, after its kind.
+func (n *gnode) ForEachX() int { return n.TX + kindDot + textW(n.Kind, kindSize) }
+
 func (n *gnode) ToggleX() int { return n.W - nodePadX - 20 }

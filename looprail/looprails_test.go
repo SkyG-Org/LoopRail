@@ -47,8 +47,8 @@ func TestChecksLooprail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Static) != 0 {
-		t.Errorf("checks takes inputs: %+v", f.Static)
+	if len(f.Static) != 1 || f.Static[0].Name != "worktree" || f.Static[0].Default != "." {
+		t.Errorf("checks takes inputs other than worktree, which defaults to .: %+v", f.Static)
 	}
 	if s := f.Step("check"); s == nil || s.ForEach != "{{ steps.list.outputs.checks }}" {
 		t.Errorf("check does not run once per listed check: %+v", s)

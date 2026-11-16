@@ -125,12 +125,20 @@ export def failures [top: path] {
 #
 # Prints {"checks": [{"name": ...}]}. With --failed it prints
 # {"failures": [{"name": ..., "file": ...}]}: the checks whose
-# .tmp/checks/<name>.failure exists, with the file's absolute path.
+# .tmp/checks/<name>.failure exists, with the file's absolute path. With
+# --exit-code as well, it prints each failure file on stderr and exits 1 when
+# any check failed, for a gate.
 export def "main list-checks" [
   --failed # list only the checks whose last run failed
+  --exit-code # with --failed, exit 1 when any check failed
 ] {
   if $failed {
-    { failures: (failures (root)) } | to json --raw
+    let found = failures (root)
+    print ({ failures: $found } | to json --raw)
+    if $exit_code and ($found | is-not-empty) {
+      $found | each {|f| print --stderr (open --raw $f.file) }
+      exit 1
+    }
   } else {
     { checks: (registry | columns | each {|name| { name: $name } }) } | to json --raw
   }
