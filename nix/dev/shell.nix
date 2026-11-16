@@ -23,6 +23,8 @@ pkgs.mkShell {
     nixpkgs-fmt
     looprail
     looprailDev
+    # The nushell looprail-dev runs on, so `nu` and the tooling check match it.
+    nushell
     # The doctor and acp tests talk to the real Claude Code agent.
     claudeAgentAcp
     # looprail's pi extension is type-checked against this pi's declarations.

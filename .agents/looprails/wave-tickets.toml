@@ -1,0 +1,65 @@
+name = "wave-tickets"
+description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it is merged and closed."
+
+# Run inside nix develop, from the main checkout, with gh logged in:
+#   looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
+# The waves are one string: tickets separated by commas, waves by semicolons,
+# up to 50 of them. Use it when later tickets build on earlier ones, so they
+# must not start until the earlier ones are on main; tickets that do not depend
+# on each other go in the same wave.
+#
+# plan picks the first wave that still has an open ticket, and w runs
+# single-ticket on each of its open tickets at the same time, so a ticket's
+# steps show as w[<n>]/<step>. more sends the run back to plan when every
+# ticket up to this wave is closed and a later wave has an open one. A closed
+# ticket is left out, so a run that is stopped and started again carries on at
+# the wave it stopped in. A ticket that fails asks, as w[<i>]/<step>, whether to
+# continue it or stop; on continue, a wave with a ticket still open is the last,
+# and the report names the open tickets.
+
+[inputs.static]
+waves = { type = "string", description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.", min_length = 1 }
+worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 4
+
+[limits.shell]
+max_parallel = 4
+
+[[step.plan]]
+kind = "shell"
+description = "Finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
+run = ["looprail-dev wave-plan {{ inputs.waves }} {{ inputs.worktrees_root }} > $NBOT_LR_OUTPUTS"]
+
+[step.plan.outputs]
+wave = { type = "int", description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.", min = 0 }
+items = { type = "list", description = "The open tickets of the wave, with what single-ticket takes as inputs.", items = { issue = { type = "int" }, worktrees_root = { type = "string" } } }
+
+[[step.w]]
+kind = "looprail"
+description = "Runs single-ticket on every open ticket of the wave, at the same time."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.items }}"
+looprail = ".agents/looprails/single-ticket.toml"
+
+# The cap is above the most waves plan takes, so a past-the-cap ask can only
+# mean a loop that is not making progress.
+[[step.more]]
+kind = "shell-gate"
+description = "Passes when no wave is left to run, and sends the run back to plan when every ticket so far is closed and a later wave has one open."
+needs = ["w"]
+run = ["looprail-dev wave-done {{ inputs.waves }} {{ steps.plan.outputs.wave }}"]
+accept_exit = [0]
+on_fail = "plan"
+max_loops = 60
+
+[[step.report]]
+kind = "shell"
+description = "Prints and gives back whether every ticket is closed, with the tickets of each wave and their state."
+needs = ["more"]
+run = ["looprail-dev wave-report {{ inputs.waves }} > $NBOT_LR_OUTPUTS"]
+
+[step.report.outputs]
+file = { type = "string", description = "The path of the report file.", min_length = 1 }
+open = { type = "int", description = "How many tickets are still open when the run ends, 0 when every wave merged.", min = 0 }

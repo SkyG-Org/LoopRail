@@ -1,4 +1,6 @@
 # Worktrees for changes, made from an up-to-date origin/main.
+use branch.nu ["main main-update"]
+use common.nu [git-locked]
 
 # The worktrees of the repo, as { path, branch } records.
 export def worktrees [] {
@@ -34,7 +36,7 @@ export def "main worktree-add" [
   root: string = ".worktrees" # the folder the worktrees live in
 ] {
   let path = $root | path join (sanitize-branch $branch)
-  ^git fetch origin main
+  git-locked fetch --quiet origin main | ignore
   let target = $path | path expand
   if ($target | path exists) {
     let found = worktrees | where path == $target
@@ -46,11 +48,28 @@ export def "main worktree-add" [
     }
     print --stderr $"Reusing ($path) on ($branch)."
   } else {
-    let add = ^git worktree add --no-track -b $branch $path origin/main | complete
-    print --stderr --no-newline $add.stdout $add.stderr
-    if $add.exit_code != 0 {
-      error make --unspanned { msg: $"git worktree add failed: exit status ($add.exit_code)" }
-    }
+    git-locked worktree add --quiet --no-track -b $branch $path origin/main | ignore
   }
   { worktree: $path } | to json --raw
+}
+
+# Remove the worktree PATH and its branch, once the branch is merged.
+#
+# Brings the local main up to origin/main first, and refuses, touching
+# nothing, while the branch is not merged into it. Nothing is forced.
+export def "main worktree-remove" [
+  path: string # the worktree's folder
+] {
+  let target = $path | path expand
+  let found = worktrees | where path == $target
+  if ($found | is-empty) {
+    error make --unspanned { msg: $"($path) is not a worktree of this repo" }
+  }
+  main main-update
+  let branch = $found.0.branch
+  if ($branch | is-not-empty) and (^git merge-base --is-ancestor $branch main | complete).exit_code != 0 {
+    error make --unspanned { msg: $"($branch) is not merged into main; ($path) is kept." }
+  }
+  git-locked worktree remove $path | ignore
+  if ($branch | is-not-empty) { git-locked branch -d $branch | ignore }
 }

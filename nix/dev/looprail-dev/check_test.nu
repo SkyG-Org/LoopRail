@@ -7,6 +7,9 @@ use review.nu *
 use worktree.nu *
 use merge.nu *
 use common.nu [merge-base]
+use branch.nu *
+use ticket.nu *
+use wave.nu *
 
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
@@ -177,6 +180,73 @@ def "test merge-main opens a conflicted merge and merge-commit closes it" [] {
   rm --recursive --force $top $origin $other
 }
 
+def "test ticket-of names the branch and worktree and keeps the comments" [] {
+  let issue = { number: 12, title: "Add a --json flag: to validate!", body: "The body.", labels: [{ name: "bug" }], comments: [{ author: { login: "ari" }, body: "Also lint." }] }
+  let t = ticket-of $issue ".worktrees"
+  assert equal $t.branch "bug/12/add-a-json-flag-to-validate"
+  assert equal $t.worktree ".worktrees/bug-12-add-a-json-flag-to-validate"
+  assert equal $t.items.0.task "# Add a --json flag: to validate!\n\nThe body.\n\n## Comments\n\n**ari**: Also lint."
+  assert equal ($t.items.0 | columns | sort) [branch task worktree worktrees_root]
+  let plain = ticket-of ($issue | merge { labels: [], comments: [], body: null }) "wt"
+  assert equal $plain.branch "feature/12/add-a-json-flag-to-validate"
+  assert equal $plain.items.0.task "# Add a --json flag: to validate!"
+}
+
+def "test waves plan the first open wave and go on only once it is closed" [] {
+  let waves = parse-waves "16, #17;19,20;21"
+  assert equal $waves [[16 17] [19 20] [21]]
+  assert equal (plan-wave $waves [17 20 21]) { wave: 1, tickets: [17] }
+  assert equal (plan-wave $waves [20]) { wave: 2, tickets: [20] }
+  assert equal (plan-wave $waves []) { wave: 0, tickets: [] }
+  assert (more-waves $waves 1 [20 21])
+  assert not (more-waves $waves 1 [17 20])
+  assert not (more-waves $waves 3 [])
+  assert not (more-waves $waves 0 [16])
+  assert error { parse-waves (1..51 | each {|n| $"($n)" } | str join ";") }
+}
+
+def "test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top fetch -q origin
+  ^git clone -q $origin $other
+  ^git -C $other config user.email test@example.com
+  ^git -C $other config user.name test
+  "main\n" | save ($other | path join main.txt)
+  ^git -C $other add main.txt
+  ^git -C $other commit -q -m main
+  ^git -C $other push -q origin main
+  do { cd $top; main main-update } | ignore
+  assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
+  do { cd $top; main worktree-add feature/1/x .worktrees } | ignore
+  let wt = $top | path join .worktrees feature-1-x
+  assert equal (do { cd $wt; main commit "Nothing" }) null
+  "work\n" | save ($wt | path join work.txt)
+  do { cd $wt; main commit "Add work" --issue 1 --push } | ignore
+  assert equal (^git -C $wt log -1 --format=%s | str trim) "Add work (#1)"
+  assert equal (^git -C $origin rev-parse feature/1/x | str trim) (^git -C $wt rev-parse HEAD | str trim)
+  assert equal (^git -C $origin rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
+  "stray\n" | save ($top | path join stray.txt)
+  let before = ^git -C $top rev-parse main | str trim
+  assert error { do { cd $top; main commit "On main" --push } }
+  assert equal (^git -C $top rev-parse main | str trim) $before
+  rm ($top | path join stray.txt)
+  assert error { do { cd $top; main worktree-remove .worktrees/feature-1-x } }
+  assert ($wt | path exists)
+  ^git -C $other pull -q origin main
+  ^git -C $other fetch -q origin
+  ^git -C $other merge -q --no-edit origin/feature/1/x
+  ^git -C $other push -q origin main
+  do { cd $top; main worktree-remove .worktrees/feature-1-x } | ignore
+  assert not ($wt | path exists)
+  assert ((^git -C $top branch --list feature/1/x | str trim) | is-empty)
+  assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
+  rm --recursive --force $top $origin $other
+}
+
 def main [] {
   let tests = [
     { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
@@ -188,6 +258,9 @@ def main [] {
     { name: "worktree-add makes an untracked branch from origin/main and reuses only its own", run: { test worktree-add makes an untracked branch from origin/main and reuses only its own } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge-main opens a conflicted merge and merge-commit closes it", run: { test merge-main opens a conflicted merge and merge-commit closes it } }
+    { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
+    { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
+    { name: "main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge", run: { test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

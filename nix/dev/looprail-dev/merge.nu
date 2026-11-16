@@ -41,7 +41,7 @@ export def "main merge-main" [] {
   if ($dirty | is-not-empty) {
     error make --unspanned { msg: $"Commit or stash these changes before merging main:\n($dirty)" }
   }
-  ^git -C $top fetch origin main
+  git-locked -C $top fetch --quiet origin main | ignore
   let merge = ^git -C $top merge --no-commit --no-edit origin/main | complete
   print --stderr --no-newline $merge.stdout $merge.stderr
   let files = git-files $top diff --name-only --diff-filter=U

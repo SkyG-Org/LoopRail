@@ -16,6 +16,7 @@ export extern "looprail-dev task-init" [
 ]
 export extern "looprail-dev diff-compute" [
   base?: string
+  --fetch
 ]
 export extern "looprail-dev review-findings" [
   --clear
@@ -30,6 +31,37 @@ export extern "looprail-dev merge-broken" [
   conflicted: bool
 ]
 export extern "looprail-dev merge-commit" []
+export extern "looprail-dev worktree-remove" [
+  path: path
+]
+export extern "looprail-dev main-update" []
+export extern "looprail-dev commit" [
+  message: string
+  --issue: int
+  --push
+]
+export extern "looprail-dev ticket" [
+  issue: int
+  root?: path
+]
+export extern "looprail-dev pr-open" [
+  issue: int
+  title: string
+]
+export extern "looprail-dev pr-merge" [
+  url: string
+]
+export extern "looprail-dev wave-plan" [
+  waves: string
+  root?: path
+]
+export extern "looprail-dev wave-done" [
+  waves: string
+  wave: int
+]
+export extern "looprail-dev wave-report" [
+  waves: string
+]
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged

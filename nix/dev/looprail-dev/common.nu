@@ -39,3 +39,18 @@ export def merge-base [top: path] {
 export def changed-files [top: path, base: string] {
   (git-files $top diff --no-renames --name-only $base) ++ (git-files $top ls-files --others --exclude-standard) | uniq
 }
+
+# Runs git, and runs it again when another git process holds one of its locks,
+# as tickets running at once in one repository do. Returns git's stdout.
+export def --wrapped git-locked [...args: string] {
+  for attempt in 1..6 {
+    let result = ^git ...$args | complete
+    print --stderr --no-newline $result.stderr
+    if $result.exit_code == 0 { return $result.stdout }
+    let locked = $result.stderr =~ '(?i)cannot lock|\.lock\b|another git process'
+    if not $locked or $attempt == 6 {
+      error make --unspanned { msg: $"git ($args | str join ' '): exit status ($result.exit_code)" }
+    }
+    sleep (random int 200..2000 | into duration --unit ms)
+  }
+}

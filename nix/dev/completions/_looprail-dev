@@ -12,6 +12,15 @@ _looprail_dev() {
     'merge-main:merge origin/main into the branch without committing'
     'merge-broken:list the fix for checks a clean merge broke'
     'merge-commit:commit the open merge'
+    'worktree-remove:remove a merged worktree and its branch'
+    'main-update:fast-forward the local main to origin/main'
+    'commit:commit everything in the checkout'
+    'ticket:read an open issue as the work for single-ticket'
+    'pr-open:push the branch and open a draft pull request'
+    'pr-merge:push the branch and merge its pull request'
+    'wave-plan:plan the first wave with an open ticket'
+    'wave-done:exit 1 when the next wave should run'
+    'wave-report:report the waves and their tickets'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
@@ -46,13 +55,17 @@ _looprail_dev() {
         task-init)
           _arguments '--feedback=[review feedback on work already done]:feedback:' '1:task:' ;;
         diff-compute)
-          _arguments '1:base:' ;;
+          _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
         review-findings)
           _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' ;;
         worktree-add)
           _arguments '1:branch:' '2:root:_files -/' ;;
         merge-broken)
           _arguments '1:conflicted:(true false)' ;;
+        commit)
+          _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
+        worktree-remove)
+          _arguments '1:path:_files -/' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
       esac ;;

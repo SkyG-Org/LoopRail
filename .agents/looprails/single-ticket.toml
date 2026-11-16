@@ -1,0 +1,86 @@
+name = "single-ticket"
+description = "Takes one GitHub issue from a worktree and a draft pull request through the code loop and a merge with main to its merge, then removes the worktree."
+
+# Run inside nix develop, from the main checkout, with gh logged in:
+#   looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
+# The branch is <type>/<issue>/<slug> (bug or chore from the labels, feature
+# otherwise; the slug from the title) and the worktree <worktrees_root>/<the
+# branch as one folder name>. The pull request opens before the code runs, on an
+# empty "Start #<issue>" commit, and merges with a merge commit once the code
+# loop and merge-main pass, closing it and, through "Closes #<issue>", the
+# issue. GitHub CI is not waited on. A merge GitHub refuses, such as one main
+# moved under, goes back to merge-main at most twice.
+
+[inputs.static]
+issue = { type = "int", description = "The number of the open GitHub issue to implement.", min = 1 }
+worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+
+[[step.ticket]]
+kind = "shell"
+description = "Reads the open issue, with its comments, as the task, and names its branch and worktree."
+run = ["looprail-dev ticket {{ inputs.issue }} {{ inputs.worktrees_root }} > $NBOT_LR_OUTPUTS"]
+
+[step.ticket.outputs]
+issue = { type = "int", description = "The issue's number." }
+title = { type = "string", description = "The issue's title.", min_length = 1 }
+branch = { type = "string", description = "The branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The worktree's folder, relative to the main checkout.", min_length = 1 }
+items = { type = "list", description = "One item with the branch, the worktrees root, the worktree and the task, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" } } }
+
+[[step.main]]
+kind = "shell"
+description = "Brings the local main up to origin/main."
+run = ["looprail-dev main-update"]
+
+[[step.setup]]
+kind = "looprail"
+description = "Makes the worktree and branch from an up-to-date origin/main."
+needs = ["ticket", "main"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/worktree.toml"
+
+[[step.pr]]
+kind = "shell"
+description = "Pushes the branch and opens a draft pull request that closes the issue."
+needs = ["setup"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = ["looprail-dev pr-open {{ inputs.issue }} {{ steps.ticket.outputs.title }} > $NBOT_LR_OUTPUTS"]
+
+[step.pr.outputs]
+url = { type = "string", description = "The pull request's URL.", min_length = 1 }
+
+[[step.code]]
+kind = "looprail"
+description = "The code loop implements the issue until the checks and the review pass."
+needs = ["pr"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/code.toml"
+
+[[step.commit]]
+kind = "shell"
+description = "Commits what the code loop changed and pushes the branch."
+needs = ["code"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = ["looprail-dev commit {{ steps.ticket.outputs.title }} --issue {{ inputs.issue }} --push"]
+
+[[step.merge]]
+kind = "looprail"
+description = "Merges origin/main into the branch, resolving conflicts or what the merge broke, and commits it."
+needs = ["commit"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/merge-main.toml"
+
+[[step.land]]
+kind = "shell"
+description = "Pushes the branch, marks the pull request ready and merges it into main, closing it."
+needs = ["merge"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = ["looprail-dev pr-merge {{ steps.pr.outputs.url }}"]
+on_fail = "merge"
+max_loops = 2
+
+[[step.cleanup]]
+kind = "shell"
+description = "Brings the local main up to the merge, and removes the worktree and its branch."
+needs = ["land"]
+run = ["looprail-dev worktree-remove {{ steps.ticket.outputs.worktree }}"]

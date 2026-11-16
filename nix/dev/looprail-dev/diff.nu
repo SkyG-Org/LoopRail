@@ -17,15 +17,19 @@ export def snapshot [top: path] {
 
 # Write the checkout's change since BASE to .tmp/diff/changes.diff.
 #
-# BASE is a commit or tree, by default the merge-base with origin/main (HEAD
-# when there is none). The change holds uncommitted and untracked files. Prints
+# BASE is a commit, tag or tree; empty or left out, it is the merge-base with
+# origin/main (HEAD when there is none). --fetch fetches main and the tags
+# first. The change holds uncommitted and untracked files. Prints
 # {"file": <the diff's absolute path>, "files": [<the paths it changes>]}, and
 # the diff's stat on stderr.
 export def "main diff-compute" [
-  base?: string # the commit or tree to diff from
+  base?: string # the commit, tag or tree to diff from
+  --fetch # fetch main and the tags first
 ] {
   let top = root
-  let from = $base | default (merge-base $top) | default (^git -C $top rev-parse HEAD | str trim)
+  if $fetch { git-locked -C $top fetch --quiet --tags origin main | ignore }
+  let from = if ($base | is-empty) { merge-base $top } else { $base }
+  let from = $from | default (^git -C $top rev-parse HEAD | str trim)
   let tree = snapshot $top
   let dir = $top | path join .tmp diff
   mkdir $dir
