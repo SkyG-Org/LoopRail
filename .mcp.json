@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "looprail": {
+      "command": "looprail",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
