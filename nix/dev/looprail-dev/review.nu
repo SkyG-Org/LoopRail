@@ -68,7 +68,7 @@ export def "main followup" [
     print --stderr "The reviews left no findings; no follow-up issue."
     return ({ url: "" } | to json --raw)
   }
-  let url = ^gh issue create --title $"Follow-ups for #($issue): ($title)" --label chore --type Task --body (followup-body $issue $pr $found) | str trim | lines | last
+  let url = ^gh issue create --title $"Follow-ups for #($issue): ($title)" --label followup --type Task --body (followup-body $issue $pr $found) | str trim | lines | last
   print --stderr $"Filed ($url) with ($found | get name | str join ', ')."
   { url: $url } | to json --raw
 }
