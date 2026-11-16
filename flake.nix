@@ -9,11 +9,13 @@
       version = import ./nix/packages/version.nix self;
       vendorHash = "sha256-xXf4eCEZawnN8j6HhPkRXPiCJsPoG5ek/X/3P4Npz8Y=";
       looprail = import ./nix/packages/looprail.nix { inherit nixpkgs version vendorHash; src = ./looprail; };
+      looprailDev = system: import ./nix/dev/looprail-dev.nix { pkgs = nixpkgs.legacyPackages.${system}; };
     in
     {
       packages = nixpkgs.lib.genAttrs systems (system: {
         looprail = looprail system;
         default = looprail system;
+        looprail-dev = looprailDev system;
       });
 
       apps = nixpkgs.lib.genAttrs systems (system: {
@@ -26,6 +28,14 @@
           type = "app";
           program = "${self.packages.${system}.looprail}/bin/looprail";
           meta.description = "Run one looprail file";
+        };
+      });
+
+      devShells = nixpkgs.lib.genAttrs systems (system: {
+        default = import ./nix/dev/shell.nix {
+          inherit nixpkgs system;
+          looprail = looprail system;
+          looprailDev = looprailDev system;
         };
       });
     };

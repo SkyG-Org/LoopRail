@@ -1,0 +1,27 @@
+name = "code"
+description = "Implements a task in a worktree, reviews it locally at most twice with a fix after each review, and reports what was built and what was left, without failing on a review finding, and fails loudly when the local gates stay red after 10 fixes."
+
+# Run from the main checkout, after worktree.toml made the worktree:
+#   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "branch": "feature/named-agents", "worktree": ".worktrees/named-agents", "commit": true}'
+#
+# code is implement.toml, then review-fix.toml. single-ticket runs the two
+# separately, to push the built change and merge main before it is reviewed.
+# The files the runs leave in the worktree are described in each looprail:
+# built.md and unaddressed.md are what the run gives back.
+
+[inputs.static]
+task = { type = "string", description = "What to build or fix, as text. The agents read it from task.md in the worktree.", min_length = 1 }
+branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from.", min_length = 1 }
+commit = { type = "bool", description = "Whether to commit the change when the gates are green at the end. Nothing is pushed.", default = false }
+
+[[step.implement]]
+kind = "looprail"
+description = "Implements the task and holds it until the local gates are green."
+looprail = ".agents/looprails/implement.toml"
+
+[[step.review]]
+kind = "looprail"
+description = "Reviews the change at most twice, fixing what the reviews find."
+needs = ["implement"]
+looprail = ".agents/looprails/review-fix.toml"

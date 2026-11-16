@@ -1,0 +1,15 @@
+_looprail_dev() {
+  local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} opts
+  if [ "$COMP_CWORD" -eq 1 ]; then
+    opts="lint test gen run demo"
+  else
+    case $cmd in
+      lint) opts="go nix all --watch -w" ;;
+      test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
+      gen) opts="spec pages all --check" ;;
+      demo) opts="home parallel" ;;
+    esac
+  fi
+  mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
+}
+complete -F _looprail_dev looprail-dev

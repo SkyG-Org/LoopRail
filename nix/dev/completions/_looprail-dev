@@ -1,0 +1,38 @@
+#compdef looprail-dev
+
+_looprail_dev() {
+  local -a commands
+  commands=(
+    'lint:fix formatting and run vet and staticcheck'
+    'test:run tests in a chosen mode'
+    'gen:regenerate generated files'
+    'run:build looprail from the checkout and run it'
+    'demo:run the dummy looprail in web mode'
+  )
+  _arguments -C '1: :->command' '*:: :->args' && return
+  case $state in
+    command) _describe -t commands 'looprail-dev command' commands ;;
+    args)
+      case $words[1] in
+        lint)
+          _arguments \
+            '(-w --watch)'{-w,--watch}'[rerun on every change]' \
+            '1:target:(go nix all)' ;;
+        test)
+          _arguments \
+            '(-r --run)'{-r+,--run=}'[go test -run pattern]:pattern:' \
+            '(-n --count)'{-n+,--count=}'[go test -count]:count:' \
+            '(-v --verbose)'{-v,--verbose}'[go test -v]' \
+            '1:mode:(unit affected race all)' \
+            '*:package:' ;;
+        gen)
+          _arguments \
+            '--check[fail if generating changes any file]' \
+            '1:generator:(spec pages all)' ;;
+        demo)
+          _arguments '1:demo:(home parallel)' ;;
+      esac ;;
+  esac
+}
+
+_looprail_dev "$@"

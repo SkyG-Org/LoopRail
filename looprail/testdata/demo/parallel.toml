@@ -1,7 +1,7 @@
 name = "parallel"
 description = "A dummy parallel looprail for trying the live page: a haiku agent splits one request into six sub-asks, each runs through two agent steps and a shell gate at once, and one gate fails on purpose so a person has to step in. Needs claude-agent-acp, and costs 13 small haiku turns."
 
-# Run it with: nbot-dev lr-demo parallel
+# Run it with: looprail-dev demo parallel
 
 [inputs.static]
 request = { type = "string", description = "What the person asked the house.", default = "Get the house ready for a movie night: dim the living room, close the blinds, start the TV, lock up, set the thermostat, and start the popcorn maker." }

@@ -80,8 +80,21 @@ func keepFloats(v any) any {
 
 func TestRepoLooprailsMatchTheSchema(t *testing.T) {
 	c := loadSchema(t)
-	dir := filepath.Join("..", "..", "testdata", "demo")
-	name := "demo.toml"
+	cases := []struct {
+		dir, name string
+	}{
+		{filepath.Join("..", "..", "testdata", "demo"), "demo.toml"},
+		{filepath.Join("..", "..", "..", ".agents", "looprails"), "single-ticket.toml"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			checkLooprailSchema(t, c, tt.dir, tt.name)
+		})
+	}
+}
+
+func checkLooprailSchema(t *testing.T, c checker, dir, name string) {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)

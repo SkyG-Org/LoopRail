@@ -1,0 +1,113 @@
+name = "review-round"
+description = "Reviews the change once, and when the review leaves must_fix findings, has an agent fix them and holds the fix until the local gates are green."
+
+# One round of review and fix, run by review-fix.toml, once or twice:
+#   looprail run .agents/looprails/review-round.toml '{"branch": "feature/1/json-lint", "worktree": ".worktrees/1-json-lint"}'
+# The review leaves review-findings.md when it has must_fix findings, and the
+# fix takes those only. A round with none skips its fix and its gate. Sonnet
+# fixes the findings first, and when it leaves some in unfixed-findings.md,
+# Opus tries those once (fix-opus). The gate then sends a red to the fixer up
+# to 10 times: Sonnet makes the first two repairs (fix-again), and Opus every
+# one after them (fix-again-opus). A gate still red after that fails the run,
+# loudly, in red.
+
+[inputs.static]
+branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from.", min_length = 1 }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.review]]
+kind = "looprail"
+description = "Reviews the change against main and sorts the findings."
+looprail = ".agents/looprails/review.toml"
+
+[[step.check]]
+kind = "shell"
+description = "Says whether the review left must_fix findings."
+needs = ["review"]
+run = ["sh .agents/looprails/scripts/review-round/check.sh {{ inputs.worktree }}"]
+
+[step.check.outputs]
+must_fix = { type = "bool", description = "Whether the review left findings that must be fixed." }
+
+[[step.fix]]
+kind = "agent"
+description = "A Sonnet agent fixes the must_fix findings of the review."
+needs = ["check"]
+when = "{{ steps.check.outputs.must_fix }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/fix-review.md"
+
+[step.fix.outputs]
+done = { type = "string", description = "What the agent changed, and what it could not fix.", min_length = 1 }
+
+[[step.unresolved]]
+kind = "shell"
+description = "Says whether the fix left findings it could not fix in unfixed-findings.md."
+needs = ["fix"]
+when = "{{ steps.check.outputs.must_fix }}"
+run = ["sh .agents/looprails/scripts/review-round/unresolved.sh {{ inputs.worktree }}"]
+
+[step.unresolved.outputs]
+unresolved = { type = "bool", description = "Whether unfixed-findings.md lists findings the fix left unfixed." }
+
+[[step.fix-opus]]
+kind = "agent"
+description = "An Opus agent, on the same brief, tries once more the findings the Sonnet fix left unfixed."
+needs = ["unresolved"]
+when = "{{ steps.check.outputs.must_fix && steps.unresolved.outputs.unresolved }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "briefs/fix-review.md"
+
+[step.fix-opus.outputs]
+done = { type = "string", description = "What the agent changed, and what it could not fix.", min_length = 1 }
+
+# With max_loops = 10 the gate runs at most 11 times, so loops is 11 only once
+# it has used every return, and then red fails the run. Rejection n is repaired
+# while loops is n: Sonnet repairs rejections 1 and 2, Opus rejections 3 to 10.
+# The return goes to fix-again-opus, which settles after fix-again whether it
+# runs or is skipped.
+[[step.ci]]
+kind = "shell-gate"
+description = "Runs the local gates on the fix."
+needs = ["fix-opus"]
+when = "{{ steps.check.outputs.must_fix }}"
+run = ["sh .agents/looprails/scripts/gates/gates.sh {{ inputs.worktree }}"]
+accept_exit = [0]
+on_fail = "fix-again-opus"
+max_loops = 10
+
+[[step.fix-again]]
+kind = "agent"
+description = "A Sonnet agent, on the same brief, makes the first two repairs of what made the gates fail after the fix."
+needs = ["ci"]
+when = "{{ steps.check.outputs.must_fix && steps.ci.accepted == false && (steps.ci.loops == 1 || steps.ci.loops == 2) }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/fix-review.md"
+
+[step.fix-again.outputs]
+done = { type = "string", description = "What the agent changed, and what it could not fix.", min_length = 1 }
+
+[[step.fix-again-opus]]
+kind = "agent"
+description = "An Opus agent, on the same brief, repairs what made the gates fail once two Sonnet repairs did not make them pass."
+needs = ["fix-again"]
+when = "{{ steps.check.outputs.must_fix && steps.ci.accepted == false && steps.ci.loops != 1 && steps.ci.loops != 2 && steps.ci.loops != 11 }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "briefs/fix-review.md"
+
+[step.fix-again-opus.outputs]
+done = { type = "string", description = "What the agent changed, and what it could not fix.", min_length = 1 }
+
+[[step.red]]
+kind = "shell"
+description = "Fails the run when the gates are still red after the 10 returns to the fixer."
+needs = ["fix-again-opus"]
+when = "{{ steps.check.outputs.must_fix && steps.ci.accepted == false && steps.ci.loops == 11 }}"
+run = ["sh .agents/looprails/scripts/gates/red.sh {{ inputs.worktree }} 'The local gates are still red after 10 returns to the fixer in this review round.'"]

@@ -1,0 +1,53 @@
+name = "docs-sync"
+description = "Checks the uncommitted change, or the change against main or a given commit, against the docs and updates the ones it makes out of date."
+
+# Run from the main checkout, on its own change or on a worktree's (worktree input):
+#   looprail run .agents/looprails/docs-sync.toml
+#   looprail run .agents/looprails/docs-sync.toml '{"against": "main"}'
+#   looprail run .agents/looprails/docs-sync.toml '{"against": "ref", "ref": "looprail-2026.11.01-abc1234"}'
+# It edits files only; nothing is committed or pushed.
+
+[inputs.static]
+against = { type = "enum", description = "What to check the docs against: the uncommitted change, everything that differs from origin/main, or everything that differs from the commit in ref (commits, uncommitted and untracked files).", values = ["uncommitted", "main", "ref"], default = "uncommitted" }
+ref = { type = "string", description = "The commit to check the docs against when against is ref, such as the last release's tag.", min_length = 1, default = "origin/main" }
+worktree = { type = "string", description = "The folder of the checkout that holds the change, relative to the folder it runs from.", min_length = 1, default = "." }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.diff]]
+kind = "shell"
+description = "Consolidates the change, with its untracked files, into one diff file in the run folder."
+run = ["sh .agents/looprails/scripts/docs-sync/diff.sh {{ inputs.worktree }} {{ inputs.against }} {{ inputs.ref }}"]
+
+[step.diff.outputs]
+file = { type = "string", description = "The absolute path of the diff file.", min_length = 1 }
+
+[[step.investigate]]
+kind = "agent"
+description = "An agent reads the consolidated diff and lists the docs it makes out of date."
+needs = ["diff"]
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/docs-investigate.md"
+
+[step.investigate.outputs]
+changes = { type = "list", description = "The doc changes needed, empty when the docs are current.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+
+[[step.update]]
+kind = "agent"
+description = "An agent makes one doc change."
+needs = ["investigate", "diff"]
+for_each = "{{ steps.investigate.outputs.changes }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/docs-update.md"
+
+[step.update.outputs]
+done = { type = "string", description = "What the agent changed in the docs.", min_length = 1 }
+
+[[step.regen]]
+kind = "shell"
+description = "Regenerates the generated docs."
+needs = ["update"]
+run = ["sh .agents/looprails/scripts/docs-sync/regen.sh {{ inputs.worktree }}"]

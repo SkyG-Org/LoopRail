@@ -1,0 +1,52 @@
+name = "review"
+description = "Reviews the worktree's change once against main and sorts the findings into must_fix, optional_fix and ignore, all locally."
+
+# The audit leaves the findings in the worktree:
+#   review-findings.md    the must_fix findings of this pass (gone when there
+#                         are none)
+#   optional-findings.md  the optional_fix findings. It is kept between runs: a
+#                         finding already in it is known, and the audit leaves
+#                         it out when the review finds it again.
+# The ignore findings are only in the audit's output.
+#   looprail run .agents/looprails/review.toml '{"branch": "feature/live-trace", "worktree": ".worktrees/live-trace"}'
+# The task the change implements is in task.md in the worktree root.
+# Findings never fail the run: the review is an agent step, not a gate,
+# because a gate that rejects with nowhere to send the rejection asks a person.
+
+[inputs.static]
+branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from.", min_length = 1 }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.diff]]
+kind = "shell"
+description = "Writes the change against main, committed or not, to review.diff in the worktree."
+run = ["sh .agents/looprails/scripts/review/diff.sh {{ inputs.worktree }}"]
+
+[[step.review]]
+kind = "agent"
+description = "An agent reviews the change and lists what it finds, changing nothing."
+needs = ["diff"]
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/review-local.md"
+
+[step.review.outputs]
+clean = { type = "bool", description = "Whether the review found nothing." }
+findings = { type = "list", description = "The problems the review found, each with a title and a body, empty when clean.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+
+[[step.audit]]
+kind = "agent"
+description = "An agent sorts the findings into must_fix, optional_fix and ignore, and writes the first two to files."
+needs = ["review"]
+when = "{{ steps.review.outputs.clean == false }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/audit-local.md"
+
+[step.audit.outputs]
+must_fix = { type = "list", description = "The findings that break the change or what it is for, fixed before the change goes on.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+optional_fix = { type = "list", description = "The new findings that are real but nice to have, left for a follow-up.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+ignore = { type = "list", description = "The findings that are dropped, each with why.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }

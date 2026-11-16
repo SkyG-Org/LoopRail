@@ -1,7 +1,7 @@
 name = "demo"
 description = "A dummy smart-home looprail for trying the live page: an agent gate with haiku splits a question into intent, action and device, a shell step checks the device against the real list, and a shell step prints the Home Assistant call. Needs claude-agent-acp, and costs one small haiku turn."
 
-# Run it with: nbot-dev lr-demo
+# Run it with: looprail-dev demo
 
 [inputs.static]
 question = { type = "string", description = "What the person asked the house.", default = "can we turn the lights on in the kitchen?" }

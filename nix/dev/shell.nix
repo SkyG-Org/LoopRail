@@ -1,0 +1,46 @@
+# The development shell `nix develop` opens, for one system.
+{ nixpkgs, system, looprail, looprailDev }:
+let
+  pkgs = nixpkgs.legacyPackages.${system};
+  # claude-agent-acp runs Claude Code, which is unfree.
+  claudeAgentAcp = import ../packages/claude-agent-acp.nix {
+    pkgs = import nixpkgs {
+      inherit system;
+      config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "claude-code";
+    };
+  };
+  staticcheck = import ../packages/staticcheck.nix { inherit pkgs; };
+in
+pkgs.mkShell {
+  packages = with pkgs; [
+    go_1_27
+    gopls
+    gotools
+    staticcheck
+    delve
+    git
+    nixpkgs-fmt
+    looprail
+    looprailDev
+    # The doctor and acp tests talk to the real Claude Code agent.
+    claudeAgentAcp
+    # looprail's pi extension is type-checked against this pi's declarations.
+    pi-coding-agent
+    typescript
+  ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+    # TestResponsiveRunNavigation drives looprail's live page in it.
+    chromium
+  ];
+  # zsh and bash find looprail-dev's completions through these. A zsh that
+  # already ran compinit needs `compinit` run again after entering the shell.
+  # zsh never exports FPATH, so it is usually empty here. Exporting only
+  # looprail-dev's dir would replace zsh's whole fpath (losing _main_complete),
+  # so start from the default fpath of the zsh on PATH.
+  shellHook = ''
+    if [ -z "''${FPATH:-}" ] && command -v zsh >/dev/null 2>&1; then
+      FPATH="$(env -u FPATH zsh -fc 'print -r -- $FPATH')"
+    fi
+    export FPATH="${looprailDev}/share/zsh/site-functions''${FPATH:+:$FPATH}"
+    export XDG_DATA_DIRS="${looprailDev}/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+  '';
+}

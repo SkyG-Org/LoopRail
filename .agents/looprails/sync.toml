@@ -1,0 +1,81 @@
+name = "sync"
+description = "Merges origin/main into the branch, has an agent resolve any conflicts, and pushes the branch."
+
+# Run from the main checkout, on a worktree's branch. single-ticket runs it
+# before the review, so a conflict is resolved while the change is small, and
+# land runs it again whenever main has moved while GitHub computed mergeable.
+#
+# Sonnet resolves the conflicts first. resolve-check then holds the merge: it
+# rejects while a file is unmerged, a conflicted file keeps a conflict marker,
+# the merge was aborted, or the local gates are red, and sends each
+# rejection to Opus (resolve-opus), at most 2 times. The branch is pushed only
+# when nothing conflicted or resolve-check passed: a resolution still rejected
+# fails the run in resolve-red, and nothing is committed or pushed.
+#   looprail run .agents/looprails/sync.toml '{"branch": "feature/1/json-lint", "worktree": ".worktrees/1-json-lint"}'
+
+[inputs.static]
+issue = { type = "int", description = "The number of the GitHub issue the change implements, which the briefs name.", min = 1 }
+branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from.", min_length = 1 }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.sync]]
+kind = "shell"
+description = "Merges origin/main into the branch, and says whether the merge left conflicts."
+run = ["sh .agents/looprails/scripts/sync/sync.sh {{ inputs.worktree }}"]
+
+[step.sync.outputs]
+conflicted = { type = "bool", description = "Whether merging main left conflicts to resolve." }
+files = { type = "list", description = "The files the merge left conflicted, empty when it left none." }
+
+[[step.resolve]]
+kind = "agent"
+description = "A Sonnet agent resolves the merge conflicts with main."
+needs = ["sync"]
+when = "{{ steps.sync.outputs.conflicted }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/resolve-conflicts.md"
+
+[step.resolve.outputs]
+done = { type = "string", description = "How the agent resolved the conflicts.", min_length = 1 }
+
+# With max_loops = 2 the gate runs at most 3 times, so loops is 3 only once it
+# has used every return to resolve-opus, and then resolve-red fails the run.
+[[step.resolve-check]]
+kind = "shell-gate"
+description = "Passes when no file is unmerged, no conflicted file keeps a conflict marker, main is merged and the local gates are green."
+needs = ["resolve"]
+when = "{{ steps.sync.outputs.conflicted }}"
+run = ["sh .agents/looprails/scripts/sync/check.sh {{ inputs.worktree }} {{ steps.sync.outputs.files }}"]
+accept_exit = [0]
+on_fail = "resolve-opus"
+max_loops = 2
+
+[[step.resolve-opus]]
+kind = "agent"
+description = "An Opus agent finishes the resolution the check rejected."
+needs = ["resolve-check"]
+when = "{{ steps.sync.outputs.conflicted && steps.resolve-check.accepted == false && steps.resolve-check.loops != 3 }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "briefs/resolve-conflicts.md"
+
+[step.resolve-opus.outputs]
+done = { type = "string", description = "How the agent resolved the conflicts.", min_length = 1 }
+
+[[step.resolve-red]]
+kind = "shell"
+description = "Fails the run when the resolution is still rejected after Opus's 2 tries, so nothing is committed or pushed."
+needs = ["resolve-opus"]
+when = "{{ steps.sync.outputs.conflicted && steps.resolve-check.accepted == false && steps.resolve-check.loops == 3 }}"
+run = ["sh .agents/looprails/scripts/sync/red.sh {{ inputs.worktree }}"]
+
+[[step.push]]
+kind = "shell"
+description = "Completes the merge with main, if one is open, and pushes the branch, only when nothing conflicted or the resolution passed its check."
+needs = ["resolve-red"]
+when = "{{ steps.sync.outputs.conflicted == false || steps.resolve-check.accepted == true }}"
+run = ["sh .agents/looprails/scripts/sync/sync-push.sh {{ inputs.worktree }} {{ inputs.branch }}"]

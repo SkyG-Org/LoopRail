@@ -1,0 +1,97 @@
+name = "implement"
+description = "Writes the task to the worktree, has an agent implement it, and fixes what the local gates reject until they are green."
+
+# Run from the main checkout. By default the change goes in an isolated
+# worktree, made first by worktree.toml:
+#   looprail run .agents/looprails/implement.toml '{"task": "Add a --json flag to looprail validate", "branch": "feature/1/json-lint", "worktree": ".worktrees/1-json-lint"}'
+# Only when a person explicitly asks for the change on main, it runs in the main
+# checkout itself:
+#   looprail run .agents/looprails/implement.toml '{"task": "Fix a typo in AGENTS.md", "branch": "main", "worktree": "."}'
+#
+# The gates are the local gates (lint, generated files and the tests). A
+# rejection goes back to a coder on the same brief, up to 10 times: Sonnet
+# makes the first two repairs (code-again), and Opus makes every one after
+# them (code-again-opus). A gate still red after that fails the run, loudly,
+# in ci-1-red.
+# The files the run keeps in the worktree, all out of git:
+#   task.md      the task
+#   gates.log    the gates' output while they are red
+#   summary.txt  what the change does, which review-fix commits with
+# Changes that pass the gates are left uncommitted: implement opens no pull
+# request, runs no review and merges nothing.
+
+[inputs.static]
+task = { type = "string", description = "What to build or fix, as text. The agents read it from task.md in the worktree.", min_length = 1 }
+branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from: an isolated worktree by default, or . for the main checkout when a person explicitly asked for main.", min_length = 1 }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.init]]
+kind = "shell"
+description = "Writes the task to task.md, clears the files of an earlier run, and keeps git from picking up these files."
+run = ["sh .agents/looprails/scripts/implement/init.sh {{ inputs.worktree }} {{ inputs.task }}"]
+
+[[step.code]]
+kind = "agent"
+description = "An agent implements the task in the worktree and runs the checks."
+needs = ["init"]
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "briefs/code.md"
+
+[step.code.outputs]
+summary = { type = "string", description = "What the change does, which becomes the commit message body.", min_length = 1 }
+
+# A gate that rejects goes back to a coder, and is run again after it. With
+# max_loops = 10 the gate runs at most 11 times, so loops is 11 only once it has
+# used every return, and then ci-1-red fails the run. Rejection n is repaired
+# while loops is n: Sonnet repairs rejections 1 and 2, Opus rejections 3 to 10.
+# The return goes to code-again-opus, which settles after code-again whether it
+# runs or is skipped.
+[[step.ci-1]]
+kind = "shell-gate"
+description = "Runs the local gates on the coder's work."
+needs = ["code"]
+run = ["sh .agents/looprails/scripts/gates/gates.sh {{ inputs.worktree }}"]
+accept_exit = [0]
+on_fail = "code-again-opus"
+max_loops = 10
+
+[[step.code-again]]
+kind = "agent"
+description = "A Sonnet coder, on the same brief, makes the first two repairs of what made the gates fail."
+needs = ["ci-1"]
+when = "{{ steps.ci-1.accepted == false && (steps.ci-1.loops == 1 || steps.ci-1.loops == 2) }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/code.md"
+
+[step.code-again.outputs]
+summary = { type = "string", description = "What the agent changed to make the gates pass.", min_length = 1 }
+
+[[step.code-again-opus]]
+kind = "agent"
+description = "An Opus coder, on the same brief, repairs what made the gates fail once two Sonnet repairs did not make them pass."
+needs = ["code-again"]
+when = "{{ steps.ci-1.accepted == false && steps.ci-1.loops != 1 && steps.ci-1.loops != 2 && steps.ci-1.loops != 11 }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "briefs/code.md"
+
+[step.code-again-opus.outputs]
+summary = { type = "string", description = "What the agent changed to make the gates pass.", min_length = 1 }
+
+[[step.ci-1-red]]
+kind = "shell"
+description = "Fails the run when the gates are still red after the coder's 10 fixes."
+needs = ["code-again-opus"]
+when = "{{ steps.ci-1.accepted == false && steps.ci-1.loops == 11 }}"
+run = ["sh .agents/looprails/scripts/gates/red.sh {{ inputs.worktree }} 'The local gates (ci-1) are still red after 10 fixes by the coder.'"]
+
+[[step.record]]
+kind = "shell"
+description = "Keeps the coder's summary in the worktree for the commit."
+needs = ["ci-1-red"]
+run = ["sh .agents/looprails/scripts/implement/record.sh {{ inputs.worktree }} {{ steps.code.outputs.summary }}"]

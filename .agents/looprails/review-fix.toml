@@ -1,0 +1,80 @@
+name = "review-fix"
+description = "Reviews a built change at most twice, fixing what each review finds, then checks the gates once more and writes the summaries."
+
+# Run from the main checkout, after implement.toml, on the same worktree:
+#   looprail run .agents/looprails/review-fix.toml '{"branch": "feature/1/json-lint", "worktree": ".worktrees/1-json-lint", "commit": true}'
+# The second review runs only when the first left must_fix findings. Nothing
+# reviews the second fix. A finding never fails the run: what is left goes into
+# unaddressed.md and built.md is what was built, both in the worktree.
+
+[inputs.static]
+branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from.", min_length = 1 }
+commit = { type = "bool", description = "Whether to commit the change when the gates are green at the end. Nothing is pushed.", default = false }
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.review-1]]
+kind = "looprail"
+description = "The first review round: review, then a fix of its must_fix findings."
+looprail = ".agents/looprails/review-round.toml"
+
+[[step.again]]
+kind = "shell"
+description = "Lists the second review round when the first left must_fix findings."
+needs = ["review-1"]
+run = ["sh .agents/looprails/scripts/review-fix/again.sh {{ inputs.branch }} {{ inputs.worktree }}"]
+
+[step.again.outputs]
+again = { type = "list", description = "The inputs of the second round: one item when the first review left a must_fix finding, none otherwise.", items = { branch = { type = "string" }, worktree = { type = "string" } } }
+
+[[step.review-2]]
+kind = "looprail"
+description = "The second review round, when the first left must_fix findings."
+needs = ["again"]
+looprail = ".agents/looprails/review-round.toml"
+for_each = "{{ steps.again.outputs.again }}"
+
+# The gates once more, on the change as it leaves. This runs even when no round
+# changed anything, so the summary never claims a green it did not check.
+[[step.ci]]
+kind = "shell"
+description = "Runs the local gates one last time, and says whether they are green."
+needs = ["review-2"]
+run = ["sh .agents/looprails/scripts/gates/gates.sh {{ inputs.worktree }} report"]
+
+[step.ci.outputs]
+green = { type = "bool", description = "Whether the gates pass on the change as it leaves." }
+
+# A commit runs the pre-commit hooks, which fail on what the gates fail on,
+# so a red change is left uncommitted and reported instead.
+[[step.commit]]
+kind = "shell"
+description = "Commits the change in the worktree, when asked to and the gates are green."
+needs = ["ci"]
+when = "{{ inputs.commit && steps.ci.outputs.green }}"
+run = ["sh .agents/looprails/scripts/review-fix/commit.sh {{ inputs.worktree }}"]
+
+[[step.summary]]
+kind = "agent"
+description = "An agent sums up what was built and the issues not addressed, ranked by blast radius and risk."
+needs = ["commit"]
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/summary.md"
+
+[step.summary.outputs]
+built = { type = "string", description = "A summary of what was built.", min_length = 1 }
+unaddressed = { type = "string", description = "A summary of the issues not addressed, ranked by blast radius and risk, or none.", min_length = 1 }
+must_fix = { type = "int", description = "How many of the issues not addressed are must_fix.", min = 0 }
+optional_fix = { type = "int", description = "How many of the issues not addressed are optional_fix.", min = 0 }
+
+[[step.result]]
+kind = "shell"
+description = "Writes the two summaries to built.md and unaddressed.md in the worktree for the caller, and prints them."
+needs = ["summary"]
+run = ["sh .agents/looprails/scripts/review-fix/result.sh {{ inputs.worktree }} {{ steps.summary.outputs.built }} {{ steps.summary.outputs.must_fix }} {{ steps.summary.outputs.optional_fix }} {{ steps.summary.outputs.unaddressed }}"]
+
+[step.result.outputs]
+open = { type = "bool", description = "Whether the run left must_fix or optional_fix issues, which unaddressed.md then holds." }

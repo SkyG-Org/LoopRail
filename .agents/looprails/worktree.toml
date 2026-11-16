@@ -1,0 +1,14 @@
+name = "worktree"
+description = "Sets up the worktree and branch for a change, from an up-to-date origin/main."
+
+# Run from the main checkout:
+#   looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/live-trace", "worktree": ".worktrees/live-trace"}'
+
+[inputs.static]
+branch = { type = "string", description = "The branch to make, as <type>/<issue>/<slug>.", min_length = 1 }
+worktree = { type = "string", description = "The folder of the worktree, relative to the main checkout.", min_length = 1 }
+
+[[step.setup]]
+kind = "shell"
+description = "Fetches main, then makes the worktree and branch from origin/main."
+run = ["sh .agents/looprails/scripts/worktree/setup.sh {{ inputs.branch }} {{ inputs.worktree }}"]

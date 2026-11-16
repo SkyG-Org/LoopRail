@@ -1,0 +1,24 @@
+def "nu-complete looprail-dev lint" [] { [go nix all] }
+def "nu-complete looprail-dev test" [] { [unit affected race all] }
+def "nu-complete looprail-dev gen" [] { [spec pages all] }
+def "nu-complete looprail-dev demo" [] { [home parallel] }
+
+export extern "looprail-dev" []
+export extern "looprail-dev lint" [
+  target?: string@"nu-complete looprail-dev lint"
+  --watch (-w)
+]
+export extern "looprail-dev test" [
+  mode?: string@"nu-complete looprail-dev test"
+  --run (-r): string
+  --count (-n): int
+  --verbose (-v)
+  ...pkgs: string
+]
+export extern "looprail-dev gen" [
+  what?: string@"nu-complete looprail-dev gen"
+  --check
+]
+export extern "looprail-dev demo" [
+  name?: string@"nu-complete looprail-dev demo"
+]

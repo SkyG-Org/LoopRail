@@ -1,0 +1,152 @@
+name = "single-ticket"
+description = "One change to SkyG-Org/LoopRail, from issue to merge."
+
+# Run from the main checkout, with gh logged in:
+#   looprail run .agents/looprails/single-ticket.toml '{"issue": 123, "type": "feature", "slug": "named-agents", "where": "Claude Code CLI"}'
+# Every path is relative to the folder it runs from, which must be the main
+# checkout. The worktree goes in worktrees/<issue>-<slug> under it, so two
+# tickets with the same slug never share a folder.
+#
+# The order is built, pushed, merged with main, reviewed, documented, pushed
+# again and landed, so a conflict with main shows up before the review, and the
+# branch is on GitHub from the first green build:
+#   setup, status, ticket, implement, publish, sync, review, docs, push, land
+#
+# The review never fails on a finding: what it leaves goes into a follow-up
+# issue. A local gate still red after 10 fixes fails the run loudly. Landing
+# merges once GitHub says the branch is mergeable to main; GitHub CI is not a
+# gate. The run copies built.md and unaddressed.md to its run folder, because
+# the worktree goes at the end, and gives both back, with the follow-up, as the
+# outputs of its last step.
+# A quick, scoped change with no ticket runs implement.toml instead: see AGENTS.md.
+
+[inputs.static]
+issue = { type = "int", description = "The number of the GitHub issue the change implements.", min = 1 }
+type = { type = "enum", description = "What sort of change it is, the first part of the branch name.", values = ["bug", "feature", "chore"] }
+slug = { type = "string", description = "A short name for the change, used in the branch and worktree names.", min_length = 1, max_length = 40 }
+worktrees = { type = "string", description = "The folder, under the main checkout, that holds the worktrees.", min_length = 1, default = ".worktrees" }
+where = { type = "string", description = "Where the work is running, which the issue and pull request comments name: the Slack thread link when nbot runs it in Slack, otherwise the harness, such as Claude Code CLI or Zed.", min_length = 1 }
+
+[inputs.derived]
+branch = "{{ inputs.type }}/{{ inputs.issue }}/{{ inputs.slug }}"
+worktree = "{{ inputs.worktrees }}/{{ inputs.issue }}-{{ inputs.slug }}"
+status = "Picked up in {{ inputs.where }}: running .agents/looprails/single-ticket.toml on {{ inputs.type }}/{{ inputs.issue }}/{{ inputs.slug }}."
+prbody = "Closes #{{ inputs.issue }}\n\nWork happened in: {{ inputs.where }}"
+picked = "Picked up again in {{ inputs.where }}: running .agents/looprails/single-ticket.toml on {{ inputs.type }}/{{ inputs.issue }}/{{ inputs.slug }}."
+against = "main"
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[[step.setup]]
+kind = "looprail"
+description = "Sets up the worktree and branch for the change."
+looprail = ".agents/looprails/worktree.toml"
+
+[[step.status]]
+kind = "shell"
+description = "Comments on the issue that the looprail picked it up."
+needs = ["setup"]
+run = ["sh .agents/looprails/scripts/single-ticket/status.sh {{ inputs.issue }} {{ inputs.status }}"]
+
+# Code and everything after it know nothing of GitHub: the issue goes in as text.
+[[step.ticket]]
+kind = "shell"
+description = "Reads the issue, with its comments, as the task text for the implement looprail."
+needs = ["status"]
+run = ["sh .agents/looprails/scripts/single-ticket/ticket.sh {{ inputs.issue }} {{ inputs.branch }} {{ inputs.worktree }}"]
+
+[step.ticket.outputs]
+items = { type = "list", description = "One item: the issue as the task text, with the branch and worktree.", items = { task = { type = "string" }, branch = { type = "string" }, worktree = { type = "string" } } }
+
+[[step.implement]]
+kind = "looprail"
+description = "Implements the ticket and holds it until the local gates are green."
+needs = ["ticket"]
+looprail = ".agents/looprails/implement.toml"
+for_each = "{{ steps.ticket.outputs.items }}"
+
+# The first push opens the draft pull request, so the branch is on GitHub
+# before the review and the merge with main.
+[[step.publish]]
+kind = "shell"
+description = "Commits and pushes the built change, and opens a draft pull request for it."
+needs = ["implement"]
+run = ["sh .agents/looprails/scripts/single-ticket/publish.sh {{ inputs.worktree }} {{ inputs.branch }} {{ inputs.slug }} {{ inputs.picked }} {{ inputs.prbody }}"]
+
+[step.publish.outputs]
+url = { type = "string", description = "The pull request's URL.", min_length = 1 }
+
+[[step.sync]]
+kind = "looprail"
+description = "Merges origin/main into the branch before the review, so the review sees the change as it will merge."
+needs = ["publish"]
+looprail = ".agents/looprails/sync.toml"
+
+[[step.review-fix]]
+kind = "looprail"
+description = "Reviews the change at most twice, fixing what the reviews find, and writes the summaries."
+needs = ["sync"]
+looprail = ".agents/looprails/review-fix.toml"
+
+# Docs run against everything the branch changes from origin/main. The
+# run passes its own worktree and against, which are derived inputs of this run.
+[[step.docs]]
+kind = "looprail"
+description = "Brings the docs in line with what the branch changes from origin/main."
+needs = ["review-fix"]
+looprail = ".agents/looprails/docs-sync.toml"
+
+[[step.push]]
+kind = "shell"
+description = "Commits what the review and the docs changed, and pushes the branch."
+needs = ["docs"]
+run = ["sh .agents/looprails/scripts/single-ticket/push.sh {{ inputs.worktree }} {{ inputs.branch }}"]
+
+[[step.outcome]]
+kind = "shell"
+description = "Copies the review's two summaries to the run folder, and says whether it left issues not addressed."
+needs = ["review-fix"]
+run = ["sh .agents/looprails/scripts/single-ticket/outcome.sh {{ inputs.worktree }}"]
+
+[step.outcome.outputs]
+open = { type = "bool", description = "Whether the review left must_fix or optional_fix issues not addressed." }
+
+# Only when the review left must_fix or optional_fix issues: a change with none
+# gets no follow-up issue.
+[[step.followups]]
+kind = "agent"
+description = "An agent files one follow-up issue for the issues the review did not address, ranked by blast radius and risk."
+needs = ["outcome"]
+when = "{{ steps.outcome.outputs.open }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/followups.md"
+
+[step.followups.outputs]
+url = { type = "string", description = "The URL of the follow-up issue the agent filed.", min_length = 1 }
+
+[[step.filed]]
+kind = "shell"
+description = "Keeps the follow-up issue's URL in the run folder."
+needs = ["followups"]
+when = "{{ steps.outcome.outputs.open }}"
+run = ["sh .agents/looprails/scripts/single-ticket/filed.sh {{ steps.followups.outputs.url }}"]
+
+[[step.land]]
+kind = "looprail"
+description = "Marks the pull request ready, waits until it is mergeable with main, and merges it once main has not moved, then removes the worktree."
+needs = ["push", "filed"]
+looprail = ".agents/looprails/land.toml"
+
+[[step.report]]
+kind = "shell"
+description = "Prints and gives back what was built, the issues not addressed, ranked by blast radius and risk, and the follow-up issue filed for them."
+needs = ["land"]
+run = ["sh .agents/looprails/scripts/single-ticket/report.sh {{ steps.publish.outputs.url }}"]
+
+[step.report.outputs]
+pr = { type = "string", description = "The URL of the merged pull request.", min_length = 1 }
+built = { type = "string", description = "A summary of what was built.", min_length = 1 }
+unaddressed = { type = "string", description = "The must_fix and optional_fix issues not addressed, ranked by blast radius and risk, or none.", min_length = 1 }
+followup = { type = "string", description = "The URL of the follow-up issue filed for the issues not addressed, or none.", min_length = 1 }
