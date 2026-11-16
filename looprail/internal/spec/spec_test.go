@@ -84,7 +84,7 @@ func TestRepoLooprailsMatchTheSchema(t *testing.T) {
 		dir, name string
 	}{
 		{filepath.Join("..", "..", "testdata", "demo"), "demo.toml"},
-		{filepath.Join("..", "..", "..", ".agents", "looprails"), "single-ticket.toml"},
+		{filepath.Join("..", "..", "..", ".agents", "looprails"), "checks.toml"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

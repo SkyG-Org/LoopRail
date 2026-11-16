@@ -1,0 +1,76 @@
+# Regression tests for the check runner, run by `looprail-dev check tooling`.
+use std/assert
+use check.nu *
+
+def repo [] {
+  let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
+  ^git -C $dir init -q
+  ^git -C $dir config user.email test@example.com
+  ^git -C $dir config user.name test
+  "committed\n" | save ($dir | path join file.txt)
+  ^git -C $dir add file.txt
+  ^git -C $dir commit -q -m init
+  $dir
+}
+
+def "test list-checks names every registered check" [] {
+  let listed = main list-checks | from json | get checks.name
+  assert equal $listed (registry | columns)
+}
+
+def "test a failure writes its file and a pass removes it" [] {
+  let top = repo
+  let dir = failure-dir $top
+  mkdir $dir
+  "stale" | save ($dir | path join tidy.failure)
+  let fake = {
+    vet: {|c| "diagnostic output\n" | save --raw --append $c.log; error make --unspanned { msg: "boom" } }
+    tidy: {|c| null }
+  }
+  let failed = run-checks $top [vet tidy] --registry $fake
+  assert equal $failed [vet]
+  assert equal (open --raw ($dir | path join vet.failure)) "diagnostic output\nvet: boom\n"
+  assert not ($dir | path join tidy.failure | path exists)
+  assert equal (failures $top | get name) [vet]
+  rm --recursive --force $top
+}
+
+def "test a staged export holds only the index" [] {
+  let top = repo
+  "staged\n" | save --force ($top | path join file.txt)
+  ^git -C $top add file.txt
+  "unstaged\n" | save --force ($top | path join file.txt)
+  "untracked\n" | save ($top | path join new.txt)
+  let snapshot = $top | path join snapshot
+  mkdir $snapshot
+  export-index $top $snapshot | ignore
+  assert equal (open --raw ($snapshot | path join file.txt)) "staged\n"
+  assert not ($snapshot | path join new.txt | path exists)
+  rm --recursive --force $top
+}
+
+def "test every check is a hook and completes" [] {
+  let top = ^git rev-parse --show-toplevel | str trim
+  let names = registry | columns
+  let hooks = open ($top | path join .pre-commit-config.yaml) | get repos.0.hooks.id
+  assert equal ($hooks | sort) ($names | sort)
+  for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
+    let text = open --raw ($top | path join nix dev completions $file)
+    for name in $names {
+      assert str contains $text $name $"($file) does not complete ($name)"
+    }
+  }
+}
+
+def main [] {
+  let tests = [
+    { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
+    { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
+    { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
+    { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
+  ]
+  let failed = $tests | each {|t|
+    try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }
+  } | compact
+  if ($failed | is-not-empty) { exit 1 }
+}

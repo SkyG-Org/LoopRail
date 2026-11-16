@@ -19,7 +19,6 @@ pkgs.mkShell {
     staticcheck
     delve
     git
-    python3
     pre-commit
     nixpkgs-fmt
     looprail

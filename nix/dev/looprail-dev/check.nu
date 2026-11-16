@@ -1,0 +1,158 @@
+# Read-only named checks. One registry backs listing and running them.
+use common.nu *
+
+export def relevant [file: string] {
+  $file in [flake.nix flake.lock looprail/go.mod looprail/go.sum] or ($file | str starts-with "nix/")
+}
+
+export def failure-dir [top: path] { $top | path join .tmp checks }
+
+# Exports the index to DESTINATION and returns HEAD's commit time, 0 without a commit.
+export def export-index [top: path, destination: path] {
+  let result = ^git -C $top checkout-index --all $"--prefix=($destination)/" | complete
+  if $result.exit_code != 0 { error make --unspanned { msg: $result.stderr } }
+  let commit = ^git -C $top log -1 --format=%ct | complete
+  if $commit.exit_code == 0 { $commit.stdout | str trim } else { "0" }
+}
+
+# Captures both streams before reporting, so diagnostics survive a failure.
+def --wrapped logged [log: path, command: string, ...args: string] {
+  let result = ^$command ...$args | complete
+  print --no-newline $result.stdout
+  print --stderr --no-newline $result.stderr
+  $result.stdout + $result.stderr | save --raw --append $log
+  if $result.exit_code != 0 {
+    error make --unspanned { msg: $"($command) ($args | str join ' '): exit status ($result.exit_code)" }
+  }
+  $result.stdout
+}
+
+def --wrapped go-test [c: record, ...args: string] {
+  cd ($c.root | path join looprail)
+  logged $c.log go test -count=1 -timeout=5m ...$args | ignore
+}
+
+export def registry [] {
+  {
+    go-format: {|c|
+      cd ($c.root | path join looprail)
+      let files = logged $c.log gofmt -l .
+      if ($files | is-not-empty) { error make --unspanned { msg: $"Run looprail-dev lint go:\n($files)" } }
+    }
+    nix-format: {|c|
+      cd $c.root
+      let files = glob **/*.nix | path relative-to $c.root | where {|p| $p !~ '(^|/)(\.git|\.direnv|\.worktrees|\.tmp|vendor|result)/' } | sort
+      if ($files | is-not-empty) { logged $c.log nixpkgs-fmt --check ...$files | ignore }
+    }
+    vet: {|c| cd ($c.root | path join looprail); logged $c.log go vet ./... | ignore }
+    staticcheck: {|c| cd ($c.root | path join looprail); logged $c.log staticcheck ./... | ignore }
+    tidy: {|c| cd ($c.root | path join looprail); logged $c.log go mod tidy -diff | ignore }
+    generated: {|c| go-test $c -run '^TestSpecMatchesTheCommittedFiles$' .; go-test $c ./internal/guidedoc }
+    format: {|c| go-test $c ./internal/spec ./internal/rules ./internal/looprail ./internal/tmpl }
+    std: {|c| go-test $c ./internal/std }
+    mcp: {|c| go-test $c ./internal/mcpserver }
+    acp: {|c| go-test $c -skip '^TestClaude' ./internal/harness }
+    shell: {|c| go-test $c -run '^TestShell' ./internal/kinds }
+    tooling: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore }
+    nix-build: {|c|
+      if not ($c.changes | any {|p| relevant $p }) {
+        print "No Nix or dependency changes; skipping package build."
+        return
+      }
+      if not $c.staged {
+        let omitted = git-files $c.root ls-files --others --exclude-standard | where {|p| (relevant $p) or ($p | str starts-with "looprail/") }
+        if ($omitted | is-not-empty) {
+          error make --unspanned { msg: $"Git flakes omit untracked build inputs; review and stage them yourself before this check:\n($omitted | str join "\n")" }
+        }
+      }
+      cd $c.root
+      let flake = if $c.staged { $"path:($c.root)?lastModified=($c.timestamp)" } else { "." }
+      logged $c.log nix build --no-link --no-update-lock-file $"($flake)#looprail" | ignore
+    }
+  }
+}
+
+def changes [top: path, staged: bool] {
+  if $staged { return (git-files $top diff --cached --no-renames --name-only) }
+  let base = merge-base $top | default (^git -C $top rev-parse --verify HEAD | str trim)
+  changed-files $top $base
+}
+
+# Runs one check against TOP and returns its error, or null when it passed.
+def run-one [top: path, check: closure, staged: bool] {
+  let temp = ^mktemp -d -t looprail-check.XXXXXX | str trim
+  let log = $temp | path join diagnostics
+  "" | save --raw $log
+  let error = try {
+    let target = if $staged { $temp | path join snapshot } else { $top }
+    let timestamp = if $staged { mkdir $target; export-index $top $target } else { "0" }
+    do $check { root: $target, log: $log, changes: (changes $top $staged), staged: $staged, timestamp: $timestamp }
+    null
+  } catch {|e| { msg: $e.msg, log: (open --raw $log) } }
+  rm --recursive --force $temp
+  $error
+}
+
+# Runs the named checks in order, writes .tmp/checks/<name>.failure for each
+# that fails and removes it for each that passes. Returns the failed names.
+export def run-checks [top: path, names: list<string>, --staged, --registry: record] {
+  let checks = $registry | default (registry)
+  let dir = failure-dir $top
+  mkdir $dir
+  $names | each {|name|
+    let failure = $dir | path join $"($name).failure"
+    print $"==> ($name)"
+    let error = run-one $top ($checks | get $name) $staged
+    if $error == null {
+      rm --force $failure
+      null
+    } else {
+      let message = $"($name): ($error.msg)\n"
+      print --stderr --no-newline $message
+      $error.log + $message | save --raw --force $failure
+      $name
+    }
+  } | compact
+}
+
+# The registered checks whose failure file exists.
+export def failures [top: path] {
+  let dir = failure-dir $top
+  registry | columns | each {|name| { name: $name, file: ($dir | path join $"($name).failure") } } | where {|f| $f.file | path exists }
+}
+
+# List the checks as JSON for a looprail's list output.
+#
+# Prints {"checks": [{"name": ...}]}. With --failed it prints
+# {"failures": [{"name": ..., "file": ...}]}: the checks whose
+# .tmp/checks/<name>.failure exists, with the file's absolute path.
+export def "main list-checks" [
+  --failed # list only the checks whose last run failed
+] {
+  if $failed {
+    { failures: (failures (root)) } | to json --raw
+  } else {
+    { checks: (registry | columns | each {|name| { name: $name } }) } | to json --raw
+  }
+}
+
+# Run a read-only named check, or all checks. See docs/checks.md for coverage.
+#
+# A failed check writes .tmp/checks/<name>.failure with its output and exits 1;
+# a passing one removes its failure file.
+export def "main check" [
+  name: string = "all"
+  --staged # check an isolated export of the Git index
+] {
+  let names = if $name == "all" { registry | columns } else { [$name] }
+  let unknown = $names | where {|n| $n not-in (registry | columns) }
+  if ($unknown | is-not-empty) {
+    print --stderr $"Unknown check: ($unknown | str join ', '). Use looprail-dev list-checks."
+    exit 1
+  }
+  let failed = run-checks (root) $names --staged=$staged
+  if ($failed | is-not-empty) {
+    print --stderr $"Failed: ($failed | str join ', ')"
+    exit 1
+  }
+}

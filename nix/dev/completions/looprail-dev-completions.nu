@@ -6,6 +6,9 @@ def "nu-complete looprail-dev demo" [] { [home parallel] }
 def "nu-complete looprail-dev check" [] { [all go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build] }
 
 export extern "looprail-dev" []
+export extern "looprail-dev list-checks" [
+  --failed
+]
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged

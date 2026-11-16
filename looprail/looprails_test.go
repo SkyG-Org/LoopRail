@@ -11,143 +11,10 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
-// TestRepoLooprailsLoad loads the looprail files committed in the repo's
-// .agents/looprails, and their briefs, from the root, where they are run.
-func TestRepoLooprailsLoad(t *testing.T) {
-	root, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"single-ticket"} {
-		rel := filepath.Join(".agents", "looprails", name+".toml")
-		data, err := os.ReadFile(filepath.Join(root, rel))
-		if err != nil {
-			t.Fatal(err)
-		}
-		f, err := looprail.Parse(data, looprail.Source{Path: filepath.Join(root, rel), Dir: filepath.Join(root, ".agents", "looprails")})
-		if err != nil {
-			t.Fatalf("%s is not valid:\n%v", rel, err)
-		}
-		if err := f.LoadRuns(root); err != nil {
-			t.Fatalf("%s is not valid:\n%v", rel, err)
-		}
-		if f.Name != name {
-			t.Errorf("%s is named %q", rel, f.Name)
-		}
-		if f.Step("review") != nil || f.Step("followups") == nil {
-			t.Errorf("%s reviews the pull request or does not file follow-ups", rel)
-		}
-		if hasInput(f, "skip_ci") {
-			t.Errorf("%s still has skip_ci; landing does not wait for GitHub CI", rel)
-		}
-	}
-}
-
-func TestMultiTicketLooprailLoads(t *testing.T) {
-	root, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel := filepath.Join(".agents", "looprails", "multi-ticket.toml")
-	data, err := os.ReadFile(filepath.Join(root, rel))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := looprail.Parse(data, looprail.Source{Path: filepath.Join(root, rel), Dir: filepath.Join(root, ".agents", "looprails")})
-	if err != nil {
-		t.Fatalf("%s is not valid:\n%v", rel, err)
-	}
-	if err := f.LoadRuns(root); err != nil {
-		t.Fatalf("%s is not valid:\n%v", rel, err)
-	}
-	for _, name := range []string{"prs", "validate", "group", "file", "batch", "single", "finish", "report"} {
-		if f.Step(name) == nil {
-			t.Errorf("%s has no step %q", rel, name)
-		}
-	}
-	if s := f.Step("single"); s != nil && (s.Kind != looprail.KindLooprail || s.Looprail != ".agents/looprails/single-ticket.toml") {
-		t.Errorf("%s runs single as %s %q, not as a looprail step of single-ticket", rel, s.Kind, s.Looprail)
-	}
-	for _, s := range f.Steps {
-		for _, cmd := range s.Run {
-			if strings.Contains(cmd, "looprail run") {
-				t.Errorf("%s: step %s runs looprail itself: %s", rel, s.Name, cmd)
-			}
-		}
-	}
-}
-
-func TestWaveTicketsLooprailLoads(t *testing.T) {
-	root, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel := filepath.Join(".agents", "looprails", "wave-tickets.toml")
-	data, err := os.ReadFile(filepath.Join(root, rel))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := looprail.Parse(data, looprail.Source{Path: filepath.Join(root, rel), Dir: filepath.Join(root, ".agents", "looprails")})
-	if err != nil {
-		t.Fatalf("%s is not valid:\n%v", rel, err)
-	}
-	if err := f.LoadRuns(root); err != nil {
-		t.Fatalf("%s is not valid:\n%v", rel, err)
-	}
-	for _, name := range []string{"plan", "w", "check", "more", "report"} {
-		if f.Step(name) == nil {
-			t.Errorf("%s has no step %q", rel, name)
-		}
-	}
-	if hasInput(f, "skip_ci") {
-		t.Errorf("%s still has skip_ci; landing does not wait for GitHub CI", rel)
-	}
-}
-
-func TestLandLooprailDoesNotWaitForCI(t *testing.T) {
-	root, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel := filepath.Join(".agents", "looprails", "land.toml")
-	data, err := os.ReadFile(filepath.Join(root, rel))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := looprail.Parse(data, looprail.Source{Path: filepath.Join(root, rel), Dir: filepath.Join(root, ".agents", "looprails")})
-	if err != nil {
-		t.Fatalf("%s is not valid:\n%v", rel, err)
-	}
-	if err := f.LoadRuns(root); err != nil {
-		t.Fatalf("%s is not valid:\n%v", rel, err)
-	}
-	if hasInput(f, "skip_ci") {
-		t.Errorf("%s still has skip_ci; landing does not wait for GitHub CI", rel)
-	}
-	if f.Step("ci") != nil || f.Step("ci-fix") != nil || f.Step("ci-triage") != nil {
-		t.Errorf("%s still has GitHub CI steps", rel)
-	}
-	if f.Step("mergeable") == nil {
-		t.Errorf("%s has no mergeable step", rel)
-	}
-	if f.Step("merge") == nil || f.Step("sync") == nil {
-		t.Errorf("%s is missing merge or sync", rel)
-	}
-}
-
-func hasInput(f *looprail.File, name string) bool {
-	for _, in := range f.Static {
-		if in.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
-// TestRepoLooprailScripts checks that every committed looprail loads, that
-// each shell command is one script under .agents/looprails/scripts that
-// exists, and that every script there is run by some step.
-func TestRepoLooprailScripts(t *testing.T) {
+// TestRepoLooprails loads every looprail committed in the repo's
+// .agents/looprails from the root, where they are run, and checks that each
+// shell command calls looprail-dev rather than a script of its own.
+func TestRepoLooprails(t *testing.T) {
 	root, err := filepath.Abs("..")
 	if err != nil {
 		t.Fatal(err)
@@ -157,14 +24,8 @@ func TestRepoLooprailScripts(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no looprail files in %s: %v", dir, err)
 	}
-	const prefix = "sh .agents/looprails/scripts/"
-	used := map[string]bool{}
 	for _, path := range files {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f, err := looprail.Parse(data, looprail.Source{Path: path, Dir: dir})
+		f, err := looprail.Load(path)
 		if err != nil {
 			t.Fatalf("%s is not valid:\n%v", path, err)
 		}
@@ -173,27 +34,27 @@ func TestRepoLooprailScripts(t *testing.T) {
 		}
 		for _, s := range f.Steps {
 			for _, cmd := range s.Run {
-				if !strings.HasPrefix(cmd, prefix) {
-					t.Errorf("%s: step %s runs code inline instead of a script: %s", filepath.Base(path), s.Name, cmd)
-					continue
-				}
-				script := strings.Fields(cmd)[1]
-				used[script] = true
-				if _, err := os.Stat(filepath.Join(root, script)); err != nil {
-					t.Errorf("%s: step %s runs %s, which is missing", filepath.Base(path), s.Name, script)
+				if !strings.HasPrefix(cmd, "looprail-dev ") {
+					t.Errorf("%s: step %s runs %q, not looprail-dev", filepath.Base(path), s.Name, cmd)
 				}
 			}
 		}
 	}
-	scripts, err := filepath.Glob(filepath.Join(dir, "scripts", "*", "*.sh"))
+}
+
+func TestChecksLooprail(t *testing.T) {
+	f, err := looprail.Load(filepath.Join("..", ".agents", "looprails", "checks.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range scripts {
-		rel, _ := filepath.Rel(root, s)
-		if !used[filepath.ToSlash(rel)] {
-			t.Errorf("%s is run by no looprail step", rel)
-		}
+	if len(f.Static) != 0 {
+		t.Errorf("checks takes inputs: %+v", f.Static)
+	}
+	if s := f.Step("check"); s == nil || s.ForEach != "{{ steps.list.outputs.checks }}" {
+		t.Errorf("check does not run once per listed check: %+v", s)
+	}
+	if f.Step("failures") == nil {
+		t.Error("checks has no failures step")
 	}
 }
 

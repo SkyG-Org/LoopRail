@@ -19,7 +19,7 @@ fix dependency metadata. Review those changes yourself.
 | `mcp`         | All `internal/mcpserver` tests, including catalog/tool/state agreement                                                                                        |
 | `acp`         | `internal/harness` tests except `TestClaude*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
 | `shell`       | `TestShell*` in `internal/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                            |
-| `tooling`     | Python unittest tests of snapshot isolation, build selection, command routing, hooks and completions                                                          |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions                                       |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
 
 Go check runs use `-count=1` and a five-minute per-package timeout. The ACP check
@@ -31,9 +31,25 @@ static analysis. Keep the rules in the testing skill. The broader final gates
 remain `looprail-dev lint all`, `looprail-dev gen --check` and
 `looprail-dev test affected`; the latter can include external integration tests.
 
+## The checks looprail
+
+`.agents/looprails/checks.toml` takes no inputs. It runs `looprail-dev list-checks`,
+which prints `{"checks":[{"name":"go-format"}, ...]}`, then one
+`looprail-dev check {{ each.name }}` per name with `for_each`, so the runner runs
+them at once. Run it from the checkout to check, inside `nix develop`.
+
+A failed `looprail-dev check <name>` exits 1 and writes its output to
+`.tmp/checks/<name>.failure`, also with `--staged`; a passing one removes that
+file. The looprail's gate accepts exit 1, so one failure does not stop the
+others, and any other exit asks a person. Its last step,
+`looprail-dev list-checks --failed`, outputs `failures`: each failed check's name
+and failure file, empty when all passed. `check all` runs the checks one after
+another and exits 1 if any failed. `.tmp/` is ignored by Git. Two runs of the
+same check in one checkout share its failure file.
+
 ## Pre-commit setup
 
-The flake supplies Python and pre-commit. Installation is explicit, never a shell
+The flake supplies pre-commit. Installation is explicit, never a shell
 startup side effect:
 
 ```sh

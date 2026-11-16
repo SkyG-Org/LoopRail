@@ -4,6 +4,7 @@ _looprail_dev() {
   local -a commands
   commands=(
     'check:run read-only named checks'
+    'list-checks:list check names as JSON'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
@@ -33,6 +34,8 @@ _looprail_dev() {
           _arguments \
             '--check[fail if generating changes any file]' \
             '1:generator:(spec pages all)' ;;
+        list-checks)
+          _arguments '--failed[list only the checks whose last run failed]' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
       esac ;;
