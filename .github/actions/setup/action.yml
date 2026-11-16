@@ -1,0 +1,26 @@
+name: Set up Nix
+description: Install Nix with the features the NixOS tests need, and cache the store between runs. Check out the repo first, because this action lives in it.
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      with:
+        extra_nix_config: |
+          system-features = nixos-test benchmark kvm
+    # Compute unique ports per job to avoid EADDRINUSE on concurrent runners.
+    # Use a hash of run_id + job name to derive port offsets.
+    - id: ports
+      shell: bash
+      run: |
+        PORT_OFFSET=$(( (${GITHUB_RUN_ID} + $(echo -n "$GITHUB_JOB" | md5sum | cut -c1-8)) % 100 ))
+        LISTEN_PORT=$((37500 + PORT_OFFSET))
+        NOTIF_PORT=$((41200 + PORT_OFFSET))
+        echo "listen=127.0.0.1:${LISTEN_PORT}" >> $GITHUB_OUTPUT
+        echo "startup_notification_port=${NOTIF_PORT}" >> $GITHUB_OUTPUT
+        echo "Computed ports: listen=127.0.0.1:${LISTEN_PORT}, startup-notification-port=${NOTIF_PORT}"
+    - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      with:
+        use-flakehub: disabled
+        use-gha-cache: enabled
+        listen: ${{ steps.ports.outputs.listen }}
+        startup-notification-port: ${{ steps.ports.outputs.startup_notification_port }}

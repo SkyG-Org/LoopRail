@@ -1,0 +1,55 @@
+name: looprail release
+
+# Attaches static looprail binaries to a release, so looprail runs on a laptop
+# with no Nix and no nbot. Run it by hand to (re)attach them to an existing
+# release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to build and attach the binaries to
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  binaries:
+    runs-on: [self-hosted, nixos]
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build
+        shell: bash
+        run: |
+          # The version scheme flake.nix uses: the commit date in UTC and the short rev.
+          version="$(TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y.%m.%d-%H%M%S)-$(git rev-parse --short=7 HEAD)"
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            for bin in looprail; do
+              echo "Building $bin $version for $os-$arch"
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" nix develop -c go -C looprail build -trimpath \
+                -ldflags "-s -w -X main.version=$version" \
+                -o "../dist/$bin-$os-$arch" .
+            done
+          done
+          (cd dist && sha256sum looprail-* > SHA256SUMS)
+      - name: Upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
