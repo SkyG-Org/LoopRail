@@ -34,15 +34,22 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	if err != nil {
 		return 2
 	}
-	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "looprail: render needs one looprail file or folder: looprail render [--raw | --out file] looprail|folder")
+	if len(pos) > 1 {
+		fmt.Fprintln(stderr, "looprail: render takes one looprail file or folder: looprail render [--raw | --out file] [looprail|folder]")
 		return 2
 	}
 	if *raw && *out != "" {
 		fmt.Fprintln(stderr, "looprail: render takes --raw or --out, not both")
 		return 2
 	}
-	page, name, code := buildPage(pos[0], stderr)
+	target := catalog.LooprailsDir(".")
+	if len(pos) == 1 {
+		target = pos[0]
+	} else if st, err := os.Stat(target); err != nil || !st.IsDir() {
+		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder: looprail render [--raw | --out file] [looprail|folder]\n", target)
+		return 2
+	}
+	page, name, code := buildPage(target, stderr)
 	if page == nil {
 		return code
 	}

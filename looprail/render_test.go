@@ -483,7 +483,7 @@ func TestRenderReportsAChildsError(t *testing.T) {
 
 func TestRenderUsage(t *testing.T) {
 	wf := writeRenderLooprail(t)
-	for _, args := range [][]string{{"render"}, {"render", "a", "b"}, {"render", "--nope", "a"}, {"render", "--raw", "--out", filepath.Join(t.TempDir(), "p.html"), wf}} {
+	for _, args := range [][]string{{"render", "a", "b"}, {"render", "--nope", "a"}, {"render", "--raw", "--out", filepath.Join(t.TempDir(), "p.html"), wf}} {
 		if code, _, _ := runCLI(t, args...); code != 2 {
 			t.Errorf("%v: exit %d", args, code)
 		}
@@ -887,6 +887,27 @@ func TestRenderEmptyFolder(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "README.md"), "Nothing here.\n")
 	code, out, errOut := runCLI(t, "render", "--raw", dir)
 	if code != 2 || out != "" || !strings.Contains(errOut, dir+" holds no looprail files") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+func TestRenderWithNoArgumentDrawsTheProjectsLooprails(t *testing.T) {
+	project := t.TempDir()
+	writeFile(t, filepath.Join(project, ".agents", "looprails", "sub.toml"), renderChildLooprail)
+	t.Chdir(project)
+	code, page, errOut := runCLI(t, "render", "--raw")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if !strings.Contains(page, `data-name="child-check"`) {
+		t.Errorf("the page does not hold the project's looprail")
+	}
+}
+
+func TestRenderWithNoArgumentAndNoLooprailsFolderFails(t *testing.T) {
+	t.Chdir(t.TempDir())
+	code, out, errOut := runCLI(t, "render", "--raw")
+	if code != 2 || out != "" || !strings.Contains(errOut, filepath.Join(".agents", "looprails")+" is not a folder here") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }
