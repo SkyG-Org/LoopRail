@@ -62,7 +62,7 @@ Never edit `SPEC.md`, `PROTOCOL.md`, `MCP.md` or `looprail.schema.json` by hand.
 
 - Work where "How work runs" puts you: in an isolated worktree on the work branch by default, and in the main checkout on `main` only when the human explicitly asks for that. Every ask is routed by its scope, never by the files it touches: a Markdown-only change gets no exception. Never edit any checkout or worktree but the one you were given. Inside nbot, you return the changes for review and commit nothing unless asked.
 - Commit to the work branch and push it routinely, always with the full refspec: `git push -u origin <branch>:refs/heads/<branch>`. A branch that tracks main can otherwise push to main, even when you name the branch.
-- Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge. Asking for a release is asking for `release`'s docs commit and push to `main`.
+- Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge. Asking for a release is asking for `release`'s docs commit and push to `main`. Starting `single-ticket` or `wave-tickets` is asking for the merge of their pull requests.
 - Merge pull requests with a normal merge commit (`gh pr merge <pr> --merge`), never squash or rebase.
 - Once `gh pr view` shows the pull request is MERGED, update the local main, then remove the worktree and its branch from outside the worktree: `git worktree remove <path>` and `git branch -d <branch>`. Never do this before the merge. If `-d` refuses, investigate and tell the human rather than forcing with `-D`.
 - Never commit build output (`result`, the `looprail` binary, `.direnv/`).
