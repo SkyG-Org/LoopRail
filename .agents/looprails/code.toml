@@ -1,0 +1,35 @@
+name = "code"
+description = "Implements a task, reviews it, and sends the review's must_fix findings back to implement at most twice."
+
+# Run inside nix develop, from the main checkout:
+#   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
+# implement and review get this run's inputs of the same names. A review that
+# leaves .tmp/review/findings.md sends the run back to implement, whose
+# task-init takes the findings over as feedback, so the coder only fixes them.
+# Findings left after two returns ask a person. Nothing is committed or pushed.
+
+[inputs.static]
+task = { type = "string", description = "What to build or fix.", min_length = 1 }
+worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
+feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
+
+[[step.implement]]
+kind = "looprail"
+description = "Implements the task, or fixes the feedback, until every check passes."
+looprail = ".agents/looprails/implement.toml"
+
+[[step.review]]
+kind = "looprail"
+description = "Reviews the change against main and writes its must_fix findings."
+needs = ["implement"]
+looprail = ".agents/looprails/review.toml"
+
+[[step.reviewed]]
+kind = "shell-gate"
+description = "Passes when the review left no must_fix findings, and otherwise sends them back to implement."
+needs = ["review"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev review-findings --exit-code"]
+accept_exit = [0]
+on_fail = "implement"
+max_loops = 2

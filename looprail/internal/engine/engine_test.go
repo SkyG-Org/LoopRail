@@ -200,6 +200,51 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 	}
 }
 
+func TestCodeSendsReviewFindingsBackToImplementTwice(t *testing.T) {
+	for _, passes := range []int{1, 2, 3, 0} {
+		t.Run(fmt.Sprint(passes), func(t *testing.T) {
+			f, err := looprail.Load("../../../.agents/looprails/code.toml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fake := newFake()
+			fake.fn["reviewed"] = func(_ context.Context, _ *Task, call int) Result {
+				if call == passes {
+					return Result{Accepted: true}
+				}
+				return Result{Err: errors.New("must_fix findings"), Rejected: true}
+			}
+			var asked []Question
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			e := Engine{
+				File: f, RunDir: t.TempDir(),
+				Inputs:  map[string]any{"task": "test", "worktree": ".", "feedback": ""},
+				Runners: map[string]Runner{looprail.KindShellGate: fake, looprail.KindLooprail: fake},
+				Attention: askFunc(func(_ context.Context, q Question) (string, error) {
+					asked = append(asked, q)
+					return "stop", nil
+				}),
+			}
+			runs, wantCode, questions := passes, 0, 0
+			if passes == 0 {
+				runs, wantCode, questions = 3, 1, 1
+			}
+			if code := e.Run(ctx); code != wantCode {
+				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
+			}
+			for _, name := range []string{"implement", "review", "reviewed"} {
+				if got := fake.calls[name]; got != runs {
+					t.Errorf("%s ran %d times, want %d", name, got, runs)
+				}
+			}
+			if len(asked) != questions || (questions == 1 && asked[0].Step != "reviewed") {
+				t.Errorf("asked %+v, want %d question from reviewed", asked, questions)
+			}
+		})
+	}
+}
+
 func TestOrderFollowsNeeds(t *testing.T) {
 	h := newHarness(t, shell("c", `needs = ["b"]`)+shell("a", "")+shell("b", `needs = ["a"]`))
 	if code := h.run(); code != 0 {

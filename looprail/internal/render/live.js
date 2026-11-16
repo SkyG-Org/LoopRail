@@ -922,7 +922,53 @@ document.addEventListener('DOMContentLoaded', function () {
     if (chunk && last && last.kind === line.kind && last.item === line.item) last.text = (last.text + line.text).slice(-4000);
     else r.push(line);
     if (r.length > 80) r.splice(0, r.length - 80);
+    keepTrail(name, line);
     touch(v.path);
+  }
+
+  // The trail is the run's last lines from every step, newest at the bottom,
+  // kept as the server keeps them so a reconnect starts from the same lines.
+  var trail = [], trailQueued = false;
+  var trailBox = document.getElementById('trail'), trailList = trailBox.querySelector('.trail-lines');
+  if (localStorage.getItem('looprail-trail') === 'closed') trailBox.open = false;
+  trailBox.addEventListener('toggle', function () { localStorage.setItem('looprail-trail', trailBox.open ? 'open' : 'closed'); });
+
+  function keepTrail(name, line) {
+    var last = trail[trail.length - 1];
+    var chunk = line.kind === 'thought' || line.kind === 'message';
+    if (chunk && last && last.step === name && last.kind === line.kind && last.item === line.item) last.text = (last.text + line.text).slice(-4000);
+    else trail.push({ step: name, item: line.item, kind: line.kind, text: line.text });
+    if (trail.length > 10) trail.splice(0, trail.length - 10);
+    queueTrail();
+  }
+
+  function queueTrail() {
+    if (trailQueued) return;
+    trailQueued = true;
+    requestAnimationFrame(function () { trailQueued = false; paintTrail(); });
+  }
+
+  function trailRows() {
+    var rows = [];
+    trail.forEach(function (l) {
+      var lines = l.kind === 'file' ? [l.text.split('\n')[0]] : l.text.split('\n').filter(function (t) { return t.trim(); });
+      lines.forEach(function (t) { rows.push({ step: l.step, item: l.item, kind: l.kind, text: t }); });
+    });
+    return rows.slice(-10);
+  }
+
+  function paintTrail() {
+    var tags = { thought: 'thinking', message: 'says', log: 'log', command: '$', tool: 'tool', decision: 'decision', file: 'file' };
+    var rows = trailRows().map(function (r) {
+      var li = el('li', 'fl-' + r.kind), who = el('button', 'trail-step', r.step + (r.item !== undefined && r.item !== null ? ' [' + r.item + ']' : ''));
+      who.type = 'button';
+      who.addEventListener('click', function () { var v = steps.get(r.step); if (v) openDeck(v.path, v.name, true, r.item); });
+      li.append(who, el('span', 'fl-tag', tags[r.kind] || r.kind), el('span', 'trail-text', r.text));
+      li.title = r.text;
+      return li;
+    });
+    if (!rows.length) rows.push(el('li', 'trail-empty', 'Nothing has run yet.'));
+    trailList.replaceChildren.apply(trailList, rows);
   }
 
   function paintBar() {
@@ -1278,6 +1324,8 @@ document.addEventListener('DOMContentLoaded', function () {
     limits = m.limits || {};
     (m.steps || []).forEach(keep);
     (m.requests || []).forEach(addRequest);
+    trail = m.trail || [];
+    queueTrail();
     paintInputs();
     ended();
   }

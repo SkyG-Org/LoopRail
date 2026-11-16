@@ -229,3 +229,20 @@ dl.vals { grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr); gap
 .itemunit { margin-top: .5rem; padding: .5rem .6rem; border-left: 3px solid var(--st); border-radius: 6px; background: color-mix(in srgb, var(--st) 5%, transparent) }
 .itemunit + .itemunit { margin-top: .4rem }
 svg.flow .node.item .nname { font-size: 12.5px }
+
+.trail { flex: none; border-top: 1px solid var(--line); background: var(--panel); font-size: .8rem }
+.trail > summary { cursor: pointer; padding: .3rem 1.25rem; font-weight: 600; user-select: none }
+.trail > summary small { margin-left: .5rem; font-weight: 400; color: var(--muted) }
+.trail-lines { list-style: none; margin: 0; padding: 0 1.25rem .5rem; display: grid; gap: .1rem }
+.trail-lines li { display: flex; align-items: baseline; gap: .5rem; min-width: 0; font: .76rem var(--mono); white-space: nowrap }
+.trail-lines .trail-empty { color: var(--muted); font-family: var(--sans) }
+.trail-step { flex: none; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer }
+.trail-step:hover { text-decoration: underline }
+.trail-lines .fl-tag { flex: none; font-size: .68rem; padding: 0 .35rem; border-radius: 4px; color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent) }
+.trail-text { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.trail-lines .fl-thought .trail-text { color: var(--muted); font-style: italic }
+.trail-lines .fl-command .trail-text { color: var(--st-running); font-weight: 600 }
+.trail-lines .fl-decision .trail-text { font-weight: 600 }
+@media (max-width: 899px) {
+  .js .trail { position: sticky; bottom: 0; z-index: 5 }
+}

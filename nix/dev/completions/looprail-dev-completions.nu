@@ -17,6 +17,10 @@ export extern "looprail-dev task-init" [
 export extern "looprail-dev diff-compute" [
   base?: string
 ]
+export extern "looprail-dev review-findings" [
+  --clear
+  --exit-code
+]
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged

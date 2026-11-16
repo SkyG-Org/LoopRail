@@ -27,6 +27,7 @@ import (
 const (
 	recentEntries = 80
 	recentText    = 4000
+	trailLines    = 10
 	clientBuffer  = 1024
 	keepAlive     = 15 * time.Second
 )
@@ -50,6 +51,8 @@ type Web struct {
 	requests []*request
 	asked    int
 	limits   map[string]limitView
+	// trail is the last lines any step wrote, thought or said, in order.
+	trail    []trailLine
 	clients  map[*client]bool
 	pages    sync.WaitGroup
 	finished chan struct{}
@@ -152,6 +155,11 @@ type liveLine struct {
 	Item *int   `json:"item,omitempty"`
 	Kind string `json:"kind"`
 	Text string `json:"text"`
+}
+
+type trailLine struct {
+	Step string `json:"step"`
+	liveLine
 }
 
 type limitView struct {
@@ -456,7 +464,24 @@ func (w *Web) line(s *stepView, step string, item *int, kind engine.LiveKind, te
 			s.Recent = slices.Delete(s.Recent, 0, len(s.Recent)-recentEntries)
 		}
 	}
+	w.keepTrail(step, item, kind, text, chunk)
 	w.broadcast(message{Type: "live", Name: step, Line: &liveLine{Item: item, Kind: string(kind), Text: text}})
+}
+
+// keepTrail adds a live line to the run's trail, joining a chunk to the
+// line it goes on. w.mu must be held.
+func (w *Web) keepTrail(step string, item *int, kind engine.LiveKind, text string, chunk bool) {
+	if n := len(w.trail); chunk && n > 0 {
+		last := &w.trail[n-1]
+		if last.Step == step && last.Kind == string(kind) && sameItem(last.Item, item) {
+			last.Text = tail(last.Text + text)
+			return
+		}
+	}
+	w.trail = append(w.trail, trailLine{Step: step, liveLine: liveLine{Item: item, Kind: string(kind), Text: tail(text)}})
+	if len(w.trail) > trailLines {
+		w.trail = slices.Delete(w.trail, 0, len(w.trail)-trailLines)
+	}
 }
 
 // liveDecision is a line the page shows for what the run decided about a

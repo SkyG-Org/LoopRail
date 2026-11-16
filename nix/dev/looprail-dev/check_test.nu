@@ -3,6 +3,7 @@ use std/assert
 use check.nu *
 use diff.nu [snapshot]
 use task.nu *
+use review.nu *
 
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
@@ -74,20 +75,26 @@ def "test a snapshot holds untracked files and leaves the index alone" [] {
   rm --recursive --force $top
 }
 
-def "test task-init writes feedback only when given" [] {
+def "test task-init takes over the review findings as feedback" [] {
   let top = repo
   let dir = $top | path join .tmp task
   mkdir (failure-dir $top)
   "old" | save (failure-dir $top | path join vet.failure)
   mkdir ($top | path join .tmp review)
-  "old" | save ($top | path join .tmp review findings.md)
+  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
   do { cd $top; main task-init "the task" --feedback "fix it" } | ignore
   assert equal (open --raw ($dir | path join task.md)) "the task"
-  assert equal (open --raw ($dir | path join feedback.md)) "fix it"
+  assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\n## Bug\nbroken\n"
   assert not (failure-dir $top | path join vet.failure | path exists)
   assert not ($top | path join .tmp review findings.md | path exists)
   do { cd $top; main task-init "the task" } | ignore
   assert not ($dir | path join feedback.md | path exists)
+  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
+  do { cd $top; main task-init "the task" } | ignore
+  assert equal (open --raw ($dir | path join feedback.md)) "## Bug\nbroken\n"
+  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
+  do { cd $top; main review-findings --clear }
+  assert not ($top | path join .tmp review findings.md | path exists)
   rm --recursive --force $top
 }
 
@@ -98,7 +105,7 @@ def main [] {
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
-    { name: "task-init writes feedback only when given", run: { test task-init writes feedback only when given } }
+    { name: "task-init takes over the review findings as feedback", run: { test task-init takes over the review findings as feedback } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

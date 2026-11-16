@@ -29,6 +29,7 @@ type message struct {
 	Name     string               `json:"name,omitempty"`
 	Line     *liveLine            `json:"line,omitempty"`
 	Limits   map[string]limitView `json:"limits,omitempty"`
+	Trail    []trailLine          `json:"trail,omitempty"`
 }
 
 // client is one page following the events. ch is closed when the page fell
@@ -224,7 +225,7 @@ func writeEvent(rw io.Writer, b []byte) error {
 }
 
 func (w *Web) snapshot() message {
-	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits}
+	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail}
 	for _, name := range w.order {
 		m.Steps = append(m.Steps, w.steps[name])
 	}

@@ -166,6 +166,9 @@
 </section>
 </div>
 {{- end }}
+{{- if .Live }}
+<details id="trail" class="trail" open><summary>Live trail <small>the last 10 lines of every step</small></summary><ol class="trail-lines"><li class="trail-empty">Nothing has run yet.</li></ol></details>
+{{- end }}
 <p class="foot">{{ if .Live }}Served by looprail run --web{{ else }}Rendered by looprail render{{ end }}{{ if .Folder }} from the folder {{ .Folder.Path }}{{ else }}{{ range .Views }}{{ with .Root.Path }} from {{ . }}{{ end }}{{ end }}{{ end }}.</p>
 </body>
 </html>
