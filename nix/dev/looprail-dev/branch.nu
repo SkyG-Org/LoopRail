@@ -19,7 +19,7 @@ export def "main main-update" [] {
   print --stderr $"main is at (^git -C $top rev-parse --short main | str trim)."
 }
 
-def work-branch [top: path] {
+export def work-branch [top: path] {
   let branch = ^git -C $top branch --show-current | str trim
   if $branch in ["" "main"] {
     error make --unspanned { msg: $"($top) is not on a work branch; nothing is pushed." }

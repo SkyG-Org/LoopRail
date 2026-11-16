@@ -26,6 +26,11 @@ looprail-dev pr-merge <url>
 looprail-dev wave-plan <waves> [root]
 looprail-dev wave-done <waves> <wave>
 looprail-dev wave-report <waves>
+looprail-dev release-check [since]
+looprail-dev release-docs
+looprail-dev release-version
+looprail-dev release-build <os> <arch> <version>
+looprail-dev release-publish <version> <notes>
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all
 looprail-dev gen spec|pages|all [--check]
@@ -44,8 +49,9 @@ looprail-dev <command> --help
 - `worktree-remove` updates the local main, then removes the worktree and its branch with `git branch -d`; it refuses, touching nothing, while the branch is not merged into main.
 - `main-update` fetches main and fast-forwards the local main to origin/main (`merge --ff-only` when main is checked out, so unrelated uncommitted changes are left alone).
 - `commit` stages everything and commits it, when anything changed; `--issue <n>` ends the message with ` (#<n>)`. `--push` then pushes the branch to its own name on origin (full refspec), also when nothing was committed, and refuses on main.
-- `ticket`, `pr-open` and `pr-merge` are single-ticket's GitHub side, through `gh`. `ticket` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr-open` pushes the branch (adding an empty `Start #<issue>` commit when it has none) and opens a draft pull request that closes the issue. `pr-merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged.
+- `ticket`, `pr-open` and `pr-merge` are single-ticket's GitHub side, through `gh`. `ticket` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr-open` pushes the branch (adding an empty `Start #<issue>` commit when it has none) and opens a draft pull request that closes the issue. `pr-merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged, then deletes the branch on origin (the local branch stays for `worktree-remove`).
 - `wave-plan`, `wave-done` and `wave-report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
+- `release-check`, `release-docs`, `release-version`, `release-build` and `release-publish` run the release looprail. `release-check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` (or `nbot-lr-`) release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release-docs` commits what docs-sync changed on main and pushes main. `release-version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release-build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release-publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
 - The git commands that change refs retry while another git process holds a lock, since parallel tickets share one repository.
 - The code lives in `nix/dev/looprail-dev/`, one nushell module per use case.
 - `lint` rewrites what a formatter can fix (`gofmt -w` in `looprail/`, `nixpkgs-fmt` on every `.nix` file), then runs `go vet` and `staticcheck`, which only report. Every step runs even when one fails, and the exit code is non-zero if any failed. Fix what the report names by hand and run it again. `--watch` reruns on every change.

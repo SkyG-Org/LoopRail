@@ -19,7 +19,7 @@ Put it on `PATH`, with the harnesses your looprails name (`claude-agent-acp`, `c
 ## Check it
 
 ```
-looprail version   # YYYY.MM.DD-<short commit>
+looprail version   # YYYY.MM.DD-HHMMSS-<short commit>
 looprail doctor    # which known harnesses are installed, and the models they offer
 looprail spec      # the looprail file format
 ```

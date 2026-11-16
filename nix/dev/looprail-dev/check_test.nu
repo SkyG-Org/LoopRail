@@ -10,6 +10,7 @@ use common.nu [merge-base]
 use branch.nu *
 use ticket.nu *
 use wave.nu *
+use release.nu *
 
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
@@ -186,7 +187,8 @@ def "test ticket-of names the branch and worktree and keeps the comments" [] {
   assert equal $t.branch "bug/12/add-a-json-flag-to-validate"
   assert equal $t.worktree ".worktrees/bug-12-add-a-json-flag-to-validate"
   assert equal $t.items.0.task "# Add a --json flag: to validate!\n\nThe body.\n\n## Comments\n\n**ari**: Also lint."
-  assert equal ($t.items.0 | columns | sort) [branch task worktree worktrees_root]
+  assert equal ($t.items.0 | columns | sort) [against branch task worktree worktrees_root]
+  assert equal $t.items.0.against ""
   let plain = ticket-of ($issue | merge { labels: [], comments: [], body: null }) "wt"
   assert equal $plain.branch "feature/12/add-a-json-flag-to-validate"
   assert equal $plain.items.0.task "# Add a --json flag: to validate!"
@@ -247,6 +249,74 @@ def "test main-update fast-forwards main, commit commits only changes and worktr
   rm --recursive --force $top $origin $other
 }
 
+def "test a release compares main with since, the last release or the first commit" [] {
+  let releases = [
+    { tagName: "nbot-lr-2026.01.01-000000-aaaaaaa", createdAt: "2026-01-01T00:00:00Z" }
+    { tagName: "looprail-2026.03.01-000000-bbbbbbb", createdAt: "2026-03-01T00:00:00Z" }
+    { tagName: "other-1.0", createdAt: "2026-04-01T00:00:00Z" }
+  ]
+  assert equal (last-release $releases) "looprail-2026.03.01-000000-bbbbbbb"
+  assert equal (last-release ($releases | first 1)) "nbot-lr-2026.01.01-000000-aaaaaaa"
+  assert equal (last-release []) ""
+  let top = repo
+  let first = ^git -C $top rev-parse HEAD | str trim
+  release-ready $top
+  "readme\n" | save ($top | path join README.md)
+  assert error { release-ready $top }
+  ^git -C $top add README.md
+  ^git -C $top commit -q -m readme
+  ^git -C $top tag looprail-1
+  let none = release-of $top "" ""
+  assert equal [$none.previous $none.base $none.changed $none.docs] ["none" $first false []]
+  mkdir ($top | path join looprail)
+  "package main\n" | save ($top | path join looprail main.go)
+  ^git -C $top add looprail
+  ^git -C $top commit -q -m code
+  let since_tag = release-of $top "" looprail-1
+  let tagged = ^git -C $top rev-parse looprail-1 | str trim
+  assert equal [$since_tag.previous $since_tag.base $since_tag.changed] [looprail-1 $tagged true]
+  assert equal $since_tag.docs [{ against: $tagged }]
+  assert str contains $since_tag.paths "docs/looprail-install.md"
+  assert equal (release-of $top HEAD looprail-1).changed false
+  assert error { release-of $top nope "" }
+  ^git -C $top switch -q -c work
+  assert error { release-ready $top }
+  rm --recursive --force $top
+}
+
+def "test release-docs pushes main and publishing needs every binary of the HEAD version" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  "synced\n" | save --force ($top | path join file.txt)
+  do { cd $top; main release-docs } | ignore
+  assert equal (^git -C $top log -1 --format=%s | str trim) "Sync the docs for the looprail release"
+  assert equal (^git -C $origin rev-parse main | str trim) (^git -C $top rev-parse HEAD | str trim)
+  do { cd $top; main release-docs } | ignore
+  ^git -C $top switch -q -c work
+  "more\n" | save --force ($top | path join file.txt)
+  assert error { do { cd $top; main release-docs } }
+  let commit = ^git -C $top rev-parse main | str trim
+  let short = $commit | str substring 0..6
+  assert equal (release-version-of $"2026.11.16-205420-($short)" $commit) $"2026.11.16-205420-($short)"
+  assert error { release-version-of $"2026.11.16-205420-($short)-dirty" $commit }
+  assert error { release-version-of "dev" $commit }
+  assert error { release-version-of "2026.11.16-205420-0000000" $commit }
+  let dir = dist-dir $top
+  mkdir $dir
+  "linux amd64" | save ($dir | path join looprail-linux-amd64)
+  assert error { write-sums $dir }
+  "linux arm64" | save ($dir | path join looprail-linux-arm64)
+  "darwin arm64" | save ($dir | path join looprail-darwin-arm64)
+  let files = write-sums $dir
+  assert equal ($files | path basename) [looprail-linux-amd64 looprail-linux-arm64 looprail-darwin-arm64 SHA256SUMS]
+  let sums = do { cd $dir; ^sha256sum looprail-linux-amd64 looprail-linux-arm64 looprail-darwin-arm64 }
+  assert equal (open --raw ($dir | path join SHA256SUMS)) $"($sums)\n"
+  assert equal (release-body "https://github.com/o/r" $commit "## Features") $"![LoopRails]\(https://github.com/o/r/raw/($commit)/assets/looprails.jpg\)\n\n## Features"
+  rm --recursive --force $top $origin
+}
+
 def main [] {
   let tests = [
     { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
@@ -261,6 +331,8 @@ def main [] {
     { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
     { name: "main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge", run: { test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge } }
+    { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
+    { name: "release-docs pushes main and publishing needs every binary of the HEAD version", run: { test release-docs pushes main and publishing needs every binary of the HEAD version } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

@@ -1,7 +1,7 @@
 # A GitHub issue taken from a branch and pull request to its merge.
 use common.nu *
 use worktree.nu [sanitize-branch]
-use branch.nu [push-branch]
+use branch.nu [push-branch work-branch]
 
 # The work an issue gives, from gh's JSON for it: its branch, worktree, title
 # and the task text, with every field the looprails it runs take as inputs.
@@ -19,7 +19,7 @@ export def ticket-of [issue: record, root: string] {
   ] | where {|p| $p | is-not-empty } | str join "\n\n"
   {
     issue: $issue.number, title: $issue.title, branch: $branch, worktree: $worktree
-    items: [{ branch: $branch, worktrees_root: $root, worktree: $worktree, task: $task }]
+    items: [{ branch: $branch, worktrees_root: $root, worktree: $worktree, task: $task, against: "" }]
   }
 }
 
@@ -29,8 +29,9 @@ export def ticket-of [issue: record, root: string] {
 # label, feature otherwise, and the slug its title, lowercase, at most 40
 # characters. The worktree is ROOT/<the branch as one folder name>. Prints
 # {"issue", "title", "branch", "worktree", "items": [...]}: one item holding
-# the branch, the root, the worktree and the issue with its comments as the
-# task, for the looprail steps that run on it.
+# the branch, the root, the worktree, the issue with its comments as the task
+# and an empty against, so docs-sync takes everything since the merge-base, for
+# the looprail steps that run on it.
 export def "main ticket" [
   issue: int # the issue's number
   root: string = ".worktrees" # the folder the worktrees live in
@@ -73,11 +74,14 @@ export def "main pr-open" [
 # Push the branch, mark its pull request ready and merge it with a merge commit.
 #
 # The merge closes the pull request and, through "Closes #<issue>", the issue.
-# Fails unless GitHub reports the pull request MERGED afterwards.
+# Fails unless GitHub reports the pull request MERGED afterwards. Then deletes
+# the branch on origin, unless GitHub already did, by its full ref so main is
+# never touched. The local branch is kept for worktree-remove.
 export def "main pr-merge" [
   url: string # the pull request's URL
 ] {
   let top = root
+  let branch = work-branch $top
   push-branch $top
   if (^gh pr view $url --json isDraft | from json | get isDraft) { ^gh pr ready $url }
   ^gh pr merge $url --merge
@@ -86,4 +90,9 @@ export def "main pr-merge" [
     error make --unspanned { msg: $"($url) is ($state | str lowercase) after the merge, not merged." }
   }
   print $"Merged ($url)."
+  let ref = $"refs/heads/($branch)"
+  if (^git -C $top ls-remote --exit-code origin $ref | complete).exit_code == 0 {
+    git-locked -C $top push --quiet origin --delete $ref | ignore
+  }
+  print $"Deleted ($branch) on origin."
 }

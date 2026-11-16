@@ -8,7 +8,7 @@ description = "Merges origin/main into the checkout's branch, has the code loop 
 # and code.toml on what they find broken. code.toml keeps its rules: failed
 # checks (conflict markers and unmerged files among them) go back to the coder
 # at most 20 times, and must_fix review findings back to implement at most
-# twice. A fast-forward or a branch already holding main runs neither. Nothing
+# once. A fast-forward or a branch already holding main runs neither. Nothing
 # is pushed.
 
 [inputs.static]

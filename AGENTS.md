@@ -4,14 +4,17 @@
 
 Every change runs through a looprail in [.agents/looprails/](.agents/looprails/), chosen by the size of the ask, never by which files it touches. Run looprails from the main checkout, through the MCP tools when available, otherwise with `looprail run --web <file>`.
 
-- **A quick, scoped ask** (a fix, a small feature, a docs change, with no ticket) runs `implement.toml` in an isolated worktree from an up-to-date `origin/main`, created by `worktree.toml` first. Only when the human explicitly asks for the change on main does it run in the main checkout itself.
-- **A bigger ask** becomes a GitHub ticket first (use the `github-issues` skill), then runs through `single-ticket`. Several independent tickets run through `multi-ticket`; tickets that build on each other run through `wave-tickets`.
+- **A quick, scoped ask** (a fix, a small feature, a docs change, with no ticket) runs `worktree.toml` to make an isolated worktree from an up-to-date `origin/main`, then `code.toml` in it. Only when the human explicitly asks for the change on main does `code.toml` run in the main checkout itself.
+- **A bigger ask** becomes a GitHub ticket first (use the `github-issues` skill), then runs through `single-ticket`, which takes it to a merged pull request.
+- **Several tickets** run through `wave-tickets`: independent tickets in one wave, and a later wave for tickets that build on earlier ones.
+- **Merging main into a branch** runs `merge-main`, **docs out of date** run `docs-sync`, and **a release**, when the human asks for one, runs `release`.
 - **An agent already running as a step of a looprail** does that step's work itself, in the checkout it was given. It never starts another looprail and never files a ticket to hand its task on.
 
 ## Environment
 
 - `nix develop` (`nix/dev/shell.nix`) is the development environment. All tools required to build, test, and run code in this repo are provided by the flake — use it rather than system tools.
-- `looprail-dev` is on the PATH inside `nix develop` and wraps the day-to-day commands: `check`, `lint`, `test`, `gen`, `run`, and `demo`. Run `looprail-dev <command> --help` for options.
+- `looprail-dev` is on the PATH inside `nix develop` and wraps the day-to-day commands: `check`, `lint`, `test`, `gen`, `run`, and `demo`. It also holds every command a looprail's shell steps run; the steps call nothing else. Run `looprail-dev <command> --help` for options.
+- Looprails run inside `nix develop`. Its `looprail-dev` is the build from when the shell was entered, so after changing `nix/dev/looprail-dev/*.nu`, or pulling such a change, re-enter `nix develop` (or `direnv reload`); otherwise a loop runs against the old command and fails with errors such as `output clean is missing`. A new `.nu` file must be added to Git first, since the flake sees only tracked files.
 - Go code lives in `looprail/`, and that's where `go` commands run. Nix files should either live in `nix/` or in the `flake.nix` and docs live in `README.md` or `docs` folder.
 
 ## Versioning
@@ -48,7 +51,7 @@ Update the matching doc in the same change:
 
 - looprail's line protocol → the types in `looprail/internal/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec`, written into `SPEC.md` and `looprail.schema.json`.
 - Install and upgrade → `docs/looprail-install.md`, and `README.md` for the overview.
-- Workflow → "How work runs" in this file, and the looprails in `.agents/looprails/` with their briefs.
+- Workflow → "How work runs" in this file, the looprails in `.agents/looprails/` with their briefs, and the repo's looprails in `README.md` ("In this repo").
 - Rules → this file.
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.
@@ -59,7 +62,7 @@ Never edit `SPEC.md`, `PROTOCOL.md`, `MCP.md` or `looprail.schema.json` by hand.
 
 - Work where "How work runs" puts you: in an isolated worktree on the work branch by default, and in the main checkout on `main` only when the human explicitly asks for that. Every ask is routed by its scope, never by the files it touches: a Markdown-only change gets no exception. Never edit any checkout or worktree but the one you were given. Inside nbot, you return the changes for review and commit nothing unless asked.
 - Commit to the work branch and push it routinely, always with the full refspec: `git push -u origin <branch>:refs/heads/<branch>`. A branch that tracks main can otherwise push to main, even when you name the branch.
-- Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge.
+- Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge. Asking for a release is asking for `release`'s docs commit and push to `main`.
 - Merge pull requests with a normal merge commit (`gh pr merge <pr> --merge`), never squash or rebase.
 - Once `gh pr view` shows the pull request is MERGED, update the local main, then remove the worktree and its branch from outside the worktree: `git worktree remove <path>` and `git branch -d <branch>`. Never do this before the merge. If `-d` refuses, investigate and tell the human rather than forcing with `-D`.
 - Never commit build output (`result`, the `looprail` binary, `.direnv/`).

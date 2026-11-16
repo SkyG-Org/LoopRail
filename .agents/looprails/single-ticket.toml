@@ -1,15 +1,18 @@
 name = "single-ticket"
-description = "Takes one GitHub issue from a worktree and a draft pull request through the code loop and a merge with main to its merge, then removes the worktree."
+description = "Takes one GitHub issue from a worktree and a draft pull request through the code loop, a docs sync and a merge with main to its merge, then removes the worktree."
 
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
 # The branch is <type>/<issue>/<slug> (bug or chore from the labels, feature
 # otherwise; the slug from the title) and the worktree <worktrees_root>/<the
 # branch as one folder name>. The pull request opens before the code runs, on an
-# empty "Start #<issue>" commit, and merges with a merge commit once the code
-# loop and merge-main pass, closing it and, through "Closes #<issue>", the
-# issue. GitHub CI is not waited on. A merge GitHub refuses, such as one main
-# moved under, goes back to merge-main at most twice.
+# empty "Start #<issue>" commit. After the code loop, docs-sync updates the
+# docs for everything the branch changed since its merge-base with origin/main,
+# in a commit of its own. The pull request merges with a merge commit once
+# merge-main passes, closing it and, through "Closes #<issue>", the issue, and
+# the branch is then deleted on origin. GitHub CI is not waited on. A merge
+# GitHub refuses, such as one main moved under, goes back to merge-main at most
+# twice, without syncing the docs again.
 
 [inputs.static]
 issue = { type = "int", description = "The number of the open GitHub issue to implement.", min = 1 }
@@ -25,7 +28,7 @@ issue = { type = "int", description = "The issue's number." }
 title = { type = "string", description = "The issue's title.", min_length = 1 }
 branch = { type = "string", description = "The branch of the change.", min_length = 1 }
 worktree = { type = "string", description = "The worktree's folder, relative to the main checkout.", min_length = 1 }
-items = { type = "list", description = "One item with the branch, the worktrees root, the worktree and the task, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" } } }
+items = { type = "list", description = "One item with the branch, the worktrees root, the worktree, the task and an empty against, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" }, against = { type = "string" } } }
 
 [[step.main]]
 kind = "shell"
@@ -63,16 +66,30 @@ needs = ["code"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev commit {{ steps.ticket.outputs.title }} --issue {{ inputs.issue }} --push"]
 
+[[step.docs]]
+kind = "looprail"
+description = "Updates the docs the branch's change since its merge-base with origin/main makes out of date."
+needs = ["commit"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/docs-sync.toml"
+
+[[step.docs-commit]]
+kind = "shell"
+description = "Commits the doc changes and pushes the branch."
+needs = ["docs"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = ["looprail-dev commit 'Sync the docs' --issue {{ inputs.issue }} --push"]
+
 [[step.merge]]
 kind = "looprail"
 description = "Merges origin/main into the branch, resolving conflicts or what the merge broke, and commits it."
-needs = ["commit"]
+needs = ["docs-commit"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/merge-main.toml"
 
 [[step.land]]
 kind = "shell"
-description = "Pushes the branch, marks the pull request ready and merges it into main, closing it."
+description = "Pushes the branch, marks the pull request ready, merges it into main, closing it, and deletes the branch on origin."
 needs = ["merge"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev pr-merge {{ steps.pr.outputs.url }}"]

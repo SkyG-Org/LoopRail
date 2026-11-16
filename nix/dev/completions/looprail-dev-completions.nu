@@ -62,6 +62,20 @@ export extern "looprail-dev wave-done" [
 export extern "looprail-dev wave-report" [
   waves: string
 ]
+export extern "looprail-dev release-check" [
+  since?: string
+]
+export extern "looprail-dev release-docs" []
+export extern "looprail-dev release-version" []
+export extern "looprail-dev release-build" [
+  os: string
+  arch: string
+  version: string
+]
+export extern "looprail-dev release-publish" [
+  version: string
+  notes: string
+]
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged

@@ -1,12 +1,13 @@
 name = "code"
-description = "Implements a task, reviews it, and sends the review's must_fix findings back to implement at most twice."
+description = "Implements a task, reviews it, and sends the review's must_fix findings back to implement at most once."
 
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
 # implement and review get this run's inputs of the same names. A review that
 # leaves .tmp/review/findings.md sends the run back to implement, whose
 # task-init takes the findings over as feedback, so the coder only fixes them.
-# Findings left after two returns ask a person. Nothing is committed or pushed.
+# That happens once: findings the second review leaves ask a person.
+# Nothing is committed or pushed.
 
 [inputs.static]
 task = { type = "string", description = "What to build or fix.", min_length = 1 }
@@ -32,4 +33,4 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev review-findings --exit-code"]
 accept_exit = [0]
 on_fail = "implement"
-max_loops = 2
+max_loops = 1

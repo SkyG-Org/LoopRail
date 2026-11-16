@@ -21,6 +21,11 @@ _looprail_dev() {
     'wave-plan:plan the first wave with an open ticket'
     'wave-done:exit 1 when the next wave should run'
     'wave-report:report the waves and their tickets'
+    'release-check:find the last release and whether looprail changed since it'
+    'release-docs:commit the synced docs and push main'
+    'release-version:build looprail with Nix and read its version'
+    'release-build:build one static release binary'
+    'release-publish:publish the GitHub release with the binaries'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
@@ -64,6 +69,12 @@ _looprail_dev() {
           _arguments '1:conflicted:(true false)' ;;
         commit)
           _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
+        release-check)
+          _arguments '1:since:' ;;
+        release-build)
+          _arguments '1:os:(linux darwin)' '2:arch:(amd64 arm64)' '3:version:' ;;
+        release-publish)
+          _arguments '1:version:' '2:notes:' ;;
         worktree-remove)
           _arguments '1:path:_files -/' ;;
         demo)

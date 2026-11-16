@@ -200,8 +200,8 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 	}
 }
 
-func TestCodeSendsReviewFindingsBackToImplementTwice(t *testing.T) {
-	for _, passes := range []int{1, 2, 3, 0} {
+func TestCodeSendsReviewFindingsBackToImplementOnce(t *testing.T) {
+	for _, passes := range []int{1, 2, 0} {
 		t.Run(fmt.Sprint(passes), func(t *testing.T) {
 			f, err := looprail.Load("../../../.agents/looprails/code.toml")
 			if err != nil {
@@ -228,7 +228,7 @@ func TestCodeSendsReviewFindingsBackToImplementTwice(t *testing.T) {
 			}
 			runs, wantCode, questions := passes, 0, 0
 			if passes == 0 {
-				runs, wantCode, questions = 3, 1, 1
+				runs, wantCode, questions = 2, 1, 1
 			}
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)

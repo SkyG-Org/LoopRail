@@ -1,0 +1,16 @@
+Write the release notes for LoopRails, for everything on main since `{{ steps.check.outputs.base }}` (the last looprail release is `{{ steps.check.outputs.previous }}`). You are a step of a looprail: change no file, commit nothing, start no looprail and file no ticket.
+
+- Read what changed with `git log --first-parent {{ steps.check.outputs.base }}..HEAD` and `git diff {{ steps.check.outputs.base }} HEAD -- {{ steps.check.outputs.paths }}`.
+- Find the pull requests the merges came from, and the issues they close, with `gh pr list --state merged --search <sha>` and `gh pr view <n> --json title,body,closingIssuesReferences`. Get the repo with `gh repo view --json nameWithOwner`.
+- Read the docs the change added or changed (`README.md`, `looprail/SPEC.md`, `looprail/PROTOCOL.md`, `looprail/MCP.md`, `docs/looprail-install.md`) to link a feature to the section that documents it: a GitHub link to the file on main (`blob/main/<path>` under the repo), ending in the section's anchor.
+
+The notes are Markdown, short, and in plain sentences, in two sections:
+
+- `## Features`: only the top-level features a user of looprail would notice, one bullet each: what it does in one sentence, with a link to its docs when it has any. Several changes to one feature are one bullet.
+- `## Fixes and small changes`: bug fixes, patches and small changes, one short bullet each, ending with the issue it fixes (`#123`) when there is one, else the pull request. Join small changes that belong together.
+
+Leave out a section that has nothing in it, and leave out refactors, tests and CI changes that a user cannot see. No title, no version and no preamble: the release has its own title.
+
+- Name the product LoopRails in the prose, in capitals as written here. Keep `looprail` only where it is a command, a file name or a path, such as `looprail run` or `.agents/looprails/`.
+
+End with a JSON object: `notes` is the notes.

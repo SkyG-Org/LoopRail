@@ -1,11 +1,11 @@
 ---
 name: github-issues
-description: Create GitHub issues for SkyG-Org/LoopRail with every required field and label filled in, as AGENTS.md asks. Use whenever a request is too big for a quick implement run and must be turned into an issue for single-ticket, multi-ticket or wave-tickets.
+description: Create GitHub issues for SkyG-Org/LoopRail with every required field and label filled in, as AGENTS.md asks. Use whenever a request is too big for a quick code run and must be turned into an issue for single-ticket or wave-tickets.
 ---
 
 # GitHub issues for SkyG-Org/LoopRail
 
-Requests that are too big for `implement.toml` become GitHub issues, then run through `single-ticket`. Every issue must be complete before it is filed.
+A quick ask runs `code.toml` in a worktree from `worktree.toml`, with no issue. A request too big for that becomes a GitHub issue, which runs through `single-ticket`; several issues run through `wave-tickets`. Every issue must be complete before it is filed.
 
 ## 1. Pick the type label (exactly one)
 
