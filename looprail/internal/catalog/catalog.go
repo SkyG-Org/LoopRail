@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/BurntSushi/toml"
 
@@ -145,16 +146,22 @@ type Listing struct {
 	Clashes   []Clash  `json:"clashes"`
 }
 
+var warnedDirs sync.Map
+
 // LooprailsDir is the looprails folder of a scope's directory. A directory
 // that has only .agents/workflows, the folder's name before the rename to
-// looprails, has that one, until the next release.
+// looprails, has that one, with a warning on stderr, until the next release.
 func LooprailsDir(dir string) string {
 	now := filepath.Join(dir, ".agents", "looprails")
 	if _, err := os.Stat(now); err == nil {
 		return now
 	}
-	if st, err := os.Stat(filepath.Join(dir, ".agents", "workflows")); err == nil && st.IsDir() {
-		return filepath.Join(dir, ".agents", "workflows")
+	old := filepath.Join(dir, ".agents", "workflows")
+	if st, err := os.Stat(old); err == nil && st.IsDir() {
+		if _, warned := warnedDirs.LoadOrStore(old, true); !warned {
+			fmt.Fprintf(os.Stderr, "looprail: %s is deprecated, move it to %s\n", old, now)
+		}
+		return old
 	}
 	return now
 }
