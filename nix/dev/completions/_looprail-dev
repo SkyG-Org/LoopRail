@@ -3,6 +3,7 @@
 _looprail_dev() {
   local -a commands
   commands=(
+    'check:run read-only named checks'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
@@ -14,6 +15,9 @@ _looprail_dev() {
     command) _describe -t commands 'looprail-dev command' commands ;;
     args)
       case $words[1] in
+        check)
+          _arguments '--staged[check an isolated export of the index]' \
+            '1:check:(all go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build)' ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \

@@ -5,13 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	acp "github.com/coder/acp-go-sdk"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	acp "github.com/coder/acp-go-sdk"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
 )
@@ -51,6 +52,23 @@ func startSpec(t *testing.T, spec Spec, flags ...string) (*Session, *syncBuffer,
 		t.Cleanup(func() { s.Close() })
 	}
 	return s, stderr, err
+}
+
+func TestOpaqueArgv(t *testing.T) {
+	want := "spaces 'quotes' \"double\" ; $(echo expanded) $HOME * \\ backslash\nsecond line"
+	s, _, err := start(t, "", false, "-reply", want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	turn, err := s.Prompt(ctx, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(turn.Text); got != "Done.\n"+want {
+		t.Fatalf("reply passed through argv = %q, want %q", got, "Done.\n"+want)
+	}
 }
 
 func TestModelApplied(t *testing.T) {

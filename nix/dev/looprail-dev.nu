@@ -54,6 +54,15 @@ def main [] {
   help main
 }
 
+# Run a read-only named check, or all checks. See docs/checks.md for coverage.
+def "main check" [
+  name: string = "all"
+  --staged # check an isolated export of the Git index
+] {
+  let flags = if $staged { ["--staged"] } else { [] }
+  ^python3 -B (root | path join nix dev check.py) $name ...$flags
+}
+
 # Fix and check formatting, vet and staticcheck. TARGET is go, nix or all.
 #
 # Formatters rewrite files in place. staticcheck and go vet have no fixer, so

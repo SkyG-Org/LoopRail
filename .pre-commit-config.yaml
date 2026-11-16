@@ -1,0 +1,81 @@
+repos:
+  - repo: local
+    hooks:
+      - id: go-format
+        name: Go formatting
+        entry: nix develop --command looprail-dev check go-format --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: nix-format
+        name: Nix formatting
+        entry: nix develop --command looprail-dev check nix-format --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: vet
+        name: Go vet
+        entry: nix develop --command looprail-dev check vet --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: staticcheck
+        name: Staticcheck
+        entry: nix develop --command looprail-dev check staticcheck --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: tidy
+        name: Go dependency tidy
+        entry: nix develop --command looprail-dev check tidy --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: generated
+        name: Generated contracts and guide
+        entry: nix develop --command looprail-dev check generated --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: format
+        name: Format and load error contracts
+        entry: nix develop --command looprail-dev check format --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: std
+        name: Std protocol contracts
+        entry: nix develop --command looprail-dev check std --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: mcp
+        name: MCP contracts
+        entry: nix develop --command looprail-dev check mcp --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: acp
+        name: Fake ACP harness contracts
+        entry: nix develop --command looprail-dev check acp --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: shell
+        name: Shell environment and output contracts
+        entry: nix develop --command looprail-dev check shell --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: tooling
+        name: Check runner regression tests
+        entry: nix develop --command looprail-dev check tooling --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: nix-build
+        name: Nix package and vendorHash
+        entry: nix develop --command looprail-dev check nix-build --staged
+        language: system
+        pass_filenames: false
+        always_run: true

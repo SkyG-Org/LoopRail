@@ -7,18 +7,19 @@ description: Use when choosing which tests to run for a change to the LoopRail r
 
 Run through `looprail-dev test <mode>` inside `nix develop`. Outside it, `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc` or `chromium` skip themselves, so the run proves less.
 
-| Mode | Runs | Use it |
-| --- | --- | --- |
-| `unit` | `go test ./...` from `looprail/` | while editing |
+| Mode       | Runs                                                                                                                                                                                                                                                   | Use it                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `unit`     | `go test ./...` from `looprail/`                                                                                                                                                                                                                       | while editing                               |
 | `affected` | the packages the branch's changes reach: the changed packages, everything importing them, and the packages whose tests read a changed file (`.agents/looprails/`, `docs/looprail-install.md`); everything when `go.mod`, `go.sum` or the flake changed | before every push; the local gates run this |
-| `race` | `affected` with `-race` | to prove a race fix on the test itself |
-| `all` | `go test -count=1 ./...` | a full run with nothing from the cache |
+| `race`     | `affected` with `-race`                                                                                                                                                                                                                                | to prove a race fix on the test itself      |
+| `all`      | `go test -count=1 ./...`                                                                                                                                                                                                                               | a full run with nothing from the cache      |
 
 Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode. To prove a race fix, run the test itself: `looprail-dev test race --run TestName --count 20 ./internal/engine`. One passing run proves nothing.
 
-Rules for tests (the full list is in AGENTS.md):
+Rules for deterministic tests under `-race`:
 
-- `t.Error` and `t.Fatal` only from the test's own goroutine.
-- Wait with `internal/waitfor`, never a sleep or a hand-written loop.
-- No package-level var as a test knob; put the value on the struct or an unexported option.
-- A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work.
+- Call `t.Error` and `t.Fatal` only from the test's own goroutine (cleanups count). A goroutine sends its result over a channel, and the test checks it.
+- Don't add a package-level var as a knob for tests. Put the value on the struct, or in an unexported option that defaults to the production constant.
+- Wait for background work with `waitfor.WaitFor`, never with one read straight after a related event or a fixed sleep.
+- A harness whose work outlives the test, such as a process that writes after the test returns, registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
+- Prove a race fix with `looprail-dev test race --run <Test> --count 20 <pkg>`. One passing run proves nothing.

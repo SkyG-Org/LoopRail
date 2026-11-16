@@ -1,0 +1,92 @@
+# Repository checks
+
+Enter `nix develop`. Every check runs independently as `looprail-dev check <name>`;
+`looprail-dev check all` runs every check and reports all failures. These commands
+report rather than fix files. Use `looprail-dev lint all` to fix formatting,
+`looprail-dev gen` to regenerate contracts, and `go mod tidy` from `looprail/` to
+fix dependency metadata. Review those changes yourself.
+
+| Name          | What runs                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `go-format`   | `gofmt -l`; fails when any Go file needs formatting                                                                                                           |
+| `nix-format`  | `nixpkgs-fmt --check` on repository Nix files                                                                                                                 |
+| `vet`         | `go vet ./...`                                                                                                                                                |
+| `staticcheck` | `staticcheck ./...`                                                                                                                                           |
+| `tidy`        | `go mod tidy -diff`; fails on untidy go.mod/go.sum without rewriting them                                                                                     |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/guidedoc` tests; checks generated SPEC, schema, PROTOCOL, MCP and guide without rewriting them              |
+| `format`      | `internal/spec`, `rules`, `looprail` and `tmpl` tests: schema/loader agreement, documented examples, load errors through rules, field and rule coverage       |
+| `std`         | All `internal/std` tests, including wire field coverage and accepted replies                                                                                  |
+| `mcp`         | All `internal/mcpserver` tests, including catalog/tool/state agreement                                                                                        |
+| `acp`         | `internal/harness` tests except `TestClaude*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
+| `shell`       | `TestShell*` in `internal/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                            |
+| `tooling`     | Python unittest tests of snapshot isolation, build selection, command routing, hooks and completions                                                          |
+| `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
+
+Go check runs use `-count=1` and a five-minute per-package timeout. The ACP check
+does not call a paid model or depend on credentials. These are regression checks
+of the current contracts, not proof of backwards compatibility or a replacement
+for reviewing intentional format/protocol changes. They do not enforce design,
+comment quality, all documentation obligations, or deterministic concurrency by
+static analysis. Keep the rules in the testing skill. The broader final gates
+remain `looprail-dev lint all`, `looprail-dev gen --check` and
+`looprail-dev test affected`; the latter can include external integration tests.
+
+## Pre-commit setup
+
+The flake supplies Python and pre-commit. Installation is explicit, never a shell
+startup side effect:
+
+```sh
+nix develop
+pre-commit validate-config
+pre-commit install
+```
+
+Inspect existing hooks and `git config --get core.hooksPath` before installation.
+Do not overwrite another hook manager or change that setting blindly. Pre-commit
+normally chains existing hooks; coordinate installation if this checkout already
+uses a manager. No hooks or user Git configuration are installed by the checks.
+
+All named checks are separate local hooks in `.pre-commit-config.yaml`. Each
+enters the Nix environment and runs `looprail-dev check <name> --staged`. A commit
+therefore checks the index, including staged additions and deletions, not all
+files visible in the working directory. You can also run one yourself:
+
+```sh
+looprail-dev check tidy --staged
+pre-commit run
+```
+
+Pre-commit temporarily hides unstaged tracked edits, but does **not** hide
+untracked files. Each check additionally exports the index with `git
+checkout-index` to a fresh temporary directory, so neither untracked source nor
+unstaged edits can satisfy a staged test. The export does not stage anything,
+create commits, change branches, or manage a stash. It is removed on completion.
+Even `pre-commit run --all-files` uses the index with these hooks; use plain
+`looprail-dev check all` to test work in progress. Stage new check tooling before
+trying its staged form. Do not edit the index concurrently with a hook run.
+Ignored local caches/config are absent from snapshots; checks must not require
+them. Git submodules are not exported recursively (this repository has none).
+
+The staged Nix build uses a path flake of that export so newly staged files are
+included without needing a commit. The path flake receives HEAD's commit timestamp
+(epoch for an initial commit) as `lastModified` metadata; its revision is `dirty`,
+not a release Git revision. Nix's normal Git-flake build in the working checkout
+omits untracked files; the standalone build check refuses untracked Nix/Go build
+inputs rather than silently validating an incomplete source tree. Stage reviewed
+inputs yourself; checks never do this for you.
+
+`nix-build` selects on `flake.nix`, `flake.lock`, everything under `nix/`, and
+`looprail/go.mod`/`go.sum`, including deletions. Hooks compare the index to HEAD
+(and support the initial commit). Standalone checks compare to the merge-base
+with origin/main plus local/untracked changes, falling back to HEAD. To build
+regardless of that selection, run `nix build .#looprail`. When dependency changes
+cause a hash mismatch, update `vendorHash` in `flake.nix` to the reported `got:`
+hash after reviewing the dependency update. Nix packaging skips tests; the
+contract and affected tests run separately.
+
+The first run may fetch Nix inputs, Go modules and build dependencies and can be
+slow or fail without network/cache access. A successful build validates the
+current platform, not all supported platforms. Snapshot exports also trade some
+extra disk I/O for index correctness. Hooks are local and opt-in, can be bypassed,
+and are not a server-side merge or security boundary.
