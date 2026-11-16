@@ -11,9 +11,9 @@ A quick ask runs `code.toml` in a worktree from `worktree.toml`, with no issue. 
 
 `bug`, `feature`, or `chore`. Never two of these on one issue.
 
-## 2. Pick the area label and project
+## 2. Pick the area label
 
-Add `area: repo-quality` when the work is about keeping this repo healthy. Every issue goes in the org project **nbot looprails**. Every issue is in exactly one project.
+Add `area: repo-quality` when the work is about keeping this repo healthy.
 
 ## 3. GitHub issue type (`--type`)
 
@@ -53,7 +53,6 @@ gh issue create --repo SkyG-Org/LoopRail \
   --title "<what is wrong, in one line>" \
   --label <type-label> --label area:repo-quality \
   --type <Bug|Feature|Task> \
-  --project "nbot looprails" \
   --body "<body>"
 ```
 
