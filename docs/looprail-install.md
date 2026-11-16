@@ -88,10 +88,10 @@ The tools the server offers are in the [MCP reference](../looprail/MCP.md).
 
 looprail was called nbot-wf, and looprails were called workflows. Until the next release, the old names still work, and each one says it is deprecated:
 
-- A project's `.nbot-wf/` folder moves to `.looprail/` the first time looprail looks for runs there, and a link takes its place, so the runs started before the upgrade are still listed, shown and resumed, and an nbot-wf that is still running writes where looprail reads. The moved folder gets a `.gitignore` of its own, since one that names `.nbot-wf` no longer covers it.
-- Looprail files in `.agents/workflows/` are found when the folder has no `.agents/looprails/`.
+- A project's `.nbot-wf/` folder moves to `.looprail/` the first time looprail looks for runs there, and a link takes its place, with a warning on stderr, so the runs started before the upgrade are still listed, shown and resumed, and an nbot-wf that is still running writes where looprail reads. The moved folder gets a `.gitignore` of its own, since one that names `.nbot-wf` no longer covers it.
+- Looprail files in `.agents/workflows/` are found when the folder has no `.agents/looprails/`, with a warning on stderr the first time.
 - looprail reads `NBOT_WF_MODELS`, `NBOT_WF_MCP_SERVERS` and `NBOT_WF_KILL_AFTER` when the `NBOT_LR_` variable is unset, with a warning on stderr the first time, and sets `NBOT_WF_OUTPUTS` and `NBOT_WF_RUN_DIR` for a step next to the new ones.
-- The MCP server answers the old tool names (`start_workflow`, `get_workflow_status` and the rest) and the resources `nbot://workflows/spec` and `nbot://workflows/guide`. A file's own tool is now `looprail_<name>`.
+- The MCP server answers the old tool names (`start_workflow`, `get_workflow_status` and the rest) and the resources `nbot://workflows/spec` and `nbot://workflows/guide`, each described as deprecated. A file's own tool is now `looprail_<name>`.
 
 `looprail install` registers the server as `looprail`, and leaves an `nbot-wf` registration from an earlier install in place: remove that one by hand, or the harness starts both servers.
 

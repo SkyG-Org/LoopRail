@@ -1,6 +1,7 @@
 package rundir
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -34,6 +35,7 @@ func migrate(old, dir string) {
 		return
 	}
 	_ = os.Symlink(dirName, old)
+	fmt.Fprintf(os.Stderr, "looprail: moved the deprecated %s to %s; the link left in its place goes away in the next release\n", old, dir)
 	// A .gitignore that names the old folder doesn't cover the new one.
 	if _, err := os.Lstat(filepath.Join(dir, ".gitignore")); os.IsNotExist(err) {
 		_ = os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*\n"), 0o644)
