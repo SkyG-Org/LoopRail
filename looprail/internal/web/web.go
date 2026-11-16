@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -127,12 +128,16 @@ type stepView struct {
 	Recent   []liveLine      `json:"recent,omitempty"`
 	// Tools counts the tool calls the step's agents started.
 	Tools int `json:"tools,omitempty"`
+	// labels name a for_each step's items by the values of each, by index.
+	each   []any
+	labels []string
 }
 
 type itemView struct {
 	Attempts []attemptView  `json:"attempts,omitempty"`
 	Dropped  int            `json:"dropped,omitempty"`
 	Index    int            `json:"index"`
+	Label    string         `json:"label,omitempty"`
 	Status   string         `json:"status"`
 	Error    string         `json:"error,omitempty"`
 	Outcome  string         `json:"outcome,omitempty"`
@@ -260,6 +265,10 @@ func (w *Web) ChildChanged(ev engine.Event, st *engine.StepState) {
 	s := w.step(ev.Step)
 	if ev.Kind != "" {
 		s.Kind = ev.Kind
+	}
+	// Every event of a loop shares its list's array, so only a new loop relabels.
+	if st != nil && len(st.Each) > 0 && (len(s.each) != len(st.Each) || &s.each[0] != &st.Each[0]) {
+		s.label(st.Each)
 	}
 	if ev.Item != nil {
 		it := s.item(*ev.Item)
@@ -400,9 +409,29 @@ func (s *stepView) item(i int) *itemView {
 		}
 	}
 	it := &itemView{Index: i, Status: engine.Pending}
+	if i < len(s.labels) {
+		it.Label = s.labels[i]
+	}
 	s.Items = append(s.Items, it)
 	slices.SortFunc(s.Items, func(a, b *itemView) int { return a.Index - b.Index })
 	return it
+}
+
+// label names the items of s by the values in each, as JSON.
+func (s *stepView) label(each []any) {
+	s.each, s.labels = each, make([]string, len(each))
+	for i, v := range each {
+		b, err := json.Marshal(v)
+		if err != nil {
+			b = fmt.Append(nil, v)
+		}
+		s.labels[i] = string(b)
+	}
+	for _, it := range s.Items {
+		if it.Index < len(s.labels) {
+			it.Label = s.labels[it.Index]
+		}
+	}
 }
 
 // Live keeps the last lines a running unit wrote, thought or said. It makes

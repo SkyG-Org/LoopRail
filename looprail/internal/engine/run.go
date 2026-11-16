@@ -212,7 +212,10 @@ func (r *run) start(n *node) {
 func (r *run) launch(n *node, sc *scope, retry *Retry) {
 	n.st.Started, n.st.Finished, n.st.Output = nil, nil, ""
 	r.ck.begin(n.st)
-	n.st.Items = nil
+	n.st.Items, n.st.Each = nil, nil
+	if n.step.ForEachRef != nil {
+		n.st.Each, _ = forEachList(n.step, sc)
+	}
 	n.running = true
 	r.active++
 	ctx, cancel := context.WithCancel(r.ctx)

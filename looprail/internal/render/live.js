@@ -185,7 +185,11 @@ document.addEventListener('DOMContentLoaded', function () {
     return v && v.items ? v.items : [];
   }
 
-  var itemW = 132, itemH = 48, svgNS = 'http://www.w3.org/2000/svg';
+  // itemName is what an item of a for_each step is called: the value it runs
+  // for, as JSON, or its number when the page does not know the value.
+  function itemName(it) { return it.label || 'item ' + it.index; }
+
+  var itemW = 172, itemH = 48, svgNS = 'http://www.w3.org/2000/svg';
   function svgEl(tag, attrs, text) {
     var e = document.createElementNS(svgNS, tag);
     Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
@@ -206,9 +210,9 @@ document.addEventListener('DOMContentLoaded', function () {
         var g = have.get(String(it.index));
         if (!g) {
           g = svgEl('g', { 'data-id': n.dataset.id + '~' + it.index, 'data-item': it.index, 'data-parent': n.dataset.id, 'data-of': path,
-            'data-layer': 0, 'data-w': itemW, 'data-h': itemH, tabindex: 0, role: 'button', 'aria-label': 'item ' + it.index });
-          g.append(svgEl('rect', { class: 'box', width: itemW, height: itemH, rx: 9 }),
-            svgEl('text', { class: 'nname', x: 12, y: 21 }, 'item ' + it.index),
+            'data-layer': 0, 'data-w': itemW, 'data-h': itemH, tabindex: 0, role: 'button' });
+          g.append(svgEl('title'), svgEl('rect', { class: 'box', width: itemW, height: itemH, rx: 9 }),
+            svgEl('text', { class: 'nname', x: 12, y: 21 }),
             svgEl('text', { class: 'nstat', x: itemW - 10, y: 37 }),
             svgEl('use', { class: 'ic kic', href: '#icon-' + (n.dataset.kind || 'foreach'), x: 12, y: 26, width: 13, height: 13 }));
           fl.append(g);
@@ -217,6 +221,12 @@ document.addEventListener('DOMContentLoaded', function () {
         var cls = 'node item st-' + it.status + (deck && deck.item === it.index && deck.path === path ? ' picked' : '');
         if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
         g.querySelector('.nstat').textContent = says(it.status);
+        var name = itemName(it), chars = Array.from(name.replace(/\s+/g, ' '));
+        if (g.getAttribute('aria-label') !== name) {
+          g.setAttribute('aria-label', name);
+          g.querySelector('title').textContent = name;
+          g.querySelector('.nname').textContent = chars.length > 20 ? chars.slice(0, 19).join('') + '…' : chars.join('');
+        }
         have.delete(String(it.index));
       });
       have.forEach(function (g) { g.replaceWith(); changed = true; });
@@ -366,7 +376,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function itemBody(v, it, into) {
     var line = el('div', 'xhead statusline'), time = el('span', 'xtime', elapsed(it.started, it.finished));
     if (it.started && !it.finished) time.dataset.started = it.started;
-    line.append(el('span', 'st st-' + it.status, says(it.status)), el('strong', 'xname', v.name + ' · item ' + it.index), icon(v.kind), el('span', 'xkind', v.kind || ''), time);
+    line.append(el('span', 'st st-' + it.status, says(it.status)), el('strong', 'xname', v.name + ' · ' + clip(itemName(it))), icon(v.kind), el('span', 'xkind', v.kind || ''), time);
     into.append(line);
     if (it.error) into.append(el('pre', 'err', it.error));
     var dl = el('dl', 'xmeta');
@@ -440,7 +450,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var m = attemptNumber(j, it.dropped);
             var itemDetails = el('details', 'execution');
             itemDetails.id = detail.id + '-item-' + it.index + '-attempt-' + m;
-            itemDetails.append(el('summary', '', 'Item ' + it.index + ' · attempt ' + m + (itemAttempt.kind === 'retry' ? ' · retried' : '') + ' · ' + says(itemAttempt.status)));
+            itemDetails.append(el('summary', '', clip(itemName(it)) + ' · attempt ' + m + (itemAttempt.kind === 'retry' ? ' · retried' : '') + ' · ' + says(itemAttempt.status)));
             var itemLink = el('a', '', 'Link to item attempt'); itemLink.href = detailHash(cardOf.get(path).id, itemDetails.id); itemDetails.append(itemLink);
             if (itemAttempt.output) itemDetails.append(el('pre', '', itemAttempt.output));
             if (itemAttempt.error) itemDetails.append(el('pre', 'err', itemAttempt.error));
@@ -654,7 +664,7 @@ document.addEventListener('DOMContentLoaded', function () {
     next.addEventListener('click', function () { flip(1); });
     shut.addEventListener('click', closeDeck);
     var at = list.indexOf(it);
-    head.replaceChildren(el('h3', 'decktitle', (card ? card.querySelector('.name').textContent : deck.path) + ' · item ' + deck.item),
+    head.replaceChildren(el('h3', 'decktitle', (card ? card.querySelector('.name').textContent : deck.path) + ' · ' + (it ? clip(itemName(it)) : 'item ' + deck.item)),
       el('span', 'deckcount', at < 0 ? 'not started' : (at + 1) + ' of ' + list.length + ' items'), prev, next, shut);
     var fresh = el('article', 'xcard item st-' + (it ? it.status : 'pending') + ' k-' + (v ? v.kind : ''));
     if (it && v) {

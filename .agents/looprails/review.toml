@@ -1,29 +1,33 @@
 name = "review"
 description = "Reviews the worktree's change once against main and sorts the findings into must_fix, optional_fix and ignore, all locally."
 
-# The audit leaves the findings in the worktree:
-#   review-findings.md    the must_fix findings of this pass (gone when there
+# The audit leaves the findings in the worktree's .tmp/review/:
+#   findings.md           the must_fix findings of this pass (gone when there
 #                         are none)
 #   optional-findings.md  the optional_fix findings. It is kept between runs: a
 #                         finding already in it is known, and the audit leaves
 #                         it out when the review finds it again.
 # The ignore findings are only in the audit's output.
-#   looprail run .agents/looprails/review.toml '{"branch": "feature/live-trace", "worktree": ".worktrees/live-trace"}'
-# The task the change implements is in task.md in the worktree root.
+#   looprail run .agents/looprails/review.toml '{"worktree": ".worktrees/live-trace"}'
+# The task the change implements is in .tmp/task/task.md, which implement writes.
 # Findings never fail the run: the review is an agent step, not a gate,
 # because a gate that rejects with nowhere to send the rejection asks a person.
 
 [inputs.static]
-branch = { type = "string", description = "The git branch of the change.", min_length = 1 }
-worktree = { type = "string", description = "The folder of the worktree, relative to the folder it runs from.", min_length = 1 }
+worktree = { type = "string", description = "The checkout to review, relative to the directory looprail runs in.", min_length = 1, default = "." }
 
 [limits.agent.claude-agent-acp]
 max_parallel = 1
 
 [[step.diff]]
 kind = "shell"
-description = "Writes the change against main, committed or not, to review.diff in the worktree."
-run = ["sh .agents/looprails/scripts/review/diff.sh {{ inputs.worktree }}"]
+description = "Writes the change against main, committed or not, to a diff file in the worktree."
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev diff-compute > $NBOT_LR_OUTPUTS"]
+
+[step.diff.outputs]
+file = { type = "string", description = "The absolute path of the diff of the change against main.", min_length = 1 }
+files = { type = "list", description = "The paths the change touches." }
 
 [[step.review]]
 kind = "agent"

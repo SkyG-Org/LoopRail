@@ -79,10 +79,13 @@ def "test task-init writes feedback only when given" [] {
   let dir = $top | path join .tmp task
   mkdir (failure-dir $top)
   "old" | save (failure-dir $top | path join vet.failure)
+  mkdir ($top | path join .tmp review)
+  "old" | save ($top | path join .tmp review findings.md)
   do { cd $top; main task-init "the task" --feedback "fix it" } | ignore
   assert equal (open --raw ($dir | path join task.md)) "the task"
   assert equal (open --raw ($dir | path join feedback.md)) "fix it"
   assert not (failure-dir $top | path join vet.failure | path exists)
+  assert not ($top | path join .tmp review findings.md | path exists)
   do { cd $top; main task-init "the task" } | ignore
   assert not ($dir | path join feedback.md | path exists)
   rm --recursive --force $top

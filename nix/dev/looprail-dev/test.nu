@@ -7,7 +7,7 @@ const changes_everything = ["looprail/go.mod" "looprail/go.sum" "flake.nix" "fla
 # Repo files that a package's tests read, besides the package that owns them.
 # A key ending in / covers everything below it.
 const read_by_tests = {
-  ".agents/looprails/": ["looprail" "looprail/internal/spec"]
+  ".agents/looprails/": ["looprail" "looprail/internal/spec" "looprail/internal/engine"]
   "docs/looprail-install.md": ["looprail/internal/guidedoc"]
   "assets/looprails.jpg": ["looprail/internal/guidedoc"]
 }

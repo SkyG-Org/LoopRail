@@ -152,69 +152,49 @@ func shell(name, body string) string {
 	return "\n[[step." + name + "]]\nkind = \"shell\"\ndescription = \"Runs it.\"\nrun = [\"true\"]\n" + body + "\n"
 }
 
-func TestImplementCheckPassRetries(t *testing.T) {
-	for _, succeeds := range []int{1, 2, 3, 4, 21, 22, 0} {
-		t.Run(fmt.Sprint(succeeds), func(t *testing.T) {
+func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
+	for _, passes := range []int{1, 2, 21, 0} {
+		t.Run(fmt.Sprint(passes), func(t *testing.T) {
 			f, err := looprail.Load("../../../.agents/looprails/implement.toml")
 			if err != nil {
 				t.Fatal(err)
 			}
 			fake := newFake()
-			fake.fn["check-pass"] = func(context.Context, *Task, int) Result {
-				return Result{Outputs: map[string]any{"checks": []any{map[string]any{"name": "vet"}, map[string]any{"name": "shell"}}}}
+			fake.fn["init"] = func(context.Context, *Task, int) Result {
+				return Result{Outputs: map[string]any{"base": "tree"}}
 			}
-			pass := 0
-			report := func(_ context.Context, _ *Task, _ int) Result {
-				pass++
-				checks := []any{}
-				if pass != succeeds {
-					checks = []any{map[string]any{"name": "vet"}, map[string]any{"name": "shell"}}
-				}
-				return Result{Outputs: map[string]any{"green": pass == succeeds, "checks": checks}}
-			}
-			fake.fn["gate-report"] = report
-			fake.fn["gate-report-again"] = report
-			fake.fn["ci-1"] = func(_ context.Context, _ *Task, call int) Result {
-				if pass == succeeds {
+			fake.fn["ci"] = func(_ context.Context, _ *Task, call int) Result {
+				if call == passes {
 					return Result{Accepted: true}
 				}
 				return Result{Err: errors.New("checks failed"), Rejected: true}
 			}
-			fake.fn["ci-1-red"] = func(context.Context, *Task, int) Result {
-				return Result{Err: errors.New("still red after ten fixes"), Stop: true}
-			}
+			var asked []Question
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			e := Engine{
 				File: f, RunDir: t.TempDir(),
-				Inputs:  map[string]any{"task": "test", "branch": "test", "worktree": "."},
+				Inputs:  map[string]any{"task": "test", "worktree": ".", "feedback": ""},
 				Runners: map[string]Runner{looprail.KindShell: fake, looprail.KindShellGate: fake, looprail.KindAgent: fake, looprail.KindLooprail: fake},
+				Attention: askFunc(func(_ context.Context, q Question) (string, error) {
+					asked = append(asked, q)
+					return "stop", nil
+				}),
 			}
-			wantCode, passes, record, red := 0, succeeds, 1, 0
-			if succeeds == 0 {
-				wantCode, passes, record, red = 1, 22, 0, 1
+			runs, wantCode, diffs, questions := passes, 0, 1, 0
+			if passes == 0 {
+				runs, wantCode, diffs, questions = 21, 1, 0, 1
 			}
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			cycles, repairs := (passes+1)/2, passes/2
-			originalRecord, repairRecord := 0, 0
-			if passes%2 == 0 {
-				repairRecord = record
-			} else {
-				originalRecord = record
-			}
-			for name, want := range map[string]int{
-				"code": cycles, "check-pass": cycles, "code-again": repairs,
-				"code-again-opus": 0, "lint-gen": cycles, "lint-gen-again": repairs,
-				"check": cycles * 2, "check-again": repairs * 2,
-				"test-affected": cycles, "gate-report": cycles,
-				"test-affected-again": repairs, "gate-report-again": repairs,
-				"record": originalRecord, "record-repair": repairRecord, "ci-1-red": red,
-			} {
+			for name, want := range map[string]int{"init": 1, "code": runs, "checks": runs, "ci": runs, "diff": diffs} {
 				if got := fake.calls[name]; got != want {
 					t.Errorf("%s ran %d times, want %d", name, got, want)
 				}
+			}
+			if len(asked) != questions || (questions == 1 && asked[0].Step != "ci") {
+				t.Errorf("asked %+v, want %d question from ci", asked, questions)
 			}
 		})
 	}
@@ -471,6 +451,9 @@ func TestForEach(t *testing.T) {
 	}
 	if file.Items[1].Status != Skipped || file.Items[0].Status != Passed {
 		t.Errorf("items %+v", file.Items)
+	}
+	if each := h.state("words").Each; len(each) != 3 || each[2].(map[string]any)["title"] != "c" {
+		t.Errorf("words runs over %v", each)
 	}
 	if h.state("empty").Status != Skipped {
 		t.Errorf("empty for_each is %s", h.state("empty").Status)

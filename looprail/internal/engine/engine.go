@@ -56,7 +56,9 @@ type StepState struct {
 	// item's fields and the outputs the step added.
 	Entries []any       `json:"entries,omitempty"`
 	Items   []ItemState `json:"items,omitempty"`
-	Error   string      `json:"error,omitempty"`
+	// Each is the list a for_each step's current loop runs over.
+	Each  []any  `json:"-"`
+	Error string `json:"error,omitempty"`
 	// Outcome tells a failure apart from a crash, as Limited does.
 	Outcome string `json:"outcome,omitempty"`
 	// Usage is what the harness reported, a lower bound.
