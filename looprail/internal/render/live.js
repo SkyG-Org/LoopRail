@@ -404,7 +404,7 @@ document.addEventListener('DOMContentLoaded', function () {
   deckBox.tabIndex = -1;
   dock.append(stripHead, strip, deckBox);
   var side = document.querySelector('.view .side');
-  if (side) side.prepend(dock); else if (graphBox) graphBox.after(dock);
+  if (side) side.querySelector('.panebtn').after(dock); else if (graphBox) graphBox.after(dock);
   var deck = null, stripCards = new Map(), nodeByID = new Map(), followed = '';
   $$('.flow .node').forEach(function (n) { nodeByID.set(n.dataset.id, n); });
 

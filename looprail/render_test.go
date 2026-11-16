@@ -181,10 +181,10 @@ func TestRenderShowsTheGateTheLoopAndTheEdges(t *testing.T) {
 			t.Errorf("the page does not show %q", want)
 		}
 	}
-	// build -> check, check -> checks, checks -> ship, and probe -> verdict
+	// inputs -> build, build -> check, check -> checks, checks -> ship, and probe -> verdict
 	// in the child.
-	if got := strings.Count(page, `class="e needs"`); got != 4 {
-		t.Errorf("%d needs edges, want 4", got)
+	if got := strings.Count(page, `class="e needs"`); got != 5 {
+		t.Errorf("%d needs edges, want 5", got)
 	}
 	if got := strings.Count(page, `class="e fail"`); got != 1 {
 		t.Errorf("%d on_fail edges, want 1", got)
@@ -268,9 +268,22 @@ func TestRenderStepsInTheOrderTheyRun(t *testing.T) {
 			t.Errorf("card %s is numbered %s, want %d", m[1], m[2], i+1)
 		}
 	}
-	want := []string{"step-build", "step-check", "step-checks", "step-checks.probe", "step-checks.verdict", "step-ship"}
+	want := []string{"step-inputs", "step-build", "step-check", "step-checks", "step-checks.probe", "step-checks.verdict", "step-ship"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("cards %v, want %v", got, want)
+	}
+}
+
+func TestRenderDrawsAnInputsNode(t *testing.T) {
+	page := renderPage(t, writeRenderLooprail(t))
+	if !strings.Contains(page, `class="node k-inputs"`) {
+		t.Error("the graph has no inputs node")
+	}
+	in := card(t, page, "step-inputs")
+	for _, want := range []string{"<h3>Inputs</h3>", "tag", "branch"} {
+		if !strings.Contains(in, want) {
+			t.Errorf("the inputs card does not hold %q", want)
+		}
 	}
 }
 
@@ -366,6 +379,7 @@ func selfContained(t *testing.T, page string) {
 			t.Errorf("href %q leaves the page", m[1])
 			continue
 		}
+		target, _, _ = strings.Cut(target, "~")
 		if !ids[target] {
 			t.Errorf("href %q points at no element of the page", m[1])
 		}
@@ -796,7 +810,7 @@ func TestRenderFolderShowsEveryLooprail(t *testing.T) {
 		`<option value="main">main</option>`, `<option value="sub">child-check</option>`,
 		`<div class="view" data-view="main" data-name="main">`, `<div class="view" data-view="sub" data-name="child-check">`,
 		`<section class="overview" id="main"`, `<section class="overview" id="sub"`,
-		`<a class="wf" href="#main">`, `<a class="wf" href="#sub">`,
+		`<a class="wf" href="#main~graph">`, `<a class="wf" href="#sub~graph">`,
 		"Builds, then runs the checks.", "Checks what the build left.",
 	} {
 		if !strings.Contains(page, want) {

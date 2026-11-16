@@ -43,8 +43,58 @@ document.addEventListener('DOMContentLoaded', function () {
     scrim.hidden = !(open && narrow.matches && graphish());
     $$('button[data-panel]').forEach(function (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.textContent = open ? 'Hide steps' : 'Show steps'; });
     if (remember && !narrow.matches) { try { localStorage.setItem(panelKey, open ? 'shown' : 'hidden'); } catch (e) { /* the choice lasts until the page reloads */ } }
+    layoutPanes();
   }
   function panelOpen() { return document.body.dataset.panel === 'shown'; }
+
+  // The step list, the graph and the right panel each hide with the button
+  // at their top, and a hidden one shrinks to a strip with its Show button.
+  var paneKey = 'looprail-panes', hiddenPanes = new Set(), paneNames = { left: 'Steps', graph: 'Graph', right: 'Details' }, strip = '2.75rem';
+  try { (localStorage.getItem(paneKey) || '').split(' ').forEach(function (p) { if (p === 'graph') hiddenPanes.add(p); }); } catch (e) { /* the choice lasts until the page reloads */ }
+  var staticPage = !document.getElementById('runbar');
+  if (staticPage) hiddenPanes.add('right');
+  function paneShown(p) { return p === 'left' ? panelOpen() : p === 'right' && mode === 'detail' || !hiddenPanes.has(p); }
+  function showDetails(on) {
+    if (!staticPage) return;
+    if (on) hiddenPanes.delete('right');
+    else if (paneShown('left') || paneShown('graph')) hiddenPanes.add('right');
+    layoutPanes();
+  }
+  function layoutPanes() {
+    // One pane always shows: a stored hidden graph comes back when nothing
+    // else would.
+    if (!paneShown('left') && !paneShown('right')) hiddenPanes.delete('graph');
+    var detail = mode === 'detail', left = paneShown('left'), graph = paneShown('graph'), right = paneShown('right');
+    var shown = [left, graph, right].filter(Boolean).length;
+    document.body.dataset.hide = Object.keys(paneNames).filter(function (p) { return !paneShown(p); }).join(' ');
+    $$('button[data-pane]').forEach(function (b) {
+      var on = paneShown(b.dataset.pane);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = b.ariaLabel = (on ? 'Hide ' : 'Show ') + paneNames[b.dataset.pane];
+      b.disabled = on && shown === 1;
+    });
+    var cols = [left ? '15rem' : strip, strip, strip];
+    if (graph) cols[1] = right ? (detail ? 'minmax(0,1.4fr)' : 'minmax(0,3fr)') : 'minmax(0,1fr)';
+    if (right) cols[2] = graph ? (detail ? 'minmax(22rem,1fr)' : 'minmax(18rem,1fr)') : 'minmax(0,1fr)';
+    var areas = '"outline stage right"';
+    // A hidden graph's strip stacks under the strip of the step list or of
+    // the details beside it, and the pane left showing takes the room.
+    if (!graph && !left) { cols = [strip, cols[2]]; areas = '"outline right"'; }
+    else if (!graph && !right) { cols = ['minmax(0,1fr)', strip]; areas = '"outline right"'; }
+    $$('.app').forEach(function (app) {
+      app.style.gridTemplateColumns = narrow.matches ? '' : cols.join(' ');
+      app.style.gridTemplateAreas = narrow.matches ? '' : areas;
+    });
+  }
+  $$('button[data-pane]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var p = b.dataset.pane;
+      if (p === 'left') { setPanel(!panelOpen(), true); return; }
+      if (hiddenPanes.has(p)) hiddenPanes.delete(p); else hiddenPanes.add(p);
+      try { localStorage.setItem(paneKey, Array.from(hiddenPanes).filter(function (p) { return p === 'graph'; }).join(' ')); } catch (e) { /* the choice lasts until the page reloads */ }
+      layoutPanes();
+    });
+  });
   function graphish() { return mode === 'graph' || mode === 'detail'; }
   setPanel(!narrow.matches && storedPanel(), false);
   narrow.addEventListener('change', function () { setPanel(!narrow.matches && storedPanel(), false); });
@@ -141,6 +191,7 @@ document.addEventListener('DOMContentLoaded', function () {
   $$('[data-mode]').forEach(function (b) {
     b.addEventListener('click', function () {
       if (!cur.view) return;
+      if (index && b.dataset.mode === 'overview') { go('index'); return; }
       lastMode = b.dataset.mode;
       go(cur.view.id + '~' + b.dataset.mode);
     });
@@ -154,26 +205,20 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     var id = cur.id, i = id ? v.order.get(id) : -1, n = v.cards.length;
-    var copy = (id ? v.cards[i] : v.overview).cloneNode(true);
-    copy.removeAttribute('id');
-    var technical = $('.secs', copy);
-    if (technical) { var details = document.createElement('details'), summary = document.createElement('summary');
-      details.className = 'secs'; summary.textContent = 'Technical details'; details.append(summary);
-      while (technical.firstChild) details.append(technical.firstChild);
-      technical.replaceWith(details);
-    }
-    v.panel.replaceChildren(copy);
+    v.panel.replaceChildren(cardCopy(id ? v.cards[i] : v.overview));
     v.el.dataset.mode = mode;
     if (narrow.matches && panelOpen()) setPanel(false, false);
     if (graphish() && v.fitGraph) v.fitGraph();
     if (mode === 'overview' && !$('#runbar')) { var activity = $('.activity-list', v.el); if (!activity.children.length) activity.append(v.overview.cloneNode(true)); }
     $$('[data-mode]', nav).forEach(function (b) { b.setAttribute('aria-current', b.dataset.mode === mode ? 'page' : 'false'); });
     document.body.dataset.mode = mode;
+    if (mode === 'graph' && staticPage) { if (cur.id) sideCard(v, cur.id); showDetails(!!cur.id); }
+    layoutPanes();
     document.body.dataset.stepPath = id ? v.cards[i].dataset.path || '' : '';
     var requestBox = $('#requests');
     if (requestBox) {
       if (mode === 'detail') v.detail.insertBefore(requestBox, v.panel);
-      else if (mode === 'graph') $('.side', v.el).prepend(requestBox);
+      else if (mode === 'graph') $('.side > .panebtn', v.el).after(requestBox);
       else $('.activity', v.el).prepend(requestBox);
       var target = window.looprailHash().target;
       $$('.request', requestBox).forEach(function (form) {
@@ -257,6 +302,8 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function reveal(v, id, behavior) {
+    var up = v.nodes.get(id).parentNode.closest('.node');
+    if (up && !up.classList.contains('expanded')) { openTo(up); if (v.refit) v.refit(); }
     for (var p = v.items.get(id).parentNode; p && p !== v.tree; p = p.parentNode) {
       if (p.tagName === 'DETAILS') p.open = true;
     }
@@ -296,6 +343,87 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
 
+  function mdInline(parent, text) {
+    var re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)/g, last = 0, m;
+    function add(tag, t) { var e = document.createElement(tag); e.textContent = t; parent.append(e); }
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.append(text.slice(last, m.index));
+      if (m[1] !== undefined) add('code', m[1]);
+      else if (m[2] !== undefined) add('strong', m[2]);
+      else if (m[3] !== undefined) add('em', m[3]);
+      else if (/^(https?:|#|[^:]*$)/.test(m[5])) { var a = document.createElement('a'); a.textContent = m[4]; a.href = m[5]; parent.append(a); }
+      else parent.append(m[0]);
+      last = re.lastIndex;
+    }
+    if (last < text.length) parent.append(text.slice(last));
+  }
+
+  // markdown renders a brief's text as headings, lists, quotes, code and
+  // paragraphs, building elements from text so nothing in it runs.
+  function markdown(text) {
+    var root = document.createElement('div'), lines = text.replace(/\r\n?/g, '\n').split('\n'), i = 0;
+    function el(tag, inline) { var e = document.createElement(tag); if (inline !== undefined) mdInline(e, inline); root.append(e); return e; }
+    while (i < lines.length) {
+      var line = lines[i], m;
+      if (!line.trim()) { i++; continue; }
+      if ((m = /^(```|~~~)/.exec(line))) {
+        var code = [];
+        for (i++; i < lines.length && lines[i].indexOf(m[1]) !== 0; i++) code.push(lines[i]);
+        i++;
+        el('pre').textContent = code.join('\n');
+      } else if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { el('h' + Math.min(m[1].length + 3, 6), m[2]); i++; }
+      else if (/^(-{3,}|\*{3,})\s*$/.test(line)) { el('hr'); i++; }
+      else if (/^>/.test(line)) {
+        var quote = [];
+        for (; i < lines.length && /^>/.test(lines[i]); i++) quote.push(lines[i].replace(/^>\s?/, ''));
+        el('blockquote').append(markdown(quote.join('\n')));
+      } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+        var list = el(/^\s*\d/.test(line) ? 'ol' : 'ul'), li = null;
+        for (; i < lines.length && lines[i].trim(); i++) {
+          var item = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
+          if (item) { li = document.createElement('li'); list.append(li); mdInline(li, item[1]); }
+          else if (li) li.append(' ' + lines[i].trim());
+          else break;
+        }
+      } else {
+        var para = [];
+        for (; i < lines.length && lines[i].trim() && !/^(```|~~~|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s)/.test(lines[i]); i++) para.push(lines[i].trim());
+        el('p', para.join(' '));
+      }
+    }
+    return root;
+  }
+
+  function briefScreen(copy) {
+    var sec = $('.sec.brief', copy);
+    if (!sec || !sec.requestFullscreen) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn briefscreen'; b.textContent = 'Full screen';
+    b.addEventListener('click', function () {
+      if (document.fullscreenElement === sec) document.exitFullscreen(); else sec.requestFullscreen();
+    });
+    sec.addEventListener('fullscreenchange', function () { b.textContent = document.fullscreenElement === sec ? 'Exit full screen' : 'Full screen'; });
+    $('h3', sec).after(b);
+  }
+
+  function cardCopy(src) {
+    var copy = src.cloneNode(true);
+    copy.removeAttribute('id');
+    var brief = $('.brieftext', copy);
+    if (brief) { var md = markdown(brief.textContent); md.className = 'brieftext md'; brief.replaceWith(md); briefScreen(copy); }
+    return copy;
+  }
+
+  // sideCard shows the picked step's card beside the graph, with the same
+  // detail as its own view.
+  function sideCard(v, id) {
+    var box = $('.sidecard', v.el);
+    if (!box) { box = document.createElement('div'); box.className = 'sidecard'; $('.side > .panebtn', v.el).after(box); }
+    var copy = cardCopy(v.cards[v.order.get(id)]);
+    $$('[id]', copy).forEach(function (e) { e.removeAttribute('id'); });
+    box.replaceChildren(copy);
+  }
+
   // pick selects box n in the graph, and Step view opens it; with a step's
   // detail open it opens the box's detail instead. The live page may take
   // the pick, to deal the step's executions or open its failure.
@@ -306,7 +434,16 @@ document.addEventListener('DOMContentLoaded', function () {
     mark(v);
     v.stepButton();
     var e = new CustomEvent('looprail-pick', { cancelable: true, detail: { id: n.dataset.id, path: n.dataset.path || '', mode: mode } });
-    if (document.dispatchEvent(e) && mode === 'detail') go(n.dataset.id, true);
+    if (!document.dispatchEvent(e)) return;
+    if (mode === 'detail') go(n.dataset.id, true);
+    else if (mode === 'graph') { sideCard(v, n.dataset.id); showDetails(true); }
+  }
+
+  function deselect(v) {
+    selectedID = cur.id = null;
+    mark(v);
+    v.stepButton();
+    showDetails(false);
   }
 
   // looprailGraph is what the live page drives the graph by. unwrapped lays
@@ -324,6 +461,8 @@ document.addEventListener('DOMContentLoaded', function () {
   function setOpen(n, open) {
     var t = toggleOf(n);
     n.classList.toggle('expanded', open);
+    var group = $$('.tree li.group', n.closest('.view')).filter(function (li) { return li.dataset.id === n.dataset.id; })[0];
+    if (group) $(':scope > details', group).open = open;
     t.setAttribute('aria-expanded', open ? 'true' : 'false');
     t.setAttribute('aria-label', (open ? 'Close' : 'Open') + ' the looprail ' + $(':scope > a .nname', n).textContent + ' runs');
   }
@@ -513,10 +652,21 @@ document.addEventListener('DOMContentLoaded', function () {
     return { w: maxX - minX, h: maxY - minY };
   }
 
-  if (picker) picker.addEventListener('change', function () { go(picker.value); });
+  if (picker) picker.addEventListener('change', function () { go(picker.value === 'index' ? 'index' : picker.value + '~graph'); });
 
   function wire(v) {
     $('.detail-back', v.el).addEventListener('click', back);
+    // In Graph a step picked from the list is picked as its box is, so its
+    // card opens in the details beside the graph.
+    v.tree.addEventListener('click', function (e) {
+      var a = e.target.closest('a.entry'), li = a && a.closest('li'), n = li && v.nodes.get(li.dataset.id);
+      if (!n || mode !== 'graph' || !staticPage || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      pick(n);
+      reveal(v, n.dataset.id, motion());
+      if (narrow.matches) setPanel(false, false);
+      if (paneShown('graph')) $('[data-graph="focus"]', v.el).click();
+    });
     v.statusFilter.addEventListener('change', function () { applyFilter(v); });
     var svg = $('svg.flow', v.graph), graphGroup = null, zoom = 1;
     $$('.node.k-looprail', v.graph).forEach(function (n) { if (toggleOf(n)) setOpen(n, false); });
@@ -595,6 +745,10 @@ document.addEventListener('DOMContentLoaded', function () {
       graphView(zoom !== 1);
       if (zoom !== 1) within(v.graph, n, 24, 'auto');
     }
+    v.tree.addEventListener('toggle', function (e) {
+      var li = e.target.closest('li.group'), n = li && v.nodes.get(li.dataset.id);
+      if (n && toggleOf(n) && n.classList.contains('expanded') !== e.target.open) toggle(n);
+    }, true);
     var drill = document.createElement('select'); drill.setAttribute('aria-label', 'Drill into a run group');
     var rootOption = document.createElement('option'); rootOption.value = ''; rootOption.textContent = 'Whole graph'; drill.append(rootOption);
     v.nodes.forEach(function (n, id) { if (!n.classList.contains('k-looprail')) return;
@@ -621,6 +775,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     v.graph.addEventListener('click', function (e) {
       var n = e.target.closest('.node'), t = e.target.closest('.toggle');
+      if (!n && !moved && mode === 'graph' && cur.id && !e.target.closest('.toggle')) { deselect(v); return; }
       if (!n || moved) return;
       e.preventDefault();
       e.stopPropagation();

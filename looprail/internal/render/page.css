@@ -5,7 +5,7 @@
   --hover: rgba(79, 70, 229, .07); --shadow: 0 1px 2px rgba(30, 30, 20, .05), 0 6px 18px rgba(30, 30, 20, .06);
   --k-shell: #2563eb; --k-shell-gate: #0e7490; --k-agent: #7c3aed;
   --k-agent-gate: #a21caf; --k-decision-model: #a16207; --k-human: #c2410c;
-  --k-api: #15803d; --k-mcp: #be123c; --k-looprail: #475569;
+  --k-api: #15803d; --k-mcp: #be123c; --k-looprail: #475569; --k-inputs: #0f766e;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
@@ -16,13 +16,13 @@
     --hover: rgba(139, 147, 255, .1); --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px rgba(0, 0, 0, .3);
     --k-shell: #60a5fa; --k-shell-gate: #22d3ee; --k-agent: #a78bfa;
     --k-agent-gate: #e879f9; --k-decision-model: #fbbf24; --k-human: #fb923c;
-    --k-api: #4ade80; --k-mcp: #fb7185; --k-looprail: #94a3b8;
+    --k-api: #4ade80; --k-mcp: #fb7185; --k-looprail: #94a3b8; --k-inputs: #2dd4bf;
   }
 }
 .k-shell { --k: var(--k-shell) } .k-shell-gate { --k: var(--k-shell-gate) }
 .k-agent { --k: var(--k-agent) } .k-agent-gate { --k: var(--k-agent-gate) }
 .k-decision-model { --k: var(--k-decision-model) } .k-human { --k: var(--k-human) }
-.k-api { --k: var(--k-api) } .k-mcp { --k: var(--k-mcp) } .k-looprail { --k: var(--k-looprail) }
+.k-api { --k: var(--k-api) } .k-mcp { --k: var(--k-mcp) } .k-looprail { --k: var(--k-looprail) } .k-inputs { --k: var(--k-inputs) }
 
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -40,7 +40,7 @@ h1, h2, h3, h4, p { margin: 0 }
 .js .js-only { display: revert !important }
 .js .stepper.js-only { display: flex !important }
 .js .js-only[hidden] { display: none !important }
-.empty, .note, .path, .hint, .foot, .keys { color: var(--muted) }
+.empty, .note, .path, .foot, .keys { color: var(--muted) }
 .empty { font-size: .9rem }
 .path { font: .78rem var(--mono); overflow-wrap: anywhere }
 
@@ -132,7 +132,6 @@ a.wf:hover { border-color: var(--accent); transform: translateY(-1px) }
 }
 .js .graph { cursor: grab }
 .graph.drag { cursor: grabbing; user-select: none }
-.hint { font-size: .8rem; margin: .45rem .2rem 0 }
 svg.flow { display: block; margin: 0 auto; max-width: none; overflow: visible }
 svg.flow text { font: 13px var(--sans); pointer-events: none }
 svg.flow a { text-decoration: none }
@@ -306,7 +305,6 @@ dd .note { font-size: .85rem }
   .js .outline { grid-area: outline; min-height: 0; overflow: auto; scrollbar-width: thin; padding-right: .2rem }
   .js .stage { grid-area: stage; min-height: 0 }
   .js .side, .js .detail { grid-area: right; min-height: 0; overflow: auto; scrollbar-width: thin; padding: 0 .2rem .5rem 0 }
-  .js .side .hint { margin-top: .7rem }
 }
 @media (min-width: 900px) and (max-width: 1199px) {
   .js .app, .js .view[data-mode="detail"] .app { grid-template-columns: 12.5rem minmax(0, 2fr) minmax(17rem, 1fr) }
@@ -341,7 +339,6 @@ dd .note { font-size: .85rem }
 .execution summary { cursor: pointer; padding: .5rem }
 .execution a { overflow-wrap: anywhere }
 .card .secs { display: block }
-.card .secs > summary { cursor: pointer; font-weight: 600 }
 .panel, .card, .unit, .detail, .outline, .view, .activity, .requests { min-width: 0; overflow-wrap: anywhere }
 .freshness { color: var(--muted); font-size: .8rem }
 .live-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
@@ -385,3 +382,36 @@ dd .note { font-size: .85rem }
 .js body[data-mode="graph"] > .requests { display: none }
 
 .build-version { text-align: right; padding: .4rem 1rem; font-size: .75rem; overflow-wrap: anywhere; opacity: .7; }
+.sidecard { margin-bottom: .7rem }
+.sidecard > .card { margin: 0; max-width: none; display: block }
+.md > :first-child { margin-top: 0 }
+.md h4, .md h5, .md h6 { margin: 1rem 0 .3rem }
+.md p, .md ul, .md ol, .md blockquote, .md pre { margin: .5rem 0 }
+.md ul, .md ol { padding-left: 1.3rem }
+.md blockquote { padding-left: .8rem; border-left: 3px solid var(--line); color: var(--muted) }
+.md pre { padding: .6rem; overflow: auto; background: var(--bg); border-radius: 6px }
+.panebtn { margin-bottom: .5rem }
+.panebtn[aria-pressed="false"] { background: var(--accent); color: var(--on-accent) }
+@media (min-width: 900px) {
+  .js body[data-panel="hidden"] .outline { display: block !important }
+  body[data-hide~="left"] .outline > :not(.panebtn), body[data-hide~="graph"] .stage > :not(.stagehead), body[data-hide~="graph"] .stagehead > .legend,
+  body[data-hide~="right"] .side > :not(.panebtn), body[data-hide~="right"] .detail > :not(.panebtn) { display: none !important }
+  body[data-hide~="left"] .panebtn[data-pane="left"], body[data-hide~="graph"] .panebtn[data-pane="graph"], body[data-hide~="right"] .panebtn[data-pane="right"] {
+    min-height: 44px
+  }
+  body[data-hide~="left"][data-hide~="graph"] .stage { grid-area: outline; padding-top: calc(44px + .5rem) }
+  body[data-hide~="right"][data-hide~="graph"]:not([data-hide~="left"]) .stage { grid-area: right; padding-top: calc(44px + .5rem) }
+  body[data-hide~="left"] .outline, body[data-hide~="graph"] .stage, body[data-hide~="right"] .side, body[data-hide~="right"] .detail { pointer-events: none }
+  body[data-hide] .panebtn { pointer-events: auto }
+}
+@media (max-width: 899px) {
+  .panebtn[data-pane="left"] { display: none }
+}
+.briefscreen { margin: .3rem 0 }
+.sec.brief:fullscreen { background: var(--bg); color: var(--fg); overflow: auto; padding: 2rem min(8vw, 6rem) }
+.sec.brief:fullscreen .brieftext { max-height: none }
+.panebtn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px }
+.paneic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round }
+.stagehead { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem }
+.stagehead > .panebtn { margin-bottom: 0; flex: none }
+.stagehead > .legend { padding-bottom: 0 }

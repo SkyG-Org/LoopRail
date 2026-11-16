@@ -25,14 +25,18 @@ const indexID = "index"
 
 var pageIDs = append([]string{indexID, overviewID, "prev", "next", "counter", "picker", "arrow", "arrow-fail", "arrow-hot"}, iconIDs()...)
 
+// inputsKind is the kind of the node that holds a looprail's inputs, which
+// is not a step.
+const inputsKind = "inputs"
+
 // iconID is the sprite symbol of a step kind's icon, which the page draws
 // beside the kind's name.
 func iconID(kind string) string { return "icon-" + kind }
 
 func iconIDs() []string {
-	ids := make([]string, len(looprail.Kinds))
-	for i, k := range looprail.Kinds {
-		ids[i] = iconID(k)
+	ids := []string{iconID(inputsKind)}
+	for _, k := range looprail.Kinds {
+		ids = append(ids, iconID(k))
 	}
 	return ids
 }
@@ -136,6 +140,9 @@ type card struct {
 	Flow        []*row
 	Config      []*row
 	Run         *runInfo
+	// Params is what an inputs node shows: the inputs, derived inputs and
+	// limits of its looprail.
+	Params *looprailInfo
 	// Path names the step as a run's events do, as checks/probe, on a
 	// live page only.
 	Path  string
@@ -289,6 +296,10 @@ func (b *builder) view(f *looprail.File, id, stepPrefix string) *view {
 	v := &view{ID: id, Root: u.Info, Flow: u.Flow.frame(), Outline: u.Items}
 	v.number(u.Items)
 	for _, c := range v.Cards {
+		if c.Kind == inputsKind {
+			continue
+		}
+		v.Total++
 		i := slices.IndexFunc(v.Kinds, func(k *kindCount) bool { return k.Kind == c.Kind })
 		if i < 0 {
 			v.Kinds = append(v.Kinds, &kindCount{Kind: c.Kind, Class: c.Class})
@@ -296,9 +307,8 @@ func (b *builder) view(f *looprail.File, id, stepPrefix string) *view {
 		}
 		v.Kinds[i].N++
 	}
-	v.Total = len(v.Cards)
-	if v.Total > 0 {
-		v.FirstID = v.Cards[0].ID
+	if i := slices.IndexFunc(v.Cards, func(c *card) bool { return c.Kind != inputsKind }); i >= 0 {
+		v.FirstID = v.Cards[i].ID
 	}
 	return v
 }
@@ -353,7 +363,7 @@ func (b *builder) looprail(f *looprail.File, prefix, path string, crumbs []link)
 		u.cards = append(u.cards, children[i].cards...)
 	}
 	sc.wire(cards, children)
-	u.Flow, u.Items = picture(f, cards, children)
+	u.Flow, u.Items = picture(f, b.inputsCard(sc, crumbs, prefix), cards, children)
 	return u
 }
 
@@ -402,22 +412,59 @@ func (sc *scope) wire(cards []*card, children []*unit) {
 	}
 }
 
-func picture(f *looprail.File, cards []*card, children []*unit) (*flow, []*item) {
-	nodes := make([]*gnode, len(cards))
-	at := make(map[*gnode]int, len(cards))
-	for i, cd := range cards {
-		nodes[i] = &gnode{ID: cd.ID, Name: cd.Name, Kind: cd.Kind, Class: cd.Class, Card: cd, Note: marks(cd.step)}
-		if children[i] != nil {
-			nodes[i].Flow = children[i].Flow
-		}
-		at[nodes[i]] = i
+// inputsCard is the card of the node that shows a looprail's inputs, or nil
+// when it takes none and has no derived inputs or limits.
+func (b *builder) inputsCard(sc *scope, crumbs []link, prefix string) *card {
+	info := sc.info
+	if len(info.Inputs)+len(info.Derived)+len(info.Limits) == 0 {
+		return nil
 	}
-	fl := layout(f.Steps, nodes)
+	return &card{
+		ID: b.id(prefix + inputsKind), Name: inputsKind, Kind: inputsKind, Class: "k-" + inputsKind,
+		Description: "What " + info.Name + " takes in.", Crumbs: crumbs, Params: info,
+		Text: "inputs derived limits " + strings.ToLower(info.Name),
+	}
+}
+
+// withInputs puts the inputs node before the steps, as a step every step
+// that needs nothing needs, so the inputs flow into the first steps.
+func withInputs(steps []*looprail.Step) []*looprail.Step {
+	name := "\x00" + inputsKind
+	out := []*looprail.Step{{Name: name}}
+	for _, s := range steps {
+		if len(s.Needs) == 0 {
+			first := *s
+			first.Needs = []string{name}
+			s = &first
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func picture(f *looprail.File, inputs *card, cards []*card, children []*unit) (*flow, []*item) {
+	steps := f.Steps
+	nodes := make([]*gnode, 0, len(cards)+1)
+	owner := make(map[*gnode]int, len(cards)+1)
+	if inputs != nil {
+		steps = withInputs(f.Steps)
+		n := &gnode{ID: inputs.ID, Name: inputs.Name, Kind: inputs.Kind, Class: inputs.Class, Card: inputs}
+		nodes = append(nodes, n)
+		owner[n] = -1
+	}
+	for i, cd := range cards {
+		n := &gnode{ID: cd.ID, Name: cd.Name, Kind: cd.Kind, Class: cd.Class, Card: cd, Note: marks(cd.step)}
+		if children[i] != nil {
+			n.Flow = children[i].Flow
+		}
+		nodes = append(nodes, n)
+		owner[n] = i
+	}
+	fl := layout(steps, nodes)
 	var items []*item
 	for _, n := range inOrder(nodes) {
-		i := at[n]
-		it := &item{card: cards[i]}
-		if children[i] != nil {
+		it := &item{card: n.Card}
+		if i := owner[n]; i >= 0 && children[i] != nil {
 			it.Kids = children[i].Items
 		}
 		items = append(items, it)

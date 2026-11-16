@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   } else {
    check(shown(document.querySelector('.outline')) && rect('.outline').right <= rect('.graph').left && rect('.graph').right <= rect('.side').left, 'Graph does not show the step list, the graph and the dock side by side');
    panel().click();
-   check(!shown(document.querySelector('.outline')) && panel().getAttribute('aria-expanded') === 'false' && localStorage.getItem('looprail-step-panel') === 'hidden', 'Hide steps did not hide and remember the step list');
+   check(rect('.outline').width < 80 && panel().getAttribute('aria-expanded') === 'false' && localStorage.getItem('looprail-step-panel') === 'hidden', 'Hide steps did not hide and remember the step list');
    panel().click();
    check(shown(document.querySelector('.outline')) && localStorage.getItem('looprail-step-panel') === 'shown', 'Show steps did not bring the step list back');
   }

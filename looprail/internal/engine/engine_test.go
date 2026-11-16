@@ -152,6 +152,74 @@ func shell(name, body string) string {
 	return "\n[[step." + name + "]]\nkind = \"shell\"\ndescription = \"Runs it.\"\nrun = [\"true\"]\n" + body + "\n"
 }
 
+func TestImplementCheckPassRetries(t *testing.T) {
+	for _, succeeds := range []int{1, 2, 3, 4, 21, 22, 0} {
+		t.Run(fmt.Sprint(succeeds), func(t *testing.T) {
+			f, err := looprail.Load("../../../.agents/looprails/implement.toml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fake := newFake()
+			fake.fn["check-pass"] = func(context.Context, *Task, int) Result {
+				return Result{Outputs: map[string]any{"checks": []any{map[string]any{"name": "vet"}, map[string]any{"name": "shell"}}}}
+			}
+			pass := 0
+			report := func(_ context.Context, _ *Task, _ int) Result {
+				pass++
+				checks := []any{}
+				if pass != succeeds {
+					checks = []any{map[string]any{"name": "vet"}, map[string]any{"name": "shell"}}
+				}
+				return Result{Outputs: map[string]any{"green": pass == succeeds, "checks": checks}}
+			}
+			fake.fn["gate-report"] = report
+			fake.fn["gate-report-again"] = report
+			fake.fn["ci-1"] = func(_ context.Context, _ *Task, call int) Result {
+				if pass == succeeds {
+					return Result{Accepted: true}
+				}
+				return Result{Err: errors.New("checks failed"), Rejected: true}
+			}
+			fake.fn["ci-1-red"] = func(context.Context, *Task, int) Result {
+				return Result{Err: errors.New("still red after ten fixes"), Stop: true}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			e := Engine{
+				File: f, RunDir: t.TempDir(),
+				Inputs:  map[string]any{"task": "test", "branch": "test", "worktree": "."},
+				Runners: map[string]Runner{looprail.KindShell: fake, looprail.KindShellGate: fake, looprail.KindAgent: fake, looprail.KindLooprail: fake},
+			}
+			wantCode, passes, record, red := 0, succeeds, 1, 0
+			if succeeds == 0 {
+				wantCode, passes, record, red = 1, 22, 0, 1
+			}
+			if code := e.Run(ctx); code != wantCode {
+				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
+			}
+			cycles, repairs := (passes+1)/2, passes/2
+			originalRecord, repairRecord := 0, 0
+			if passes%2 == 0 {
+				repairRecord = record
+			} else {
+				originalRecord = record
+			}
+			for name, want := range map[string]int{
+				"code": cycles, "check-pass": cycles, "code-again": repairs,
+				"code-again-opus": 0, "lint-gen": cycles, "lint-gen-again": repairs,
+				"check": cycles * 2, "check-again": repairs * 2,
+				"test-affected": cycles, "gate-report": cycles,
+				"test-affected-again": repairs, "gate-report-again": repairs,
+				"record": originalRecord, "record-repair": repairRecord, "ci-1-red": red,
+			} {
+				if got := fake.calls[name]; got != want {
+					t.Errorf("%s ran %d times, want %d", name, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestOrderFollowsNeeds(t *testing.T) {
 	h := newHarness(t, shell("c", `needs = ["b"]`)+shell("a", "")+shell("b", `needs = ["a"]`))
 	if code := h.run(); code != 0 {
