@@ -226,6 +226,16 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => !dialog.open, 'the modal to close once retried');
   check(JSON.stringify(posts.pop()) === JSON.stringify({action:'retry', text:'try the other flag', id:'f2'}), 'Retry did not post the structured answer');
   await send({type:'closed', id:'f2'});
+  // A string input is a multiline box; a number stays a single line.
+  await send({type:'request', request:{id:'i1', kind:'inputs', fields:[{name:'idea', type:'string', describe:'text'}, {name:'count', type:'int', describe:'integer'}]}});
+  const inForm = [...document.querySelectorAll('.request')].find(f => f.dataset.id === 'i1');
+  const idea = inForm.elements.namedItem('idea'), count = inForm.elements.namedItem('count');
+  check(idea.tagName === 'TEXTAREA' && idea.rows > 1 && count.tagName === 'INPUT', 'a string input is not a multiline box: ' + idea.tagName + ' ' + count.tagName);
+  idea.value = 'one\ntwo'; count.value = '3';
+  idea.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', ctrlKey:true, bubbles:true}));
+  await until(() => posts.length, 'Ctrl+Enter to send the inputs');
+  check(JSON.stringify(posts.pop()) === JSON.stringify({values:{idea:'one\ntwo', count:'3'}, id:'i1'}), 'the inputs did not post the multiline text');
+  await send({type:'closed', id:'i1'});
   // A failed box the run no longer asks about still opens its failure,
   // with nothing to answer.
   await send({type:'step', step:Object.assign(step('w[2]/ci', 'failed'), {path:'w/ci', error:'exit status 1', output:'Checked half of it'})});
@@ -247,6 +257,21 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(!followBox.checked && front().querySelector('.xname').textContent === 'w[1]/ticket[712]/ci', 'the deck moved with Follow live off');
   document.querySelector('.live-controls .btn').click();
   check(front().querySelector('.xname').textContent !== 'w[1]/ticket[712]/ci' && document.body.dataset.mode === 'graph', 'Jump to active did not deal what runs');
+  // Follow live deals what starts after a pause with nothing running, and
+  // outside the graph it opens the running step's output.
+  followBox.click();
+  check(front().querySelector('.xname').textContent === 'w[2]/ticket[713]/ci', 'Follow live did not deal what runs: ' + front().querySelector('.xname').textContent);
+  await send({type:'step', step:step('w[2]/ticket[713]/ci', 'passed')});
+  await send({type:'step', step:step('w[2]/ticket[714]/ci', 'running', {recent:[{kind:'message', text:'working on 714'}]})});
+  check(front().querySelector('.xname').textContent === 'w[2]/ticket[714]/ci', 'Follow live did not deal the step that started after a pause: ' + front().querySelector('.xname').textContent);
+  document.querySelector('[data-mode="overview"]').click(); await mode('overview');
+  await send({type:'live', name:'w[2]/ticket[714]/ci', line:{kind:'message', text:'still on 714'}});
+  await mode('detail');
+  const output714 = document.getElementById('execution-' + encodeURIComponent('w[2]/ticket[714]/ci') + '-output');
+  check(output714 && output714.open && shown(output714) && output714.textContent.includes('still on 714'), 'Follow live did not open the running step\'s output');
+  followBox.click();
+  document.querySelector('[data-mode="graph"]').click(); await mode('graph');
+  await send({type:'step', step:step('w[2]/ticket[714]/ci', 'passed')});
   document.querySelector('.deckhead .btn:last-child').click();
   ciBox.dispatchEvent(new MouseEvent('click', {bubbles:true}));
   stepView.click(); await mode('detail');

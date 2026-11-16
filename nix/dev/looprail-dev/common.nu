@@ -22,9 +22,16 @@ export def --wrapped git-files [top: path, ...args: string] {
   $result.stdout | split row (char nul) | where {|p| $p != "" }
 }
 
-# The merge-base with origin/main, or null when there is no origin/main.
+export def merging [top: path] {
+  (^git -C $top rev-parse -q --verify MERGE_HEAD | complete).exit_code == 0
+}
+
+# The merge-base with origin/main, or null when there is no origin/main. During
+# an open merge it is taken with the merge's result, so merging origin/main
+# makes it origin/main itself.
 export def merge-base [top: path] {
-  let result = ^git -C $top merge-base origin/main HEAD | complete
+  let heads = if (merging $top) { [HEAD MERGE_HEAD] } else { [HEAD] }
+  let result = ^git -C $top merge-base origin/main ...$heads | complete
   if $result.exit_code == 0 { $result.stdout | str trim } else { null }
 }
 

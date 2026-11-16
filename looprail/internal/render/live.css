@@ -70,6 +70,7 @@ svg.flow .nstat { font-size: 10.5px; font-weight: 650; fill: var(--st); text-anc
 }
 .request textarea:focus, .request input:focus, .request select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--hover) }
 .request .field { display: grid; gap: .2rem }
+.request .field textarea { min-height: 6rem; resize: vertical }
 .request label { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem }
 .request .ferr:empty, .request .msg:empty { display: none }
 .request .ferr, .request .msg { color: var(--st-failed); font-size: .85rem; white-space: pre-wrap }

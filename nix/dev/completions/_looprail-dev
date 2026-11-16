@@ -8,6 +8,10 @@ _looprail_dev() {
     'task-init:write the task for the coder and record where the checkout starts'
     'diff-compute:write the change in the checkout as a diff'
     'review-findings:print the must_fix findings of the last review'
+    'worktree-add:make a worktree on a new branch from origin/main'
+    'merge-main:merge origin/main into the branch without committing'
+    'merge-broken:list the fix for checks a clean merge broke'
+    'merge-commit:commit the open merge'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
@@ -21,7 +25,7 @@ _looprail_dev() {
       case $words[1] in
         check)
           _arguments '--staged[check an isolated export of the index]' \
-            '1:check:(all go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build)' ;;
+            '1:check:(all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build)' ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \
@@ -45,6 +49,10 @@ _looprail_dev() {
           _arguments '1:base:' ;;
         review-findings)
           _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' ;;
+        worktree-add)
+          _arguments '1:branch:' '2:root:_files -/' ;;
+        merge-broken)
+          _arguments '1:conflicted:(true false)' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
       esac ;;

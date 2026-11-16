@@ -13,6 +13,10 @@ looprail-dev list-checks [--failed [--exit-code]]
 looprail-dev task-init <task> [--feedback <text>]
 looprail-dev diff-compute [base]
 looprail-dev review-findings [--clear] [--exit-code]
+looprail-dev worktree-add <branch> [root]
+looprail-dev merge-main
+looprail-dev merge-broken true|false
+looprail-dev merge-commit
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all
 looprail-dev gen spec|pages|all [--check]
@@ -21,11 +25,13 @@ looprail-dev demo [home|parallel]
 looprail-dev <command> --help
 ```
 
-- `check` runs read-only named checks: `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `tooling`, `nix-build`, or `all`. `--staged` checks an isolated index export. All are pre-commit hooks; setup, selection and coverage limits are in `docs/checks.md`. No hook installation or staging happens automatically.
+- `check` runs read-only named checks: `conflicts`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `tooling`, `nix-build`, or `all`. `--staged` checks an isolated index export. All are pre-commit hooks; setup, selection and coverage limits are in `docs/checks.md`. No hook installation or staging happens automatically.
 - `list-checks` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A failed check writes that file with its output and exits 1; a passing one removes it. `--exit-code` also exits 1 when any check failed, printing the failure files on stderr.
 - `task-init` writes `.tmp/task/task.md`, and `.tmp/task/feedback.md` from `--feedback` followed by the last review's must_fix findings (`.tmp/review/findings.md`, which it takes over), only when there is either; it removes old `.tmp/checks/*.failure` files, and prints `{"base": <tree>}`: the checkout before the coder starts.
 - `diff-compute` writes the change since `base` (by default the merge-base with origin/main), uncommitted and untracked files included, to `.tmp/diff/changes.diff`, and prints `{"file": ..., "files": [...]}`. It snapshots the checkout through a copy of the index, so the real one is never touched.
 - `review-findings` prints the review's must_fix findings (`.tmp/review/findings.md`), nothing when there are none. `--clear` removes them before a review; `--exit-code` exits 1 when there are any, for the code loop's gate.
+- `worktree-add` fetches main and makes the worktree `root/<branch>` (`root` is `.worktrees` by default) on a new branch from origin/main that tracks nothing, so a plain push never reaches main. The branch becomes one folder name: each run of characters other than letters, digits, `.`, `-` and `_` turns into `-`, so `feature/123/live-trace` lands in `.worktrees/feature-123-live-trace`. A worktree already there on that branch is kept; any other folder there is an error. It prints `{"worktree": <path>}`.
+- `merge-main` fails on uncommitted or untracked changes or an open merge, fetches main and merges origin/main with `--no-commit`. It prints `{"conflicted": <bool>, "conflicts": [...], "clean": [...]}`: `conflicts` holds one item (the resolution `task`, the checkout as `worktree`, the conflicted `files`) when the merge conflicted, `clean` one item (the checkout as `worktree`) when it merged cleanly and is open; a fast-forward leaves both empty. `merge-broken <conflicted>` prints `{"broken": [...]}`: one item (a fix `task` naming the failed checks, and the `worktree`) when a clean open merge has check failures, empty otherwise. `merge-commit` commits the open merge with `git add --all`, and does nothing when none is open. Neither pushes. During an open merge, `diff-compute` and the checks diff against origin/main itself.
 - The code lives in `nix/dev/looprail-dev/`, one nushell module per use case.
 - `lint` rewrites what a formatter can fix (`gofmt -w` in `looprail/`, `nixpkgs-fmt` on every `.nix` file), then runs `go vet` and `staticcheck`, which only report. Every step runs even when one fails, and the exit code is non-zero if any failed. Fix what the report names by hand and run it again. `--watch` reruns on every change.
 - `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns.

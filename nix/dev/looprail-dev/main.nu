@@ -9,6 +9,8 @@ use run.nu *
 use diff.nu *
 use task.nu *
 use review.nu *
+use worktree.nu *
+use merge.nu *
 
 # Dev tooling for the LoopRail repo.
 def main [] {

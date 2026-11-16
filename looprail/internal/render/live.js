@@ -26,9 +26,8 @@ document.addEventListener('DOMContentLoaded', function () {
   followBox.addEventListener('change', function () { follow = followBox.checked; autoFollow = false; if (follow) jump.click(); });
   jump.addEventListener('click', function () {
     if (inGraph()) { followGraph(true); return; }
-    var active = Array.from(steps.values()).find(function (v) { return askingExecution(v) || v.status === 'running'; });
-    var c = active && cardOf.get(active.path);
-    if (c) location.hash = detailHash(c.id, executionID(active.name));
+    var active = activeUnits()[0], c = active && cardOf.get(active.path);
+    if (c) location.hash = detailHash(c.id, outputID(active.name));
   });
   var cardOf = new Map();
   $$('.cards > .card[data-path]').forEach(function (c) { cardOf.set(c.dataset.path, c); });
@@ -428,7 +427,7 @@ document.addEventListener('DOMContentLoaded', function () {
         v.items.forEach(function (it) { part.append(itemUnit(v, it, path)); });
       }
       if (v.recent && v.recent.length) {
-        var outputDetails = el('details', 'execution'); outputDetails.id = executionID(name) + '-output';
+        var outputDetails = el('details', 'execution'); outputDetails.id = outputID(name);
         outputDetails.append(el('summary', '', 'Output'));
         var lines = feed(v.recent, v.kind);
         lines.classList.add('recent');
@@ -642,6 +641,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (names.length < 2) return;
     var i = Math.max(0, names.indexOf(deck.name));
     deck.name = names[(i + delta + names.length) % names.length];
+    deck.wasAlive = false;
     paintDeck(delta > 0 ? 'next' : 'prev');
     paintStrip();
   }
@@ -772,14 +772,15 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   // followGraph opens the looprail steps that hold what runs now, and keeps the
-  // deck on a running execution: always when asked, and otherwise once the
-  // one it shows stops, so a card picked by hand stays.
+  // deck on the first running execution: always when asked, and otherwise
+  // once the one it shows has run and stopped, even if nothing runs in
+  // between, so a card picked by hand stays.
   function followGraph(now) {
     var active = activeUnits(), ids = [];
     active.forEach(function (v) { $$('.flow .node' + byAttr(v.path)).forEach(function (n) { ids.push(n.dataset.id); }); });
     var shown = deck && deck.name && steps.get(deck.name);
     if (active[0] && (now || !deck || deck.wasAlive && !alive(shown))) openDeck(active[0].path, active[0].name, false);
-    if (deck) deck.wasAlive = alive(deck.name && steps.get(deck.name));
+    if (deck) deck.wasAlive = deck.wasAlive || alive(deck.name && steps.get(deck.name));
     // After the deck, which changes the room the graph has.
     var key = ids.join(' ');
     if ((now || key !== followed) && window.looprailGraph) { followed = key; window.looprailGraph.reveal(ids, true); }
@@ -790,6 +791,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // after the first.
   function attemptNumber(i, dropped) { return i === 0 ? 1 : i + 1 + (dropped || 0); }
   function executionID(name) { return 'execution-' + encodeURIComponent(name); }
+  function outputID(name) { return executionID(name) + '-output'; }
   // detailHash links to a step's detail opened on the part id. A ~ in it,
   // which encodeURIComponent keeps, would split the address.
   function detailHash(cardID, id) { return '#' + cardID + '~detail~' + encodeURIComponent(id).replace(/~/g, '%7E'); }
@@ -854,7 +856,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function revealExecution(user) {
     var id = window.looprailHash().target; if (!id) return;
     var target = $$('.panel [id]').find(function (e) { return e.id === id; });
-    $$('.panel .unit').forEach(function (unit) { unit.hidden = id.indexOf(unit.id) !== 0 || id.length > unit.id.length && id.slice(unit.id.length, unit.id.length + 9) !== '-attempt-'; });
+    $$('.panel .unit').forEach(function (unit) { var rest = id.slice(unit.id.length); unit.hidden = id.indexOf(unit.id) !== 0 || rest !== '' && rest !== '-output' && rest.indexOf('-attempt-') !== 0; });
     $$('.panel .livehead').forEach(function (head) { head.hidden = true; });
     if (target) for (var ancestor = target; ancestor && !ancestor.classList.contains('panel'); ancestor = ancestor.parentNode) { if (ancestor.tagName === 'DETAILS') ancestor.open = true; }
     executionRows.forEach(function (row) {
@@ -1115,6 +1117,13 @@ document.addEventListener('DOMContentLoaded', function () {
           input.append(el('option', '', f.default ? 'default: ' + f.default : 'choose'));
           input.options[0].value = '';
           opts.forEach(function (o) { var op = el('option', '', o); op.value = o; input.append(op); });
+        } else if (f.type === 'string') {
+          input = el('textarea');
+          input.rows = 4;
+          if (f.default) input.placeholder = 'default: ' + f.default;
+          input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
+          });
         } else {
           input = el('input');
           input.type = 'text';

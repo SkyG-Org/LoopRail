@@ -8,6 +8,7 @@ fix dependency metadata. Review those changes yourself.
 
 | Name          | What runs                                                                                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conflicts`   | No unmerged file, and no line in a tracked or untracked file that starts with a conflict marker (`<<<<<<<` or `>>>>>>>`)                                    |
 | `go-format`   | `gofmt -l`; fails when any Go file needs formatting                                                                                                           |
 | `nix-format`  | `nixpkgs-fmt --check` on repository Nix files                                                                                                                 |
 | `vet`         | `go vet ./...`                                                                                                                                                |

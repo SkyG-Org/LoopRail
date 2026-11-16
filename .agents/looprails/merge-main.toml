@@ -1,0 +1,64 @@
+name = "merge-main"
+description = "Merges origin/main into the checkout's branch, has the code loop resolve conflicts or fix the checks a clean merge broke, and commits the merge without pushing."
+
+# Run inside nix develop, from the main checkout:
+#   looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/live-trace"}'
+# A checkout with uncommitted or untracked changes fails at once. A merge that
+# conflicts runs code.toml on the resolution. A clean merge runs the checks,
+# and code.toml on what they find broken. code.toml keeps its rules: failed
+# checks (conflict markers and unmerged files among them) go back to the coder
+# at most 20 times, and must_fix review findings back to implement at most
+# twice. A fast-forward or a branch already holding main runs neither. Nothing
+# is pushed.
+
+[inputs.static]
+worktree = { type = "string", description = "The checkout whose branch main is merged into, relative to the directory looprail runs in.", min_length = 1, default = "." }
+
+[[step.merge]]
+kind = "shell"
+description = "Fails on uncommitted changes, fetches main and merges origin/main without committing."
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev merge-main > $NBOT_LR_OUTPUTS"]
+
+[step.merge.outputs]
+conflicted = { type = "bool", description = "Whether the merge conflicted." }
+conflicts = { type = "list", description = "One item when the merge conflicted, with the resolution task, the checkout and the conflicted files; otherwise empty.", items = { task = { type = "string" }, worktree = { type = "string" }, files = { type = "list" } } }
+clean = { type = "list", description = "One item, the checkout, when the merge went through and is open; otherwise empty.", items = { worktree = { type = "string" } } }
+
+[[step.resolve]]
+kind = "looprail"
+description = "The code loop resolves the conflicts until the checks and the review pass."
+needs = ["merge"]
+for_each = "{{ steps.merge.outputs.conflicts }}"
+looprail = ".agents/looprails/code.toml"
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs every check on a clean merge."
+needs = ["merge"]
+for_each = "{{ steps.merge.outputs.clean }}"
+looprail = ".agents/looprails/checks.toml"
+
+[[step.broken]]
+kind = "shell"
+description = "Lists the fix for the checks a clean merge broke, if any."
+needs = ["checks", "resolve"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev merge-broken {{ steps.merge.outputs.conflicted }} > $NBOT_LR_OUTPUTS"]
+
+[step.broken.outputs]
+broken = { type = "list", description = "One item when a check failed on the clean merge, with the fix task and the checkout; otherwise empty.", items = { task = { type = "string" }, worktree = { type = "string" } } }
+
+[[step.fix]]
+kind = "looprail"
+description = "The code loop fixes what the clean merge broke until the checks and the review pass."
+needs = ["broken"]
+for_each = "{{ steps.broken.outputs.broken }}"
+looprail = ".agents/looprails/code.toml"
+
+[[step.commit]]
+kind = "shell"
+description = "Commits the open merge with everything in the checkout, pushing nothing."
+needs = ["resolve", "fix"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev merge-commit"]

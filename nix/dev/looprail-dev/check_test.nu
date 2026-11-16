@@ -4,10 +4,13 @@ use check.nu *
 use diff.nu [snapshot]
 use task.nu *
 use review.nu *
+use worktree.nu *
+use merge.nu *
+use common.nu [merge-base]
 
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
-  ^git -C $dir init -q
+  ^git -C $dir init -q -b main
   ^git -C $dir config user.email test@example.com
   ^git -C $dir config user.name test
   "committed\n" | save ($dir | path join file.txt)
@@ -98,6 +101,82 @@ def "test task-init takes over the review findings as feedback" [] {
   rm --recursive --force $top
 }
 
+def "test worktree-add makes an untracked branch from origin/main and reuses only its own" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  assert equal (sanitize-branch "feature/123/live trace") "feature-123-live-trace"
+  let made = do { cd $top; main worktree-add feature/x .worktrees } | from json
+  assert equal $made.worktree ".worktrees/feature-x"
+  let wt = $top | path join .worktrees feature-x
+  assert equal (^git -C $wt rev-parse --abbrev-ref HEAD | str trim) "feature/x"
+  assert equal (^git -C $wt rev-parse HEAD | str trim) (^git -C $top rev-parse origin/main | str trim)
+  assert not ((^git -C $wt rev-parse --abbrev-ref "@{upstream}" | complete).exit_code == 0)
+  assert equal (do { cd $top; main worktree-add feature/x .worktrees } | from json) $made
+  ^git -C $top worktree add -q -b other ($top | path join .worktrees feature-z) origin/main
+  assert error { do { cd $top; main worktree-add feature/z .worktrees } }
+  mkdir ($top | path join plain feature-q)
+  assert error { do { cd $top; main worktree-add feature/q plain } }
+  rm --recursive --force $top $origin
+}
+
+def "test sanitize-branch makes one folder name" [] {
+  assert equal (sanitize-branch "feature/123/live-trace") "feature-123-live-trace"
+  assert equal (sanitize-branch "/a//b c:d/") "a-b-c-d"
+  assert equal (sanitize-branch "..hidden/v1.2_x") "hidden-v1.2_x"
+  assert error { sanitize-branch "///" }
+}
+
+def "test merge-main opens a conflicted merge and merge-commit closes it" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git clone -q $origin $other
+  ^git -C $other config user.email test@example.com
+  ^git -C $other config user.name test
+  "main side\n" | save --force ($other | path join file.txt)
+  ^git -C $other commit -q -am main
+  ^git -C $other push -q origin main
+  "branch side\n" | save --force ($top | path join file.txt)
+  ^git -C $top commit -q -am branch
+  "untracked\n" | save ($top | path join new.txt)
+  assert error { do { cd $top; main merge-main } }
+  rm ($top | path join new.txt)
+  let opened = do { cd $top; main merge-main } | from json
+  assert equal $opened.conflicted true
+  assert equal $opened.clean []
+  assert equal ($opened.conflicts | get files) [[file.txt]]
+  assert equal ($opened.conflicts.0.worktree) $top
+  assert equal (merge-base $top) (^git -C $top rev-parse origin/main | str trim)
+  assert equal (run-checks $top [conflicts]) [conflicts]
+  "resolved\n" | save --force ($top | path join file.txt)
+  ^git -C $top add file.txt
+  assert equal (run-checks $top [conflicts]) []
+  do { cd $top; main merge-commit } | ignore
+  assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
+  assert equal ((do { cd $top; main merge-main } | from json).conflicts) []
+  do { cd $top; main merge-commit } | ignore
+  "other\n" | save ($other | path join other.txt)
+  ^git -C $other add other.txt
+  ^git -C $other commit -q -m other
+  ^git -C $other push -q origin main
+  let clean = do { cd $top; main merge-main } | from json
+  assert equal [$clean.conflicted $clean.conflicts ($clean.clean | get worktree)] [false [] [$top]]
+  assert equal ((do { cd $top; main merge-broken false } | from json).broken) []
+  mkdir (failure-dir $top)
+  "broke\n" | save (failure-dir $top | path join vet.failure)
+  let broken = do { cd $top; main merge-broken false } | from json
+  assert equal ($broken.broken | get worktree) [$top]
+  assert str contains $broken.broken.0.task "vet"
+  assert equal ((do { cd $top; main merge-broken true } | from json).broken) []
+  do { cd $top; main merge-commit } | ignore
+  assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
+  rm --recursive --force $top $origin $other
+}
+
 def main [] {
   let tests = [
     { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
@@ -106,6 +185,9 @@ def main [] {
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
     { name: "task-init takes over the review findings as feedback", run: { test task-init takes over the review findings as feedback } }
+    { name: "worktree-add makes an untracked branch from origin/main and reuses only its own", run: { test worktree-add makes an untracked branch from origin/main and reuses only its own } }
+    { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
+    { name: "merge-main opens a conflicted merge and merge-commit closes it", run: { test merge-main opens a conflicted merge and merge-commit closes it } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

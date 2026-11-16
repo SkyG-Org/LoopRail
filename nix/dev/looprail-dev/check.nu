@@ -32,8 +32,27 @@ def --wrapped go-test [c: record, ...args: string] {
   logged $c.log go test -count=1 -timeout=5m ...$args | ignore
 }
 
+# Fails while a file is unmerged or any file holds a conflict marker line.
+def conflicts [c: record] {
+  if not $c.staged {
+    let unmerged = git-files $c.root diff --name-only --diff-filter=U
+    if ($unmerged | is-not-empty) {
+      error make --unspanned { msg: $"These files are still unmerged; resolve them and git add them:\n($unmerged | str join "\n")" }
+    }
+  }
+  let scope = if $c.staged { [--no-index] } else { [--untracked] }
+  let found = ^git -C $c.root grep ...$scope -nE '^(<{7}|>{7})( |$)' | complete
+  if $found.exit_code == 1 { return }
+  $found.stdout + $found.stderr | save --raw --append $c.log
+  if $found.exit_code == 0 {
+    error make --unspanned { msg: $"These lines are conflict markers:\n($found.stdout)" }
+  }
+  error make --unspanned { msg: $"git grep: exit status ($found.exit_code)" }
+}
+
 export def registry [] {
   {
+    conflicts: {|c| conflicts $c }
     go-format: {|c|
       cd ($c.root | path join looprail)
       let files = logged $c.log gofmt -l .

@@ -3,7 +3,7 @@ def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel] }
 
-def "nu-complete looprail-dev check" [] { [all go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build] }
+def "nu-complete looprail-dev check" [] { [all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev list-checks" [
@@ -21,6 +21,15 @@ export extern "looprail-dev review-findings" [
   --clear
   --exit-code
 ]
+export extern "looprail-dev worktree-add" [
+  branch: string
+  root?: path
+]
+export extern "looprail-dev merge-main" []
+export extern "looprail-dev merge-broken" [
+  conflicted: bool
+]
+export extern "looprail-dev merge-commit" []
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged
