@@ -1,7 +1,9 @@
 # Releasing looprail from main: what changed since the last release, the
 # static binaries, and the GitHub release.
-use common.nu *
-use branch.nu ["main commit" "main main-update"]
+use shared.nu *
+
+# Commands for releasing looprail from main.
+export def "main release" [] { help main release }
 
 # What looprail is built or documented from. A change anywhere else needs no release.
 export const release_paths = [looprail docs/looprail-install.md flake.nix flake.lock nix]
@@ -69,13 +71,13 @@ export def release-of [top: path, since: string, tag: string] {
 # last published looprail release on GitHub, else the first commit. Prints
 # {"previous", "base", "changed", "paths", "docs"}: docs holds one docs-sync
 # item against the base when anything under paths changed, and is empty otherwise.
-export def "main release-check" [
+export def "main release check" [
   since: string = "" # the commit to release from, overriding the last release
 ] {
   let top = root
   release-ready $top
   git-locked -C $top fetch --quiet --tags origin | ignore
-  main main-update
+  update-main
   let releases = ^gh release list --exclude-drafts --limit 100 --json tagName,createdAt | from json
   let found = release-of $top $since (last-release $releases)
   print --stderr $"Last release: ($found.previous), base ($found.base), looprail changed: ($found.changed)."
@@ -83,10 +85,10 @@ export def "main release-check" [
 }
 
 # Commit what docs-sync changed on main, if anything, and push main.
-export def "main release-docs" [] {
+export def "main release docs" [] {
   let top = root
   on-main $top
-  main commit "Sync the docs for the looprail release"
+  commit-all "Sync the docs for the looprail release"
   git-locked -C $top push --quiet origin main:refs/heads/main | ignore
   print --stderr "Pushed main."
 }
@@ -104,8 +106,8 @@ export def release-version-of [version: string, commit: string] {
 #
 # The version is what the built binary's `looprail version` prints, as
 # nix/packages/version.nix makes it. Prints {"version", "targets"}:
-# the targets as {"os", "arch"} items for release-build.
-export def "main release-version" [] {
+# the targets as {"os", "arch"} items for release build.
+export def "main release version" [] {
   let top = root
   let out = ^nix build --no-link --print-out-paths $"($top)#looprail" | lines | last
   let commit = ^git -C $top rev-parse HEAD | str trim
@@ -117,10 +119,10 @@ export def "main release-version" [] {
 # Build the static looprail binary for OS and ARCH.
 #
 # Writes .tmp/release/dist/looprail-<os>-<arch>, built with VERSION as its version.
-export def "main release-build" [
+export def "main release build" [
   os: string # GOOS, such as linux or darwin
   arch: string # GOARCH, such as amd64 or arm64
-  version: string # the version, from release-version
+  version: string # the version, from release version
 ] {
   let top = root
   let target = go-packages $top binary
@@ -153,10 +155,10 @@ export def release-body [repo: string, commit: string, notes: string] {
 # Publish the GitHub release looprail-<version> on HEAD, with the binaries.
 #
 # Fails unless HEAD is VERSION's commit. Writes SHA256SUMS next to the
-# binaries release-build wrote, and creates the release, marked latest, with
+# binaries release build wrote, and creates the release, marked latest, with
 # NOTES under the LoopRails picture. Prints {"url": <the release's URL>}.
-export def "main release-publish" [
-  version: string # the version, from release-version
+export def "main release publish" [
+  version: string # the version, from release version
   notes: string # the release notes, in Markdown
 ] {
   let top = root

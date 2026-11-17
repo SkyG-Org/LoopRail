@@ -1,6 +1,7 @@
 # looprail-dev: the repo's checks, lint, test and codegen commands in one place.
-# Run it from anywhere in the repo, inside `nix develop`. Each use case lives
-# in its own module next to this file.
+# Run it from anywhere in the repo, inside `nix develop`. Each use lives in its
+# own file next to this one, its commands nested under the use's name, such as
+# `looprail-dev worktree add`; shared.nu holds the helpers more than one needs.
 use check.nu *
 use lint.nu *
 use test.nu *
@@ -13,6 +14,7 @@ use worktree.nu *
 use merge.nu *
 use branch.nu *
 use ticket.nu *
+use pr.nu *
 use wave.nu *
 use release.nu *
 

@@ -9,53 +9,53 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 
 ```
 looprail-dev check <name>|all [--staged]
-looprail-dev list-checks [--failed [--exit-code]]
-looprail-dev task-init <task> [--feedback <text>]
-looprail-dev diff-compute [base] [--fetch]
-looprail-dev review-findings [--clear] [--exit-code]
-looprail-dev followup <issue> <title> <pr>
-looprail-dev worktree-add <branch> [root]
-looprail-dev merge-main
-looprail-dev merge-broken true|false
-looprail-dev merge-commit
-looprail-dev worktree-remove <path>
-looprail-dev main-update
-looprail-dev commit <message> [--issue <n>] [--push]
-looprail-dev ticket <issue> [root]
-looprail-dev pr-open <issue> <title>
-looprail-dev pr-merge <url>
-looprail-dev wave-plan <waves> [root]
-looprail-dev wave-done <waves> <wave>
-looprail-dev wave-report <waves>
-looprail-dev release-check [since]
-looprail-dev release-docs
-looprail-dev release-version
-looprail-dev release-build <os> <arch> <version>
-looprail-dev release-publish <version> <notes>
+looprail-dev check list [--failed [--exit-code]]
+looprail-dev task init <task> [--feedback <text>]
+looprail-dev diff compute [base] [--fetch]
+looprail-dev review findings [--clear] [--exit-code]
+looprail-dev review followup <issue> <title> <pr>
+looprail-dev worktree add <branch> [root]
+looprail-dev merge main
+looprail-dev merge broken true|false
+looprail-dev merge commit
+looprail-dev worktree remove <path>
+looprail-dev branch update-main
+looprail-dev branch commit <message> [--issue <n>] [--push]
+looprail-dev ticket read <issue> [root]
+looprail-dev pr open <issue> <title>
+looprail-dev pr merge <url>
+looprail-dev wave plan <waves> [root]
+looprail-dev wave done <waves> <wave>
+looprail-dev wave report <waves>
+looprail-dev release check [since]
+looprail-dev release docs
+looprail-dev release version
+looprail-dev release build <os> <arch> <version>
+looprail-dev release publish <version> <notes>
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all
 looprail-dev gen spec|pages|all [--check]
 looprail-dev run <looprail args>
 looprail-dev demo [home|parallel]
-looprail-dev <command> --help
+looprail-dev <use> --help
 ```
 
 - `check` runs read-only named checks: `conflicts`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `tooling`, `nix-build`, `security`, or `all`. `--staged` checks an isolated index export. All are pre-commit hooks; setup, selection and coverage limits are in `docs/checks.md`. No hook installation or staging happens automatically.
-- `list-checks` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A failed check writes that file with its output and exits 1; a passing one removes it. `--exit-code` also exits 1 when any check failed, printing the failure files on stderr.
-- `task-init` writes `.tmp/task/task.md`, and `.tmp/task/feedback.md` from `--feedback` followed by the last review's must_fix findings (`.tmp/review/findings.md`, which it takes over), only when there is either; it removes old `.tmp/checks/*.failure` files, and prints `{"base": <tree>}`: the checkout before the coder starts.
-- `diff-compute` writes the change since `base` (by default, or when empty, the merge-base with origin/main; `--fetch` fetches main and the tags first), uncommitted and untracked files included, to `.tmp/diff/changes.diff`, and prints `{"file": ..., "files": [...]}`. It snapshots the checkout through a copy of the index, so the real one is never touched.
-- `review-findings` prints the review's must_fix findings (`.tmp/review/findings.md`), nothing when there are none. `--clear` removes them before a review; `--exit-code` exits 1 when there are any, for the code loop's gate.
-- `followup` files one follow-up issue (`chore`, type Task) with every finding the reviews left in `.tmp/review/`, by category: `findings.md` (must_fix left unfixed), `optional-findings.md` and `ignored-findings.md`. It files nothing when all are empty, and prints `{"url": ...}`.
-- `worktree-add` fetches main and makes the worktree `root/<branch>` (`root` is `.worktrees` by default) on a new branch from origin/main that tracks nothing, so a plain push never reaches main. The branch becomes one folder name: each run of characters other than letters, digits, `.`, `-` and `_` turns into `-`, so `feature/123/live-trace` lands in `.worktrees/feature-123-live-trace`. A worktree already there on that branch is kept; any other folder there is an error. It prints `{"worktree": <path>}`.
-- `merge-main` fails on uncommitted or untracked changes or an open merge, fetches main and merges origin/main with `--no-commit`. It prints `{"conflicted": <bool>, "conflicts": [...], "clean": [...]}`: `conflicts` holds one item (the resolution `task`, the checkout as `worktree`, the conflicted `files`) when the merge conflicted, `clean` one item (the checkout as `worktree`) when it merged cleanly and is open; a fast-forward leaves both empty. `merge-broken <conflicted>` prints `{"broken": [...]}`: one item (a fix `task` naming the failed checks, and the `worktree`) when a clean open merge has check failures, empty otherwise. `merge-commit` commits the open merge with `git add --all`, and does nothing when none is open. Neither pushes. During an open merge, `diff-compute` and the checks diff against origin/main itself.
-- `worktree-remove` updates the local main, then removes the worktree and its branch with `git branch -d`; it refuses, touching nothing, while the branch is not merged into main.
-- `main-update` fetches main and fast-forwards the local main to origin/main (`merge --ff-only` when main is checked out, so unrelated uncommitted changes are left alone).
-- `commit` stages everything and commits it, when anything changed; `--issue <n>` ends the message with ` (#<n>)`. `--push` then pushes the branch to its own name on origin (full refspec), also when nothing was committed, and refuses on main.
-- `ticket`, `pr-open` and `pr-merge` are single-ticket's GitHub side, through `gh`. `ticket` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr-open` pushes the branch and opens a draft pull request that closes the issue, keeping one the branch already has open; a branch with no commit beyond origin/main fails. `pr-merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged, then deletes the branch on origin (the local branch stays for `worktree-remove`).
-- `wave-plan`, `wave-done` and `wave-report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
-- `release-check`, `release-docs`, `release-version`, `release-build` and `release-publish` run the release looprail. `release-check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` (or `nbot-lr-`) release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release-docs` commits what docs-sync changed on main and pushes main. `release-version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release-build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release-publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
+- `check list` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A failed check writes that file with its output and exits 1; a passing one removes it. `--exit-code` also exits 1 when any check failed, printing the failure files on stderr.
+- `task init` writes `.tmp/task/task.md`, and `.tmp/task/feedback.md` from `--feedback` followed by the last review's must_fix findings (`.tmp/review/findings.md`, which it takes over), only when there is either; it removes old `.tmp/checks/*.failure` files, and prints `{"base": <tree>}`: the checkout before the coder starts.
+- `diff compute` writes the change since `base` (by default, or when empty, the merge-base with origin/main; `--fetch` fetches main and the tags first), uncommitted and untracked files included, to `.tmp/diff/changes.diff`, and prints `{"file": ..., "files": [...]}`. It snapshots the checkout through a copy of the index, so the real one is never touched.
+- `review findings` prints the review's must_fix findings (`.tmp/review/findings.md`), nothing when there are none. `--clear` removes them before a review; `--exit-code` exits 1 when there are any, for the code loop's gate.
+- `review followup` files one follow-up issue (`chore`, type Task) with every finding the reviews left in `.tmp/review/`, by category: `findings.md` (must_fix left unfixed), `optional-findings.md` and `ignored-findings.md`. It files nothing when all are empty, and prints `{"url": ...}`.
+- `worktree add` fetches main and makes the worktree `root/<branch>` (`root` is `.worktrees` by default) on a new branch from origin/main that tracks nothing, so a plain push never reaches main. The branch becomes one folder name: each run of characters other than letters, digits, `.`, `-` and `_` turns into `-`, so `feature/123/live-trace` lands in `.worktrees/feature-123-live-trace`. A worktree already there on that branch is kept; any other folder there is an error. It prints `{"worktree": <path>}`.
+- `merge main` fails on uncommitted or untracked changes or an open merge, fetches main and merges origin/main with `--no-commit`. It prints `{"conflicted": <bool>, "conflicts": [...], "clean": [...]}`: `conflicts` holds one item (the resolution `task`, the checkout as `worktree`, the conflicted `files`) when the merge conflicted, `clean` one item (the checkout as `worktree`) when it merged cleanly and is open; a fast-forward leaves both empty. `merge broken <conflicted>` prints `{"broken": [...]}`: one item (a fix `task` naming the failed checks, and the `worktree`) when a clean open merge has check failures, empty otherwise. `merge commit` commits the open merge with `git add --all`, and does nothing when none is open. Neither pushes. During an open merge, `diff compute` and the checks diff against origin/main itself.
+- `worktree remove` updates the local main, then removes the worktree and its branch with `git branch -d`; it refuses, touching nothing, while the branch is not merged into main.
+- `branch update-main` fetches main and fast-forwards the local main to origin/main (`merge --ff-only` when main is checked out, so unrelated uncommitted changes are left alone).
+- `branch commit` stages everything and commits it, when anything changed; `--issue <n>` ends the message with ` (#<n>)`. `--push` then pushes the branch to its own name on origin (full refspec), also when nothing was committed, and refuses on main.
+- `ticket read`, `pr open` and `pr merge` are single-ticket's GitHub side, through `gh`. `ticket read` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr open` pushes the branch and opens a draft pull request that closes the issue, keeping one the branch already has open; a branch with no commit beyond origin/main fails. `pr merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged, then deletes the branch on origin (the local branch stays for `worktree remove`).
+- `wave plan`, `wave done` and `wave report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
+- `release check`, `release docs`, `release version`, `release build` and `release publish` run the release looprail. `release check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` (or `nbot-lr-`) release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release docs` commits what docs-sync changed on main and pushes main. `release version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
 - The git commands that change refs retry while another git process holds a lock, since parallel tickets share one repository.
-- The code lives in `nix/dev/looprail-dev/`, one nushell module per use case. The Go packages it runs (each Go check's packages and filters, the generator, the binary's build target, and the `read_by_tests` map of `test affected`) live in `nix/dev/go-packages.toml`, read from the checkout on every command: moving a package means editing that file, with no shell re-entry. Never write a package path into the `.nu` sources.
+- The code lives in `nix/dev/looprail-dev/`, one nushell module per use, named after it, its commands nested under the use (`export def "main worktree add"`); the helpers more than one use needs live in `shared.nu`. A use with one action of its own (`check`, `lint`, `test`, `gen`, `run`, `demo`) is a top-level command; `check list` sits under `check`. The Go packages it runs (each Go check's packages and filters, the generator, the binary's build target, and the `read_by_tests` map of `test affected`) live in `nix/dev/go-packages.toml`, read from the checkout on every command: moving a package means editing that file, with no shell re-entry. Never write a package path into the `.nu` sources.
 - `lint` rewrites what a formatter can fix (`gofmt -w` in `looprail/`, `nixpkgs-fmt` on every `.nix` file), then runs `go vet` and `staticcheck`, which only report. Every step runs even when one fails, and the exit code is non-zero if any failed. Fix what the report names by hand and run it again. `--watch` reruns on every change.
 - `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/internal/cli/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns.
 - `test` and `gen` are in the `looprail-testing` and `looprail-codegen` skills.

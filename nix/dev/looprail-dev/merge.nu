@@ -1,6 +1,9 @@
 # Merging origin/main into the checkout's branch.
-use common.nu *
+use shared.nu *
 use check.nu [failures]
+
+# Commands for merging origin/main into the branch.
+export def "main merge" [] { help main merge }
 
 const keep_both = "Keep the intent of both sides: read the branch's change (`git diff origin/main...HEAD`) and what main changed (`git log HEAD..origin/main`, `git diff HEAD...origin/main`) before choosing. Never drop main's changes to make the merge pass, and never drop the branch's change."
 const leave_open = "Leave the merge open: do not commit, abort or redo it."
@@ -32,7 +35,7 @@ def broken-task [names: list<string>] {
 # `worktree` and the conflicted `files`, when the merge conflicted; clean holds
 # one item, with the checkout as `worktree`, when it merged cleanly and is
 # open. A fast-forward or a branch already holding main leaves both empty.
-export def "main merge-main" [] {
+export def "main merge main" [] {
   let top = root
   if (merging $top) {
     error make --unspanned { msg: "A merge is already open; finish it or run git merge --abort first." }
@@ -59,7 +62,7 @@ export def "main merge-main" [] {
 # `worktree`, when the merge had no conflicts, is open, and a check failed on
 # it (its .tmp/checks/<name>.failure exists); empty otherwise. A conflicted
 # merge was already checked by the code loop that resolved it.
-export def "main merge-broken" [
+export def "main merge broken" [
   conflicted: bool # whether the merge conflicted
 ] {
   let top = root
@@ -69,7 +72,7 @@ export def "main merge-broken" [
 }
 
 # Commit the open merge with everything in the checkout. Nothing is pushed.
-export def "main merge-commit" [] {
+export def "main merge commit" [] {
   let top = root
   if not (merging $top) {
     print "No merge is open: main was already merged or fast-forwarded."

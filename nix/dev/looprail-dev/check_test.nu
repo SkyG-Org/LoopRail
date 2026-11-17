@@ -1,17 +1,18 @@
 # Regression tests for the check runner, run by `looprail-dev check tooling`.
 use std/assert
 use check.nu *
-use diff.nu [snapshot]
 use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use common.nu [merge-base go-packages packages_file]
+use shared.nu [merge-base go-packages packages_file snapshot failure-dir sanitize-branch]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
 use wave.nu *
 use release.nu *
+
+const looprail_dev = path self | path dirname
 
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
@@ -43,8 +44,8 @@ def "test tree-state sees edited, untracked and removed files" [] {
   rm -r $top
 }
 
-def "test list-checks names every registered check" [] {
-  let listed = main list-checks | from json | get checks.name
+def "test check list names every registered check" [] {
+  let listed = main check list | from json | get checks.name
   assert equal $listed (registry | columns)
 }
 
@@ -138,46 +139,46 @@ def "test a snapshot holds untracked files and leaves the index alone" [] {
   rm --recursive --force $top
 }
 
-def "test task-init takes over the review findings as feedback" [] {
+def "test task init takes over the review findings as feedback" [] {
   let top = repo
   let dir = $top | path join .tmp task
   mkdir (failure-dir $top)
   "old" | save (failure-dir $top | path join vet.failure)
   mkdir ($top | path join .tmp review)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task-init "the task" --feedback "fix it" } | ignore
+  do { cd $top; main task init "the task" --feedback "fix it" } | ignore
   assert equal (open --raw ($dir | path join task.md)) "the task"
   assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\n## Bug\nbroken\n"
   assert not (failure-dir $top | path join vet.failure | path exists)
   assert not ($top | path join .tmp review findings.md | path exists)
-  do { cd $top; main task-init "the task" } | ignore
+  do { cd $top; main task init "the task" } | ignore
   assert not ($dir | path join feedback.md | path exists)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task-init "the task" } | ignore
+  do { cd $top; main task init "the task" } | ignore
   assert equal (open --raw ($dir | path join feedback.md)) "## Bug\nbroken\n"
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main review-findings --clear }
+  do { cd $top; main review findings --clear }
   assert not ($top | path join .tmp review findings.md | path exists)
   rm --recursive --force $top
 }
 
-def "test worktree-add makes an untracked branch from origin/main and reuses only its own" [] {
+def "test worktree add makes an untracked branch from origin/main and reuses only its own" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   ^git clone -q --bare $top $origin
   ^git -C $top remote add origin $origin
   assert equal (sanitize-branch "feature/123/live trace") "feature-123-live-trace"
-  let made = do { cd $top; main worktree-add feature/x .worktrees } | from json
+  let made = do { cd $top; main worktree add feature/x .worktrees } | from json
   assert equal $made.worktree ".worktrees/feature-x"
   let wt = $top | path join .worktrees feature-x
   assert equal (^git -C $wt rev-parse --abbrev-ref HEAD | str trim) "feature/x"
   assert equal (^git -C $wt rev-parse HEAD | str trim) (^git -C $top rev-parse origin/main | str trim)
   assert not ((^git -C $wt rev-parse --abbrev-ref "@{upstream}" | complete).exit_code == 0)
-  assert equal (do { cd $top; main worktree-add feature/x .worktrees } | from json) $made
+  assert equal (do { cd $top; main worktree add feature/x .worktrees } | from json) $made
   ^git -C $top worktree add -q -b other ($top | path join .worktrees feature-z) origin/main
-  assert error { do { cd $top; main worktree-add feature/z .worktrees } }
+  assert error { do { cd $top; main worktree add feature/z .worktrees } }
   mkdir ($top | path join plain feature-q)
-  assert error { do { cd $top; main worktree-add feature/q plain } }
+  assert error { do { cd $top; main worktree add feature/q plain } }
   rm --recursive --force $top $origin
 }
 
@@ -188,7 +189,7 @@ def "test sanitize-branch makes one folder name" [] {
   assert error { sanitize-branch "///" }
 }
 
-def "test merge-main opens a conflicted merge and merge-commit closes it" [] {
+def "test merge main opens a conflicted merge and merge commit closes it" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
@@ -203,9 +204,9 @@ def "test merge-main opens a conflicted merge and merge-commit closes it" [] {
   "branch side\n" | save --force ($top | path join file.txt)
   ^git -C $top commit -q -am branch
   "untracked\n" | save ($top | path join new.txt)
-  assert error { do { cd $top; main merge-main } }
+  assert error { do { cd $top; main merge main } }
   rm ($top | path join new.txt)
-  let opened = do { cd $top; main merge-main } | from json
+  let opened = do { cd $top; main merge main } | from json
   assert equal $opened.conflicted true
   assert equal $opened.clean []
   assert equal ($opened.conflicts | get files) [[file.txt]]
@@ -215,24 +216,24 @@ def "test merge-main opens a conflicted merge and merge-commit closes it" [] {
   "resolved\n" | save --force ($top | path join file.txt)
   ^git -C $top add file.txt
   assert equal (run-checks $top [conflicts]) []
-  do { cd $top; main merge-commit } | ignore
+  do { cd $top; main merge commit } | ignore
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
-  assert equal ((do { cd $top; main merge-main } | from json).conflicts) []
-  do { cd $top; main merge-commit } | ignore
+  assert equal ((do { cd $top; main merge main } | from json).conflicts) []
+  do { cd $top; main merge commit } | ignore
   "other\n" | save ($other | path join other.txt)
   ^git -C $other add other.txt
   ^git -C $other commit -q -m other
   ^git -C $other push -q origin main
-  let clean = do { cd $top; main merge-main } | from json
+  let clean = do { cd $top; main merge main } | from json
   assert equal [$clean.conflicted $clean.conflicts ($clean.clean | get worktree)] [false [] [$top]]
-  assert equal ((do { cd $top; main merge-broken false } | from json).broken) []
+  assert equal ((do { cd $top; main merge broken false } | from json).broken) []
   mkdir (failure-dir $top)
   "broke\n" | save (failure-dir $top | path join vet.failure)
-  let broken = do { cd $top; main merge-broken false } | from json
+  let broken = do { cd $top; main merge broken false } | from json
   assert equal ($broken.broken | get worktree) [$top]
   assert str contains $broken.broken.0.task "vet"
-  assert equal ((do { cd $top; main merge-broken true } | from json).broken) []
-  do { cd $top; main merge-commit } | ignore
+  assert equal ((do { cd $top; main merge broken true } | from json).broken) []
+  do { cd $top; main merge commit } | ignore
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
   rm --recursive --force $top $origin $other
 }
@@ -263,7 +264,7 @@ def "test waves plan the first open wave and go on only once it is closed" [] {
   assert error { parse-waves (1..51 | each {|n| $"($n)" } | str join ";") }
 }
 
-def "test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge" [] {
+def "test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
@@ -277,28 +278,28 @@ def "test main-update fast-forwards main, commit commits only changes and worktr
   ^git -C $other add main.txt
   ^git -C $other commit -q -m main
   ^git -C $other push -q origin main
-  do { cd $top; main main-update } | ignore
+  do { cd $top; main branch update-main } | ignore
   assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
-  do { cd $top; main worktree-add feature/1/x .worktrees } | ignore
+  do { cd $top; main worktree add feature/1/x .worktrees } | ignore
   let wt = $top | path join .worktrees feature-1-x
-  assert equal (do { cd $wt; main commit "Nothing" }) null
+  assert equal (do { cd $wt; main branch commit "Nothing" }) null
   "work\n" | save ($wt | path join work.txt)
-  do { cd $wt; main commit "Add work" --issue 1 --push } | ignore
+  do { cd $wt; main branch commit "Add work" --issue 1 --push } | ignore
   assert equal (^git -C $wt log -1 --format=%s | str trim) "Add work (#1)"
   assert equal (^git -C $origin rev-parse feature/1/x | str trim) (^git -C $wt rev-parse HEAD | str trim)
   assert equal (^git -C $origin rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
   "stray\n" | save ($top | path join stray.txt)
   let before = ^git -C $top rev-parse main | str trim
-  assert error { do { cd $top; main commit "On main" --push } }
+  assert error { do { cd $top; main branch commit "On main" --push } }
   assert equal (^git -C $top rev-parse main | str trim) $before
   rm ($top | path join stray.txt)
-  assert error { do { cd $top; main worktree-remove .worktrees/feature-1-x } }
+  assert error { do { cd $top; main worktree remove .worktrees/feature-1-x } }
   assert ($wt | path exists)
   ^git -C $other pull -q origin main
   ^git -C $other fetch -q origin
   ^git -C $other merge -q --no-edit origin/feature/1/x
   ^git -C $other push -q origin main
-  do { cd $top; main worktree-remove .worktrees/feature-1-x } | ignore
+  do { cd $top; main worktree remove .worktrees/feature-1-x } | ignore
   assert not ($wt | path exists)
   assert ((^git -C $top branch --list feature/1/x | str trim) | is-empty)
   assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
@@ -340,19 +341,19 @@ def "test a release compares main with since, the last release or the first comm
   rm --recursive --force $top
 }
 
-def "test release-docs pushes main and publishing needs every binary of the HEAD version" [] {
+def "test release docs pushes main and publishing needs every binary of the HEAD version" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   ^git clone -q --bare $top $origin
   ^git -C $top remote add origin $origin
   "synced\n" | save --force ($top | path join file.txt)
-  do { cd $top; main release-docs } | ignore
+  do { cd $top; main release docs } | ignore
   assert equal (^git -C $top log -1 --format=%s | str trim) "Sync the docs for the looprail release"
   assert equal (^git -C $origin rev-parse main | str trim) (^git -C $top rev-parse HEAD | str trim)
-  do { cd $top; main release-docs } | ignore
+  do { cd $top; main release docs } | ignore
   ^git -C $top switch -q -c work
   "more\n" | save --force ($top | path join file.txt)
-  assert error { do { cd $top; main release-docs } }
+  assert error { do { cd $top; main release docs } }
   let commit = ^git -C $top rev-parse main | str trim
   let short = $commit | str substring 0..6
   assert equal (release-version-of $"2026.11.16-205420-($short)" $commit) $"2026.11.16-205420-($short)"
@@ -391,25 +392,58 @@ def "test the follow-up groups every finding the reviews left by category" [] {
   rm --recursive --force $top
 }
 
+def "test every command is nested under its use and no flat name is left" [] {
+  let main = $looprail_dev | path join main.nu
+  let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
+  let nested = [
+    "check" "check list" "lint" "test" "gen" "run" "demo"
+    "diff compute" "task init" "review findings" "review followup"
+    "worktree add" "worktree remove" "merge main" "merge broken" "merge commit"
+    "branch update-main" "branch commit" "ticket read" "pr open" "pr merge"
+    "wave plan" "wave done" "wave report"
+    "release check" "release docs" "release version" "release build" "release publish"
+  ]
+  for name in $nested { assert ($"main ($name)" in $names) $"looprail-dev ($name) is not defined" }
+  let nu_completions = open --raw ($looprail_dev | path join .. completions looprail-dev-completions.nu)
+  for name in ($nested | where {|n| $n != "run" }) {
+    assert str contains $nu_completions $"\"looprail-dev ($name)\"" $"the nu completions do not offer ($name)"
+  }
+  for file in [_looprail-dev looprail-dev.bash] {
+    let text = open --raw ($looprail_dev | path join .. completions $file)
+    for word in ($nested | split row " " | uniq) {
+      assert str contains $text $word $"($file) does not complete ($word)"
+    }
+  }
+  let flat = [
+    list-checks diff-compute task-init review-findings followup worktree-add worktree-remove
+    merge-main merge-broken merge-commit main-update commit pr-open pr-merge
+    wave-plan wave-done wave-report release-check release-docs release-version release-build release-publish
+  ]
+  for name in $flat { assert ($"main ($name)" not-in $names) $"looprail-dev ($name) is still defined" }
+  let ticket = ^nu --no-config-file $main ticket 1 | complete
+  assert not ($ticket.exit_code == 0) "looprail-dev ticket <issue> still runs"
+}
+
 def main [] {
   let tests = [
-    { name: "list-checks names every registered check", run: { test list-checks names every registered check } }
+    { name: "check list names every registered check", run: { test check list names every registered check } }
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
-    { name: "task-init takes over the review findings as feedback", run: { test task-init takes over the review findings as feedback } }
-    { name: "worktree-add makes an untracked branch from origin/main and reuses only its own", run: { test worktree-add makes an untracked branch from origin/main and reuses only its own } }
+    { name: "task init takes over the review findings as feedback", run: { test task init takes over the review findings as feedback } }
+    { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
-    { name: "merge-main opens a conflicted merge and merge-commit closes it", run: { test merge-main opens a conflicted merge and merge-commit closes it } }
+    { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }
     { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
-    { name: "main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge", run: { test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge } }
+    { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
-    { name: "release-docs pushes main and publishing needs every binary of the HEAD version", run: { test release-docs pushes main and publishing needs every binary of the HEAD version } }
+    { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
+    { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
   ]
   let failed = $tests | each {|t|
