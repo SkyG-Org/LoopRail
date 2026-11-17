@@ -42,11 +42,13 @@ def affected-packages [] {
 #   affected  go test of the packages the branch's changes reach
 #   race      go test -race of the affected packages
 #   all       go test ./... with -count=1, so nothing comes from the cache
+#             (--failure-file also saves a failure's output to .tmp/tests.failure)
 export def "main test" [
   mode: string = "unit"
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)
+  --failure-file # all mode: on failure also write the output to .tmp/tests.failure, which a pass removes
   ...pkgs: string # go packages instead of the mode's own selection
 ] {
   let extra = [
@@ -69,7 +71,21 @@ export def "main test" [
     }
     "all" => {
       let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }
-      ^go test -count=1 ...$extra ...$sel
+      if not $failure_file {
+        ^go test -count=1 ...$extra ...$sel
+        return
+      }
+      let file = root | path join .tmp tests.failure
+      mkdir ($file | path dirname)
+      let result = ^go test -count=1 ...$extra ...$sel | complete
+      print --no-newline $result.stdout
+      print --stderr --no-newline $result.stderr
+      if $result.exit_code == 0 {
+        rm --force $file
+      } else {
+        $"tests: go test -count=1 ($sel | str join ' ') failed\n($result.stdout)($result.stderr)" | save --raw --force $file
+        exit 1
+      }
     }
     _ => { error make --unspanned { msg: $"unknown test mode '($mode)': use unit, affected, race or all" } }
   }
