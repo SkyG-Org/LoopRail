@@ -15,43 +15,23 @@ worktree = { type = "string", description = "The checkout that holds the change,
 [limits.agent.claude-agent-acp]
 max_parallel = 1
 
-[agents.investigator]
-lifetime = "step"
-
 # claude-agent-acp only offers the alias sonnet, so each step pins it to
 # Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
-[[agents.investigator.llm]]
-provider = "claude"
-model = "sonnet"
-config = { effort = "medium" }
-
-[[agents.investigator.llm]]
-provider = "codex"
-model = "gpt-6.2-sol"
-config = { reasoning_effort = "medium" }
-
-[[agents.investigator.llm]]
-provider = "grok"
-model = "grok-4.6"
-config = { reasoning_effort = "medium" }
+[agents.investigator]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+]
 
 [agents.updater]
 lifetime = "step"
-
-[[agents.updater.llm]]
-provider = "claude"
-model = "sonnet"
-config = { effort = "low" }
-
-[[agents.updater.llm]]
-provider = "codex"
-model = "gpt-6.2-sol"
-config = { reasoning_effort = "low", fast-mode = "on" }
-
-[[agents.updater.llm]]
-provider = "grok"
-model = "grok-4.6"
-config = { reasoning_effort = "low" }
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "low" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "low", fast-mode = "on" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "low" } },
+]
 
 [[step.diff]]
 kind = "shell"
