@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -80,9 +81,9 @@ func Protocol() ([]Message, error) {
 			When:   "A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>.",
 			Fields: fieldsOf("step", nil, stepKeys(full)),
 		},
-		line("question", "event", "A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with investigate after them when an agent can look into the failure; a human step's carries the choices it declares. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?",
+		line("question", "event", "A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback and ask after them when the agent that did the work still has its session (ask alone once the retries are spent); a human step's carries the choices it declares. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?",
 			question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/ci/run-0.log. Continue, or stop?",
-				Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/ci/run-0.log", Summary: "TestLogin fails"}}, question{}),
+				Choices: append(slices.Clone(engine.FailureChoices), engine.ActionFeedback, engine.ActionAsk), Failure: &engine.Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/ci/run-0.log", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}}, question{}),
 		line("limits", "event", "How many units hold a slot of each limit key, and how many wait for one. At most once every 250 ms, and only when the numbers changed; the last numbers always go out before done.",
 			limitsEvent{Event: "limits", Limits: map[string]limit{
 				"agent.claude-agent-acp": {Max: 2, InUse: 2, Waiting: &waiting},
@@ -97,7 +98,7 @@ func Protocol() ([]Message, error) {
 		line("continue", "reply", "Answers a checkpoint event. Anything other than true or false gets bad input with field continue.",
 			continueReply{Continue: &accepted}, continueReply{}),
 		line("answer", "reply", "Answers a question, with action, text or both. Answer by the question's id: answer is a question id first, and a step name only when no waiting question has that id, so a step named like an id, such as q2, is answered by name only while no question q2 waits. The step name is kept for older producers. For a for_each step, answer each question by its id. An action the question does not offer gets bad input with field action, and the question still waits. An answer with text alone means what it always has: stop stops, and anything else continues past a failure.",
-			answerReply{Answer: "q3", Action: "skip", Text: "the flake is known"}, answerReply{}),
+			answerReply{Answer: "q3", Action: "feedback", Text: "The login fixture is in testdata; use it."}, answerReply{}),
 	}
 	for i := range msgs {
 		if err := documented(msgs[i]); err != nil {
@@ -306,12 +307,13 @@ var protocolFields = map[string]wireField{
 	"question.item":  {Type: "integer", What: "The for_each item, when the step runs per item."},
 	"question.ask":   {Type: "string", What: "The question, as the step asked it."},
 
-	"question.choices":               {Type: "array of string", What: "The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by investigate when the failed step is an agent step or needs one, or a human step's declared choices. Absent when the question offers none."},
+	"question.choices":               {Type: "array of string", What: "The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback and ask when the agent that did the work still has its session (ask alone once the retries are spent), or a human step's declared choices. Never investigate. Absent when the question offers none."},
 	"question.failure":               {Type: "object", What: "Set when a step failed and asks whether to go on."},
 	"question.failure.error":         {Type: "string", What: "The step's error, without the output tail."},
 	"question.failure.output":        {Type: "string", What: "The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's."},
 	"question.failure.log":           {Type: "string", What: "The absolute path of the failed command's full log, run-<i>.log."},
-	"question.failure.summary":       {Type: "string", What: "A few sentences, written by an agent that saw the work, on what failed and the likely cause. Absent when the step has no agent upstream or the agent did not answer in time."},
+	"question.failure.summary":       {Type: "string", What: "The explanation of the failure: a few sentences on what failed and the likely cause, or could not generate summary when the agent that did the work did not answer in time. Show it as it is. Absent when no agent can explain the failure."},
+	"question.failure.reply":         {Type: "string", What: "The reply of the agent that did the work to the last ask. The question is asked again with it after each ask. Absent before any."},
 	"question.failure.investigation": {Type: "string", What: "The report of the last investigation a person asked for, as the step's folder keeps it in investigation.md. The question is asked again with it after each investigate. Absent before any."},
 	"question.failure.session_error": {Type: "string", What: "Why the last investigation, or the fix session that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked."},
 
@@ -340,6 +342,6 @@ var protocolFields = map[string]wireField{
 	"inputs.inputs":     {Type: "object", What: "Values for the inputs the inputs event asked for, by name."},
 	"continue.continue": {Type: "boolean", What: "True continues from the checkpoint. False starts from the first step."},
 	"answer.answer":     {Type: "string", What: "The question's id, or, for older producers, a step name when no question with that id is waiting."},
-	"answer.action":     {Type: "string", What: "One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first gets a fix session from the agent, when text is set), skip continues past it, stop ends the run, and investigate has the agent look into the failure, changing nothing, and asks again with its report. For a human step it becomes the step's answer output."},
-	"answer.text":       {Type: "string", What: "The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, and with investigate what the agent should look at."},
+	"answer.action":     {Type: "string", What: "One of the question's choices. For a failure, retry runs the step again as it is, skip continues past it, stop ends the run, feedback sends text to the agent that did the work and runs the step again, and ask sends text, or the error when text is empty, to that agent and asks the same question again with its reply. retry and feedback count toward max_retries, and ask never does. For a human step it becomes the step's answer output."},
+	"answer.text":       {Type: "string", What: "The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with feedback or ask, it is what goes to the agent that did the work. retry sends none."},
 }

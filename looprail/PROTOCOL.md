@@ -196,7 +196,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 
 ### `question`
 
-A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with investigate after them when an agent can look into the failure; a human step's carries the choices it declares. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?
+A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback and ask after them when the agent that did the work still has its session (ask alone once the retries are spent); a human step's carries the choices it declares. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?
 
 ```json
 {
@@ -204,13 +204,16 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
   "choices": [
     "retry",
     "skip",
-    "stop"
+    "stop",
+    "feedback",
+    "ask"
   ],
   "event": "question",
   "failure": {
     "error": "run[0] (sh ci.sh) exited 1",
     "log": "/w/.looprail/runs/x/ci/run-0.log",
     "output": "FAIL TestLogin",
+    "reply": "The login fixture is missing from testdata.",
     "summary": "TestLogin fails"
   },
   "id": "q3",
@@ -221,15 +224,16 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | Field | Type | What |
 | --- | --- | --- |
 | `ask` | string | The question, as the step asked it. |
-| `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by investigate when the failed step is an agent step or needs one, or a human step's declared choices. Absent when the question offers none. |
+| `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback and ask when the agent that did the work still has its session (ask alone once the retries are spent), or a human step's declared choices. Never investigate. Absent when the question offers none. |
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
 | `failure.investigation` | string | The report of the last investigation a person asked for, as the step's folder keeps it in investigation.md. The question is asked again with it after each investigate. Absent before any. |
 | `failure.log` | string | The absolute path of the failed command's full log, run-<i>.log. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
+| `failure.reply` | string | The reply of the agent that did the work to the last ask. The question is asked again with it after each ask. Absent before any. |
 | `failure.session_error` | string | Why the last investigation, or the fix session that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |
-| `failure.summary` | string | A few sentences, written by an agent that saw the work, on what failed and the likely cause. Absent when the step has no agent upstream or the agent did not answer in time. |
+| `failure.summary` | string | The explanation of the failure: a few sentences on what failed and the likely cause, or could not generate summary when the agent that did the work did not answer in time. Show it as it is. Absent when no agent can explain the failure. |
 | `id` | string | The question's id, q1, q2, ... in the order the run asks. |
 | `item` | integer | The for_each item, when the step runs per item. |
 | `step` | string | The step that asks, named as in a step event. |
@@ -357,17 +361,17 @@ Answers a question, with action, text or both. Answer by the question's id: answ
 
 ```json
 {
-  "action": "skip",
+  "action": "feedback",
   "answer": "q3",
-  "text": "the flake is known"
+  "text": "The login fixture is in testdata; use it."
 }
 ```
 
 | Field | Type | What |
 | --- | --- | --- |
-| `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first gets a fix session from the agent, when text is set), skip continues past it, stop ends the run, and investigate has the agent look into the failure, changing nothing, and asks again with its report. For a human step it becomes the step's answer output. |
+| `action` | string | One of the question's choices. For a failure, retry runs the step again as it is, skip continues past it, stop ends the run, feedback sends text to the agent that did the work and runs the step again, and ask sends text, or the error when text is empty, to that agent and asks the same question again with its reply. retry and feedback count toward max_retries, and ask never does. For a human step it becomes the step's answer output. |
 | `answer` | string | The question's id, or, for older producers, a step name when no question with that id is waiting. |
-| `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, and with investigate what the agent should look at. |
+| `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with feedback or ask, it is what goes to the agent that did the work. retry sends none. |
 
 <!-- END generated replies -->
 

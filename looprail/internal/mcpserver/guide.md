@@ -112,13 +112,13 @@ A question, of kind `question`, answered by its id. When a step runs for each it
 
 What the text does is the step's business. For a human step it is the step's `answer` output, and `stop` ends the run at that step.
 
-A question may carry `choices`. When a step fails, its question also carries `failure`: the step's error, the end of the failed command's output and the path of its full log, which `get_looprail_status` shows under "Waiting on you". Answer it with one of its choices as `action`: `retry` to run the step again, with `text` as feedback that an agent or agent-gate step gets in its prompt beside the error, `skip` to go on past the failure or `stop` to end the run, with `text` beside those as a note if you like:
+A question may carry `choices`. When a step fails, its question also carries `failure`: the step's error, the end of the failed command's output, the path of its full log and, when there is one, the `summary` that explains the failure, which `get_looprail_status` shows under "Waiting on you". Answer it with one of its choices as `action`: `retry` to run the step again as it is, `skip` to go on past the failure or `stop` to end the run. When the agent that did the work still has its session, the question also offers `feedback` and `ask`, which take `text` and send it to that agent: `feedback` runs the step again with it, and `ask` asks the agent and asks the same question again with its `reply`:
 
 ```json
-{"run_id": "release-3f9a01c2", "id": "q3", "action": "retry", "text": "The test needs the fixture from testdata; use it."}
+{"run_id": "release-3f9a01c2", "id": "q3", "action": "feedback", "text": "The test needs the fixture from testdata; use it."}
 ```
 
-A step offers `retry` 3 times per loop, or as many as its `max_retries` says, and then only `skip` and `stop`. The step list shows each retry with its feedback.
+A step offers `retry` and `feedback` 3 times per loop between them, or as many as its `max_retries` says, and then only `skip`, `stop` and `ask`. `ask` never counts. The step list shows each retry with its feedback.
 
 A human step that declares `choices` offers those, and the chosen one becomes its `answer`. An action the question does not offer is refused, and the question still waits. Plain `text` still answers any question.
 

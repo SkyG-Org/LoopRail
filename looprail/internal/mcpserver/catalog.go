@@ -75,12 +75,12 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cancel)
 			}},
-		{"Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, the end of its output, its log and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.",
+		{"Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.",
 			`{"run_id":"release-3f9a01c2","wait_seconds":120}`, statusIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},
-		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop or investigate for a failed step), text or both for a question (id names the question), or continue for a checkpoint.",
+		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip or stop for a failed step, and feedback or ask when it offers them), text or both for a question (id names the question), or continue for a checkpoint.",
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)

@@ -250,6 +250,16 @@ func stepNotes(s supervisor.Step) string {
 	return " (" + strings.Join(notes, "; ") + ")"
 }
 
+func writeBlock(w io.Writer, title, text string) {
+	if text == "" {
+		return
+	}
+	fmt.Fprintf(w, "  %s:\n", title)
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		fmt.Fprintf(w, "    %s\n", line)
+	}
+}
+
 func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 	switch req.Kind {
 	case supervisor.KindInputs:
@@ -267,17 +277,13 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 			fmt.Fprintf(w, "Waiting for an answer to question %s: step %s failed.\n", req.ID, where)
 			fmt.Fprintf(w, "  Error: %s\n", f.Error)
 			if f.Summary != "" {
-				fmt.Fprintf(w, "  Summary: %s\n", f.Summary)
+				fmt.Fprintf(w, "  Explanation: %s\n", f.Summary)
 			}
 			if f.SessionError != "" {
 				fmt.Fprintf(w, "  Session: %s\n", f.SessionError)
 			}
-			if f.Investigation != "" {
-				fmt.Fprintln(w, "  Investigation:")
-				for _, line := range strings.Split(strings.TrimRight(f.Investigation, "\n"), "\n") {
-					fmt.Fprintf(w, "    %s\n", line)
-				}
-			}
+			writeBlock(w, "The agent replied", f.Reply)
+			writeBlock(w, "Investigation", f.Investigation)
 			if f.Output != "" {
 				fmt.Fprintln(w, "  End of its output:")
 				for _, line := range readableOutput(strings.Split(strings.TrimRight(f.Output, "\n"), "\n")) {
