@@ -30,6 +30,16 @@ func ollamaBase() string {
 	return strings.TrimSuffix(host, "/")
 }
 
+// unavailable skips the test for a reason that is not about the API, or
+// fails it when LOOPRAIL_HARNESS_TESTS=1, as the scheduled contract job sets.
+func unavailable(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("LOOPRAIL_HARNESS_TESTS") == "1" {
+		t.Fatalf(format+", and LOOPRAIL_HARNESS_TESTS=1", args...)
+	}
+	t.Skipf(format, args...)
+}
+
 type tag struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
@@ -37,29 +47,29 @@ type tag struct {
 
 // liveModels lists the daemon's tags and returns its small models, smallest
 // first. A daemon that does not answer with a tag list, or has no small
-// model, skips the test.
+// model, is unavailable.
 func liveModels(t *testing.T, base string) []string {
 	t.Helper()
 	client := &http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(base + "/api/tags")
 	if err != nil {
-		t.Skipf("ollama is not answering at %s: %v", base, err)
+		unavailable(t, "ollama is not answering at %s: %v", base, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Skipf("no ollama at %s: GET /api/tags answered %s", base, resp.Status)
+		unavailable(t, "no ollama at %s: GET /api/tags answered %s", base, resp.Status)
 	}
 	var tags struct {
 		Models []tag `json:"models"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&tags); err != nil {
-		t.Skipf("no ollama at %s: GET /api/tags answered no tag list: %v", base, err)
+		unavailable(t, "no ollama at %s: GET /api/tags answered no tag list: %v", base, err)
 	}
 	small := slices.DeleteFunc(tags.Models, func(m tag) bool {
 		return m.Size <= 0 || m.Size > smallModel
 	})
 	if len(small) == 0 {
-		t.Skipf("ollama at %s has no model of %d bytes or less", base, smallModel)
+		unavailable(t, "ollama at %s has no model of %d bytes or less", base, smallModel)
 	}
 	slices.SortStableFunc(small, func(a, b tag) int {
 		return cmp.Compare(a.Size, b.Size)
@@ -102,8 +112,8 @@ func isModelTrouble(status *openai.Error) bool {
 }
 
 // TestLiveOllama fails when a running ollama rejects the request Prompt sends
-// or changes the reply shape Prompt reads. It skips when the daemon stops
-// answering, no small model can run, or a model is too slow to reply.
+// or changes the reply shape Prompt reads. The daemon not answering, no small
+// model that can run, or a model too slow to reply is unavailable.
 func TestLiveOllama(t *testing.T) {
 	if testing.Short() {
 		t.Skip("talks to a local ollama")
@@ -126,12 +136,12 @@ func TestLiveOllama(t *testing.T) {
 			trouble = append(trouble, model+": "+err.Error())
 			continue
 		case errors.Is(err, context.DeadlineExceeded), errors.As(err, &transport):
-			t.Skipf("ollama did not reply with %s in time or stopped answering: %v", model, err)
+			unavailable(t, "ollama did not reply with %s in time or stopped answering: %v", model, err)
 		case err != nil:
 			t.Fatalf("Prompt with %s: %v", model, err)
 		}
 		t.Logf("%s replied %q", model, turn.Text)
 		return
 	}
-	t.Skipf("ollama could run none of its small models, which is no protocol break:\n%s", strings.Join(trouble, "\n"))
+	unavailable(t, "ollama could run none of its small models, which is no protocol break:\n%s", strings.Join(trouble, "\n"))
 }
