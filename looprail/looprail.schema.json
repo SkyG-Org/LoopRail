@@ -490,7 +490,7 @@
           "type": "string"
         },
         "model": {
-          "description": "The model, as the provider names it.",
+          "description": "The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`.",
           "type": "string"
         },
         "provider": {
