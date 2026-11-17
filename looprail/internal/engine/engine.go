@@ -380,6 +380,10 @@ type Task struct {
 	Waiting func(string)
 	// Retry is set when a person answered the step's failure with retry.
 	Retry *Retry
+	// Pool holds the sessions of named agents that outlive a step, and
+	// ItemPath is the for_each item the unit runs in, which Pool.Key takes.
+	Pool     *Pool
+	ItemPath string
 	// SummaryWait is how long an agent step that fails may take, in its own
 	// session before it closes, to summarise the failure for the person the
 	// engine will ask about it. Zero asks for no summary.
@@ -439,6 +443,11 @@ type Engine struct {
 	// Tally counts what the run's agents change and read, under the tally
 	// of the run whose looprail step runs this one. Nil makes one.
 	Tally *Tally
+	// Pool is shared with the looprails this run runs, and ItemPath is the
+	// for_each item of the run whose looprail step runs this one. Nil pools
+	// no session.
+	Pool     *Pool
+	ItemPath string
 	// SummaryWait caps the time an agent takes to summarise a failure
 	// before the person is asked about it. Zero is DefaultSummaryWait.
 	SummaryWait time.Duration
