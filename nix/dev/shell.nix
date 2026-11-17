@@ -28,7 +28,10 @@ pkgs.mkShell {
     looprailDev
     # The nushell looprail-dev runs on, so `nu` and the tooling check match it.
     nushell
-    # The doctor and acp tests talk to the real Claude Code agent.
+    # The doctor and acp tests talk to the real Claude Code agent. codex-acp,
+    # grok, goose, pi-acp and ollama stay out of the shell: the scheduled
+    # contract-tests workflow installs their latest releases, unpinned, and
+    # docs/checks.md lists them.
     claudeAgentAcp
     # looprail's pi extension is type-checked against this pi's declarations.
     pi-coding-agent
