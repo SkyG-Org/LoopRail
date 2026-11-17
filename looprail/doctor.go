@@ -272,14 +272,21 @@ func modelText(a looprail.Agent) string {
 }
 
 // harnessReports starts each known harness and each one the looprail
-// names, with no model and no env, and reports what it offers.
+// names, in a step or under [harnesses], with no model and no env, and
+// reports what it offers.
 func harnessReports(ctx context.Context, f *looprail.File, stderr io.Writer) []harnessReport {
 	commands := knownHarnesses()
+	add := func(cmd []string) {
+		if len(cmd) > 0 && !slices.ContainsFunc(commands, func(c []string) bool { return slices.Equal(c, cmd) }) {
+			commands = append(commands, cmd)
+		}
+	}
 	if f != nil {
 		for _, sa := range f.Agents() {
-			if !slices.ContainsFunc(commands, func(c []string) bool { return slices.Equal(c, sa.Agent.Command) }) {
-				commands = append(commands, sa.Agent.Command)
-			}
+			add(sa.Agent.Command)
+		}
+		for _, name := range slices.Sorted(maps.Keys(f.Harnesses)) {
+			add(f.Harnesses[name].Command)
 		}
 	}
 	out := []harnessReport{}
