@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/tmpl"
 )
 
@@ -94,7 +95,8 @@ func (v *validator) llm(field string, l *LLM) {
 }
 
 // agent checks a step's or an override's agent, and records the named agent
-// it uses.
+// it uses. An inline agent named by provider alone gets the argv its provider
+// resolves to, so every step reaches the engine with the command it starts.
 func (v *validator) agent(field string, a *Agent) {
 	if a.Lifetime != "" {
 		v.add(field+".lifetime", ruleAgentLifetime)
@@ -105,15 +107,23 @@ func (v *validator) agent(field string, a *Agent) {
 			v.add(field+".name", ruleAgentNameMissing, a.Name)
 		}
 	}
+	inline := a.Command != nil || a.Provider != ""
 	switch {
-	case a.Name != "" && a.Command != nil:
-		v.add(field, ruleAgentNameCommand, "set name or command, not both")
-	case a.Name == "" && a.Command == nil:
-		v.add(field, ruleAgentNameCommand, "set name, for a named agent, or command")
+	case a.Name != "" && inline:
+		v.add(field, ruleAgentNameCommand, "set name, or provider or command, not both")
+	case a.Name == "" && !inline:
+		v.add(field, ruleAgentNameCommand, "set name, for a named agent, or provider or command")
 	case a.Name != "":
 		if a.Model != "" {
 			v.add(field+".model", ruleAgentModelName)
 		}
+	case a.Command == nil:
+		argv, err := harness.ResolveCommand(a.Provider, nil, v.harnessCommands())
+		if err != nil {
+			v.add(field+".provider", ruleAgentProvider, err)
+			return
+		}
+		a.Command = argv
 	case len(a.Command) == 0:
 		v.add(field+".command", ruleCommandNone)
 	}
@@ -122,6 +132,14 @@ func (v *validator) agent(field string, a *Agent) {
 			v.add(fmt.Sprintf("%s.command[%d]", field, i), ruleCommandEmpty)
 		}
 	}
+}
+
+func (v *validator) harnessCommands() map[string][]string {
+	out := make(map[string][]string, len(v.f.Harnesses))
+	for name, h := range v.f.Harnesses {
+		out[name] = h.Command
+	}
+	return out
 }
 
 // unused reports the named agents no step names. A file that runs other

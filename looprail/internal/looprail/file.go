@@ -67,9 +67,10 @@ func Schema() reflect.Type {
 }
 
 // Agent is a step's or an override's agent: a named agent by Name, or a
-// harness written inline with Command and Model.
+// harness written inline with Provider or Command, and Model.
 type Agent struct {
 	Name     string   `toml:"name"`
+	Provider string   `toml:"provider"`
 	Command  []string `toml:"command"`
 	Model    string   `toml:"model"`
 	Lifetime string   `toml:"lifetime"`

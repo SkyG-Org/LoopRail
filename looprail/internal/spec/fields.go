@@ -1,8 +1,11 @@
 package spec
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
@@ -53,12 +56,15 @@ type tableInfo struct {
 const namePattern = `^[^"{}]+$`
 
 var tables = map[string]tableInfo{
-	"":            {Title: "Top level", Desc: "A looprail file, as TOML decodes it or as JSON writes it."},
-	"inputs":      {Title: "Inputs", Where: "`[inputs]`"},
-	"limits":      {Title: "Limits", Where: "`[limits]`"},
-	"limit":       {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
-	"step":        {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
-	"agent":       {Title: "Agent", Where: "`agent = { ... }`, on a step or an override"},
+	"":       {Title: "Top level", Desc: "A looprail file, as TOML decodes it or as JSON writes it."},
+	"inputs": {Title: "Inputs", Where: "`[inputs]`"},
+	"limits": {Title: "Limits", Where: "`[limits]`"},
+	"limit":  {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
+	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
+	"agent": {
+		Title: "Agent", Where: "`agent = { ... }`, on a step or an override",
+		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
+	},
 	"named-agent": {Title: "Named agent", Where: "`[agents.<name>]`"},
 	"llm":         {Title: "LLM", Where: "`[[agents.<name>.llm]]`"},
 	"harness":     {Title: "Harness", Where: "`[harnesses.<name>]`"},
@@ -95,7 +101,7 @@ var fields = map[string]field{
 	},
 	"harnesses": {
 		Key: "name", Def: "harness",
-		Desc:   "Extra ACP harnesses, by name, which an llm row's `provider` may name. One named like a built-in provider replaces its command.",
+		Desc:   "Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
@@ -255,16 +261,19 @@ var fields = map[string]field{
 	},
 
 	"agent.name": {
-		Desc:   "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name` or `command`, not both.",
+		Desc:   "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both.",
 		Schema: map[string]any{"minLength": 1},
 	},
+	"agent.provider": {
+		Desc: "An inline harness by name: one of the file's `[harnesses]`, or a built-in one: " + harnessList() + ". Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
+	},
 	"agent.command": {
-		Desc:   "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Set `name` or `command`, not both.",
+		Desc:   "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minLength": 1},
 	},
 	"agent.model": {
-		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `command`: a named agent's model is in its `llm`.",
+		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`.",
 	},
 	"agent.lifetime": {Desc: "A step's agent has no lifetime: it belongs to the named agent.", Not: "lifetime belongs on [agents.<name>], not on a step's agent"},
 
@@ -430,4 +439,12 @@ var providerDescs = map[string]string{
 func reservedEnvText() string {
 	return codeList(append(slices.Clone(looprail.ReservedEnv), looprail.ReservedEnvPrefix+"*"), "and") +
 		" (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.RunDirEnv + "` for it)"
+}
+
+func harnessList() string {
+	var out []string
+	for _, r := range harness.Recipes() {
+		out = append(out, fmt.Sprintf("`%s` (`%s`)", r.Provider, strings.Join(r.Command, " ")))
+	}
+	return strings.Join(out, ", ")
 }

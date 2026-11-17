@@ -13,7 +13,8 @@
           "then": {
             "properties": {
               "command": false,
-              "model": false
+              "model": false,
+              "provider": false
             }
           }
         }
@@ -26,13 +27,19 @@
         },
         {
           "required": [
+            "provider"
+          ]
+        },
+        {
+          "required": [
             "command"
           ]
         }
       ],
+      "description": "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
       "properties": {
         "command": {
-          "description": "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Set `name` or `command`, not both.",
+          "description": "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set.",
           "items": {
             "minLength": 1,
             "type": "string"
@@ -41,12 +48,16 @@
           "type": "array"
         },
         "model": {
-          "description": "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `command`: a named agent's model is in its `llm`.",
+          "description": "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`.",
           "type": "string"
         },
         "name": {
-          "description": "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name` or `command`, not both.",
+          "description": "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both.",
           "minLength": 1,
+          "type": "string"
+        },
+        "provider": {
+          "description": "An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
           "type": "string"
         }
       },
@@ -1663,7 +1674,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/harness"
       },
-      "description": "Extra ACP harnesses, by name, which an llm row's `provider` may name. One named like a built-in provider replaces its command.",
+      "description": "Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
       "propertyNames": {
         "pattern": "^[^\"{}]+$"
       },

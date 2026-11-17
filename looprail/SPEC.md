@@ -114,7 +114,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `description` | string |  | One sentence on what the looprail does. `looprail list` and nbot's looprail list show it. |
 | `inputs` | [inputs](#inputs-fields) |  | The inputs the looprail takes. |
 | `agents` | table of `<name>` to [named agent](#named-agent-fields) |  | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
-| `harnesses` | table of `<name>` to [harness](#harness-fields) |  | Extra ACP harnesses, by name, which an llm row's `provider` may name. One named like a built-in provider replaces its command. A name must not be empty or hold `"`, `{` or `}`. |
+| `harnesses` | table of `<name>` to [harness](#harness-fields) |  | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
 | `step` | table of `<name>` to [step](#step-fields) | yes | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
 | `limits` | [limits](#limits-fields) |  | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits). |
 
@@ -309,13 +309,14 @@ An agent or agent-gate step's last message must end with a JSON object holding i
 
 ### Agent fields
 
-Written as `agent = { ... }`, on a step or an override.
+Written as `agent = { ... }`, on a step or an override. An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `name` | string |  | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name` or `command`, not both. Must not be empty. |
-| `command` | list of strings |  | An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Set `name` or `command`, not both. Must not be empty. Each entry: must not be empty. |
-| `model` | string |  | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `command`: a named agent's model is in its `llm`. |
+| `name` | string |  | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both. Must not be empty. |
+| `provider` | string |  | An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
+| `command` | list of strings |  | An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set. Must not be empty. Each entry: must not be empty. |
+| `model` | string |  | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`. |
 | `lifetime` | - | not allowed | A step's agent has no lifetime: it belongs to the named agent. Setting it fails with `lifetime belongs on [agents.<name>], not on a step's agent`. |
 
 ### Question fields
@@ -562,7 +563,7 @@ step.a.failover: only an agent or agent-gate step can fail over to an agent
 
 ## Named agents
 
-An agent or agent-gate step either writes its harness inline, `agent = { command = [...], model = "..." }`, which starts a new session for every prompt, or names a named agent, `agent = { name = "<name>" }`. A named agent is an `[agents.<name>]` table with two fields, both required: `lifetime`, how long its session lives, and `llm`, the models it may run on, in order, each written `[[agents.<name>.llm]]`. A step that names one sets neither `command` nor `model` nor `lifetime`: they are the named agent's. A step of a looprail this one runs may name it too, and a looprail that defines a name again must define it the same.
+An agent or agent-gate step either writes its harness inline, `agent = { provider = "...", model = "..." }` or `agent = { command = [...], model = "..." }`, which starts a new session for every prompt, or names a named agent, `agent = { name = "<name>" }`. A named agent is an `[agents.<name>]` table with two fields, both required: `lifetime`, how long its session lives, and `llm`, the models it may run on, in order, each written `[[agents.<name>.llm]]`. A step that names one sets neither `provider` nor `command` nor `model` nor `lifetime`: they are the named agent's. A step of a looprail this one runs may name it too, and a looprail that defines a name again must define it the same.
 
 | `lifetime` | One session for |
 |---|---|
@@ -1675,6 +1676,8 @@ limits.decision-model.gpt: "gpt" is not a provider; use one of jev
 
 An agent or agent-gate step starts `agent.command` in the step's `cwd` and speaks ACP to it over stdin and stdout. It applies `agent.model` through the session's model option, so the model is a name the harness offers, not an API model id: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`. A model the harness does not offer, or does not apply, fails the step, naming it; `looprail doctor <looprail>` tries each harness and model a file names.
 
+An inline agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`. See [Named agents](#named-agents) for `[harnesses.<name>]`.
+
 The prompt is the rendered brief, then a note listing the fields the final JSON must hold; a failover adds the failure. A turn that ends for any reason but the end of the turn fails the step. An agent-gate is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's.
 
 ## Briefs
@@ -1798,7 +1801,8 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | [`agent-lifetime-on-step`](#agent-lifetime-on-step) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. | yes |
 | [`agent-model-with-name`](#agent-model-with-name) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. | yes |
 | [`agent-name-missing`](#agent-name-missing) | [named agents](#rules-for-named-agents) | `agent.name` names no named agent of the file or of a looprail that runs it. | no |
-| [`agent-name-or-command`](#agent-name-or-command) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets both `name` and `command`, or neither. | yes |
+| [`agent-name-or-command`](#agent-name-or-command) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. | yes |
+| [`agent-provider`](#agent-provider) | [named agents](#rules-for-named-agents) | An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. | no |
 | [`agents-lifetime-required`](#agents-lifetime-required) | [named agents](#rules-for-named-agents) | A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`. | yes |
 | [`agents-llm-empty`](#agents-llm-empty) | [named agents](#rules-for-named-agents) | A named agent has no `llm`, or an empty one. | yes |
 | [`agents-name`](#agents-name) | [named agents](#rules-for-named-agents) | A named agent's name is empty or holds `"`, `{` or `}`. | yes |
@@ -2388,7 +2392,7 @@ agent = { name = "coder" }
 Do it.
 ```
 
-<a id="agent-name-or-command"></a>**`agent-name-or-command`**: A step's or an override's `agent` sets both `name` and `command`, or neither. This file, with the files below, fails with `step.code.agent: set name or command, not both`:
+<a id="agent-name-or-command"></a>**`agent-name-or-command`**: A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. This file, with the files below, fails with `step.code.agent: set name, or provider or command, not both`:
 
 ```toml
 name = "x"
@@ -2402,6 +2406,23 @@ lifetime = "step"
 [[agents.coder.llm]]
 provider = "claude"
 model = "opus"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agent-provider"></a>**`agent-provider`**: An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:
+
+```toml
+name = "x"
+[[step.a]]
+kind = "agent"
+description = "Runs a."
+agent = { provider = "nosuch" }
+brief = "brief.md"
 ```
 
 `brief.md`:
