@@ -55,18 +55,21 @@ var Harnesses = []Harness{
 	{Name: "Claude Code", ProjectConfig: ".mcp.json", GlobalConfig: ".claude.json", Format: MCPServersJSON, Skills: ".claude/skills",
 		Settings: ".claude/settings.json", SettingsFormat: ClaudeSettings},
 	{Name: "Codex", ProjectConfig: ".codex/config.toml", GlobalDir: ".codex", HomeEnv: "CODEX_HOME", GlobalConfig: "config.toml", Format: CodexTOML, Skills: ".agents/skills"},
+	{Name: "Grok", ProjectConfig: ".grok/config.toml", GlobalDir: ".grok", HomeEnv: "GROK_HOME", GlobalConfig: "config.toml", Format: CodexTOML, Skills: ".claude/skills", Found: foundAs("grok")},
 	{Name: "goose", GlobalDir: ".config/goose", GlobalConfig: "config.yaml", Format: GooseYAML, Skills: ".agents/skills"},
 	{Name: "pi", ProjectConfig: ".pi/mcp.json", GlobalDir: ".pi/agent", HomeEnv: "PI_CODING_AGENT_DIR", GlobalConfig: "mcp.json", Format: PiMCPJSON, Skills: ".agents/skills",
-		Extension: pi.Files, ProjectExtensions: ".pi/extensions", GlobalExtensions: "extensions", Found: piFound},
+		Extension: pi.Files, ProjectExtensions: ".pi/extensions", GlobalExtensions: "extensions", Found: foundAs("pi")},
 }
 
-// piFound is pi on PATH, or pi's agent folder.
-func piFound(o Options, h Harness) bool {
-	if onPath(o.Path, "pi") {
-		return true
+// foundAs finds a harness by its command on PATH, or by its folder.
+func foundAs(command string) func(o Options, h Harness) bool {
+	return func(o Options, h Harness) bool {
+		if onPath(o.Path, command) {
+			return true
+		}
+		info, err := os.Stat(o.globalDir(h))
+		return err == nil && info.IsDir()
 	}
-	info, err := os.Stat(o.globalDir(h))
-	return err == nil && info.IsDir()
 }
 
 // globalDir is the harness's folder: the one its HomeEnv names, with a

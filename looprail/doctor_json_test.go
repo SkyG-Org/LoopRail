@@ -22,16 +22,23 @@ import (
 func fakePath(t *testing.T, flags ...string) string {
 	t.Helper()
 	dir := t.TempDir()
+	fakeHarness(t, dir, "claude-agent-acp", flags...)
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+// fakeHarness writes name into dir: a script that starts the fake agent
+// with flags, whatever arguments it is given.
+func fakeHarness(t *testing.T, dir, name string, flags ...string) {
+	t.Helper()
 	var words []string
 	for _, a := range acptest.Command(t, "TestFakeAgent", flags...) {
 		words = append(words, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
 	}
 	script := "#!/bin/sh\nexec " + strings.Join(words, " ") + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "claude-agent-acp"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", dir)
-	return dir
 }
 
 func doctorJSON(t *testing.T, args ...string) (int, map[string]any) {
@@ -130,6 +137,84 @@ func TestDoctorJSONGlobal(t *testing.T) {
 		!strings.Contains(out.String(), "-     codex-acp: codex-acp is not on PATH") ||
 		!strings.Contains(out.String(), "-     decision-model provider jev is not implemented") {
 		t.Errorf("doctor with no looprail: exit %d\n%s", code, out.String())
+	}
+}
+
+func TestDoctorJSONEmptyPath(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	code, r := doctorJSON(t)
+	checkShape(t, r)
+	if code != 0 || r["ok"] != true {
+		t.Errorf("exit %d with nothing installed: %v", code, r)
+	}
+	hs := r["harnesses"].([]any)
+	want := map[string][]string{
+		"claude": {"claude-agent-acp"}, "codex": {"codex-acp"}, "grok": {"grok", "agent", "stdio"},
+		"goose": {"goose", "acp"}, "pi": {"pi-acp"},
+	}
+	if len(hs) != len(want) {
+		t.Fatalf("harnesses %v, want the five recipes", hs)
+	}
+	for i, rec := range harness.Recipes() {
+		h := hs[i].(map[string]any)
+		if fmt.Sprint(h["command"]) != fmt.Sprint(want[rec.Provider]) {
+			t.Errorf("%s: command %v, want %v", rec.Provider, h["command"], want[rec.Provider])
+		}
+		if h["found"] != false || h["ok"] != false || h["path"] != nil || h["error"] != want[rec.Provider][0]+" is not on PATH" {
+			t.Errorf("%s: %v", rec.Provider, h)
+		}
+	}
+}
+
+func TestDoctorJSONEachRecipe(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"codex-acp", "grok", "goose", "pi-acp"} {
+		fakeHarness(t, dir, name, "-models", "small")
+	}
+	t.Setenv("PATH", dir)
+	code, r := doctorJSON(t)
+	checkShape(t, r)
+	if code != 0 {
+		t.Errorf("exit %d: %v", code, r)
+	}
+	for i, h := range r["harnesses"].([]any) {
+		h := h.(map[string]any)
+		cmd := harness.Recipes()[i].Command
+		if cmd[0] == "claude-agent-acp" {
+			continue
+		}
+		if h["found"] != true || h["ok"] != true || h["name"] != "fake" || h["default_model"] != "small" || !strings.HasSuffix(h["path"].(string), "/"+cmd[0]) {
+			t.Errorf("%s: %v", strings.Join(cmd, " "), h)
+		}
+	}
+}
+
+func TestDoctorJSONLooprailHarnesses(t *testing.T) {
+	fakePath(t)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
+	wf := filepath.Join(dir, "wf.toml")
+	os.WriteFile(wf, []byte(fmt.Sprintf(`
+name = "d"
+
+[harnesses.mine]
+command = %s
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = ["claude-agent-acp"] }
+brief = "brief.md"
+`, agentVector(t, "-models", "only"))), 0o644)
+	_, r := doctorJSON(t, wf)
+	checkShape(t, r)
+	hs := r["harnesses"].([]any)
+	known := len(harness.Recipes())
+	if len(hs) != known+1 {
+		t.Fatalf("harnesses: the built-in recipes, then [harnesses.mine]: %v", hs)
+	}
+	if mine := hs[known].(map[string]any); mine["ok"] != true || mine["default_model"] != "only" {
+		t.Errorf("[harnesses.mine] %v", mine)
 	}
 }
 
