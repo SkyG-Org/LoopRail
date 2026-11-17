@@ -5,12 +5,15 @@
 package acptest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -75,6 +78,8 @@ type options struct {
 	air           bool
 	before        string
 	after         string
+	log           string
+	config        string
 }
 
 type agent struct {
@@ -83,6 +88,8 @@ type agent struct {
 	out   *output
 	mu    sync.Mutex
 	model string
+	// config holds the values of the -config options.
+	config map[string]string
 	// air is set once the agent advertised the asyncTasks capability.
 	air bool
 }
@@ -208,6 +215,8 @@ func serve(args []string) int {
 	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
 	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
 	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
+	fs.StringVar(&opt.log, "log", "", "append a line to this file for each session/new, session/prompt and session/set_config_option, as Calls reads them")
+	fs.StringVar(&opt.config, "config", "", "comma-separated config options offered besides the model: <id>=<value>|<value>... for a select, <id>=bool for a boolean")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -216,7 +225,7 @@ func serve(args []string) int {
 			return 2
 		}
 	}
-	a := &agent{opt: opt}
+	a := &agent{opt: opt, config: map[string]string{}}
 	if models := a.models(); len(models) > 0 {
 		a.model = models[0]
 	}
@@ -234,23 +243,81 @@ func (a *agent) models() []string {
 	return strings.Split(a.opt.models, ",")
 }
 
+// extra is the -config options, by id: their values, or nil for a boolean.
+func (a *agent) extra() map[string][]string {
+	out := map[string][]string{}
+	if a.opt.config == "" {
+		return out
+	}
+	for o := range strings.SplitSeq(a.opt.config, ",") {
+		id, values, _ := strings.Cut(o, "=")
+		out[id] = nil
+		if values != "bool" {
+			out[id] = strings.Split(values, "|")
+		}
+	}
+	return out
+}
+
+func selectOption(id string, values []string, current string, cat *acp.SessionConfigOptionCategory) acp.SessionConfigOption {
+	opts := make(acp.SessionConfigSelectOptionsUngrouped, len(values))
+	for i, v := range values {
+		opts[i] = acp.SessionConfigSelectOption{Name: v, Value: acp.SessionConfigValueId(v)}
+	}
+	return acp.SessionConfigOption{Select: &acp.SessionConfigOptionSelect{
+		Id: acp.SessionConfigId(id), Name: id, Type: "select", Category: cat,
+		CurrentValue: acp.SessionConfigValueId(current),
+		Options:      acp.SessionConfigSelectOptions{Ungrouped: &opts},
+	}}
+}
+
 func (a *agent) configOptions() []acp.SessionConfigOption {
-	models := a.models()
-	if len(models) == 0 {
-		return nil
-	}
-	opts := make(acp.SessionConfigSelectOptionsUngrouped, len(models))
-	for i, m := range models {
-		opts[i] = acp.SessionConfigSelectOption{Name: m, Value: acp.SessionConfigValueId(m)}
-	}
-	cat := acp.SessionConfigOptionCategoryModel
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{
-		Id: "model", Name: "Model", Type: "select", Category: &cat,
-		CurrentValue: acp.SessionConfigValueId(a.model),
-		Options:      acp.SessionConfigSelectOptions{Ungrouped: &opts},
-	}}}
+	var out []acp.SessionConfigOption
+	if models := a.models(); len(models) > 0 {
+		cat := acp.SessionConfigOptionCategoryModel
+		out = append(out, selectOption("model", models, a.model, &cat))
+	}
+	extra := a.extra()
+	for _, id := range slices.Sorted(maps.Keys(extra)) {
+		if extra[id] == nil {
+			out = append(out, acp.SessionConfigOption{Boolean: &acp.SessionConfigOptionBoolean{
+				Id: acp.SessionConfigId(id), Name: id, Type: "boolean", CurrentValue: a.config[id] == "true",
+			}})
+			continue
+		}
+		out = append(out, selectOption(id, extra[id], cmp.Or(a.config[id], extra[id][0]), nil))
+	}
+	return out
+}
+
+// record appends line to the -log file.
+func (a *agent) record(line string) error {
+	if a.opt.log == "" {
+		return nil
+	}
+	f, err := os.OpenFile(a.opt.log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = fmt.Fprintln(f, line)
+	return err
+}
+
+// Calls reads the lines of a -log file: "session/new", "session/prompt", and
+// "session/set_config_option <id>=<value>".
+func Calls(t testing.TB, path string) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 }
 
 func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.InitializeResponse, error) {
@@ -265,12 +332,40 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 }
 
 func (a *agent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+	if err := a.record("session/new"); err != nil {
+		return acp.NewSessionResponse{}, err
+	}
 	return acp.NewSessionResponse{SessionId: "s-1", ConfigOptions: a.configOptions()}, nil
 }
 
 func (a *agent) SetSessionConfigOption(_ context.Context, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
-	if p.ValueId == nil || p.ValueId.ConfigId != "model" {
+	if b := p.Boolean; b != nil {
+		if values, ok := a.extra()[string(b.ConfigId)]; !ok || values != nil {
+			return acp.SetSessionConfigOptionResponse{}, acp.NewInvalidParams("unknown option")
+		}
+		if err := a.record(fmt.Sprintf("session/set_config_option %s=%t", b.ConfigId, b.Value)); err != nil {
+			return acp.SetSessionConfigOptionResponse{}, err
+		}
+		a.mu.Lock()
+		a.config[string(b.ConfigId)] = fmt.Sprint(b.Value)
+		a.mu.Unlock()
+		return acp.SetSessionConfigOptionResponse{ConfigOptions: a.configOptions()}, nil
+	}
+	if p.ValueId == nil {
 		return acp.SetSessionConfigOptionResponse{}, acp.NewInvalidParams("unknown option")
+	}
+	id, value := string(p.ValueId.ConfigId), string(p.ValueId.Value)
+	if values := a.extra()[id]; id != "model" && !slices.Contains(values, value) {
+		return acp.SetSessionConfigOptionResponse{}, acp.NewInvalidParams("unknown option")
+	}
+	if err := a.record(fmt.Sprintf("session/set_config_option %s=%s", id, value)); err != nil {
+		return acp.SetSessionConfigOptionResponse{}, err
+	}
+	if id != "model" {
+		a.mu.Lock()
+		a.config[id] = value
+		a.mu.Unlock()
+		return acp.SetSessionConfigOptionResponse{ConfigOptions: a.configOptions()}, nil
 	}
 	if !a.opt.noApply {
 		a.mu.Lock()
@@ -290,6 +385,9 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		if b.Text != nil {
 			text += b.Text.Text
 		}
+	}
+	if err := a.record("session/prompt"); err != nil {
+		return acp.PromptResponse{}, err
 	}
 	if a.opt.prompts != "" {
 		f, err := os.OpenFile(a.opt.prompts, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
