@@ -21,7 +21,7 @@ pkgs.mkShell {
     govulncheck
     gitleaks
     delve
-    git
+    git gh
     pre-commit
     nixpkgs-fmt
     looprail
