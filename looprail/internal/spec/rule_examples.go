@@ -2,7 +2,7 @@ package spec
 
 import "slices"
 
-var examples = slices.Concat(sectionExamples, ruleOnlyExamples)
+var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples)
 
 const (
 	exTop   = "\nname = \"x\"\n"
@@ -10,7 +10,38 @@ const (
 	exBase  = exTop + exShell
 	exChild = "name = \"child\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 	exRun   = "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n"
+	exCode  = "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"brief.md\"\n"
+	exNamed = exCode + "agent = { name = \"coder\" }\n"
+	exCoder = "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\nmodel = \"opus\"\n"
+	exItem  = "\n[agents.coder]\nlifetime = \"item\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\n"
+	exLLM   = exTop + exNamed + "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\n"
 )
+
+var exBrief = map[string]string{"brief.md": "Do it.\n"}
+
+// agentRuleExamples break the rules of named agents.
+var agentRuleExamples = []example{
+	{Name: "agents-name", Rule: "agents-name", TOML: exTop + exCode + "agent = { name = \"a{\" }\n\n[agents.\"a{\"]\nlifetime = \"step\"\n\n[[agents.\"a{\".llm]]\nprovider = \"claude\"\n", Files: exBrief, Err: "a named agent's name must not be empty or hold", SchemaRejects: true},
+	{Name: "agents-unused", Rule: "agents-unused", TOML: exBase + exCoder, Err: `agents.coder: no step names the agent "coder"`},
+	{Name: "agents-llm-empty", Rule: "agents-llm-empty", TOML: exTop + exNamed + "\n[agents.coder]\nlifetime = \"step\"\n", Files: exBrief, Err: "agents.coder.llm: is required", SchemaRejects: true},
+	{Name: "agents-lifetime-required", Rule: "agents-lifetime-required", TOML: exTop + exNamed + "\n[agents.coder]\nlifetime = \"forever\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\n", Files: exBrief, Err: `agents.coder.lifetime: "forever" is not a lifetime; use step, item or run`, SchemaRejects: true},
+	{Name: "harnesses-name", Rule: "harnesses-name", TOML: exBase + "\n[harnesses.\"a{\"]\ncommand = [\"amp-acp\"]\n", Err: "a harness's name must not be empty or hold", SchemaRejects: true},
+	{Name: "harnesses-command", Rule: "harnesses-command", TOML: exBase + "\n[harnesses.amp]\ncommand = []\n", Err: "harnesses.amp.command: is required", SchemaRejects: true},
+	{Name: "llm-harness", Rule: "llm-harness", TOML: exLLM + "model = \"opus\"\n", Files: exBrief, Err: "agents.coder.llm[0]: an llm needs provider, command or both", SchemaRejects: true},
+	{Name: "llm-provider", Rule: "llm-provider", TOML: exLLM + "provider = \"acme\"\n", Files: exBrief, Err: `agents.coder.llm[0].provider: "acme" is not a provider`},
+	{Name: "llm-endpoint", Rule: "llm-endpoint", TOML: exLLM + "provider = \"openai-compatible\"\nmodel = \"llama-3.3-70b-versatile\"\n", Files: exBrief, Err: "agents.coder.llm[0].endpoint: openai-compatible needs an endpoint"},
+	{Name: "llm-endpoint-acp", Rule: "llm-endpoint", TOML: exLLM + "provider = \"claude\"\nendpoint = \"https://api.anthropic.com\"\n", Files: exBrief, Err: "agents.coder.llm[0].endpoint: an ACP harness takes no endpoint"},
+	{Name: "llm-endpoint-url", Rule: "llm-endpoint", TOML: exLLM + "provider = \"ollama\"\nendpoint = \"127.0.0.1:11434\"\n", Files: exBrief, Err: `"127.0.0.1:11434" is not an http:// or https:// URL`, SchemaRejects: true},
+	{Name: "llm-auth-env", Rule: "llm-auth-env", TOML: exLLM + "provider = \"openrouter\"\nauth_env = \"sk-or-123\"\n", Files: exBrief, Err: `agents.coder.llm[0].auth_env: "sk-or-123" is not a variable name`, SchemaRejects: true},
+	{Name: "llm-config-value", Rule: "llm-config-value", TOML: exLLM + "provider = \"codex\"\nconfig = { effort = { level = \"high\" } }\n", Files: exBrief, Err: "agents.coder.llm[0].config.effort: must be a string, a number or true or false", SchemaRejects: true},
+	{Name: "agent-name-or-command", Rule: "agent-name-or-command", TOML: exTop + exCode + "agent = { name = \"coder\", command = [\"claude-agent-acp\"] }\n" + exCoder, Files: exBrief, Err: "step.code.agent: set name, or provider or command, not both", SchemaRejects: true},
+	{Name: "agent-name-missing", Rule: "agent-name-missing", TOML: exTop + exNamed, Files: exBrief, Err: `step.code.agent.name: no named agent is named "coder"`},
+	{Name: "agent-lifetime-on-step", Rule: "agent-lifetime-on-step", TOML: exTop + exCode + "agent = { name = \"coder\", lifetime = \"run\" }\n" + exCoder, Files: exBrief, Err: "step.code.agent.lifetime: lifetime belongs on [agents.<name>]", SchemaRejects: true},
+	{Name: "agent-model-with-name", Rule: "agent-model-with-name", TOML: exTop + exCode + "agent = { name = \"coder\", model = \"sonnet\" }\n" + exCoder, Files: exBrief, Err: "step.code.agent.model: a named agent's model is in its llm", SchemaRejects: true},
+	{Name: "lifetime-cwd-env", Rule: "lifetime-cwd-env", TOML: exTop + exNamed + "\n[[step.docs]]\nkind = \"agent\"\ndescription = \"Writes the docs.\"\nbrief = \"brief.md\"\nagent = { name = \"coder\" }\ncwd = \"docs\"\n" + exItem, Files: exBrief, Err: `step.docs.cwd: steps "code" and "docs" share the session of agent "coder", but their cwd differ`},
+	{Name: "agents-redefine", Rule: "agents-redefine", TOML: exTop + exNamed + exRun + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": "name = \"child\"\n" + exNamed + exCoder}, Err: `step.c.looprail: child.toml defines agent "coder" with a different llm or lifetime`},
+	{Name: "override-reusable-inline", Rule: "override-reusable-inline", TOML: exTop + exRun + "\n[[step.c.override]]\nmatch = { hard = true }\nagent = { command = [\"codex-acp\"] }\n" + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": "name = \"child\"\n" + exNamed}, Err: `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step`},
+}
 
 // ruleOnlyExamples break the rules no example in a section shows. The
 // spec shows each under its rule, in the list of load rules.
@@ -36,10 +67,9 @@ var ruleOnlyExamples = []example{
 	{Name: "max-retries-low", Rule: "max-retries-low", TOML: exBase + "max_retries = -1\n", Err: "step.a.max_retries: -1 is below 0", SchemaRejects: true},
 	{Name: "whole-number", Rule: "whole-number", TOML: exBase + "on_fail = \"a\"\nmax_loops = 2.5\n", Err: "step.a.max_loops: line 9: 2.5 is not a whole number", SchemaRejects: true},
 	{Name: "whole-number-range", Rule: "whole-number-range", TOML: exBase + "on_fail = \"a\"\nmax_loops = 1e300\n", Err: "step.a.max_loops: line 9: 1e+300 is not a whole number"},
-	{Name: "command-required", Rule: "command-required", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { model = \"opus\" }\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.agent.command: is required", SchemaRejects: true},
+	{Name: "command-required", Rule: "command-required", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [] }\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.agent.command: is empty", SchemaRejects: true},
 	{Name: "command-empty-arg", Rule: "command-empty-arg", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"claude-agent-acp\", \"\"] }\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.agent.command[1]: is empty", SchemaRejects: true},
 	{Name: "agent-provider", Rule: "agent-provider", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { provider = \"nosuch\" }\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: `step.a.agent.provider: provider "nosuch" has no harness`},
-	{Name: "harness-command", Rule: "harness-command", TOML: exBase + "\n[harnesses.mine]\ncommand = []\n", Err: "harnesses.mine.command: is empty", SchemaRejects: true},
 	{Name: "env-name", Rule: "env-name", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\nenv = { \"1A\" = \"x\" }\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.1A: a variable's name is letters, digits and _", SchemaRejects: true},
 	{Name: "env-nul", Rule: "env-nul", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\nenv = { A = \"a\\u0000b\" }\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.A: holds a NUL character", SchemaRejects: true},
 	{Name: "questions-empty", Rule: "questions-empty", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"s\"\nquestions = {}\n", Err: "step.a.questions: names no questions", SchemaRejects: true},

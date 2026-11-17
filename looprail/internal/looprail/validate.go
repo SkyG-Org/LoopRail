@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/rules"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/tmpl"
 )
@@ -33,14 +32,16 @@ func validate(f *File) Errors {
 		v.add("step", ruleNoSteps)
 	}
 	v.inputs()
-	v.harnesses()
 	v.names()
+	v.namedAgents()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
+	v.unused()
 	if !v.graph() {
 		return v.errs
 	}
+	v.sessions()
 	for _, s := range f.Steps {
 		v.onFail(s)
 		s.Out = outputs(s)
@@ -270,37 +271,6 @@ func (v *validator) step(s *Step) {
 	v.questions(s)
 	for _, name := range sortedKeys(s.Outputs) {
 		v.output(s, name)
-	}
-}
-
-func (v *validator) harnesses() {
-	for _, name := range sortedKeys(v.f.Harnesses) {
-		cmd := v.f.Harnesses[name]
-		if len(cmd) == 0 || slices.Contains(cmd, "") {
-			v.add("harnesses."+tmpl.QuoteName(name)+".command", ruleHarnessNone)
-		}
-	}
-}
-
-// agent checks an agent and, for one named by provider alone, fills in the
-// argv its provider resolves to, so every step reaches the engine with the
-// command it starts.
-func (v *validator) agent(field string, a *Agent) {
-	if len(a.Command) == 0 && a.Provider != "" {
-		argv, err := harness.ResolveCommand(a.Provider, nil, v.f.Harnesses)
-		if err != nil {
-			v.add(field+".provider", ruleAgentProvider, err)
-			return
-		}
-		a.Command = argv
-	}
-	if len(a.Command) == 0 {
-		v.add(field+".command", ruleCommandNone)
-	}
-	for i, arg := range a.Command {
-		if arg == "" {
-			v.add(fmt.Sprintf("%s.command[%d]", field, i), ruleCommandEmpty)
-		}
 	}
 }
 

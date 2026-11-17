@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,12 +18,21 @@ const AllSteps = "*"
 // model, its idle_limit, variables of its env, or any of them. A nil field
 // is left as the file has it, and Env replaces only the variables it names
 // in the step's env.
+//
+// A --set of a named agent, @<agent>, takes Provider, LLM, the index of the
+// llm row to pin, and Config, options of the session, too.
 type AgentSet struct {
 	Command   []string
 	Model     *string
 	IdleLimit *string
 	Env       map[string]string
+	Provider  *string
+	LLM       *int
+	Config    map[string]string
 }
+
+// AgentPrefix starts a --set that names a named agent, as @coder.
+const AgentPrefix = "@"
 
 func (a AgentSet) apply(to Agent) Agent {
 	if a.Command != nil {
@@ -48,11 +58,21 @@ func (a AgentSet) over(b AgentSet) AgentSet {
 	if b.Env != nil {
 		a.Env = mergeEnv(a.Env, b.Env)
 	}
+	if b.Provider != nil {
+		a.Provider = b.Provider
+	}
+	if b.LLM != nil {
+		a.LLM = b.LLM
+	}
+	if b.Config != nil {
+		a.Config = mergeEnv(a.Config, b.Config)
+	}
 	return a
 }
 
 func (a AgentSet) empty() bool {
-	return a.Command == nil && a.Model == nil && a.IdleLimit == nil && a.Env == nil
+	return a.Command == nil && a.Model == nil && a.IdleLimit == nil && a.Env == nil &&
+		a.Provider == nil && a.LLM == nil && a.Config == nil
 }
 
 // mergeEnv returns a new map with over's variables replacing env's.
@@ -92,8 +112,15 @@ func ParseSet(step, text string) (AgentSet, error) {
 	wrap := func(err error) error {
 		return fmt.Errorf("--set %s %s: %w", step, shown, err)
 	}
-	if step == "" {
-		return a, wrap(errors.New("name a step, or '*' for every agent step"))
+	if step == "" || step == AgentPrefix {
+		return a, wrap(errors.New("name a step, '*' for every agent step, or @<agent> for a named agent"))
+	}
+	if strings.HasPrefix(step, AgentPrefix) {
+		a, err := parseAgentSet(text)
+		if err != nil {
+			return a, wrap(err)
+		}
+		return a, nil
 	}
 	rest := text
 	for more := true; more; {
@@ -136,6 +163,66 @@ func ParseSet(step, text string) (AgentSet, error) {
 			a.Command, rest, more = cmd, after, comma
 		default:
 			return a, wrap(fmt.Errorf("%q is not a key; use model, command, idle_limit or env.<NAME>", key))
+		}
+	}
+	return a, nil
+}
+
+// parseAgentSet parses the settings of a --set @<agent>:
+// model=<model>,provider=<provider>,command=<command>,llm=<index> and
+// config.<option>=<value>, any of them.
+func parseAgentSet(text string) (AgentSet, error) {
+	var a AgentSet
+	twice := func(key string) error { return fmt.Errorf("%s is given twice", key) }
+	for rest, more := text, true; more; {
+		key, value, ok := strings.Cut(rest, "=")
+		if !ok {
+			return a, errors.New("write it as model=<model>,provider=<provider>,command=<command>,llm=<index> or config.<option>=<value>, any of them")
+		}
+		if key == "command" {
+			if a.Command != nil {
+				return a, twice(key)
+			}
+			cmd, after, comma, err := parseCommand(value)
+			if err != nil {
+				return a, err
+			}
+			a.Command, rest, more = cmd, after, comma
+			continue
+		}
+		value, rest, more = strings.Cut(value, ",")
+		if option, ok := strings.CutPrefix(key, "config."); ok {
+			if option == "" {
+				return a, errors.New("name the option, as config.effort=high")
+			}
+			if _, done := a.Config[option]; done {
+				return a, twice(key)
+			}
+			a.Config = mergeEnv(a.Config, map[string]string{option: value})
+			continue
+		}
+		switch key {
+		case "model":
+			if a.Model != nil {
+				return a, twice(key)
+			}
+			a.Model = &value
+		case "provider":
+			if a.Provider != nil {
+				return a, twice(key)
+			}
+			a.Provider = &value
+		case "llm":
+			if a.LLM != nil {
+				return a, twice(key)
+			}
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 0 {
+				return a, fmt.Errorf("llm is %q; give the index of an llm row, from 0", value)
+			}
+			a.LLM = &n
+		default:
+			return a, fmt.Errorf("%q is not a key of a named agent; use model, provider, command, llm or config.<option>", key)
 		}
 	}
 	return a, nil
@@ -200,8 +287,13 @@ func (f *File) ApplySets(sets Sets) error {
 			agents = append(agents, name)
 		}
 	})
+	boxes := f.allNamedAgents()
 	var errs []string
 	for _, name := range sortedKeys(sets) {
+		if box, ok := strings.CutPrefix(name, AgentPrefix); ok {
+			errs = append(errs, checkAgentSet(name, sets[name], boxes[box], boxes)...)
+			continue
+		}
 		s := steps[name]
 		switch {
 		case name == AllSteps && len(agents) == 0:
@@ -215,17 +307,29 @@ func (f *File) ApplySets(sets Sets) error {
 				what = "a looprail step; name its steps as " + name + "/<step>"
 			}
 			errs = append(errs, fmt.Sprintf("--set %s: %s is %s; only agent and agent-gate steps take --set", name, name, what))
+		case s.Agent.Name != "" && (sets[name].Model != nil || sets[name].Command != nil):
+			errs = append(errs, fmt.Sprintf("--set %s: %s uses the named agent %s, whose model and command are in its llm; set them with --set %s%s", name, name, s.Agent.Name, AgentPrefix, s.Agent.Name))
 		}
 	}
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "\n"))
 	}
+	for _, name := range sortedKeys(boxes) {
+		if set, ok := sets[AgentPrefix+name]; ok {
+			for _, a := range boxes[name] {
+				a.Set = &set
+			}
+		}
+	}
 	for _, name := range agents {
 		set := sets[AllSteps].over(sets[name])
+		s := steps[name]
+		if s.Agent.Name != "" {
+			set.Command, set.Model = nil, nil
+		}
 		if set.empty() {
 			continue
 		}
-		s := steps[name]
 		s.Set = &set
 		a := set.apply(*s.Agent)
 		s.Agent = &a
@@ -237,6 +341,42 @@ func (f *File) ApplySets(sets Sets) error {
 		}
 	}
 	return nil
+}
+
+func checkAgentSet(key string, set AgentSet, found []*NamedAgent, boxes map[string][]*NamedAgent) []string {
+	if len(found) == 0 {
+		names := "the looprail has none"
+		if len(boxes) > 0 {
+			names = "the named agents are " + strings.Join(sortedKeys(boxes), ", ")
+		}
+		return []string{fmt.Sprintf("--set %s: no named agent is named %q; %s", key, strings.TrimPrefix(key, AgentPrefix), names)}
+	}
+	if set.IdleLimit != nil || set.Env != nil {
+		return []string{fmt.Sprintf("--set %s: a named agent takes model, provider, command, llm or config.<option>", key)}
+	}
+	if n := len(found[0].LLM); set.LLM != nil && *set.LLM >= n {
+		return []string{fmt.Sprintf("--set %s: llm=%d, but the agent has %d llm rows, from 0 to %d", key, *set.LLM, n, n-1)}
+	}
+	return nil
+}
+
+// allNamedAgents lists the named agents of the file and of the looprails it
+// runs, by name. A looprail it runs may define one again, the same.
+func (f *File) allNamedAgents() map[string][]*NamedAgent {
+	out := map[string][]*NamedAgent{}
+	var add func(*File)
+	add = func(file *File) {
+		for name, a := range file.NamedAgents {
+			out[name] = append(out[name], a)
+		}
+		for _, s := range file.Steps {
+			if s.Child != nil {
+				add(s.Child)
+			}
+		}
+	}
+	add(f)
+	return out
 }
 
 // walk calls fn for each step of the file and of the looprails its
