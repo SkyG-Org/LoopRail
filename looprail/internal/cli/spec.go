@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -8,23 +9,37 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
+const specUsage = "looprail spec [<page> | --all | --json]"
+
 func specCmd(args []string, stdout, stderr io.Writer) int {
 	// nbot serves the spec from lrinfo too, so both print the same bytes.
 	fs := newFlags("spec", stderr)
 	asJSON := fs.Bool("json", false, "print a JSON Schema instead of Markdown")
+	all := fs.Bool("all", false, "print every page as one document")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
-	if len(pos) > 0 {
-		fmt.Fprintf(stderr, "looprail: spec takes no arguments but --json: looprail spec [--json]\n")
+	if len(pos) > 1 || len(pos) == 1 && (*asJSON || *all) || *asJSON && *all {
+		fmt.Fprintf(stderr, "looprail: spec takes one page, --all or --json: %s\n", specUsage)
 		return 2
 	}
-	gen := lrinfo.Spec
-	if *asJSON {
-		gen = specdoc.JSONSchema
+	var out []byte
+	switch {
+	case *asJSON:
+		out, err = specdoc.JSONSchema()
+	case *all:
+		out, err = lrinfo.SpecAll()
+	case len(pos) == 1:
+		out, err = lrinfo.SpecPageText(pos[0])
+	default:
+		out, err = lrinfo.Spec()
 	}
-	out, err := gen()
+	var noPage specdoc.NoPageError
+	if errors.As(err, &noPage) {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 1

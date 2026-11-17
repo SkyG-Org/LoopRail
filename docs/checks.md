@@ -14,7 +14,7 @@ fix dependency metadata. Review those changes yourself.
 | `vet`         | `go vet ./...`                                                                                                                                                |
 | `staticcheck` | `staticcheck ./...`                                                                                                                                           |
 | `tidy`        | `go mod tidy -diff`; fails on untidy go.mod/go.sum without rewriting them                                                                                     |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/docgen/guidedoc` tests; checks generated SPEC, schema, PROTOCOL, MCP and guide without rewriting them       |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/docgen/guidedoc` tests; checks the generated spec pages in `docs/spec/` (stale, missing or extra), schema, PROTOCOL, MCP and guide without rewriting them |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/rules` and `spec/tmpl` tests: schema/loader agreement, documented examples, load errors through rules, field and rule coverage |
 | `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                                                            |
 | `mcp`         | All `internal/front/mcpserver` tests, including catalog/tool/state agreement                                                                                  |
@@ -39,6 +39,9 @@ comment quality, all documentation obligations, or deterministic concurrency by
 static analysis. Keep the rules in the testing skill. The broader final gates
 remain `looprail-dev lint all`, `looprail-dev gen --check` and
 `looprail-dev test affected`; the latter can include external integration tests.
+`gen --check` fails when generating changes a tracked file, or adds, removes or
+rewrites an untracked one, so a spec page left out of Git or one the generator
+removes fails it too.
 
 ## Harness contract tests
 

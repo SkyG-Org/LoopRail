@@ -1,6 +1,6 @@
 package specdoc
 
-// examples are shown in SPEC.md, each in its section, in this order. The
+// examples are shown on the spec's pages, each in its section, in this order. The
 // generator loads every one: a valid example that fails, or an invalid one
 // that loads or fails with another error, stops it.
 var sectionExamples = []example{
@@ -184,7 +184,7 @@ run = ["true"]
 		Err: "inputs.derived.when: {{ steps.a.status }}: a derived input may only reference a static input",
 	},
 	{
-		Name: "wrong-kind-field", Section: "kinds", Rule: "kind-has-no",
+		Name: "wrong-kind-field", Section: "steps", Rule: "kind-has-no",
 		Title: "A step may not set another kind's fields.",
 		TOML: `
 name = "kinds"
@@ -199,7 +199,7 @@ ask = "Go on?"
 		SchemaRejects: true,
 	},
 	{
-		Name: "missing-kind-field", Section: "kinds", Rule: "kind-needs",
+		Name: "missing-kind-field", Section: "steps", Rule: "kind-needs",
 		Title: "A step must set its kind's fields.",
 		TOML: `
 name = "kinds"
@@ -213,7 +213,7 @@ run = ["test -f done"]
 		SchemaRejects: true,
 	},
 	{
-		Name: "empty-accept-exit", Section: "kinds", Rule: "accept-exit-empty",
+		Name: "empty-accept-exit", Section: "shell-gate", Rule: "accept-exit-empty",
 		Title: "An empty list is rejected where the step could never work with one.",
 		TOML: `
 name = "kinds"
@@ -228,7 +228,7 @@ accept_exit = []
 		SchemaRejects: true,
 	},
 	{
-		Name: "decision-model", Section: "kinds",
+		Name: "decision-model", Section: "decision-model",
 		Title: "A decision-model step: its questions are its outputs.",
 		TOML: `
 name = "triage"
@@ -266,7 +266,27 @@ run = ["gh issue create --title {{ steps.find.outputs.finding }} --body x"]
 `,
 	},
 	{
-		Name: "agent-env", Section: "kinds",
+		Name: "human", Section: "human",
+		Title: "A human step that offers two answers, and a step that runs only on one of them.",
+		TOML: `
+name = "ship"
+
+[[step.approve]]
+kind = "human"
+description = "Asks whether to ship."
+ask = "Ship the release?"
+choices = ["ship", "hold"]
+
+[[step.ship]]
+kind = "shell"
+description = "Ships the release."
+needs = ["approve"]
+when = "{{ steps.approve.outputs.answer == 'ship' }}"
+run = ["echo shipping"]
+`,
+	},
+	{
+		Name: "agent-env", Section: "agent",
 		Title: "An agent step's `env` is merged over the environment the harness gets.",
 		TOML: `
 name = "kinds"
@@ -281,7 +301,7 @@ env = { ANTHROPIC_BASE_URL = "http://localhost:1985", ANTHROPIC_API_KEY = "" }
 		Files: map[string]string{"code.md": "Fix it.\n"},
 	},
 	{
-		Name: "agent-idle-limit", Section: "kinds",
+		Name: "agent-idle-limit", Section: "agent",
 		Title: "An agent step that may wait on its background tasks for up to 3 hours with no update, and a review that may wait without limit.",
 		TOML: `
 name = "kinds"
@@ -305,7 +325,7 @@ idle_limit = "unlimited"
 		Files: map[string]string{"code.md": "Fix it.\n"},
 	},
 	{
-		Name: "idle-limit", Section: "kinds", Rule: "idle-limit",
+		Name: "idle-limit", Section: "agent", Rule: "idle-limit",
 		Title: "`idle_limit` is a duration with its unit, or `unlimited`.",
 		TOML: `
 name = "kinds"
@@ -322,7 +342,7 @@ idle_limit = "90"
 		SchemaRejects: true,
 	},
 	{
-		Name: "env-reserved", Section: "kinds", Rule: "env-reserved",
+		Name: "env-reserved", Section: "agent", Rule: "env-reserved",
 		Title: "A step's `env` may not set a variable looprail uses itself.",
 		TOML: `
 name = "kinds"
@@ -339,7 +359,7 @@ env = { PATH = "/opt/bin" }
 		SchemaRejects: true,
 	},
 	{
-		Name: "env-shell", Section: "kinds", Rule: "kind-has-no",
+		Name: "env-shell", Section: "shell", Rule: "kind-has-no",
 		Title: "Only agent and agent-gate steps have `env`.",
 		TOML: `
 name = "kinds"
@@ -354,7 +374,7 @@ env = { DEBUG = "1" }
 		SchemaRejects: true,
 	},
 	{
-		Name: "allow-commands-agent", Section: "kinds", Rule: "kind-has-no",
+		Name: "allow-commands-agent", Section: "agent-gate", Rule: "kind-has-no",
 		Title: "Only an agent-gate step has `allow_commands`: an agent step may run commands anyway.",
 		TOML: `
 name = "kinds"
@@ -371,7 +391,7 @@ allow_commands = true
 		SchemaRejects: true,
 	},
 	{
-		Name: "failover-agent", Section: "kinds", Rule: "failover-agent",
+		Name: "failover-agent", Section: "failure", Rule: "failover-agent",
 		Title: "Only an agent or agent-gate step can fail over to an agent.",
 		TOML: `
 name = "kinds"
@@ -386,7 +406,7 @@ failover = "agent"
 		SchemaRejects: true,
 	},
 	{
-		Name: "api", Section: "requests",
+		Name: "api", Section: "api",
 		Title: "An api step posts JSON with a token from looprail's environment, and reads an output from the JSON answer.",
 		TOML: `
 name = "notify"
@@ -413,7 +433,7 @@ run = ["echo {{ steps.post.outputs.id }} {{ steps.post.outputs.status_code }}"]
 `,
 	},
 	{
-		Name: "mcp", Section: "requests",
+		Name: "mcp", Section: "mcp",
 		Title: "Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.",
 		TOML: `
 name = "post"
@@ -439,7 +459,7 @@ arguments = { owner = "SkyG-Org", repo = "nbot", state = "OPEN" }
 `,
 	},
 	{
-		Name: "env-ref-place", Section: "requests", Rule: "env-ref-place",
+		Name: "env-ref-place", Section: "api", Rule: "env-ref-place",
 		Title: "`env` may not be referenced outside an api or mcp step's request; a shell command reads the variable as `$NAME`.",
 		TOML: `
 name = "leak"
@@ -452,7 +472,7 @@ run = ["echo {{ env.NOTES_TOKEN }}"]
 		Err: "step.show.run[0]: {{ env.NOTES_TOKEN }}: env may only be referenced in the url, headers, body, command or arguments of an api or mcp step",
 	},
 	{
-		Name: "mcp-server", Section: "requests", Rule: "mcp-server",
+		Name: "mcp-server", Section: "mcp", Rule: "mcp-server",
 		Title: "An mcp step reaches its server at `url` or starts it with `command`, never both.",
 		TOML: `
 name = "post"
@@ -718,7 +738,7 @@ run = ["echo {{ each.path }}"]
 `,
 	},
 	{
-		Name: "shell-glued", Section: "shell",
+		Name: "shell-glued", Section: "shell-quoting",
 		Title: "A reference is one quoted word, which may be glued to plain text outside quotes. A list after a flag repeats the flag.",
 		TOML: `
 name = "shell"
@@ -745,7 +765,7 @@ run = [
 `,
 	},
 	{
-		Name: "shell-in-quotes", Section: "shell", Rule: "shell-in-quotes",
+		Name: "shell-in-quotes", Section: "shell-quoting", Rule: "shell-in-quotes",
 		Title: "A reference inside the command's own quotes fails: it is quoted for you.",
 		TOML: `
 name = "shell"
@@ -761,7 +781,7 @@ run = ["echo \"title: {{ inputs.title }}\""]
 		Err: "step.a.run[0]: {{ inputs.title }} is inside quotes; a reference is quoted for you, so write it bare",
 	},
 	{
-		Name: "shell-substitution", Section: "shell", Rule: "shell-nested",
+		Name: "shell-substitution", Section: "shell-quoting", Rule: "shell-nested",
 		Title: "A reference after `$(`, a backtick, `${` and the like fails, because the shell quotes afresh inside them.",
 		TOML: `
 name = "shell"
@@ -777,7 +797,7 @@ run = ["test \"$(gh pr view {{ inputs.pr }} --json state --jq .state)\" = MERGED
 		Err: "step.a.run[0]: {{ inputs.pr }} comes after a $(, ${, $((, backtick or similar",
 	},
 	{
-		Name: "shell-pipe", Section: "shell",
+		Name: "shell-pipe", Section: "shell-quoting",
 		Title: "Use a pipe where a `\"$(...)\"` would hold a reference.",
 		TOML: `
 name = "shell"
@@ -792,7 +812,7 @@ run = ["gh pr view {{ inputs.pr }} --json state --jq .state | grep -qx MERGED"]
 `,
 	},
 	{
-		Name: "shell-comment", Section: "shell", Rule: "shell-comment",
+		Name: "shell-comment", Section: "shell-quoting", Rule: "shell-comment",
 		Title: "A reference after a `#` comment fails.",
 		TOML: `
 name = "shell"
@@ -808,7 +828,7 @@ run = ["true # it's {{ inputs.title }}"]
 		Err: "step.a.run[0]: {{ inputs.title }} comes after a # comment",
 	},
 	{
-		Name: "shell-dollar", Section: "shell", Rule: "shell-dollar",
+		Name: "shell-dollar", Section: "shell-quoting", Rule: "shell-dollar",
 		Title: "A reference right after a `$` or a `\\` fails.",
 		TOML: `
 name = "shell"
@@ -824,7 +844,7 @@ run = ["echo ${{ inputs.var }}"]
 		Err: "step.a.run[0]: {{ inputs.var }} follows a $, which would change its quoting",
 	},
 	{
-		Name: "shell-heredoc", Section: "shell", Rule: "shell-heredoc",
+		Name: "shell-heredoc", Section: "shell-quoting", Rule: "shell-heredoc",
 		Title: "A reference in or after a here-document fails.",
 		TOML: `
 name = "shell"
@@ -840,7 +860,7 @@ run = ["cat <<EOF > out.txt\n{{ inputs.body }}\nEOF"]
 		Err: "step.a.run[0]: {{ inputs.body }} is inside a here-document, where quoting does not apply",
 	},
 	{
-		Name: "shell-continued", Section: "shell", Rule: "shell-continued",
+		Name: "shell-continued", Section: "shell-quoting", Rule: "shell-continued",
 		Title: "A reference after a backslash-newline fails.",
 		TOML: `
 name = "shell"
