@@ -1,5 +1,5 @@
 name = "implement"
-description = "Implements a task in a checkout, runs every check, sends failures back to the coder up to 20 times, and gives the change back as a diff."
+description = "Implements a task in a checkout, runs every check and then the tests, sends failures back to the coder up to 20 times, and gives the change back as a diff."
 
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/implement.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
@@ -48,10 +48,20 @@ accept_exit = [0]
 on_fail = "code"
 max_loops = 20
 
+[[step.tests]]
+kind = "shell-gate"
+description = "Runs the Go tests, without -race, once every check passes, and sends a failure back to the coder."
+needs = ["ci"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev test all --failure-file"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 20
+
 [[step.diff]]
 kind = "shell"
 description = "Writes the change the run made to the checkout as a diff."
-needs = ["ci"]
+needs = ["tests"]
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev diff-compute {{ steps.init.outputs.base }} > $NBOT_LR_OUTPUTS"]
 

@@ -17,6 +17,9 @@ pkgs.mkShell {
     gopls
     gotools
     staticcheck
+    # The security check: dependency vulnerabilities and committed secrets.
+    govulncheck
+    gitleaks
     delve
     git
     pre-commit
