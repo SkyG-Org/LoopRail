@@ -371,7 +371,7 @@ run = ["true"]
 	if !strings.Contains(ev["ask"].(string), "exited 4") {
 		t.Errorf("ask %v", ev["ask"])
 	}
-	s.send(`{"answer":"boom","text":"go on"}`)
+	s.send(`{"answer":"boom","action":"skip","text":"go on"}`)
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}

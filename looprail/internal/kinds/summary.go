@@ -47,7 +47,7 @@ func ownSummaryPrompt(failure error) string {
 
 const summaryAsk = "Do not try to fix it, and change nothing: edit, write and delete no file, and run no command that changes one. " +
 	"In a few sentences of plain text, with no JSON, say what failed and the likely cause, " +
-	"for the person who now decides whether to retry the step, skip it, stop the run or investigate.\n"
+	"for the person who now decides whether to retry the step, skip it or stop the run.\n"
 
 // Summarise asks a new read-only session of t's agent step, with its
 // harness and model, why the step failed failed. It is given the agent
@@ -156,9 +156,8 @@ func summarisable(ctx context.Context, t *engine.Task, res engine.Result) bool {
 }
 
 // Investigate runs a new session of t's agent step, with its harness and
-// model, on another step's failure: read-only, to write a report for the
-// person, or with inv.Fix able to change files, to fix what made the step
-// fail before it runs again.
+// model, on another step's failure, to fix what made the step fail before
+// it runs again.
 func (a Agent) Investigate(ctx context.Context, t *engine.Task, inv engine.Investigation) (string, error) {
 	brief, err := t.Step.BriefT.Plain(t.Scope)
 	if err != nil {
@@ -192,7 +191,7 @@ func (a Agent) Investigate(ctx context.Context, t *engine.Task, inv engine.Inves
 		return "", err
 	}
 	s, err := harness.Start(ctx, harness.Spec{
-		Command: t.Step.Agent.Command, Model: model, Cwd: t.Cwd, ReadOnly: !inv.Fix, Stderr: log,
+		Command: t.Step.Agent.Command, Model: model, Cwd: t.Cwd, Stderr: log,
 		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), looprail.EnvPair(RunDirEnv, runDir)...),
 		OnContext: func(used int) { spend(t, engine.Spend{Context: used}) },
 		OnChange: func(c harness.Change) {
@@ -215,16 +214,12 @@ func (a Agent) Investigate(ctx context.Context, t *engine.Task, inv engine.Inves
 	return turn.Text, nil
 }
 
-// InvestigationPrompt is what an investigate or fix session of agent step
-// agent is sent about the failure of the step inv.Failed.
+// InvestigationPrompt is what a fix session of agent step agent is sent
+// about the failure of the step inv.Failed.
 func InvestigationPrompt(agent, brief, reply string, inv engine.Investigation, runDir, cwd string) string {
 	var b strings.Builder
 	failed := inv.Failed
-	if inv.Fix {
-		fmt.Fprintf(&b, "Step %s of this looprail failed, and a person asked for it to run again. Before it does, fix what made it fail.\n\n", failed.Name)
-	} else {
-		fmt.Fprintf(&b, "Step %s of this looprail failed. A person asked you to investigate the failure before they decide whether to retry the step, skip it or stop the run.\n\n", failed.Name)
-	}
+	fmt.Fprintf(&b, "Step %s of this looprail failed, and a person asked for it to run again. Before it does, fix what made it fail.\n\n", failed.Name)
 	if agent == failed.Name {
 		fmt.Fprintf(&b, "## The brief step %s was given\n\n%s\n\n", agent, strings.TrimRight(brief, "\n"))
 	} else {
@@ -252,25 +247,9 @@ func InvestigationPrompt(agent, brief, reply string, inv engine.Investigation, r
 	if f.Summary != "" {
 		fmt.Fprintf(&b, "## A summary of the failure\n\n%s\n\n", strings.TrimRight(f.Summary, "\n"))
 	}
-	if f.Investigation != "" && inv.Fix {
-		fmt.Fprintf(&b, "## The report of an earlier investigation\n\n%s\n\n", strings.TrimRight(f.Investigation, "\n"))
-	}
-	if inv.Fix {
-		fmt.Fprintf(&b, "## What the person says\n\n%s\n\n", strings.TrimRight(inv.Text, "\n"))
-	} else {
-		text := inv.Text
-		if text == "" {
-			text = "nothing in particular; find the cause."
-		}
-		fmt.Fprintf(&b, "## What the person asks you to look at\n\n%s\n\n", strings.TrimRight(text, "\n"))
-	}
+	fmt.Fprintf(&b, "## What the person says\n\n%s\n\n", strings.TrimRight(inv.Text, "\n"))
 	fmt.Fprintf(&b, "## Where to look\n\nThe run folder, with every step's prompts, replies and logs: %s\nThe step's folder: %s\nThe step's working directory, where you are: %s\n\n", runDir, inv.StepDir, cwd)
-	if inv.Fix {
-		b.WriteString("Change what the step needs to pass, in its working directory, and nothing else. The step runs again as soon as you finish. " +
-			"End with a few sentences of plain text, with no JSON, saying what you changed.\n")
-	} else {
-		b.WriteString("You may read files and search to find the cause. Do not try to fix it, and change nothing: edit, write and delete no file, and run no command that changes one. " +
-			"Write a report in plain Markdown, with no JSON: what failed, the cause and the evidence for it, and what a retry would need to pass.\n")
-	}
+	b.WriteString("Change what the step needs to pass, in its working directory, and nothing else. The step runs again as soon as you finish. " +
+		"End with a few sentences of plain text, with no JSON, saying what you changed.\n")
 	return b.String()
 }

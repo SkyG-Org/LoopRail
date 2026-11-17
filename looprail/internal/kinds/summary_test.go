@@ -61,9 +61,9 @@ run = ["echo FAIL TestLogin; exit 1"]
 	}
 }
 
-func TestAFailedShellStepIsInvestigatedThenFixedBeforeItsRetry(t *testing.T) {
+func TestAFailedShellStepIsFixedBeforeItsRetry(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
-	replies := strings.Join([]string{`{"message": "done"}`, "the first summary", "# Report\nThe test expects the old clock.", "I fixed the clock.", "the second summary"}, acptest.ReplySeparator)
+	replies := strings.Join([]string{`{"message": "done"}`, "the first summary", "I fixed the clock.", "the second summary"}, acptest.ReplySeparator)
 	r := runAgentsAnswering(t, codeStep+`
 [[step.ci]]
 kind = "shell"
@@ -71,32 +71,20 @@ description = "Runs ci."
 needs = ["code"]
 run = ["echo FAIL TestLogin; exit 1"]
 max_retries = 1
-`, map[string][]string{"CODE": {"-models", "big", "-calls", calls, "-replies", replies}}, "investigate|look at the clock", "retry|fix the clock")
-	if r.code == 0 || len(r.asks) != 3 {
+`, map[string][]string{"CODE": {"-models", "big", "-calls", calls, "-replies", replies}}, "retry|fix the clock")
+	if r.code == 0 || len(r.asks) != 2 {
 		t.Fatalf("exit %d, asks %+v\n%s", r.code, r.asks, r.output)
 	}
-	if got := r.asks[0].Choices; strings.Join(got, ",") != "retry,skip,stop,investigate" {
+	if got := r.asks[0].Choices; strings.Join(got, ",") != "retry,skip,stop" {
 		t.Errorf("choices %v", got)
 	}
-	const report = "# Report\nThe test expects the old clock."
-	if !strings.HasSuffix(r.asks[1].Failure.Investigation, report) {
-		t.Errorf("the second ask's investigation %q", r.asks[1].Failure.Investigation)
-	}
-	ciDir := filepath.Join(r.runDir, "steps", "ci", "1")
-	if b, err := os.ReadFile(filepath.Join(ciDir, engine.InvestigationFile)); err != nil || !strings.HasSuffix(string(b), report+"\n") {
-		t.Errorf("%s: %v %q", engine.InvestigationFile, err, b)
-	}
-	if len(r.prompts) != 5 {
+	if len(r.prompts) != 4 {
 		t.Fatalf("prompts %q", r.prompts)
 	}
-	for _, part := range []string{"asked you to investigate", "Fix issue 7.", `{"message": "done"}`, "FAIL TestLogin", "the first summary", "look at the clock", ciDir, "change nothing"} {
+	ciDir := filepath.Join(r.runDir, "steps", "ci", "1")
+	for _, part := range []string{"fix what made it fail", "Fix issue 7.", "fix the clock", "the first summary", "echo FAIL TestLogin; exit 1", ciDir} {
 		if !strings.Contains(r.prompts[2], part) {
-			t.Errorf("the investigation prompt lacks %q:\n%s", part, r.prompts[2])
-		}
-	}
-	for _, part := range []string{"fix what made it fail", "fix the clock", report, "echo FAIL TestLogin; exit 1"} {
-		if !strings.Contains(r.prompts[3], part) {
-			t.Errorf("the fix prompt lacks %q:\n%s", part, r.prompts[3])
+			t.Errorf("the fix prompt lacks %q:\n%s", part, r.prompts[2])
 		}
 	}
 	if _, err := os.Stat(filepath.Join(ciDir, "retry-1", "run-0.log")); err != nil {

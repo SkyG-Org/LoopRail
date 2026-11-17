@@ -1284,13 +1284,13 @@ document.addEventListener('DOMContentLoaded', function () {
     if (summary) body.push(el('h3', '', 'Summary'), el('pre', 'summary', summary));
     var f = r && r.failure;
     if (f && f.session_error) body.push(el('h3', '', 'The agent\'s session failed'), el('pre', 'err', f.session_error));
-    if (f && f.investigation) body.push(el('h3', '', 'Investigation'), el('pre', 'summary', f.investigation));
+    if (f && f.reply) body.push(el('h3', '', 'The agent replies'), el('pre', 'summary', f.reply));
     if (r) {
       var form = el('form', 'failform'), choices = choicesOf(r), feedback = null;
       form.noValidate = true;
-      var takesText = function (c) { return c.action === 'retry' || c.action === 'investigate'; };
+      var takesText = function (c) { return c.action === 'retry' || c.action === 'feedback' || c.action === 'ask'; };
       if (choices.some(takesText)) {
-        var lab = el('label', '', choices.some(function (c) { return c.action === 'investigate'; }) ? 'Feedback for the retry, or what to investigate' : 'Feedback for the retry');
+        var lab = el('label', '', choices.some(function (c) { return c.action === 'ask'; }) ? 'Feedback for the retry, or what to ask the agent' : 'Feedback for the retry');
         feedback = el('textarea');
         feedback.rows = 3;
         feedback.id = 'failmodal-feedback';

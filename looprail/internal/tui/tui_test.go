@@ -572,12 +572,15 @@ func TestTypedRetryCarriesItsFeedback(t *testing.T) {
 	}
 }
 
-func TestTypedInvestigateCarriesItsText(t *testing.T) {
-	choices := append(slices.Clone(engine.FailureChoices), engine.ActionInvestigate)
-	if a := choose(choices, "investigate: the login handler"); a != (engine.Answer{Action: engine.ActionInvestigate, Text: "the login handler"}) {
+func TestTypedFeedbackAndAskCarryTheirText(t *testing.T) {
+	choices := append(slices.Clone(engine.FailureChoices), engine.ActionFeedback, engine.ActionAsk)
+	if a := choose(choices, "feedback: check for nil"); a != (engine.Answer{Action: engine.ActionFeedback, Text: "check for nil"}) {
 		t.Errorf("answer %+v", a)
 	}
-	if a := choose(engine.FailureChoices, "investigate: it"); a != (engine.Answer{Text: "investigate: it"}) {
-		t.Errorf("an investigation not offered: %+v", a)
+	if a := choose(choices, "Ask: why? "); a != (engine.Answer{Action: engine.ActionAsk, Text: "why?"}) {
+		t.Errorf("answer %+v", a)
+	}
+	if a := choose(engine.FailureChoices, "ask: why"); a != (engine.Answer{Text: "ask: why"}) {
+		t.Errorf("an ask not offered: %+v", a)
 	}
 }
