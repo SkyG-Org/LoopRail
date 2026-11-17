@@ -40,10 +40,11 @@ func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer,
 		return 2
 	}
 	return serveWeb(addr, "follow the run", stderr, h, func(w *web.Web) int {
-		if err := w.Begin(f); err != nil {
+		if err := w.Begin(f, base); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
+		w.Located(dir)
 		fd := &feed{w: w, offsets: map[string]int64{}}
 		for {
 			if next, err := rundir.Read(dir); err == nil {

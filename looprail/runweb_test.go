@@ -474,3 +474,26 @@ func TestWebAddr(t *testing.T) {
 		}
 	}
 }
+
+func TestWebShowsWhereTheRunIs(t *testing.T) {
+	r, q := waitingRun(t, context.Background())
+	resp, err := http.Get(r.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
+		t.Errorf("the page has no place for the run folder and checkpoint")
+	}
+	snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	run := snap["run"].(map[string]any)
+	dir, _ := run["dir"].(string)
+	if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
+		t.Errorf("snapshot run %v", run)
+	}
+	r.post(map[string]any{"id": q["id"], "text": "yes"})
+	if res := r.exit(); res.code != 0 {
+		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
+	}
+}
