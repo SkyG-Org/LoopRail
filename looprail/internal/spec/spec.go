@@ -45,10 +45,10 @@ func (m *model) schema() ([]byte, error) {
 	m.defs["output"]["allOf"] = typeRules(looprail.OutputTypes)
 	m.defs["item"]["allOf"] = typeRules(looprail.OutputTypes)
 	m.defs["question"]["allOf"] = questionRules()
-	m.defs["agent"]["anyOf"] = []any{map[string]any{"required": []string{"name"}}, map[string]any{"required": []string{"command"}}}
+	m.defs["agent"]["anyOf"] = []any{map[string]any{"required": []string{"name"}}, map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}
 	m.defs["agent"]["allOf"] = []any{map[string]any{
 		"if":   map[string]any{"required": []string{"name"}},
-		"then": map[string]any{"properties": map[string]any{"command": false, "model": false}},
+		"then": map[string]any{"properties": map[string]any{"provider": false, "command": false, "model": false}},
 	}}
 	m.defs["llm"]["anyOf"] = []any{map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}
 	s["$defs"] = m.defs

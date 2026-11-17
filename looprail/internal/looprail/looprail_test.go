@@ -533,7 +533,7 @@ func TestValidation(t *testing.T) {
 		{name: "accept_exit on shell", extra: step("two", "accept_exit = [0]\nrun = [\"true\"]"), field: "step.two.accept_exit", msg: "a shell step has no accept_exit"},
 		{name: "human without ask", extra: step("two", "kind = \"human\"", true), field: "step.two.ask", msg: "a human step needs ask"},
 		{name: "human with outputs", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { x = { type = \"string\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
-		{name: "agent without name or command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"m\" }", true), field: "step.two.agent", msg: "set name, for a named agent, or command"},
+		{name: "agent without name or command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"m\" }", true), field: "step.two.agent", msg: "set name, for a named agent, or provider or command"},
 		{name: "agent with an empty command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { command = [] }", true), field: "step.two.agent.command", msg: "is empty"},
 		{name: "agent without brief", extra: step("two", "kind = \"agent\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "needs brief"},
 		{name: "brief missing", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/nope.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "no such file"},
@@ -733,6 +733,8 @@ func TestLimits(t *testing.T) {
 	}{
 		{arg: "shell=4", key: "shell", n: 4},
 		{arg: "agent.claude-agent-acp=3", key: "agent.claude-agent-acp", n: 3},
+		{arg: "agent.grok=2", key: "agent.grok", n: 2},
+		{arg: "agent.pi-acp=1", key: "agent.pi-acp", n: 1},
 		{arg: "decision-model.jev=2", key: "decision-model.jev", n: 2},
 		{arg: "shell", err: "key=N"},
 		{arg: "shell=0", err: "at least 1"},
@@ -774,6 +776,54 @@ func TestLimits(t *testing.T) {
 		if got := f.Step(step).LimitKey(); got != key {
 			t.Errorf("%s limit key %q, want %q", step, got, key)
 		}
+	}
+}
+
+func TestAgentProvider(t *testing.T) {
+	file := func(agent, extra string) string {
+		return "name = \"x\"\n" + extra + `
+[limits.agent.grok]
+max_parallel = 3
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = ` + agent + `
+brief = "briefs/docs.md"
+`
+	}
+	mine := "\n[harnesses.mine]\ncommand = [\"my-acp\", \"--stdio\"]\n"
+	for _, tt := range []struct {
+		agent, extra string
+		argv         []string
+		key          string
+	}{
+		{agent: `{ provider = "grok" }`, argv: []string{"grok", "agent", "stdio"}, key: "agent.grok"},
+		{agent: `{ provider = "codex", model = "o3" }`, argv: []string{"codex-acp"}, key: "agent.codex-acp"},
+		{agent: `{ provider = "mine" }`, extra: mine, argv: []string{"my-acp", "--stdio"}, key: "agent.my-acp"},
+		{agent: `{ provider = "grok", command = ["other-acp"] }`, argv: []string{"other-acp"}, key: "agent.other-acp"},
+		{agent: `{ command = ["claude-agent-acp"] }`, argv: []string{"claude-agent-acp"}, key: "agent.claude-agent-acp"},
+	} {
+		f, err := parse(t, file(tt.agent, tt.extra))
+		if err != nil {
+			t.Errorf("%s: %v", tt.agent, err)
+			continue
+		}
+		s := f.Step("code")
+		if !slices.Equal(s.Agent.Command, tt.argv) || s.LimitKey() != tt.key || f.Limits["agent.grok"] != 3 {
+			t.Errorf("%s: %v %q %v", tt.agent, s.Agent.Command, s.LimitKey(), f.Limits)
+		}
+	}
+	for agent, want := range map[string]string{
+		`{ provider = "nosuch" }`: `step.code.agent.provider: provider "nosuch" has no harness`,
+		`{ model = "o3" }`:        "step.code.agent: set name, for a named agent, or provider or command",
+	} {
+		if _, err := parse(t, file(agent, "")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", agent, err, want)
+		}
+	}
+	if _, err := parse(t, file(`{ provider = "mine" }`, "\n[harnesses.mine]\ncommand = []\n")); err == nil || !strings.Contains(err.Error(), "harnesses.mine.command: is required") {
+		t.Errorf("empty harness: %v", err)
 	}
 }
 

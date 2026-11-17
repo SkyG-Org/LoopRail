@@ -20,8 +20,14 @@ import (
 const doctorWait = 2 * time.Minute
 
 // knownHarnesses are the harnesses doctor looks for on PATH, besides the
-// ones a looprail names.
-var knownHarnesses = [][]string{{"claude-agent-acp"}, {"codex-acp"}}
+// ones a looprail names: the built-in recipes.
+func knownHarnesses() [][]string {
+	out := [][]string{}
+	for _, r := range harness.Recipes() {
+		out = append(out, r.Command)
+	}
+	return out
+}
 
 // doctorReport is what doctor --json prints. Its field names are stable:
 // README.md documents them, and nbot reads them.
@@ -268,7 +274,7 @@ func modelText(a looprail.Agent) string {
 // harnessReports starts each known harness and each one the looprail
 // names, with no model and no env, and reports what it offers.
 func harnessReports(ctx context.Context, f *looprail.File, stderr io.Writer) []harnessReport {
-	commands := slices.Clone(knownHarnesses)
+	commands := knownHarnesses()
 	if f != nil {
 		for _, sa := range f.Agents() {
 			if !slices.ContainsFunc(commands, func(c []string) bool { return slices.Equal(c, sa.Agent.Command) }) {
