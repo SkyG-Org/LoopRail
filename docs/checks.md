@@ -80,6 +80,32 @@ small model can run, or a model does not reply within two minutes. Any other err
 from `/v1/chat/completions`, such as a 404, a 400 or 422 about the request, or a
 reply it cannot decode, fails it: ollama changed the API and the client needs to
 catch up. `go test -short` skips it. Nothing calls api.openai.com or OpenRouter.
+With `LOOPRAIL_HARNESS_TESTS=1` each of those skips is a failure instead; only
+`-short` still skips it.
+
+## Scheduled contract job
+
+`.github/workflows/contract-tests.yml` runs these contract tests weekly, and by
+hand with `gh workflow run contract-tests`, never on a push or pull request. One
+job per tool installs its latest release, unpinned on purpose, puts it first on
+PATH and runs that tool's tests with `LOOPRAIL_HARNESS_TESTS=1`:
+
+| Job      | Installs                                                            | Runs                                                              |
+| -------- | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `claude` | `@agentclientprotocol/claude-agent-acp` from npm                    | `TestACPContractClaude`                                           |
+| `codex`  | `@agentclientprotocol/codex-acp` from npm                           | `TestACPContractCodex`                                            |
+| `grok`   | `grok-build` from nixpkgs-unstable                                  | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand`     |
+| `goose`  | `goose-cli` from nixpkgs-unstable                                   | `TestACPContractGoose`                                            |
+| `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm               | `TestACPContractPi`                                               |
+| `ollama` | `ollama` from nixpkgs-unstable, serving `qwen2.5:0.5b` it pulls     | the `internal/httpagent` tests matching `Contract` or `Live`      |
+
+The runners are NixOS, where a downloaded release binary does not run, so the
+tools npm does not ship come from nixpkgs-unstable as it is on the day of the
+run. The npm jobs also link that day's `node` next to the tools, since the dev
+shell has none and the npm bins need it. The job needs no API keys: a harness that is not logged in passes on ACP's
+auth_required error from `session/new`. A job that fails opens the issue
+`Contract test failed: <tool>` with the end of its log, or comments on it when
+it is already open.
 
 ## The checks looprail
 
