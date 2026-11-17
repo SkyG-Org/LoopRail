@@ -79,6 +79,13 @@ brief = "briefs/check.md"
 accept = "clean"
 ```
 
+An agent names its harness one of two ways ([fields in SPEC.md](looprail/SPEC.md)):
+
+| In the file                                 | Meaning                                                                                                    |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `agent = { provider = "grok", ... }`        | A built-in harness by name: `claude`, `codex`, `grok`, `goose` or `pi`. Use it instead of `command`.        |
+| `[harnesses.<name>]` with `command = [...]` | Adds a harness a `provider` may name, or overrides the built-in one of that name in this file.              |
+
 ## Ways to run one
 
 Every mode runs the same file through the same code. What differs is who answers its questions.
@@ -189,7 +196,7 @@ The checkpoint does not record the `--set`s, so a continue may pass different on
 
 Each `run` entry of a shell step runs through `sh -c`, with stdin closed. Its output goes to the run folder and, with `--std` or `--web`, to stderr. Never to stdout. `$NBOT_LR_OUTPUTS` names the step's outputs file and `$NBOT_LR_RUN_DIR` the run folder. Both are in [SPEC.md](looprail/SPEC.md).
 
-An agent step starts `agent.command`, speaks ACP, and applies `agent.model`. A model the harness does not offer is not a failure yet: the step asks a person which model to use, as an ordinary question. looprail allows every tool call the harness asks about. A usage or rate limit fails the step with the outcome `limited`: `on_fail` does not loop on it, and the step goes to its failover. The turn is `limited` when the harness's error carries the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`, or its message starts with `API Error: 429` or `API Error: 529` (Claude Code's message once it gives up retrying, which claude-agent-acp sends a 529 as with the kind `server_error`). An error with no `errorKind`, or a turn of any stop reason other than `refusal`, `end_turn` included, is `limited` too when its last line starts as a limit notice does, such as `You've hit your limit`. These checks look only at the start of the message or line, so an error that merely mentions a 429, a quota or a rate limit is still a crash.
+An agent step starts the argv of `agent.command`, or of `agent.provider` resolved to one: the file's `[harnesses.<name>]` first, then a built-in harness (`claude`, `codex`, `grok`, `goose`, `pi`). A `command` set as well wins. The step's agent limit is `agent.<command[0]>`, so `provider = "grok"` counts against `agent.grok`; see the 'Agent' and 'Harness fields' sections of [SPEC.md](looprail/SPEC.md). The step speaks ACP and applies `agent.model`. A model the harness does not offer is not a failure yet: the step asks a person which model to use, as an ordinary question. looprail allows every tool call the harness asks about. A usage or rate limit fails the step with the outcome `limited`: `on_fail` does not loop on it, and the step goes to its failover. The turn is `limited` when the harness's error carries the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`, or its message starts with `API Error: 429` or `API Error: 529` (Claude Code's message once it gives up retrying, which claude-agent-acp sends a 529 as with the kind `server_error`). An error with no `errorKind`, or a turn of any stop reason other than `refusal`, `end_turn` included, is `limited` too when its last line starts as a limit notice does, such as `You've hit your limit`. These checks look only at the start of the message or line, so an error that merely mentions a 429, a quota or a rate limit is still a crash.
 
 looprail declares the AIR `asyncTasks` capability (`_meta.jetbrains.air` in the client capabilities), and a harness that advertises it back, as claude-agent-acp does, reports the commands and monitors it runs in the background. Its turn can end with `end_turn` while one still runs ("I'll wait for the background notification."), and when the task ends, its notification starts a turn of the agent's own, with no prompt open. The step does not end there: it goes on while any task or such turn is live, a moment longer when one just ended, and takes the JSON from the last message the agent wrote. While it waits, the step event's `waiting`, the status line, the live page and `--std`'s stderr say for what, as in "waiting for 2 background tasks: nbot-dev test affected, sleep 60". A wait that goes the step's `idle_limit` (1h unless the file or `--set` says otherwise, or `unlimited`) with no update from the harness fails the step, naming the tasks, and the step goes to its failover. A turn that ends without the JSON when nothing is live fails as before, and is never prompted again; with a harness that reports no background tasks, the error says so. looprail does not declare `backgroundSubagents`, so a background subagent still holds `session/prompt` open until it settles.
 
@@ -212,7 +219,7 @@ A looprail step's looprail gets its own run folder. On stdout its steps are name
 
 `doctor <looprail>` validates the file, applies any `--set`, then starts each harness and model the file names and checks the model is offered. It runs no step. Exit 1 when a line fails.
 
-With no looprail it checks the harnesses looprail knows. A known harness that is not installed is not a failure. One that is installed and does not start is.
+With no looprail it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`. A known harness that is not installed is not a failure. One that is installed and does not start is.
 
 `--json` prints the same checks as one object, including the models a step could switch to. A field may be added later. None is renamed or removed, and an empty array is `[]`, never `null`.
 

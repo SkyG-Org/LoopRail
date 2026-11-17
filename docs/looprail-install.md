@@ -14,7 +14,7 @@ The binary stands alone: a machine that only runs looprails needs no systemd-nsp
 | Release | Each GitHub release carries `looprail-linux-amd64`, `looprail-linux-arm64`, `looprail-darwin-arm64` and `SHA256SUMS`.                  |
 | Go      | `go build .` from `looprail/`.                                                                                              |
 
-Put it on `PATH`, with the harnesses your looprails name (`claude-agent-acp`, `codex-acp`) and whatever their shell steps run. CI builds x86_64-linux; the other two are the release assets.
+Put it on `PATH`, with the harnesses your looprails name (the built-in `claude`, `codex`, `grok`, `goose`, `pi`, or ones the file adds under `[harnesses]`) and whatever their shell steps run. CI builds x86_64-linux; the other two are the release assets.
 
 ## Check it
 
