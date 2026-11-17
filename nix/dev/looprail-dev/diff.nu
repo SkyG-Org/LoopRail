@@ -1,19 +1,8 @@
 # Diffs of a checkout, uncommitted and untracked files included.
-use common.nu *
+use shared.nu *
 
-# The tree of the checkout as it is now, untracked files included and ignored
-# ones left out. It goes through a copy of the index, so the real one is untouched.
-export def snapshot [top: path] {
-  let index = ^mktemp -t looprail-index.XXXXXX | str trim
-  let real = ^git -C $top rev-parse --path-format=absolute --git-path index | str trim
-  if ($real | path exists) { cp --force $real $index } else { rm --force $index }
-  let tree = with-env { GIT_INDEX_FILE: $index } {
-    ^git -C $top add --all
-    ^git -C $top write-tree | str trim
-  }
-  rm --force $index
-  $tree
-}
+# Commands for the diff of a checkout.
+export def "main diff" [] { help main diff }
 
 # Write the checkout's change since BASE to .tmp/diff/changes.diff.
 #
@@ -22,7 +11,7 @@ export def snapshot [top: path] {
 # first. The change holds uncommitted and untracked files. Prints
 # {"file": <the diff's absolute path>, "files": [<the paths it changes>]}, and
 # the diff's stat on stderr.
-export def "main diff-compute" [
+export def "main diff compute" [
   base?: string # the commit, tag or tree to diff from
   --fetch # fetch main and the tags first
 ] {

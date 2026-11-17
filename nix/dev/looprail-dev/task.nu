@@ -1,8 +1,8 @@
 # Setting up a checkout for a coding task.
-use common.nu *
-use check.nu [failure-dir]
-use diff.nu [snapshot]
-use review.nu [findings-file]
+use shared.nu *
+
+# Commands for the coder's task.
+export def "main task" [] { help main task }
 
 # Write the task for the coder and record where the checkout starts.
 #
@@ -11,8 +11,8 @@ use review.nu [findings-file]
 # last review (.tmp/review/findings.md), which it takes over; with neither,
 # an old feedback.md is removed. It also removes the check failure files of
 # earlier runs. Prints {"base": <tree>}, the checkout's tree before the coder
-# starts, for `looprail-dev diff-compute`.
-export def "main task-init" [
+# starts, for `looprail-dev diff compute`.
+export def "main task init" [
   task: string # what to build or fix
   --feedback: string = "" # review feedback on work already done in the checkout
 ] {

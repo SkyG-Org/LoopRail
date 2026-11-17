@@ -1,6 +1,8 @@
 # Worktrees for changes, made from an up-to-date origin/main.
-use branch.nu ["main main-update"]
-use common.nu [git-locked]
+use shared.nu [git-locked sanitize-branch update-main]
+
+# Commands for the worktrees of changes.
+export def "main worktree" [] { help main worktree }
 
 # The worktrees of the repo, as { path, branch } records.
 export def worktrees [] {
@@ -13,17 +15,6 @@ export def worktrees [] {
   }
 }
 
-# The branch as one folder name: every run of characters other than letters,
-# digits, dots, dashes and underscores becomes a dash, with no dashes or dots
-# at either end, so feature/123/live-trace becomes feature-123-live-trace.
-export def sanitize-branch [branch: string] {
-  let name = $branch | str replace --all --regex '[^A-Za-z0-9._-]+' '-' | str replace --all --regex '^[-.]+|[-.]+$' ''
-  if ($name | is-empty) {
-    error make --unspanned { msg: $"($branch) has no characters a folder name can use" }
-  }
-  $name
-}
-
 # Make the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from origin/main.
 #
 # Fetches main first. The branch does not track origin/main, so a plain push
@@ -31,7 +22,7 @@ export def sanitize-branch [branch: string] {
 # an earlier run on the same change, it is kept as it is; any other folder
 # there is an error. Prints {"worktree": <path>}, the path relative to the
 # directory it ran in, for a looprail step's outputs.
-export def "main worktree-add" [
+export def "main worktree add" [
   branch: string # the branch to make, such as feature/123/live-trace
   root: string = ".worktrees" # the folder the worktrees live in
 ] {
@@ -57,7 +48,7 @@ export def "main worktree-add" [
 #
 # Brings the local main up to origin/main first, and refuses, touching
 # nothing, while the branch is not merged into it. Nothing is forced.
-export def "main worktree-remove" [
+export def "main worktree remove" [
   path: string # the worktree's folder
 ] {
   let target = $path | path expand
@@ -65,7 +56,7 @@ export def "main worktree-remove" [
   if ($found | is-empty) {
     error make --unspanned { msg: $"($path) is not a worktree of this repo" }
   }
-  main main-update
+  update-main
   let branch = $found.0.branch
   if ($branch | is-not-empty) and (^git merge-base --is-ancestor $branch main | complete).exit_code != 0 {
     error make --unspanned { msg: $"($branch) is not merged into main; ($path) is kept." }

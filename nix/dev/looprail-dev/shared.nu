@@ -74,3 +74,76 @@ export def --wrapped git-locked [...args: string] {
     sleep (random int 200..2000 | into duration --unit ms)
   }
 }
+
+# The tree of the checkout as it is now, untracked files included and ignored
+# ones left out. It goes through a copy of the index, so the real one is untouched.
+export def snapshot [top: path] {
+  let index = ^mktemp -t looprail-index.XXXXXX | str trim
+  let real = ^git -C $top rev-parse --path-format=absolute --git-path index | str trim
+  if ($real | path exists) { cp --force $real $index } else { rm --force $index }
+  let tree = with-env { GIT_INDEX_FILE: $index } {
+    ^git -C $top add --all
+    ^git -C $top write-tree | str trim
+  }
+  rm --force $index
+  $tree
+}
+
+export def failure-dir [top: path] { $top | path join .tmp checks }
+
+export def findings-file [top: path] { $top | path join .tmp review findings.md }
+
+# The branch as one folder name: every run of characters other than letters,
+# digits, dots, dashes and underscores becomes a dash, with no dashes or dots
+# at either end, so feature/123/live-trace becomes feature-123-live-trace.
+export def sanitize-branch [branch: string] {
+  let name = $branch | str replace --all --regex '[^A-Za-z0-9._-]+' '-' | str replace --all --regex '^[-.]+|[-.]+$' ''
+  if ($name | is-empty) {
+    error make --unspanned { msg: $"($branch) has no characters a folder name can use" }
+  }
+  $name
+}
+
+export def work-branch [top: path] {
+  let branch = ^git -C $top branch --show-current | str trim
+  if $branch in ["" "main"] {
+    error make --unspanned { msg: $"($top) is not on a work branch; nothing is pushed." }
+  }
+  $branch
+}
+
+# Push the current branch to its own name on origin, never to main.
+export def push-branch [top: path] {
+  let branch = work-branch $top
+  git-locked -C $top push --quiet origin $"($branch):refs/heads/($branch)" | ignore
+  print --stderr $"Pushed ($branch)."
+}
+
+# Fetches main and brings the local main up to origin/main, fast-forward only.
+export def update-main [] {
+  let top = root
+  git-locked -C $top fetch --quiet origin main | ignore
+  let current = ^git -C $top branch --show-current | str trim
+  if $current == "main" {
+    git-locked -C $top merge --ff-only --quiet origin/main | ignore
+  } else {
+    git-locked -C $top fetch --quiet origin main:main | ignore
+  }
+  print --stderr $"main is at (^git -C $top rev-parse --short main | str trim)."
+}
+
+# Commits everything in the checkout with MESSAGE, when anything changed, and
+# with --push pushes the branch afterwards, refusing on main before committing.
+export def commit-all [message: string, --issue: int, --push] {
+  let top = root
+  if $push { work-branch $top | ignore }
+  let message = if $issue == null { $message } else { $"($message) \(#($issue)\)" }
+  ^git -C $top add --all
+  if (^git -C $top diff --cached --quiet | complete).exit_code == 0 {
+    print "Nothing to commit."
+  } else {
+    ^git -C $top commit --quiet -m $message
+    print (^git -C $top log -1 --oneline | str trim)
+  }
+  if $push { push-branch $top }
+}

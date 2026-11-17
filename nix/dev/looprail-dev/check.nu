@@ -1,11 +1,9 @@
 # Read-only named checks. One registry backs listing and running them.
-use common.nu *
+use shared.nu *
 
 export def relevant [file: string] {
   $file in [flake.nix flake.lock looprail/go.mod looprail/go.sum] or ($file | str starts-with "nix/")
 }
-
-export def failure-dir [top: path] { $top | path join .tmp checks }
 
 # Exports the index to DESTINATION and returns HEAD's commit time, 0 without a commit.
 export def export-index [top: path, destination: path] {
@@ -191,7 +189,7 @@ export def failures [top: path] {
 # .tmp/checks/<name>.failure exists, with the file's absolute path. With
 # --exit-code as well, it prints each failure file on stderr and exits 1 when
 # any check failed, for a gate.
-export def "main list-checks" [
+export def "main check list" [
   --failed # list only the checks whose last run failed
   --exit-code # with --failed, exit 1 when any check failed
 ] {
@@ -218,7 +216,7 @@ export def "main check" [
   let names = if $name == "all" { registry | columns } else { [$name] }
   let unknown = $names | where {|n| $n not-in (registry | columns) }
   if ($unknown | is-not-empty) {
-    print --stderr $"Unknown check: ($unknown | str join ', '). Use looprail-dev list-checks."
+    print --stderr $"Unknown check: ($unknown | str join ', '). Use looprail-dev check list."
     exit 1
   }
   let failed = run-checks (root) $names --staged=$staged

@@ -18,7 +18,7 @@ worktree = { type = "string", description = "The checkout whose branch main is m
 kind = "shell"
 description = "Fails on uncommitted changes, fetches main and merges origin/main without committing."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge-main > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev merge main > $NBOT_LR_OUTPUTS"]
 
 [step.merge.outputs]
 conflicted = { type = "bool", description = "Whether the merge conflicted." }
@@ -44,7 +44,7 @@ kind = "shell"
 description = "Lists the fix for the checks a clean merge broke, if any."
 needs = ["checks", "resolve"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge-broken {{ steps.merge.outputs.conflicted }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev merge broken {{ steps.merge.outputs.conflicted }} > $NBOT_LR_OUTPUTS"]
 
 [step.broken.outputs]
 broken = { type = "list", description = "One item when a check failed on the clean merge, with the fix task and the checkout; otherwise empty.", items = { task = { type = "string" }, worktree = { type = "string" } } }
@@ -61,4 +61,4 @@ kind = "shell"
 description = "Commits the open merge with everything in the checkout, pushing nothing."
 needs = ["resolve", "fix"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge-commit"]
+run = ["looprail-dev merge commit"]
