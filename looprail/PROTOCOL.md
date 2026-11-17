@@ -164,7 +164,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `changes.removed` | integer | Lines the step's edits removed: the lines of a diff's oldText outside its common lines with newText. |
 | `error` | string | Why a failed step failed. |
 | `event` | string | Always step. |
-| `feedback` | string | What the person who asked for the retry said, absent when they said nothing. The step event of each retry carries its own. |
+| `feedback` | string | What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own. |
 | `files` | object | Which files the step's agents read and edited and which commands the step ran, over every loop so far: an agent's execute tool calls, failed ones included, and each command of a shell step's run. Sent when a list changed and when the step's status did, absent otherwise: keep the last one sent. Each list keeps its first 200 entries and counts the rest in its _dropped field. |
 | `files.commands` | array of string | The commands the step ran, in order, repeats included. |
 | `files.commands_dropped` | integer | Commands run past the first 200, not listed. Left out when none. |
@@ -179,7 +179,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `model` | string | The harness and model of an agent step. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
-| `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry: 1 for the first. Absent before any retry. Retries do not count in loops. |
+| `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |
 | `run_changes` | object | The whole run's changes so far, those of its looprail steps included, on every step event once the run's agents changed or read anything. Each count only grows. |
 | `run_changes.added` | integer | Lines the run's edits added so far. |
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
@@ -204,13 +204,16 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
   "choices": [
     "retry",
     "skip",
-    "stop"
+    "stop",
+    "feedback",
+    "ask"
   ],
   "event": "question",
   "failure": {
     "error": "run[0] (sh ci.sh) exited 1",
     "log": "/w/.looprail/runs/x/ci/run-0.log",
     "output": "FAIL TestLogin",
+    "reply": "The login fixture is missing from testdata.",
     "summary": "TestLogin fails"
   },
   "id": "q3",
@@ -357,9 +360,9 @@ Answers a question, with action, text or both. Answer by the question's id: answ
 
 ```json
 {
-  "action": "skip",
+  "action": "feedback",
   "answer": "q3",
-  "text": "the flake is known"
+  "text": "The login fixture is in testdata; use it."
 }
 ```
 

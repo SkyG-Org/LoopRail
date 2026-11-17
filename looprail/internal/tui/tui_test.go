@@ -222,6 +222,28 @@ func TestALineTypedWithNoQuestionIsDropped(t *testing.T) {
 	}
 }
 
+func TestAFailureShowsItsExplanationAndChoices(t *testing.T) {
+	tu, in, sc := start(t)
+	answer := make(chan engine.Answer, 1)
+	go func() {
+		a, _ := tu.Ask(context.Background(), engine.Question{Step: "gate", Ask: "Step gate failed: no. Continue, or stop?",
+			Choices: append(slices.Clone(engine.FailureChoices), engine.ActionFeedback, engine.ActionAsk),
+			Failure: &engine.Failure{Error: "no", Summary: "could not generate summary", Reply: "The test needs a fixture."}})
+		answer <- a
+	}()
+	sc.wait("gate failed: no\nExplanation: could not generate summary\nThe agent replied:\nThe test needs a fixture.\n" +
+		"Choose retry, skip, stop, feedback, ask, or type an answer.\n" +
+		"Type feedback: and your feedback to send it to the agent that did the work and run the step again.\n" +
+		"Type ask: and your question to ask the agent that did the work.\n> ")
+	typeLine(t, in, "feedback: add the fixture")
+	if a := <-answer; a != (engine.Answer{Action: engine.ActionFeedback, Text: "add the fixture"}) {
+		t.Errorf("answer %+v", a)
+	}
+	if strings.Contains(sc.String(), "nvestigat") {
+		t.Error("the prompt offers investigate")
+	}
+}
+
 func TestResume(t *testing.T) {
 	tu, in, sc := start(t)
 	got := make(chan bool, 1)
@@ -560,27 +582,30 @@ func TestTypedStopStopsAHumanStepThatDeclaresStop(t *testing.T) {
 	}
 }
 
-func TestTypedRetryCarriesItsFeedback(t *testing.T) {
-	if a := choose(engine.FailureChoices, "Retry: use the fixture "); a != (engine.Answer{Action: engine.ActionRetry, Text: "use the fixture"}) {
+func TestTypedRetrySendsNoText(t *testing.T) {
+	if a := choose(engine.FailureChoices, " Retry "); a != (engine.Answer{Action: engine.ActionRetry}) {
 		t.Errorf("answer %+v", a)
 	}
-	if a := choose(engine.FailureChoices, "retry"); a != (engine.Answer{Action: engine.ActionRetry}) {
-		t.Errorf("answer %+v", a)
-	}
-	if a := choose(engine.FinalChoices, "retry: again"); a != (engine.Answer{Text: "retry: again"}) {
-		t.Errorf("a retry not offered: %+v", a)
+	if a := choose(engine.FailureChoices, "retry: use the fixture"); a != (engine.Answer{Text: "retry: use the fixture"}) {
+		t.Errorf("a retry took text: %+v", a)
 	}
 }
 
 func TestTypedFeedbackAndAskCarryTheirText(t *testing.T) {
 	choices := append(slices.Clone(engine.FailureChoices), engine.ActionFeedback, engine.ActionAsk)
-	if a := choose(choices, "feedback: check for nil"); a != (engine.Answer{Action: engine.ActionFeedback, Text: "check for nil"}) {
+	if a := choose(choices, "Feedback: use the fixture "); a != (engine.Answer{Action: engine.ActionFeedback, Text: "use the fixture"}) {
 		t.Errorf("answer %+v", a)
 	}
-	if a := choose(choices, "Ask: why? "); a != (engine.Answer{Action: engine.ActionAsk, Text: "why?"}) {
+	if a := choose(choices, "ask: why did it fail?"); a != (engine.Answer{Action: engine.ActionAsk, Text: "why did it fail?"}) {
 		t.Errorf("answer %+v", a)
 	}
-	if a := choose(engine.FailureChoices, "ask: why"); a != (engine.Answer{Text: "ask: why"}) {
-		t.Errorf("an ask not offered: %+v", a)
+	if a := choose(choices, "ask"); a != (engine.Answer{Action: engine.ActionAsk}) {
+		t.Errorf("answer %+v", a)
+	}
+	if a := choose(engine.FailureChoices, "feedback: again"); a != (engine.Answer{Text: "feedback: again"}) {
+		t.Errorf("feedback not offered: %+v", a)
+	}
+	if a := choose(engine.FailureChoices, "investigate"); a != (engine.Answer{Text: "investigate"}) {
+		t.Errorf("investigate not offered: %+v", a)
 	}
 }
