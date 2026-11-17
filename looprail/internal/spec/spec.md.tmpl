@@ -54,6 +54,23 @@ An agent or agent-gate step's last message must end with a JSON object holding i
 {% table "question" %}
 {% examples "kinds" %}
 
+## Named agents
+
+An agent or agent-gate step either writes its harness inline, `agent = { provider = "...", model = "..." }` or `agent = { command = [...], model = "..." }`, which starts a new session for every prompt, or names a named agent, `agent = { name = "<name>" }`. A named agent is an `[agents.<name>]` table with two fields, both required: `lifetime`, how long its session lives, and `llm`, the models it may run on, in order, each written `[[agents.<name>.llm]]`. A step that names one sets neither `provider` nor `command` nor `model` nor `lifetime`: they are the named agent's. A step of a looprail this one runs may name it too, and a looprail that defines a name again must define it the same.
+
+| `lifetime` | One session for |
+|---|---|
+| `step` | one step, and the `on_fail` retries that send the run back to it |
+| `item` | every step that names it in one for_each item, nested looprails included |
+| `run` | every step that names it in the run |
+
+An llm row names a `provider`, a `command` or both. A provider is an ACP harness looprail knows, an extra `[harnesses.<name>]` of the file, or a backend looprail calls itself over HTTP or on local weights; `command` gives the harness's arguments in place of the provider's own. `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent for a run, and `--set <step> model=...` on a step that names one fails. For now looprail loads named agents but does not start their sessions: a step that names one fails when it runs.
+
+{% table "named-agent" %}
+{% table "llm" %}
+{% table "harness" %}
+{% examples "agents" %}
+
 ## Outputs
 
 A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> }}`. Agent, agent-gate, shell, shell-gate, api and mcp steps declare theirs in `[step.<name>.outputs]`, and must set exactly those (an api or mcp step picks them out of an answer that may hold more): a missing output, an undeclared one, a value of the wrong type or out of bounds fails the step. The other kinds' outputs are set by the kind:
@@ -193,9 +210,7 @@ With looprail steps, the limits are resolved per key before anything runs: a key
 
 An agent or agent-gate step starts `agent.command` in the step's `cwd` and speaks ACP to it over stdin and stdout. It applies `agent.model` through the session's model option, so the model is a name the harness offers, not an API model id: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`. A model the harness does not offer, or does not apply, fails the step, naming it; `looprail doctor <looprail>` tries each harness and model a file names.
 
-An agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`.
-
-{% table "harness" %}
+An inline agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`. See [Named agents](#named-agents) for `[harnesses.<name>]`.
 
 The prompt is the rendered brief, then a note listing the fields the final JSON must hold; a failover adds the failure. A turn that ends for any reason but the end of the turn fails the step. An agent-gate is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's.
 

@@ -158,7 +158,6 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 	if len(required) > 0 {
 		s["required"] = required
 	}
-	maps.Copy(s, info.Schema)
 	return s
 }
 

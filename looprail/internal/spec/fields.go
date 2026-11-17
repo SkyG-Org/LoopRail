@@ -51,9 +51,6 @@ type tableInfo struct {
 	Where string
 	Desc  string
 	Base  string
-	// Schema holds JSON Schema keywords the table adds, such as which of
-	// its fields it needs one of.
-	Schema map[string]any
 }
 
 const namePattern = `^[^"{}]+$`
@@ -66,16 +63,17 @@ var tables = map[string]tableInfo{
 	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
 		Title: "Agent", Where: "`agent = { ... }`, on a step or an override",
-		Desc:   "An agent sets `provider`, `command` or both.",
-		Schema: map[string]any{"anyOf": []any{map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}},
+		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
 	},
-	"harness":  {Title: "Harness", Where: "`[harnesses.<name>]`"},
-	"question": {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
-	"decl":     {Title: "Declaration"},
-	"input":    {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
-	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
-	"item":     {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
-	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
+	"named-agent": {Title: "Named agent", Where: "`[agents.<name>]`"},
+	"llm":         {Title: "LLM", Where: "`[[agents.<name>.llm]]`"},
+	"harness":     {Title: "Harness", Where: "`[harnesses.<name>]`"},
+	"question":    {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
+	"decl":        {Title: "Declaration"},
+	"input":       {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
+	"output":      {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
+	"item":        {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
+	"override":    {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 }
 
 var anyScalar = map[string]any{"type": []string{"string", "number", "boolean"}}
@@ -95,9 +93,17 @@ var fields = map[string]field{
 		Schema: map[string]any{"minProperties": 1, "propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
+	"agents": {
+		Key: "name", Def: "named-agent",
+		Desc:   "Named agents, by name, which agent and agent-gate steps use with `agent = { name = \"<name>\" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](#named-agents).",
+		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
+		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
+	},
 	"harnesses": {
 		Key: "name", Def: "harness",
-		Desc: "Extra ACP harnesses an agent's `provider` may name, besides the built-in ones. One named like a built-in harness replaces it in this file.",
+		Desc:   "Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
+		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
+		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 
@@ -172,7 +178,7 @@ var fields = map[string]field{
 		Desc:   "The exit codes that pass the gate. A command that exits with another code rejects it.",
 		Schema: map[string]any{"minItems": 1},
 	},
-	"step.agent": {Def: "agent", Desc: "The ACP harness the step starts, and the model it applies."},
+	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."},
 	"step.env": {
 		Key:  "name",
 		Desc: "Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them.",
@@ -254,22 +260,63 @@ var fields = map[string]field{
 		Desc: "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
 	},
 
-	"harness.command": {
-		Required: true,
-		Desc:     "The harness and its arguments, as an agent's `command` takes them.",
-		Schema:   map[string]any{"minItems": 1},
-		Elem:     map[string]any{"minLength": 1},
+	"agent.name": {
+		Desc:   "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both.",
+		Schema: map[string]any{"minLength": 1},
 	},
 	"agent.provider": {
-		Desc: "The harness by name: one of the file's `[harnesses]`, or a built-in one: " + harnessList() + ". Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
+		Desc: "An inline harness by name: one of the file's `[harnesses]`, or a built-in one: " + harnessList() + ". Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
 	},
 	"agent.command": {
-		Desc:   "The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit. Needed when `provider` is unset.",
+		Desc:   "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minLength": 1},
 	},
 	"agent.model": {
-		Desc: "The model, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers.",
+		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`.",
+	},
+	"agent.lifetime": {Desc: "A step's agent has no lifetime: it belongs to the named agent.", Not: "lifetime belongs on [agents.<name>], not on a step's agent"},
+
+	"named-agent.lifetime": {
+		Required: true,
+		Desc:     "How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default.",
+		Schema:   map[string]any{"enum": looprail.Lifetimes},
+	},
+	"named-agent.llm": {
+		Required: true, Def: "llm",
+		Desc:   "The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run.",
+		Schema: map[string]any{"minItems": 1},
+	},
+	"llm.provider": {
+		Desc: "Who runs the model: an ACP harness (" + codeList(looprail.ACPProviders, "or") + ", or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (" + codeList(looprail.HTTPProviders, "or") + "). With `command`, any name is a label. Set `provider`, `command` or both.",
+	},
+	"llm.model": {Desc: "The model, as the provider names it."},
+	"llm.endpoint": {
+		Desc:   "The base URL of an HTTP backend: required for `" + looprail.EndpointRequired + "`, and an override for " + codeList(looprail.EndpointProviders, "and") + ". Any other provider, an ACP harness among them, takes none.",
+		Schema: map[string]any{"pattern": "^https?://"},
+		Rules:  []string{"Must start with `http://` or `https://`."},
+	},
+	"llm.auth_env": {
+		Desc:   "The name of the environment variable that holds the API key. The file never holds the key.",
+		Schema: map[string]any{"pattern": `^[A-Z_][A-Z0-9_]*$`},
+		Rules:  []string{"Capital letters, digits and `_`, not starting with a digit."},
+	},
+	"llm.command": {
+		Desc:   "The ACP harness and its arguments, in place of the provider's own.",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"minLength": 1},
+	},
+	"llm.config": {
+		Key:   "option",
+		Desc:  "Options of the session, such as `effort = \"high\"`, applied when it starts. A harness that does not offer one fails the session, naming it.",
+		Elem:  anyScalar,
+		Rules: []string{"Each value is a string, a number, or true or false."},
+	},
+	"harness.command": {
+		Required: true,
+		Desc:     "The harness and its arguments. `command[0]` is found on `PATH`.",
+		Schema:   map[string]any{"minItems": 1},
+		Elem:     map[string]any{"minLength": 1},
 	},
 
 	"question.type": {

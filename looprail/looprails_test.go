@@ -144,3 +144,38 @@ func TestParallelDemoLooprail(t *testing.T) {
 		}
 	})
 }
+
+// TestCodeLoopLooprail validates the named-agent code loop in testdata, and
+// the --set of a named agent against it.
+func TestCodeLoopLooprail(t *testing.T) {
+	path := filepath.Join("testdata", "code-loop", "code-loop.toml")
+	for _, tt := range []struct {
+		args []string
+		code int
+		err  string
+	}{
+		{args: nil, code: 0},
+		{args: []string{"--set", "@coder", "llm=1"}, code: 0},
+		{args: []string{"--set", "@coder", "provider=claude,model=opus,config.effort=low"}, code: 0},
+		{args: []string{"--set", "@nosuch", "model=x"}, code: 2, err: `no named agent is named "nosuch"`},
+		{args: []string{"--set", "@coder", "llm=2"}, code: 2, err: "llm=2, but the agent has 2 llm rows"},
+		{args: []string{"--set", "code", "model=x"}, code: 2, err: "code uses the named agent coder"},
+	} {
+		code, out, errOut := runCLI(t, append(append([]string{"validate"}, tt.args...), path)...)
+		if code != tt.code || !strings.Contains(errOut, tt.err) {
+			t.Errorf("validate %q: exit %d, want %d; stdout %q, stderr %q, want it to hold %q", tt.args, code, tt.code, out, errOut, tt.err)
+		}
+	}
+	f, err := looprail.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := f.NamedAgent("coder"); a == nil || a.Lifetime != looprail.LifetimeStep || len(a.LLM) != 2 || a.LLM[0].Config["effort"] != "high" {
+		t.Errorf("coder is %+v, want a step agent with two llm rows, the first with effort high", a)
+	}
+	for name, kind := range map[string]string{"code": looprail.KindAgent, "ci": looprail.KindShellGate, "review": looprail.KindAgentGate} {
+		if s := f.Step(name); s == nil || s.Kind != kind {
+			t.Errorf("step %s is %v, want a %s step", name, s, kind)
+		}
+	}
+}

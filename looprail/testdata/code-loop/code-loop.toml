@@ -1,0 +1,49 @@
+name = "code-loop"
+description = "A dummy coding loop with named agents: the coder implements the task, a shell gate runs CI and a reviewer judges the change, and both gates send their rejection back to the coder, whose session lasts through those retries."
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "codex"
+model = "gpt-5.1-codex"
+config = { effort = "high" }
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "claude"
+model = "sonnet"
+
+[inputs.static]
+task = { type = "string", description = "What to change.", default = "Add a greeting to the README." }
+
+[[step.code]]
+kind = "agent"
+description = "Implements the task in the checkout."
+agent = { name = "coder" }
+brief = "code.md"
+
+[[step.ci]]
+kind = "shell-gate"
+description = "Runs the dummy CI."
+needs = ["code"]
+run = ["sh ci.sh"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 5
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change and accepts it or sends findings back."
+needs = ["ci"]
+agent = { name = "reviewer" }
+brief = "review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 2

@@ -66,15 +66,66 @@ func Schema() reflect.Type {
 	return reflect.TypeFor[rawFile]()
 }
 
+// Agent is a step's or an override's agent: a named agent by Name, or a
+// harness written inline with Provider or Command, and Model.
 type Agent struct {
+	Name     string   `toml:"name"`
 	Provider string   `toml:"provider"`
 	Command  []string `toml:"command"`
 	Model    string   `toml:"model"`
+	Lifetime string   `toml:"lifetime"`
 }
 
-type rawHarness struct {
+const (
+	LifetimeStep = "step"
+	LifetimeItem = "item"
+	LifetimeRun  = "run"
+)
+
+var Lifetimes = []string{LifetimeStep, LifetimeItem, LifetimeRun}
+
+// NamedAgent is an [agents.<name>] table.
+type NamedAgent struct {
+	Lifetime string `toml:"lifetime"`
+	LLM      []*LLM `toml:"llm"`
+
+	Name string `toml:"-"`
+	// Set is what --set @<name> pins for the whole run.
+	Set *AgentSet `toml:"-"`
+}
+
+// Reusable tells whether the agent's session outlives one step.
+func (a *NamedAgent) Reusable() bool {
+	return a.Lifetime == LifetimeItem || a.Lifetime == LifetimeRun
+}
+
+// LLM is one row of a named agent's llm list.
+type LLM struct {
+	Provider string         `toml:"provider"`
+	Model    string         `toml:"model"`
+	Endpoint string         `toml:"endpoint"`
+	AuthEnv  string         `toml:"auth_env"`
+	Command  []string       `toml:"command"`
+	Config   map[string]any `toml:"config"`
+}
+
+// Harness is a [harnesses.<name>] table: an ACP harness a provider names.
+type Harness struct {
 	Command []string `toml:"command"`
 }
+
+// ACPProviders run through an ACP harness, and HTTPProviders in looprail
+// itself, over HTTP or on local weights.
+var (
+	ACPProviders  = []string{"claude", "codex", "grok", "goose", "pi"}
+	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "goinfer", "commandcode"}
+)
+
+// EndpointRequired names the provider that has no endpoint of its own, and
+// EndpointProviders those that take one.
+const EndpointRequired = "openai-compatible"
+
+var EndpointProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "commandcode"}
 
 type Question struct {
 	Type         string            `toml:"type"`
@@ -172,15 +223,31 @@ type File struct {
 	Derived     []Derived
 	// Steps holds the steps in file order.
 	Steps []*Step
+	// NamedAgents holds the named agents the file defines, and Harnesses its
+	// extra harnesses.
+	NamedAgents map[string]*NamedAgent
+	Harnesses   map[string]*Harness
 	// Limits maps a limit key (shell, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
-	// Harnesses maps an extra provider name to its argv.
-	Harnesses map[string][]string
-	Path      string
-	Dir       string
-	Hash      string
-	briefs    map[string]string
+	Path   string
+	Dir    string
+	Hash   string
+	briefs map[string]string
+	// inherited holds the named agents of the looprails that run this one,
+	// which its steps may name too.
+	inherited map[string]*NamedAgent
+	// named holds the named agents the file's steps and overrides name.
+	named map[string]bool
+}
+
+// NamedAgent finds the named agent a step may use by name: the file's own, or
+// one of a looprail that runs it.
+func (f *File) NamedAgent(name string) *NamedAgent {
+	if a := f.NamedAgents[name]; a != nil {
+		return a
+	}
+	return f.inherited[name]
 }
 
 func (f *File) Step(name string) *Step {
@@ -199,8 +266,9 @@ type rawFile struct {
 		Static  map[string]*Decl  `toml:"static"`
 		Derived map[string]string `toml:"derived"`
 	} `toml:"inputs"`
+	Agents    map[string]*NamedAgent `toml:"agents"`
+	Harnesses map[string]*Harness    `toml:"harnesses"`
 	Step      map[string][]*Step     `toml:"step"`
-	Harnesses map[string]*rawHarness `toml:"harnesses"`
 	Limits    rawLimits              `toml:"limits"`
 }
 
@@ -244,11 +312,15 @@ type Source struct {
 // Load reads and validates a looprail file. A .json file is JSON, anything
 // else TOML.
 func Load(path string) (*File, error) {
+	return loadWith(path, nil)
+}
+
+func loadWith(path string, inherited map[string]*NamedAgent) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, Errors{at("", ruleFileRead, err)}
 	}
-	return Parse(data, Source{Path: path, Dir: filepath.Dir(path), JSON: strings.EqualFold(filepath.Ext(path), ".json")})
+	return parseWith(data, Source{Path: path, Dir: filepath.Dir(path), JSON: strings.EqualFold(filepath.Ext(path), ".json")}, inherited)
 }
 
 // LooksLikeJSON tells a JSON file from a TOML one when there is no file name.
@@ -263,6 +335,10 @@ type order struct {
 }
 
 func Parse(data []byte, src Source) (*File, error) {
+	return parseWith(data, src, nil)
+}
+
+func parseWith(data []byte, src Source, inherited map[string]*NamedAgent) (*File, error) {
 	sum := sha256.Sum256(data)
 	text := string(data)
 	var ord order
@@ -288,6 +364,9 @@ func Parse(data []byte, src Source) (*File, error) {
 		Dir:         src.Dir,
 		Hash:        hex.EncodeToString(sum[:]),
 		briefs:      map[string]string{},
+		Harnesses:   raw.Harnesses,
+		inherited:   inherited,
+		named:       map[string]bool{},
 	}
 	errs = append(errs, f.build(&raw, ord)...)
 	if len(errs) == 0 {
@@ -337,6 +416,9 @@ func undecoded(md toml.MetaData) Errors {
 		if len(k) > 3 && k[0] == "step" && (k[2] == "body" || k[2] == "arguments") {
 			continue
 		}
+		if len(k) > 4 && k[0] == "agents" && k[2] == "llm" && k[3] == "config" {
+			continue
+		}
 		rule := ruleUnknownField
 		switch {
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
@@ -380,6 +462,14 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	for _, name := range ordered(ord.derived, raw.Inputs.Derived) {
 		f.Derived = append(f.Derived, Derived{Name: name, Value: raw.Inputs.Derived[name]})
 	}
+	f.NamedAgents = map[string]*NamedAgent{}
+	for name, a := range raw.Agents {
+		if a == nil {
+			a = &NamedAgent{}
+		}
+		a.Name = name
+		f.NamedAgents[name] = a
+	}
 	for _, name := range ordered(ord.steps, raw.Step) {
 		field := "step." + tmpl.QuoteName(name)
 		if elems := raw.Step[name]; len(elems) != 1 {
@@ -389,12 +479,6 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		s := raw.Step[name][0]
 		s.Name, s.Field = name, field
 		f.Steps = append(f.Steps, s)
-	}
-	f.Harnesses = map[string][]string{}
-	for _, name := range sortedKeys(raw.Harnesses) {
-		if h := raw.Harnesses[name]; h != nil {
-			f.Harnesses[name] = h.Command
-		}
 	}
 	f.Limits, errs = raw.Limits.resolve(errs)
 	return errs

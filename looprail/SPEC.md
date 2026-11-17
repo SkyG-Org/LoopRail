@@ -113,8 +113,9 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `name` | string | yes | The looprail's name. A looprail read from stdin names its run folder with it. Must not be blank. |
 | `description` | string |  | One sentence on what the looprail does. `looprail list` and nbot's looprail list show it. |
 | `inputs` | [inputs](#inputs-fields) |  | The inputs the looprail takes. |
+| `agents` | table of `<name>` to [named agent](#named-agent-fields) |  | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
+| `harnesses` | table of `<name>` to [harness](#harness-fields) |  | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
 | `step` | table of `<name>` to [step](#step-fields) | yes | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
-| `harnesses` | table of `<name>` to [harness](#harness-fields) |  | Extra ACP harnesses an agent's `provider` may name, besides the built-in ones. One named like a built-in harness replaces it in this file. |
 | `limits` | [limits](#limits-fields) |  | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits). |
 
 ## Inputs
@@ -262,7 +263,7 @@ Written as `[[step.<name>]]`. One step. Which fields it needs and may set depend
 | `for_each` | string |  | One reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each). |
 | `run` | list of strings |  | Only for `shell`, `shell-gate`. Shell commands, each run through `sh -c` in order, with stdin closed. The step stops at the first that fails. Each is a template under the [shell quoting rules](#shell-quoting). Must not be empty. |
 | `accept_exit` | list of whole numbers |  | Only for `shell-gate`. The exit codes that pass the gate. A command that exits with another code rejects it. Must not be empty. |
-| `agent` | [agent](#agent-fields) |  | Only for `agent`, `agent-gate`. The ACP harness the step starts, and the model it applies. |
+| `agent` | [agent](#agent-fields) |  | Only for `agent`, `agent-gate`. The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies. |
 | `env` | table of `<name>` to string |  | Only for `agent`, `agent-gate`, `mcp`. Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them. A name is letters, digits and `_`, not starting with a digit. The names looprail uses itself are reserved, and fail at load: `PATH`, `PWD` and `NBOT_LR_*` (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$NBOT_LR_RUN_DIR` for it). A value must not hold a NUL character. |
 | `brief` | string |  | Only for `agent`, `agent-gate`. The path of the brief, relative to the looprail file. It is read at load, its references are checked, and its text, rendered as plain text, is the prompt. Its hash is part of the checkpoint: see [Briefs](#briefs). |
 | `accept` | string |  | Only for `agent-gate`. The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate. |
@@ -308,13 +309,15 @@ An agent or agent-gate step's last message must end with a JSON object holding i
 
 ### Agent fields
 
-Written as `agent = { ... }`, on a step or an override. An agent sets `provider`, `command` or both.
+Written as `agent = { ... }`, on a step or an override. An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `provider` | string |  | The harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
-| `command` | list of strings |  | The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit. Needed when `provider` is unset. Must not be empty. Each entry: must not be empty. |
-| `model` | string |  | The model, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. |
+| `name` | string |  | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both. Must not be empty. |
+| `provider` | string |  | An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
+| `command` | list of strings |  | An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set. Must not be empty. Each entry: must not be empty. |
+| `model` | string |  | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`. |
+| `lifetime` | - | not allowed | A step's agent has no lifetime: it belongs to the named agent. Setting it fails with `lifetime belongs on [agents.<name>], not on a step's agent`. |
 
 ### Question fields
 
@@ -556,6 +559,200 @@ failover = "agent"
 
 ```
 step.a.failover: only an agent or agent-gate step can fail over to an agent
+```
+
+## Named agents
+
+An agent or agent-gate step either writes its harness inline, `agent = { provider = "...", model = "..." }` or `agent = { command = [...], model = "..." }`, which starts a new session for every prompt, or names a named agent, `agent = { name = "<name>" }`. A named agent is an `[agents.<name>]` table with two fields, both required: `lifetime`, how long its session lives, and `llm`, the models it may run on, in order, each written `[[agents.<name>.llm]]`. A step that names one sets neither `provider` nor `command` nor `model` nor `lifetime`: they are the named agent's. A step of a looprail this one runs may name it too, and a looprail that defines a name again must define it the same.
+
+| `lifetime` | One session for |
+|---|---|
+| `step` | one step, and the `on_fail` retries that send the run back to it |
+| `item` | every step that names it in one for_each item, nested looprails included |
+| `run` | every step that names it in the run |
+
+An llm row names a `provider`, a `command` or both. A provider is an ACP harness looprail knows, an extra `[harnesses.<name>]` of the file, or a backend looprail calls itself over HTTP or on local weights; `command` gives the harness's arguments in place of the provider's own. `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent for a run, and `--set <step> model=...` on a step that names one fails. For now looprail loads named agents but does not start their sessions: a step that names one fails when it runs.
+
+### Named agent fields
+
+Written as `[agents.<name>]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `lifetime` | string | yes | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. Must be one of `step`, `item` or `run`. |
+| `llm` | list of [llm](#llm-fields) | yes | The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run. Must not be empty. |
+
+### LLM fields
+
+Written as `[[agents.<name>.llm]]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `provider` | string |  | Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both. |
+| `model` | string |  | The model, as the provider names it. |
+| `endpoint` | string |  | The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none. Must start with `http://` or `https://`. |
+| `auth_env` | string |  | The name of the environment variable that holds the API key. The file never holds the key. Capital letters, digits and `_`, not starting with a digit. |
+| `command` | list of strings |  | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
+| `config` | table of `<option>` to any value |  | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
+
+### Harness fields
+
+Written as `[harnesses.<name>]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `command` | list of strings | yes | The harness and its arguments. `command[0]` is found on `PATH`. Must not be empty. Each entry: must not be empty. |
+
+<a id="example-named-agents"></a>**A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.** (`named-agents`) Loads.
+
+```toml
+name = "code-loop"
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "codex"
+model = "gpt-5.1-codex"
+config = { effort = "high" }
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "claude"
+model = "sonnet"
+
+[[step.code]]
+kind = "agent"
+description = "Implements the task."
+agent = { name = "coder" }
+brief = "briefs/code.md"
+
+[[step.ci]]
+kind = "shell-gate"
+description = "Runs the tests."
+needs = ["code"]
+run = ["make test"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 5
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["ci"]
+agent = { name = "reviewer" }
+brief = "briefs/review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 2
+```
+
+`briefs/code.md`:
+
+```markdown
+Implement the task.
+```
+
+`briefs/review.md`:
+
+```markdown
+Review the change.
+```
+
+<a id="example-harnesses"></a>**An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.** (`harnesses`) Loads.
+
+```toml
+name = "triage"
+
+[harnesses.amp]
+command = ["amp-acp"]
+
+[agents.triager]
+lifetime = "run"
+
+[[agents.triager.llm]]
+provider = "amp"
+
+[[agents.triager.llm]]
+provider = "openai-compatible"
+endpoint = "https://api.groq.com/openai/v1"
+auth_env = "GROQ_API_KEY"
+model = "llama-3.3-70b-versatile"
+
+[[step.triage]]
+kind = "agent"
+description = "Sorts the issues."
+agent = { name = "triager" }
+brief = "brief.md"
+
+[[step.second]]
+kind = "agent-gate"
+description = "Checks the sorting."
+needs = ["triage"]
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "brief.md"
+accept = "ok"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="example-nested-agents"></a>**A looprail step whose looprail names the coder of the file that runs it: with `lifetime = "item"`, each item has one coder session, shared with the steps it runs.** (`nested-agents`) Loads.
+
+```toml
+name = "tickets"
+
+[agents.coder]
+lifetime = "item"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+
+[inputs.static]
+tickets = { type = "string", description = "The tickets, as a JSON list." }
+
+[[step.list]]
+kind = "shell"
+description = "Lists the tickets."
+run = ["echo {{ inputs.tickets }}"]
+
+[step.list.outputs]
+tickets = { type = "list", description = "The tickets." }
+
+[[step.each]]
+kind = "looprail"
+description = "Implements each ticket."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.tickets }}"
+looprail = "implement.toml"
+```
+
+`code.md`:
+
+```markdown
+Implement the ticket.
+```
+
+`implement.toml`:
+
+```toml
+name = "implement"
+
+[[step.code]]
+kind = "agent"
+description = "Implements the ticket."
+agent = { name = "coder" }
+brief = "code.md"
 ```
 
 ## Outputs
@@ -1479,16 +1676,7 @@ limits.decision-model.gpt: "gpt" is not a provider; use one of jev
 
 An agent or agent-gate step starts `agent.command` in the step's `cwd` and speaks ACP to it over stdin and stdout. It applies `agent.model` through the session's model option, so the model is a name the harness offers, not an API model id: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`. A model the harness does not offer, or does not apply, fails the step, naming it; `looprail doctor <looprail>` tries each harness and model a file names.
 
-An agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`.
-
-### Harness fields
-
-Written as `[harnesses.<name>]`.
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `command` | list of strings | yes | The harness and its arguments, as an agent's `command` takes them. Must not be empty. Each entry: must not be empty. |
-
+An inline agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`. See [Named agents](#named-agents) for `[harnesses.<name>]`.
 
 The prompt is the rendered brief, then a note listing the fields the final JSON must hold; a failover adds the failure. A turn that ends for any reason but the end of the turn fails the step. An agent-gate is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's.
 
@@ -1552,7 +1740,6 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | Rule | Group | What breaks it | The schema rejects it |
 |---|---|---|---|
 | [`file-read`](#file-read) | [the file](#rules-for-the-file) | The looprail file cannot be read, as when it does not exist. | no: there is no file |
-| [`harness-command`](#harness-command) | [the file](#rules-for-the-file) | A `[harnesses.<name>]` has no `command`, or an empty entry in it. | yes |
 | [`json-encode`](#json-encode) | [the file](#rules-for-the-file) | A JSON file cannot be turned into TOML. | not known: no example |
 | [`json-null`](#json-null) | [the file](#rules-for-the-file) | A JSON file holds `null`. | yes |
 | [`json-number`](#json-number) | [the file](#rules-for-the-file) | A JSON number is too large to hold. | yes |
@@ -1586,12 +1773,11 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | [`values-not-enum`](#values-not-enum) | [types](#rules-for-types) | A type that is not an enum sets `values`. | yes |
 | [`verdict-declared`](#verdict-declared) | [types](#rules-for-types) | An agent-gate declares an output named `verdict`, which is its own. | no |
 | [`accept-exit-empty`](#accept-exit-empty) | [steps](#rules-for-steps) | A shell-gate's `accept_exit` is an empty list. | yes |
-| [`agent-provider`](#agent-provider) | [steps](#rules-for-steps) | An agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`. | no |
 | [`api-method`](#api-method) | [steps](#rules-for-steps) | An api step's `method` is not one of the methods. | yes |
 | [`choice-criteria`](#choice-criteria) | [steps](#rules-for-steps) | A `choice` question has no criteria. | yes |
 | [`choices`](#choices) | [steps](#rules-for-steps) | A human step's `choices` is an empty list, or holds a blank or repeated choice. | yes |
-| [`command-empty-arg`](#command-empty-arg) | [steps](#rules-for-steps) | An entry of an agent's `command` is empty. | yes |
-| [`command-required`](#command-required) | [steps](#rules-for-steps) | An agent has neither `provider` nor `command`, or an empty `command`. | yes |
+| [`command-empty-arg`](#command-empty-arg) | [steps](#rules-for-steps) | An entry of an agent's or an llm row's `command` is empty. | yes |
+| [`command-required`](#command-required) | [steps](#rules-for-steps) | An inline agent's or an llm row's `command` is an empty list. | yes |
 | [`criteria-not-choice`](#criteria-not-choice) | [steps](#rules-for-steps) | A question that is not a `choice` sets `criteria`. | yes |
 | [`description-required`](#description-required) | [steps](#rules-for-steps) | A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
 | [`env-name`](#env-name) | [steps](#rules-for-steps) | A name in a step's `env` is not letters, digits and `_`, or starts with a digit. | yes |
@@ -1612,6 +1798,23 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | [`questions-empty`](#questions-empty) | [steps](#rules-for-steps) | A decision-model step's `questions` names no questions. | yes |
 | [`run-empty`](#run-empty) | [steps](#rules-for-steps) | A shell or shell-gate step's `run` is an empty list. | yes |
 | [`step-name`](#step-name) | [steps](#rules-for-steps) | A step name is empty or holds `"`, `{` or `}`. | yes |
+| [`agent-lifetime-on-step`](#agent-lifetime-on-step) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. | yes |
+| [`agent-model-with-name`](#agent-model-with-name) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. | yes |
+| [`agent-name-missing`](#agent-name-missing) | [named agents](#rules-for-named-agents) | `agent.name` names no named agent of the file or of a looprail that runs it. | no |
+| [`agent-name-or-command`](#agent-name-or-command) | [named agents](#rules-for-named-agents) | A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. | yes |
+| [`agent-provider`](#agent-provider) | [named agents](#rules-for-named-agents) | An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. | no |
+| [`agents-lifetime-required`](#agents-lifetime-required) | [named agents](#rules-for-named-agents) | A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`. | yes |
+| [`agents-llm-empty`](#agents-llm-empty) | [named agents](#rules-for-named-agents) | A named agent has no `llm`, or an empty one. | yes |
+| [`agents-name`](#agents-name) | [named agents](#rules-for-named-agents) | A named agent's name is empty or holds `"`, `{` or `}`. | yes |
+| [`agents-unused`](#agents-unused) | [named agents](#rules-for-named-agents) | No step of the file, or of a looprail it runs, names a named agent. | no |
+| [`harnesses-command`](#harnesses-command) | [named agents](#rules-for-named-agents) | An extra harness has no `command`, an empty one, or an empty entry in it. | yes |
+| [`harnesses-name`](#harnesses-name) | [named agents](#rules-for-named-agents) | An extra harness's name is empty or holds `"`, `{` or `}`. | yes |
+| [`lifetime-cwd-env`](#lifetime-cwd-env) | [named agents](#rules-for-named-agents) | Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ. | no |
+| [`llm-auth-env`](#llm-auth-env) | [named agents](#rules-for-named-agents) | An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit. | yes |
+| [`llm-config-value`](#llm-config-value) | [named agents](#rules-for-named-agents) | A value of an llm row's `config` is not a string, a number or a boolean. | yes |
+| [`llm-endpoint`](#llm-endpoint) | [named agents](#rules-for-named-agents) | An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. | no |
+| [`llm-harness`](#llm-harness) | [named agents](#rules-for-named-agents) | An llm row sets neither `provider` nor `command`. | yes |
+| [`llm-provider`](#llm-provider) | [named agents](#rules-for-named-agents) | An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`. | no |
 | [`ahead-max-loops`](#ahead-max-loops) | [needs and loops](#rules-for-needs-and-loops) | A gate sends its rejection ahead without `max_loops`. | no |
 | [`max-loops-alone`](#max-loops-alone) | [needs and loops](#rules-for-needs-and-loops) | A step sets `max_loops` without `on_fail`. | yes |
 | [`max-loops-low`](#max-loops-low) | [needs and loops](#rules-for-needs-and-loops) | `max_loops` is below 1. | yes |
@@ -1659,6 +1862,7 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | [`shell-heredoc`](#shell-heredoc) | [shell quoting](#rules-for-shell-quoting) | A reference in a shell command sits in a here-document. | no |
 | [`shell-in-quotes`](#shell-in-quotes) | [shell quoting](#rules-for-shell-quoting) | A reference in a shell command sits inside the command's own quotes. | no |
 | [`shell-nested`](#shell-nested) | [shell quoting](#rules-for-shell-quoting) | A reference in a shell command comes after `$(`, a backtick, `${`, `$((`, `((`, `$[`, `$'` or `$"`. | no |
+| [`agents-redefine`](#agents-redefine) | [looprail steps](#rules-for-looprail-steps) | A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`. | no |
 | [`looprail-invalid`](#looprail-invalid) | [looprail steps](#rules-for-looprail-steps) | The looprail a looprail step names does not load. | no |
 | [`looprail-nested`](#looprail-nested) | [looprail steps](#rules-for-looprail-steps) | A looprail step of the looprail a looprail step names fails. | no |
 | [`looprail-override-no-agent`](#looprail-override-no-agent) | [looprail steps](#rules-for-looprail-steps) | A looprail step has overrides, but its looprail has no agent or agent-gate step. | no |
@@ -1667,6 +1871,7 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | [`override-agent-required`](#override-agent-required) | [looprail steps](#rules-for-looprail-steps) | An override has no `agent`. | yes |
 | [`override-match-required`](#override-match-required) | [looprail steps](#rules-for-looprail-steps) | An override has no `match`, or an empty one. | yes |
 | [`override-match-value`](#override-match-value) | [looprail steps](#rules-for-looprail-steps) | An override's `match` holds a value that is not a string, a number or a boolean. | yes |
+| [`override-reusable-inline`](#override-reusable-inline) | [looprail steps](#rules-for-looprail-steps) | An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. | no |
 | [`override-step`](#override-step) | [looprail steps](#rules-for-looprail-steps) | An override sets anything but `match` and `agent`. | yes |
 | [`limit-low`](#limit-low) | [limits](#rules-for-limits) | A limit's `max_parallel` is below 1. | yes |
 | [`limit-required`](#limit-required) | [limits](#rules-for-limits) | A limit has no `max_parallel`. | yes |
@@ -1685,13 +1890,6 @@ run = ["true"]
 ### Rules for the file
 
 <a id="file-read"></a>**`file-read`**: The looprail file cannot be read, as when it does not exist. Loading `missing.toml`, which does not exist, fails with `open missing.toml: <the system's error>`.
-
-<a id="harness-command"></a>**`harness-command`**: A `[harnesses.<name>]` has no `command`, or an empty entry in it. Adding this to the end of the [base file](#base-file) fails with `harnesses.mine.command: is empty`:
-
-```toml
-[harnesses.mine]
-command = []
-```
 
 <a id="json-encode"></a>**`json-encode`**: A JSON file cannot be turned into TOML. No example: every JSON value looprail accepts has a TOML form.
 
@@ -1902,23 +2100,6 @@ mode = { type = "string", description = "The mode.", values = ["fast"] }
 
 <a id="accept-exit-empty"></a>**`accept-exit-empty`**: A shell-gate's `accept_exit` is an empty list. The example [`empty-accept-exit`](#example-empty-accept-exit) fails with `step.a.accept_exit: is empty; a gate that accepts no exit code can never pass`.
 
-<a id="agent-provider"></a>**`agent-provider`**: An agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:
-
-```toml
-name = "x"
-[[step.a]]
-kind = "agent"
-description = "Runs a."
-agent = { provider = "nosuch" }
-brief = "brief.md"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
-```
-
 <a id="api-method"></a>**`api-method`**: An api step's `method` is not one of the methods. This file fails with `step.a.method: "get" is not a method; use one of GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS`:
 
 ```toml
@@ -1954,7 +2135,7 @@ ask = "Ship it?"
 choices = []
 ```
 
-<a id="command-empty-arg"></a>**`command-empty-arg`**: An entry of an agent's `command` is empty. This file, with the files below, fails with `step.a.agent.command[1]: is empty`:
+<a id="command-empty-arg"></a>**`command-empty-arg`**: An entry of an agent's or an llm row's `command` is empty. This file, with the files below, fails with `step.a.agent.command[1]: is empty`:
 
 ```toml
 name = "x"
@@ -1971,14 +2152,14 @@ brief = "brief.md"
 Do it.
 ```
 
-<a id="command-required"></a>**`command-required`**: An agent has neither `provider` nor `command`, or an empty `command`. This file, with the files below, fails with `step.a.agent.command: is required`:
+<a id="command-required"></a>**`command-required`**: An inline agent's or an llm row's `command` is an empty list. This file, with the files below, fails with `step.a.agent.command: is empty; name the harness and its arguments`:
 
 ```toml
 name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { model = "opus" }
+agent = { command = [] }
 brief = "brief.md"
 ```
 
@@ -2146,6 +2327,372 @@ name = "x"
 kind = "shell"
 description = "Runs a."
 run = ["true"]
+```
+
+### Rules for named agents
+
+<a id="agent-lifetime-on-step"></a>**`agent-lifetime-on-step`**: A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. This file, with the files below, fails with `step.code.agent.lifetime: lifetime belongs on [agents.<name>], not on a step's agent`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder", lifetime = "run" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agent-model-with-name"></a>**`agent-model-with-name`**: A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. This file, with the files below, fails with `step.code.agent.model: a named agent's model is in its llm; --set @<agent> model=<model> changes it for a run`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder", model = "sonnet" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agent-name-missing"></a>**`agent-name-missing`**: `agent.name` names no named agent of the file or of a looprail that runs it. This file, with the files below, fails with `step.code.agent.name: no named agent is named "coder"`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agent-name-or-command"></a>**`agent-name-or-command`**: A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. This file, with the files below, fails with `step.code.agent: set name, or provider or command, not both`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder", command = ["claude-agent-acp"] }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agent-provider"></a>**`agent-provider`**: An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:
+
+```toml
+name = "x"
+[[step.a]]
+kind = "agent"
+description = "Runs a."
+agent = { provider = "nosuch" }
+brief = "brief.md"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agents-lifetime-required"></a>**`agents-lifetime-required`**: A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`. This file, with the files below, fails with `agents.coder.lifetime: "forever" is not a lifetime; use step, item or run`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "forever"
+[[agents.coder.llm]]
+provider = "claude"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agents-llm-empty"></a>**`agents-llm-empty`**: A named agent has no `llm`, or an empty one. This file, with the files below, fails with `agents.coder.llm: is required; list at least one llm`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agents-name"></a>**`agents-name`**: A named agent's name is empty or holds `"`, `{` or `}`. This file, with the files below, fails with `agents."a{": a named agent's name must not be empty or hold ", { or }`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "a{" }
+[agents."a{"]
+lifetime = "step"
+[[agents."a{".llm]]
+provider = "claude"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="agents-unused"></a>**`agents-unused`**: No step of the file, or of a looprail it runs, names a named agent. Adding this to the end of the [base file](#base-file) fails with `agents.coder: no step names the agent "coder"`:
+
+```toml
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+```
+
+<a id="harnesses-command"></a>**`harnesses-command`**: An extra harness has no `command`, an empty one, or an empty entry in it. Adding this to the end of the [base file](#base-file) fails with `harnesses.amp.command: is required; name the harness and its arguments`:
+
+```toml
+[harnesses.amp]
+command = []
+```
+
+<a id="harnesses-name"></a>**`harnesses-name`**: An extra harness's name is empty or holds `"`, `{` or `}`. Adding this to the end of the [base file](#base-file) fails with `harnesses."a{": a harness's name must not be empty or hold ", { or }`:
+
+```toml
+[harnesses."a{"]
+command = ["amp-acp"]
+```
+
+<a id="lifetime-cwd-env"></a>**`lifetime-cwd-env`**: Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ. This file, with the files below, fails with `step.docs.cwd: steps "code" and "docs" share the session of agent "coder", but their cwd differ; a session runs in one cwd and env`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[[step.docs]]
+kind = "agent"
+description = "Writes the docs."
+brief = "brief.md"
+agent = { name = "coder" }
+cwd = "docs"
+[agents.coder]
+lifetime = "item"
+[[agents.coder.llm]]
+provider = "claude"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="llm-auth-env"></a>**`llm-auth-env`**: An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit. This file, with the files below, fails with `agents.coder.llm[0].auth_env: "sk-or-123" is not a variable name; auth_env names the variable that holds the key, never the key`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "openrouter"
+auth_env = "sk-or-123"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="llm-config-value"></a>**`llm-config-value`**: A value of an llm row's `config` is not a string, a number or a boolean. This file, with the files below, fails with `agents.coder.llm[0].config.effort: must be a string, a number or true or false`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "codex"
+config = { effort = { level = "high" } }
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="llm-endpoint"></a>**`llm-endpoint`**: An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. This file, with the files below, fails with `agents.coder.llm[0].endpoint: openai-compatible needs an endpoint, the base URL of the server`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "openai-compatible"
+model = "llama-3.3-70b-versatile"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+This file, with the files below, fails with `agents.coder.llm[0].endpoint: an ACP harness takes no endpoint; only openrouter, openai, openai-compatible, ollama, commandcode do`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+endpoint = "https://api.anthropic.com"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+This file, with the files below, fails with `agents.coder.llm[0].endpoint: "127.0.0.1:11434" is not an http:// or https:// URL`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "ollama"
+endpoint = "127.0.0.1:11434"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="llm-harness"></a>**`llm-harness`**: An llm row sets neither `provider` nor `command`. This file, with the files below, fails with `agents.coder.llm[0]: an llm needs provider, command or both`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+model = "opus"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="llm-provider"></a>**`llm-provider`**: An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`. This file, with the files below, fails with `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, openrouter, openai, openai-compatible, ollama, goinfer, commandcode, a [harnesses.<name>] of the file, or set command`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "acme"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
 ```
 
 ### Rules for needs and loops
@@ -2522,6 +3069,50 @@ run = ["echo \\{{ inputs.title }}"]
 
 ### Rules for looprail steps
 
+<a id="agents-redefine"></a>**`agents-redefine`**: A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`. This file, with the files below, fails with `step.c.looprail: child.toml defines agent "coder" with a different llm or lifetime`:
+
+```toml
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+[[step.c]]
+kind = "looprail"
+description = "Runs the child."
+looprail = "child.toml"
+[agents.coder]
+lifetime = "item"
+[[agents.coder.llm]]
+provider = "claude"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+`child.toml`:
+
+```toml
+name = "child"
+
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+```
+
 <a id="looprail-invalid"></a>**`looprail-invalid`**: The looprail a looprail step names does not load. Adding this to the end of the [base file](#base-file), with the files below:
 
 ```toml
@@ -2670,6 +3261,41 @@ name = "child"
 kind = "shell"
 description = "Runs a."
 run = ["true"]
+```
+
+<a id="override-reusable-inline"></a>**`override-reusable-inline`**: An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. This file, with the files below, fails with `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step; replace it with agent = { name = "<agent>" }`:
+
+```toml
+name = "x"
+[[step.c]]
+kind = "looprail"
+description = "Runs the child."
+looprail = "child.toml"
+[[step.c.override]]
+match = { hard = true }
+agent = { command = ["codex-acp"] }
+[agents.coder]
+lifetime = "item"
+[[agents.coder.llm]]
+provider = "claude"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+`child.toml`:
+
+```toml
+name = "child"
+
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = { name = "coder" }
 ```
 
 <a id="override-step"></a>**`override-step`**: An override sets anything but `match` and `agent`. The example [`looprail-override-step`](#example-looprail-override-step) fails with `step.change.override.kind: an override can only replace an agent; it cannot add, remove or reorder a step`.

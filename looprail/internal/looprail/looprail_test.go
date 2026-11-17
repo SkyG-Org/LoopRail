@@ -533,7 +533,8 @@ func TestValidation(t *testing.T) {
 		{name: "accept_exit on shell", extra: step("two", "accept_exit = [0]\nrun = [\"true\"]"), field: "step.two.accept_exit", msg: "a shell step has no accept_exit"},
 		{name: "human without ask", extra: step("two", "kind = \"human\"", true), field: "step.two.ask", msg: "a human step needs ask"},
 		{name: "human with outputs", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { x = { type = \"string\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
-		{name: "agent without command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"m\" }", true), field: "step.two.agent.command", msg: "is required"},
+		{name: "agent without name or command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"m\" }", true), field: "step.two.agent", msg: "set name, for a named agent, or provider or command"},
+		{name: "agent with an empty command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { command = [] }", true), field: "step.two.agent.command", msg: "is empty"},
 		{name: "agent without brief", extra: step("two", "kind = \"agent\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "needs brief"},
 		{name: "brief missing", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/nope.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "no such file"},
 		{name: "brief with bad reference", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/fix.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "each is only valid"},
@@ -815,13 +816,13 @@ brief = "briefs/docs.md"
 	}
 	for agent, want := range map[string]string{
 		`{ provider = "nosuch" }`: `step.code.agent.provider: provider "nosuch" has no harness`,
-		`{ model = "o3" }`:        "step.code.agent.command: is required",
+		`{ model = "o3" }`:        "step.code.agent: set name, for a named agent, or provider or command",
 	} {
 		if _, err := parse(t, file(agent, "")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %s", agent, err, want)
 		}
 	}
-	if _, err := parse(t, file(`{ provider = "mine" }`, "\n[harnesses.mine]\ncommand = []\n")); err == nil || !strings.Contains(err.Error(), "harnesses.mine.command: is empty") {
+	if _, err := parse(t, file(`{ provider = "mine" }`, "\n[harnesses.mine]\ncommand = []\n")); err == nil || !strings.Contains(err.Error(), "harnesses.mine.command: is required") {
 		t.Errorf("empty harness: %v", err)
 	}
 }
