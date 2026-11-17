@@ -32,7 +32,7 @@ var commandGroups = []commandGroup{
 	{"Looprails", []command{
 		{"list", "", "List the project's and your home's looprails", "Looks in .agents/looprails."},
 		{"validate", "looprail", "Check a looprail and every looprail it runs",
-			"Names the field for each error, and exits 2 when the looprail is not valid."},
+			"Names the field for each error, and exits 2 when the looprail is not valid. --set takes run's settings, @<agent> ones included, and checks them against the looprail."},
 		{"render", "[looprail|folder]", "Draw a looprail, or a folder's looprails, as one HTML page", "The page has an outline, a graph drawn left to right and a panel for each step, with its description, what it reads and writes, its brief, and the looprail a looprail step runs. A folder's page lists its .toml and .json looprails, those that do not load with their errors, and moves between them. With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none. Writes the page to the temp dir and opens it with $BROWSER, or xdg-open or open; when no browser opens, serves it on 127.0.0.1 until Ctrl-C. --raw prints it to stdout and --out writes it to a file, and neither opens anything."},
 		{"doctor", "[looprail]", "Check the harnesses a looprail uses",
 			"Starts each harness and applies its model. With no looprail, reports the harnesses on PATH."},

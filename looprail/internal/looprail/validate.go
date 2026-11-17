@@ -33,12 +33,15 @@ func validate(f *File) Errors {
 	}
 	v.inputs()
 	v.names()
+	v.namedAgents()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
+	v.unused()
 	if !v.graph() {
 		return v.errs
 	}
+	v.sessions()
 	for _, s := range f.Steps {
 		v.onFail(s)
 		s.Out = outputs(s)
@@ -268,17 +271,6 @@ func (v *validator) step(s *Step) {
 	v.questions(s)
 	for _, name := range sortedKeys(s.Outputs) {
 		v.output(s, name)
-	}
-}
-
-func (v *validator) agent(field string, a *Agent) {
-	if len(a.Command) == 0 {
-		v.add(field+".command", ruleCommandNone)
-	}
-	for i, arg := range a.Command {
-		if arg == "" {
-			v.add(fmt.Sprintf("%s.command[%d]", field, i), ruleCommandEmpty)
-		}
 	}
 }
 
