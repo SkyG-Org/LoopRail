@@ -65,7 +65,8 @@ the `acp` check and run with `looprail-dev test`.
 and reads from a chat completions server, against an `httptest` server that
 answers with the replies in `testdata/`. `TestOllamaContract` checks that a request
 goes to `POST {endpoint}/chat/completions` with `model` and `messages` and no
-`Authorization`. `TestOpenAICompatibleContract` checks the same for
+`Authorization`. `TestOllamaDefaultsToTheLocalDaemon` checks the default endpoint,
+`http://127.0.0.1:11434/v1`. `TestOpenAICompatibleContract` checks the same for
 `openai-compatible`, plus `Authorization: Bearer` with the key from `auth_env`.
 Both read `choices[0].message.content` and ignore fields they don't know. They
 always run and need no daemon or API key.
