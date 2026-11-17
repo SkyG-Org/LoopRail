@@ -223,12 +223,16 @@ type LiveObserver interface {
 	Live(step string, item *int, kind LiveKind, text string)
 }
 
-// The actions a failure may offer a person, in this order. Investigate is
-// offered only when an agent can look into the failure.
+// The actions a failure may offer a person, in this order. Feedback and ask
+// are offered only when a live session of the agent that did the work can
+// take them: feedback prompts it and runs the step again, and ask prompts it
+// and asks the same question again with its reply.
 const (
 	ActionRetry       = "retry"
 	ActionSkip        = "skip"
 	ActionStop        = "stop"
+	ActionFeedback    = "feedback"
+	ActionAsk         = "ask"
 	ActionInvestigate = "investigate"
 )
 
@@ -271,6 +275,8 @@ type Failure struct {
 	// an agent that saw the work wrote it. It is empty when no agent wrote
 	// one in time.
 	Summary string `json:"summary,omitempty"`
+	// Reply is the agent's reply to the last ask a person sent it.
+	Reply string `json:"reply,omitempty"`
 	// Investigation is the report of the last investigation a person
 	// asked for, which changed nothing.
 	Investigation string `json:"investigation,omitempty"`

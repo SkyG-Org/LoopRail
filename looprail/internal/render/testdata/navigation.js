@@ -205,10 +205,10 @@ document.addEventListener('DOMContentLoaded', async function () {
   // A failed box opens its failure in a modal with a button per choice.
   const failAsk = 'Step ci failed: exit status 1\nthe whole trace. Continue, or stop?';
   await send({type:'step', step:Object.assign(step('w[2]/ci', 'running'), {path:'w/ci', output:'Checked half of it'})});
-  await send({type:'request', request:{id:'f1', kind:'question', step:'w[2]/ci', path:'w/ci', ask:failAsk}});
+  await send({type:'request', request:{id:'f1', kind:'question', step:'w[2]/ci', path:'w/ci', ask:failAsk, failure:{error:'exit status 1\nthe whole trace', summary:'could not generate summary'}}});
   const failBox = document.querySelector('svg.flow .node[data-path="w/ci"]'), dialog = document.querySelector('dialog.failmodal');
   failBox.dispatchEvent(new MouseEvent('click', {bubbles:true}));
-  check(dialog.open && dialog.querySelector('pre.err').textContent === 'exit status 1\nthe whole trace' && dialog.querySelector('pre.summary').textContent === 'Checked half of it', 'a failed box did not open its failure: ' + dialog.textContent);
+  check(dialog.open && dialog.querySelector('pre.err').textContent === 'exit status 1\nthe whole trace' && dialog.querySelector('pre.summary').textContent === 'could not generate summary', 'a failed box did not open its failure: ' + dialog.textContent);
   const buttons = () => [...dialog.querySelectorAll('.actions .btn')].map(b => b.textContent);
   check(buttons().join() === 'Continue,Stop the run' && !dialog.querySelector('textarea'), 'the modal does not offer Continue and Stop: ' + buttons());
   touchTargets('the failure modal');
@@ -216,16 +216,24 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => !dialog.open, 'the modal to close once answered');
   check(JSON.stringify(posts.pop()) === JSON.stringify({text:'continue', id:'f1'}), 'Continue did not post the text answer');
   await send({type:'closed', id:'f1'});
-  await send({type:'request', request:{id:'f2', kind:'question', step:'w[2]/ci', path:'w/ci', ask:failAsk, choices:[{action:'retry', label:'Retry'}, 'continue', 'stop']}});
+  await send({type:'request', request:{id:'f2', kind:'question', step:'w[2]/ci', path:'w/ci', ask:failAsk, choices:['retry', {action:'x'}, 'skip', 'stop'], failure:{error:'exit status 1'}}});
   const card = [...document.querySelectorAll('.request.failure')].find(f => f.dataset.id === 'f2');
   check(shown(card), 'the failure request is not in Graph');
   card.querySelector('.actions .btn').click();
-  check(dialog.open && buttons().join() === 'Retry,Continue,Stop' && dialog.querySelector('textarea'), 'a failure request did not open the modal with its choices: ' + buttons());
-  dialog.querySelector('textarea').value = 'try the other flag';
+  check(dialog.open && buttons().join() === 'Retry Step,Skip,Stop' && !dialog.querySelector('textarea') && !dialog.querySelector('pre.summary'), 'a failure request did not open the modal with its choices: ' + buttons());
+  check(!/investigat/i.test(dialog.textContent), 'the modal offers investigate');
   dialog.querySelector('.actions .btn').click();
   await until(() => !dialog.open, 'the modal to close once retried');
-  check(JSON.stringify(posts.pop()) === JSON.stringify({action:'retry', text:'try the other flag', id:'f2'}), 'Retry did not post the structured answer');
+  check(JSON.stringify(posts.pop()) === JSON.stringify({action:'retry', id:'f2'}), 'Retry Step did not post the action alone');
   await send({type:'closed', id:'f2'});
+  await send({type:'request', request:{id:'f3', kind:'question', step:'w[2]/ci', path:'w/ci', ask:failAsk, choices:['retry', 'skip', 'stop', 'feedback', 'ask'], failure:{error:'exit status 1', reply:'The flag is wrong.'}}});
+  failBox.dispatchEvent(new MouseEvent('click', {bubbles:true}));
+  check(dialog.open && buttons().join() === 'Retry Step,Skip,Stop,Feedback,Ask' && dialog.querySelector('textarea') && dialog.querySelector('pre.summary').textContent === 'The flag is wrong.', 'the modal does not offer feedback and ask: ' + buttons());
+  dialog.querySelector('textarea').value = 'try the other flag';
+  dialog.querySelector('.actions .btn[data-action="feedback"]').click();
+  await until(() => !dialog.open, 'the modal to close once the feedback went');
+  check(JSON.stringify(posts.pop()) === JSON.stringify({action:'feedback', text:'try the other flag', id:'f3'}), 'Feedback did not post its text');
+  await send({type:'closed', id:'f3'});
   // A string input is a multiline box; a number stays a single line.
   await send({type:'request', request:{id:'i1', kind:'inputs', fields:[{name:'idea', type:'string', describe:'text'}, {name:'count', type:'int', describe:'integer'}]}});
   const inForm = [...document.querySelectorAll('.request')].find(f => f.dataset.id === 'i1');
@@ -240,7 +248,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   // with nothing to answer.
   await send({type:'step', step:Object.assign(step('w[2]/ci', 'failed'), {path:'w/ci', error:'exit status 1', output:'Checked half of it'})});
   failBox.dispatchEvent(new MouseEvent('click', {bubbles:true}));
-  check(dialog.open && dialog.querySelector('pre.err').textContent === 'exit status 1' && dialog.querySelector('pre.summary').textContent === 'Checked half of it' && !buttons().length, 'a failed box with no request did not open its failure: ' + dialog.textContent);
+  check(dialog.open && dialog.querySelector('pre.err').textContent === 'exit status 1' && !dialog.querySelector('pre.summary') && !buttons().length, 'a failed box with no request did not open its failure: ' + dialog.textContent);
   dialog.querySelector('.failhead .btn').click();
   await until(() => !dialog.open, 'the modal to close');
   // Follow live keeps the deck on what runs, and Jump to active finds it

@@ -32,8 +32,8 @@ Each tool answers in plain text, and those that report a run, a listing or capac
 | `start_looprail` | `file`, `inputs`, `mode`, `wait_seconds` | Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits. |
 | `resume_looprail` | `run_id` | Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder. |
 | `cancel_looprail` | `run_id` | Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it. |
-| `get_looprail_status` | `run_id`, `step`, `wait_seconds` | Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, the end of its output, its log and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits. |
-| `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop or investigate for a failed step), text or both for a question (id names the question), or continue for a checkpoint. |
+| `get_looprail_status` | `run_id`, `step`, `wait_seconds` | Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits. |
+| `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip or stop for a failed step, and feedback or ask when it offers them), text or both for a question (id names the question), or continue for a checkpoint. |
 | `get_looprail_capacity` | none | Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel. |
 | `get_looprail_file_spec` | none | Return the looprail file format, the same text as the resource nbot://looprails/spec. |
 | `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource nbot://looprails/guide. |
@@ -104,7 +104,7 @@ Stop a run: interrupt its process and everything it started, and keep its checkp
 
 ### `get_looprail_status`
 
-Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, the end of its output, its log and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.
+Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
@@ -118,15 +118,15 @@ Report a run, or every run the server owns: under Show the user its state, steps
 
 ### `provide_looprail_input`
 
-Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop or investigate for a failed step), text or both for a question (id names the question), or continue for a checkpoint.
+Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip or stop for a failed step, and feedback or ask when it offers them), text or both for a question (id names the question), or continue for a checkpoint.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run that waits |
 | `id` | no | string | the pending request's id, such as q2; may be left out when only one request of that kind is open |
 | `inputs` | no | object | answers an inputs request: values for the input form's fields |
-| `text` | no | string | answers a question with text; with action, a note beside the choice, what an investigation should look at, or the feedback a retry runs the step again with |
-| `action` | no | string | answers a question with one of its choices, such as retry, skip, stop or investigate for a failed step |
+| `text` | no | string | answers a question with text; with feedback or ask, what goes to the agent that did the work |
+| `action` | no | string | answers a question with one of its choices, such as retry, skip or stop for a failed step, and feedback or ask when it offers them |
 | `continue` | no | boolean | answers a checkpoint request: true continues from the checkpoint, false starts from the first step |
 
 ```json
