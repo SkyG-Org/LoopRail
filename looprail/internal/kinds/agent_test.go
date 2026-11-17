@@ -163,6 +163,14 @@ func TestAgentOutputsMatch(t *testing.T) {
 	}
 }
 
+func TestAgentStartsTheHarnessItsProviderNames(t *testing.T) {
+	text := "\n[harnesses.fake]\ncommand = %CODE\n" + strings.Replace(codeStep, "command = %CODE", `provider = "fake"`, 1)
+	r := runAgents(t, text, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
+	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.prompts) != 1 {
+		t.Fatalf("exit %d, %+v, prompts %q\n%s", r.code, st, r.prompts, r.output)
+	}
+}
+
 func TestAgentOutputsMismatch(t *testing.T) {
 	for name, reply := range map[string]string{
 		"too long":   `{"message":"this is far too long"}`,

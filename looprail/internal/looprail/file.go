@@ -67,8 +67,13 @@ func Schema() reflect.Type {
 }
 
 type Agent struct {
+	Provider string   `toml:"provider"`
+	Command  []string `toml:"command"`
+	Model    string   `toml:"model"`
+}
+
+type rawHarness struct {
 	Command []string `toml:"command"`
-	Model   string   `toml:"model"`
 }
 
 type Question struct {
@@ -170,10 +175,12 @@ type File struct {
 	// Limits maps a limit key (shell, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
-	Path   string
-	Dir    string
-	Hash   string
-	briefs map[string]string
+	// Harnesses maps an extra provider name to its argv.
+	Harnesses map[string][]string
+	Path      string
+	Dir       string
+	Hash      string
+	briefs    map[string]string
 }
 
 func (f *File) Step(name string) *Step {
@@ -192,8 +199,9 @@ type rawFile struct {
 		Static  map[string]*Decl  `toml:"static"`
 		Derived map[string]string `toml:"derived"`
 	} `toml:"inputs"`
-	Step   map[string][]*Step `toml:"step"`
-	Limits rawLimits          `toml:"limits"`
+	Step      map[string][]*Step     `toml:"step"`
+	Harnesses map[string]*rawHarness `toml:"harnesses"`
+	Limits    rawLimits              `toml:"limits"`
 }
 
 // FieldError names the field that is wrong.
@@ -381,6 +389,12 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		s := raw.Step[name][0]
 		s.Name, s.Field = name, field
 		f.Steps = append(f.Steps, s)
+	}
+	f.Harnesses = map[string][]string{}
+	for _, name := range sortedKeys(raw.Harnesses) {
+		if h := raw.Harnesses[name]; h != nil {
+			f.Harnesses[name] = h.Command
+		}
 	}
 	f.Limits, errs = raw.Limits.resolve(errs)
 	return errs

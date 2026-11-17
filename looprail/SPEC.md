@@ -114,6 +114,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `description` | string |  | One sentence on what the looprail does. `looprail list` and nbot's looprail list show it. |
 | `inputs` | [inputs](#inputs-fields) |  | The inputs the looprail takes. |
 | `step` | table of `<name>` to [step](#step-fields) | yes | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
+| `harnesses` | table of `<name>` to [harness](#harness-fields) |  | Extra ACP harnesses an agent's `provider` may name, besides the built-in ones. One named like a built-in harness replaces it in this file. |
 | `limits` | [limits](#limits-fields) |  | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits). |
 
 ## Inputs
@@ -307,11 +308,12 @@ An agent or agent-gate step's last message must end with a JSON object holding i
 
 ### Agent fields
 
-Written as `agent = { ... }`, on a step or an override.
+Written as `agent = { ... }`, on a step or an override. An agent sets `provider`, `command` or both.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `command` | list of strings | yes | The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit. Must not be empty. Each entry: must not be empty. |
+| `provider` | string |  | The harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
+| `command` | list of strings |  | The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit. Needed when `provider` is unset. Must not be empty. Each entry: must not be empty. |
 | `model` | string |  | The model, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. |
 
 ### Question fields
@@ -1477,6 +1479,17 @@ limits.decision-model.gpt: "gpt" is not a provider; use one of jev
 
 An agent or agent-gate step starts `agent.command` in the step's `cwd` and speaks ACP to it over stdin and stdout. It applies `agent.model` through the session's model option, so the model is a name the harness offers, not an API model id: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`. A model the harness does not offer, or does not apply, fails the step, naming it; `looprail doctor <looprail>` tries each harness and model a file names.
 
+An agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`.
+
+### Harness fields
+
+Written as `[harnesses.<name>]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `command` | list of strings | yes | The harness and its arguments, as an agent's `command` takes them. Must not be empty. Each entry: must not be empty. |
+
+
 The prompt is the rendered brief, then a note listing the fields the final JSON must hold; a failover adds the failure. A turn that ends for any reason but the end of the turn fails the step. An agent-gate is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's.
 
 ## Briefs
@@ -1539,6 +1552,7 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | Rule | Group | What breaks it | The schema rejects it |
 |---|---|---|---|
 | [`file-read`](#file-read) | [the file](#rules-for-the-file) | The looprail file cannot be read, as when it does not exist. | no: there is no file |
+| [`harness-command`](#harness-command) | [the file](#rules-for-the-file) | A `[harnesses.<name>]` has no `command`, or an empty entry in it. | yes |
 | [`json-encode`](#json-encode) | [the file](#rules-for-the-file) | A JSON file cannot be turned into TOML. | not known: no example |
 | [`json-null`](#json-null) | [the file](#rules-for-the-file) | A JSON file holds `null`. | yes |
 | [`json-number`](#json-number) | [the file](#rules-for-the-file) | A JSON number is too large to hold. | yes |
@@ -1572,11 +1586,12 @@ The last column says whether `looprail.schema.json` rejects the rule's examples 
 | [`values-not-enum`](#values-not-enum) | [types](#rules-for-types) | A type that is not an enum sets `values`. | yes |
 | [`verdict-declared`](#verdict-declared) | [types](#rules-for-types) | An agent-gate declares an output named `verdict`, which is its own. | no |
 | [`accept-exit-empty`](#accept-exit-empty) | [steps](#rules-for-steps) | A shell-gate's `accept_exit` is an empty list. | yes |
+| [`agent-provider`](#agent-provider) | [steps](#rules-for-steps) | An agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`. | no |
 | [`api-method`](#api-method) | [steps](#rules-for-steps) | An api step's `method` is not one of the methods. | yes |
 | [`choice-criteria`](#choice-criteria) | [steps](#rules-for-steps) | A `choice` question has no criteria. | yes |
 | [`choices`](#choices) | [steps](#rules-for-steps) | A human step's `choices` is an empty list, or holds a blank or repeated choice. | yes |
 | [`command-empty-arg`](#command-empty-arg) | [steps](#rules-for-steps) | An entry of an agent's `command` is empty. | yes |
-| [`command-required`](#command-required) | [steps](#rules-for-steps) | An agent has no `command`, or an empty one. | yes |
+| [`command-required`](#command-required) | [steps](#rules-for-steps) | An agent has neither `provider` nor `command`, or an empty `command`. | yes |
 | [`criteria-not-choice`](#criteria-not-choice) | [steps](#rules-for-steps) | A question that is not a `choice` sets `criteria`. | yes |
 | [`description-required`](#description-required) | [steps](#rules-for-steps) | A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
 | [`env-name`](#env-name) | [steps](#rules-for-steps) | A name in a step's `env` is not letters, digits and `_`, or starts with a digit. | yes |
@@ -1670,6 +1685,13 @@ run = ["true"]
 ### Rules for the file
 
 <a id="file-read"></a>**`file-read`**: The looprail file cannot be read, as when it does not exist. Loading `missing.toml`, which does not exist, fails with `open missing.toml: <the system's error>`.
+
+<a id="harness-command"></a>**`harness-command`**: A `[harnesses.<name>]` has no `command`, or an empty entry in it. Adding this to the end of the [base file](#base-file) fails with `harnesses.mine.command: is empty`:
+
+```toml
+[harnesses.mine]
+command = []
+```
 
 <a id="json-encode"></a>**`json-encode`**: A JSON file cannot be turned into TOML. No example: every JSON value looprail accepts has a TOML form.
 
@@ -1880,6 +1902,23 @@ mode = { type = "string", description = "The mode.", values = ["fast"] }
 
 <a id="accept-exit-empty"></a>**`accept-exit-empty`**: A shell-gate's `accept_exit` is an empty list. The example [`empty-accept-exit`](#example-empty-accept-exit) fails with `step.a.accept_exit: is empty; a gate that accepts no exit code can never pass`.
 
+<a id="agent-provider"></a>**`agent-provider`**: An agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:
+
+```toml
+name = "x"
+[[step.a]]
+kind = "agent"
+description = "Runs a."
+agent = { provider = "nosuch" }
+brief = "brief.md"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
 <a id="api-method"></a>**`api-method`**: An api step's `method` is not one of the methods. This file fails with `step.a.method: "get" is not a method; use one of GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS`:
 
 ```toml
@@ -1932,7 +1971,7 @@ brief = "brief.md"
 Do it.
 ```
 
-<a id="command-required"></a>**`command-required`**: An agent has no `command`, or an empty one. This file, with the files below, fails with `step.a.agent.command: is required`:
+<a id="command-required"></a>**`command-required`**: An agent has neither `provider` nor `command`, or an empty `command`. This file, with the files below, fails with `step.a.agent.command: is required`:
 
 ```toml
 name = "x"
