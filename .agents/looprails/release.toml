@@ -15,8 +15,15 @@ description = "Releases looprail from main when it changed since the last loopra
 [inputs.static]
 since = { type = "string", description = "The commit to release from when there is no earlier looprail release, or to override the last release. Empty uses the last release, or the first commit when there is none.", default = "" }
 
-[limits.agent.claude-agent-acp]
-max_parallel = 1
+# claude-agent-acp only offers the alias sonnet, so the notes step pins it to
+# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
+[agents.release-notes]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium", fast-mode = "on" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+]
 
 [[step.check]]
 kind = "shell"
@@ -49,7 +56,8 @@ kind = "agent"
 description = "An agent writes the release notes: top-level features with links to their docs, then the fixes and small changes tied to their issues."
 needs = ["commit-docs"]
 when = "{{ steps.check.outputs.changed }}"
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "release-notes" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/release-notes.md"
 
 [step.notes.outputs]

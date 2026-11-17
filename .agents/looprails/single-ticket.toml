@@ -20,6 +20,19 @@ description = "Takes one GitHub issue from a worktree through the code loop, a d
 issue = { type = "int", description = "The number of the open GitHub issue to implement.", min = 1 }
 worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
 
+# Two agents at once: the coder session stays live, holding its slot, while
+# the reviewer runs. Unset, a key would take docs-sync's cap of 1. Each
+# harness the agents' llm rows name gets the same cap. wave-tickets sets its
+# own, which wins.
+[limits.agent.claude-agent-acp]
+max_parallel = 2
+
+[limits.agent.codex-acp]
+max_parallel = 2
+
+[limits.agent.grok]
+max_parallel = 2
+
 [[step.ticket]]
 kind = "shell"
 description = "Reads the open issue, with its comments, as the task, and names its branch and worktree."

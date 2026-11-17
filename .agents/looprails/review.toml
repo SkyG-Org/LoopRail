@@ -18,8 +18,23 @@ description = "Reviews the worktree's change once against main and sorts the fin
 [inputs.static]
 worktree = { type = "string", description = "The checkout to review, relative to the directory looprail runs in.", min_length = 1, default = "." }
 
-[limits.agent.claude-agent-acp]
-max_parallel = 1
+# claude-agent-acp only offers the alias sonnet, so each step pins it to
+# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
+[agents.reviewer]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "high" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "high" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+]
+
+[agents.auditor]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+]
 
 [[step.diff]]
 kind = "shell"
@@ -36,7 +51,8 @@ kind = "agent"
 description = "An agent reviews the change and lists what it finds, changing nothing."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "reviewer" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/review-local.md"
 
 [step.review.outputs]
@@ -49,7 +65,8 @@ description = "An agent sorts the findings into must_fix, optional_fix and ignor
 needs = ["review"]
 when = "{{ steps.review.outputs.clean == false }}"
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "auditor" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/audit-local.md"
 
 [step.audit.outputs]
