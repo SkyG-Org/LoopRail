@@ -1,8 +1,11 @@
 package spec
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
@@ -48,17 +51,25 @@ type tableInfo struct {
 	Where string
 	Desc  string
 	Base  string
+	// Schema holds JSON Schema keywords the table adds, such as which of
+	// its fields it needs one of.
+	Schema map[string]any
 }
 
 const namePattern = `^[^"{}]+$`
 
 var tables = map[string]tableInfo{
-	"":         {Title: "Top level", Desc: "A looprail file, as TOML decodes it or as JSON writes it."},
-	"inputs":   {Title: "Inputs", Where: "`[inputs]`"},
-	"limits":   {Title: "Limits", Where: "`[limits]`"},
-	"limit":    {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
-	"step":     {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
-	"agent":    {Title: "Agent", Where: "`agent = { ... }`, on a step or an override"},
+	"":       {Title: "Top level", Desc: "A looprail file, as TOML decodes it or as JSON writes it."},
+	"inputs": {Title: "Inputs", Where: "`[inputs]`"},
+	"limits": {Title: "Limits", Where: "`[limits]`"},
+	"limit":  {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
+	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
+	"agent": {
+		Title: "Agent", Where: "`agent = { ... }`, on a step or an override",
+		Desc:   "An agent sets `provider`, `command` or both.",
+		Schema: map[string]any{"anyOf": []any{map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}},
+	},
+	"harness":  {Title: "Harness", Where: "`[harnesses.<name>]`"},
 	"question": {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
 	"decl":     {Title: "Declaration"},
 	"input":    {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
@@ -83,6 +94,10 @@ var fields = map[string]field{
 		Desc:   "The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order.",
 		Schema: map[string]any{"minProperties": 1, "propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
+	},
+	"harnesses": {
+		Key: "name", Def: "harness",
+		Desc: "Extra ACP harnesses an agent's `provider` may name, besides the built-in ones. One named like a built-in harness replaces it in this file.",
 	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 
@@ -239,11 +254,19 @@ var fields = map[string]field{
 		Desc: "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
 	},
 
-	"agent.command": {
+	"harness.command": {
 		Required: true,
-		Desc:     "The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit.",
+		Desc:     "The harness and its arguments, as an agent's `command` takes them.",
 		Schema:   map[string]any{"minItems": 1},
 		Elem:     map[string]any{"minLength": 1},
+	},
+	"agent.provider": {
+		Desc: "The harness by name: one of the file's `[harnesses]`, or a built-in one: " + harnessList() + ". Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
+	},
+	"agent.command": {
+		Desc:   "The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit. Needed when `provider` is unset.",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"minLength": 1},
 	},
 	"agent.model": {
 		Desc: "The model, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers.",
@@ -369,4 +392,12 @@ var providerDescs = map[string]string{
 func reservedEnvText() string {
 	return codeList(append(slices.Clone(looprail.ReservedEnv), looprail.ReservedEnvPrefix+"*"), "and") +
 		" (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.RunDirEnv + "` for it)"
+}
+
+func harnessList() string {
+	var out []string
+	for _, r := range harness.Recipes() {
+		out = append(out, fmt.Sprintf("`%s` (`%s`)", r.Provider, strings.Join(r.Command, " ")))
+	}
+	return strings.Join(out, ", ")
 }

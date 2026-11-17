@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 )
 
 // fakePath makes PATH a fresh directory holding claude-agent-acp, a script
@@ -106,7 +107,7 @@ func TestDoctorJSONGlobal(t *testing.T) {
 		t.Errorf("steps with no looprail: %v", steps)
 	}
 	hs := r["harnesses"].([]any)
-	if len(hs) != 2 {
+	if len(hs) != len(harness.Recipes()) {
 		t.Fatalf("harnesses %v", hs)
 	}
 	claude, codex := hs[0].(map[string]any), hs[1].(map[string]any)
@@ -228,8 +229,9 @@ agent = { command = %s, model = "small" }
 		}
 	}
 	hs := r["harnesses"].([]any)
-	if len(hs) != 3 || fmt.Sprint(hs[2].(map[string]any)["command"]) != fmt.Sprint(acptest.Command(t, "TestFakeAgent", "-models", "small,big")) {
-		t.Errorf("harnesses: the known two, then the one the looprail names: %v", hs)
+	known := len(harness.Recipes())
+	if len(hs) != known+1 || fmt.Sprint(hs[known].(map[string]any)["command"]) != fmt.Sprint(acptest.Command(t, "TestFakeAgent", "-models", "small,big")) {
+		t.Errorf("harnesses: the built-in recipes, then the one the looprail names: %v", hs)
 	}
 
 	code, r = doctorJSON(t, "--set", "code", "model=big", wf)

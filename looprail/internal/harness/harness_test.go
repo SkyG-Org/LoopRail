@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -478,5 +479,44 @@ func TestGateMayOnlyToolSearchByName(t *testing.T) {
 		if got := (&client{}).gateMay(c.kind, c.title); got != c.want {
 			t.Errorf("gateMay(%v, %q) = %v", c.kind, c.title, got)
 		}
+	}
+}
+
+func TestResolveCommand(t *testing.T) {
+	extra := map[string][]string{"mine": {"my-acp", "--stdio"}, "codex": {"codex-acp", "--beta"}}
+	for _, tt := range []struct {
+		provider string
+		command  []string
+		extra    map[string][]string
+		want     []string
+	}{
+		{provider: "claude", want: []string{"claude-agent-acp"}},
+		{provider: "codex", want: []string{"codex-acp"}},
+		{provider: "grok", want: []string{"grok", "agent", "stdio"}},
+		{provider: "goose", want: []string{"goose", "acp"}},
+		{provider: "pi", want: []string{"pi-acp"}},
+		{provider: "mine", extra: extra, want: []string{"my-acp", "--stdio"}},
+		{provider: "codex", extra: extra, want: []string{"codex-acp", "--beta"}},
+		{provider: "grok", command: []string{"fake-acp", "-x"}, extra: extra, want: []string{"fake-acp", "-x"}},
+	} {
+		got, err := ResolveCommand(tt.provider, tt.command, tt.extra)
+		if err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("%s %v: %v %v, want %v", tt.provider, tt.command, got, err, tt.want)
+		}
+	}
+	if _, err := ResolveCommand("nosuch", nil, extra); err == nil || !strings.Contains(err.Error(), `"nosuch"`) || !strings.Contains(err.Error(), "[harnesses.nosuch]") {
+		t.Errorf("unknown provider: %v", err)
+	}
+}
+
+func TestResolveCommandDoesNotShareRecipes(t *testing.T) {
+	got, _ := ResolveCommand("grok", nil, nil)
+	got[0] = "changed"
+	Recipes()[0].Command[0] = "changed"
+	if again, _ := ResolveCommand("grok", nil, nil); again[0] != "grok" {
+		t.Errorf("recipe changed: %v", again)
+	}
+	if Recipes()[0].Command[0] != "claude-agent-acp" {
+		t.Errorf("recipes changed: %v", Recipes())
 	}
 }
