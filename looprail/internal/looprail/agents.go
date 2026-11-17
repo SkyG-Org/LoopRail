@@ -234,6 +234,12 @@ func (f *File) names() map[string]bool {
 	return out
 }
 
+// NamesAgent reports that a step of the file, or of a looprail it runs,
+// names the agent.
+func (f *File) NamesAgent(name string) bool {
+	return f.names()[name]
+}
+
 func (f *File) unusedAgents() Errors {
 	var errs Errors
 	used := f.names()

@@ -1612,7 +1612,12 @@ step.change.when: a looprail step has no when
 
 ## Limits
 
-Each step that takes a slot counts against one key: `shell` for shell and shell-gate steps, `agent.<command[0]>` for agent and agent-gate steps, and `decision-model.<provider>` for decision-model steps. Human and looprail steps take none. A key nobody sets has no cap.
+Each step that takes a slot counts against one key: `shell` for shell and shell-gate steps, `agent.<command[0]>` for agent and agent-gate steps with an inline harness, and `decision-model.<provider>` for decision-model steps. Human and looprail steps take none. A key nobody sets has no cap.
+
+- A step that names an agent has no `command`, so it counts against the harness of its agent's pinned `llm` row, or of its first row. An `llm` row over HTTP has no key, so the step takes no slot.
+- A named agent's session takes its slot when the session starts and holds it while the session is live, idle between steps included.
+- The session's lifetime (`step`, `item` or `run`) or the end of the run releases the slot.
+- Steps that share a session take no further slot.
 
 With looprail steps, the limits are resolved per key before anything runs: a key this file sets wins, a key it leaves unset takes the largest value any looprail it runs sets, and `--limit key=N` wins over both. There is one pool of slots per key for the whole run.
 
@@ -1622,7 +1627,7 @@ Written as `[limits]`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `agent` | table of `<command>` to [limit](#limit-fields) |  | Caps agent and agent-gate steps by `agent.command[0]` exactly as written, not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
+| `agent` | table of `<command>` to [limit](#limit-fields) |  | Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
 | `shell` | [limit](#limit-fields) |  | Caps shell and shell-gate steps. |
 | `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | Caps decision-model steps by provider. Each key must be `jev`. |
 
