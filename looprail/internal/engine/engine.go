@@ -94,6 +94,9 @@ type StepState struct {
 	// ended, such as "2 background tasks: nbot-dev test, sleep 60", and is
 	// empty otherwise.
 	Waiting string `json:"waiting,omitempty"`
+	// Session says why the step's named agent got a new session in place of
+	// the live one it shares, and is empty otherwise.
+	Session string `json:"session,omitempty"`
 }
 
 // Tokens is what agents spent. In and Out count the turns that ended: In
@@ -190,6 +193,7 @@ type Event struct {
 	// Feedback what the person who asked for it said.
 	Retry    int
 	Feedback string
+	Session  string
 }
 
 // Observer hears every change, with a copy of all step states after it.
@@ -384,6 +388,12 @@ type Task struct {
 	// session before it closes, to summarise the failure for the person the
 	// engine will ask about it. Zero asks for no summary.
 	SummaryWait time.Duration
+	// Session is the unit's hold on the session of its named agent, nil for
+	// a step with none.
+	Session *Lease
+	// Pool and Within are the run's, for a looprail step to hand on.
+	Pool   *Pool
+	Within []Place
 }
 
 type Result struct {
@@ -447,6 +457,12 @@ type Engine struct {
 	// DefaultFixWait.
 	InvestigateWait time.Duration
 	FixWait         time.Duration
+	// Pool holds the live sessions of named agents, shared with the run
+	// whose looprail step runs this one. Nil makes one, closed when the run
+	// ends.
+	Pool *Pool
+	// Within places a nested run under the looprail steps above it.
+	Within []Place
 }
 
 type lockedWriter struct {
@@ -508,9 +524,10 @@ func (e Event) MarshalJSON() ([]byte, error) {
 		Waiting  string     `json:"waiting,omitempty"`
 		Retry    int        `json:"retry,omitempty"`
 		Feedback string     `json:"feedback,omitempty"`
+		Session  string     `json:"session,omitempty"`
 	}{Event: "step", Step: e.Step, Item: e.Item, Status: e.Status, Loops: e.Loops, Error: e.Error, Outcome: e.Outcome,
 		Started: e.Started, Finished: e.Finished, Model: e.Model, Brief: e.Brief, Input: e.Input, Output: e.Output, Tokens: e.Tokens,
-		Changes: e.Changes, Run: e.Run, Files: e.Files, Waiting: e.Waiting, Retry: e.Retry, Feedback: e.Feedback}
+		Changes: e.Changes, Run: e.Run, Files: e.Files, Waiting: e.Waiting, Retry: e.Retry, Feedback: e.Feedback, Session: e.Session}
 	if e.Kind == looprail.KindShellGate || e.Kind == looprail.KindAgentGate {
 		out.Accepted = &e.Accepted
 	}
