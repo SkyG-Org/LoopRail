@@ -1,21 +1,38 @@
 _looprail_dev() {
-  local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} opts
+  local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check list-checks task-init diff-compute review-findings worktree-add worktree-remove merge-main merge-broken merge-commit main-update commit ticket pr-open pr-merge followup wave-plan wave-done wave-report release-check release-docs release-version release-build release-publish lint test gen run demo"
-  else
+    opts="check lint test gen run demo diff task review worktree merge branch ticket pr wave release"
+  elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security --staged" ;;
-      list-checks) opts="--failed --exit-code" ;;
-      task-init) opts="--feedback" ;;
-      merge-broken) opts="true false" ;;
-      commit) opts="--issue --push" ;;
-      diff-compute) opts="--fetch" ;;
-      review-findings) opts="--clear --exit-code" ;;
+      check) opts="list all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security --staged" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
-      release-build) opts="linux darwin amd64 arm64" ;;
       demo) opts="home parallel" ;;
+      diff) opts="compute" ;;
+      task) opts="init" ;;
+      review) opts="findings followup" ;;
+      worktree) opts="add remove" ;;
+      merge) opts="main broken commit" ;;
+      branch) opts="update-main commit" ;;
+      ticket) opts="read" ;;
+      pr) opts="open merge" ;;
+      wave) opts="plan done report" ;;
+      release) opts="check docs version build publish" ;;
+    esac
+  else
+    case "$cmd $sub" in
+      "check list") opts="--failed --exit-code" ;;
+      check\ *) opts="--staged" ;;
+      lint\ *) opts="go nix all --watch -w" ;;
+      test\ *) opts="unit affected race all --run --count --verbose -r -n -v" ;;
+      gen\ *) opts="spec pages all --check" ;;
+      "task init") opts="--feedback" ;;
+      "diff compute") opts="--fetch" ;;
+      "review findings") opts="--clear --exit-code" ;;
+      "merge broken") opts="true false" ;;
+      "branch commit") opts="--issue --push" ;;
+      "release build") opts="linux darwin amd64 arm64" ;;
     esac
   fi
   mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")

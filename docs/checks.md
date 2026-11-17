@@ -20,7 +20,7 @@ fix dependency metadata. Review those changes yourself.
 | `mcp`         | All `internal/front/mcpserver` tests, including catalog/tool/state agreement                                                                                  |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
 | `shell`       | `TestShell*` in `internal/run/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                        |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions, the packages file                   |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, staged snapshot isolation, hooks and completions, the packages file                   |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
 | `security`    | `govulncheck ./...` for known vulnerabilities in reachable dependencies, then `gitleaks` for secrets: the history of a checkout, or the files of a `--staged` snapshot |
 
@@ -117,7 +117,7 @@ it is already open.
 ## The checks looprail
 
 `.agents/looprails/checks.toml` takes one optional input, `worktree`, the checkout
-to check (`.` by default, the directory looprail runs in). It runs `looprail-dev list-checks`,
+to check (`.` by default, the directory looprail runs in). It runs `looprail-dev check list`,
 which prints `{"checks":[{"name":"go-format"}, ...]}`, then one
 `looprail-dev check {{ each.name }}` per name with `for_each`, so the runner runs
 them at once. Run it inside `nix develop`.
@@ -126,7 +126,7 @@ A failed `looprail-dev check <name>` exits 1 and writes its output to
 `.tmp/checks/<name>.failure`, also with `--staged`; a passing one removes that
 file. The looprail's gate accepts exit 1, so one failure does not stop the
 others, and any other exit asks a person. Its last step,
-`looprail-dev list-checks --failed`, outputs `failures`: each failed check's name
+`looprail-dev check list --failed`, outputs `failures`: each failed check's name
 and failure file, empty when all passed. `check all` runs the checks one after
 another and exits 1 if any failed. `.tmp/` is ignored by Git. Two runs of the
 same check in one checkout share its failure file.

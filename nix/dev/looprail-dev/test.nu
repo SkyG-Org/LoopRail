@@ -1,5 +1,5 @@
 # Go tests, including the ones a change reaches.
-use common.nu *
+use shared.nu *
 
 # A change to one of these runs every test.
 const changes_everything = ["looprail/go.mod" "looprail/go.sum" "flake.nix" "flake.lock"]
