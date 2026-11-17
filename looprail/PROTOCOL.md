@@ -164,7 +164,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `changes.removed` | integer | Lines the step's edits removed: the lines of a diff's oldText outside its common lines with newText. |
 | `error` | string | Why a failed step failed. |
 | `event` | string | Always step. |
-| `feedback` | string | What the person who asked for the retry said, absent when they said nothing. The step event of each retry carries its own. |
+| `feedback` | string | What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own. |
 | `files` | object | Which files the step's agents read and edited and which commands the step ran, over every loop so far: an agent's execute tool calls, failed ones included, and each command of a shell step's run. Sent when a list changed and when the step's status did, absent otherwise: keep the last one sent. Each list keeps its first 200 entries and counts the rest in its _dropped field. |
 | `files.commands` | array of string | The commands the step ran, in order, repeats included. |
 | `files.commands_dropped` | integer | Commands run past the first 200, not listed. Left out when none. |
@@ -179,7 +179,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `model` | string | The harness and model of an agent step. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
-| `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry: 1 for the first. Absent before any retry. Retries do not count in loops. |
+| `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |
 | `run_changes` | object | The whole run's changes so far, those of its looprail steps included, on every step event once the run's agents changed or read anything. Each count only grows. |
 | `run_changes.added` | integer | Lines the run's edits added so far. |
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
@@ -228,11 +228,11 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
-| `failure.investigation` | string | The report of the last investigation a person asked for, as the step's folder keeps it in investigation.md. The question is asked again with it after each investigate. Absent before any. |
+| `failure.investigation` | string | Not used: investigations are no longer offered. Always absent. |
 | `failure.log` | string | The absolute path of the failed command's full log, run-<i>.log. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
 | `failure.reply` | string | The reply of the agent that did the work to the last ask. The question is asked again with it after each ask. Absent before any. |
-| `failure.session_error` | string | Why the last investigation, or the fix session that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |
+| `failure.session_error` | string | Not used: no fix session runs before a retry with feedback. Always absent. |
 | `failure.summary` | string | The explanation of the failure: a few sentences on what failed and the likely cause, or could not generate summary when the agent that did the work did not answer in time. Show it as it is. Absent when no agent can explain the failure. |
 | `id` | string | The question's id, q1, q2, ... in the order the run asks. |
 | `item` | integer | The for_each item, when the step runs per item. |
