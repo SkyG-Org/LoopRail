@@ -266,6 +266,16 @@ func ItemPath(within []Place, step string, item *int) string {
 	return strings.Join(parts, "/")
 }
 
+// live returns key's session while its harness runs, or nil.
+func (p *Pool) live(key string) Session {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e := p.entries[key]; e != nil && e.sess != nil && !e.sess.Exited() {
+		return e.sess
+	}
+	return nil
+}
+
 // Lease is a unit's hold on the session key of its named agent, for as long
 // as the unit runs.
 type Lease struct {
@@ -403,6 +413,17 @@ func namedAgent(f *looprail.File, s *looprail.Step) *looprail.NamedAgent {
 		return nil
 	}
 	return f.NamedAgent(s.Agent.Name)
+}
+
+// sessionKey is the key of the session n's named agent keeps between its
+// units, when one key serves the whole step: a for_each step's items have
+// their own unless the agent's lifetime is the run.
+func (r *run) sessionKey(n *node) (string, bool) {
+	a := namedAgent(r.e.File, n.step)
+	if a == nil || n.step.ForEachRef != nil && a.Lifetime != looprail.LifetimeRun {
+		return "", false
+	}
+	return SessionKey(a.Lifetime, a.Name, r.e.Within, n.step.Name, nil), true
 }
 
 // closeSessions closes the "step" and "item" sessions of this run that no

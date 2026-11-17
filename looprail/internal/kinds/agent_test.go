@@ -634,7 +634,9 @@ message = { type = "string", description = "The message." }
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Loops != 1 || st.Retry != 1 {
 		t.Fatalf("exit %d, %+v", r.code, st)
 	}
-	if len(r.asks) != 1 || !slices.Equal(r.asks[0].Choices, append(slices.Clone(engine.FailureChoices), engine.ActionInvestigate)) {
+	// The inline agent's session closed with the step, so none is left to
+	// investigate in.
+	if len(r.asks) != 1 || !slices.Equal(r.asks[0].Choices, engine.FailureChoices) {
 		t.Fatalf("asks %+v", r.asks)
 	}
 	last := r.prompts[len(r.prompts)-1]
