@@ -118,8 +118,12 @@ type Harness struct {
 // itself, over HTTP or on local weights.
 var (
 	ACPProviders  = []string{"claude", "codex", "grok", "goose", "pi"}
-	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "goinfer", "commandcode"}
+	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", ProviderGoinfer, "commandcode"}
 )
+
+// ProviderGoinfer runs a local GGUF model in looprail's own process; an llm
+// row's model is the path to its file.
+const ProviderGoinfer = "goinfer"
 
 // EndpointRequired names the provider that has no endpoint of its own, and
 // EndpointProviders those that take one.
