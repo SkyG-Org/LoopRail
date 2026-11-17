@@ -58,7 +58,7 @@ func Protocol() ([]Message, error) {
 	full, err := json.Marshal(engine.Event{
 		Step: "check", Kind: looprail.KindAgentGate, Status: "failed", Loops: 2, Accepted: true,
 		Error: "boom", Outcome: "limited", Item: &item, Started: &saved, Finished: &later,
-		Model: "m", Brief: "b", Input: "i", Output: "o", Tokens: &engine.Tokens{In: 1, Out: 2, Context: 3}, Waiting: "w", Retry: 1, Feedback: "Run the tests with -count=1.",
+		Model: "m", Brief: "b", Input: "i", Output: "o", Tokens: &engine.Tokens{In: 1, Out: 2, Context: 3}, Waiting: "w", Retry: 1, Feedback: "Run the tests with -count=1.", Session: "a new coder session: the step's cwd differs from the live session's",
 		Changes: &engine.Changes{Added: 1, Removed: 2, FilesRead: 3}, Run: &engine.Changes{Added: 4, Removed: 5, FilesRead: 6},
 		Files: &engine.Files{Read: []string{"a"}, ReadDropped: 1, Edited: []string{"b"}, EditedDropped: 2, Commands: []string{"c"}, CommandsDropped: 3},
 	})
@@ -298,6 +298,7 @@ var protocolFields = map[string]wireField{
 	"step.waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: nbot-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
 	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry: 1 for the first. Absent before any retry. Retries do not count in loops."},
 	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, absent when they said nothing. The step event of each retry carries its own."},
+	"step.session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
 
 	"question.event": {Type: "string", What: "Always question."},
 	"question.id":    {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks."},

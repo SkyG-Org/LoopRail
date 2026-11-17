@@ -111,6 +111,8 @@ func (s *fakeSession) Close() error {
 	return nil
 }
 
+func (s *fakeSession) Exited() bool { return false }
+
 // poolAgent stands in for the agent kind: it takes its named agent's session
 // from the pool and notes which one each unit used.
 type poolAgent struct {
@@ -121,23 +123,19 @@ type poolAgent struct {
 }
 
 func (a *poolAgent) Run(ctx context.Context, t *engine.Task) engine.Result {
-	key, ok := t.Pool.Key(t.Step.Agent.Name, t.ItemPath)
-	if !ok {
+	if t.Session == nil {
 		return engine.Result{Err: fmt.Errorf("agent %s is not pooled", t.Step.Agent.Name)}
 	}
-	s, release, err := t.Pool.Acquire(ctx, key, func() (io.Closer, error) {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		a.started++
-		return &fakeSession{id: a.started, closed: &a.closed}, nil
-	})
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	defer release()
+	var spec engine.SessionSpec
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.used[t.ItemPath+"/"+t.Step.Name] = s.(*fakeSession).id
+	s, _ := t.Session.Session(spec).(*fakeSession)
+	if s == nil {
+		a.started++
+		s = &fakeSession{id: a.started, closed: &a.closed}
+		t.Session.Keep(spec, s)
+	}
+	a.used[engine.ItemPath(t.Within, "", nil)+"/"+t.Step.Name] = s.id
 	return engine.Result{}
 }
 

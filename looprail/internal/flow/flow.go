@@ -103,11 +103,10 @@ type Config struct {
 	// Tally is the parent run's, which the run's own tally adds to. Nil
 	// for a run no looprail step runs.
 	Tally *engine.Tally
-	// Pool is the parent run's session pool, and ItemPath the for_each item
-	// its looprail step runs this one in. A nil Pool makes one, which the
-	// run closes at its end.
-	Pool     *engine.Pool
-	ItemPath string
+	// Pool and Within are a parent run's sessions and where in it this run
+	// sits. A nil Pool makes one, which the run closes at its end.
+	Pool   *engine.Pool
+	Within []engine.Place
 	// Runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs.
 	Runners map[string]engine.Runner
@@ -172,7 +171,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	maps.Copy(runners, cfg.Runners)
 	tally := engine.NewTally(cfg.Tally)
 	runners[looprail.KindLooprail] = &runBlock{
-		slots: slots, kinds: cfg.KindSlots, tally: tally, pool: pool, runners: cfg.Runners,
+		slots: slots, kinds: cfg.KindSlots, tally: tally, runners: cfg.Runners,
 		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output,
 	}
 	e := &engine.Engine{
@@ -183,7 +182,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		KindSlots: cfg.KindSlots,
 		Tally:     tally,
 		Pool:      pool,
-		ItemPath:  cfg.ItemPath,
+		Within:    cfg.Within,
 		Attention: recorded{cfg.Front, rec},
 		Limits:    cfg.Limits,
 		Observer:  observers{rec, cfg.Front},

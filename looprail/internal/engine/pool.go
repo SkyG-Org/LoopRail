@@ -4,31 +4,128 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"maps"
+	"net/url"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
-// Pool holds the sessions of the named agents whose lifetime outlives a
-// step. A run shares its pool with the looprails its looprail steps run, so
-// a child's step that names a parent's agent uses the parent's session.
-type Pool struct {
-	mu       sync.Mutex
-	agents   map[string]*looprail.NamedAgent
-	sessions map[string]*pooled
+// Session is a live harness session of a named agent, ACP or HTTP, that the
+// pool keeps between the steps that share it.
+type Session interface {
+	Close() error
+	// Exited reports that the harness behind the session is gone.
+	Exited() bool
 }
 
-type pooled struct {
-	// lock is held by the one unit using the session.
-	lock    chan struct{}
-	session io.Closer
+// SessionSpec is what a session was started with. A step whose spec differs
+// from the live session's gets a new session.
+type SessionSpec struct {
+	Cwd string
+	Env map[string]string
+	// MCP names the MCP servers the session was given.
+	MCP []string
+}
+
+func (s SessionSpec) differs(o SessionSpec) string {
+	var what []string
+	if s.Cwd != o.Cwd {
+		what = append(what, "cwd")
+	}
+	if !maps.Equal(s.Env, o.Env) {
+		what = append(what, "env")
+	}
+	if !slices.Equal(sorted(s.MCP), sorted(o.MCP)) {
+		what = append(what, "MCP servers")
+	}
+	return strings.Join(what, ", ")
+}
+
+func sorted(s []string) []string {
+	s = slices.Clone(s)
+	slices.Sort(s)
+	return s
+}
+
+// Place is one looprail step above a nested run, with its item when it runs
+// once per for_each item.
+type Place struct {
+	Step string
+	Item *int
+}
+
+// SessionKey names the session a step of a named agent uses. A key ignores
+// loops and retries, so on_fail sending the run back to a step finds the same
+// session. Under "step" it is the step and its item, nested looprail steps
+// included; under "item" the for_each items above and of the step; under
+// "run" the agent alone.
+func SessionKey(lifetime, agent string, within []Place, step string, item *int) string {
+	parts := []string{lifetime, url.PathEscape(agent)}
+	switch lifetime {
+	case looprail.LifetimeRun:
+	case looprail.LifetimeItem:
+		for _, p := range within {
+			if p.Item != nil {
+				parts = append(parts, placeName(p))
+			}
+		}
+		if item != nil {
+			parts = append(parts, "["+strconv.Itoa(*item)+"]")
+		}
+	default:
+		for _, p := range within {
+			parts = append(parts, placeName(p))
+		}
+		parts = append(parts, placeName(Place{Step: step, Item: item}))
+	}
+	return strings.Join(parts, "/")
+}
+
+func placeName(p Place) string {
+	name := url.PathEscape(p.Step)
+	if p.Item != nil {
+		name += "[" + strconv.Itoa(*p.Item) + "]"
+	}
+	return name
+}
+
+// Pool holds the live sessions of a run's named agents, shared with the
+// looprails the run runs. A key holds the slots its first unit took for as
+// long as its session is live, idle or not, and one unit at a time uses it.
+// The checkpoint keeps no session: a resumed run starts fresh ones.
+type Pool struct {
+	mu      sync.Mutex
+	agents  map[string]*looprail.NamedAgent
+	entries map[string]*entry
+	locks   map[string]chan struct{}
+	waiting map[string]int
+}
+
+type entry struct {
+	agent    string
+	lifetime string
+	owner    *run
+	// scope is the for_each item path above a nested run, set when the run
+	// iterates none of its own: the item's end, not the run's, closes it.
+	scope  string
+	scoped bool
+	// step is the step of a "step" key, and item the for_each item of the
+	// unit that made the key.
+	step string
+	item *int
+	sess Session
+	spec SessionSpec
+	// release gives back the slots the key holds.
+	release func()
 }
 
 func NewPool() *Pool {
-	return &Pool{agents: map[string]*looprail.NamedAgent{}, sessions: map[string]*pooled{}}
+	return &Pool{agents: map[string]*looprail.NamedAgent{}, entries: map[string]*entry{}, locks: map[string]chan struct{}{}, waiting: map[string]int{}}
 }
 
 // Define adds a run's named agents. A name the pool already holds must keep
@@ -49,100 +146,343 @@ func (p *Pool) Define(agents map[string]*looprail.NamedAgent) error {
 	return nil
 }
 
-// Key is the pool key of the session agent name uses in the for_each item
-// at path. ok is false for a nil pool, an agent the pool does not hold, or whose
-// lifetime is step: its every step starts a session of its own.
-func (p *Pool) Key(name, path string) (key string, ok bool) {
-	if p == nil {
-		return "", false
-	}
+// Live counts the keys whose session is live.
+func (p *Pool) Live() int {
 	p.mu.Lock()
-	a := p.agents[name]
-	p.mu.Unlock()
-	switch {
-	case a == nil:
-		return "", false
-	case a.Lifetime == looprail.LifetimeRun:
-		return name, true
-	case a.Lifetime == looprail.LifetimeItem:
-		return name + "\x00" + path, true
-	}
-	return "", false
-}
-
-// Acquire returns the session under key, started with start when the pool
-// has none yet, and holds it for the caller until release: units sharing a
-// session take turns.
-func (p *Pool) Acquire(ctx context.Context, key string, start func() (io.Closer, error)) (session io.Closer, release func(), err error) {
-	p.mu.Lock()
-	e := p.sessions[key]
-	if e == nil {
-		e = &pooled{lock: make(chan struct{}, 1)}
-		p.sessions[key] = e
-	}
-	p.mu.Unlock()
-	select {
-	case e.lock <- struct{}{}:
-	case <-ctx.Done():
-		return nil, nil, ctx.Err()
-	}
-	release = func() { <-e.lock }
-	if e.session == nil {
-		s, err := start()
-		if err != nil {
-			release()
-			return nil, nil, err
+	defer p.mu.Unlock()
+	n := 0
+	for _, e := range p.entries {
+		if e.sess != nil {
+			n++
 		}
-		e.session = s
 	}
-	return e.session, release, nil
+	return n
 }
 
-// CloseItem closes the sessions of the for_each item at path and of the
-// items nested in it.
-func (p *Pool) CloseItem(path string) error {
-	return p.close(func(key string) bool {
-		_, at, ok := strings.Cut(key, "\x00")
-		return ok && (at == path || strings.HasPrefix(at, path+"/"))
-	})
-}
-
-// Close closes every session in the pool.
-func (p *Pool) Close() error {
-	return p.close(func(string) bool { return true })
-}
-
-func (p *Pool) close(match func(string) bool) error {
+func (p *Pool) lock(ctx context.Context, key string) (func(), error) {
 	p.mu.Lock()
-	var closing []*pooled
-	for key, e := range p.sessions {
-		if match(key) {
-			closing = append(closing, e)
-			delete(p.sessions, key)
+	l := p.locks[key]
+	if l == nil {
+		l = make(chan struct{}, 1)
+		p.locks[key] = l
+	}
+	p.waiting[key]++
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.waiting[key]--
+		p.mu.Unlock()
+	}()
+	select {
+	case l <- struct{}{}:
+		return func() { <-l }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// Waiting counts the units waiting for key while another uses it, and the
+// one taking it.
+func (p *Pool) Waiting(key string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.waiting[key]
+}
+
+// hold returns the key's entry, and whether it already holds its slots.
+func (p *Pool) hold(key string, make func() *entry) (*entry, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e := p.entries[key]
+	if e != nil {
+		return e, e.release != nil
+	}
+	e = make()
+	p.entries[key] = e
+	return e, false
+}
+
+// settle gives back the slots of a key whose session is not live.
+func (p *Pool) settle(key string) {
+	p.mu.Lock()
+	e := p.entries[key]
+	if e == nil || e.sess != nil {
+		p.mu.Unlock()
+		return
+	}
+	delete(p.entries, key)
+	p.mu.Unlock()
+	if e.release != nil {
+		e.release()
+	}
+}
+
+// close closes the sessions of the keys keep picks and gives back their
+// slots.
+func (p *Pool) close(keep func(key string, e *entry) bool) error {
+	p.mu.Lock()
+	var done []*entry
+	for key, e := range p.entries {
+		if keep(key, e) {
+			done = append(done, e)
+			delete(p.entries, key)
 		}
 	}
 	p.mu.Unlock()
 	var errs []error
-	for _, e := range closing {
-		e.lock <- struct{}{}
-		if e.session != nil {
-			errs = append(errs, e.session.Close())
+	for _, e := range done {
+		if e.sess != nil {
+			errs = append(errs, e.sess.Close())
 		}
-		<-e.lock
+		if e.release != nil {
+			e.release()
+		}
 	}
 	return errors.Join(errs...)
 }
 
-// ItemPath is the path of the for_each item a step's unit runs in: the
-// path of the run's own item, then the step and index when the step has
-// for_each.
-func ItemPath(base, step string, index int, hasItem bool) string {
-	if !hasItem {
-		return base
+// Close closes every session and gives back every slot the pool holds.
+func (p *Pool) Close() error {
+	return p.close(func(string, *entry) bool { return true })
+}
+
+// CloseItem closes the sessions nested runs took for the for_each item at
+// path, and for the items nested in it.
+func (p *Pool) CloseItem(path string) error {
+	return p.close(func(_ string, e *entry) bool {
+		return e.scoped && (e.scope == path || strings.HasPrefix(e.scope, path+"/"))
+	})
+}
+
+// ItemPath is the path of the for_each items within names, and of item of
+// step when it has one.
+func ItemPath(within []Place, step string, item *int) string {
+	var parts []string
+	for _, p := range append(slices.Clone(within), Place{Step: step, Item: item}) {
+		if p.Item != nil {
+			parts = append(parts, placeName(p))
+		}
 	}
-	item := fmt.Sprintf("%s[%d]", step, index)
-	if base == "" {
-		return item
+	return strings.Join(parts, "/")
+}
+
+// Lease is a unit's hold on the session key of its named agent, for as long
+// as the unit runs.
+type Lease struct {
+	Agent    string
+	Lifetime string
+	Key      string
+	pool     *Pool
+	// renewed tells the step why its session was replaced.
+	renewed func(why string)
+}
+
+// Session returns the key's live session when it was started with spec,
+// or nil for the runner to start one and Keep it. A live session that
+// cannot serve spec is closed, and the step's event says why.
+func (l *Lease) Session(spec SessionSpec) Session {
+	l.pool.mu.Lock()
+	e := l.pool.entries[l.Key]
+	var old Session
+	why := ""
+	if e != nil && e.sess != nil {
+		switch diff := e.spec.differs(spec); {
+		case e.sess.Exited():
+			why = fmt.Sprintf("a new %s session: its harness exited", l.Agent)
+		case diff != "":
+			verb := "differs"
+			if strings.Contains(diff, ",") || diff == "MCP servers" {
+				verb = "differ"
+			}
+			why = fmt.Sprintf("a new %s session: the step's %s %s from the live session's", l.Agent, diff, verb)
+		default:
+			s := e.sess
+			l.pool.mu.Unlock()
+			return s
+		}
+		old, e.sess = e.sess, nil
 	}
-	return base + "/" + item
+	l.pool.mu.Unlock()
+	if old != nil {
+		old.Close()
+		if l.renewed != nil {
+			l.renewed(why)
+		}
+	}
+	return nil
+}
+
+// Keep puts the session the runner started for spec in the pool.
+func (l *Lease) Keep(spec SessionSpec, s Session) {
+	l.pool.mu.Lock()
+	e := l.pool.entries[l.Key]
+	var old Session
+	if e != nil {
+		old, e.sess, e.spec = e.sess, s, spec
+	}
+	l.pool.mu.Unlock()
+	if old != nil && old != s {
+		old.Close()
+	}
+	if e == nil {
+		s.Close()
+	}
+}
+
+// lease takes the session key of a unit of a step that names an agent,
+// waiting while another unit uses it, and the key's slots unless it holds
+// them already. The returned function lets the key go once the unit ends;
+// its slots stay held while its session is live. A step with no named agent
+// gets no lease and takes its slots as before.
+func (r *run) lease(ctx context.Context, n *node, t *Task) (*Lease, func(), error) {
+	s := n.step
+	a := namedAgent(r.e.File, s)
+	if a == nil {
+		release, err := r.acquire(ctx, s, s.LimitKey())
+		return nil, release, err
+	}
+	var item *int
+	if t.HasItem {
+		i := t.Index
+		item = &i
+	}
+	key := SessionKey(a.Lifetime, a.Name, r.e.Within, s.Name, item)
+	unlock, err := r.pool.lock(ctx, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	owner, scoped := r, false
+	switch {
+	case a.Lifetime == looprail.LifetimeRun:
+		owner = nil
+	case a.Lifetime == looprail.LifetimeItem && item == nil && len(r.e.Within) > 0:
+		owner, scoped = nil, true
+	}
+	e, held := r.pool.hold(key, func() *entry {
+		return &entry{agent: a.Name, lifetime: a.Lifetime, owner: owner, scope: ItemPath(r.e.Within, s.Name, nil), scoped: scoped, step: s.Name, item: item}
+	})
+	if !held {
+		release, err := r.acquire(ctx, s, r.e.File.AgentLimitKey(a))
+		if err != nil {
+			r.pool.settle(key)
+			unlock()
+			return nil, nil, err
+		}
+		r.pool.mu.Lock()
+		e.release = release
+		r.pool.mu.Unlock()
+	}
+	l := &Lease{Agent: a.Name, Lifetime: a.Lifetime, Key: key, pool: r.pool, renewed: func(why string) {
+		fmt.Fprintf(r.output, "looprail: step %s: %s\n", s.Name, why)
+		select {
+		case r.msgs <- msg{kind: msgSession, n: n, note: why}:
+		case <-r.ctx.Done():
+		}
+	}}
+	return l, func() {
+		r.pool.settle(key)
+		unlock()
+	}, nil
+}
+
+func namedAgent(f *looprail.File, s *looprail.Step) *looprail.NamedAgent {
+	if s.KindLimit() != looprail.KindLimitAgent || s.Agent == nil || s.Agent.Name == "" {
+		return nil
+	}
+	return f.NamedAgent(s.Agent.Name)
+}
+
+// closeSessions closes the "step" and "item" sessions of this run that no
+// step will use again, and gives back their slots.
+func (r *run) closeSessions() {
+	r.pool.close(func(_ string, e *entry) bool { return e.owner == r && r.ended(e) })
+}
+
+// ended reports that no step of the run will use e again: a "step" key once
+// its step, or that item of it, is done; an "item" key once every step of the
+// agent is done with the item.
+func (r *run) ended(e *entry) bool {
+	switch e.lifetime {
+	case looprail.LifetimeStep:
+		n := r.byName[e.step]
+		return n != nil && r.doneWith(n, e.item)
+	case looprail.LifetimeItem:
+		for _, n := range r.nodes {
+			if (n.step.ForEachRef != nil) != (e.item != nil) || !r.usesItemAgent(n, e.agent) {
+				continue
+			}
+			if !r.doneWith(n, e.item) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// usesItemAgent reports that n names agent with lifetime item, or runs a
+// looprail that does.
+func (r *run) usesItemAgent(n *node, agent string) bool {
+	if n.step.Child != nil {
+		a := n.step.Child.NamedAgent(agent)
+		return a != nil && a.Lifetime == looprail.LifetimeItem && n.step.Child.NamesAgent(agent)
+	}
+	a := namedAgent(r.e.File, n.step)
+	return a != nil && a.Name == agent && a.Lifetime == looprail.LifetimeItem
+}
+
+// doneWith reports that n will not run item again: it will not run again,
+// or it still runs and that item of it is done. A later loop of n starts the
+// item on a fresh session, so the finished items of a for_each step give
+// their slots to the items still waiting for one.
+func (r *run) doneWith(n *node, item *int) bool {
+	if !r.mayRunAgain(n) {
+		return true
+	}
+	if item == nil || !n.running || *item >= len(n.st.Items) {
+		return false
+	}
+	st := n.st.Items[*item].Status
+	return st == Passed || st == Skipped
+}
+
+// mayRunAgain reports that n has not settled, or that a step that may send
+// the run back to it is still to settle, such as a gate asking a person
+// about its failure.
+func (r *run) mayRunAgain(n *node) bool {
+	if !settled(n) {
+		return true
+	}
+	for _, g := range r.nodes {
+		if g.step.OnFail == "" {
+			continue
+		}
+		target := r.byName[g.step.OnFail]
+		if g.step.Ahead {
+			if settled(target) && settled(g) {
+				continue
+			}
+			target = g
+		} else if settled(g) {
+			continue
+		}
+		if r.downstream(target)[n] {
+			return true
+		}
+	}
+	return false
+}
+
+func settled(n *node) bool {
+	return !n.running && n.st.Status != Pending && n.st.Status != Running
+}
+
+// endSessions closes the sessions this run owns when it ends, and every
+// session when the pool is its own.
+func (r *run) endSessions() {
+	if r.e.Pool == nil {
+		r.pool.Close()
+		return
+	}
+	r.pool.close(func(_ string, e *entry) bool { return e.owner == r })
 }
