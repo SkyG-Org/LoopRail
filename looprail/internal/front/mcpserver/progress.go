@@ -1,0 +1,132 @@
+package mcpserver
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+)
+
+// wait is Supervisor.Status with wait. While it waits, a request that
+// carries a progress token gets a progress notification on each change of
+// the supervisor and every ProgressEvery, and one more with the answer's
+// status; none is sent after it returns.
+func (h *handlers) wait(ctx context.Context, req *mcp.CallToolRequest, id string, wait time.Duration) ([]supervisor.Status, error) {
+	sup := h.o.Supervisor
+	token := progressToken(req)
+	if token == nil || wait <= 0 {
+		return sup.Status(ctx, id, wait)
+	}
+	p := &progress{ss: req.Session, token: token}
+	wctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.reportProgress(wctx, p, id)
+	}()
+	all, err := sup.Status(ctx, id, wait)
+	stop()
+	<-done
+	if err == nil {
+		p.send(ctx, all)
+	}
+	return all, err
+}
+
+func progressToken(req *mcp.CallToolRequest) any {
+	if req == nil || req.Params == nil || req.Session == nil {
+		return nil
+	}
+	return req.Params.GetProgressToken()
+}
+
+func (h *handlers) reportProgress(ctx context.Context, p *progress, id string) {
+	sup := h.o.Supervisor
+	tick := time.NewTicker(cmp.Or(h.o.ProgressEvery, progressEvery))
+	defer tick.Stop()
+	_, seq, wake := sup.Changes(0)
+	for {
+		if all, err := sup.Status(ctx, id, 0); err == nil {
+			p.send(ctx, all)
+		}
+		select {
+		case <-wake:
+			_, seq, wake = sup.Changes(seq)
+		case <-tick.C:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// progress is one call's notifications. MCP wants Progress to grow with
+// every notification, but the finished-step count stays put while a step
+// runs, so each repeat moves part of the way to the next whole step.
+type progress struct {
+	ss      *mcp.ServerSession
+	token   any
+	sent    bool
+	base    int
+	repeats int
+}
+
+func (p *progress) next(done int) float64 {
+	if !p.sent || done > p.base {
+		p.sent, p.base, p.repeats = true, done, 0
+		return float64(done)
+	}
+	p.repeats++
+	return float64(p.base) + 1 - 1/float64(p.repeats+1)
+}
+
+func (p *progress) send(ctx context.Context, all []supervisor.Status) {
+	if ctx.Err() != nil {
+		return
+	}
+	done, total, msg := progressOf(all, time.Now())
+	p.ss.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: p.token, Progress: p.next(done), Total: float64(total), Message: msg})
+}
+
+// progressOf counts the finished steps and the steps of the runs, and says
+// which steps run, with their model and elapsed time, or each run's state
+// when none does.
+func progressOf(all []supervisor.Status, now time.Time) (done, total int, msg string) {
+	var parts []string
+	for _, st := range all {
+		var running []string
+		for _, s := range st.Steps {
+			total++
+			switch s.Status {
+			case "passed", "skipped":
+				done++
+			case "running":
+				r := s.Name + " running"
+				if s.Model != "" {
+					r += " (" + s.Model + ")"
+				}
+				if s.Started != nil {
+					r += " " + engine.Elapsed(s.Started, nil, now)
+				}
+				running = append(running, r)
+			}
+		}
+		part := string(st.State)
+		if len(running) > 0 {
+			part = strings.Join(running, ", ")
+		}
+		if st.Changes != nil {
+			part += " · " + st.Changes.String()
+		}
+		if len(all) > 1 {
+			part = fmt.Sprintf("%s: %s", st.ID, part)
+		}
+		parts = append(parts, part)
+	}
+	return done, total, strings.Join(parts, "; ")
+}

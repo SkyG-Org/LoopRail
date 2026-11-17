@@ -12,7 +12,7 @@ The binary stands alone: a machine that only runs looprails needs no systemd-nsp
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Nix     | `nix build .#looprail`, or `nix run .#looprail -- version`, from a checkout. Static, for x86_64-linux, aarch64-linux, aarch64-darwin. |
 | Release | Each GitHub release carries `looprail-linux-amd64`, `looprail-linux-arm64`, `looprail-darwin-arm64` and `SHA256SUMS`.                  |
-| Go      | `go build .` from `looprail/`.                                                                                              |
+| Go      | `go build ./cmd/looprail` from `looprail/`.                                                                                         |
 
 Put it on `PATH`, with the harnesses your looprails name (the built-in `claude`, `codex`, `grok`, `goose`, `pi`, or ones the file adds under `[harnesses]`) and whatever their shell steps run. CI builds x86_64-linux; the other two are the release assets.
 
@@ -72,7 +72,7 @@ echo "$mine${runs:+  $runs}"
 
 `install` writes for pi only when it finds it: `pi` on `PATH`, or its agent folder (`$PI_CODING_AGENT_DIR` or `~/.pi/agent/`). Otherwise it writes nothing for pi and says `pi not found, skipped` (the `skipped` list in `--json`). pi's entry gets `"exposure": "direct"`, so the model sees the tools without codemode, unless the entry already sets an exposure.
 
-It also writes the looprail pi extension, a pi package embedded in the binary, into `.pi/extensions/looprail/` (project) or `<agent-dir>/extensions/looprail/` (global). A file that already matches is not written, so a second `install` changes nothing. Its source is `looprail/pi/` in this repo: load it from a checkout with `pi -e looprail/pi`. In pi it:
+It also writes the looprail pi extension, a pi package embedded in the binary, into `.pi/extensions/looprail/` (project) or `<agent-dir>/extensions/looprail/` (global). A file that already matches is not written, so a second `install` changes nothing. Its source is `looprail/internal/install/pi/` in this repo: load it from a checkout with `pi -e looprail/internal/install/pi`. In pi it:
 
 - registers the `looprail mcp` server for the session, unless an `mcp.json` entry of that name exists, which wins
 - shows each active run above the editor: its id, state, elapsed time and tokens, and each step with its status, model, elapsed time, tokens and one line of output. A finished run collapses to one line after a minute. A long run folds its finished steps into one line, and the widget keeps to 16 lines. The footer counts the runs, as in `lr: 1 running · 1 needs input`. It follows the runs the looprail tools report and the unfinished runs in the runs folder (`LOOPRAIL_RUN_DIR`, by default `.tmp/agents/looprail/runs`) that changed in the last 15 minutes, by watching each run's `state.json` and `events.jsonl`

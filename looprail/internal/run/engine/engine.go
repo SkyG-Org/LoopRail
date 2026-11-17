@@ -1,0 +1,539 @@
+// Package engine runs a validated looprail. It owns which step runs next,
+// the state transitions and the result. What a step does lives in a Runner
+// per kind, and anything that needs a person goes through Attention.
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+)
+
+const (
+	Pending = "pending"
+	Running = "running"
+	Passed  = "passed"
+	Failed  = "failed"
+	Skipped = "skipped"
+)
+
+// ItemState is one item of a for_each step.
+type ItemState struct {
+	Index   int            `json:"index"`
+	Status  string         `json:"status"`
+	Outputs map[string]any `json:"outputs,omitempty"`
+	Error   string         `json:"error,omitempty"`
+	Outcome string         `json:"outcome,omitempty"`
+}
+
+// Limited is the outcome of a step that failed because its harness hit a
+// usage or rate limit. It is not a crash, so on_fail does not loop on it.
+const Limited = "limited"
+
+// Rejected is the outcome of a gate whose on_fail names a step downstream
+// of it, when its verdict or exit was not accepted. The gate counts as
+// passed, with accepted false, so that step and those before it run.
+const Rejected = "rejected"
+
+// StepState is the engine's record of one step. It is what the todo shows.
+type StepState struct {
+	Name     string         `json:"name"`
+	Kind     string         `json:"kind"`
+	Status   string         `json:"status"`
+	Loops    int            `json:"loops"`
+	Accepted bool           `json:"accepted"`
+	Outputs  map[string]any `json:"outputs,omitempty"`
+	// Entries are a for_each step's outputs: one per item, holding the
+	// item's fields and the outputs the step added.
+	Entries []any       `json:"entries,omitempty"`
+	Items   []ItemState `json:"items,omitempty"`
+	// Each is the list a for_each step's current loop runs over.
+	Each  []any  `json:"-"`
+	Error string `json:"error,omitempty"`
+	// Outcome tells a failure apart from a crash, as Limited does.
+	Outcome string `json:"outcome,omitempty"`
+	// Usage is what the harness reported, a lower bound.
+	Usage any `json:"usage,omitempty"`
+	// Returns counts how often on_fail sent this step back.
+	Returns int `json:"returns,omitempty"`
+	// Failover says how a failure was handled when on_fail did not apply.
+	Failover string `json:"failover,omitempty"`
+	// Retry counts the times a person answered a failure of the step's
+	// current loop with retry, and Feedback is what the latest said.
+	Retry    int    `json:"retry,omitempty"`
+	Feedback string `json:"feedback,omitempty"`
+	// Started and Finished bracket the step's current run; Finished is set
+	// once it ends, so the elapsed time of a running step is until now.
+	Started  *time.Time `json:"started,omitempty"`
+	Finished *time.Time `json:"finished,omitempty"`
+	// Model is the harness and model an agent step runs, Brief the absolute
+	// path of its brief, and Input and Output one-line summaries of what
+	// the step is given and what it produced.
+	Model  string `json:"model,omitempty"`
+	Brief  string `json:"brief,omitempty"`
+	Input  string `json:"input,omitempty"`
+	Output string `json:"output,omitempty"`
+	// Tokens is what the step's agents spent, over all its loops.
+	Tokens *Tokens `json:"tokens,omitempty"`
+	// Changes is what the step's agents changed and read, over all its
+	// loops.
+	Changes *Changes `json:"changes,omitempty"`
+	// Files lists what the step's agents read and edited and the commands
+	// the step ran, over all its loops.
+	Files *Files `json:"files,omitempty"`
+	// Waiting says what a running agent step waits for after its turn
+	// ended, such as "2 background tasks: nbot-dev test, sleep 60", and is
+	// empty otherwise.
+	Waiting string `json:"waiting,omitempty"`
+	// Session says why the step's named agent got a new session in place of
+	// the live one it shares, and is empty otherwise.
+	Session string `json:"session,omitempty"`
+}
+
+// Tokens is what agents spent. In and Out count the turns that ended: In
+// holds every input token, cached ones included. Context is the size of the
+// context of the turns still running, the only figure a harness reports
+// before a turn ends.
+type Tokens struct {
+	In      int `json:"in"`
+	Out     int `json:"out"`
+	Context int `json:"context,omitempty"`
+}
+
+// Add returns the sum of t and o.
+func (t Tokens) Add(o Tokens) Tokens {
+	return Tokens{In: t.In + o.In, Out: t.Out + o.Out, Context: t.Context + o.Context}
+}
+
+// String is the tokens as a table shows them: "120.4k in / 6.1k out", with
+// ", 45.2k context" while a turn runs, or "-" for none.
+func (t *Tokens) String() string {
+	if t == nil || *t == (Tokens{}) {
+		return "-"
+	}
+	var parts []string
+	if t.In > 0 || t.Out > 0 {
+		parts = append(parts, CountTokens(t.In)+" in / "+CountTokens(t.Out)+" out")
+	}
+	if t.Context > 0 {
+		parts = append(parts, CountTokens(t.Context)+" context")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// CountTokens writes a token count short: 850, 12.3k, 1.24M.
+func CountTokens(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 1_000_000:
+		return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
+	}
+	return strconv.FormatFloat(float64(n)/1_000_000, 'f', 2, 64) + "M"
+}
+
+// TotalTokens adds up the steps' tokens, nil when none spent any.
+func TotalTokens(steps []StepState) *Tokens {
+	var sum *Tokens
+	for _, s := range steps {
+		if s.Tokens != nil {
+			if sum == nil {
+				sum = &Tokens{}
+			}
+			*sum = sum.Add(*s.Tokens)
+		}
+	}
+	return sum
+}
+
+// Spend is what one agent session reports: the context of its running turn,
+// or, with Ended set, the input and output of a turn that ended.
+type Spend struct {
+	In, Out, Context int
+	Ended            bool
+}
+
+// Event is one change of a step's state, or of one of its items when Item
+// is set.
+type Event struct {
+	Step     string
+	Kind     string
+	Status   string
+	Loops    int
+	Accepted bool
+	Error    string
+	Outcome  string
+	Item     *int
+	Started  *time.Time
+	Finished *time.Time
+	Model    string
+	Brief    string
+	Input    string
+	Output   string
+	Tokens   *Tokens
+	Changes  *Changes
+	// Files is the step's Files, set when they changed since the step's
+	// last event and when its status changed; nil keeps what the last
+	// event that carried them said.
+	Files *Files
+	// Run is what the whole run's agents changed and read so far, those of
+	// its looprail steps included.
+	Run     *Changes
+	Waiting string
+	// Retry is which retry of its loop the step runs, 0 for none, and
+	// Feedback what the person who asked for it said.
+	Retry    int
+	Feedback string
+	Session  string
+}
+
+// Observer hears every change, with a copy of all step states after it.
+type Observer interface {
+	Changed(Event, []StepState)
+}
+
+// LiveKind says what a live line is: an agent's thinking, what an agent
+// says, a line a command wrote, the command a shell step starts, a tool
+// call of an agent starting or ending, or a file a finished tool call wrote
+// or read, its path on the first line and the start of its text after.
+type LiveKind string
+
+const (
+	LiveThought LiveKind = "thought"
+	LiveMessage LiveKind = "message"
+	LiveLog     LiveKind = "log"
+	LiveCommand LiveKind = "command"
+	LiveTool    LiveKind = "tool"
+	LiveFile    LiveKind = "file"
+)
+
+// LiveObserver is an Observer that also hears what a running unit does as it
+// does it. Thought and message text comes in raw chunks; log, command and
+// tool text a line at a time, and file text a file at a time. Live must not block. None of it is part of an Event.
+type LiveObserver interface {
+	Live(step string, item *int, kind LiveKind, text string)
+}
+
+// The actions a failure may offer a person, in this order. Feedback and ask
+// are offered only when a gate fails and the named agent of its on_fail
+// target, or its own, has a live session: feedback tells that session what
+// the person says and runs the gate again, and ask asks it and asks the
+// person again with its reply.
+const (
+	ActionRetry    = "retry"
+	ActionSkip     = "skip"
+	ActionStop     = "stop"
+	ActionFeedback = "feedback"
+	ActionAsk      = "ask"
+)
+
+// FailureChoices are the actions a failed step offers while it has retries
+// left, and FinalChoices those it offers once they are spent. Retry and
+// feedback spend a retry.
+var (
+	FailureChoices = []string{ActionRetry, ActionSkip, ActionStop}
+	FinalChoices   = []string{ActionSkip, ActionStop}
+)
+
+// Retry is a person's answer to run a failed step again: the failure it
+// answers, and what the person says about it.
+type Retry struct {
+	Error    string
+	Summary  string
+	Feedback string
+}
+
+type Question struct {
+	Step string
+	Item *int
+	Ask  string
+	// Choices are the actions an answer may name: a failure's, or those a
+	// human step declares.
+	Choices []string
+	// Failure is set when the question is about a failed step.
+	Failure *Failure
+}
+
+// Failure is what a failed step left, for the person who decides what
+// happens next.
+type Failure struct {
+	// Error is the step's error, without the output tail.
+	Error string `json:"error"`
+	// Output is the end of the failed command's output.
+	Output string `json:"output,omitempty"`
+	// Log is the path of the failed command's full log.
+	Log string `json:"log,omitempty"`
+	// Summary says in at most four sentences what failed and the likely
+	// cause, as the live session of an agent that saw the work wrote it,
+	// LimitedSummary for a usage limit, or NoSummary when the session gave
+	// none in time. It is empty when no live session saw the work.
+	Summary string `json:"summary,omitempty"`
+	// Reply is what the agent's live session answered the person's last
+	// ask.
+	Reply string `json:"reply,omitempty"`
+	// SessionError says why the last ask or feedback to the agent's live
+	// session, or the fix before a retry, failed or timed out.
+	SessionError string `json:"session_error,omitempty"`
+}
+
+// Answer is a person's answer: one of the question's choices, or text, or
+// both. An answer with no action is a plain text answer, as older clients
+// send.
+type Answer struct {
+	Action string
+	Text   string
+}
+
+// Value is what the answer says: its action, or its text when it names
+// none.
+func (a Answer) Value() string {
+	if a.Action != "" {
+		return a.Action
+	}
+	return a.Text
+}
+
+// Stops reports whether the answer stops the run.
+func (a Answer) Stops() bool {
+	if a.Action != "" {
+		return IsStop(a.Action)
+	}
+	return IsStop(a.Text)
+}
+
+// Attention asks a person a question and returns the answer.
+type Attention interface {
+	Ask(context.Context, Question) (Answer, error)
+}
+
+// CommandError is a shell command that failed: its error, and the end of
+// its output with the log that holds all of it.
+type CommandError struct {
+	Msg    string
+	Output string
+	Log    string
+}
+
+func (e *CommandError) Error() string {
+	var b strings.Builder
+	b.WriteString(e.Msg)
+	if e.Output != "" {
+		b.WriteString("\n" + strings.TrimRight(e.Output, "\n"))
+	}
+	if e.Log != "" {
+		b.WriteString("\nlog: " + e.Log)
+	}
+	return b.String()
+}
+
+// FailureOf is what err says about a failed step, with the output tail and
+// log of a CommandError inside it as fields of their own.
+func FailureOf(err error) *Failure {
+	f := &Failure{Error: err.Error()}
+	var ce *CommandError
+	if errors.As(err, &ce) {
+		f.Error = strings.Replace(f.Error, ce.Error(), ce.Msg, 1)
+		f.Output, f.Log = ce.Output, ce.Log
+	}
+	return f
+}
+
+// Task is one unit of work handed to a Runner: a step, or one item of a
+// for_each step.
+type Task struct {
+	Step *spec.Step
+	File *spec.File
+	// Item is the current for_each item, when HasItem is set.
+	Item    any
+	Index   int
+	HasItem bool
+	Scope   tmpl.Resolver
+	// Dir is this unit's folder in the run folder, already created.
+	Dir    string
+	RunDir string
+	Cwd    string
+	// Output receives the output of commands the step runs.
+	Output    io.Writer
+	Attention Attention
+	// Done lists the shell commands a checkpoint says already exited 0, and
+	// Prefill is the outputs file they left.
+	Done    []int
+	Prefill string
+	// CommandDone records that command i exited 0 and left outputs.
+	CommandDone func(i int, outputs string)
+	// Spent reports the tokens an agent spends. It may be nil.
+	Spent func(Spend)
+	// Changed reports each finished tool call of an agent that changed or
+	// read files. It may be nil.
+	Changed func(Change)
+	// Thought hears the agent's thinking and Message what it says, both as
+	// they stream, and Command each command a shell step starts. Any of them
+	// may be nil.
+	Thought func(string)
+	Message func(string)
+	Command func(string)
+	// Tool hears each tool call of an agent start and end, and FileText each
+	// file a finished call wrote or read. Either may be nil.
+	Tool     func(string)
+	FileText func(string)
+	// Waiting sets what the unit waits for, as StepState.Waiting says it, or
+	// clears it with "". It may be nil.
+	Waiting func(string)
+	// Retry is set when a person answered the step's failure with retry.
+	Retry *Retry
+	// SummaryWait is how long an agent step that fails may take, in its own
+	// session before it closes, to summarise the failure for the person the
+	// engine will ask about it. Zero asks for no summary.
+	SummaryWait time.Duration
+	// Session is the unit's hold on the session of its named agent, nil for
+	// a step with none.
+	Session *Lease
+	// Pool and Within are the run's, for a looprail step to hand on.
+	Pool   *Pool
+	Within []Place
+}
+
+type Result struct {
+	Outputs  map[string]any
+	Accepted bool
+	Err      error
+	// Limited marks Err as a usage limit refusal rather than a crash.
+	Limited bool
+	// Rejected marks Err as a gate's verdict or exit that was not accepted,
+	// rather than a crash.
+	Rejected bool
+	Usage    any
+	// Stop ends the run at this step, with no on_fail or failover.
+	Stop bool
+	// Summary is what the step's agent said about its failure, when the
+	// task asked for it with SummaryWait.
+	Summary string
+}
+
+// Runner does the work of one kind of step.
+type Runner interface {
+	Run(context.Context, *Task) Result
+}
+
+// FailoverRunner is a Runner that can take over a failed step, for
+// failover = "agent".
+type FailoverRunner interface {
+	Failover(ctx context.Context, t *Task, failure error) Result
+}
+
+type Engine struct {
+	File *spec.File
+	// Inputs holds the static and derived inputs.
+	Inputs    map[string]any
+	Runners   map[string]Runner
+	Attention Attention
+	// Limits maps a limit key to its max_parallel. A missing key has no cap.
+	Limits   map[string]int
+	Observer Observer
+	RunDir   string
+	Output   io.Writer
+	// Resume is the checkpoint a run continues: what it marks finished is
+	// not run again. Nil starts from the first step.
+	Resume *Checkpoint
+	// Checkpoints keeps the checkpoint as units of work finish.
+	Checkpoints CheckpointSaver
+	// Slots are shared with the looprails this run runs. Nil makes them from
+	// Limits.
+	Slots *Slots
+	// KindSlots cap the steps of each kind running at once in the home,
+	// shared with every other run there. Nil caps nothing.
+	KindSlots *KindSlots
+	// Tally counts what the run's agents change and read, under the tally
+	// of the run whose looprail step runs this one. Nil makes one.
+	Tally *Tally
+	// SummaryWait caps the time an agent's live session takes to summarise
+	// a failure before the person is asked about it. Zero is
+	// DefaultSummaryWait.
+	SummaryWait time.Duration
+	// FixWait caps the fix before a retry. Zero is DefaultFixWait.
+	FixWait time.Duration
+	// Pool holds the live sessions of named agents, shared with the run
+	// whose looprail step runs this one. Nil makes one, closed when the run
+	// ends.
+	Pool *Pool
+	// Within places a nested run under the looprail steps above it.
+	Within []Place
+}
+
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+// MarshalJSON writes the event as looprail's step event.
+// liveWriter writes through to w and hands each complete line to line.
+type liveWriter struct {
+	w    io.Writer
+	line func(string)
+
+	mu      sync.Mutex
+	partial []byte
+}
+
+func (l *liveWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	l.partial = append(l.partial, p...)
+	for {
+		i := bytes.IndexByte(l.partial, '\n')
+		if i < 0 {
+			break
+		}
+		l.line(strings.TrimRight(string(l.partial[:i]), "\r"))
+		l.partial = l.partial[i+1:]
+	}
+	l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func (e Event) MarshalJSON() ([]byte, error) {
+	out := struct {
+		Event    string     `json:"event"`
+		Step     string     `json:"step"`
+		Item     *int       `json:"item,omitempty"`
+		Status   string     `json:"status"`
+		Loops    int        `json:"loops"`
+		Accepted *bool      `json:"accepted,omitempty"`
+		Error    string     `json:"error,omitempty"`
+		Outcome  string     `json:"outcome,omitempty"`
+		Started  *time.Time `json:"started_at,omitempty"`
+		Finished *time.Time `json:"finished_at,omitempty"`
+		Model    string     `json:"model,omitempty"`
+		Brief    string     `json:"brief,omitempty"`
+		Input    string     `json:"input,omitempty"`
+		Output   string     `json:"output,omitempty"`
+		Tokens   *Tokens    `json:"tokens,omitempty"`
+		Changes  *Changes   `json:"changes,omitempty"`
+		Run      *Changes   `json:"run_changes,omitempty"`
+		Files    *Files     `json:"files,omitempty"`
+		Waiting  string     `json:"waiting,omitempty"`
+		Retry    int        `json:"retry,omitempty"`
+		Feedback string     `json:"feedback,omitempty"`
+		Session  string     `json:"session,omitempty"`
+	}{Event: "step", Step: e.Step, Item: e.Item, Status: e.Status, Loops: e.Loops, Error: e.Error, Outcome: e.Outcome,
+		Started: e.Started, Finished: e.Finished, Model: e.Model, Brief: e.Brief, Input: e.Input, Output: e.Output, Tokens: e.Tokens,
+		Changes: e.Changes, Run: e.Run, Files: e.Files, Waiting: e.Waiting, Retry: e.Retry, Feedback: e.Feedback, Session: e.Session}
+	if e.Kind == spec.KindShellGate || e.Kind == spec.KindAgentGate {
+		out.Accepted = &e.Accepted
+	}
+	return json.Marshal(out)
+}

@@ -9,7 +9,7 @@ p.buildGoModule.override { go = import ./go.nix { pkgs = p; }; } {
   pname = "looprail";
   inherit version vendorHash src;
   ldflags = [ "-X main.version=${version}" ];
-  subPackages = [ "." ];
+  subPackages = [ "cmd/looprail" ];
   # Static, so one binary runs on any Linux.
   env.CGO_ENABLED = "0";
   doCheck = false;

@@ -9,8 +9,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/kinds"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -25,11 +25,11 @@ const (
 // which a looprail older than the rename, in a container that has not
 // restarted yet, reads instead. Set both until the next release.
 var (
-	LegacyModelsEnv     = looprail.LegacyEnvName(ModelsEnv)
-	LegacyMCPServersEnv = looprail.LegacyEnvName(MCPServersEnv)
+	LegacyModelsEnv     = spec.LegacyEnvName(ModelsEnv)
+	LegacyMCPServersEnv = spec.LegacyEnvName(MCPServersEnv)
 )
 
-var markdown = sync.OnceValues(spec.Markdown)
+var markdown = sync.OnceValues(specdoc.Markdown)
 
 // Spec is the looprail file format, byte for byte what `looprail spec` prints.
 func Spec() ([]byte, error) { return markdown() }
@@ -66,7 +66,7 @@ type Looprail struct {
 // Describe loads and validates a looprail file as looprail does, without the
 // files its looprail steps name, which looprail finds from where it runs.
 func Describe(path string) (Looprail, error) {
-	f, err := looprail.Load(path)
+	f, err := spec.Load(path)
 	if err != nil {
 		return Looprail{}, err
 	}
@@ -84,7 +84,7 @@ func Describe(path string) (Looprail, error) {
 // limits are the file's limit keys and those its own steps count against,
 // sorted. The files its looprail steps name aren't loaded, so theirs are left
 // out.
-func limits(f *looprail.File) []Limit {
+func limits(f *spec.File) []Limit {
 	keys := map[string]bool{}
 	for k := range f.Limits {
 		keys[k] = true
@@ -103,7 +103,7 @@ func limits(f *looprail.File) []Limit {
 
 // intPtr turns the loader's whole-number type into a plain *int, so callers
 // outside looprail don't see looprail's internal types.
-func intPtr(n *looprail.Int) *int {
+func intPtr(n *spec.Int) *int {
 	if n == nil {
 		return nil
 	}

@@ -1,0 +1,675 @@
+package kinds
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+)
+
+func TestFakeAgent(t *testing.T) { acptest.Serve() }
+
+type askLog struct {
+	mu   sync.Mutex
+	asks []engine.Question
+	// answers are given in turn as text, or, after "retry|", as the action
+	// retry with the rest as its feedback.
+	answers []string
+}
+
+func (a *askLog) Ask(_ context.Context, q engine.Question) (engine.Answer, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.asks = append(a.asks, q)
+	if len(a.answers) >= len(a.asks) {
+		answer := a.answers[len(a.asks)-1]
+		if feedback, ok := strings.CutPrefix(answer, "retry|"); ok {
+			return engine.Answer{Action: engine.ActionRetry, Text: feedback}, nil
+		}
+		return engine.Answer{Text: answer}, nil
+	}
+	return engine.Answer{Text: "stop"}, nil
+}
+
+type agentRun struct {
+	runResult
+	asks    []engine.Question
+	prompts []string
+}
+
+// fakeAgent writes the TOML for an agent vector that starts the fake.
+func fakeAgent(t *testing.T, flags ...string) string {
+	cmd := acptest.Command(t, "TestFakeAgent", flags...)
+	quoted := make([]string, len(cmd))
+	for i, a := range cmd {
+		quoted[i] = fmt.Sprintf("%q", a)
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// runAgents runs a looprail whose agents record their prompts; %AGENT(...)
+// stands for the fake with those flags.
+func runAgents(t *testing.T, text string, flags map[string][]string) agentRun {
+	t.Helper()
+	return runAgentsAnswering(t, text, flags)
+}
+
+// runAgentsAnswering is runAgents with the answers a person gives to the
+// questions in turn; further questions are answered stop.
+func runAgentsAnswering(t *testing.T, text string, flags map[string][]string, answers ...string) agentRun {
+	t.Helper()
+	return runAgentsWith(t, Runners(), text, flags, answers...)
+}
+
+// runAgentsWith is runAgentsAnswering with the runners given.
+func runAgentsWith(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, answers ...string) agentRun {
+	t.Helper()
+	return runAgentsOn(t, runners, text, flags, nil, answers...)
+}
+
+// runAgentsOn is runAgentsWith with prepare, when it is not nil, given the
+// parsed file before the run.
+func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, prepare func(*spec.File) error, answers ...string) agentRun {
+	t.Helper()
+	dir := t.TempDir()
+	prompts := filepath.Join(dir, "prompts")
+	for name, f := range flags {
+		text = strings.ReplaceAll(text, "%"+name, fakeAgent(t, append([]string{"-prompts", prompts}, f...)...))
+	}
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix issue {{ inputs.issue }}.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Parse([]byte("name = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepare != nil {
+		if err := prepare(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := &states{}
+	asks := &askLog{answers: answers}
+	var out lockedBuffer
+	runDir := t.TempDir()
+	e := &engine.Engine{File: f, Inputs: map[string]any{"issue": int64(7)}, Runners: runners, Observer: st, Attention: asks, RunDir: runDir, Output: &out}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	code := e.Run(ctx)
+	r := agentRun{runResult: runResult{code: code, st: st, output: out.String(), runDir: runDir}, asks: asks.asks}
+	if b, err := os.ReadFile(prompts); err == nil {
+		r.prompts = strings.Split(strings.TrimSuffix(string(b), acptest.PromptSeparator), acptest.PromptSeparator)
+	}
+	return r
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+const codeStep = `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE, model = "big" }
+brief = "brief.md"
+
+[step.code.outputs]
+message = { type = "string", description = "The message.", min_length = 1, max_length = 12 }
+`
+
+func TestAgentOutputsMatch(t *testing.T) {
+	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "fixed it" {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	if len(r.prompts) != 1 || !strings.HasPrefix(r.prompts[0], "Fix issue 7.") || !strings.Contains(r.prompts[0], "- message: a string, at least 1 characters, at most 12 characters") {
+		t.Errorf("prompts %q", r.prompts)
+	}
+	if st.Usage == nil {
+		t.Error("no usage recorded")
+	}
+	unit := filepath.Join(r.runDir, "steps", "code", "1")
+	for _, name := range []string{"harness.log", "prompt.md", "reply.md", "usage.json"} {
+		if _, err := os.Stat(filepath.Join(unit, name)); err != nil {
+			t.Error(err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(unit, "harness.log")); !strings.Contains(string(b), "fake agent: started") {
+		t.Errorf("harness.log %q", b)
+	}
+	if !strings.Contains(r.output, "fake agent: started") {
+		t.Errorf("the harness's stderr did not reach the output: %q", r.output)
+	}
+	if b, _ := os.ReadFile(filepath.Join(unit, "usage.json")); !strings.Contains(string(b), `"lower_bound": true`) {
+		t.Errorf("usage.json %s", b)
+	}
+}
+
+func TestAgentStartsTheHarnessItsProviderNames(t *testing.T) {
+	text := "\n[harnesses.fake]\ncommand = %CODE\n" + strings.Replace(codeStep, "command = %CODE", `provider = "fake"`, 1)
+	r := runAgents(t, text, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
+	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.prompts) != 1 {
+		t.Fatalf("exit %d, %+v, prompts %q\n%s", r.code, st, r.prompts, r.output)
+	}
+}
+
+func TestAgentOutputsMismatch(t *testing.T) {
+	for name, reply := range map[string]string{
+		"too long":   `{"message":"this is far too long"}`,
+		"wrong type": `{"message":5}`,
+		"extra":      `{"message":"ok","more":1}`,
+		"missing":    `{}`,
+		"no JSON":    `all done`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "big", "-reply", reply}})
+			st := r.st.get("code")
+			if r.code != 1 || st.Status != engine.Failed || st.Outcome != "" {
+				t.Fatalf("exit %d, %+v", r.code, st)
+			}
+			if !strings.Contains(st.Error, "does not match the outputs") && !strings.Contains(st.Error, "does not end with a JSON object") {
+				t.Errorf("error %q", st.Error)
+			}
+		})
+	}
+}
+
+func TestAgentAsksAgainForJSONItCannotUse(t *testing.T) {
+	calls := filepath.Join(t.TempDir(), "calls")
+	replies := strings.Join([]string{"Done.\n```json\n{\"message\": \"fixed it\",\n}\n```", `{"message": 5}`, `{"message": "fixed it"}`}, acptest.ReplySeparator)
+	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "big", "-calls", calls, "-replies", replies}})
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "fixed it" {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	if len(r.prompts) != 3 {
+		t.Fatalf("prompts %q", r.prompts)
+	}
+	for i, want := range []string{"its JSON does not parse: invalid character '}'", "does not match the outputs"} {
+		if p := r.prompts[i+1]; !strings.Contains(p, want) || !strings.Contains(p, "Do not redo the work.") || strings.Contains(p, "Fix issue 7.") {
+			t.Errorf("prompt %d %q", i+2, p)
+		}
+	}
+	unit := filepath.Join(r.runDir, "steps", "code", "1")
+	for name, want := range map[string]string{"reply-1.md": `"fixed it",`, "reply-2.md": `{"message": 5}`, "reply.md": `{"message": "fixed it"}`} {
+		if b, err := os.ReadFile(filepath.Join(unit, name)); err != nil || !strings.Contains(string(b), want) {
+			t.Errorf("%s %q, %v", name, b, err)
+		}
+	}
+}
+
+func TestAgentFailsWhenAskingAgainForJSONDoesNotHelp(t *testing.T) {
+	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "big", "-reply", "all done"}})
+	st := r.st.get("code")
+	if r.code != 1 || st.Status != engine.Failed || !strings.Contains(st.Error, "does not end with a JSON object") || !strings.Contains(st.Error, "still after asking 2 times") {
+		t.Fatalf("exit %d, %+v", r.code, st)
+	}
+	if len(r.prompts) != 4 || !strings.HasPrefix(r.prompts[3], "This step failed: ") {
+		t.Errorf("prompts %q: want the prompt, two asks for the JSON and the summary", r.prompts)
+	}
+}
+
+func TestLastJSONSaysWhyItsJSONDoesNotParse(t *testing.T) {
+	_, err := LastJSON("Found two.\n```json\n{\"findings\": [{\"title\": \"a\",\n}]}\n```")
+	if err == nil || !errors.Is(err, errNoJSON) || !strings.Contains(err.Error(), "its JSON does not parse: invalid character '}'") {
+		t.Errorf("err %v", err)
+	}
+	if _, err := LastJSON("I give up."); err != errNoJSON {
+		t.Errorf("err %v", err)
+	}
+}
+
+func TestAgentModelNotApplied(t *testing.T) {
+	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-no-apply", "-reply", `{"message":"x"}`}})
+	st := r.st.get("code")
+	if st.Status != engine.Failed || !strings.Contains(st.Error, "model big was not applied") {
+		t.Fatalf("%+v", st)
+	}
+	if len(r.prompts) != 0 {
+		t.Error("the brief was sent though the model was not applied")
+	}
+}
+
+const reviewStep = `
+[[step.review]]
+kind = "agent-gate"
+description = "Runs review."
+agent = { command = %REVIEW }
+brief = "brief.md"
+accept = "no blockers"
+
+[step.review.outputs]
+findings = { type = "list", description = "The findings." }
+`
+
+func TestAgentGate(t *testing.T) {
+	r := runAgents(t, reviewStep, map[string][]string{"REVIEW": {"-reply", `{"verdict":"no blockers","findings":[{"n":1}]}`}})
+	st := r.st.get("review")
+	if r.code != 0 || !st.Accepted || st.Outputs["verdict"] != "no blockers" {
+		t.Fatalf("exit %d, %+v", r.code, st)
+	}
+	if f := st.Outputs["findings"].([]any); f[0].(map[string]any)["n"] != int64(1) {
+		t.Errorf("findings %#v", f)
+	}
+	if !strings.Contains(r.prompts[0], `write exactly "no blockers"`) || !strings.Contains(r.prompts[0], "edit, write and delete no file") {
+		t.Errorf("prompt %q", r.prompts[0])
+	}
+
+	r = runAgents(t, reviewStep, map[string][]string{"REVIEW": {"-reply", `{"verdict":"blockers","findings":[]}`}})
+	st = r.st.get("review")
+	if r.code != 1 || st.Accepted || st.Status != engine.Failed || !strings.Contains(st.Error, `the verdict is "blockers"`) {
+		t.Fatalf("exit %d, %+v", r.code, st)
+	}
+	if st.Outputs["findings"] == nil {
+		t.Error("a rejected gate lost its outputs")
+	}
+}
+
+func TestAgentGateMayMakeAnyCallForNow(t *testing.T) {
+	for _, flags := range [][]string{{"-edit"}, {"-ask", "execute"}, {"-ask", "other"}} {
+		r := runAgents(t, reviewStep, map[string][]string{"REVIEW": append(flags, "-reply", `{"verdict":"no blockers","findings":[]}`)})
+		if st := r.st.get("review"); st.Status != engine.Passed || !st.Accepted || len(r.asks) != 0 {
+			t.Errorf("%v: %+v, asks %+v", flags, st, r.asks)
+		}
+		if strings.Contains(r.output, "looprail: refused") {
+			t.Errorf("%v: refused: %s", flags, r.output)
+		}
+	}
+}
+
+func TestAgentReportsTokens(t *testing.T) {
+	r := runAgents(t, reviewStep, map[string][]string{"REVIEW": {"-context", "4321", "-reply", `{"verdict":"no blockers","findings":[]}`}})
+	if got := r.st.get("review").Tokens; got == nil || *got != (engine.Tokens{In: 110, Out: 5}) {
+		t.Errorf("tokens %+v", got)
+	}
+}
+
+// limitCases are what claude-agent-acp sends for each usage limit it was
+// seen to send (see TestClaudeUsageLimits), as the fake sends them.
+var limitCases = map[string][]string{
+	"usage limit error":              {"-limit"},
+	"429 with kind rate_limit":       {"-error-kind", "rate_limit", "-error", "API Error: Server is temporarily limiting requests (not your usage limit) · Number of request tokens has exceeded your per-minute rate limit"},
+	"529 with kind server_error":     {"-error-kind", "server_error", "-error", "API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment."},
+	"end_turn with a limit notice":   {"-reply", "You've hit your limit · resets 3pm"},
+	"end_turn with JSON then notice": {"-reply", "{}\nYou've hit your limit · resets 3pm"},
+}
+
+func TestAgentLimited(t *testing.T) {
+	for name, flags := range limitCases {
+		t.Run(name, func(t *testing.T) {
+			r := runAgents(t, `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE }
+brief = "brief.md"
+on_fail = "code"
+`, map[string][]string{"CODE": flags})
+			st := r.st.get("code")
+			if st.Status != engine.Failed || st.Outcome != engine.Limited || st.Returns != 0 {
+				t.Fatalf("%+v", st)
+			}
+			if len(r.prompts) != 1 {
+				t.Errorf("on_fail looped on a usage limit: %d prompts", len(r.prompts))
+			}
+			if len(r.asks) != 1 {
+				t.Errorf("asks %+v", r.asks)
+			}
+			if ev := r.st.lastEvent(t, "code"); !strings.Contains(ev, `"status":"failed"`) || !strings.Contains(ev, `"outcome":"limited"`) {
+				t.Errorf("the last step event %s", ev)
+			}
+			var status strings.Builder
+			rundir.Format(&status, rundir.State{Looprail: "t", Steps: r.st.last})
+			if !strings.Contains(status.String(), "outcome: limited") {
+				t.Errorf("status:\n%s", status.String())
+			}
+		})
+	}
+}
+
+// TestAgentLimitedGoesToFailover takes the cases the fake can answer
+// differently in the failover session; the others fail every session.
+func TestAgentLimitedGoesToFailover(t *testing.T) {
+	for _, name := range []string{"end_turn with a limit notice", "end_turn with JSON then notice"} {
+		flags := limitCases[name]
+		t.Run(name, func(t *testing.T) {
+			r := runAgents(t, `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE }
+brief = "brief.md"
+on_fail = "code"
+failover = "agent"
+`, map[string][]string{"CODE": append([]string{"-failover-reply", "{}"}, flags...)})
+			st := r.st.get("code")
+			if st.Status != engine.Passed || st.Failover == "" || st.Returns != 0 {
+				t.Fatalf("%+v", st)
+			}
+			if len(r.prompts) != 2 || !strings.Contains(r.prompts[1], "usage limit") {
+				t.Errorf("prompts %q", r.prompts)
+			}
+		})
+	}
+}
+
+func TestAgentCrashIsNotLimited(t *testing.T) {
+	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "big", "-crash"}})
+	st := r.st.get("code")
+	if st.Status != engine.Failed || st.Outcome != "" || !strings.Contains(st.Error, "the harness exited") {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestAgentFailover(t *testing.T) {
+	r := runAgents(t, `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE }
+brief = "brief.md"
+failover = "agent"
+
+[step.code.outputs]
+message = { type = "string", description = "The message." }
+`, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}})
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Failover == "" {
+		t.Fatalf("exit %d, %+v", r.code, st)
+	}
+	last := len(r.prompts) - 1
+	if len(r.prompts) != 2+jsonFixes || !strings.HasPrefix(r.prompts[last], "Fix issue 7.") || !strings.Contains(r.prompts[last], "does not end with a JSON object") {
+		t.Errorf("prompts %q", r.prompts)
+	}
+	if len(r.asks) != 0 {
+		t.Errorf("a person was asked: %+v", r.asks)
+	}
+}
+
+func TestAgentErrorMentioning429IsACrash(t *testing.T) {
+	r := runAgents(t, `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE }
+brief = "brief.md"
+on_fail = "code"
+max_loops = 1
+`, map[string][]string{"CODE": {"-error", "upstream answered 429 while replaying the log"}})
+	st := r.st.get("code")
+	if st.Status != engine.Failed || st.Outcome != "" || st.Returns != 1 {
+		t.Fatalf("%+v", st)
+	}
+	if len(r.prompts) != 3 || !strings.HasPrefix(r.prompts[2], "This step failed: ") {
+		t.Errorf("on_fail did not loop on a crash, then summarise: %q", r.prompts)
+	}
+}
+
+func TestPromptDescribesListItems(t *testing.T) {
+	s := &spec.Step{Kind: spec.KindAgentGate, Accept: "ok", Out: map[string]*spec.Decl{
+		"verdict":  {Type: "string"},
+		"findings": {Type: "list", Items: map[string]*spec.Decl{"title": {Type: "string"}, "verdict": {Type: "bool"}}},
+	}}
+	got := Prompt(s, "Review it.", nil)
+	want := `- findings: a JSON array of objects, each with "title" (a string); "verdict" (true or false)`
+	if !strings.Contains(got, want) {
+		t.Errorf("prompt %q does not hold %q", got, want)
+	}
+}
+
+func TestPromptShowsOutputDescriptions(t *testing.T) {
+	s := &spec.Step{Kind: spec.KindAgent, Out: map[string]*spec.Decl{
+		"summary": {Type: "string", Description: "What you changed, in one sentence."},
+		"n":       {Type: "int"},
+	}}
+	got := Prompt(s, "Do it.", nil)
+	for _, want := range []string{"- summary: a string. What you changed, in one sentence.\n", "- n: a whole number\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt %q does not hold %q", got, want)
+		}
+	}
+}
+
+const reviewLoop = `
+[[step.review]]
+kind = "agent-gate"
+description = "Runs review."
+agent = { command = %REVIEW }
+brief = "brief.md"
+accept = "no blockers"
+on_fail = "fixed"
+max_loops = 2
+
+[step.review.outputs]
+findings = { type = "list", description = "The findings.", items = { title = { type = "string" } } }
+
+[[step.fix]]
+kind = "agent"
+description = "Runs fix."
+needs = ["review"]
+for_each = "{{ steps.review.outputs.findings }}"
+agent = { command = %FIX }
+brief = "brief.md"
+
+[step.fix.outputs]
+done = { type = "string", description = "The done." }
+
+[[step.fixed]]
+kind = "shell"
+description = "Runs fixed."
+needs = ["fix"]
+run = ["true"]
+
+[[step.unresolved]]
+kind = "human"
+description = "Runs unresolved."
+needs = ["fixed"]
+when = "{{ steps.review.accepted == false }}"
+ask = "Review still has blockers. Continue, or stop?"
+
+[[step.pr]]
+kind = "shell"
+description = "Runs pr."
+needs = ["unresolved"]
+run = ["true"]
+`
+
+const blockers = `{"verdict": "blockers", "findings": [{"title": "a"}, {"title": "b"}]}`
+
+func runReviewLoop(t *testing.T, replies ...string) (agentRun, int, int) {
+	dir := t.TempDir()
+	reviews, fixes := filepath.Join(dir, "reviews"), filepath.Join(dir, "fixes")
+	r := runAgents(t, reviewLoop, map[string][]string{
+		"REVIEW": {"-calls", reviews, "-replies", strings.Join(replies, acptest.ReplySeparator)},
+		"FIX":    {"-calls", fixes, "-replies", `{"done": "fixed it"}`},
+	})
+	return r, lines(t, reviews), lines(t, fixes)
+}
+
+func lines(t *testing.T, path string) int {
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return strings.Count(string(b), "\n")
+}
+
+func TestReviewLoopFixesThenPasses(t *testing.T) {
+	r, reviews, fixes := runReviewLoop(t, blockers, `{"verdict": "no blockers", "findings": []}`)
+	if r.code != 0 || reviews != 2 || fixes != 2 || len(r.asks) != 0 {
+		t.Fatalf("exit %d, %d reviews, %d fixes, asks %+v\n%s", r.code, reviews, fixes, r.asks, r.output)
+	}
+	if st := r.st.get("review"); st.Status != engine.Passed || !st.Accepted || st.Returns != 1 {
+		t.Errorf("review %+v", st)
+	}
+	if st := r.st.get("unresolved"); st.Status != engine.Skipped {
+		t.Errorf("unresolved %+v", st)
+	}
+	if st := r.st.get("pr"); st.Status != engine.Passed {
+		t.Errorf("pr %+v", st)
+	}
+}
+
+func TestReviewLoopStopsAtTheCapAndAsks(t *testing.T) {
+	r, reviews, fixes := runReviewLoop(t, blockers)
+	if reviews != 3 || fixes != 6 {
+		t.Fatalf("%d reviews, %d fixes\n%s", reviews, fixes, r.output)
+	}
+	if len(r.asks) != 1 || r.asks[0].Step != "unresolved" {
+		t.Fatalf("asks %+v", r.asks)
+	}
+	if st := r.st.get("review"); st.Status != engine.Passed || st.Accepted || st.Outcome != engine.Rejected || st.Returns != 2 {
+		t.Errorf("review %+v", st)
+	}
+	if r.code != 1 || r.st.get("pr").Status != engine.Pending {
+		t.Errorf("exit %d, pr %+v: the person answered stop", r.code, r.st.get("pr"))
+	}
+}
+
+func TestAgentEnv(t *testing.T) {
+	t.Setenv("NBOT_LR_TEST_KEPT", "kept")
+	t.Setenv("WF_TEST_SHADOW", "old")
+	envFile := filepath.Join(t.TempDir(), "env")
+	r := runAgents(t, `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE }
+brief = "brief.md"
+env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new" }
+`, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}})
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s", r.code, r.output)
+	}
+	b, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := strings.Split(strings.TrimSpace(string(b)), "\n")
+	for _, want := range []string{"FAKE_RELAY=http://relay", "EMPTY=", "NBOT_LR_TEST_KEPT=kept", RunDirEnv + "=" + r.runDir} {
+		if !slices.Contains(env, want) {
+			t.Errorf("the harness's env has no %s", want)
+		}
+	}
+	if slices.Contains(env, "WF_TEST_SHADOW=old") || !slices.Contains(env, "WF_TEST_SHADOW=new") {
+		t.Errorf("the step's env did not replace WF_TEST_SHADOW: %q", env)
+	}
+}
+
+func TestKindsEnvIsReserved(t *testing.T) {
+	for _, name := range []string{OutputsEnv, RunDirEnv} {
+		if !spec.EnvReserved(name) {
+			t.Errorf("%s, which looprail sets itself, is not reserved for a step's env", name)
+		}
+	}
+}
+
+func TestModelNotOfferedAsksForAnother(t *testing.T) {
+	step := strings.Replace(codeStep, `model = "big"`, `model = "huge"`, 1)
+	flags := map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}}
+
+	r := runAgentsAnswering(t, step, flags, "big")
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "fixed it" {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	if len(r.asks) != 1 || r.asks[0].Step != "code" || !strings.Contains(r.asks[0].Ask, `"huge"`) || !strings.Contains(r.asks[0].Ask, "small, big") {
+		t.Errorf("asks %+v", r.asks)
+	}
+
+	r = runAgentsAnswering(t, step, flags, "stop")
+	st = r.st.get("code")
+	if r.code != 1 || st.Status != engine.Failed || !strings.Contains(st.Error, "model huge is not offered") {
+		t.Errorf("stop: exit %d, %+v", r.code, st)
+	}
+
+	r = runAgentsAnswering(t, step, flags, "enormous", "big")
+	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.asks) != 2 {
+		t.Errorf("a second wrong model: exit %d, %+v, %d asks", r.code, st, len(r.asks))
+	}
+}
+
+func TestARetriedAgentGetsTheErrorAndTheFeedback(t *testing.T) {
+	r := runAgentsAnswering(t, `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %CODE }
+brief = "brief.md"
+
+[step.code.outputs]
+message = { type = "string", description = "The message." }
+`, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, "retry|End with the message field.")
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Loops != 1 || st.Retry != 1 {
+		t.Fatalf("exit %d, %+v", r.code, st)
+	}
+	if len(r.asks) != 1 || !slices.Equal(r.asks[0].Choices, engine.FailureChoices) {
+		t.Fatalf("asks %+v", r.asks)
+	}
+	last := r.prompts[len(r.prompts)-1]
+	for _, want := range []string{"Fix issue 7.", "does not end with a JSON object", "A person reviewed the failure and says: End with the message field."} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the retry's prompt lacks %q:\n%s", want, last)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(r.runDir, "steps", "code", "1", "retry-1", "prompt.md"))
+	if err != nil || !strings.Contains(string(b), "End with the message field.") {
+		t.Errorf("the retry's prompt.md: %v %q", err, b)
+	}
+}
+
+func TestARetriedShellStepRunsAgain(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "marker")
+	r := runAgentsAnswering(t, fmt.Sprintf(`
+[[step.ci]]
+kind = "shell"
+description = "Runs ci."
+run = ["test -e %[1]s || { touch %[1]s; exit 1; }"]
+`, marker), nil, "retry|it was a flake")
+	st := r.st.get("ci")
+	if r.code != 0 || st.Status != engine.Passed || st.Retry != 1 || st.Feedback != "it was a flake" {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	if len(r.asks) != 1 {
+		t.Errorf("asks %+v", r.asks)
+	}
+}
+
+func TestRetryPrompt(t *testing.T) {
+	if got := RetryPrompt(nil); got != "" {
+		t.Errorf("no retry: %q", got)
+	}
+	got := RetryPrompt(&engine.Retry{Error: "exit 1\n", Summary: "a test fails"})
+	for _, want := range []string{failedMarker + ": exit 1\n", "Summary of what went wrong: a test fails", "A person reviewed the failure and says: nothing more"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, got)
+		}
+	}
+}

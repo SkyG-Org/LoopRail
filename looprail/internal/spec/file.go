@@ -1,0 +1,620 @@
+// Package spec decodes and validates a looprail file. TOML and JSON
+// decode into the same schema, and the whole file is checked before any step
+// runs.
+package spec
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+)
+
+const (
+	KindAgent         = "agent"
+	KindShell         = "shell"
+	KindAgentGate     = "agent-gate"
+	KindShellGate     = "shell-gate"
+	KindDecisionModel = "decision-model"
+	KindHuman         = "human"
+	KindAPI           = "api"
+	KindMCP           = "mcp"
+	KindLooprail      = "looprail"
+)
+
+var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDecisionModel, KindHuman, KindAPI, KindMCP, KindLooprail}
+
+// Methods are the HTTP methods an api step may use.
+var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+
+// Providers are the decision-model providers a file may name.
+var Providers = []string{"jev"}
+
+var Statuses = []string{"pending", "running", "passed", "failed", "skipped"}
+
+const (
+	FailoverHuman = "human"
+	FailoverAgent = "agent"
+)
+
+var Failovers = []string{FailoverHuman, FailoverAgent}
+
+const (
+	QuestionChoice = "choice"
+	QuestionYesNo  = "yes-no"
+	QuestionScore  = "score"
+)
+
+var QuestionTypes = []string{QuestionChoice, QuestionYesNo, QuestionScore}
+
+// Schema is the type a looprail file decodes into, which the spec is
+// generated from.
+func Schema() reflect.Type {
+	return reflect.TypeFor[rawFile]()
+}
+
+// Agent is a step's or an override's agent: a named agent by Name, or a
+// harness written inline with Provider or Command, and Model.
+type Agent struct {
+	Name     string   `toml:"name"`
+	Provider string   `toml:"provider"`
+	Command  []string `toml:"command"`
+	Model    string   `toml:"model"`
+	Lifetime string   `toml:"lifetime"`
+}
+
+const (
+	LifetimeStep = "step"
+	LifetimeItem = "item"
+	LifetimeRun  = "run"
+)
+
+var Lifetimes = []string{LifetimeStep, LifetimeItem, LifetimeRun}
+
+// NamedAgent is an [agents.<name>] table.
+type NamedAgent struct {
+	Lifetime string `toml:"lifetime"`
+	LLM      []*LLM `toml:"llm"`
+
+	Name string `toml:"-"`
+	// Set is what --set @<name> pins for the whole run.
+	Set *AgentSet `toml:"-"`
+}
+
+// Reusable tells whether the agent's session outlives one step.
+func (a *NamedAgent) Reusable() bool {
+	return a.Lifetime == LifetimeItem || a.Lifetime == LifetimeRun
+}
+
+// LLM is one row of a named agent's llm list.
+type LLM struct {
+	Provider string         `toml:"provider"`
+	Model    string         `toml:"model"`
+	Endpoint string         `toml:"endpoint"`
+	AuthEnv  string         `toml:"auth_env"`
+	Command  []string       `toml:"command"`
+	Config   map[string]any `toml:"config"`
+}
+
+// Harness is a [harnesses.<name>] table: an ACP harness a provider names.
+type Harness struct {
+	Command []string `toml:"command"`
+}
+
+// ACPProviders run through an ACP harness, and HTTPProviders in looprail
+// itself, over HTTP or on local weights.
+var (
+	ACPProviders  = []string{"claude", "codex", "grok", "goose", "pi"}
+	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", ProviderGoinfer, "commandcode"}
+)
+
+// ProviderGoinfer runs a local GGUF model in looprail's own process; an llm
+// row's model is the path to its file.
+const ProviderGoinfer = "goinfer"
+
+// EndpointRequired names the provider that has no endpoint of its own, and
+// EndpointProviders those that take one.
+const EndpointRequired = "openai-compatible"
+
+var EndpointProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "commandcode"}
+
+type Question struct {
+	Type         string            `toml:"type"`
+	Instructions string            `toml:"instructions"`
+	Criteria     map[string]string `toml:"criteria"`
+}
+
+type Step struct {
+	Kind          string               `toml:"kind"`
+	Description   string               `toml:"description"`
+	Needs         []string             `toml:"needs"`
+	When          string               `toml:"when"`
+	Cwd           string               `toml:"cwd"`
+	Failover      string               `toml:"failover"`
+	OnFail        string               `toml:"on_fail"`
+	MaxLoops      *Int                 `toml:"max_loops"`
+	MaxRetries    *Int                 `toml:"max_retries"`
+	ForEach       string               `toml:"for_each"`
+	Run           []string             `toml:"run"`
+	AcceptExit    []Int                `toml:"accept_exit"`
+	Agent         *Agent               `toml:"agent"`
+	Env           map[string]string    `toml:"env"`
+	Brief         string               `toml:"brief"`
+	Accept        string               `toml:"accept"`
+	AllowCommands *bool                `toml:"allow_commands"`
+	IdleLimit     string               `toml:"idle_limit"`
+	Provider      string               `toml:"provider"`
+	State         string               `toml:"state"`
+	Questions     map[string]*Question `toml:"questions"`
+	Ask           string               `toml:"ask"`
+	Choices       []string             `toml:"choices"`
+	Method        string               `toml:"method"`
+	URL           string               `toml:"url"`
+	Headers       map[string]string    `toml:"headers"`
+	Body          any                  `toml:"body"`
+	Command       []string             `toml:"command"`
+	Tool          string               `toml:"tool"`
+	Arguments     map[string]any       `toml:"arguments"`
+	Outputs       map[string]*Decl     `toml:"outputs"`
+	Looprail      string               `toml:"looprail"`
+	Override      []*Override          `toml:"override"`
+
+	// Child is the looprail a looprail step runs, once LoadRuns has loaded
+	// it.
+	Child *File `toml:"-"`
+	// Set is what --set changed on the step's agent. It applies over an
+	// override's agent too.
+	Set *AgentSet `toml:"-"`
+
+	Name string `toml:"-"`
+	// Field is how errors name the step: step.code.
+	Field string `toml:"-"`
+	// Out holds every output the step has, declared or set by its kind.
+	Out map[string]*Decl `toml:"-"`
+	// Ahead is set on a gate whose on_fail names a step downstream of it: a
+	// rejection goes on to that step, and the run then returns to the gate.
+	Ahead bool `toml:"-"`
+
+	Commands   []tmpl.Template `toml:"-"`
+	WhenExpr   tmpl.Expr       `toml:"-"`
+	ForEachRef *tmpl.Ref       `toml:"-"`
+	CwdT       tmpl.Template   `toml:"-"`
+	AskT       tmpl.Template   `toml:"-"`
+	StateT     tmpl.Template   `toml:"-"`
+	BriefT     tmpl.Template   `toml:"-"`
+	// BriefText is the brief file's text as written, its references
+	// unresolved.
+	BriefText string                   `toml:"-"`
+	URLT      tmpl.Template            `toml:"-"`
+	HeadersT  map[string]tmpl.Template `toml:"-"`
+	CommandT  []tmpl.Template          `toml:"-"`
+	// EnvRefs names, sorted, the variables the step's templates take from
+	// looprail's environment with {{ env.<NAME> }}.
+	EnvRefs []string `toml:"-"`
+
+	templates []tmpl.Template
+}
+
+type Override struct {
+	Match map[string]any `toml:"match"`
+	Agent *Agent         `toml:"agent"`
+}
+
+type Derived struct {
+	Name  string
+	Value string
+	T     tmpl.Template
+}
+
+// File is a validated looprail.
+type File struct {
+	Name        string
+	Description string
+	Static      []Input
+	Derived     []Derived
+	// Steps holds the steps in file order.
+	Steps []*Step
+	// NamedAgents holds the named agents the file defines, and Harnesses its
+	// extra harnesses.
+	NamedAgents map[string]*NamedAgent
+	Harnesses   map[string]*Harness
+	// Limits maps a limit key (shell, agent.<command>,
+	// decision-model.<provider>) to its max_parallel.
+	Limits map[string]int
+	Path   string
+	Dir    string
+	Hash   string
+	briefs map[string]string
+	// inherited holds the named agents of the looprails that run this one,
+	// which its steps may name too.
+	inherited map[string]*NamedAgent
+	// named holds the named agents the file's steps and overrides name.
+	named map[string]bool
+}
+
+// NamedAgent finds the named agent a step may use by name: the file's own, or
+// one of a looprail that runs it.
+func (f *File) NamedAgent(name string) *NamedAgent {
+	if a := f.NamedAgents[name]; a != nil {
+		return a
+	}
+	return f.inherited[name]
+}
+
+func (f *File) Step(name string) *Step {
+	for _, s := range f.Steps {
+		if s.Name == name {
+			return s
+		}
+	}
+	return nil
+}
+
+type rawFile struct {
+	Name        string `toml:"name"`
+	Description string `toml:"description"`
+	Inputs      struct {
+		Static  map[string]*Decl  `toml:"static"`
+		Derived map[string]string `toml:"derived"`
+	} `toml:"inputs"`
+	Agents    map[string]*NamedAgent `toml:"agents"`
+	Harnesses map[string]*Harness    `toml:"harnesses"`
+	Step      map[string][]*Step     `toml:"step"`
+	Limits    rawLimits              `toml:"limits"`
+}
+
+// FieldError names the field that is wrong.
+type FieldError struct {
+	Field string
+	Msg   string
+	// Rule is the id of the rule the field breaks.
+	Rule string
+	// Looprail and Nested are, for a looprail step whose looprail does not
+	// load, the path it names and that looprail's own errors, which Msg
+	// also holds as text.
+	Looprail string
+	Nested   Errors
+}
+
+func (e FieldError) Error() string {
+	if e.Field == "" {
+		return e.Msg
+	}
+	return e.Field + ": " + e.Msg
+}
+
+type Errors []FieldError
+
+func (e Errors) Error() string {
+	lines := make([]string, len(e))
+	for i, fe := range e {
+		lines[i] = fe.Error()
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Source says where a file came from. Dir is where its briefs are found.
+type Source struct {
+	Path string
+	Dir  string
+	JSON bool
+}
+
+// Load reads and validates a looprail file. A .json file is JSON, anything
+// else TOML.
+func Load(path string) (*File, error) {
+	return loadWith(path, nil)
+}
+
+func loadWith(path string, inherited map[string]*NamedAgent) (*File, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, Errors{at("", ruleFileRead, err)}
+	}
+	return parseWith(data, Source{Path: path, Dir: filepath.Dir(path), JSON: strings.EqualFold(filepath.Ext(path), ".json")}, inherited)
+}
+
+// LooksLikeJSON tells a JSON file from a TOML one when there is no file name.
+func LooksLikeJSON(data []byte) bool {
+	return bytes.HasPrefix(bytes.TrimSpace(data), []byte("{"))
+}
+
+type order struct {
+	steps   []string
+	static  []string
+	derived []string
+}
+
+func Parse(data []byte, src Source) (*File, error) {
+	return parseWith(data, src, nil)
+}
+
+func parseWith(data []byte, src Source, inherited map[string]*NamedAgent) (*File, error) {
+	sum := sha256.Sum256(data)
+	text := string(data)
+	var ord order
+	if src.JSON {
+		var err error
+		if text, ord, err = fromJSON(data); err != nil {
+			return nil, err
+		}
+	}
+	var raw rawFile
+	md, err := toml.Decode(text, &raw)
+	if err != nil {
+		return nil, decodeError(err, src.JSON)
+	}
+	if !src.JSON {
+		ord = tomlOrder(md)
+	}
+	errs := undecoded(md)
+	f := &File{
+		Name:        raw.Name,
+		Description: raw.Description,
+		Path:        src.Path,
+		Dir:         src.Dir,
+		Hash:        hex.EncodeToString(sum[:]),
+		briefs:      map[string]string{},
+		Harnesses:   raw.Harnesses,
+		inherited:   inherited,
+		named:       map[string]bool{},
+	}
+	errs = append(errs, f.build(&raw, ord)...)
+	if len(errs) == 0 {
+		errs = validate(f)
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return f, nil
+}
+
+var typeErr = regexp.MustCompile(`^toml: (?:line (\d+) )?\(last key ("(?:[^"\\]|\\.)*")\): (.*)$`)
+
+func decodeError(err error, fromJSON bool) error {
+	var pe toml.ParseError
+	if errors.As(err, &pe) {
+		if pe.LastKey != "" && strings.HasSuffix(pe.Message, notWhole) {
+			shown := strings.TrimSuffix(pe.Message, notWhole)
+			prefix := ""
+			if !fromJSON {
+				prefix = fmt.Sprintf("line %d: ", pe.Position.Line)
+			}
+			return Errors{atErr(pe.LastKey, prefix, notWholeRule(shown).Err(shown))}
+		}
+		return Errors{at("", ruleTOMLSyntax, pe.Position.Line, pe.Message)}
+	}
+	m := typeErr.FindStringSubmatch(err.Error())
+	if m == nil {
+		return Errors{at("", ruleTOMLType, err)}
+	}
+	key, uerr := strconv.Unquote(m[2])
+	if uerr != nil {
+		return Errors{at("", ruleTOMLType, err)}
+	}
+	if fromJSON || m[1] == "" {
+		return Errors{at(key, ruleTOMLType, plainTOML(m[3]))}
+	}
+	return Errors{at(key, ruleTOMLType, "line "+m[1]+": "+plainTOML(m[3]))}
+}
+
+func undecoded(md toml.MetaData) Errors {
+	var errs Errors
+	var reported []string
+	for _, k := range md.Undecoded() {
+		// body and arguments hold any value, whose keys the decoder does
+		// not mark as decoded.
+		if len(k) > 3 && k[0] == "step" && (k[2] == "body" || k[2] == "arguments") {
+			continue
+		}
+		if len(k) > 4 && k[0] == "agents" && k[2] == "llm" && k[3] == "config" {
+			continue
+		}
+		rule := ruleUnknownField
+		switch {
+		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
+			k = k[:4]
+			rule = ruleOverrideStep
+		}
+		key := k.String()
+		if slices.ContainsFunc(reported, func(r string) bool { return key == r || strings.HasPrefix(key, r+".") }) {
+			continue
+		}
+		reported = append(reported, key)
+		errs = append(errs, at(key, rule))
+	}
+	return errs
+}
+
+func tomlOrder(md toml.MetaData) order {
+	var ord order
+	seen := map[string]bool{}
+	for _, k := range md.Keys() {
+		switch {
+		case len(k) == 2 && k[0] == "step" && !seen[k[1]]:
+			seen[k[1]] = true
+			ord.steps = append(ord.steps, k[1])
+		case len(k) == 3 && k[0] == "inputs" && k[1] == "static":
+			ord.static = append(ord.static, k[2])
+		case len(k) == 3 && k[0] == "inputs" && k[1] == "derived":
+			ord.derived = append(ord.derived, k[2])
+		}
+	}
+	return ord
+}
+
+func (f *File) build(raw *rawFile, ord order) Errors {
+	var errs Errors
+	for _, name := range ordered(ord.static, raw.Inputs.Static) {
+		if d := raw.Inputs.Static[name]; d != nil {
+			f.Static = append(f.Static, Input{Name: name, Decl: *d})
+		}
+	}
+	for _, name := range ordered(ord.derived, raw.Inputs.Derived) {
+		f.Derived = append(f.Derived, Derived{Name: name, Value: raw.Inputs.Derived[name]})
+	}
+	f.NamedAgents = map[string]*NamedAgent{}
+	for name, a := range raw.Agents {
+		if a == nil {
+			a = &NamedAgent{}
+		}
+		a.Name = name
+		f.NamedAgents[name] = a
+	}
+	for _, name := range ordered(ord.steps, raw.Step) {
+		field := "step." + tmpl.QuoteName(name)
+		if elems := raw.Step[name]; len(elems) != 1 {
+			errs = append(errs, at(field, ruleStepTwice, name))
+			continue
+		}
+		s := raw.Step[name][0]
+		s.Name, s.Field = name, field
+		f.Steps = append(f.Steps, s)
+	}
+	f.Limits, errs = raw.Limits.resolve(errs)
+	return errs
+}
+
+// ordered returns the keys of m in the order the file wrote them, then any
+// the order missed, sorted.
+func ordered[V any](order []string, m map[string]V) []string {
+	var keys []string
+	for _, k := range order {
+		if _, ok := m[k]; ok && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	for _, k := range sortedKeys(m) {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// fromJSON turns a JSON file into TOML text, so both forms decode through
+// the same code and name fields the same way. In JSON, step is an object of
+// name to step.
+func fromJSON(data []byte) (string, order, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var top map[string]any
+	if err := dec.Decode(&top); err != nil {
+		_, _, msg := plainJSON(err)
+		return "", order{}, Errors{at("", ruleJSONObject, msg)}
+	}
+	norm, err := normalize(top, "")
+	if err != nil {
+		return "", order{}, err
+	}
+	top = norm.(map[string]any)
+	ord, err := jsonOrder(data)
+	if err != nil {
+		return "", order{}, err
+	}
+	if steps, ok := top["step"]; ok {
+		m, ok := steps.(map[string]any)
+		if !ok {
+			return "", order{}, Errors{at("step", ruleJSONStep)}
+		}
+		for name, s := range m {
+			if l, ok := s.([]any); ok && len(l) == 1 {
+				s = l[0]
+			}
+			if _, ok := s.(map[string]any); !ok {
+				return "", order{}, Errors{at("step."+tmpl.QuoteName(name), ruleJSONStepEntry)}
+			}
+			m[name] = []any{s}
+		}
+	}
+	var b bytes.Buffer
+	if err := toml.NewEncoder(&b).Encode(top); err != nil {
+		return "", order{}, Errors{at("", ruleJSONEncode, err)}
+	}
+	return b.String(), ord, nil
+}
+
+func normalize(v any, path string) (any, error) {
+	switch v := v.(type) {
+	case nil:
+		return nil, Errors{at(strings.TrimPrefix(path, "."), ruleJSONNull)}
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return n, nil
+		}
+		f, err := v.Float64()
+		if err != nil {
+			return nil, Errors{at(strings.TrimPrefix(path, "."), ruleJSONNumber, v)}
+		}
+		return f, nil
+	case map[string]any:
+		for k, e := range v {
+			n, err := normalize(e, path+"."+tmpl.QuoteName(k))
+			if err != nil {
+				return nil, err
+			}
+			v[k] = n
+		}
+	case []any:
+		for i, e := range v {
+			n, err := normalize(e, fmt.Sprintf("%s[%d]", path, i))
+			if err != nil {
+				return nil, err
+			}
+			v[i] = n
+		}
+	}
+	return v, nil
+}
+
+func jsonOrder(data []byte) (order, error) {
+	var top struct {
+		Step   json.RawMessage `json:"step"`
+		Inputs struct {
+			Static  json.RawMessage `json:"static"`
+			Derived json.RawMessage `json:"derived"`
+		} `json:"inputs"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return order{}, Errors{at(plainJSON(err))}
+	}
+	var ord order
+	ord.steps = jsonKeys(top.Step)
+	ord.static = jsonKeys(top.Inputs.Static)
+	ord.derived = jsonKeys(top.Inputs.Derived)
+	return ord, nil
+}
+
+// jsonKeys lists an object's keys in the order they are written.
+func jsonKeys(raw json.RawMessage) []string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return keys
+		}
+		keys = append(keys, t.(string))
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return keys
+		}
+	}
+	return keys
+}

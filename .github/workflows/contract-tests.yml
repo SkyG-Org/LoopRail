@@ -39,27 +39,27 @@ jobs:
         include:
           - tool: claude
             npm: "@agentclientprotocol/claude-agent-acp@latest"
-            packages: ./internal/harness/
+            packages: ./internal/agent/harness/
             run: ^TestACPContractClaude$
           - tool: codex
             npm: "@agentclientprotocol/codex-acp@latest"
-            packages: ./internal/harness/
+            packages: ./internal/agent/harness/
             run: ^TestACPContractCodex$
           - tool: grok
             nix: grok-build
-            packages: ./internal/harness/
+            packages: ./internal/agent/harness/
             run: ^(TestACPContractGrok|TestACPContractFailsOnABrokenCommand)$
           - tool: goose
             nix: goose-cli
-            packages: ./internal/harness/
+            packages: ./internal/agent/harness/
             run: ^TestACPContractGoose$
           - tool: pi
             npm: "pi-acp@latest @mariozechner/pi-coding-agent@latest"
-            packages: ./internal/harness/
+            packages: ./internal/agent/harness/
             run: ^TestACPContractPi$
           - tool: ollama
             nix: ollama
-            packages: ./internal/httpagent/
+            packages: ./internal/agent/httpagent/
             run: Contract|Live
             model: qwen2.5:0.5b
     steps:
