@@ -1,5 +1,5 @@
 # Running looprail built from this checkout.
-use common.nu *
+use shared.nu *
 
 # Builds looprail from the checkout into .direnv/bin. Go's build cache makes an unchanged build quick.
 def lr-bin [] {

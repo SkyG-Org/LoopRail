@@ -1,46 +1,124 @@
 #compdef looprail-dev
 
+_looprail_dev_check() {
+  if [[ $words[2] == list ]]; then
+    shift words; (( CURRENT-- ))
+    _arguments '--failed[list only the checks whose last run failed]' '--exit-code[with --failed, exit 1 when any check failed]'
+    return
+  fi
+  _arguments '--staged[check an isolated export of the index]' '1:check:(all list conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security)'
+}
+
+_looprail_dev_use() {
+  local use=$1
+  local -a subcommands
+  case $use in
+    diff) subcommands=('compute:write the change in the checkout as a diff') ;;
+    task) subcommands=('init:write the task for the coder and record where the checkout starts') ;;
+    review) subcommands=(
+      'findings:print the must_fix findings of the last review'
+      'followup:file one follow-up issue with the review findings'
+    ) ;;
+    worktree) subcommands=(
+      'add:make a worktree on a new branch from origin/main'
+      'remove:remove a merged worktree and its branch'
+    ) ;;
+    merge) subcommands=(
+      'main:merge origin/main into the branch without committing'
+      'broken:list the fix for checks a clean merge broke'
+      'commit:commit the open merge'
+    ) ;;
+    branch) subcommands=(
+      'update-main:fast-forward the local main to origin/main'
+      'commit:commit everything in the checkout'
+    ) ;;
+    ticket) subcommands=('read:read an open issue as the work for single-ticket') ;;
+    pr) subcommands=(
+      'open:push the branch and open a draft pull request'
+      'merge:push the branch and merge its pull request'
+    ) ;;
+    wave) subcommands=(
+      'plan:plan the first wave with an open ticket'
+      'done:exit 1 when the next wave should run'
+      'report:report the waves and their tickets'
+    ) ;;
+    release) subcommands=(
+      'check:find the last release and whether looprail changed since it'
+      'docs:commit the synced docs and push main'
+      'version:build looprail with Nix and read its version'
+      'build:build one static release binary'
+      'publish:publish the GitHub release with the binaries'
+    ) ;;
+  esac
+  _arguments -C '1: :->subcommand' '*:: :->args' && return
+  case $state in
+    subcommand) _describe -t commands "looprail-dev $use command" subcommands ;;
+    args)
+      case "$use $words[1]" in
+        'task init')
+          _arguments '--feedback=[review feedback on work already done]:feedback:' '1:task:' ;;
+        'diff compute')
+          _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
+        'review findings')
+          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' ;;
+        'review followup')
+          _arguments '1:issue:' '2:title:' '3:pr:' ;;
+        'worktree add')
+          _arguments '1:branch:' '2:root:_files -/' ;;
+        'worktree remove')
+          _arguments '1:path:_files -/' ;;
+        'merge broken')
+          _arguments '1:conflicted:(true false)' ;;
+        'branch commit')
+          _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
+        'ticket read')
+          _arguments '1:issue:' '2:root:_files -/' ;;
+        'pr open')
+          _arguments '1:issue:' '2:title:' ;;
+        'pr merge')
+          _arguments '1:url:' ;;
+        'wave plan')
+          _arguments '1:waves:' '2:root:_files -/' ;;
+        'wave done')
+          _arguments '1:waves:' '2:wave:' ;;
+        'wave report')
+          _arguments '1:waves:' ;;
+        'release check')
+          _arguments '1:since:' ;;
+        'release build')
+          _arguments '1:os:(linux darwin)' '2:arch:(amd64 arm64)' '3:version:' ;;
+        'release publish')
+          _arguments '1:version:' '2:notes:' ;;
+      esac ;;
+  esac
+}
+
 _looprail_dev() {
   local -a commands
   commands=(
-    'check:run read-only named checks'
-    'list-checks:list check names as JSON'
-    'task-init:write the task for the coder and record where the checkout starts'
-    'diff-compute:write the change in the checkout as a diff'
-    'review-findings:print the must_fix findings of the last review'
-    'worktree-add:make a worktree on a new branch from origin/main'
-    'merge-main:merge origin/main into the branch without committing'
-    'merge-broken:list the fix for checks a clean merge broke'
-    'merge-commit:commit the open merge'
-    'worktree-remove:remove a merged worktree and its branch'
-    'main-update:fast-forward the local main to origin/main'
-    'commit:commit everything in the checkout'
-    'ticket:read an open issue as the work for single-ticket'
-    'pr-open:push the branch and open a draft pull request'
-    'pr-merge:push the branch and merge its pull request'
-    'followup:file one follow-up issue with the review findings'
-    'wave-plan:plan the first wave with an open ticket'
-    'wave-done:exit 1 when the next wave should run'
-    'wave-report:report the waves and their tickets'
-    'release-check:find the last release and whether looprail changed since it'
-    'release-docs:commit the synced docs and push main'
-    'release-version:build looprail with Nix and read its version'
-    'release-build:build one static release binary'
-    'release-publish:publish the GitHub release with the binaries'
+    'check:run read-only named checks, or list them'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
     'run:build looprail from the checkout and run it'
     'demo:run the dummy looprail in web mode'
+    'diff:the change in the checkout'
+    'task:the task for the coder'
+    'review:the findings of the review'
+    'worktree:worktrees on new branches from origin/main'
+    'merge:merging origin/main into the branch'
+    'branch:the local main and commits on the current branch'
+    'ticket:GitHub issues as work for single-ticket'
+    "pr:the branch's pull request"
+    'wave:tickets run in waves'
+    'release:releasing looprail from main'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
   case $state in
     command) _describe -t commands 'looprail-dev command' commands ;;
     args)
       case $words[1] in
-        check)
-          _arguments '--staged[check an isolated export of the index]' \
-            '1:check:(all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security)' ;;
+        check) _looprail_dev_check ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \
@@ -56,30 +134,10 @@ _looprail_dev() {
           _arguments \
             '--check[fail if generating changes any file]' \
             '1:generator:(spec pages all)' ;;
-        list-checks)
-          _arguments '--failed[list only the checks whose last run failed]' '--exit-code[with --failed, exit 1 when any check failed]' ;;
-        task-init)
-          _arguments '--feedback=[review feedback on work already done]:feedback:' '1:task:' ;;
-        diff-compute)
-          _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
-        review-findings)
-          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' ;;
-        worktree-add)
-          _arguments '1:branch:' '2:root:_files -/' ;;
-        merge-broken)
-          _arguments '1:conflicted:(true false)' ;;
-        commit)
-          _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
-        release-check)
-          _arguments '1:since:' ;;
-        release-build)
-          _arguments '1:os:(linux darwin)' '2:arch:(amd64 arm64)' '3:version:' ;;
-        release-publish)
-          _arguments '1:version:' '2:notes:' ;;
-        worktree-remove)
-          _arguments '1:path:_files -/' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
+        diff | task | review | worktree | merge | branch | ticket | pr | wave | release)
+          _looprail_dev_use $words[1] ;;
       esac ;;
   esac
 }

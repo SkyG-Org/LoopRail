@@ -1,5 +1,5 @@
 # Formatting, vet and staticcheck.
-use common.nu *
+use shared.nu *
 
 def go-lint-steps [] {
   [

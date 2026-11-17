@@ -1,5 +1,8 @@
 # Tickets taken in waves, each wave only once the ones before it are closed.
 
+# Commands for running tickets in waves.
+export def "main wave" [] { help main wave }
+
 # WAVES as lists of issue numbers: commas between tickets, semicolons between
 # waves, as in "16,17;19,20,21". A # before a number is allowed.
 export def parse-waves [waves: string] {
@@ -37,7 +40,7 @@ export def more-waves [waves: list, wave: int, open: list<int>] {
 #
 # Prints {"wave": <n, 0 when no ticket is open>, "items": [{"issue", "worktrees_root"}]},
 # the wave's open tickets as single-ticket inputs.
-export def "main wave-plan" [
+export def "main wave plan" [
   waves: string # issue numbers, commas between tickets and semicolons between waves
   root: string = ".worktrees" # the folder the worktrees live in
 ] {
@@ -49,7 +52,7 @@ export def "main wave-plan" [
 # closed and a later wave has an open one. Exits 0 when there is nothing left to
 # run, or when a ticket up to WAVE is still open, so no wave builds on a change
 # that is not on main.
-export def "main wave-done" [
+export def "main wave done" [
   waves: string # issue numbers, commas between tickets and semicolons between waves
   wave: int # the wave that just ran
 ] {
@@ -63,7 +66,7 @@ export def "main wave-done" [
 # Report every wave's tickets and their state to .tmp/waves/report.md.
 #
 # Prints the report on stderr and {"file": <path>, "open": <tickets still open>}.
-export def "main wave-report" [
+export def "main wave report" [
   waves: string # issue numbers, commas between tickets and semicolons between waves
 ] {
   let parsed = parse-waves $waves

@@ -1,5 +1,5 @@
 # Generated contracts and pages.
-use common.nu *
+use shared.nu *
 
 # Regenerate generated files. WHAT is spec, pages or all.
 #
