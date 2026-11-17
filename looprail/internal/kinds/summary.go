@@ -10,14 +10,13 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // summariseOwn asks a failed step's own session, before it closes, what
 // failed and why. It gives up after t.SummaryWait, when the summary is
 // engine.NoSummary.
-func summariseOwn(ctx context.Context, t *engine.Task, s *harness.Session, failure error) string {
+func summariseOwn(ctx context.Context, t *engine.Task, s conversation, failure error) string {
 	ctx, cancel := context.WithTimeout(ctx, t.SummaryWait)
 	defer cancel()
 	turn, err := s.Prompt(ctx, ownSummaryPrompt(failure))

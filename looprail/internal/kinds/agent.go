@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/localagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
@@ -30,6 +31,8 @@ type Agent struct {
 	// grace is how long a turn waits for a background task's autonomous
 	// turn. Zero is bgtask.DefaultGrace.
 	grace time.Duration
+	// load loads a goinfer model. Nil is localagent.Load.
+	load func(path string, config map[string]string) (localagent.Model, error)
 }
 
 func (a Agent) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -76,9 +79,9 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		defer s.b.bind(nil)
 	}
 	s.SetIdleLimit(t.Step.IdleWait())
-	res := turns(ctx, t, s.Session, prompt)
+	res := turns(ctx, t, s.conversation, prompt)
 	if summarisable(ctx, t, res) {
-		res.Summary = summariseOwn(ctx, t, s.Session, res.Err)
+		res.Summary = summariseOwn(ctx, t, s.conversation, res.Err)
 	}
 	return res
 }
@@ -92,10 +95,26 @@ type unit struct {
 	servers []harness.MCPServer
 }
 
-// live is a started harness and the unit it reports to, which changes when
+// conversation is a session a step prompts: an ACP harness's, or one
+// looprail runs itself.
+type conversation interface {
+	Prompt(ctx context.Context, text string) (harness.Turn, error)
+	BackgroundTasks() bool
+	SetIdleLimit(time.Duration)
+	Exited() bool
+	Close() error
+}
+
+// outputsPrompter is a conversation that can hold its reply to the JSON
+// schema of a step's outputs.
+type outputsPrompter interface {
+	PromptOutputs(ctx context.Context, text string, schema []byte) (harness.Turn, error)
+}
+
+// live is a started session and the unit it reports to, which changes when
 // the engine keeps the session for a later unit.
 type live struct {
-	*harness.Session
+	conversation
 	b *binding
 }
 
@@ -213,6 +232,9 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *looprail.NamedAgen
 }
 
 func (a Agent) startRow(ctx context.Context, u unit, row looprail.LLM) (*live, error) {
+	if len(row.Command) == 0 && row.Provider == looprail.ProviderGoinfer {
+		return a.startLocal(u, row)
+	}
 	if len(row.Command) == 0 && slices.Contains(looprail.HTTPProviders, row.Provider) {
 		return nil, fmt.Errorf("provider %s is reached over HTTP, which looprail cannot start a session of yet", row.Provider)
 	}
@@ -272,14 +294,24 @@ func harnessCommands(f *looprail.File) map[string][]string {
 
 // turns sends the prompt and reads the step's outputs from the reply,
 // asking again for JSON it cannot use.
-func turns(ctx context.Context, t *engine.Task, s *harness.Session, prompt string) engine.Result {
+func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) engine.Result {
 	gate := t.Step.Kind == looprail.KindAgentGate
 	res := engine.Result{}
 	text := prompt
 	var outputs map[string]any
 	var used harness.Usage
+	send := s.Prompt
+	if p, ok := s.(outputsPrompter); ok {
+		schema, err := OutputSchema(t.Step)
+		if err != nil {
+			return engine.Result{Err: err}
+		}
+		send = func(ctx context.Context, text string) (harness.Turn, error) {
+			return p.PromptOutputs(ctx, text, schema)
+		}
+	}
 	for fix := 0; ; fix++ {
-		turn, err := s.Prompt(ctx, text)
+		turn, err := send(ctx, text)
 		usage := turn.Usage
 		spend(t, engine.Spend{In: usage.InputTokens + usage.CachedRead + usage.CachedWrite, Out: usage.OutputTokens, Ended: true})
 		used = used.Add(usage)
@@ -508,7 +540,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	if err != nil {
 		return nil, err
 	}
-	return &live{Session: s, b: b}, nil
+	return &live{conversation: s, b: b}, nil
 }
 
 // binding is the unit a session reports to. Nil, between the units of a
