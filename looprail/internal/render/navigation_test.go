@@ -94,7 +94,7 @@ looprail = "child.toml"
 	if err := f.LoadRuns(dir); err != nil {
 		t.Fatal(err)
 	}
-	page, err := Live(f)
+	page, err := Live(f, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
