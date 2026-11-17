@@ -357,10 +357,10 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 			prompt += "Full log: " + q.Failure.Log + "\n"
 		}
 		if q.Failure.Summary != "" {
-			prompt += "Summary: " + q.Failure.Summary + "\n"
+			prompt += "Explanation: " + q.Failure.Summary + "\n"
 		}
 		if q.Failure.Reply != "" {
-			prompt += "The agent replies:\n" + strings.TrimRight(q.Failure.Reply, "\n") + "\n"
+			prompt += "The agent replied:\n" + strings.TrimRight(q.Failure.Reply, "\n") + "\n"
 		}
 		if q.Failure.SessionError != "" {
 			prompt += q.Failure.SessionError + "\n"
@@ -368,14 +368,11 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 	}
 	if len(q.Choices) > 0 {
 		prompt += "Choose " + strings.Join(q.Choices, ", ") + ", or type an answer.\n"
-		if slices.Contains(q.Choices, engine.ActionRetry) {
-			prompt += "Type retry: and your feedback to retry with it.\n"
-		}
 		if slices.Contains(q.Choices, engine.ActionFeedback) {
-			prompt += "Type feedback: and what to tell the agent to have it fix the step and run it again.\n"
+			prompt += "Type feedback: and your feedback to send it to the agent that did the work and run the step again.\n"
 		}
 		if slices.Contains(q.Choices, engine.ActionAsk) {
-			prompt += "Type ask: and a question to ask the agent about the failure.\n"
+			prompt += "Type ask: and your question to ask the agent that did the work.\n"
 		}
 	}
 	text, err := t.line(ctx, prompt+"> ")
@@ -386,11 +383,11 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 }
 
 // choose is the answer text typed: the choice it names, in any case, or
-// plain text. "retry: <feedback>", "feedback: <text>" and "ask: <text>"
-// carry their text, when the action is a choice.
+// plain text. "feedback: <text>" and "ask: <text>" send the text with the
+// action, when it is a choice.
 func choose(choices []string, text string) engine.Answer {
 	if head, rest, ok := strings.Cut(text, ":"); ok {
-		for _, a := range []string{engine.ActionRetry, engine.ActionFeedback, engine.ActionAsk} {
+		for _, a := range []string{engine.ActionFeedback, engine.ActionAsk} {
 			if slices.Contains(choices, a) && strings.EqualFold(strings.TrimSpace(head), a) {
 				return engine.Answer{Action: a, Text: strings.TrimSpace(rest)}
 			}

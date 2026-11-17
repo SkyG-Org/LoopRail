@@ -1228,7 +1228,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // A failure the run asks about is a question named after the failed step
   // until requests carry their choices.
-  function isFailure(r) { return r.kind === 'question' && (Array.isArray(r.choices) || /^Step .+ failed: /.test(r.ask || '')); }
+  function isFailure(r) { return r.kind === 'question' && (!!r.failure || Array.isArray(r.choices) || /^Step .+ failed: /.test(r.ask || '')); }
   function failureRequest(name) { return Array.from(requests.values()).find(function (r) { return r.step === name && isFailure(r); }) || null; }
 
   // failureOf finds what the failure modal shows for a box: the failure the
@@ -1241,21 +1241,26 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function failureText(r, v) {
+    if (r && r.failure && r.failure.error) return r.failure.error;
     if (v && v.error) return v.error;
     return r ? r.ask.replace(/^Step .+? failed: /, '').replace(/\. Continue, or stop\?$/, '') : '';
   }
 
   // choicesOf is what the modal offers: the request's own choices, each
   // posted as an action, or Continue and Stop posted as the text answer the
-  // question takes.
+  // question takes. An entry with no action is left out.
+  var choiceLabels = { retry: 'Retry Step', skip: 'Skip', stop: 'Stop', feedback: 'Feedback', ask: 'Ask' };
   function choicesOf(r) {
-    if (!Array.isArray(r.choices) || !r.choices.length) return [{ label: 'Continue', text: 'continue', primary: true }, { label: 'Stop the run', text: 'stop' }];
-    return r.choices.map(function (c, i) {
-      if (typeof c === 'string') c = { action: c };
-      var label = c.label || c.action.charAt(0).toUpperCase() + c.action.slice(1);
-      return { action: c.action, label: label, text: c.text, primary: i === 0 };
+    var offered = Array.isArray(r.choices) ? r.choices.filter(function (c) { return typeof c === 'string' && c; }) : [];
+    if (!offered.length) return [{ label: 'Continue', text: 'continue', primary: true }, { label: 'Stop the run', text: 'stop' }];
+    return offered.map(function (c, i) {
+      return { action: c, label: choiceLabels[c] || c.charAt(0).toUpperCase() + c.slice(1), primary: i === 0 };
     });
   }
+
+  // Feedback and ask send the box's text to the agent that did the work;
+  // every other choice sends none.
+  function takesText(c) { return c.action === 'feedback' || c.action === 'ask'; }
 
   function answerButton(r) {
     var b = el('button', 'btn primary', 'Answer the failure');
@@ -1287,17 +1292,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var body = [head];
     if (v) body.push(statusLine(v, el('strong', 'xname', v.name)));
     body.push(el('h3', '', 'Error'), el('pre', 'err', failureText(r, v) || 'The step left no error.'));
-    var summary = v && (v.outputs && typeof v.outputs.summary === 'string' ? v.outputs.summary : v.output);
-    if (summary) body.push(el('h3', '', 'Summary'), el('pre', 'summary', summary));
     var f = r && r.failure;
+    if (f && f.summary) body.push(el('h3', '', 'Explanation'), el('pre', 'summary', f.summary));
+    if (f && f.reply) body.push(el('h3', '', 'The agent replied'), el('pre', 'summary', f.reply));
     if (f && f.session_error) body.push(el('h3', '', 'The agent\'s session failed'), el('pre', 'err', f.session_error));
-    if (f && f.reply) body.push(el('h3', '', 'The agent replies'), el('pre', 'summary', f.reply));
     if (r) {
       var form = el('form', 'failform'), choices = choicesOf(r), feedback = null;
       form.noValidate = true;
-      var takesText = function (c) { return c.action === 'retry' || c.action === 'feedback' || c.action === 'ask'; };
       if (choices.some(takesText)) {
-        var lab = el('label', '', choices.some(function (c) { return c.action === 'ask'; }) ? 'Feedback for the retry, or what to ask the agent' : 'Feedback for the retry');
+        var lab = el('label', '', 'To the agent that did the work: Feedback runs the step again with it, Ask gets its reply here');
         feedback = el('textarea');
         feedback.rows = 3;
         feedback.id = 'failmodal-feedback';
@@ -1310,7 +1313,8 @@ document.addEventListener('DOMContentLoaded', function () {
         b.type = 'button';
         b.dataset.action = c.action || c.text;
         b.addEventListener('click', function () {
-          var answer = c.action ? { action: c.action, text: takesText(c) && feedback ? feedback.value : c.text || c.action } : { text: c.text };
+          var answer = c.action ? { action: c.action } : { text: c.text };
+          if (takesText(c) && feedback && feedback.value.trim()) answer.text = feedback.value;
           post(r, answer, form, closeFailure);
         });
         actions.append(b);

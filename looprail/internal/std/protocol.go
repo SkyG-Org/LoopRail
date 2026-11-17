@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -82,7 +83,7 @@ func Protocol() ([]Message, error) {
 		},
 		line("question", "event", "A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?",
 			question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/ci/run-0.log. Continue, or stop?",
-				Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/ci/run-0.log", Summary: "TestLogin fails"}}, question{}),
+				Choices: append(slices.Clone(engine.FailureChoices), engine.ActionFeedback, engine.ActionAsk), Failure: &engine.Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/ci/run-0.log", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}}, question{}),
 		line("limits", "event", "How many units hold a slot of each limit key, and how many wait for one. At most once every 250 ms, and only when the numbers changed; the last numbers always go out before done.",
 			limitsEvent{Event: "limits", Limits: map[string]limit{
 				"agent.claude-agent-acp": {Max: 2, InUse: 2, Waiting: &waiting},
@@ -97,7 +98,7 @@ func Protocol() ([]Message, error) {
 		line("continue", "reply", "Answers a checkpoint event. Anything other than true or false gets bad input with field continue.",
 			continueReply{Continue: &accepted}, continueReply{}),
 		line("answer", "reply", "Answers a question, with action, text or both. Answer by the question's id: answer is a question id first, and a step name only when no waiting question has that id, so a step named like an id, such as q2, is answered by name only while no question q2 waits. The step name is kept for older producers. For a for_each step, answer each question by its id. An action the question does not offer gets bad input with field action, and the question still waits. An answer with text alone means what it always has: stop stops, and anything else continues past a failure.",
-			answerReply{Answer: "q3", Action: "skip", Text: "the flake is known"}, answerReply{}),
+			answerReply{Answer: "q3", Action: "feedback", Text: "The login fixture is in testdata; use it."}, answerReply{}),
 	}
 	for i := range msgs {
 		if err := documented(msgs[i]); err != nil {
@@ -296,8 +297,8 @@ var protocolFields = map[string]wireField{
 	"step.files.commands":           {Type: "array of string", What: "The commands the step ran, in order, repeats included."},
 	"step.files.commands_dropped":   {Type: "integer", What: "Commands run past the first 200, not listed. Left out when none."},
 	"step.waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: nbot-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
-	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry: 1 for the first. Absent before any retry. Retries do not count in loops."},
-	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, absent when they said nothing. The step event of each retry carries its own."},
+	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops."},
+	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
 	"step.session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
 
 	"question.event": {Type: "string", What: "Always question."},
