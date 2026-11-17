@@ -1,5 +1,6 @@
-// Command looprail-gen writes looprail's SPEC.md, looprail.schema.json, PROTOCOL.md and
-// MCP.md from the code. With -pages it writes only docs/looprail.html.
+// Command looprail-gen writes looprail's spec pages in docs/spec,
+// looprail.schema.json, PROTOCOL.md and MCP.md from the code. With -pages it
+// writes only docs/looprail.html.
 // Run it from looprail/: go run ./cmd/looprail-gen
 package main
 
@@ -7,6 +8,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -32,7 +34,7 @@ func run(pages bool) error {
 	if pages {
 		return guidedoc.WritePage()
 	}
-	md, err := specdoc.Markdown()
+	spec, err := specdoc.Pages()
 	if err != nil {
 		return err
 	}
@@ -40,15 +42,69 @@ func run(pages bool) error {
 	if err != nil {
 		return err
 	}
-	for name, data := range map[string][]byte{specdoc.MarkdownFile: md, specdoc.SchemaFile: schema} {
-		path := filepath.Join(dir, name)
-		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
-			continue
-		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
+	files := map[string][]byte{specdoc.SchemaFile: schema}
+	for _, p := range spec {
+		files[filepath.Join(specdoc.Dir, p.Path)] = p.Text
+	}
+	for path, data := range files {
+		if err := put(filepath.Join(dir, path), data); err != nil {
 			return err
 		}
-		fmt.Printf("wrote %s\n", path)
+	}
+	if err := prune(filepath.Join(dir, specdoc.Dir), files); err != nil {
+		return err
 	}
 	return guidedoc.Write()
+}
+
+func put(path string, data []byte) error {
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s\n", path)
+	return nil
+}
+
+// prune removes every file of the spec's folder the generator did not
+// write, and the folders that leaves empty.
+func prune(root string, written map[string][]byte) error {
+	var dirs []string
+	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			dirs = append(dirs, path)
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if _, ok := written[rel]; ok {
+			return nil
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		fmt.Printf("removed %s\n", path)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i > 0; i-- {
+		if entries, err := os.ReadDir(dirs[i]); err == nil && len(entries) == 0 {
+			if err := os.Remove(dirs[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

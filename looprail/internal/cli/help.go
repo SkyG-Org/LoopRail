@@ -36,7 +36,7 @@ var commandGroups = []commandGroup{
 		{"render", "[looprail|folder]", "Draw a looprail, or a folder's looprails, as one HTML page", "The page has an outline, a graph drawn left to right and a panel for each step, with its description, what it reads and writes, its brief, and the looprail a looprail step runs. A folder's page lists its .toml and .json looprails, those that do not load with their errors, and moves between them. With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none. Writes the page to the temp dir and opens it with $BROWSER, or xdg-open or open; when no browser opens, serves it on 127.0.0.1 until Ctrl-C. --raw prints it to stdout and --out writes it to a file, and neither opens anything."},
 		{"doctor", "[looprail]", "Check the harnesses a looprail uses",
 			"Starts each harness and applies its model. With no looprail, reports the harnesses on PATH."},
-		{"spec", "", "Print the looprail file format", "Markdown, or a JSON Schema with --json."},
+		{"spec", "[page]", "Print the looprail file format", "With no page, the index, which names every page; with a page, such as kinds/api, that page; with --all, every page as one document. A page that does not exist exits 2, naming the pages. --json prints the format as a JSON Schema instead."},
 	}},
 	{"Setup", []command{
 		{"install", "", "Add the skill and MCP server to your agents",

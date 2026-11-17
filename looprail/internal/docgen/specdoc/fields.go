@@ -40,7 +40,7 @@ type field struct {
 	// Blank marks an optional string the loader reads as unset when empty,
 	// so the schema lets "" through its enum or pattern.
 	Blank bool
-	// Type is how SPEC.md names the type, where the Go type says too little.
+	// Type is how the spec names the type, where the Go type says too little.
 	Type string
 }
 
@@ -430,6 +430,33 @@ var typeDescs = map[string]string{
 	"int":    "A whole number, within `min` and `max`.",
 	"float":  "A number, within `min` and `max`.",
 	"list":   "A JSON list. With `items`, each item is an object holding those fields.",
+}
+
+// kindOutputDescs says what outputs a kind sets itself, for the kinds
+// spec.KindOutputs does not list.
+var kindOutputDescs = map[string]string{
+	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
+	spec.KindHuman:         "`answer`, a string: the reply",
+	spec.KindDecisionModel: "one per question, of the same name",
+}
+
+// groupDescs says in one sentence what each rule group checks. Its page
+// and the index show it.
+var groupDescs = map[string]string{
+	"file":           "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
+	"inputs":         "Derived inputs, and the defaults of static ones.",
+	"types":          "The declarations of inputs, outputs and item fields: their types, bounds and defaults.",
+	"steps":          "A step's name, kind and description, and the fields each kind needs, may set and may not.",
+	"agents":         "Named agents, their llm rows, harnesses, and the agent a step names.",
+	"loops":          "`needs`, `on_fail`, `max_loops` and `max_retries`.",
+	"templates":      "The form of a `{{ }}` template and the expression it holds.",
+	"references":     "What a reference may name, and where it may appear.",
+	"when":           "The expression of `when` and the types it compares.",
+	"for-each":       "`for_each`, `each` and the fields of an item.",
+	"shell":          "Where a reference may sit in a shell command.",
+	"looprail-steps": "Looprail steps, the files they run, and their overrides.",
+	"limits":         "The `[limits]` table.",
+	"briefs":         "Reading a step's brief.",
 }
 
 var providerDescs = map[string]string{

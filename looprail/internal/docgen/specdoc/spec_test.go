@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/BurntSushi/toml"
 
@@ -294,7 +296,16 @@ func TestEveryRuleNeedsAnExample(t *testing.T) {
 }
 
 func TestOutputIsDeterministic(t *testing.T) {
-	for _, gen := range []func() ([]byte, error){Markdown, JSONSchema} {
+	joined := func() ([]byte, error) {
+		pages, err := Pages()
+		var b bytes.Buffer
+		for _, p := range pages {
+			b.WriteString(p.Path + "\n")
+			b.Write(p.Text)
+		}
+		return b.Bytes(), err
+	}
+	for _, gen := range []func() ([]byte, error){joined, All, JSONSchema} {
 		a, err := gen()
 		if err != nil {
 			t.Fatal(err)
@@ -335,24 +346,115 @@ func enumValues(typ, f string) string {
 	return ""
 }
 
-func TestMarkdownShowsEveryTable(t *testing.T) {
-	m, err := newModel()
+// changed copies the page templates, with edit applied to one.
+func changed(t *testing.T, name string, edit func(string) string) fstest.MapFS {
+	t.Helper()
+	out := fstest.MapFS{}
+	err := fs.WalkDir(templates, ".", func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(templates, p)
+		out[p] = &fstest.MapFile{Data: data}
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.Replace(specTemplate, `{% table "override" %}`, "", 1)
-	if _, err := m.markdown(text, examples); err == nil || !strings.Contains(err.Error(), "shows the table override 0 times") {
-		t.Errorf("a missing table: %v", err)
+	old, ok := out[name]
+	if !ok {
+		old = &fstest.MapFile{}
 	}
-	m, _ = newModel()
-	text = strings.Replace(specTemplate, `{% examples "shell" %}`, "", 1)
-	if _, err := m.markdown(text, examples); err == nil || !strings.Contains(err.Error(), `in the section "shell", which spec.md.tmpl shows 0 times`) {
-		t.Errorf("a missing section: %v", err)
+	text := edit(string(old.Data))
+	if text == string(old.Data) {
+		t.Fatalf("the edit changes nothing in %s", name)
 	}
-	m, _ = newModel()
-	text = strings.Replace(specTemplate, "## Briefs", "## Brief files", 1)
-	if _, err := m.markdown(text, examples); err == nil || !strings.Contains(err.Error(), "the link #briefs goes to no heading") {
-		t.Errorf("a broken link: %v", err)
+	if text == "" {
+		delete(out, name)
+	} else {
+		out[name] = &fstest.MapFile{Data: []byte(text)}
+	}
+	return out
+}
+
+func TestPagesShowEverythingOnce(t *testing.T) {
+	remove := func(s string) func(string) string {
+		return func(text string) string { return strings.Replace(text, s, "", 1) }
+	}
+	add := func(s string) func(string) string {
+		return func(text string) string { return text + s }
+	}
+	for _, tt := range []struct {
+		name, page string
+		edit       func(string) string
+		want       string
+	}{
+		{"a missing table", "kinds/looprail.md.tmpl", remove(`{% table "override" %}`), "the pages show the table override 0 times"},
+		{"a table twice", "types.md.tmpl", add(`{% table "override" %}`), "the pages show the table override 2 times"},
+		{"a missing section", "shell-quoting.md.tmpl", remove(`{% examples "shell-quoting" %}`), `in the section "shell-quoting", which the pages show 0 times`},
+		{"a missing rule index", "rules.md.tmpl", remove(`{% ruleIndex %}`), "the pages show the rule index 0 times"},
+		{"a broken anchor", "agents.md.tmpl", func(s string) string { return strings.Replace(s, "## Briefs", "## Brief files", 1) }, "the link #briefs on steps.md goes to no heading"},
+		{"a link to no page", "index.md.tmpl", add("[x](nope.md)\n"), "the link nope.md on README.md goes to no page"},
+		{"a link to no heading of a page", "index.md.tmpl", add("[x](kinds/api.md#nope)\n"), "the link kinds/api.md#nope on README.md goes to no heading"},
+		{"an anchor two pages share", "limits.md.tmpl", add("\n## Briefs\n"), "agents.md and limits.md both have the id #briefs"},
+		{"a kind with no page", "kinds/api.md.tmpl", func(string) string { return "" }, "the kind api has no page; add pages/kinds/api.md.tmpl"},
+		{"a template with no page", "kinds/bash.md.tmpl", add("Runs bash."), "pages/kinds/bash.md.tmpl is the template of no page"},
+	} {
+		m, err := newModel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.pages(changed(t, tt.page, tt.edit), examples); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: want %q, got %v", tt.name, tt.want, err)
+		}
+	}
+}
+
+func TestEveryRuleGroupHasAPage(t *testing.T) {
+	var ids []string
+	for _, g := range rules.Groups {
+		ids = append(ids, g.ID)
+	}
+	if err := described("rule group", append(ids, "new-group"), groupDescs); err == nil || !strings.Contains(err.Error(), "the rule group new-group has no description") {
+		t.Errorf("a rule group with no description: %v", err)
+	}
+	names := Names()
+	for _, k := range spec.Kinds {
+		if !slices.Contains(names, "kinds/"+k) {
+			t.Errorf("the kind %s has no page", k)
+		}
+	}
+	for _, id := range ids {
+		if !slices.Contains(names, "rules/"+id) {
+			t.Errorf("the rule group %s has no page", id)
+		}
+	}
+}
+
+func TestPageNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"": IndexName, "README.md": IndexName, "kinds/api": "kinds/api", "kinds/api.md": "kinds/api",
+		"rules/README.md": "rules", "rules/": "rules", "rules/steps.md": "rules/steps",
+	} {
+		if got := PageName(in); got != want {
+			t.Errorf("PageName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	_, err := One("nope")
+	if err == nil || !strings.Contains(err.Error(), `the spec has no page "nope"; its pages are index, file,`) {
+		t.Errorf("an unknown page: %v", err)
+	}
+}
+
+func TestAllLinksOnlyToItself(t *testing.T) {
+	all, err := All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range linkRe.FindAllStringSubmatch(outside(string(all)), -1) {
+		if !strings.HasPrefix(l[1], "#") && !external(l[1]) && l[1] != "../../looprail/"+SchemaFile {
+			t.Errorf("the whole spec links to %s", l[1])
+		}
 	}
 }
 

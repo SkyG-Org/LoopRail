@@ -1,8 +1,6 @@
 package specdoc
 
 import (
-	"bytes"
-	_ "embed"
 	"fmt"
 	"maps"
 	"regexp"
@@ -15,27 +13,20 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 )
 
-//go:embed spec.md.tmpl
-var specTemplate string
-
-func Markdown() ([]byte, error) {
-	m, err := newModel()
-	if err != nil {
-		return nil, err
-	}
-	return m.markdown(specTemplate, examples)
-}
-
-type page struct {
+type renderer struct {
 	m        *model
 	examples []example
 	errs     map[string]string
 	byRule   map[string][]example
 	tables   map[string]int
 	sections map[string]int
+	funcs    template.FuncMap
+	data     map[string]any
+	// list is every page but the index, which lists them.
+	list []Page
 }
 
-func (m *model) markdown(text string, exs []example) ([]byte, error) {
+func (m *model) renderer(exs []example) (*renderer, error) {
 	if err := described("kind", spec.Kinds, kindDescs); err != nil {
 		return nil, err
 	}
@@ -43,6 +34,13 @@ func (m *model) markdown(text string, exs []example) ([]byte, error) {
 		return nil, err
 	}
 	if err := described("provider", spec.Providers, providerDescs); err != nil {
+		return nil, err
+	}
+	var groups []string
+	for _, g := range rules.Groups {
+		groups = append(groups, g.ID)
+	}
+	if err := described("rule group", groups, groupDescs); err != nil {
 		return nil, err
 	}
 	for _, t := range spec.OutputTypes {
@@ -58,25 +56,24 @@ func (m *model) markdown(text string, exs []example) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &page{m: m, examples: exs, errs: errs, byRule: byRule, tables: map[string]int{}, sections: map[string]int{}}
-	t, err := template.New("SPEC.md").Delims("{%", "%}").Option("missingkey=error").Funcs(template.FuncMap{
-		"table":     p.table,
-		"examples":  p.section,
-		"kinds":     p.kinds,
-		"types":     p.types,
+	r := &renderer{m: m, examples: exs, errs: errs, byRule: byRule, tables: map[string]int{}, sections: map[string]int{}}
+	r.funcs = template.FuncMap{
+		"table":     r.table,
+		"examples":  r.section,
+		"kinds":     r.kinds,
+		"types":     r.types,
 		"list":      func(items []string) string { return codeList(items, "and") },
 		"orList":    func(items []string) string { return codeList(items, "or") },
 		"providers": providerList,
-		"rules":     p.rules,
-	}).Parse(text)
-	if err != nil {
-		return nil, fmt.Errorf("spec: spec.md.tmpl: %w", err)
+		"ruleIndex": r.ruleIndex,
+		"rulesOf":   rulesOf,
+		"pages":     r.pageList,
 	}
-	var b bytes.Buffer
-	data := map[string]any{
+	r.data = map[string]any{
 		"Generator":   Generator,
 		"SystemError": systemError,
 		"JSONError":   jsonError,
+		"URI":         ResourceURI,
 		"Kinds":       spec.Kinds,
 		"Providers":   spec.Providers,
 		"Statuses":    spec.Statuses,
@@ -85,20 +82,22 @@ func (m *model) markdown(text string, exs []example) ([]byte, error) {
 		"Questions":   spec.QuestionTypes,
 		"OutputsEnv":  kinds.OutputsEnv,
 		"RunDirEnv":   kinds.RunDirEnv,
-		"Common":      p.commonFields(),
+		"Common":      r.commonFields(),
 		"Denied":      spec.KindDenies[spec.KindLooprail],
 	}
-	if err := t.Execute(&b, data); err != nil {
-		return nil, fmt.Errorf("spec: spec.md.tmpl: %w", err)
+	return r, nil
+}
+
+func (r *renderer) execute(name, text string) (string, error) {
+	t, err := template.New(name).Delims("{%", "%}").Option("missingkey=error").Funcs(r.funcs).Parse(text)
+	if err != nil {
+		return "", fmt.Errorf("spec: %s: %w", name, err)
 	}
-	if err := p.complete(); err != nil {
-		return nil, err
+	var b strings.Builder
+	if err := t.Execute(&b, r.data); err != nil {
+		return "", fmt.Errorf("spec: %s: %w", name, err)
 	}
-	out := b.Bytes()
-	if err := checkLinks(out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return b.String(), nil
 }
 
 func described(what string, list []string, descs map[string]string) error {
@@ -115,18 +114,18 @@ func described(what string, list []string, descs map[string]string) error {
 	return nil
 }
 
-func (p *page) complete() error {
-	for _, t := range p.m.order {
-		if n := p.tables[t.Name]; n != 1 {
-			return fmt.Errorf("spec: spec.md.tmpl shows the table %s %d times; show it once, with {{ table %q }}", show(t.Name), n, t.Name)
+func (r *renderer) complete() error {
+	for _, t := range r.m.order {
+		if n := r.tables[t.Name]; n != 1 {
+			return fmt.Errorf("spec: the pages show the table %s %d times; show it once, with {%% table %q %%}", show(t.Name), n, t.Name)
 		}
 	}
-	for _, e := range p.examples {
-		if e.Section == ruleSection && p.sections[e.Section] != 1 {
-			return fmt.Errorf("spec: the example %s shows only its rule, and spec.md.tmpl shows the rules %d times; show them once, with {{ rules }}", e.Name, p.sections[e.Section])
+	for _, e := range r.examples {
+		if e.Section == ruleSection && r.sections[e.Section] != 1 {
+			return fmt.Errorf("spec: the example %s shows only its rule, and the pages show the rule index %d times; show it once, with {%% ruleIndex %%}", e.Name, r.sections[e.Section])
 		}
-		if p.sections[e.Section] != 1 {
-			return fmt.Errorf("spec: the example %s is in the section %q, which spec.md.tmpl shows %d times; show it once, with {{ examples %q }}", e.Name, e.Section, p.sections[e.Section], e.Section)
+		if r.sections[e.Section] != 1 {
+			return fmt.Errorf("spec: the example %s is in the section %q, which the pages show %d times; show it once, with {%% examples %q %%}", e.Name, e.Section, r.sections[e.Section], e.Section)
 		}
 	}
 	return nil
@@ -136,50 +135,50 @@ func cell(s string) string {
 	return strings.ReplaceAll(s, "|", `\|`)
 }
 
-func (p *page) table(name string) (string, error) {
-	t := p.m.byName[name]
+func (r *renderer) table(name string) (string, error) {
+	t := r.m.byName[name]
 	if t == nil {
 		return "", fmt.Errorf("no table is named %q", name)
 	}
-	p.tables[name]++
+	r.tables[name]++
 	var b strings.Builder
 	fmt.Fprintf(&b, "### %s fields\n\n", t.Title)
 	var intro []string
 	if t.Where != "" {
 		intro = append(intro, "Written as "+t.Where+".")
 	}
-	if d := p.m.tables[name].Desc; d != "" {
+	if d := r.m.tables[name].Desc; d != "" {
 		intro = append(intro, d)
 	}
 	if len(intro) > 0 {
 		b.WriteString(strings.Join(intro, " ") + "\n\n")
 	}
 	b.WriteString("| Field | Type | Required | Description |\n|---|---|---|---|\n")
-	for _, r := range t.Rows {
-		req, typ, desc := "", r.Type, r.Desc
-		if r.Required {
+	for _, row := range t.Rows {
+		req, typ, desc := "", row.Type, row.Desc
+		if row.Required {
 			req = "yes"
 		}
 		if name == "step" {
-			desc = kindNote(r.Key) + desc
+			desc = kindNote(row.Key) + desc
 		}
-		if r.Not != "" {
+		if row.Not != "" {
 			req, typ = "not allowed", "-"
-			desc += fmt.Sprintf(" Setting it fails with `%s`.", r.Not)
+			desc += fmt.Sprintf(" Setting it fails with `%s`.", row.Not)
 		}
-		if len(r.Rules) > 0 {
-			desc += " " + strings.Join(r.Rules, " ")
+		if len(row.Rules) > 0 {
+			desc += " " + strings.Join(row.Rules, " ")
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", r.Key, cell(typ), req, cell(desc))
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", row.Key, cell(typ), req, cell(desc))
 	}
 	return b.String(), nil
 }
 
-func (p *page) section(name string) (string, error) {
-	p.sections[name]++
+func (r *renderer) section(name string) (string, error) {
+	r.sections[name]++
 	var b strings.Builder
 	n := 0
-	for _, e := range p.examples {
+	for _, e := range r.examples {
 		if e.Section != name {
 			continue
 		}
@@ -193,7 +192,7 @@ func (p *page) section(name string) (string, error) {
 		} else {
 			fmt.Fprintf(&b, " Fails to load, breaking [`%s`](#%s):\n\n", e.Rule, e.Rule)
 		}
-		p.body(&b, e)
+		r.body(&b, e)
 	}
 	if n == 0 {
 		return "", fmt.Errorf("no example is in the section %q", name)
@@ -203,7 +202,7 @@ func (p *page) section(name string) (string, error) {
 
 func exampleAnchor(name string) string { return "example-" + name }
 
-func (p *page) body(b *strings.Builder, e example) {
+func (r *renderer) body(b *strings.Builder, e example) {
 	lang := "toml"
 	if e.JSON {
 		lang = "json"
@@ -213,30 +212,29 @@ func (p *page) body(b *strings.Builder, e example) {
 		fmt.Fprintf(b, "`%s`:\n\n```%s\n%s```\n\n", f, fileLang(f), e.Files[f])
 	}
 	if !e.Valid() {
-		fmt.Fprintf(b, "```\n%s\n```\n\n", p.errs[e.Name])
+		fmt.Fprintf(b, "```\n%s\n```\n\n", r.errs[e.Name])
 	}
 }
 
-// ruleSection holds the examples that only show a rule. The list of rules
-// shows them, each under its rule.
+// ruleSection holds the examples that only show a rule. The page of its
+// rule group shows each, under its rule.
 const ruleSection = ""
 
-func groupAnchor(g rules.Group) string { return slug("Rules for " + g.Title) }
+func groupAnchor(g rules.Group) string { return slug(groupTitle(g)) }
 
 func byGroup() [][]*rules.Rule {
 	out := make([][]*rules.Rule, len(rules.Groups))
-	for _, r := range rules.All() {
-		i := slices.Index(rules.Groups, r.Group)
-		out[i] = append(out[i], r)
+	for _, rule := range rules.All() {
+		i := slices.Index(rules.Groups, rule.Group)
+		out[i] = append(out[i], rule)
 	}
 	return out
 }
 
-// rules shows an index of every rule, then the rules group by group with
-// the examples that break them: those of ruleSection in full, and for the
-// others a link and the error.
-func (p *page) rules() (string, error) {
-	p.sections[ruleSection]++
+// ruleIndex shows a table of every rule, and the base file most rule
+// examples add to.
+func (r *renderer) ruleIndex() (string, error) {
+	r.sections[ruleSection]++
 	groups := byGroup()
 	var b strings.Builder
 	b.WriteString("| Rule | Group | What breaks it | The schema rejects it |\n|---|---|---|---|\n")
@@ -244,32 +242,65 @@ func (p *page) rules() (string, error) {
 		if len(groups[i]) == 0 {
 			return "", fmt.Errorf("no rule is in the group %s; give it a rule or remove it from rules.Groups", g.ID)
 		}
-		for _, r := range groups[i] {
-			fmt.Fprintf(&b, "| [`%s`](#%s) | [%s](#%s) | %s | %s |\n", r.ID, r.ID, g.Title, groupAnchor(g), cell(r.Desc), p.schemaColumn(r.ID))
+		for _, rule := range groups[i] {
+			fmt.Fprintf(&b, "| [`%s`](#%s) | [%s](#%s) | %s | %s |\n", rule.ID, rule.ID, g.Title, groupAnchor(g), cell(rule.Desc), r.schemaColumn(rule.ID))
 		}
 	}
-	fmt.Fprintf(&b, "\n<a id=\"%s\"></a>Most examples below add to this file, which loads:\n\n```toml\n%s```\n\n", baseAnchor, tight(exBase, ""))
-	for i, g := range rules.Groups {
-		fmt.Fprintf(&b, "### Rules for %s\n\n", g.Title)
-		for _, r := range groups[i] {
-			para := fmt.Sprintf("<a id=\"%s\"></a>**`%s`**: %s", r.ID, r.ID, r.Desc)
-			if why, ok := noExample[r.ID]; ok {
-				para += " No example: " + why + "."
-			}
-			for _, e := range p.byRule[r.ID] {
-				text, blocks := p.ruleExample(e)
-				para = strings.TrimSpace(para + " " + text)
-				if blocks != "" {
-					b.WriteString(para + "\n\n" + blocks)
-					para = ""
-				}
-			}
-			if para != "" {
-				b.WriteString(para + "\n\n")
+	fmt.Fprintf(&b, "\n## The base file\n\n<a id=\"%s\"></a>Most examples on the rule pages add to this file, which loads:\n\n```toml\n%s```", baseAnchor, tight(exBase, ""))
+	return b.String(), nil
+}
+
+// groupPage shows the rules of one group with the examples that break
+// them: those of ruleSection in full, and for the others a link and the
+// error.
+func (r *renderer) groupPage(g rules.Group) (string, error) {
+	rs := byGroup()[slices.Index(rules.Groups, g)]
+	if len(rs) == 0 {
+		return "", fmt.Errorf("no rule is in the group %s; give it a rule or remove it from rules.Groups", g.ID)
+	}
+	var b strings.Builder
+	b.WriteString(groupDescs[g.ID] + " Every rule is in the [index of load rules](#load-rules).\n\n")
+	for _, rule := range rs {
+		para := fmt.Sprintf("<a id=\"%s\"></a>**`%s`**: %s", rule.ID, rule.ID, rule.Desc)
+		if why, ok := noExample[rule.ID]; ok {
+			para += " No example: " + why + "."
+		}
+		for _, e := range r.byRule[rule.ID] {
+			text, blocks := r.ruleExample(e)
+			para = strings.TrimSpace(para + " " + text)
+			if blocks != "" {
+				b.WriteString(para + "\n\n" + blocks)
+				para = ""
 			}
 		}
+		if para != "" {
+			b.WriteString(para + "\n\n")
+		}
 	}
-	return strings.TrimRight(b.String(), "\n"), nil
+	return strings.TrimRight(b.String(), "\n") + "\n", nil
+}
+
+// rulesOf points a subject page at the pages of its rule groups.
+func rulesOf(ids ...string) (string, error) {
+	var links []string
+	for _, id := range ids {
+		i := slices.IndexFunc(rules.Groups, func(g rules.Group) bool { return g.ID == id })
+		if i < 0 {
+			return "", fmt.Errorf("no rule group is named %q", id)
+		}
+		links = append(links, fmt.Sprintf("[%s](#%s)", groupTitle(rules.Groups[i]), groupAnchor(rules.Groups[i])))
+	}
+	return "The load rules are in " + joinWords(links, "and") + ".", nil
+}
+
+func joinWords(items []string, conj string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " " + conj + " " + items[len(items)-1]
 }
 
 const baseAnchor = "base-file"
@@ -289,8 +320,8 @@ func tight(toml, msg string) string {
 // ruleExample shows an example more tightly than a section does: a
 // sentence, with a one-line error in it, and the blocks that follow. An
 // example that builds on the base file shows only what it adds.
-func (p *page) ruleExample(e example) (string, string) {
-	msg := p.errs[e.Name]
+func (r *renderer) ruleExample(e example) (string, string) {
+	msg := r.errs[e.Name]
 	inline := !strings.Contains(msg, "\n") && !strings.Contains(msg, "`")
 	fails := ":"
 	if inline {
@@ -332,8 +363,8 @@ func (p *page) ruleExample(e example) (string, string) {
 
 // schemaColumn says whether the schema rejects every example of the rule,
 // as TestExamplesMatchTheSchema checks.
-func (p *page) schemaColumn(id string) string {
-	exs := p.byRule[id]
+func (r *renderer) schemaColumn(id string) string {
+	exs := r.byRule[id]
 	switch {
 	case len(exs) == 0:
 		return "not known: no example"
@@ -345,7 +376,9 @@ func (p *page) schemaColumn(id string) string {
 	return "yes"
 }
 
-func (p *page) kinds() string {
+func kindLink(k string) string { return fmt.Sprintf("[`%s`](#%s)", k, slug(kindTitle(k))) }
+
+func (r *renderer) kinds() string {
 	var b strings.Builder
 	b.WriteString("| Kind | Fields it needs | Its optional fields | May declare outputs | Fails over to an agent | What it does |\n|---|---|---|---|---|---|\n")
 	for _, k := range spec.Kinds {
@@ -361,12 +394,69 @@ func (p *page) kinds() string {
 		if slices.Contains(fields, "agent") {
 			agent = "yes"
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s |\n", k, codeList(fields, "and"), optional, outs, agent, cell(kindDescs[k]))
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", kindLink(k), codeList(fields, "and"), optional, outs, agent, cell(firstSentence(kindDescs[k])))
 	}
 	return b.String()
 }
 
-func (p *page) types() string {
+// kindHeader opens the page of a kind with what the code says of it.
+func (r *renderer) kindHeader(k string) string {
+	var b strings.Builder
+	b.WriteString(kindDescs[k] + "\n\n")
+	optional := codeList(spec.KindOptional[k], "and")
+	if optional == "" {
+		optional = "none of its own"
+	}
+	common := []string{"needs", "for_each"}
+	for _, f := range spec.CommonFields {
+		if !slices.Contains(spec.KindDenies[k], f) {
+			common = append(common, f)
+		}
+	}
+	denied := codeList(spec.KindDenies[k], "or")
+	if denied == "" {
+		denied = "no common field"
+	}
+	declares := "no"
+	if spec.HasOutputs(k) {
+		declares = "yes, in `[step.<name>.outputs]`"
+	}
+	agent := "no"
+	if slices.Contains(spec.KindFields[k], "agent") {
+		agent = "yes, with `failover = \"agent\"`"
+	}
+	fmt.Fprintf(&b, "- **Needs:** %s.\n", codeList(append([]string{"kind", "description"}, spec.KindFields[k]...), "and"))
+	fmt.Fprintf(&b, "- **May set:** %s, and of the fields every kind shares, %s.\n", optional, codeList(common, "and"))
+	fmt.Fprintf(&b, "- **May not set:** %s, nor any field of another kind.\n", denied)
+	fmt.Fprintf(&b, "- **Declares outputs:** %s.\n", declares)
+	fmt.Fprintf(&b, "- **Sets outputs itself:** %s.\n", ownOutputs(k))
+	fmt.Fprintf(&b, "- **Fails over to an agent:** %s.\n\n", agent)
+	b.WriteString("The [step fields](#step-fields) table describes each field.\n\n")
+	return b.String()
+}
+
+func ownOutputs(k string) string {
+	if outs, ok := spec.KindOutputs[k]; ok {
+		var items []string
+		for _, name := range slices.Sorted(maps.Keys(outs)) {
+			items = append(items, fmt.Sprintf("`%s` (%s %s)", name, article(outs[name]), outs[name]))
+		}
+		return joinWords(items, "and") + ", besides those it declares"
+	}
+	if d, ok := kindOutputDescs[k]; ok {
+		return d
+	}
+	return "none"
+}
+
+func article(typ string) string {
+	if strings.ContainsAny(typ[:1], "aeiou") {
+		return "an"
+	}
+	return "a"
+}
+
+func (r *renderer) types() string {
 	var b strings.Builder
 	b.WriteString("| Type | Input | Output or item field | Fields besides `type` | Holds |\n|---|---|---|---|---|\n")
 	for _, t := range spec.OutputTypes {
@@ -383,60 +473,25 @@ func (p *page) types() string {
 	return b.String()
 }
 
-var (
-	headingRe = regexp.MustCompile(`(?m)^#+ (.+)$`)
-	idRe      = regexp.MustCompile(`<a id="([^"]+)"></a>`)
-	linkRe    = regexp.MustCompile(`\]\(#([^)]+)\)`)
-)
-
-func slug(heading string) string {
+// pageList is the index's table of every other page.
+func (r *renderer) pageList() string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(heading) {
-		switch {
-		case r == ' ':
-			b.WriteRune('-')
-		case r == '-' || r == '_' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
-			b.WriteRune(r)
+	b.WriteString("| Page | `page` | Resource | What it holds |\n|---|---|---|---|\n")
+	for _, p := range r.list {
+		if p.Name == IndexName {
+			continue
 		}
+		fmt.Fprintf(&b, "| [%s](#%s) | `%s` | `%s/%s` | %s |\n", p.Title, slug(p.Title), p.Name, ResourceURI, p.Name, cell(p.Summary))
 	}
 	return b.String()
 }
 
-func checkLinks(md []byte) error {
-	var outside bytes.Buffer
-	for i, part := range strings.Split(string(md), "```") {
-		if i%2 == 0 {
-			outside.WriteString(part)
-		}
-	}
-	anchors := map[string]bool{}
-	var ids []string
-	for _, h := range headingRe.FindAllStringSubmatch(outside.String(), -1) {
-		ids = append(ids, slug(h[1]))
-	}
-	for _, a := range idRe.FindAllStringSubmatch(outside.String(), -1) {
-		ids = append(ids, a[1])
-	}
-	for _, s := range ids {
-		if anchors[s] {
-			return fmt.Errorf("spec: two headings or anchors have the id #%s", s)
-		}
-		anchors[s] = true
-	}
-	for _, l := range linkRe.FindAllStringSubmatch(outside.String(), -1) {
-		if !anchors[l[1]] {
-			return fmt.Errorf("spec: the link #%s goes to no heading", l[1])
-		}
-	}
-	return nil
-}
-
-func (p *page) commonFields() []string {
+func (r *renderer) commonFields() []string {
 	own := kindOwnFields()
 	var out []string
-	for _, r := range p.m.byName["step"].Rows {
-		if r.Key != "kind" && r.Key != "description" && r.Key != "outputs" && !slices.Contains(own, r.Key) {
-			out = append(out, r.Key)
+	for _, row := range r.m.byName["step"].Rows {
+		if row.Key != "kind" && row.Key != "description" && row.Key != "outputs" && !slices.Contains(own, row.Key) {
+			out = append(out, row.Key)
 		}
 	}
 	return out
@@ -446,7 +501,7 @@ func kindNote(key string) string {
 	var ks []string
 	for _, k := range spec.Kinds {
 		if slices.Contains(spec.KindFields[k], key) || slices.Contains(spec.KindOptional[k], key) || key == "outputs" && spec.HasOutputs(k) {
-			ks = append(ks, "`"+k+"`")
+			ks = append(ks, kindLink(k))
 		}
 	}
 	if len(ks) > 0 {
@@ -455,7 +510,7 @@ func kindNote(key string) string {
 	var not []string
 	for _, k := range spec.Kinds {
 		if slices.Contains(spec.KindDenies[k], key) {
-			not = append(not, "`"+k+"`")
+			not = append(not, kindLink(k))
 		}
 	}
 	if len(not) > 0 {

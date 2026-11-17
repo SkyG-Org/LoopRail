@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
@@ -80,14 +81,23 @@ func build() (protocol, mcp, page []byte, err error) {
 }
 
 // files is where each Markdown file sits on the page, so a link between them
-// becomes an anchor.
-var files = map[string]lrinfo.File{
-	"README.md":           {Home: "summary"},
-	"looprail-install.md": {Home: "install", Prefix: "install-"},
-	"SPEC.md":             {Home: "format", Prefix: "format-"},
-	"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
-	"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
-}
+// becomes an anchor. Each page of the spec is a section of the format.
+var files = func() map[string]lrinfo.File {
+	out := map[string]lrinfo.File{
+		"README.md":           {Home: "summary"},
+		"looprail-install.md": {Home: "install", Prefix: "install-"},
+		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
+		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
+	}
+	for _, p := range specdoc.List() {
+		home := "format-" + lrinfo.Slug(p.Title)
+		if p.Name == specdoc.IndexName {
+			home = "format"
+		}
+		out["spec/"+p.Path] = lrinfo.File{Home: home, Prefix: "format-"}
+	}
+	return out
+}()
 
 // usageGroups places README.md's sections in the page's contents. A section
 // that is neither here nor in usageLeftOut fails the build of the page.
@@ -121,7 +131,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 	if err != nil {
 		return nil, err
 	}
-	format, err := specdoc.Markdown()
+	format, err := specdoc.All()
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +231,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 			return nil, fmt.Errorf("the page's banner links to %q, and the page has no section with that anchor", l.Href)
 		}
 	}
-	return []byte(lrinfo.Page(lrinfo.Doc{
+	page := lrinfo.Page(lrinfo.Doc{
 		Title:   "nBot Looprails guide",
 		Brand:   "nBot Looprails",
 		Lead:    "Looprail files that a program runs: what they are, how to run one, and the file format, MCP tools and stdio protocol, generated from the code.",
@@ -231,7 +241,30 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		Other:   lrinfo.Link{Label: "nBot guide →", Href: "nbot.html"},
 		Nav:     nav,
 		Blocks:  blocks,
-	})), nil
+	})
+	if err := checkAnchors(page); err != nil {
+		return nil, err
+	}
+	return []byte(page), nil
+}
+
+var (
+	hrefRE = regexp.MustCompile(`href="#([^"]+)"`)
+	idRE   = regexp.MustCompile(`id="([^"]+)"`)
+)
+
+// checkAnchors fails on a link of the page to an anchor it does not have.
+func checkAnchors(page string) error {
+	ids := map[string]bool{}
+	for _, m := range idRE.FindAllStringSubmatch(page, -1) {
+		ids[m[1]] = true
+	}
+	for _, m := range hrefRE.FindAllStringSubmatch(page, -1) {
+		if !ids[m[1]] {
+			return fmt.Errorf("the page links to #%s, and it has no such anchor", m[1])
+		}
+	}
+	return nil
 }
 
 // slotted puts a slot where each generated table of a Markdown file is, so

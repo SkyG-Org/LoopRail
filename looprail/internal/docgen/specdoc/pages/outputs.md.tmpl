@@ -1,0 +1,16 @@
+A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> }}`. Agent, agent-gate, shell, shell-gate, api and mcp steps declare theirs in `[step.<name>.outputs]`, and must set exactly those (an api or mcp step picks them out of an answer that may hold more): a missing output, an undeclared one, a value of the wrong type or out of bounds fails the step. The other kinds' outputs are set by the kind:
+
+- A human step has `answer`, a string.
+- An agent-gate has `verdict`, a string, besides those it declares. It may not declare `verdict` itself.
+- A decision-model step has one output per question: a `choice` is an enum of its criteria keys, `yes-no` a float from 0 to 1, and `score` a float.
+- An api step has `status_code`, an int, and `body`, a string, and an mcp step has `text`, a string, besides those they declare. Neither may declare its own: see [`api` steps](#api-steps) and [`mcp` steps](#mcp-steps).
+
+The outputs a kind sets are never declared, so they carry no `description`: a declared output needs one, and these are exempt. Writing one for them is not a way to describe them either: a human or decision-model step that sets `outputs` fails because its kind has none, and an agent-gate that declares `verdict` fails because it is the gate's own.
+
+A shell step's commands write the outputs to the file named by `${% .OutputsEnv %}`, which is empty when the step starts: either `KEY=value` lines, appended by any of the commands, a later line winning, or one JSON object. A `list` must be written as JSON. `${% .RunDirEnv %}` holds the run folder's absolute path, for files a later step reads. An agent step's last message must end with one JSON object holding the outputs (a closing code fence after it is allowed); the prompt lists the fields it must hold.
+
+{% table "output" %}
+{% table "item" %}
+{% examples "outputs" %}
+
+{% rulesOf "types" "steps" %}

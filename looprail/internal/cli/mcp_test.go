@@ -21,11 +21,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
 const processMarker = "looprail-process"
@@ -253,29 +253,47 @@ func TestMCPToolsAndResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resources.Resources) != 4 {
+	pages := lrinfo.SpecPages()
+	if len(resources.Resources) != 2+2*len(pages) {
 		t.Errorf("resources %v", resources.Resources)
 	}
 
-	want, err := specdoc.Markdown()
-	if err != nil {
-		t.Fatal(err)
-	}
 	for uri, tool := range map[string]string{
-		mcpserver.SpecURI: "get_looprail_file_spec", mcpserver.GuideURI: "get_looprail_guide",
-		mcpserver.LegacySpecURI: "get_workflow_file_spec", mcpserver.LegacyGuideURI: "get_workflow_guide",
+		mcpserver.GuideURI: "get_looprail_guide", mcpserver.LegacyGuideURI: "get_workflow_guide",
 	} {
 		res, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
 		if err != nil {
 			t.Fatalf("%s: %v", uri, err)
 		}
-		twin := h.ok(tool, map[string]any{}, nil)
-		if res.Contents[0].Text != twin || twin == "" {
+		if twin := h.ok(tool, map[string]any{}, nil); res.Contents[0].Text != twin || twin == "" {
 			t.Errorf("%s and %s differ", uri, tool)
 		}
-		if (uri == mcpserver.SpecURI || uri == mcpserver.LegacySpecURI) && twin != string(want) {
-			t.Errorf("%s is not what looprail spec prints", uri)
+	}
+	for _, p := range pages {
+		want, err := lrinfo.SpecPageText(p.Name)
+		if err != nil {
+			t.Fatal(err)
 		}
+		args := map[string]any{"page": p.Name}
+		if p.Name == "index" {
+			args = map[string]any{}
+		}
+		for base, tool := range map[string]string{mcpserver.SpecURI: "get_looprail_file_spec", mcpserver.LegacySpecURI: "get_workflow_file_spec"} {
+			uri := mcpserver.SpecPageURI(base, p.Name)
+			res, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+			if err != nil {
+				t.Fatalf("%s: %v", uri, err)
+			}
+			if twin := h.ok(tool, args, nil); res.Contents[0].Text != twin || twin != string(want) {
+				t.Errorf("%s and %s %v differ, or are not what looprail spec %s prints", uri, tool, args, p.Name)
+			}
+		}
+	}
+	if index, _ := lrinfo.Spec(); h.ok("get_looprail_file_spec", map[string]any{"page": "index"}, nil) != string(index) {
+		t.Error("get_looprail_file_spec with page index is not the index")
+	}
+	if text := h.fails("get_looprail_file_spec", map[string]any{"page": "nope"}); !strings.Contains(text, `the spec has no page "nope"; its pages are index, file,`) {
+		t.Errorf("an unknown page: %q", text)
 	}
 
 	var v struct {

@@ -7,6 +7,7 @@ use review.nu *
 use worktree.nu *
 use merge.nu *
 use common.nu [merge-base go-packages packages_file]
+use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
 use wave.nu *
@@ -21,6 +22,25 @@ def repo [] {
   ^git -C $dir add file.txt
   ^git -C $dir commit -q -m init
   $dir
+}
+
+def "test tree-state sees edited, untracked and removed files" [] {
+  let top = repo
+  let clean = tree-state $top
+  assert equal (tree-state $top) $clean
+  "new page\n" | save ($top | path join page.md)
+  let untracked = tree-state $top
+  assert not equal $untracked $clean
+  "other text\n" | save --force ($top | path join page.md)
+  assert not equal (tree-state $top) $untracked
+  rm ($top | path join page.md)
+  assert equal (tree-state $top) $clean
+  rm ($top | path join file.txt)
+  assert not equal (tree-state $top) $clean
+  ^git -C $top checkout -q -- file.txt
+  "edited\n" | save --force ($top | path join file.txt)
+  assert not equal (tree-state $top) $clean
+  rm -r $top
 }
 
 def "test list-checks names every registered check" [] {
@@ -390,6 +410,7 @@ def main [] {
     { name: "main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge", run: { test main-update fast-forwards main, commit commits only changes and worktree-remove needs the merge } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release-docs pushes main and publishing needs every binary of the HEAD version", run: { test release-docs pushes main and publishing needs every binary of the HEAD version } }
+    { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

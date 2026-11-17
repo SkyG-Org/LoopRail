@@ -11,11 +11,16 @@ import (
 const Generator = "go run ./cmd/looprail-gen"
 
 const (
-	// MarkdownFile and SchemaFile are where the generator writes, relative
-	// to the module root, looprail/.
-	MarkdownFile = "SPEC.md"
-	SchemaFile   = "looprail.schema.json"
+	// Dir and SchemaFile are where the generator writes, relative to the
+	// module root, looprail/. DirFromRoot is Dir from the repo's root.
+	Dir         = "../docs/spec"
+	DirFromRoot = "docs/spec"
+	SchemaFile  = "looprail.schema.json"
 )
+
+// ResourceURI is the MCP resource of the index; each other page is the
+// resource ResourceURI/<name>.
+const ResourceURI = "nbot://looprails/spec"
 
 const schemaID = "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail/looprail.schema.json"
 
