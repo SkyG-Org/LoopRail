@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,48 +16,105 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
-// TestSpecMatchesTheCommittedFiles fails when SPEC.md or
-// looprail.schema.json is stale: run the generator from looprail/.
+// TestSpecMatchesTheCommittedFiles fails when a page of docs/spec or
+// looprail.schema.json is stale, missing or extra: run the generator from
+// looprail/.
 func TestSpecMatchesTheCommittedFiles(t *testing.T) {
-	for _, tt := range []struct {
-		args []string
-		file string
-	}{
-		{[]string{"spec"}, specdoc.MarkdownFile},
-		{[]string{"spec", "--json"}, specdoc.SchemaFile},
+	dir := filepath.Join("..", "..", specdoc.Dir)
+	want := map[string][]string{specdoc.SchemaFile: {"spec", "--json"}}
+	for _, p := range lrinfo.SpecPages() {
+		want[filepath.Join(dir, p.Path)] = []string{"spec", p.Name}
+	}
+	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		if _, ok := want[path]; !ok {
+			t.Errorf("%s is not a page of the spec; run %s from looprail/, which removes it", path, specdoc.Generator)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range slices.Sorted(maps.Keys(want)) {
+		args := want[file]
+		var out, errOut bytes.Buffer
+		if code := Run(context.Background(), args, strings.NewReader(""), &out, &errOut); code != 0 {
+			t.Fatalf("%v: exit %d: %s", args, code, errOut.String())
+		}
+		path := file
+		if file == specdoc.SchemaFile {
+			path = filepath.Join("..", "..", file)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v; run %s from looprail/", path, err, specdoc.Generator)
+			continue
+		}
+		if !bytes.Equal(out.Bytes(), got) {
+			t.Errorf("%v differs from %s; run %s from looprail/", args, path, specdoc.Generator)
+		}
+	}
+}
+
+// nbot's spec resources and get_looprail_file_spec tool serve lrinfo, so it
+// must be what `looprail spec` prints.
+func TestSpecIsWhatNbotServes(t *testing.T) {
+	for args, gen := range map[string]func() ([]byte, error){
+		"spec":           lrinfo.Spec,
+		"spec index":     func() ([]byte, error) { return lrinfo.SpecPageText("index") },
+		"spec kinds/api": func() ([]byte, error) { return lrinfo.SpecPageText("kinds/api") },
+		"spec --all":     lrinfo.SpecAll,
 	} {
 		var out, errOut bytes.Buffer
-		if code := Run(context.Background(), tt.args, strings.NewReader(""), &out, &errOut); code != 0 {
-			t.Fatalf("%v: exit %d: %s", tt.args, code, errOut.String())
+		if code := Run(context.Background(), strings.Fields(args), strings.NewReader(""), &out, &errOut); code != 0 {
+			t.Fatalf("%s: exit %d: %s", args, code, errOut.String())
 		}
-		want, err := os.ReadFile(filepath.Join("..", "..", tt.file))
+		want, err := gen()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(out.Bytes(), want) {
-			t.Errorf("%v differs from %s; run %s from looprail/", tt.args, tt.file, specdoc.Generator)
+			t.Errorf("looprail %s differs from lrinfo, which nbot serves", args)
 		}
 	}
 }
 
-// nbot's nbot://looprails/spec resource and get_looprail_file_spec tool
-// serve lrinfo.Spec, so it must be what `looprail spec` prints.
-func TestSpecIsWhatNbotServes(t *testing.T) {
-	var out, errOut bytes.Buffer
-	if code := Run(context.Background(), []string{"spec"}, strings.NewReader(""), &out, &errOut); code != 0 {
-		t.Fatalf("exit %d: %s", code, errOut.String())
-	}
-	want, err := lrinfo.Spec()
+func TestSpecPages(t *testing.T) {
+	index, err := lrinfo.Spec()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(out.Bytes(), want) {
-		t.Fatal("looprail spec differs from lrinfo.Spec, which nbot serves")
+	for _, p := range lrinfo.SpecPages()[1:] {
+		if !strings.Contains(string(index), "| `"+p.Name+"` | `"+specdoc.ResourceURI+"/"+p.Name+"` |") {
+			t.Errorf("the index does not name the page %s with its resource", p.Name)
+		}
+	}
+	var out bytes.Buffer
+	if code := Run(context.Background(), []string{"spec", "kinds/api.md"}, strings.NewReader(""), &out, io.Discard); code != 0 || !strings.Contains(out.String(), "# `api` steps") {
+		t.Errorf("looprail spec kinds/api.md: exit %d, %q", code, out.String())
+	}
+	all, err := lrinfo.SpecAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range lrinfo.SpecPages()[1:] {
+		if !strings.Contains(string(all), "\n## "+p.Title+"\n") {
+			t.Errorf("looprail spec --all has no section %q", p.Title)
+		}
 	}
 }
 
 func TestSpecUsage(t *testing.T) {
-	for args, want := range map[string]string{"--yaml": "looprail help spec", "--json x": "looprail spec [--json]", "json": "looprail spec [--json]"} {
+	for args, want := range map[string]string{
+		"--yaml":        "looprail help spec",
+		"--json x":      "looprail spec [<page> | --all | --json]",
+		"--all --json":  "looprail spec [<page> | --all | --json]",
+		"file inputs":   "looprail spec [<page> | --all | --json]",
+		"nope":          `the spec has no page "nope"; its pages are index, file, inputs,`,
+		"kinds/bash.md": `the spec has no page "kinds/bash"`,
+	} {
 		var errOut bytes.Buffer
 		if code := Run(context.Background(), append([]string{"spec"}, strings.Fields(args)...), strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), want) {
 			t.Errorf("%v: exit %d, %q", args, code, errOut.String())

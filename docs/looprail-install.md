@@ -21,7 +21,7 @@ Put it on `PATH`, with the harnesses your looprails name (the built-in `claude`,
 ```
 looprail version   # YYYY.MM.DD-HHMMSS-<short commit>
 looprail doctor    # which of claude, codex, grok, goose and pi are installed, and the models they offer
-looprail spec      # the looprail file format
+looprail spec      # the index of the looprail file format; looprail spec <page> for one page
 ```
 
 ## Let an agent run looprails

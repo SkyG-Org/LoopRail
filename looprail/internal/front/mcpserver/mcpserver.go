@@ -20,10 +20,12 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
 const (
-	SpecURI  = "nbot://looprails/spec"
+	// SpecURI is the index of the spec, and SpecURI/<page> each page.
+	SpecURI  = specdoc.ResourceURI
 	GuideURI = "nbot://looprails/guide"
 
 	// The resources under their URIs from before the rename to looprails,
@@ -46,7 +48,8 @@ Tools:
 - cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found when the server started are listed by get_looprail_status and are never restarted on their own.
 - get_looprail_capacity shows the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold. A looprail's limits.*.max_parallel caps each run on its own.
 - Every looprail of the project and of the home directory also has its own tool, looprail_<name>, whose arguments are the looprail's inputs: it starts a run of that file, or with run_id resumes a stopped run of it. The list changes as the looprail files do.
-- get_looprail_file_spec and get_looprail_guide return the looprail file format and the guide to running and writing looprails. The same texts are the resources ` + SpecURI + ` and ` + GuideURI + `.
+- get_looprail_file_spec returns the looprail file format one page at a time: with no page the index, which says what a looprail is and names every page, and with page that page, such as kinds/api. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
+- get_looprail_guide returns the guide to running and writing looprails, the same text as the resource ` + GuideURI + `.
 
 Read the guide before you write or change a looprail file, and validate the file after.`
 
@@ -84,11 +87,20 @@ func Instructions() string { return instructions }
 // Guide is the text of the guide resource and tool.
 func Guide() string { return guide }
 
-// SpecText is the text of the spec resource and tool: what looprail spec
-// prints.
-func SpecText() (string, error) {
-	b, err := specdoc.Markdown()
+// SpecText is one page of the spec, the index when page is empty, as the
+// spec resources and tool give it: what looprail spec <page> prints.
+func SpecText(page string) (string, error) {
+	b, err := lrinfo.SpecPageText(cmp.Or(page, specdoc.IndexName))
 	return string(b), err
+}
+
+// SpecPageURI is the resource of one page of the spec under base, SpecURI or
+// LegacySpecURI.
+func SpecPageURI(base, page string) string {
+	if page == specdoc.IndexName {
+		return base
+	}
+	return base + "/" + page
 }
 
 // New makes the server. Nothing in it loads a looprail or starts a
@@ -111,16 +123,13 @@ func New(o Options) *Server {
 		spec.add(s, h, toolNames[i], spec.desc)
 		spec.add(s, h, legacyToolNames[i], deprecatedDesc(toolNames[i])+spec.desc)
 	}
-	for _, r := range Resources() {
-		name := "looprail-guide"
-		handler := h.guideResource
-		if r.URI == SpecURI {
-			name = "looprail-file-spec"
-			handler = h.specResource
-		}
-		s.AddResource(&mcp.Resource{URI: r.URI, Name: name, Description: r.Description, MIMEType: "text/markdown"}, handler)
+	s.AddResource(&mcp.Resource{URI: GuideURI, Name: "looprail-guide", Description: guideDesc, MIMEType: "text/markdown"}, h.guideResource)
+	for _, p := range lrinfo.SpecPages() {
+		uri := SpecPageURI(SpecURI, p.Name)
+		desc := p.Title + ": " + p.Summary + " The same text as looprail spec " + p.Name + "."
+		s.AddResource(&mcp.Resource{URI: uri, Name: "looprail-file-spec/" + p.Name, Title: p.Title, Description: desc, MIMEType: "text/markdown"}, h.specResource(p.Name))
+		s.AddResource(&mcp.Resource{URI: SpecPageURI(LegacySpecURI, p.Name), Name: "workflow-file-spec/" + p.Name, Description: "Deprecated: " + uri + " under its old URI, which goes away in the next release.", MIMEType: "text/markdown"}, h.specResource(p.Name))
 	}
-	s.AddResource(&mcp.Resource{URI: LegacySpecURI, Name: "workflow-file-spec", Description: "Deprecated: " + SpecURI + " under its old URI, which goes away in the next release.", MIMEType: "text/markdown"}, h.specResource)
 	s.AddResource(&mcp.Resource{URI: LegacyGuideURI, Name: "workflow-guide", Description: "Deprecated: " + GuideURI + " under its old URI, which goes away in the next release.", MIMEType: "text/markdown"}, h.guideResource)
 	return &Server{Server: s, h: h}
 }
@@ -309,8 +318,12 @@ func (h *handlers) capacity(context.Context, *mcp.CallToolRequest, struct{}) (*m
 	return text(b.String(), asJSON(c)), nil, nil
 }
 
-func (h *handlers) spec(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
-	s, err := SpecText()
+type specIn struct {
+	Page string `json:"page,omitempty" jsonschema:"the page to return, such as file, kinds/api or rules/steps; the index, which names every page, when left out"`
+}
+
+func (h *handlers) spec(_ context.Context, _ *mcp.CallToolRequest, in specIn) (*mcp.CallToolResult, any, error) {
+	s, err := SpecText(in.Page)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -321,12 +334,14 @@ func (h *handlers) guide(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.
 	return text(guide), nil, nil
 }
 
-func (h *handlers) specResource(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-	s, err := SpecText()
-	if err != nil {
-		return nil, err
+func (h *handlers) specResource(page string) mcp.ResourceHandler {
+	return func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		s, err := SpecText(page)
+		if err != nil {
+			return nil, err
+		}
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/markdown", Text: s}}}, nil
 	}
-	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/markdown", Text: s}}}, nil
 }
 
 func (h *handlers) guideResource(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {

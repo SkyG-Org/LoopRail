@@ -35,7 +35,7 @@ Each tool answers in plain text, and those that report a run, a listing or capac
 | `get_looprail_status` | `run_id`, `step`, `wait_seconds` | Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits. |
 | `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint. |
 | `get_looprail_capacity` | none | Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel. |
-| `get_looprail_file_spec` | none | Return the looprail file format, the same text as the resource nbot://looprails/spec. |
+| `get_looprail_file_spec` | `page` | Return the looprail file format, one page at a time. |
 | `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource nbot://looprails/guide. |
 
 ### `validate_looprail`
@@ -139,7 +139,15 @@ Show the active runs, the steps of each kind (agent, shell, mcp, api) running in
 
 ### `get_looprail_file_spec`
 
-Return the looprail file format, the same text as the resource nbot://looprails/spec.
+Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource nbot://looprails/spec/<page>; the index is the resource nbot://looprails/spec. A page that does not exist is an error that lists the pages.
+
+| Argument | Required | Type | What |
+| --- | --- | --- | --- |
+| `page` | no | string | the page to return, such as file, kinds/api or rules/steps; the index, which names every page, when left out |
+
+```json
+{"page":"kinds/api"}
+```
 
 ### `get_looprail_guide`
 
@@ -147,7 +155,7 @@ Return the guide to running, writing, updating, stopping and resuming looprails,
 
 <!-- END generated tools -->
 
-Until the next release the server also answers each tool under its name from before looprails were renamed, with `workflow` in place of `looprail` (`start_workflow`, `get_workflow_status`, `list_workflows` and the rest), and those tools' descriptions say they are deprecated. The resources answer under `nbot://workflows/spec` and `nbot://workflows/guide` too.
+Until the next release the server also answers each tool under its name from before looprails were renamed, with `workflow` in place of `looprail` (`start_workflow`, `get_workflow_status`, `list_workflows` and the rest), and those tools' descriptions say they are deprecated. The resources answer under `nbot://workflows/spec`, `nbot://workflows/spec/<page>` and `nbot://workflows/guide` too.
 
 ## Looprail tools
 
@@ -180,7 +188,8 @@ The server looks at the looprail folders every two seconds, and again before eac
 
 | URI | Holds |
 | --- | --- |
-| `nbot://looprails/spec` | The looprail file format, the same text as `looprail spec`. |
+| `nbot://looprails/spec` | The index of the looprail file format, the same text as `looprail spec`: what a looprail is, a first looprail, and every page with its resource. |
+| `nbot://looprails/spec/<page>` | One page of the format, such as `nbot://looprails/spec/kinds/api`, the same text as `looprail spec <page>`. The server lists one resource per page. |
 | `nbot://looprails/guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
 
 Each resource has a tool that returns the same text, because a client may only use tools.
@@ -189,7 +198,7 @@ Two caps are different things. A kind limit is shared by every run in your home,
 
 ## Optional layers
 
-Two layers are there only for a client that declares them in its capabilities, in `initialize` or, on the stateless protocol, in a request's `_meta`. The server then declares them back. A client that declares neither sees the server above and nothing else: the same tools, the two text resources, and `nbot://looprails/spec`, `nbot://looprails/guide` and their tools returning the same bytes.
+Two layers are there only for a client that declares them in its capabilities, in `initialize` or, on the stateless protocol, in a request's `_meta`. The server then declares them back. A client that declares neither sees the server above and nothing else: the same tools, the text resources, and the spec's resources, `nbot://looprails/guide` and their tools returning the same bytes.
 
 ### Tasks
 

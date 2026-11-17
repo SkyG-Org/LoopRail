@@ -242,7 +242,8 @@ type MD struct {
 	Prefix string
 	// Demote moves every heading down that many levels.
 	Demote int
-	// Files are the Markdown files this page holds.
+	// Files are the Markdown files this page holds, by their name or the
+	// end of their path, as spec/README.md.
 	Files map[string]File
 	// Slots replace a line that is only <div data-slot="name"></div>.
 	Slots map[string]string
@@ -477,11 +478,7 @@ func (m MD) href(href string) string {
 	if path == "" {
 		return "#" + m.Prefix + frag
 	}
-	base := path
-	if i := strings.LastIndex(base, "/"); i >= 0 {
-		base = base[i+1:]
-	}
-	file, ok := m.Files[base]
+	file, ok := m.file(path)
 	if !ok {
 		return href
 	}
@@ -489,6 +486,19 @@ func (m MD) href(href string) string {
 		return "#" + file.Home
 	}
 	return "#" + file.Prefix + frag
+}
+
+// file finds the Markdown file a link's path names: the key the path ends
+// with, the longest when several do, so docs/spec/README.md is not the
+// README.md at the top.
+func (m MD) file(path string) (File, bool) {
+	best, found := "", false
+	for k := range m.Files {
+		if (path == k || strings.HasSuffix(path, "/"+k)) && len(k) > len(best) {
+			best, found = k, true
+		}
+	}
+	return m.Files[best], found
 }
 
 // safeHref keeps in-page anchors and absolute web links. A relative path is

@@ -1,0 +1,8 @@
+A decision-model step names a `provider`:
+
+{% providers %}
+
+Each question is written `[step.<name>.questions.<question>]` and is an output of the step of the same name: a `choice` is an enum of its criteria keys, `yes-no` a float from 0 to 1, and `score` a float.
+
+{% table "question" %}
+{% examples "decision-model" %}

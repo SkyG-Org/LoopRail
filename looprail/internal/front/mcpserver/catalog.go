@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
 // Tool is one MCP tool, with the arguments its handler reads.
@@ -90,8 +91,8 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.capacity)
 			}},
-		{"Return the looprail file format, the same text as the resource " + SpecURI + ".",
-			"", struct{}{},
+		{"Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource " + SpecURI + "/<page>; the index is the resource " + SpecURI + ". A page that does not exist is an error that lists the pages.",
+			`{"page":"kinds/api"}`, specIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.spec)
 			}},
@@ -120,12 +121,16 @@ func deprecatedDesc(name string) string {
 	return "Deprecated: this is " + name + " under its old name, which goes away in the next release. Call " + name + " instead. "
 }
 
-// Resources the server serves. New registers these same values.
+const guideDesc = "How to run, write, update, stop and resume a looprail."
+
+// Resources the server serves, besides the deprecated ones: the guide, the
+// spec's index and each page of the spec.
 func Resources() []Resource {
-	return []Resource{
-		{SpecURI, "The looprail file format, as looprail spec prints it."},
-		{GuideURI, "How to run, write, update, stop and resume a looprail."},
+	out := []Resource{{GuideURI, guideDesc}}
+	for _, p := range lrinfo.SpecPages() {
+		out = append(out, Resource{SpecPageURI(SpecURI, p.Name), p.Title + ": " + p.Summary})
 	}
+	return out
 }
 
 // States are the run states the tools report. A state added to the supervisor
