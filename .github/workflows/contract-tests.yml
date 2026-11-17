@@ -1,0 +1,154 @@
+name: contract-tests
+
+# Runs the ACP and HTTP contract tests against the latest release of each tool,
+# so a tool that changes its protocol becomes a ticket. Weekly and by hand only:
+# the tests need the network and should not gate pull requests.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+# The runners start under steam-run, which exports LD_PRELOAD (extest, 32-bit). Every
+# process then prints an ld.so error on stderr, which breaks tests that compare output.
+env:
+  LD_PRELOAD: ""
+  # A missing binary or daemon fails a contract test instead of skipping it.
+  LOOPRAIL_HARNESS_TESTS: "1"
+  # Tools nixpkgs packages are taken from its unstable branch as it is on the
+  # day of the run, never from the flake's lock.
+  UNSTABLE: github:NixOS/nixpkgs/nixpkgs-unstable
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-tests
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    name: contract (${{ matrix.tool }})
+    runs-on: [self-hosted, nixos]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: claude
+            npm: "@agentclientprotocol/claude-agent-acp@latest"
+            packages: ./internal/harness/
+            run: ^TestACPContractClaude$
+          - tool: codex
+            npm: "@agentclientprotocol/codex-acp@latest"
+            packages: ./internal/harness/
+            run: ^TestACPContractCodex$
+          - tool: grok
+            nix: grok-build
+            packages: ./internal/harness/
+            run: ^(TestACPContractGrok|TestACPContractFailsOnABrokenCommand)$
+          - tool: goose
+            nix: goose-cli
+            packages: ./internal/harness/
+            run: ^TestACPContractGoose$
+          - tool: pi
+            npm: "pi-acp@latest @mariozechner/pi-coding-agent@latest"
+            packages: ./internal/harness/
+            run: ^TestACPContractPi$
+          - tool: ollama
+            nix: ollama
+            packages: ./internal/httpagent/
+            run: Contract|Live
+            model: qwen2.5:0.5b
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # Each tool goes into tools/bin, which the test step puts first on PATH,
+      # ahead of the dev shell's own claude-agent-acp and pi.
+      - name: Install the latest ${{ matrix.tool }}
+        env:
+          NPM_PACKAGES: ${{ matrix.npm }}
+          NIX_PACKAGE: ${{ matrix.nix }}
+        run: |
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$tools/bin"
+          if [ -n "$NPM_PACKAGES" ]; then
+            # The npm bins start with `#!/usr/bin/env node`, and the test step's
+            # dev shell has no node, so the same node goes into tools/bin.
+            node_out=$(nix build --no-link --print-out-paths "$UNSTABLE#nodejs^out")
+            ln -sf "$node_out/bin/node" "$tools/bin/node"
+            # shellcheck disable=SC2086
+            PATH="$node_out/bin:$PATH" npm install --global --prefix "$tools" $NPM_PACKAGES
+          fi
+          if [ -n "$NIX_PACKAGE" ]; then
+            nix build --no-link --print-out-paths "$UNSTABLE#$NIX_PACKAGE" > "$tools/out"
+            ln -sf "$(cat "$tools/out")"/bin/* "$tools/bin/"
+          fi
+          ls -l "$tools/bin"
+
+      - name: Start ollama and pull ${{ matrix.model }}
+        if: matrix.model != ''
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          port=$(( 41500 + GITHUB_RUN_ID % 400 ))
+          export OLLAMA_HOST="127.0.0.1:$port" OLLAMA_MODELS="$RUNNER_TEMP/ollama-models"
+          echo "OLLAMA_HOST=$OLLAMA_HOST" >> "$GITHUB_ENV"
+          nohup "$RUNNER_TEMP/tools/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/ollama.pid"
+          for _ in $(seq 60); do
+            "$RUNNER_TEMP/tools/bin/ollama" list > /dev/null 2>&1 && break
+            sleep 1
+          done
+          "$RUNNER_TEMP/tools/bin/ollama" pull "$MODEL"
+
+      - name: Contract tests
+        env:
+          PACKAGES: ${{ matrix.packages }}
+          RUN: ${{ matrix.run }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2016
+          nix develop --command bash -c '
+            export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+            cd looprail
+            go test -count=1 -v -run "$RUN" "$PACKAGES"
+          ' 2>&1 | tee "$RUNNER_TEMP/contract.log"
+
+      - name: Stop ollama
+        if: always() && matrix.model != ''
+        run: |
+          kill "$(cat "$RUNNER_TEMP/ollama.pid")" 2>/dev/null || true
+          tail -n 50 "$RUNNER_TEMP/ollama.log" || true
+
+      # One open issue per tool: a new failure comments on it instead of
+      # opening another.
+      - name: Open or update the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TOOL: ${{ matrix.tool }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Contract test failed: $TOOL"
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "The scheduled contract test for $TOOL failed: $RUN_URL"
+            echo
+            echo '```'
+            tail -n 80 "$RUNNER_TEMP/contract.log" 2>/dev/null || echo "The tests did not run; see the run's install step."
+            echo '```'
+          } > "$body"
+          gh() { nix shell "$UNSTABLE#gh" --command gh "$@"; }
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi
