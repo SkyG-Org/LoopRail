@@ -79,6 +79,13 @@ func runAgentsAnswering(t *testing.T, text string, flags map[string][]string, an
 // runAgentsWith is runAgentsAnswering with the runners given.
 func runAgentsWith(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, answers ...string) agentRun {
 	t.Helper()
+	return runAgentsOn(t, runners, text, flags, nil, answers...)
+}
+
+// runAgentsOn is runAgentsWith with prepare, when it is not nil, given the
+// parsed file before the run.
+func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, prepare func(*looprail.File) error, answers ...string) agentRun {
+	t.Helper()
 	dir := t.TempDir()
 	prompts := filepath.Join(dir, "prompts")
 	for name, f := range flags {
@@ -90,6 +97,11 @@ func runAgentsWith(t *testing.T, runners map[string]engine.Runner, text string, 
 	f, err := looprail.Parse([]byte("name = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), looprail.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if prepare != nil {
+		if err := prepare(f); err != nil {
+			t.Fatal(err)
+		}
 	}
 	st := &states{}
 	asks := &askLog{answers: answers}
