@@ -59,6 +59,27 @@ has 30 seconds; `TestACPContractFailsOnABrokenCommand` starts `grok` without
 harnesses with your own environment and configuration, so they are left out of
 the `acp` check and run with `looprail-dev test`.
 
+## HTTP contract tests
+
+`looprail/internal/httpagent/contract_test.go` checks what the HTTP client sends to
+and reads from a chat completions server, against an `httptest` server that
+answers with the replies in `testdata/`. `TestOllamaContract` checks that a request
+goes to `POST {endpoint}/chat/completions` with `model` and `messages` and no
+`Authorization`. `TestOpenAICompatibleContract` checks the same for
+`openai-compatible`, plus `Authorization: Bearer` with the key from `auth_env`.
+Both read `choices[0].message.content` and ignore fields they don't know. They
+always run and need no daemon or API key.
+
+`TestLiveOllama` (in `live_test.go`) asks the ollama at `OLLAMA_HOST`, or
+`127.0.0.1:11434` by default, for its tags and asks its models of 4 GiB or less,
+smallest first, for `{}`. A model that cannot run, because it fails to load, runs
+out of memory or has a bad parameter in its own Modelfile, passes the turn to the
+next one. The test skips when nothing answers `/api/tags` with a tag list, no
+small model can run, or a model does not reply within two minutes. Any other error
+from `/v1/chat/completions`, such as a 404, a 400 or 422 about the request, or a
+reply it cannot decode, fails it: ollama changed the API and the client needs to
+catch up. `go test -short` skips it. Nothing calls api.openai.com or OpenRouter.
+
 ## The checks looprail
 
 `.agents/looprails/checks.toml` takes one optional input, `worktree`, the checkout
