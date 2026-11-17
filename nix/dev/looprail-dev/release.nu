@@ -122,11 +122,13 @@ export def "main release-build" [
   arch: string # GOARCH, such as amd64 or arm64
   version: string # the version, from release-version
 ] {
-  let dir = dist-dir (root)
+  let top = root
+  let target = go-packages $top binary
+  let dir = dist-dir $top
   mkdir $dir
   let out = $dir | path join (binary-name { os: $os, arch: $arch })
   with-env { CGO_ENABLED: "0", GOOS: $os, GOARCH: $arch } {
-    ^go -C (go-dir) build -trimpath -ldflags $"-s -w -X main.version=($version)" -o $out .
+    ^go -C (go-dir) build -trimpath -ldflags $"-s -w -X main.version=($version)" -o $out $target
   }
   print --stderr $"Built ($out)."
 }

@@ -5,7 +5,7 @@ use common.nu *
 def lr-bin [] {
   let bin = root | path join ".direnv" "bin" "looprail"
   mkdir ($bin | path dirname)
-  ^go build -C (go-dir) -o $bin .
+  ^go build -C (go-dir) -o $bin (go-packages (root) binary)
   $bin
 }
 

@@ -4,6 +4,26 @@ export def root [] { ^git rev-parse --show-toplevel | str trim }
 
 export def go-dir [] { root | path join looprail }
 
+export const packages_file = "nix/dev/go-packages.toml"
+
+# The value at KEY in TOP's packages file. It is read from the checkout every
+# time, never from beside these sources, which in the store date from when the
+# shell was built.
+export def go-packages [top: path, ...key: string] {
+  let file = $top | path join $packages_file
+  if not ($file | path exists) {
+    error make --unspanned { msg: $"($packages_file) is missing from ($top)." }
+  }
+  let data = try { open --raw $file | from toml } catch {|e|
+    error make --unspanned { msg: $"($packages_file) is not valid TOML: ($e.msg)" }
+  }
+  let value = $data | get --optional ($key | into cell-path)
+  if $value == null {
+    error make --unspanned { msg: $"($packages_file) has no key ($key | str join '.')." }
+  }
+  $value
+}
+
 # Runs each named step, keeps going after a failure and fails at the end.
 export def run-steps [steps: list<record<name: string, run: closure>>] {
   let failed = $steps | each {|s|

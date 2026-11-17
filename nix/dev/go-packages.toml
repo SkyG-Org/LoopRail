@@ -1,0 +1,31 @@
+# The Go packages and build targets looprail-dev runs. It reads this file from
+# the checkout on every command, so a change that moves a package updates it
+# here and needs no new `nix develop`. Packages and targets are relative to
+# looprail/; the read_by_tests directories are relative to the repo root.
+
+# looprail-dev gen runs this package.
+generator = "./internal/spec/gen"
+
+# looprail-dev run, demo and release-build build the looprail binary from this target.
+binary = "."
+
+# Each check runs `go test` once per item: its packages, with -run or -skip when given.
+[checks]
+generated = [
+  { run = "^TestSpecMatchesTheCommittedFiles$", packages = ["."] },
+  { packages = ["./internal/guidedoc"] },
+]
+format = [
+  { packages = ["./internal/spec", "./internal/rules", "./internal/looprail", "./internal/tmpl"] },
+]
+std = [{ packages = ["./internal/std"] }]
+mcp = [{ packages = ["./internal/mcpserver"] }]
+acp = [{ skip = "^(TestClaude|TestACPContract)", packages = ["./internal/harness"] }]
+shell = [{ run = "^TestShell", packages = ["./internal/kinds"] }]
+
+# Repo files that a package's tests read, besides the package that owns them,
+# for looprail-dev test affected. A key ending in / covers everything below it.
+[read_by_tests]
+".agents/looprails/" = ["looprail", "looprail/internal/spec", "looprail/internal/engine"]
+"docs/looprail-install.md" = ["looprail/internal/guidedoc"]
+"assets/looprails.jpg" = ["looprail/internal/guidedoc"]
