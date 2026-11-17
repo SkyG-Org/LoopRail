@@ -381,7 +381,7 @@ func (s *Std) Changed(ev engine.Event, steps []engine.StepState) {
 func stateEvent(st engine.StepState) engine.Event {
 	return engine.Event{Step: st.Name, Kind: st.Kind, Status: st.Status, Loops: st.Loops, Accepted: st.Accepted, Error: st.Error,
 		Outcome: st.Outcome, Started: st.Started, Finished: st.Finished, Model: st.Model, Brief: st.Brief, Input: st.Input,
-		Output: st.Output, Tokens: st.Tokens, Changes: st.Changes, Files: st.Files, Waiting: st.Waiting, Retry: st.Retry, Feedback: st.Feedback}
+		Output: st.Output, Tokens: st.Tokens, Changes: st.Changes, Files: st.Files, Waiting: st.Waiting, Retry: st.Retry, Feedback: st.Feedback, Session: st.Session}
 }
 
 // Done sends the last limits event, if the numbers changed since the one

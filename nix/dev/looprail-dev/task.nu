@@ -27,5 +27,6 @@ export def "main task-init" [
   if ($notes | is-empty) { rm --force $file } else { $notes | save --raw --force $file }
   rm --force $findings
   rm --force (failure-dir $top | path join "*.failure" | into glob)
+  rm --force ($top | path join .tmp tests.failure)
   { base: (snapshot $top) } | to json --raw
 }

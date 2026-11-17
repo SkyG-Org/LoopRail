@@ -118,7 +118,7 @@ var fields = map[string]field{
 
 	"limits.agent": {
 		Key: "command", Def: "limit",
-		Desc: "Caps agent and agent-gate steps by `agent.command[0]` exactly as written, not its base name: `[\"npx\", \"claude-agent-acp\"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent.\"/usr/bin/claude-agent-acp\"]`.",
+		Desc: "Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `[\"npx\", \"claude-agent-acp\"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent.\"/usr/bin/claude-agent-acp\"]`.",
 	},
 	"limits.shell": {Def: "limit", Desc: "Caps shell and shell-gate steps."},
 	"limits.decision-model": {
