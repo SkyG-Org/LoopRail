@@ -22,6 +22,7 @@ var (
 	Inputs     = Group{"inputs", "inputs"}
 	Types      = Group{"types", "types"}
 	Steps      = Group{"steps", "steps"}
+	Agents     = Group{"agents", "named agents"}
 	Loops      = Group{"loops", "needs and loops"}
 	Templates  = Group{"templates", "templates"}
 	References = Group{"references", "references"}
@@ -33,7 +34,7 @@ var (
 	Briefs     = Group{"briefs", "briefs"}
 )
 
-var Groups = []Group{File, Inputs, Types, Steps, Loops, Templates, References, When, ForEach, Shell, Looprails, Limits, Briefs}
+var Groups = []Group{File, Inputs, Types, Steps, Agents, Loops, Templates, References, When, ForEach, Shell, Looprails, Limits, Briefs}
 
 type Rule struct {
 	ID    string

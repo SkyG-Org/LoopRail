@@ -185,6 +185,7 @@ run = ["git tag v{{ inputs.version }}"]
 - `{{ }}` references pass inputs and outputs between steps. A shell step writes outputs to `$NBOT_LR_OUTPUTS` and declares them under `[step.<name>.outputs]`.
 - `for_each` runs a step once per item of a list, and `on_fail` sends a failed step back to an earlier one.
 - An agent step names its harness and model in `agent` and reads its instructions from a `brief` file next to the looprail.
+- `agent = { name = "<name>" }` names a named agent instead, an `[agents.<name>]` with a required `lifetime` (`step`, `item` or `run`) and `llm` list; the spec has its fields and rules.
 - An `api` step sends one HTTP request, and an `mcp` step calls one tool on an MCP server. A token comes from looprail's environment as `{{ env.<NAME> }}`, which only their `url`, `headers`, `body`, `command` and `arguments` may hold, and its value is hidden from everything the run writes.
 
 The spec has every field, with examples. After you write or change a file, call `validate_looprail` and fix what it names before you start a run.

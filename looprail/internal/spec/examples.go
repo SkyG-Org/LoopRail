@@ -1068,4 +1068,129 @@ run = ["true"]
 		Err:           `limits.decision-model.gpt: "gpt" is not a provider; use one of jev`,
 		SchemaRejects: true,
 	},
+	{
+		Name: "named-agents", Section: "agents",
+		Title: "A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.",
+		TOML: `
+name = "code-loop"
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "codex"
+model = "gpt-5.1-codex"
+config = { effort = "high" }
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "claude"
+model = "sonnet"
+
+[[step.code]]
+kind = "agent"
+description = "Implements the task."
+agent = { name = "coder" }
+brief = "briefs/code.md"
+
+[[step.ci]]
+kind = "shell-gate"
+description = "Runs the tests."
+needs = ["code"]
+run = ["make test"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 5
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["ci"]
+agent = { name = "reviewer" }
+brief = "briefs/review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 2
+`,
+		Files: map[string]string{"briefs/code.md": "Implement the task.\n", "briefs/review.md": "Review the change.\n"},
+	},
+	{
+		Name: "harnesses", Section: "agents",
+		Title: "An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.",
+		TOML: `
+name = "triage"
+
+[harnesses.amp]
+command = ["amp-acp"]
+
+[agents.triager]
+lifetime = "run"
+
+[[agents.triager.llm]]
+provider = "amp"
+
+[[agents.triager.llm]]
+provider = "openai-compatible"
+endpoint = "https://api.groq.com/openai/v1"
+auth_env = "GROQ_API_KEY"
+model = "llama-3.3-70b-versatile"
+
+[[step.triage]]
+kind = "agent"
+description = "Sorts the issues."
+agent = { name = "triager" }
+brief = "brief.md"
+
+[[step.second]]
+kind = "agent-gate"
+description = "Checks the sorting."
+needs = ["triage"]
+agent = { command = ["claude-agent-acp"], model = "opus" }
+brief = "brief.md"
+accept = "ok"
+`,
+		Files: map[string]string{"brief.md": "Do it.\n"},
+	},
+	{
+		Name: "nested-agents", Section: "agents",
+		Title: "A looprail step whose looprail names the coder of the file that runs it: with `lifetime = \"item\"`, each item has one coder session, shared with the steps it runs.",
+		TOML: `
+name = "tickets"
+
+[agents.coder]
+lifetime = "item"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+
+[inputs.static]
+tickets = { type = "string", description = "The tickets, as a JSON list." }
+
+[[step.list]]
+kind = "shell"
+description = "Lists the tickets."
+run = ["echo {{ inputs.tickets }}"]
+
+[step.list.outputs]
+tickets = { type = "list", description = "The tickets." }
+
+[[step.each]]
+kind = "looprail"
+description = "Implements each ticket."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.tickets }}"
+looprail = "implement.toml"
+`,
+		Files: map[string]string{
+			"implement.toml": "name = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = { name = \"coder\" }\nbrief = \"code.md\"\n",
+			"code.md":        "Implement the ticket.\n",
+		},
+	},
 }
