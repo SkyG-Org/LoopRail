@@ -12,6 +12,13 @@ task = { type = "string", description = "What to build or fix.", min_length = 1 
 worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
 feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
 
+[agents.coder]
+lifetime = "item"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+
 [[step.init]]
 kind = "shell"
 description = "Writes the task and feedback for the coder, clears old check failures, and records where the checkout starts."
@@ -26,7 +33,7 @@ kind = "agent"
 description = "The coder implements the task, or fixes the feedback or the failed checks."
 needs = ["init"]
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = { name = "coder" }
 brief = "briefs/code.md"
 
 [step.code.outputs]
