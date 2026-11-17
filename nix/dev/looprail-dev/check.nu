@@ -50,6 +50,20 @@ def conflicts [c: record] {
   error make --unspanned { msg: $"git grep: exit status ($found.exit_code)" }
 }
 
+# Known vulnerabilities in the Go dependencies the code reaches, and secrets in the files.
+# govulncheck reads the vulnerability database over the network. gitleaks scans the
+# history of a checkout, and the files of an index snapshot, which has no history.
+def security [c: record] {
+  cd ($c.root | path join looprail)
+  logged $c.log govulncheck ./... | ignore
+  cd $c.root
+  if $c.staged {
+    logged $c.log gitleaks dir --redact --no-banner . | ignore
+  } else {
+    logged $c.log gitleaks git --redact --no-banner . | ignore
+  }
+}
+
 export def registry [] {
   {
     conflicts: {|c| conflicts $c }
@@ -73,6 +87,7 @@ export def registry [] {
     acp: {|c| go-test $c -skip '^TestClaude' ./internal/harness }
     shell: {|c| go-test $c -run '^TestShell' ./internal/kinds }
     tooling: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore }
+    security: {|c| security $c }
     nix-build: {|c|
       if not ($c.changes | any {|p| relevant $p }) {
         print "No Nix or dependency changes; skipping package build."

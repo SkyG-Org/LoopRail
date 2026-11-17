@@ -40,7 +40,7 @@ _looprail_dev() {
       case $words[1] in
         check)
           _arguments '--staged[check an isolated export of the index]' \
-            '1:check:(all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build)' ;;
+            '1:check:(all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security)' ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \
