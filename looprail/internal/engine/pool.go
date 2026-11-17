@@ -329,6 +329,19 @@ func (l *Lease) Keep(spec SessionSpec, s Session) {
 	}
 }
 
+// Drop closes the key's live session, for a failover to start another.
+func (l *Lease) Drop() {
+	l.pool.mu.Lock()
+	var old Session
+	if e := l.pool.entries[l.Key]; e != nil {
+		old, e.sess = e.sess, nil
+	}
+	l.pool.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+}
+
 // lease takes the session key of a unit of a step that names an agent,
 // waiting while another unit uses it, and the key's slots unless it holds
 // them already. The returned function lets the key go once the unit ends;

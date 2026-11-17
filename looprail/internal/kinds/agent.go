@@ -100,9 +100,9 @@ type live struct {
 }
 
 // session gives the unit its session. own says the unit closes it: an
-// inline agent's, or a named agent's the engine keeps no slot for. A
-// failover closes the slot's session and starts a new one, which the slot
-// then holds.
+// inline agent's, or a named agent's the engine keeps no lease for. A
+// failover closes the lease's session and starts a new one, which the
+// lease then keeps.
 func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool, error) {
 	t := u.t
 	if t.Step.Agent.Name == "" {
@@ -113,27 +113,33 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	if named == nil {
 		return nil, false, fmt.Errorf("agent.name: no named agent is called %s", t.Step.Agent.Name)
 	}
-	slot := t.Session
-	if slot == nil {
+	lease := t.Session
+	if lease == nil {
 		s, err := a.startNamed(ctx, u, named)
 		return s, true, err
 	}
 	if failure != nil {
-		slot.Drop()
+		lease.Drop()
 	}
-	if held := slot.Live(); held != nil {
-		if s, ok := held.(*live); ok && !s.Exited() {
-			s.b.bind(&u)
-			return s, false, nil
-		}
-		slot.Drop()
+	spec := sessionSpec(u)
+	if held, ok := lease.Session(spec).(*live); ok {
+		held.b.bind(&u)
+		return held, false, nil
 	}
 	s, err := a.startNamed(ctx, u, named)
 	if err != nil {
 		return nil, false, err
 	}
-	slot.Hold(s)
+	lease.Keep(spec, s)
 	return s, false, nil
+}
+
+func sessionSpec(u unit) engine.SessionSpec {
+	names := make([]string, len(u.servers))
+	for i, s := range u.servers {
+		names[i] = s.Name
+	}
+	return engine.SessionSpec{Cwd: u.t.Cwd, Env: u.t.Step.Env, MCP: names}
 }
 
 // startInline starts the step's inline harness, asking a person for

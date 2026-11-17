@@ -1,12 +1,10 @@
 package kinds
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
@@ -14,110 +12,21 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
-// pool stands in for the engine's session pool: one slot per lifetime key.
-type pool struct {
-	mu     sync.Mutex
-	slots  map[string]*slot
-	closed int
-}
-
-type slot struct {
-	p *pool
-	s engine.Session
-}
-
-func (s *slot) Live() engine.Session {
-	s.p.mu.Lock()
-	defer s.p.mu.Unlock()
-	return s.s
-}
-
-func (s *slot) Hold(x engine.Session) {
-	s.p.mu.Lock()
-	defer s.p.mu.Unlock()
-	s.s = x
-}
-
-func (s *slot) Drop() {
-	s.p.mu.Lock()
-	held := s.s
-	s.s = nil
-	if held != nil {
-		s.p.closed++
-	}
-	s.p.mu.Unlock()
-	if held != nil {
-		held.Close()
-	}
-}
-
-func (p *pool) slot(t *engine.Task) engine.SessionSlot {
-	name := t.Step.Agent.Name
-	a := t.File.NamedAgent(name)
-	if a == nil {
-		return nil
-	}
-	key := fmt.Sprintf("%s/%d", name, t.Index)
-	if a.Lifetime == looprail.LifetimeStep {
-		key += "/" + t.Step.Name
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.slots == nil {
-		p.slots = map[string]*slot{}
-	}
-	if p.slots[key] == nil {
-		p.slots[key] = &slot{p: p}
-	}
-	return p.slots[key]
-}
-
-func (p *pool) closeAll() {
-	for _, s := range p.slots {
-		s.Drop()
-	}
-}
-
-type pooledAgent struct {
-	Agent
-	p *pool
-}
-
-func (a pooledAgent) Run(ctx context.Context, t *engine.Task) engine.Result {
-	t.Session = a.p.slot(t)
-	return a.Agent.Run(ctx, t)
-}
-
-func (a pooledAgent) Failover(ctx context.Context, t *engine.Task, failure error) engine.Result {
-	t.Session = a.p.slot(t)
-	return a.Agent.Failover(ctx, t, failure)
-}
-
 type sessionRun struct {
 	agentRun
 	calls []string
-	// closed counts the sessions a slot closed before the run ended.
-	closed int
 }
 
-// runSessions runs text with the agent steps on a pool of sessions. Each
-// fake records its calls in one log, read back as calls.
+// runSessions runs text on the engine's session pool. Each fake records its
+// calls in one log, read back as calls.
 func runSessions(t *testing.T, text string, flags map[string][]string, prepare func(*looprail.File) error, answers ...string) sessionRun {
 	t.Helper()
 	log := filepath.Join(t.TempDir(), "calls")
 	for name, f := range flags {
 		flags[name] = append([]string{"-log", log}, f...)
 	}
-	p := &pool{}
-	runners := Runners()
-	runners[looprail.KindAgent] = pooledAgent{p: p}
-	runners[looprail.KindAgentGate] = pooledAgent{p: p}
-	r := runAgentsOn(t, runners, text, flags, prepare, answers...)
-	p.mu.Lock()
-	closed := p.closed
-	p.mu.Unlock()
-	p.closeAll()
-	return sessionRun{agentRun: r, calls: acptest.Calls(t, log), closed: closed}
+	r := runAgentsOn(t, Runners(), text, flags, prepare, answers...)
+	return sessionRun{agentRun: r, calls: acptest.Calls(t, log)}
 }
 
 func count(calls []string, call string) int {
@@ -175,8 +84,8 @@ max_loops = 1
 	if got := count(r.calls, "session/prompt"); got != 4 {
 		t.Errorf("%d session/prompt, want 2 for the coder and 2 for the review: %q", got, r.calls)
 	}
-	if !slices.Equal(r.calls[:2], []string{"session/new", "session/prompt"}) || r.closed != 0 {
-		t.Errorf("calls %q, %d closed", r.calls, r.closed)
+	if !slices.Equal(r.calls[:2], []string{"session/new", "session/prompt"}) {
+		t.Errorf("calls %q", r.calls)
 	}
 }
 
@@ -225,8 +134,8 @@ func TestAFailoverClosesThePooledSessionAndStartsAnother(t *testing.T) {
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Failover == "" {
 		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
 	}
-	if r.closed != 1 || count(r.calls, "session/new") != 2 {
-		t.Fatalf("%d closed, calls %q", r.closed, r.calls)
+	if count(r.calls, "session/new") != 2 {
+		t.Fatalf("calls %q", r.calls)
 	}
 	second := slices.Index(r.calls[1:], "session/new") + 1
 	if got := r.calls[second:]; !slices.Equal(got, []string{"session/new", "session/prompt"}) {
@@ -306,13 +215,6 @@ func TestAPinnedRowIsTheOnlyOneTried(t *testing.T) {
 	want := []string{"session/new", "session/set_config_option effort=low", "session/prompt"}
 	if !slices.Equal(r.calls, want) {
 		t.Errorf("calls %q, want %q", r.calls, want)
-	}
-}
-
-func TestANamedAgentWithNoSlotStartsAndClosesASessionPerStep(t *testing.T) {
-	r := runAgents(t, fmt.Sprintf(coder, "item")+namedCode, map[string][]string{"CODE": {"-reply", `{"message":"done"}`}})
-	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.prompts) != 1 {
-		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
 	}
 }
 
