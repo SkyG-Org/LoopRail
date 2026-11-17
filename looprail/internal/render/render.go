@@ -49,9 +49,11 @@ func HTML(f *looprail.File) ([]byte, error) {
 // Live renders f as HTML does, for the page looprail run --web serves: each
 // step is marked with its path, and the page carries a second script that
 // follows the run's events from the address events beside the page, shows
-// what the run asks and posts the answers to answer.
-func Live(f *looprail.File) ([]byte, error) {
-	return execute(newLiveDoc(f))
+// what the run asks and posts the answers to answer. Every path on the page
+// is absolute: a looprail step's path is taken from base, as it was when the
+// files loaded.
+func Live(f *looprail.File, base string) ([]byte, error) {
+	return execute(newLiveDoc(f, base))
 }
 
 // Folder renders the files of the folder at path as one page. A run
