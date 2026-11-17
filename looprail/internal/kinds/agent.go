@@ -42,6 +42,9 @@ func (a Agent) Failover(ctx context.Context, t *engine.Task, failure error) engi
 }
 
 func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Result {
+	if err := startable(t.Step); err != nil {
+		return engine.Result{Err: err}
+	}
 	brief, err := t.Step.BriefT.Plain(t.Scope)
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("brief: %w", err)}
@@ -412,4 +415,13 @@ func RetryPrompt(r *engine.Retry) string {
 	}
 	fmt.Fprintf(&b, "\nA person reviewed the failure and says: %s\n\nStart again from the brief above, taking this into account.\n", feedback)
 	return b.String()
+}
+
+// startable fails a step whose agent is a named one: looprail loads named
+// agents, but cannot start their sessions yet.
+func startable(s *looprail.Step) error {
+	if len(s.Agent.Command) == 0 {
+		return fmt.Errorf("agent.name: the named agent %s cannot be started yet; give the step an inline agent.command", s.Agent.Name)
+	}
+	return nil
 }

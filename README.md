@@ -99,9 +99,9 @@ Every mode runs the same file through the same code. What differs is who answers
 ## Commands
 
 ```
-looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|* model=M,command=C|env.NAME=V]... [--dir path] [looprail] [inputs-json]
-looprail doctor [--json] [--set step|* model=M,command=C|env.NAME=V]... [looprail]
-looprail validate [--json] looprail
+looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent key=V,...]... [looprail]
+looprail validate [--json] [--set step|@agent key=V,...]... looprail
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
@@ -183,9 +183,13 @@ A page opened or reloaded mid-run gets the whole state first, then each change a
 
 A command with a space in an argument is a JSON array: `command=["my agent","--flag"]`. `env.NAME` comes last in its `--set`, because the value may contain a comma, and each variable takes its own flag. `PATH`, `PWD` and names starting with `NBOT_LR_` are refused.
 
+`--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent for the whole run, as `--set @coder llm=1`. A step that names a named agent takes no `model` or `command` of its own. `looprail validate --set ...` checks the sets against the file without running it.
+
 The checkpoint does not record the `--set`s, so a continue may pass different ones. looprail writes no `env.*` value into the run folder.
 
 ## Shell and agent steps
+
+An agent step either writes its harness inline, `agent = { command = [...], model = "..." }`, or names a named agent, `agent = { name = "coder" }`. A named agent is an `[agents.<name>]` table with a required `lifetime` (`step`, `item` or `run`: how long its session lives) and a required `llm` list of the models it may run on, and `[harnesses.<name>]` adds an ACP harness its `provider` may name. Looprail loads and checks named agents, but cannot start their sessions yet. [SPEC.md](looprail/SPEC.md#named-agents) has every field and load rule, and [`testdata/code-loop`](looprail/testdata/code-loop/code-loop.toml) is a coding loop written with them.
 
 Each `run` entry of a shell step runs through `sh -c`, with stdin closed. Its output goes to the run folder and, with `--std` or `--web`, to stderr. Never to stdout. `$NBOT_LR_OUTPUTS` names the step's outputs file and `$NBOT_LR_RUN_DIR` the run folder. Both are in [SPEC.md](looprail/SPEC.md).
 
@@ -204,7 +208,7 @@ A looprail step's looprail gets its own run folder. On stdout its steps are name
 
 ## validate and list
 
-`validate <looprail>` loads the file and every file its looprail steps run, and lists every error. Nothing runs. Each error names the field. `--json` prints the same errors, each with `field`, `message` and the `rule` it breaks, as SPEC.md lists them. Exit 0 when the file is valid, 2 otherwise.
+`validate <looprail>` loads the file and every file its looprail steps run, and lists every error. Nothing runs. `--set` (steps and `@agent`) is applied as in `run` and checked against the file, without running it; errors from the sets are listed too and exit 2. Each error names the field. `--json` prints the same errors, each with `field`, `message` and the `rule` it breaks, as SPEC.md lists them. Exit 0 when the file is valid, 2 otherwise.
 
 `list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`. `--global` shows only the global ones. A file that does not load is listed with its errors, and the command still exits 0. A name that more than one file has is a clash, and the list says so. `--json` gives the same, with each input in the shape of a `--std` inputs field.
 

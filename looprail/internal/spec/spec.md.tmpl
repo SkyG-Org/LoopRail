@@ -54,6 +54,23 @@ An agent or agent-gate step's last message must end with a JSON object holding i
 {% table "question" %}
 {% examples "kinds" %}
 
+## Named agents
+
+An agent or agent-gate step either writes its harness inline, `agent = { command = [...], model = "..." }`, which starts a new session for every prompt, or names a named agent, `agent = { name = "<name>" }`. A named agent is an `[agents.<name>]` table with two fields, both required: `lifetime`, how long its session lives, and `llm`, the models it may run on, in order, each written `[[agents.<name>.llm]]`. A step that names one sets neither `command` nor `model` nor `lifetime`: they are the named agent's. A step of a looprail this one runs may name it too, and a looprail that defines a name again must define it the same.
+
+| `lifetime` | One session for |
+|---|---|
+| `step` | one step, and the `on_fail` retries that send the run back to it |
+| `item` | every step that names it in one for_each item, nested looprails included |
+| `run` | every step that names it in the run |
+
+An llm row names a `provider`, a `command` or both. A provider is an ACP harness looprail knows, an extra `[harnesses.<name>]` of the file, or a backend looprail calls itself over HTTP or on local weights; `command` gives the harness's arguments in place of the provider's own. `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent for a run, and `--set <step> model=...` on a step that names one fails. For now looprail loads named agents but does not start their sessions: a step that names one fails when it runs.
+
+{% table "named-agent" %}
+{% table "llm" %}
+{% table "harness" %}
+{% examples "agents" %}
+
 ## Outputs
 
 A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> }}`. Agent, agent-gate, shell, shell-gate, api and mcp steps declare theirs in `[step.<name>.outputs]`, and must set exactly those (an api or mcp step picks them out of an answer that may hold more): a missing output, an undeclared one, a value of the wrong type or out of bounds fails the step. The other kinds' outputs are set by the kind:

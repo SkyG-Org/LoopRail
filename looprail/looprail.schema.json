@@ -3,9 +3,36 @@
   "$defs": {
     "agent": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "command": false,
+              "model": false
+            }
+          }
+        }
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "command"
+          ]
+        }
+      ],
       "properties": {
         "command": {
-          "description": "The harness and its arguments. `command[0]` is found on `PATH`, and names the agent limit.",
+          "description": "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Set `name` or `command`, not both.",
           "items": {
             "minLength": 1,
             "type": "string"
@@ -14,8 +41,28 @@
           "type": "array"
         },
         "model": {
-          "description": "The model, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers.",
+          "description": "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `command`: a named agent's model is in its `llm`.",
           "type": "string"
+        },
+        "name": {
+          "description": "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name` or `command`, not both.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "harness": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "The harness and its arguments. `command[0]` is found on `PATH`.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
         }
       },
       "required": [
@@ -383,6 +430,89 @@
       },
       "required": [
         "max_parallel"
+      ],
+      "type": "object"
+    },
+    "llm": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "provider"
+          ]
+        },
+        {
+          "required": [
+            "command"
+          ]
+        }
+      ],
+      "properties": {
+        "auth_env": {
+          "description": "The name of the environment variable that holds the API key. The file never holds the key.",
+          "pattern": "^[A-Z_][A-Z0-9_]*$",
+          "type": "string"
+        },
+        "command": {
+          "description": "The ACP harness and its arguments, in place of the provider's own.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "config": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Options of the session, such as `effort = \"high\"`, applied when it starts. A harness that does not offer one fails the session, naming it.",
+          "type": "object"
+        },
+        "endpoint": {
+          "description": "The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none.",
+          "pattern": "^https?://",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model, as the provider names it.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "named-agent": {
+      "additionalProperties": false,
+      "properties": {
+        "lifetime": {
+          "description": "How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default.",
+          "enum": [
+            "step",
+            "item",
+            "run"
+          ],
+          "type": "string"
+        },
+        "llm": {
+          "description": "The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run.",
+          "items": {
+            "$ref": "#/$defs/llm"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "lifetime",
+        "llm"
       ],
       "type": "object"
     },
@@ -1271,7 +1401,7 @@
         },
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The ACP harness the step starts, and the model it applies."
+          "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."
         },
         "allow_commands": {
           "description": "Says the agent-gate runs commands, such as `git diff` or the tests. For now no gate is limited in its tool calls, so this changes nothing; it is kept for when gates are read-only again.",
@@ -1515,9 +1645,29 @@
   "additionalProperties": false,
   "description": "A looprail file, as TOML decodes it or as JSON writes it.",
   "properties": {
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/named-agent"
+      },
+      "description": "Named agents, by name, which agent and agent-gate steps use with `agent = { name = \"<name>\" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](#named-agents).",
+      "propertyNames": {
+        "pattern": "^[^\"{}]+$"
+      },
+      "type": "object"
+    },
     "description": {
       "description": "One sentence on what the looprail does. `looprail list` and nbot's looprail list show it.",
       "type": "string"
+    },
+    "harnesses": {
+      "additionalProperties": {
+        "$ref": "#/$defs/harness"
+      },
+      "description": "Extra ACP harnesses, by name, which an llm row's `provider` may name. One named like a built-in provider replaces its command.",
+      "propertyNames": {
+        "pattern": "^[^\"{}]+$"
+      },
+      "type": "object"
     },
     "inputs": {
       "additionalProperties": false,
