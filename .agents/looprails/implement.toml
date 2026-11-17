@@ -12,25 +12,15 @@ task = { type = "string", description = "What to build or fix.", min_length = 1 
 worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
 feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
 
-[agents.coder]
-lifetime = "item"
-
 # claude-agent-acp only offers the alias opus, so each step that names the
 # coder pins it to Opus 5.5 with ANTHROPIC_DEFAULT_OPUS_MODEL in its env.
-[[agents.coder.llm]]
-provider = "claude"
-model = "opus"
-config = { effort = "high" }
-
-[[agents.coder.llm]]
-provider = "codex"
-model = "gpt-6.2-astra"
-config = { reasoning_effort = "high" }
-
-[[agents.coder.llm]]
-provider = "grok"
-model = "grok-4.6"
-config = { reasoning_effort = "high" }
+[agents.coder]
+lifetime = "item"
+llm = [
+  { provider = "claude", model = "opus", config = { effort = "high" } },
+  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+]
 
 [[step.init]]
 kind = "shell"

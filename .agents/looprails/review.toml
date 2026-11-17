@@ -18,43 +18,23 @@ description = "Reviews the worktree's change once against main and sorts the fin
 [inputs.static]
 worktree = { type = "string", description = "The checkout to review, relative to the directory looprail runs in.", min_length = 1, default = "." }
 
-[agents.reviewer]
-lifetime = "step"
-
 # claude-agent-acp only offers the alias sonnet, so each step pins it to
 # Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
-[[agents.reviewer.llm]]
-provider = "claude"
-model = "sonnet"
-config = { effort = "high" }
-
-[[agents.reviewer.llm]]
-provider = "codex"
-model = "gpt-6.2-sol"
-config = { reasoning_effort = "high" }
-
-[[agents.reviewer.llm]]
-provider = "grok"
-model = "grok-4.6"
-config = { reasoning_effort = "high" }
+[agents.reviewer]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "high" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "high" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+]
 
 [agents.auditor]
 lifetime = "step"
-
-[[agents.auditor.llm]]
-provider = "claude"
-model = "sonnet"
-config = { effort = "medium" }
-
-[[agents.auditor.llm]]
-provider = "codex"
-model = "gpt-6.2-sol"
-config = { reasoning_effort = "medium" }
-
-[[agents.auditor.llm]]
-provider = "grok"
-model = "grok-4.6"
-config = { reasoning_effort = "medium" }
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+]
 
 [[step.diff]]
 kind = "shell"
