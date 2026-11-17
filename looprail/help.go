@@ -40,7 +40,7 @@ var commandGroups = []commandGroup{
 	}},
 	{"Setup", []command{
 		{"install", "", "Add the skill and MCP server to your agents",
-			"Registers looprail mcp for Claude Code, Codex, goose and pi, in the project or, with --global, in your home. For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json."},
+			"Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with --global, in your home. For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json."},
 		{"mcp", "", "Serve the MCP tools on stdin and stdout", "Each run is a child looprail run --std."},
 		{"statusline", "", "Print the active runs for Claude Code's status line",
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs: with one, its looprail, steps done, the step running with its model and elapsed time, and its tokens; with several, each one's steps done; with none, nothing. It reads only the run folders, and on any error prints nothing and exits 0. looprail install sets it as the status line when none is set."},

@@ -26,24 +26,28 @@ type installFixture struct {
 }
 
 // newInstallFixture is an empty project and home, with a PATH that holds
-// only a fake pi, so every harness install knows is found.
+// only a fake grok and pi, so every harness install knows is found.
 func newInstallFixture(t *testing.T) installFixture {
 	f := newBareInstallFixture(t)
 	bin := t.TempDir()
-	writeFile(t, filepath.Join(bin, "pi"), "#!/bin/sh\n")
-	if err := os.Chmod(filepath.Join(bin, "pi"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"grok", "pi"} {
+		writeFile(t, filepath.Join(bin, name), "#!/bin/sh\n")
+		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("PATH", bin)
 	return f
 }
 
-// newBareInstallFixture has a PATH with nothing on it, so pi is not found.
+// newBareInstallFixture has a PATH with nothing on it, so grok and pi are
+// not found.
 func newBareInstallFixture(t *testing.T) installFixture {
 	f := installFixture{project: t.TempDir(), home: t.TempDir()}
 	t.Setenv("HOME", f.home)
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("CODEX_HOME", "")
+	t.Setenv("GROK_HOME", "")
 	t.Setenv("PI_CODING_AGENT_DIR", "")
 	return f
 }
@@ -210,8 +214,9 @@ func TestInstallProjectScope(t *testing.T) {
 	want := map[string]string{
 		p(".mcp.json"):                        "created mcp Claude Code",
 		p(".codex/config.toml"):               "created mcp Codex",
+		p(".grok/config.toml"):                "created mcp Grok",
 		p(".pi/mcp.json"):                     "created mcp pi",
-		p(".claude/skills/looprail/SKILL.md"): "created skill Claude Code",
+		p(".claude/skills/looprail/SKILL.md"): "created skill Claude Code,Grok",
 		p(".claude/settings.json"):            "created settings Claude Code",
 		p(".agents/skills/looprail/SKILL.md"): "created skill Codex,goose,pi",
 	}
@@ -229,8 +234,10 @@ func TestInstallProjectScope(t *testing.T) {
 	if got, want := piMCPEntry(t, p(".pi/mcp.json")), (piEntry{reg.Command, reg.Args, "direct"}); !reflect.DeepEqual(got, want) {
 		t.Errorf(".pi/mcp.json %+v, want %+v", got, want)
 	}
-	if got := tomlEntry(t, p(".codex/config.toml")); !reflect.DeepEqual(got, reg) {
-		t.Errorf(".codex/config.toml %+v, want %+v", got, reg)
+	for _, rel := range []string{".codex/config.toml", ".grok/config.toml"} {
+		if got := tomlEntry(t, p(rel)); !reflect.DeepEqual(got, reg) {
+			t.Errorf("%s %+v, want %+v", rel, got, reg)
+		}
 	}
 	for _, skill := range []string{".claude/skills/looprail/SKILL.md", ".agents/skills/looprail/SKILL.md"} {
 		if got := string(readBytes(t, p(skill))); got != install.Skill {
@@ -252,9 +259,10 @@ func TestInstallGlobalScope(t *testing.T) {
 	want := map[string]string{
 		h(".claude.json"):                     "created mcp Claude Code",
 		h(".codex/config.toml"):               "created mcp Codex",
+		h(".grok/config.toml"):                "created mcp Grok",
 		h(".config/goose/config.yaml"):        "created mcp goose",
 		h(".pi/agent/mcp.json"):               "created mcp pi",
-		h(".claude/skills/looprail/SKILL.md"): "created skill Claude Code",
+		h(".claude/skills/looprail/SKILL.md"): "created skill Claude Code,Grok",
 		h(".claude/settings.json"):            "created settings Claude Code",
 		h(".agents/skills/looprail/SKILL.md"): "created skill Codex,goose,pi",
 	}
@@ -270,6 +278,7 @@ func TestInstallGlobalScope(t *testing.T) {
 		".claude.json":              jsonEntry(t, h(".claude.json")),
 		".pi/agent/mcp.json":        jsonEntry(t, h(".pi/agent/mcp.json")),
 		".codex/config.toml":        tomlEntry(t, h(".codex/config.toml")),
+		".grok/config.toml":         tomlEntry(t, h(".grok/config.toml")),
 		".config/goose/config.yaml": gooseEntry(t, h(".config/goose/config.yaml")),
 	} {
 		if !reflect.DeepEqual(got, reg) {
@@ -603,45 +612,51 @@ func TestInstallRegistrationServes(t *testing.T) {
 	}
 }
 
-// TestInstallSkipsPiWhenNotFound checks that with no pi on PATH and no
-// ~/.pi/agent, install writes nothing for pi and says so.
-func TestInstallSkipsPiWhenNotFound(t *testing.T) {
+// TestInstallSkipsWhatIsNotFound checks that with no grok or pi on PATH
+// and no ~/.grok or ~/.pi/agent, install writes nothing for them and says
+// so.
+func TestInstallSkipsWhatIsNotFound(t *testing.T) {
 	for _, args := range [][]string{nil, {"--global"}} {
 		f := newBareInstallFixture(t)
 		r := f.install(t, args...)
-		if !reflect.DeepEqual(r.Skipped, []string{"pi"}) {
-			t.Errorf("%v: skipped %v, want pi", args, r.Skipped)
+		if !reflect.DeepEqual(r.Skipped, []string{"Grok", "pi"}) {
+			t.Errorf("%v: skipped %v, want Grok and pi", args, r.Skipped)
 		}
 		for _, file := range r.Files {
-			if slices.Contains(file.Harnesses, "pi") || strings.Contains(file.Path, ".pi") {
+			if slices.Contains(file.Harnesses, "pi") || slices.Contains(file.Harnesses, "Grok") || strings.Contains(file.Path, ".pi") || strings.Contains(file.Path, ".grok") {
 				t.Errorf("%v: wrote %s for %v", args, file.Path, file.Harnesses)
 			}
-		}
-		if !strings.Contains(strings.Join(r.Notes, "\n"), "pi not found, skipped") {
-			t.Errorf("%v: no note that pi was skipped: %v", args, r.Notes)
 		}
 		var out, errOut lockedBuffer
 		if code := runInstall(append([]string{"--dir", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 {
 			t.Fatalf("exit %d: %s", code, errOut.String())
 		}
-		if !strings.Contains(out.String(), "pi not found, skipped") {
-			t.Errorf("%v: text report does not say pi was skipped:\n%s", args, out.String())
+		for _, note := range []string{"Grok not found, skipped", "pi not found, skipped"} {
+			if !strings.Contains(strings.Join(r.Notes, "\n"), note) {
+				t.Errorf("%v: no note %q: %v", args, note, r.Notes)
+			}
+			if !strings.Contains(out.String(), note) {
+				t.Errorf("%v: text report does not say %q:\n%s", args, note, out.String())
+			}
 		}
 	}
 }
 
-// TestInstallFindsPiByItsFolder checks that ~/.pi/agent alone counts as pi
-// being installed, with nothing on PATH.
-func TestInstallFindsPiByItsFolder(t *testing.T) {
+// TestInstallFindsHarnessesByTheirFolders checks that ~/.grok and
+// ~/.pi/agent alone count as grok and pi being installed, with nothing on
+// PATH.
+func TestInstallFindsHarnessesByTheirFolders(t *testing.T) {
 	f := newBareInstallFixture(t)
-	if err := os.MkdirAll(filepath.Join(f.home, ".pi", "agent"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{".grok", ".pi/agent"} {
+		if err := os.MkdirAll(filepath.Join(f.home, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r := f.install(t, "--global")
 	if len(r.Skipped) != 0 {
 		t.Errorf("skipped %v", r.Skipped)
 	}
-	want := map[string]string{}
+	want := map[string]string{filepath.Join(f.home, ".grok/config.toml"): "created mcp Grok"}
 	wantExtension(t, filepath.Join(f.home, ".pi/agent/extensions"), want)
 	got := statuses(r)
 	for path, st := range want {
@@ -662,7 +677,7 @@ func TestInstallProjectInHome(t *testing.T) {
 	if _, ok := statuses(r)[codex]; ok {
 		t.Errorf("project scope wrote %s: %v", codex, statuses(r))
 	}
-	if !strings.Contains(strings.Join(r.Notes, "\n"), "This project is the home directory, so Codex's "+codex+" and Claude Code's "+filepath.Join(f.home, ".claude/settings.json")+" are the global configs") {
+	if !strings.Contains(strings.Join(r.Notes, "\n"), "This project is the home directory, so Codex's "+codex+", Grok's "+filepath.Join(f.home, ".grok/config.toml")+" and Claude Code's "+filepath.Join(f.home, ".claude/settings.json")+" are the global configs") {
 		t.Errorf("no note about the shared config: %v", r.Notes)
 	}
 	if st := statuses(r)[filepath.Join(f.home, ".mcp.json")]; st != "created mcp Claude Code" {
@@ -678,13 +693,15 @@ func TestInstallProjectInHome(t *testing.T) {
 	}
 }
 
-// TestInstallHonoursHarnessHomes checks that CODEX_HOME and
+// TestInstallHonoursHarnessHomes checks that CODEX_HOME, GROK_HOME and
 // PI_CODING_AGENT_DIR move the global config and extension, as they move
-// what Codex and pi read, and that pi's moved folder counts as pi found.
+// what Codex, Grok and pi read, and that grok's and pi's moved folders
+// count as them found.
 func TestInstallHonoursHarnessHomes(t *testing.T) {
 	f := newBareInstallFixture(t)
-	codexHome := t.TempDir()
+	codexHome, grokHome := t.TempDir(), t.TempDir()
 	t.Setenv("CODEX_HOME", codexHome)
+	t.Setenv("GROK_HOME", grokHome)
 	t.Setenv("PI_CODING_AGENT_DIR", "~/pi-agent")
 	piDir := filepath.Join(f.home, "pi-agent")
 	if err := os.MkdirAll(piDir, 0o755); err != nil {
@@ -697,6 +714,7 @@ func TestInstallHonoursHarnessHomes(t *testing.T) {
 	got := statuses(r)
 	for path, want := range map[string]string{
 		filepath.Join(codexHome, "config.toml"): "created mcp Codex",
+		filepath.Join(grokHome, "config.toml"):  "created mcp Grok",
 		filepath.Join(piDir, "mcp.json"):        "created mcp pi",
 	} {
 		if got[path] != want {
@@ -710,7 +728,7 @@ func TestInstallHonoursHarnessHomes(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, got[path], st)
 		}
 	}
-	for _, rel := range []string{".codex", ".pi"} {
+	for _, rel := range []string{".codex", ".grok", ".pi"} {
 		if _, err := os.Stat(filepath.Join(f.home, rel)); err == nil {
 			t.Errorf("wrote ~/%s with the harness's folder moved", rel)
 		}
