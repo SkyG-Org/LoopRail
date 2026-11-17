@@ -55,7 +55,12 @@ type frontend interface {
 // beginner is a front end that shows the looprail before the run asks
 // anything, as --web serves its page.
 type beginner interface {
-	Begin(*looprail.File) error
+	Begin(f *looprail.File, base string) error
+}
+
+// locator is a front end that shows where the run folder is.
+type locator interface {
+	Located(dir string)
 }
 
 func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
@@ -396,7 +401,7 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 		return 2
 	}
 	if b, ok := front.(beginner); ok {
-		if err := b.Begin(f); err != nil {
+		if err := b.Begin(f, "."); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
@@ -423,6 +428,9 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 	}
 	if ran != nil {
 		*ran = runFolder{dir: dir, path: opts.path, static: static}
+	}
+	if l, ok := front.(locator); ok {
+		l.Located(dir)
 	}
 	code, err := flow.Run(ctx, flow.Config{
 		File: f, Static: static, Dir: dir, Mode: opts.mode, Force: opts.force, Redo: opts.redo,

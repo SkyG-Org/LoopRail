@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -52,10 +53,15 @@ func (f failoverFake) Failover(ctx context.Context, t *Task, failure error) Resu
 	return Result{Outputs: map[string]any{"message": "fixed"}}
 }
 
+// askFunc answers with text, as the action it names when it names one of
+// the question's choices.
 type askFunc func(context.Context, Question) (string, error)
 
 func (a askFunc) Ask(ctx context.Context, q Question) (Answer, error) {
 	text, err := a(ctx, q)
+	if slices.Contains(q.Choices, text) {
+		return Answer{Action: text}, err
+	}
 	return Answer{Text: text}, err
 }
 
@@ -95,9 +101,10 @@ type harness struct {
 	runDir string
 	// summaryWait is the engine's SummaryWait.
 	summaryWait time.Duration
-	// investigateWait and fixWait are the engine's InvestigateWait and
-	// FixWait.
-	investigateWait, fixWait time.Duration
+	// fixWait is the engine's FixWait.
+	fixWait time.Duration
+	// out holds what the run wrote to its output.
+	out bytes.Buffer
 }
 
 func newHarness(t *testing.T, text string) *harness {
@@ -127,7 +134,7 @@ func (h *harness) run() int {
 	e := &Engine{
 		File: h.f, Inputs: map[string]any{}, Runners: runners, Limits: limits,
 		Observer: snapshotObserver{h.ev, &h.states}, RunDir: h.runDir, SummaryWait: h.summaryWait,
-		InvestigateWait: h.investigateWait, FixWait: h.fixWait,
+		FixWait: h.fixWait, Output: &h.out,
 	}
 	if h.ask != nil {
 		e.Attention = h.ask
@@ -414,11 +421,11 @@ func TestMaxLoopsCapGoesToHuman(t *testing.T) {
 		t.Errorf("after ran")
 	}
 
-	h, code, _ = capped(t, "continue")
+	h, code, _ = capped(t, "skip")
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if s := h.state("fix"); s.Status != Passed || s.Error != "still broken" || !strings.Contains(s.Failover, `"continue"`) {
+	if s := h.state("fix"); s.Status != Passed || s.Error != "still broken" || !strings.Contains(s.Failover, "skipped") {
 		t.Errorf("fix %+v", s)
 	}
 	if h.fake.calls["after"] != 1 {
@@ -596,7 +603,7 @@ findings = { type = "list", description = "The findings." }
 		items = append(items, t.Item)
 		return Result{}
 	}
-	h.ask = func(context.Context, Question) (string, error) { return "continue", nil }
+	h.ask = func(context.Context, Question) (string, error) { return "skip", nil }
 	if code := h.run(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}

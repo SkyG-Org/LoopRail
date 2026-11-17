@@ -99,6 +99,13 @@ type live struct {
 	b *binding
 }
 
+// Talk prompts the session between units, for a person deciding about a
+// failure.
+func (l *live) Talk(ctx context.Context, text string) (string, error) {
+	turn, err := l.Prompt(ctx, text)
+	return turn.Text, err
+}
+
 // session gives the unit its session. own says the unit closes it: an
 // inline agent's, or a named agent's the engine keeps no lease for. A
 // failover closes the lease's session and starts a new one, which the
@@ -635,13 +642,4 @@ func RetryPrompt(r *engine.Retry) string {
 	}
 	fmt.Fprintf(&b, "\nA person reviewed the failure and says: %s\n\nStart again from the brief above, taking this into account.\n", feedback)
 	return b.String()
-}
-
-// startable fails a summary or investigation session of a step whose agent
-// is a named one, which looprail cannot start apart from the step's own yet.
-func startable(s *looprail.Step) error {
-	if len(s.Agent.Command) == 0 {
-		return fmt.Errorf("agent.name: a session of the named agent %s cannot be started outside its step yet; give the step an inline agent.command", s.Agent.Name)
-	}
-	return nil
 }
