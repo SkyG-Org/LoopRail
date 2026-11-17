@@ -102,6 +102,10 @@ type Config struct {
 	// Tally is the parent run's, which the run's own tally adds to. Nil
 	// for a run no looprail step runs.
 	Tally *engine.Tally
+	// Pool and Within are a parent run's sessions and where in it this run
+	// sits. Nil makes a pool of the run's own.
+	Pool   *engine.Pool
+	Within []engine.Place
 }
 
 // SetupError is a run that could not start: exit 2, before any step.
@@ -157,6 +161,8 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Slots:     slots,
 		KindSlots: cfg.KindSlots,
 		Tally:     tally,
+		Pool:      cfg.Pool,
+		Within:    cfg.Within,
 		Attention: recorded{cfg.Front, rec},
 		Limits:    cfg.Limits,
 		Observer:  observers{rec, cfg.Front},

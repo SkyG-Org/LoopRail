@@ -54,6 +54,7 @@ const (
 	msgSpent
 	msgWaiting
 	msgChanged
+	msgSession
 )
 
 type msg struct {
@@ -96,6 +97,7 @@ type run struct {
 	active   int
 	stopping bool
 	ck       *checkpoints
+	pool     *Pool
 }
 
 // Run runs the looprail to the end and returns the exit code: 0 when every
@@ -105,6 +107,11 @@ func (e *Engine) Run(ctx context.Context) int {
 	r := &run{e: e, byName: map[string]*node{}, msgs: make(chan msg), slots: e.Slots}
 	r.ctx, r.cancel = context.WithCancel(ctx)
 	defer r.cancel()
+	r.pool = e.Pool
+	if r.pool == nil {
+		r.pool = NewPool()
+	}
+	defer r.endSessions()
 	out := e.Output
 	if out == nil {
 		out = io.Discard
@@ -157,6 +164,7 @@ func (r *run) loop() int {
 			break
 		}
 		r.handle(<-r.msgs)
+		r.closeSessions()
 	}
 	for _, n := range r.nodes {
 		if r.stopping || n.st.Status != Passed && n.st.Status != Skipped {
@@ -210,7 +218,7 @@ func (r *run) start(n *node) {
 // launch runs the step's current loop: anew, or again for a person's retry,
 // whose units get a folder of their own under the loop's.
 func (r *run) launch(n *node, sc *scope, retry *Retry) {
-	n.st.Started, n.st.Finished, n.st.Output = nil, nil, ""
+	n.st.Started, n.st.Finished, n.st.Output, n.st.Session = nil, nil, "", ""
 	r.ck.begin(n.st)
 	n.st.Items, n.st.Each = nil, nil
 	if n.step.ForEachRef != nil {
@@ -264,7 +272,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	t := &Task{
 		Step: n.step, File: r.e.File, Scope: sc, Dir: dir, RunDir: r.e.RunDir,
-		Cwd: cwd, Output: r.output, Attention: r.e.Attention,
+		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within,
 	}
 	if sc.hasEach {
 		t.Item, t.Index, t.HasItem = sc.each, sc.index, true
@@ -330,10 +338,11 @@ func restore(st StepState, resume *Checkpoint) StepState {
 }
 
 func (r *run) unit(ctx context.Context, n *node, t *Task, started func()) Result {
-	release, err := r.acquire(ctx, n.step)
+	l, release, err := r.lease(ctx, n, t)
 	if err != nil {
 		return Result{Err: err}
 	}
+	t.Session = l
 	return r.do(ctx, n, t, started, release)
 }
 
@@ -348,10 +357,10 @@ func (r *run) do(ctx context.Context, n *node, t *Task, started, release func())
 	return runner.Run(ctx, t)
 }
 
-// acquire takes the step's slot of its run's limit key, then its slot of
+// acquire takes the step's slot of the run's limit key, then its slot of
 // the home's kind limit, and returns the function that gives both back.
-func (r *run) acquire(ctx context.Context, s *looprail.Step) (func(), error) {
-	release, err := r.slots.Acquire(ctx, s.LimitKey())
+func (r *run) acquire(ctx context.Context, s *looprail.Step, key string) (func(), error) {
+	release, err := r.slots.Acquire(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -422,10 +431,11 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 			break
 		}
 		t.Retry, t.SummaryWait = retry, wait
-		release, err := r.acquire(ictx, n.step)
+		l, release, err := r.lease(ictx, n, t)
 		if err != nil {
 			break
 		}
+		t.Session = l
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -507,6 +517,12 @@ func (r *run) handle(m msg) {
 		return
 	case msgChanged:
 		r.change(n, m.change, m.cwd)
+		return
+	case msgSession:
+		if n.running && !n.stale {
+			n.st.Session = m.note
+			r.notify(n, nil)
+		}
 		return
 	case msgWaiting:
 		if n.running && !n.stale && n.st.Waiting != m.waiting {
@@ -613,15 +629,7 @@ func (r *run) stop() {
 // reset sends the run back to target: it and every step downstream of it
 // return to pending, keeping their loop counts.
 func (r *run) reset(target *node) {
-	down := map[*node]bool{target: true}
-	for changed := true; changed; {
-		changed = false
-		for _, n := range r.nodes {
-			if !down[n] && slices.ContainsFunc(n.needs, func(m *node) bool { return down[m] }) {
-				down[n], changed = true, true
-			}
-		}
-	}
+	down := r.downstream(target)
 	for _, n := range r.nodes {
 		if !down[n] {
 			continue
@@ -634,6 +642,20 @@ func (r *run) reset(target *node) {
 			Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Changes: n.st.Changes, Files: n.st.Files}
 		r.emit(n, nil)
 	}
+}
+
+// downstream is target and every step that needs it, directly or not.
+func (r *run) downstream(target *node) map[*node]bool {
+	down := map[*node]bool{target: true}
+	for changed := true; changed; {
+		changed = false
+		for _, n := range r.nodes {
+			if !down[n] && slices.ContainsFunc(n.needs, func(m *node) bool { return down[m] }) {
+				down[n], changed = true, true
+			}
+		}
+	}
+	return down
 }
 
 func (r *run) failover(n *node, failed Result) {
@@ -737,7 +759,7 @@ func (r *run) handOver(ctx context.Context, n *node, sc *scope, loop int, failur
 	if err != nil {
 		return Result{Err: err}, ""
 	}
-	release, err := r.acquire(ctx, n.step)
+	release, err := r.acquire(ctx, n.step, n.step.LimitKey())
 	if err != nil {
 		return Result{Err: err}, ""
 	}
@@ -893,7 +915,7 @@ func (r *run) notify(n *node, item *ItemState) {
 	}
 	ev := Event{Step: n.st.Name, Kind: n.st.Kind, Status: n.st.Status, Loops: n.st.Loops, Accepted: n.st.Accepted, Error: n.st.Error, Outcome: n.st.Outcome,
 		Started: n.st.Started, Finished: n.st.Finished, Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Output: n.st.Output, Tokens: n.st.Tokens,
-		Changes: n.st.Changes, Run: r.tally.Total(), Waiting: n.st.Waiting, Retry: n.st.Retry, Feedback: n.st.Feedback}
+		Changes: n.st.Changes, Run: r.tally.Total(), Waiting: n.st.Waiting, Retry: n.st.Retry, Feedback: n.st.Feedback, Session: n.st.Session}
 	if n.filesDirty && item == nil {
 		ev.Files, n.filesDirty = n.st.Files, false
 	}

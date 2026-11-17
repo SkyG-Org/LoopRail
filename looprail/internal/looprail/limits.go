@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 )
 
 type rawLimit struct {
@@ -72,6 +74,35 @@ func (s *Step) LimitKey() string {
 		return "decision-model." + s.Provider
 	}
 	return ""
+}
+
+// AgentLimitKey is the limit key of the harness a named agent's session
+// starts on: that of its pinned llm row, or of its first. A row looprail
+// runs itself, over HTTP, has none.
+func (f *File) AgentLimitKey(a *NamedAgent) string {
+	i := 0
+	if a.Set != nil && a.Set.LLM != nil {
+		i = *a.Set.LLM
+	}
+	if i >= len(a.LLM) {
+		return ""
+	}
+	provider, command := a.LLM[i].Provider, a.LLM[i].Command
+	if a.Set != nil && a.Set.Provider != nil {
+		provider = *a.Set.Provider
+	}
+	if a.Set != nil && a.Set.Command != nil {
+		command = a.Set.Command
+	}
+	extra := make(map[string][]string, len(f.Harnesses))
+	for name, h := range f.Harnesses {
+		extra[name] = h.Command
+	}
+	argv, err := harness.ResolveCommand(provider, command, extra)
+	if err != nil || len(argv) == 0 {
+		return ""
+	}
+	return "agent." + argv[0]
 }
 
 // ParseLimit parses a --limit argument, key=N.
