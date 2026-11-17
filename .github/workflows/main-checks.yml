@@ -1,11 +1,8 @@
 name: main-checks
 
-# Meant to run only on main, where a new commit cancels the run still going for
-# the older one. pull_request is on TEMPORARILY, to see it run on the runners:
-# remove it, and add `if: github.ref == 'refs/heads/main'` to every job, before
-# merging. workflow_dispatch re-runs by hand.
+# Runs only on main. A new commit on main cancels the run still going for the
+# older one. workflow_dispatch re-runs by hand, and its jobs run only on main.
 on:
-  pull_request: # TEMPORARY: remove before merging to main
   push:
     branches: [main]
   workflow_dispatch:
@@ -27,6 +24,7 @@ concurrency:
 jobs:
   checks:
     name: checks (every looprail-dev check, security included)
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 45
     steps:
@@ -39,6 +37,7 @@ jobs:
 
   lint:
     name: lint and generated files
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 30
     steps:
@@ -54,6 +53,7 @@ jobs:
 
   test:
     name: tests (-race)
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 60
     steps:
@@ -67,6 +67,7 @@ jobs:
 
   build:
     name: nix build
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 30
     steps:
