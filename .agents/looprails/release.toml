@@ -18,9 +18,22 @@ since = { type = "string", description = "The commit to release from when there 
 [agents.release-notes]
 lifetime = "step"
 
+# claude-agent-acp only offers the alias sonnet, so the notes step pins it to
+# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [[agents.release-notes.llm]]
 provider = "claude"
 model = "sonnet"
+config = { effort = "medium" }
+
+[[agents.release-notes.llm]]
+provider = "codex"
+model = "gpt-6.2-sol"
+config = { reasoning_effort = "medium", fast-mode = "on" }
+
+[[agents.release-notes.llm]]
+provider = "grok"
+model = "grok-4.6"
+config = { reasoning_effort = "medium" }
 
 [[step.check]]
 kind = "shell"
@@ -54,6 +67,7 @@ description = "An agent writes the release notes: top-level features with links 
 needs = ["commit-docs"]
 when = "{{ steps.check.outputs.changed }}"
 agent = { name = "release-notes" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/release-notes.md"
 
 [step.notes.outputs]

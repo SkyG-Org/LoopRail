@@ -18,9 +18,22 @@ max_parallel = 1
 [agents.investigator]
 lifetime = "step"
 
+# claude-agent-acp only offers the alias sonnet, so each step pins it to
+# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [[agents.investigator.llm]]
 provider = "claude"
 model = "sonnet"
+config = { effort = "medium" }
+
+[[agents.investigator.llm]]
+provider = "codex"
+model = "gpt-6.2-sol"
+config = { reasoning_effort = "medium" }
+
+[[agents.investigator.llm]]
+provider = "grok"
+model = "grok-4.6"
+config = { reasoning_effort = "medium" }
 
 [agents.updater]
 lifetime = "step"
@@ -28,6 +41,17 @@ lifetime = "step"
 [[agents.updater.llm]]
 provider = "claude"
 model = "sonnet"
+config = { effort = "low" }
+
+[[agents.updater.llm]]
+provider = "codex"
+model = "gpt-6.2-sol"
+config = { reasoning_effort = "low", fast-mode = "on" }
+
+[[agents.updater.llm]]
+provider = "grok"
+model = "grok-4.6"
+config = { reasoning_effort = "low" }
 
 [[step.diff]]
 kind = "shell"
@@ -45,6 +69,7 @@ description = "An agent reads the diff and lists the docs it makes out of date."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
 agent = { name = "investigator" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/docs-investigate.md"
 
 [step.investigate.outputs]
@@ -57,6 +82,7 @@ needs = ["investigate", "diff"]
 for_each = "{{ steps.investigate.outputs.changes }}"
 cwd = "{{ inputs.worktree }}"
 agent = { name = "updater" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/docs-update.md"
 
 [step.update.outputs]
