@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,6 +100,7 @@ func placeName(p Place) string {
 // The checkpoint keeps no session: a resumed run starts fresh ones.
 type Pool struct {
 	mu      sync.Mutex
+	agents  map[string]*looprail.NamedAgent
 	entries map[string]*entry
 	locks   map[string]chan struct{}
 	waiting map[string]int
@@ -107,6 +110,10 @@ type entry struct {
 	agent    string
 	lifetime string
 	owner    *run
+	// scope is the for_each item path above a nested run, set when the run
+	// iterates none of its own: the item's end, not the run's, closes it.
+	scope  string
+	scoped bool
 	// step is the step of a "step" key, and item the for_each item of the
 	// unit that made the key.
 	step string
@@ -118,7 +125,25 @@ type entry struct {
 }
 
 func NewPool() *Pool {
-	return &Pool{entries: map[string]*entry{}, locks: map[string]chan struct{}{}, waiting: map[string]int{}}
+	return &Pool{agents: map[string]*looprail.NamedAgent{}, entries: map[string]*entry{}, locks: map[string]chan struct{}{}, waiting: map[string]int{}}
+}
+
+// Define adds a run's named agents. A name the pool already holds must keep
+// its llm and lifetime.
+func (p *Pool) Define(agents map[string]*looprail.NamedAgent) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for name, a := range agents {
+		have, ok := p.agents[name]
+		if !ok {
+			p.agents[name] = a
+			continue
+		}
+		if have.Lifetime != a.Lifetime || !reflect.DeepEqual(have.LLM, a.LLM) {
+			return fmt.Errorf("agent %q has a different llm or lifetime than the looprail that runs this one", name)
+		}
+	}
+	return nil
 }
 
 // Live counts the keys whose session is live.
@@ -194,7 +219,7 @@ func (p *Pool) settle(key string) {
 
 // close closes the sessions of the keys keep picks and gives back their
 // slots.
-func (p *Pool) close(keep func(key string, e *entry) bool) {
+func (p *Pool) close(keep func(key string, e *entry) bool) error {
 	p.mu.Lock()
 	var done []*entry
 	for key, e := range p.entries {
@@ -204,19 +229,41 @@ func (p *Pool) close(keep func(key string, e *entry) bool) {
 		}
 	}
 	p.mu.Unlock()
+	var errs []error
 	for _, e := range done {
 		if e.sess != nil {
-			e.sess.Close()
+			errs = append(errs, e.sess.Close())
 		}
 		if e.release != nil {
 			e.release()
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // Close closes every session and gives back every slot the pool holds.
-func (p *Pool) Close() {
-	p.close(func(string, *entry) bool { return true })
+func (p *Pool) Close() error {
+	return p.close(func(string, *entry) bool { return true })
+}
+
+// CloseItem closes the sessions nested runs took for the for_each item at
+// path, and for the items nested in it.
+func (p *Pool) CloseItem(path string) error {
+	return p.close(func(_ string, e *entry) bool {
+		return e.scoped && (e.scope == path || strings.HasPrefix(e.scope, path+"/"))
+	})
+}
+
+// ItemPath is the path of the for_each items within names, and of item of
+// step when it has one.
+func ItemPath(within []Place, step string, item *int) string {
+	var parts []string
+	for _, p := range append(slices.Clone(within), Place{Step: step, Item: item}) {
+		if p.Item != nil {
+			parts = append(parts, placeName(p))
+		}
+	}
+	return strings.Join(parts, "/")
 }
 
 // Lease is a unit's hold on the session key of its named agent, for as long
@@ -304,12 +351,15 @@ func (r *run) lease(ctx context.Context, n *node, t *Task) (*Lease, func(), erro
 	if err != nil {
 		return nil, nil, err
 	}
-	owner := r
-	if a.Lifetime == looprail.LifetimeRun {
+	owner, scoped := r, false
+	switch {
+	case a.Lifetime == looprail.LifetimeRun:
 		owner = nil
+	case a.Lifetime == looprail.LifetimeItem && item == nil && len(r.e.Within) > 0:
+		owner, scoped = nil, true
 	}
 	e, held := r.pool.hold(key, func() *entry {
-		return &entry{agent: a.Name, lifetime: a.Lifetime, owner: owner, step: s.Name, item: item}
+		return &entry{agent: a.Name, lifetime: a.Lifetime, owner: owner, scope: ItemPath(r.e.Within, s.Name, nil), scoped: scoped, step: s.Name, item: item}
 	})
 	if !held {
 		release, err := r.acquire(ctx, s, r.e.File.AgentLimitKey(a))
@@ -358,8 +408,7 @@ func (r *run) ended(e *entry) bool {
 		return n != nil && r.doneWith(n, e.item)
 	case looprail.LifetimeItem:
 		for _, n := range r.nodes {
-			a := namedAgent(r.e.File, n.step)
-			if a == nil || a.Name != e.agent || a.Lifetime != looprail.LifetimeItem || (n.step.ForEachRef != nil) != (e.item != nil) {
+			if (n.step.ForEachRef != nil) != (e.item != nil) || !r.usesItemAgent(n, e.agent) {
 				continue
 			}
 			if !r.doneWith(n, e.item) {
@@ -369,6 +418,17 @@ func (r *run) ended(e *entry) bool {
 		return true
 	}
 	return false
+}
+
+// usesItemAgent reports that n names agent with lifetime item, or runs a
+// looprail that does.
+func (r *run) usesItemAgent(n *node, agent string) bool {
+	if n.step.Child != nil {
+		a := n.step.Child.NamedAgent(agent)
+		return a != nil && a.Lifetime == looprail.LifetimeItem && n.step.Child.NamesAgent(agent)
+	}
+	a := namedAgent(r.e.File, n.step)
+	return a != nil && a.Name == agent && a.Lifetime == looprail.LifetimeItem
 }
 
 // doneWith reports that n will not run item again: it will not run again,

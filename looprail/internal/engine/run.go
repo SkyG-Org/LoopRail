@@ -440,6 +440,9 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 		go func(i int) {
 			defer wg.Done()
 			res := r.do(ictx, n, t, started, release)
+			if err := r.pool.CloseItem(ItemPath(r.e.Within, n.step.Name, &i)); err != nil {
+				fmt.Fprintf(r.output, "looprail: step %s item %d: closing its sessions: %v\n", n.step.Name, i, err)
+			}
 			results[i] = &res
 			st := ItemState{Index: i, Status: Passed, Outputs: res.Outputs}
 			if res.Err != nil {

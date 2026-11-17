@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -103,9 +104,12 @@ type Config struct {
 	// for a run no looprail step runs.
 	Tally *engine.Tally
 	// Pool and Within are a parent run's sessions and where in it this run
-	// sits. Nil makes a pool of the run's own.
+	// sits. A nil Pool makes one, which the run closes at its end.
 	Pool   *engine.Pool
 	Within []engine.Place
+	// Runners replace the runners of the kinds they name, in this run and
+	// the looprails it runs.
+	Runners map[string]engine.Runner
 }
 
 // SetupError is a run that could not start: exit 2, before any step.
@@ -127,6 +131,18 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	inputs, err := f.Derive(cfg.Static)
 	if err != nil {
 		return setup("%w", err)
+	}
+	pool := cfg.Pool
+	if pool == nil {
+		pool = engine.NewPool()
+		defer func() {
+			if err := pool.Close(); err != nil {
+				fmt.Fprintf(cfg.Output, "looprail: closing the agent sessions: %v\n", err)
+			}
+		}()
+	}
+	if err := pool.Define(f.NamedAgents); err != nil {
+		return setup("%s: %w", f.Path, err)
 	}
 	resume, err := decide(ctx, cfg)
 	if err != nil {
@@ -152,8 +168,12 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	runners := kinds.Runners()
+	maps.Copy(runners, cfg.Runners)
 	tally := engine.NewTally(cfg.Tally)
-	runners[looprail.KindLooprail] = &runBlock{slots: slots, kinds: cfg.KindSlots, tally: tally, rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output}
+	runners[looprail.KindLooprail] = &runBlock{
+		slots: slots, kinds: cfg.KindSlots, tally: tally, runners: cfg.Runners,
+		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output,
+	}
 	e := &engine.Engine{
 		File:      f,
 		Inputs:    inputs,
@@ -161,7 +181,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Slots:     slots,
 		KindSlots: cfg.KindSlots,
 		Tally:     tally,
-		Pool:      cfg.Pool,
+		Pool:      pool,
 		Within:    cfg.Within,
 		Attention: recorded{cfg.Front, rec},
 		Limits:    cfg.Limits,

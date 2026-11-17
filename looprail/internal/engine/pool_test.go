@@ -349,3 +349,65 @@ func TestAnItemSessionLivesUntilTheItemsLastStep(t *testing.T) {
 		t.Error("the item session outlived its last step")
 	}
 }
+
+func agentOf(lifetime, model string) *looprail.NamedAgent {
+	return &looprail.NamedAgent{Lifetime: lifetime, LLM: []*looprail.LLM{{Provider: "claude", Model: model}}}
+}
+
+func TestPoolRefusesAChildThatRedefinesAnAgent(t *testing.T) {
+	p := NewPool()
+	if err := p.Define(map[string]*looprail.NamedAgent{"coder": agentOf(looprail.LifetimeItem, "opus")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Define(map[string]*looprail.NamedAgent{"coder": agentOf(looprail.LifetimeItem, "opus"), "helper": agentOf(looprail.LifetimeRun, "")}); err != nil {
+		t.Errorf("the same agent and a new one: %v", err)
+	}
+	if err := p.Define(map[string]*looprail.NamedAgent{"coder": agentOf(looprail.LifetimeRun, "opus")}); err == nil {
+		t.Error("another lifetime was accepted")
+	}
+	if err := p.Define(map[string]*looprail.NamedAgent{"coder": agentOf(looprail.LifetimeItem, "sonnet")}); err == nil {
+		t.Error("another llm was accepted")
+	}
+}
+
+func TestItemPaths(t *testing.T) {
+	within := []Place{{Step: "w", Item: at(2)}, {Step: "loop"}}
+	cases := map[string]string{
+		ItemPath(nil, "code", nil):    "",
+		ItemPath(nil, "each", at(1)):  "each[1]",
+		ItemPath(within, "code", nil): "w[2]",
+		ItemPath(within, "x", at(0)):  "w[2]/x[0]",
+	}
+	for got, want := range cases {
+		if got != want {
+			t.Errorf("item path %q, want %q", got, want)
+		}
+	}
+}
+
+func TestPoolClosesTheSessionsOfAnItem(t *testing.T) {
+	p := NewPool()
+	sessions := map[string]*fakeSession{}
+	for _, scope := range []string{"w[0]", "w[0]/x[1]", "w[1]", "w[10]"} {
+		s := &fakeSession{}
+		sessions[scope] = s
+		p.entries["item/coder/"+scope] = &entry{agent: "coder", lifetime: looprail.LifetimeItem, scope: scope, scoped: true, sess: s}
+	}
+	if err := p.CloseItem("w[0]"); err != nil {
+		t.Fatal(err)
+	}
+	for scope, s := range sessions {
+		want := strings.HasPrefix(scope, "w[0]")
+		if s.closed.Load() != want {
+			t.Errorf("closing item w[0]: the session of %s closed %v", scope, s.closed.Load())
+		}
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for scope, s := range sessions {
+		if !s.closed.Load() {
+			t.Errorf("the session of %s outlived the pool", scope)
+		}
+	}
+}
