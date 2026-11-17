@@ -247,3 +247,4 @@ svg.flow .node.item .nname { font-size: 12.5px }
 @media (max-width: 899px) {
   .js .trail { position: sticky; bottom: 0; z-index: 5 }
 }
+.runwhere .runlabel { font-family: var(--sans); text-transform: uppercase; letter-spacing: .04em; font-size: .68rem }

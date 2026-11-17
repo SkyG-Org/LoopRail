@@ -109,6 +109,7 @@ document.addEventListener('DOMContentLoaded', function () {
     dirty.clear();
     paths.forEach(paint);
     paintBar();
+    paintWhere();
     paintOverview();
     document.dispatchEvent(new Event('looprail-update'));
     paintExecutions();
@@ -971,6 +972,12 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     if (!rows.length) rows.push(el('li', 'trail-empty', 'Nothing has run yet.'));
     trailList.replaceChildren.apply(trailList, rows);
+  }
+
+  // paintWhere shows, beside the title, the run folder and its checkpoint.
+  function paintWhere() {
+    $$('.rundir').forEach(function (e) { e.textContent = run.dir || ''; e.parentNode.hidden = !run.dir; });
+    $$('.runcheckpoint').forEach(function (e) { e.textContent = run.checkpoint || ''; e.parentNode.hidden = !run.checkpoint; });
   }
 
   function paintBar() {

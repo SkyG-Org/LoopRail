@@ -272,15 +272,16 @@ type Failure struct {
 	Output string `json:"output,omitempty"`
 	// Log is the path of the failed command's full log.
 	Log string `json:"log,omitempty"`
-	// Summary says in a few sentences what failed and the likely cause, as
-	// an agent that saw the work wrote it. It is empty when no agent wrote
-	// one in time.
+	// Summary says in at most four sentences what failed and the likely
+	// cause, as the live session of an agent that saw the work wrote it,
+	// LimitedSummary for a usage limit, or NoSummary when the session gave
+	// none in time. It is empty when no live session saw the work.
 	Summary string `json:"summary,omitempty"`
 	// Reply is what the agent's live session answered the person's last
 	// ask.
 	Reply string `json:"reply,omitempty"`
 	// SessionError says why the last ask or feedback to the agent's live
-	// session, or the fix session before a retry, failed or timed out.
+	// session, or the fix before a retry, failed or timed out.
 	SessionError string `json:"session_error,omitempty"`
 }
 
@@ -454,10 +455,11 @@ type Engine struct {
 	// Tally counts what the run's agents change and read, under the tally
 	// of the run whose looprail step runs this one. Nil makes one.
 	Tally *Tally
-	// SummaryWait caps the time an agent takes to summarise a failure
-	// before the person is asked about it. Zero is DefaultSummaryWait.
+	// SummaryWait caps the time an agent's live session takes to summarise
+	// a failure before the person is asked about it. Zero is
+	// DefaultSummaryWait.
 	SummaryWait time.Duration
-	// FixWait caps the fix session before a retry. Zero is DefaultFixWait.
+	// FixWait caps the fix before a retry. Zero is DefaultFixWait.
 	FixWait time.Duration
 	// Pool holds the live sessions of named agents, shared with the run
 	// whose looprail step runs this one. Nil makes one, closed when the run
