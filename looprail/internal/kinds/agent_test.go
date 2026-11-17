@@ -24,8 +24,7 @@ type askLog struct {
 	mu   sync.Mutex
 	asks []engine.Question
 	// answers are given in turn as text, or, after "retry|", as the action
-	// retry with the rest as its feedback, or after "investigate|" as the
-	// action investigate.
+	// retry with the rest as its feedback.
 	answers []string
 }
 
@@ -37,9 +36,6 @@ func (a *askLog) Ask(_ context.Context, q engine.Question) (engine.Answer, error
 		answer := a.answers[len(a.asks)-1]
 		if feedback, ok := strings.CutPrefix(answer, "retry|"); ok {
 			return engine.Answer{Action: engine.ActionRetry, Text: feedback}, nil
-		}
-		if text, ok := strings.CutPrefix(answer, "investigate|"); ok {
-			return engine.Answer{Action: engine.ActionInvestigate, Text: text}, nil
 		}
 		return engine.Answer{Text: answer}, nil
 	}
@@ -634,8 +630,6 @@ message = { type = "string", description = "The message." }
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Loops != 1 || st.Retry != 1 {
 		t.Fatalf("exit %d, %+v", r.code, st)
 	}
-	// The inline agent's session closed with the step, so none is left to
-	// investigate in.
 	if len(r.asks) != 1 || !slices.Equal(r.asks[0].Choices, engine.FailureChoices) {
 		t.Fatalf("asks %+v", r.asks)
 	}

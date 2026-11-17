@@ -43,7 +43,7 @@ func ownSummaryPrompt(failure error) string {
 
 const summaryAsk = "Do not try to fix it, and change nothing: edit, write and delete no file, and run no command that changes one. " +
 	"In at most four sentences of plain text, with no JSON, say what failed and the likely cause, " +
-	"for the person who now decides whether to retry the step, skip it, stop the run or investigate.\n"
+	"for the person who now decides whether to retry the step, skip it or stop the run.\n"
 
 // summarisable reports whether a step's own session should summarise its
 // failure: one the engine will ask a person about, that came from neither
@@ -66,9 +66,9 @@ func (l *live) Summarise(ctx context.Context, t *engine.Task, failed *looprail.S
 	return l.ask(ctx, t, UpstreamSummaryPrompt(t.Step.Name, failed.Name, failure))
 }
 
-// Investigate asks the live session, in place, to look into another
-// step's failure and report, or with inv.Fix to fix what made it fail.
-func (l *live) Investigate(ctx context.Context, t *engine.Task, inv engine.Investigation) (string, error) {
+// Fix asks the live session, in place, to fix what made another step fail
+// before it runs again.
+func (l *live) Fix(ctx context.Context, t *engine.Task, inv engine.Investigation) (string, error) {
 	runDir, err := filepath.Abs(t.RunDir)
 	if err != nil {
 		return "", err
@@ -119,15 +119,11 @@ func UpstreamSummaryPrompt(agent, failed string, failure error) string {
 }
 
 // InvestigationPrompt is what the session of agent step agent is sent to
-// investigate, or fix, the failure of the step inv.Failed.
+// fix the failure of the step inv.Failed.
 func InvestigationPrompt(agent string, inv engine.Investigation, runDir, cwd string) string {
 	var b strings.Builder
 	failed := inv.Failed
-	if inv.Fix {
-		fmt.Fprintf(&b, "Step %s of this looprail failed, and a person asked for it to run again. Before it does, fix what made it fail.\n\n", failed.Name)
-	} else {
-		fmt.Fprintf(&b, "Step %s of this looprail failed. A person asked you to investigate the failure before they decide whether to retry the step, skip it or stop the run.\n\n", failed.Name)
-	}
+	fmt.Fprintf(&b, "Step %s of this looprail failed, and a person asked for it to run again. Before it does, fix what made it fail.\n\n", failed.Name)
 	if agent != failed.Name {
 		fmt.Fprintf(&b, "## Step %s\n\n%s\n", failed.Name, failed.Description)
 		if len(failed.Run) > 0 {
@@ -149,25 +145,9 @@ func InvestigationPrompt(agent string, inv engine.Investigation, runDir, cwd str
 	if f.Summary != "" {
 		fmt.Fprintf(&b, "## A summary of the failure\n\n%s\n\n", strings.TrimRight(f.Summary, "\n"))
 	}
-	if f.Investigation != "" && inv.Fix {
-		fmt.Fprintf(&b, "## The report of an earlier investigation\n\n%s\n\n", strings.TrimRight(f.Investigation, "\n"))
-	}
-	if inv.Fix {
-		fmt.Fprintf(&b, "## What the person says\n\n%s\n\n", strings.TrimRight(inv.Text, "\n"))
-	} else {
-		text := inv.Text
-		if text == "" {
-			text = "nothing in particular; find the cause."
-		}
-		fmt.Fprintf(&b, "## What the person asks you to look at\n\n%s\n\n", strings.TrimRight(text, "\n"))
-	}
+	fmt.Fprintf(&b, "## What the person says\n\n%s\n\n", strings.TrimRight(inv.Text, "\n"))
 	fmt.Fprintf(&b, "## Where to look\n\nThe run folder, with every step's prompts, replies and logs: %s\nThe step's folder: %s\nThe step's working directory: %s\n\n", runDir, inv.StepDir, cwd)
-	if inv.Fix {
-		b.WriteString("Change what the step needs to pass, in its working directory, and nothing else. The step runs again as soon as you finish. " +
-			"End with a few sentences of plain text, with no JSON, saying what you changed.\n")
-	} else {
-		b.WriteString("You may read files and search to find the cause. Do not try to fix it, and change nothing: edit, write and delete no file, and run no command that changes one. " +
-			"Write a report in plain Markdown, with no JSON: what failed, the cause and the evidence for it, and what a retry would need to pass.\n")
-	}
+	b.WriteString("Change what the step needs to pass, in its working directory, and nothing else. The step runs again as soon as you finish. " +
+		"End with a few sentences of plain text, with no JSON, saying what you changed.\n")
 	return b.String()
 }

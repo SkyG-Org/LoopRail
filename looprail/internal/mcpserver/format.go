@@ -272,9 +272,9 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 			if f.SessionError != "" {
 				fmt.Fprintf(w, "  Session: %s\n", f.SessionError)
 			}
-			if f.Investigation != "" {
-				fmt.Fprintln(w, "  Investigation:")
-				for _, line := range strings.Split(strings.TrimRight(f.Investigation, "\n"), "\n") {
+			if f.Reply != "" {
+				fmt.Fprintln(w, "  The agent replies:")
+				for _, line := range strings.Split(strings.TrimRight(f.Reply, "\n"), "\n") {
 					fmt.Fprintf(w, "    %s\n", line)
 				}
 			}

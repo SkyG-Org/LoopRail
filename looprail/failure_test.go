@@ -2,16 +2,13 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/acptest"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
@@ -72,15 +69,29 @@ func TestStdFailureAnswers(t *testing.T) {
 	}{
 		{`{"answer":"q1","action":"stop"}`, 1},
 		{`{"answer":"q1","action":"skip","text":"known flake"}`, 0},
-		// A client that knows nothing of action answers with text, as before.
+		// A client that knows nothing of action can still stop with text.
 		{`{"answer":"q1","text":"stop"}`, 1},
-		{`{"answer":"q1","text":"continue"}`, 0},
-		{`{"answer":"ci","text":"continue"}`, 0},
+		{`{"answer":"ci","text":"stop"}`, 1},
 	} {
 		s, _, _ := failureQuestion(t)
 		s.send(tt.answer)
 		if code := s.exit(); code != tt.code {
 			t.Errorf("%s: exit %d, want %d\nstderr: %s", tt.answer, code, tt.code, s.stderr)
+		}
+	}
+}
+
+func TestStdFailureRefusesATextAnswer(t *testing.T) {
+	for _, answer := range []string{`{"answer":"q1","text":"continue"}`, `{"answer":"ci","text":"skip it"}`} {
+		s, _, _ := failureQuestion(t)
+		s.send(answer)
+		s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q2", "choices": []any{"retry", "skip", "stop"}})
+		s.send(`{"answer":"q2","action":"skip"}`)
+		if code := s.exit(); code != 0 {
+			t.Errorf("%s: exit %d\nstderr: %s", answer, code, s.stderr)
+		}
+		if !strings.Contains(s.stderr.String(), "the answer names no action") {
+			t.Errorf("%s: stderr says nothing of the refusal:\n%s", answer, s.stderr)
 		}
 	}
 }
@@ -231,127 +242,6 @@ func TestWebFailureRetry(t *testing.T) {
 		s, _ := m["step"].(map[string]any)
 		return s != nil && s["name"] == "ci" && s["retry"] == 1.0 && s["feedback"] == "try it again"
 	})
-	if code, body := r.post(map[string]any{"id": next["id"], "action": "stop"}); code != http.StatusOK {
-		t.Fatalf("answer: %d %v", code, body)
-	}
-	if res := r.exit(); res.code != 1 {
-		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
-	}
-}
-
-// investigatedLooprail is a looprail in dir whose agent step code passes
-// and whose shell step ci, which needs it, fails. The agent's session, kept
-// for the run, then writes the summary of the failure and an
-// investigation's report.
-func investigatedLooprail(t *testing.T, dir string) string {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix the login.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	replies := strings.Join([]string{`{}`, "TestLogin fails.", "The report: the login handler lost its nil check."}, acptest.ReplySeparator)
-	agent := agentVector(t, "-models", "big", "-calls", filepath.Join(t.TempDir(), "calls"), "-replies", replies)
-	return `
-name = "investigated"
-
-[agents.coder]
-lifetime = "run"
-
-[[agents.coder.llm]]
-command = ` + agent + `
-model = "big"
-
-[[step.code]]
-kind = "agent"
-description = "Changes the code."
-agent = { name = "coder" }
-brief = "brief.md"
-
-[[step.ci]]
-kind = "shell"
-description = "Runs ci."
-needs = ["code"]
-run = ["echo FAIL TestLogin; exit 1"]
-`
-}
-
-const investigationReport = "The report: the login handler lost its nil check."
-
-func TestStdFailureInvestigate(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "run")
-	wfDir := t.TempDir()
-	wf := filepath.Join(wfDir, "wf.toml")
-	if err := os.WriteFile(wf, []byte(investigatedLooprail(t, wfDir)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s := start(t, nil, "run", "--std", "--dir", dir, wf)
-	s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q1", "choices": []any{"retry", "skip", "stop", "investigate"}})
-	s.send(`{"answer":"q1","action":"investigate","text":"look at the handler"}`)
-	ev := s.until()
-	s.want(ev, map[string]any{"event": "question", "step": "ci", "id": "q2"})
-	if f, _ := ev["failure"].(map[string]any); !strings.Contains(fmt.Sprint(f["investigation"]), investigationReport) {
-		t.Errorf("failure %v", f)
-	}
-	b, err := os.ReadFile(filepath.Join(dir, "steps", "ci", "1", "investigation.md"))
-	if err != nil || !strings.Contains(string(b), investigationReport) {
-		t.Errorf("investigation.md: %v %q", err, b)
-	}
-	prompt, _ := os.ReadFile(filepath.Join(dir, "steps", "ci", "1", "investigate-1", "prompt.md"))
-	if !strings.Contains(string(prompt), "look at the handler") {
-		t.Errorf("the investigation's prompt:\n%s", prompt)
-	}
-	s.send(`{"answer":"q2","action":"stop"}`)
-	if code := s.exit(); code != 1 {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-}
-
-func TestMCPInvestigatesAFailure(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	project := t.TempDir()
-	looprails := filepath.Join(project, ".agents", "looprails")
-	if err := os.MkdirAll(looprails, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeProjectLooprail(t, project, "investigated.toml", investigatedLooprail(t, looprails))
-	h := startMCP(t, project)
-	st := h.start(map[string]any{"file": ".agents/looprails/investigated.toml"})
-	st = h.waitState(st.ID, supervisor.NeedsInput)
-	if len(st.Pending) != 1 || !slices.Contains(st.Pending[0].Choices, "investigate") {
-		t.Fatalf("pending %+v", st.Pending)
-	}
-	h.provide(map[string]any{"run_id": st.ID, "action": "investigate"})
-	var text string
-	waitfor.WaitFor(t, "the question asked again with the report", func() bool {
-		text = h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}, &st)
-		return len(st.Pending) == 1 && st.Pending[0].ID == "q2"
-	})
-	if !strings.Contains(text, "  Investigation:\n") || !strings.Contains(text, "    "+investigationReport) {
-		t.Errorf("status has no investigation:\n%s", text)
-	}
-	h.provide(map[string]any{"run_id": st.ID, "action": "stop"})
-	h.waitState(st.ID, supervisor.Failed)
-}
-
-func TestWebFailureInvestigate(t *testing.T) {
-	wfDir := t.TempDir()
-	wf := filepath.Join(wfDir, "wf.toml")
-	if err := os.WriteFile(wf, []byte(investigatedLooprail(t, wfDir)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r := startWeb(t, context.Background(), "--dir", filepath.Join(t.TempDir(), "run"), wf)
-	page := follow(t, r.url)
-	q := page.findRequest(t, "question")
-	if code, body := r.post(map[string]any{"id": q["id"], "action": "investigate", "text": "look at the handler"}); code != http.StatusOK {
-		t.Fatalf("answer: %d %v", code, body)
-	}
-	second := page.find(t, "the question asked again with the report", func(m map[string]any) bool {
-		next := requestOf(m, "question")
-		return next != nil && next["id"] != q["id"]
-	})
-	next := requestOf(second, "question")
-	if f, _ := next["failure"].(map[string]any); !strings.Contains(fmt.Sprint(f["investigation"]), investigationReport) {
-		t.Fatalf("request %v", next)
-	}
 	if code, body := r.post(map[string]any{"id": next["id"], "action": "stop"}); code != http.StatusOK {
 		t.Fatalf("answer: %d %v", code, body)
 	}

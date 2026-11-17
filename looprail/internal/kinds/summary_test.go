@@ -83,7 +83,7 @@ description = "Runs ci."
 needs = ["code"]
 run = ["exit 1"]
 `, map[string][]string{"CODE": {"-models", "big", "-reply", `{"message": "done"}`}}, nil)
-	if len(r.asks) != 1 || r.asks[0].Failure.Summary != "" || slices.Contains(r.asks[0].Choices, engine.ActionInvestigate) {
+	if len(r.asks) != 1 || r.asks[0].Failure.Summary != "" || !slices.Equal(r.asks[0].Choices, engine.FailureChoices) {
 		t.Fatalf("asks %+v", r.asks)
 	}
 	if count(r.calls, "session/new") != 1 || count(r.calls, "session/prompt") != 1 {
@@ -101,39 +101,27 @@ func TestALimitedAgentStepGetsTheFixedSummaryWithoutAPrompt(t *testing.T) {
 	}
 }
 
-func TestAFailedShellStepIsInvestigatedThenFixedBeforeItsRetry(t *testing.T) {
+func TestAFailedShellStepIsFixedBeforeItsRetry(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
-	replies := strings.Join([]string{`{"message": "done"}`, "the first summary", "# Report\nThe test expects the old clock.", "I fixed the clock.", "the second summary"}, acptest.ReplySeparator)
+	replies := strings.Join([]string{`{"message": "done"}`, "the first summary", "I fixed the clock.", "the second summary"}, acptest.ReplySeparator)
 	r := runSessions(t, fmt.Sprintf(coder, "run")+namedCodeThenCI+"max_retries = 1\n",
-		map[string][]string{"CODE": {"-calls", calls, "-replies", replies}}, nil, "investigate|look at the clock", "retry|fix the clock")
-	if r.code == 0 || len(r.asks) != 3 {
+		map[string][]string{"CODE": {"-calls", calls, "-replies", replies}}, nil, "retry|fix the clock")
+	if r.code == 0 || len(r.asks) != 2 {
 		t.Fatalf("exit %d, asks %+v\n%s", r.code, r.asks, r.output)
 	}
-	if got := r.asks[0].Choices; strings.Join(got, ",") != "retry,skip,stop,investigate" {
+	if got := r.asks[0].Choices; strings.Join(got, ",") != "retry,skip,stop" {
 		t.Errorf("choices %v", got)
 	}
-	const report = "# Report\nThe test expects the old clock."
-	if !strings.HasSuffix(r.asks[1].Failure.Investigation, report) {
-		t.Errorf("the second ask's investigation %q", r.asks[1].Failure.Investigation)
-	}
 	ciDir := filepath.Join(r.runDir, "steps", "ci", "1")
-	if b, err := os.ReadFile(filepath.Join(ciDir, engine.InvestigationFile)); err != nil || !strings.HasSuffix(string(b), report+"\n") {
-		t.Errorf("%s: %v %q", engine.InvestigationFile, err, b)
+	if count(r.calls, "session/new") != 1 || count(r.calls, "session/prompt") != 4 {
+		t.Errorf("calls %q: the summaries and the fix go into the agent's session", r.calls)
 	}
-	if count(r.calls, "session/new") != 1 || count(r.calls, "session/prompt") != 5 {
-		t.Errorf("calls %q: the summaries, the investigation and the fix go into the agent's session", r.calls)
-	}
-	if len(r.prompts) != 5 {
+	if len(r.prompts) != 4 {
 		t.Fatalf("prompts %q", r.prompts)
 	}
-	for _, part := range []string{"asked you to investigate", "FAIL TestLogin", "the first summary", "look at the clock", ciDir, "change nothing"} {
+	for _, part := range []string{"fix what made it fail", "fix the clock", "the first summary", "FAIL TestLogin", ciDir} {
 		if !strings.Contains(r.prompts[2], part) {
-			t.Errorf("the investigation prompt lacks %q:\n%s", part, r.prompts[2])
-		}
-	}
-	for _, part := range []string{"fix what made it fail", "fix the clock", report, "echo FAIL TestLogin; exit 1"} {
-		if !strings.Contains(r.prompts[3], part) {
-			t.Errorf("the fix prompt lacks %q:\n%s", part, r.prompts[3])
+			t.Errorf("the fix prompt lacks %q:\n%s", part, r.prompts[2])
 		}
 	}
 	if _, err := os.Stat(filepath.Join(ciDir, "retry-1", "run-0.log")); err != nil {

@@ -674,8 +674,9 @@ func (r *run) failover(n *node, failed Result) {
 	if n.step.Failover != "agent" && r.e.Attention != nil {
 		h = r.helper(n, sc)
 	}
+	talk := r.talkKeys(n)
 	go func() {
-		res, note, retry := r.takeOver(ctx, n, sc, loop, failed.Err, canRetry, summarise, h)
+		res, note, retry := r.takeOver(ctx, n, sc, loop, failed.Err, canRetry, summarise, h, talk)
 		if n.step.Failover != "agent" && res.Err != nil {
 			res.Limited = failed.Limited
 		}
@@ -687,11 +688,13 @@ func (r *run) failover(n *node, failed Result) {
 }
 
 // takeOver handles a failure on_fail did not: an agent takes the step over,
-// or a person skips it, stops the run or, while canRetry, runs it again.
-// With h, the person may first have h's agent investigate the failure in
-// its live session, as often as they like, and a retry with feedback of a
-// step that is not an agent step first has it fix the failure there.
-func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper) (Result, string, *Retry) {
+// or a person skips it, stops the run or, while canRetry, runs it again. A
+// retry with feedback of a step that is not an agent step first has h's
+// agent fix it in its live session. While one of talk's sessions is live,
+// the person may also ask it about the failure, as often as they like, or,
+// while canRetry, give it feedback and run the step again. An answer that
+// names no offered action is refused, and the person asked again.
+func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []string) (Result, string, *Retry) {
 	if n.step.Failover == "agent" {
 		res, note := r.handOver(ctx, n, sc, loop, failure)
 		return res, note, nil
@@ -699,16 +702,11 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 	if r.e.Attention == nil {
 		return Result{Err: failure}, "", nil
 	}
-	choices := FinalChoices
-	if canRetry {
-		choices = FailureChoices
-	}
-	if h != nil {
-		choices = append(slices.Clone(choices), ActionInvestigate)
-	}
 	f := FailureOf(failure)
 	f.Summary = summarise(ctx, failure)
 	for {
+		key := r.pool.liveKey(talk)
+		choices := failureChoices(canRetry, key != "")
 		shown := *f
 		// The ask still ends in "Continue, or stop?", which a client that
 		// reads neither failure nor choices goes by.
@@ -721,18 +719,36 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 			return Result{Err: fmt.Errorf("%w (and no answer came: %v)", failure, err)}, "", nil
 		case answer.Stops():
 			return Result{Err: fmt.Errorf("a person stopped the run after: %w", failure)}, "", nil
-		case answer.Action == ActionInvestigate && h != nil:
-			report, err := r.investigate(ctx, n, h, f, text)
+		case !slices.Contains(choices, answer.Action):
+			r.refuse(n, answer, choices)
+		case answer.Action == ActionSkip:
+			note := "a person skipped the failure"
+			if text != "" {
+				note += fmt.Sprintf(", saying %q", text)
+			}
+			return Result{}, note, nil
+		case answer.Action == ActionAsk:
+			reply, err := r.talk(ctx, key, askPrompt(n.step.Name, failure, text))
 			f.SessionError = ""
 			if err != nil {
-				f.SessionError = fmt.Sprintf("the investigation failed: %v", err)
+				f.SessionError = fmt.Sprintf("the agent's session did not answer: %v", err)
 				fmt.Fprintf(r.output, "looprail: step %s: %s\n", n.step.Name, f.SessionError)
 			} else {
-				f.Investigation = report
+				f.Reply = reply
 			}
-			continue
-		case answer.Action == ActionRetry && canRetry:
-			if h != nil && h.fixes && text != "" {
+		case answer.Action == ActionFeedback:
+			if text == "" {
+				fmt.Fprintf(r.output, "looprail: step %s: feedback needs text for the agent; asking again\n", n.step.Name)
+				continue
+			}
+			if _, err := r.talk(ctx, key, feedbackPrompt(n.step.Name, failure, text)); err != nil {
+				f.SessionError = fmt.Sprintf("the agent's session did not take the feedback, so the step did not run again: %v", err)
+				fmt.Fprintf(r.output, "looprail: step %s: %s\n", n.step.Name, f.SessionError)
+				continue
+			}
+			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}
+		default:
+			if h != nil && text != "" {
 				if err := r.fix(ctx, n, h, f, text); err != nil {
 					f.SessionError = fmt.Sprintf("the fix before the retry failed, so the step did not run again: %v", err)
 					fmt.Fprintf(r.output, "looprail: step %s: %s\n", n.step.Name, f.SessionError)
@@ -740,15 +756,60 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 				}
 			}
 			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}
-		case answer.Action != "":
-			note := "a person skipped the failure"
-			if answer.Text != "" {
-				note += fmt.Sprintf(", saying %q", answer.Text)
-			}
-			return Result{}, note, nil
 		}
-		return Result{}, fmt.Sprintf("a person continued past the failure, answering %q", answer.Text), nil
 	}
+}
+
+// failureChoices are the actions a failure offers: retry and feedback only
+// while canRetry, and feedback and ask only while live.
+func failureChoices(canRetry, live bool) []string {
+	choices := FinalChoices
+	if canRetry {
+		choices = FailureChoices
+	}
+	if !live {
+		return choices
+	}
+	choices = slices.Clone(choices)
+	if canRetry {
+		choices = append(choices, ActionFeedback)
+	}
+	return append(choices, ActionAsk)
+}
+
+func (r *run) refuse(n *node, answer Answer, choices []string) {
+	what := "the answer names no action"
+	if answer.Action != "" {
+		what = fmt.Sprintf("%q is not an action offered", answer.Action)
+	}
+	fmt.Fprintf(r.output, "looprail: step %s: %s; choose %s. Asking again.\n", n.step.Name, what, strings.Join(choices, ", "))
+}
+
+// talk prompts the live session at key, waiting no longer than a fix
+// session may take.
+func (r *run) talk(ctx context.Context, key, text string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(r.e.FixWait, DefaultFixWait))
+	defer cancel()
+	reply, err := r.pool.talk(ctx, key, text)
+	if err != nil && ctx.Err() == context.DeadlineExceeded {
+		err = fmt.Errorf("it timed out: %w", err)
+	}
+	return strings.TrimSpace(reply), err
+}
+
+func askPrompt(step string, failure error, question string) string {
+	if question == "" {
+		question = "Why did it fail?"
+	}
+	return fmt.Sprintf("Step %s failed: %v\n\nA person deciding what happens next asks: %s\n\n"+
+		"Answer in a few sentences of plain text, with no JSON. Do not try to fix it, and change nothing: edit, write and delete no file, and run no command that changes one.\n",
+		step, failure, question)
+}
+
+func feedbackPrompt(step string, failure error, feedback string) string {
+	return fmt.Sprintf("Step %s failed: %v\n\nA person reviewed the failure and says: %s\n\n"+
+		"Change what step %s needs to pass. It runs again as soon as you finish. End with a few sentences of plain text, with no JSON, saying what you changed.\n",
+		step, failure, feedback, step)
 }
 
 // handOver gives a failed step with failover = "agent" to a new session of

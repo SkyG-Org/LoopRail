@@ -18,7 +18,7 @@ type summaryCall struct {
 	agent, dir, failed, failure string
 }
 
-type investigateCall struct {
+type fixCall struct {
 	agent, dir, cwd string
 	inv             Investigation
 }
@@ -26,12 +26,12 @@ type investigateCall struct {
 // liveFake is a named agent's pooled session that a failure prompts in
 // place.
 type liveFake struct {
-	mu             sync.Mutex
-	summaries      []summaryCall
-	investigations []investigateCall
-	summarise      func(context.Context) (string, error)
-	investigate    func(context.Context, Investigation) (string, error)
-	closed         atomic.Bool
+	mu        sync.Mutex
+	summaries []summaryCall
+	fixes     []fixCall
+	summarise func(context.Context) (string, error)
+	fix       func(context.Context, Investigation) (string, error)
+	closed    atomic.Bool
 }
 
 func (s *liveFake) Close() error { s.closed.Store(true); return nil }
@@ -45,11 +45,11 @@ func (s *liveFake) Summarise(ctx context.Context, t *Task, failed *looprail.Step
 	return s.summarise(ctx)
 }
 
-func (s *liveFake) Investigate(ctx context.Context, t *Task, inv Investigation) (string, error) {
+func (s *liveFake) Fix(ctx context.Context, t *Task, inv Investigation) (string, error) {
 	s.mu.Lock()
-	s.investigations = append(s.investigations, investigateCall{t.Step.Name, t.Dir, t.Cwd, inv})
+	s.fixes = append(s.fixes, fixCall{t.Step.Name, t.Dir, t.Cwd, inv})
 	s.mu.Unlock()
-	return s.investigate(ctx, inv)
+	return s.fix(ctx, inv)
 }
 
 // pooledAgent keeps live in the lease of each step that names an agent,
@@ -87,8 +87,8 @@ func liveHarness(t *testing.T, text string, answers ...Answer) (*harness, *liveF
 	}
 	h := &harness{t: t, f: f, fake: newFake(), ev: &events{}}
 	live := &liveFake{
-		summarise:   func(context.Context) (string, error) { return "a summary", nil },
-		investigate: func(context.Context, Investigation) (string, error) { return "the report", nil },
+		summarise: func(context.Context) (string, error) { return "a summary", nil },
+		fix:       func(context.Context, Investigation) (string, error) { return "fixed it", nil },
 	}
 	h.extra = map[string]Runner{looprail.KindAgent: pooledAgent{h.fake, live}}
 	asked := &[]Question{}
@@ -176,8 +176,8 @@ func TestALimitedFailureGetsAFixedSummaryWithoutAPrompt(t *testing.T) {
 	if code := h.run(); code != 0 || len(*asked) != 1 || (*asked)[0].Failure.Summary != LimitedSummary {
 		t.Fatalf("exit %d, asked %+v", code, *asked)
 	}
-	if len(live.summaries) != 0 || len(live.investigations) != 0 {
-		t.Errorf("the session was prompted: %+v %+v", live.summaries, live.investigations)
+	if len(live.summaries) != 0 || len(live.fixes) != 0 {
+		t.Errorf("the session was prompted: %+v %+v", live.summaries, live.fixes)
 	}
 }
 

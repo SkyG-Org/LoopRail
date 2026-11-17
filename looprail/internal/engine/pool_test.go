@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,10 +49,19 @@ func TestSessionKeys(t *testing.T) {
 
 type fakeSession struct {
 	closed, exited atomic.Bool
+	mu             sync.Mutex
+	heard          []string
 }
 
 func (s *fakeSession) Close() error { s.closed.Store(true); return nil }
 func (s *fakeSession) Exited() bool { return s.exited.Load() }
+
+func (s *fakeSession) Talk(_ context.Context, text string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.heard = append(s.heard, text)
+	return fmt.Sprintf(" reply %d \n", len(s.heard)), nil
+}
 
 // sessionRunner uses the step's pooled session, starting one when there is
 // none, and then runs the step's fn.
