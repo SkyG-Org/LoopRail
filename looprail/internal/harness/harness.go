@@ -195,6 +195,8 @@ type Session struct {
 	// initialize.
 	Agent   string
 	Version string
+	// Protocol is the ACP version the harness agreed to in initialize.
+	Protocol int
 	// Models are what the session's model option offers, and DefaultModel
 	// the one it held before any was applied. Both are empty when the
 	// harness has no model option.
@@ -302,6 +304,7 @@ func (s *Session) open(ctx context.Context, cwd string) error {
 	if init.AgentInfo != nil {
 		s.Agent, s.Version = init.AgentInfo.Name, init.AgentInfo.Version
 	}
+	s.Protocol = int(init.ProtocolVersion)
 	s.async = bgtask.Advertised(init.Meta)
 	sess, err := call(ctx, s, "session/new", func(ctx context.Context) (acp.NewSessionResponse, error) {
 		return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers()})
