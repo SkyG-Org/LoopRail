@@ -13,7 +13,7 @@ let
 in
 pkgs.mkShell {
   packages = with pkgs; [
-    go_1_27
+    (import ../packages/go.nix { inherit pkgs; })
     gopls
     gotools
     staticcheck
