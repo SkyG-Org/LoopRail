@@ -240,8 +240,9 @@ func TestWebFailureRetry(t *testing.T) {
 }
 
 // investigatedLooprail is a looprail in dir whose agent step code passes
-// and whose shell step ci, which needs it, fails. The agent then writes
-// the summary of the failure and an investigation's report.
+// and whose shell step ci, which needs it, fails. The agent's session, kept
+// for the run, then writes the summary of the failure and an
+// investigation's report.
 func investigatedLooprail(t *testing.T, dir string) string {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix the login.\n"), 0o644); err != nil {
@@ -252,10 +253,17 @@ func investigatedLooprail(t *testing.T, dir string) string {
 	return `
 name = "investigated"
 
+[agents.coder]
+lifetime = "run"
+
+[[agents.coder.llm]]
+command = ` + agent + `
+model = "big"
+
 [[step.code]]
 kind = "agent"
 description = "Changes the code."
-agent = { command = ` + agent + `, model = "big" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [[step.ci]]
