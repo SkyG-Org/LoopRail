@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/httpagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/localagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
@@ -95,8 +96,8 @@ type unit struct {
 	servers []harness.MCPServer
 }
 
-// conversation is a session a step prompts: an ACP harness's, or one
-// looprail runs itself.
+// conversation is a session a step prompts: an ACP harness's, one over
+// HTTP, or one looprail runs itself.
 type conversation interface {
 	Prompt(ctx context.Context, text string) (harness.Turn, error)
 	BackgroundTasks() bool
@@ -234,6 +235,9 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *looprail.NamedAgen
 func (a Agent) startRow(ctx context.Context, u unit, row looprail.LLM) (*live, error) {
 	if len(row.Command) == 0 && row.Provider == looprail.ProviderGoinfer {
 		return a.startLocal(u, row)
+	}
+	if len(row.Command) == 0 && httpagent.Serves(row.Provider) {
+		return startHTTP(u, row)
 	}
 	if len(row.Command) == 0 && slices.Contains(looprail.HTTPProviders, row.Provider) {
 		return nil, fmt.Errorf("provider %s is reached over HTTP, which looprail cannot start a session of yet", row.Provider)
