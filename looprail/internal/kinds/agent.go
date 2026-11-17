@@ -42,9 +42,6 @@ func (a Agent) Failover(ctx context.Context, t *engine.Task, failure error) engi
 }
 
 func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Result {
-	if err := startable(t.Step); err != nil {
-		return engine.Result{Err: err}
-	}
 	brief, err := t.Step.BriefT.Plain(t.Scope)
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("brief: %w", err)}
@@ -68,11 +65,93 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	model, err := AllowedModel(t.Step.Agent.Model)
+	u := unit{t: t, log: log, tasks: tasks, runDir: runDir, servers: servers}
+	s, own, err := a.session(ctx, u, failure)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	s, err := a.startHarness(ctx, t, model, runDir, servers, log, tasks)
+	if own {
+		defer s.Close()
+	} else {
+		defer s.b.bind(nil)
+	}
+	s.SetIdleLimit(t.Step.IdleWait())
+	res := turns(ctx, t, s.Session, prompt)
+	if summarisable(ctx, t, res) {
+		res.Summary = summariseOwn(ctx, t, s.Session, res.Err)
+	}
+	return res
+}
+
+// unit is what one unit's session writes to and starts with.
+type unit struct {
+	t       *engine.Task
+	log     io.Writer
+	tasks   *taskLog
+	runDir  string
+	servers []harness.MCPServer
+}
+
+// live is a started harness and the unit it reports to, which changes when
+// the engine keeps the session for a later unit.
+type live struct {
+	*harness.Session
+	b *binding
+}
+
+// session gives the unit its session. own says the unit closes it: an
+// inline agent's, or a named agent's the engine keeps no lease for. A
+// failover closes the lease's session and starts a new one, which the
+// lease then keeps.
+func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool, error) {
+	t := u.t
+	if t.Step.Agent.Name == "" {
+		s, err := a.startInline(ctx, u)
+		return s, true, err
+	}
+	named := t.File.NamedAgent(t.Step.Agent.Name)
+	if named == nil {
+		return nil, false, fmt.Errorf("agent.name: no named agent is called %s", t.Step.Agent.Name)
+	}
+	lease := t.Session
+	if lease == nil {
+		s, err := a.startNamed(ctx, u, named)
+		return s, true, err
+	}
+	if failure != nil {
+		lease.Drop()
+	}
+	spec := sessionSpec(u)
+	if held, ok := lease.Session(spec).(*live); ok {
+		held.b.bind(&u)
+		return held, false, nil
+	}
+	s, err := a.startNamed(ctx, u, named)
+	if err != nil {
+		return nil, false, err
+	}
+	lease.Keep(spec, s)
+	return s, false, nil
+}
+
+func sessionSpec(u unit) engine.SessionSpec {
+	names := make([]string, len(u.servers))
+	for i, s := range u.servers {
+		names[i] = s.Name
+	}
+	return engine.SessionSpec{Cwd: u.t.Cwd, Env: u.t.Step.Env, MCP: names}
+}
+
+// startInline starts the step's inline harness, asking a person for
+// another model while the harness does not offer the one asked for.
+func (a Agent) startInline(ctx context.Context, u unit) (*live, error) {
+	t := u.t
+	model, err := AllowedModel(t.Step.Agent.Model)
+	if err != nil {
+		return nil, err
+	}
+	command := t.Step.Agent.Command
+	s, err := a.startHarness(ctx, u, command, model, nil)
 	for {
 		var bad *harness.ModelNotOfferedError
 		if !errors.As(err, &bad) || t.Attention == nil {
@@ -86,18 +165,102 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 			err = fmt.Errorf("%w (and no other model was given: %v)", err, askErr)
 			break
 		}
-		model = next
-		s, err = a.startHarness(ctx, t, model, runDir, servers, log, tasks)
+		s, err = a.startHarness(ctx, u, command, next, nil)
 	}
 	if err != nil {
-		return engine.Result{Err: fmt.Errorf("%s: %w", t.Step.Agent.Command[0], err)}
+		return nil, fmt.Errorf("%s: %w", command[0], err)
 	}
-	defer s.Close()
-	res := turns(ctx, t, s, prompt)
-	if summarisable(ctx, t, res) {
-		res.Summary = summariseOwn(ctx, t, s, res.Err)
+	return s, nil
+}
+
+// startNamed starts the named agent on the first of its llm rows that
+// starts, or on the row --set @<agent> llm=<index> pins.
+func (a Agent) startNamed(ctx context.Context, u unit, named *looprail.NamedAgent) (*live, error) {
+	pin := looprail.AgentSet{}
+	if named.Set != nil {
+		pin = *named.Set
 	}
-	return res
+	rows := make([]int, len(named.LLM))
+	for i := range rows {
+		rows[i] = i
+	}
+	if pin.LLM != nil {
+		rows = []int{*pin.LLM}
+	}
+	var errs []string
+	for _, i := range rows {
+		if i < 0 || i >= len(named.LLM) {
+			errs = append(errs, fmt.Sprintf("llm[%d]: the agent has no such row", i))
+			continue
+		}
+		s, err := a.startRow(ctx, u, pinned(*named.LLM[i], pin))
+		if err == nil {
+			return s, nil
+		}
+		errs = append(errs, fmt.Sprintf("llm[%d]: %v", i, err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, fmt.Errorf("agent %s: no llm row started: %s", named.Name, strings.Join(errs, "; "))
+}
+
+func (a Agent) startRow(ctx context.Context, u unit, row looprail.LLM) (*live, error) {
+	if len(row.Command) == 0 && slices.Contains(looprail.HTTPProviders, row.Provider) {
+		return nil, fmt.Errorf("provider %s is reached over HTTP, which looprail cannot start a session of yet", row.Provider)
+	}
+	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(u.t.File))
+	if err != nil {
+		return nil, err
+	}
+	model, err := AllowedModel(row.Model)
+	if err != nil {
+		return nil, err
+	}
+	config := map[string]string{}
+	for k, v := range row.Config {
+		config[k] = fmt.Sprint(v)
+	}
+	s, err := a.startHarness(ctx, u, command, model, config)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", command[0], err)
+	}
+	return s, nil
+}
+
+// pinned is row with what --set @<agent> pins in place of its own.
+func pinned(row looprail.LLM, pin looprail.AgentSet) looprail.LLM {
+	if pin.Provider != nil {
+		row.Provider, row.Command = *pin.Provider, nil
+	}
+	if pin.Command != nil {
+		row.Command = pin.Command
+	}
+	if pin.Model != nil {
+		row.Model = *pin.Model
+	}
+	if pin.Config != nil {
+		config := maps.Clone(row.Config)
+		if config == nil {
+			config = map[string]any{}
+		}
+		for k, v := range pin.Config {
+			config[k] = v
+		}
+		row.Config = config
+	}
+	return row
+}
+
+func harnessCommands(f *looprail.File) map[string][]string {
+	if f == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(f.Harnesses))
+	for name, h := range f.Harnesses {
+		out[name] = h.Command
+	}
+	return out
 }
 
 // turns sends the prompt and reads the step's outputs from the reply,
@@ -173,7 +336,7 @@ func answer(s *looprail.Step, text string) (map[string]any, error) {
 // fixPrompt asks the agent for its final message again, after a reply whose
 // JSON looprail could not use.
 func fixPrompt(err error) string {
-	return fmt.Sprintf("looprail could not use your last message: %v.\n\nDo not redo the work. Send your final message again, ending with one valid JSON object and nothing after it, holding exactly the fields asked for at the start of this session.\n", err)
+	return fmt.Sprintf("looprail could not use your last message: %v.\n\nDo not redo the work. Send your final message for this step again, ending with one valid JSON object and nothing after it, holding exactly the fields this step's prompt asked for.\n", err)
 }
 
 // Prompt is what the session is sent: the brief, what the final JSON must
@@ -185,7 +348,7 @@ func Prompt(s *looprail.Step, brief string, failure error) string {
 	if s.Kind == looprail.KindAgentGate {
 		b.WriteString("You are judging, not changing anything: edit, write and delete no file, and run no command that changes one.\n\n")
 	}
-	b.WriteString("End your final message with one JSON object and nothing after it.")
+	b.WriteString("End your final message for this step with one JSON object and nothing after it.")
 	if len(s.Out) == 0 {
 		b.WriteString(" It must be empty: {}\n")
 	} else {
@@ -290,38 +453,95 @@ func LastJSON(text string) (map[string]any, error) {
 	return nil, errNoJSON
 }
 
-// startHarness starts the step's harness. A gate's session is not read-only
-// for now: the brief and the prompt ask it to change nothing, and nothing
-// enforces it.
-func (a Agent) startHarness(ctx context.Context, t *engine.Task, model, runDir string, servers []harness.MCPServer, log io.Writer, tasks *taskLog) (*harness.Session, error) {
-	stderr := io.MultiWriter(log, t.Output)
-	return harness.Start(ctx, harness.Spec{
-		Command: t.Step.Agent.Command, Model: model, Cwd: t.Cwd, MCPServers: servers,
-		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), looprail.EnvPair(RunDirEnv, runDir)...),
-		Stderr:    stderr,
+// startHarness starts a harness that reports to u's unit. A gate's session
+// is not read-only for now: the brief and the prompt ask it to change
+// nothing, and nothing enforces it.
+func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config map[string]string) (*live, error) {
+	t, b := u.t, &binding{}
+	b.bind(&u)
+	s, err := harness.Start(ctx, harness.Spec{
+		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers,
+		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), looprail.EnvPair(RunDirEnv, u.runDir)...),
+		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
 		Final:     func(text string) bool { _, err := LastJSON(text); return err == nil },
 		Grace:     a.grace,
-		OnTask:    tasks.add,
+		OnTask: func(up bgtask.Update) {
+			if u := b.unit(); u != nil {
+				u.tasks.add(up)
+			}
+		},
 		OnWaiting: func(what string) {
+			u := b.unit()
+			if u == nil {
+				return
+			}
 			if what != "" {
-				fmt.Fprintf(stderr, "looprail: waiting for %s\n", what)
+				fmt.Fprintf(b, "looprail: waiting for %s\n", what)
 			}
-			if t.Waiting != nil {
-				t.Waiting(what)
+			if u.t.Waiting != nil {
+				u.t.Waiting(what)
 			}
 		},
-		OnContext: func(used int) { spend(t, engine.Spend{Context: used}) },
+		OnContext: func(used int) {
+			if u := b.unit(); u != nil {
+				spend(u.t, engine.Spend{Context: used})
+			}
+		},
 		OnChange: func(c harness.Change) {
-			if t.Changed != nil {
-				t.Changed(engine.Change{Added: c.Added, Removed: c.Removed, Edited: c.Edited, Read: c.Read, Commands: c.Commands})
+			if u := b.unit(); u != nil && u.t.Changed != nil {
+				u.t.Changed(engine.Change{Added: c.Added, Removed: c.Removed, Edited: c.Edited, Read: c.Read, Commands: c.Commands})
 			}
 		},
-		OnThought: t.Thought,
-		OnMessage: t.Message,
-		OnTool:    t.Tool,
-		OnFile:    t.FileText,
+		OnThought: b.hear(func(t *engine.Task) func(string) { return t.Thought }),
+		OnMessage: b.hear(func(t *engine.Task) func(string) { return t.Message }),
+		OnTool:    b.hear(func(t *engine.Task) func(string) { return t.Tool }),
+		OnFile:    b.hear(func(t *engine.Task) func(string) { return t.FileText }),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &live{Session: s, b: b}, nil
+}
+
+// binding is the unit a session reports to. Nil, between the units of a
+// kept session, drops what the harness says.
+type binding struct {
+	mu sync.Mutex
+	u  *unit
+}
+
+func (b *binding) bind(u *unit) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.u = u
+}
+
+func (b *binding) unit() *unit {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.u
+}
+
+// Write sends the harness's own output to the unit's log and output.
+func (b *binding) Write(p []byte) (int, error) {
+	if u := b.unit(); u != nil {
+		u.log.Write(p)
+		if u.t.Output != nil {
+			u.t.Output.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *binding) hear(pick func(*engine.Task) func(string)) func(string) {
+	return func(text string) {
+		if u := b.unit(); u != nil {
+			if f := pick(u.t); f != nil {
+				f(text)
+			}
+		}
+	}
 }
 
 func spend(t *engine.Task, s engine.Spend) {
@@ -417,11 +637,11 @@ func RetryPrompt(r *engine.Retry) string {
 	return b.String()
 }
 
-// startable fails a step whose agent is a named one: looprail loads named
-// agents, but cannot start their sessions yet.
+// startable fails a summary or investigation session of a step whose agent
+// is a named one, which looprail cannot start apart from the step's own yet.
 func startable(s *looprail.Step) error {
 	if len(s.Agent.Command) == 0 {
-		return fmt.Errorf("agent.name: the named agent %s cannot be started yet; give the step an inline agent.command", s.Agent.Name)
+		return fmt.Errorf("agent.name: a session of the named agent %s cannot be started outside its step yet; give the step an inline agent.command", s.Agent.Name)
 	}
 	return nil
 }

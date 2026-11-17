@@ -36,6 +36,10 @@ type Spec struct {
 	// Command is the argument vector to spawn.
 	Command []string
 	Model   string
+	// Config holds session config options to set after the model, by
+	// option id: a value of a select option, or true or false for a boolean
+	// one.
+	Config map[string]string
 	// Cwd is where the harness runs and the session's directory. Empty means
 	// the current directory.
 	Cwd string
@@ -309,10 +313,83 @@ func (s *Session) open(ctx context.Context, cwd string) error {
 	if opt := modelOption(sess.ConfigOptions); opt != nil {
 		s.Models, s.DefaultModel = models(opt), string(opt.CurrentValue)
 	}
-	if s.spec.Model == "" {
-		return nil
+	options := sess.ConfigOptions
+	if s.spec.Model != "" {
+		if options, err = s.setModel(ctx, options); err != nil {
+			return err
+		}
 	}
-	return s.setModel(ctx, sess.ConfigOptions)
+	return s.setConfig(ctx, options)
+}
+
+// ConfigNotOfferedError is the error of a config option, or a value of one,
+// the session does not offer.
+type ConfigNotOfferedError struct {
+	Option  string
+	Value   string
+	Offered []string
+}
+
+func (e *ConfigNotOfferedError) Error() string {
+	if e.Value == "" {
+		return fmt.Sprintf("config option %s is not offered; the session offers %s", e.Option, orNone(e.Offered))
+	}
+	return fmt.Sprintf("config %s=%s is not offered; the option takes %s", e.Option, e.Value, orNone(e.Offered))
+}
+
+func orNone(values []string) string {
+	if len(values) == 0 {
+		return "none"
+	}
+	return strings.Join(values, ", ")
+}
+
+func (s *Session) setConfig(ctx context.Context, options []acp.SessionConfigOption) error {
+	for _, id := range slices.Sorted(maps.Keys(s.spec.Config)) {
+		value := s.spec.Config[id]
+		req, err := configRequest(s.id, options, id, value)
+		if err != nil {
+			return err
+		}
+		resp, err := call(ctx, s, "session/set_config_option", func(ctx context.Context) (acp.SetSessionConfigOptionResponse, error) {
+			return s.conn.SetSessionConfigOption(ctx, req)
+		})
+		if err != nil {
+			return fmt.Errorf("config %s=%s: %w", id, value, err)
+		}
+		if resp.ConfigOptions != nil {
+			options = resp.ConfigOptions
+		}
+	}
+	return nil
+}
+
+func configRequest(session acp.SessionId, options []acp.SessionConfigOption, id, value string) (acp.SetSessionConfigOptionRequest, error) {
+	var ids []string
+	for _, o := range options {
+		switch {
+		case o.Select != nil && string(o.Select.Id) == id:
+			values := optionValues(o.Select)
+			if !slices.Contains(values, value) {
+				return acp.SetSessionConfigOptionRequest{}, &ConfigNotOfferedError{Option: id, Value: value, Offered: values}
+			}
+			return acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
+				SessionId: session, ConfigId: o.Select.Id, Value: acp.SessionConfigValueId(value),
+			}}, nil
+		case o.Boolean != nil && string(o.Boolean.Id) == id:
+			if value != "true" && value != "false" {
+				return acp.SetSessionConfigOptionRequest{}, &ConfigNotOfferedError{Option: id, Value: value, Offered: []string{"true", "false"}}
+			}
+			return acp.SetSessionConfigOptionRequest{Boolean: &acp.SetSessionConfigOptionBoolean{
+				SessionId: session, ConfigId: o.Boolean.Id, Type: "boolean", Value: value == "true",
+			}}, nil
+		case o.Select != nil:
+			ids = append(ids, string(o.Select.Id))
+		case o.Boolean != nil:
+			ids = append(ids, string(o.Boolean.Id))
+		}
+	}
+	return acp.SetSessionConfigOptionRequest{}, &ConfigNotOfferedError{Option: id, Offered: ids}
 }
 
 // ModelNotOfferedError is the error of a model the harness does not offer.
@@ -325,15 +402,15 @@ func (e *ModelNotOfferedError) Error() string {
 	return fmt.Sprintf("model %s is not offered; the harness offers %s", e.Model, strings.Join(e.Offered, ", "))
 }
 
-func (s *Session) setModel(ctx context.Context, options []acp.SessionConfigOption) error {
+func (s *Session) setModel(ctx context.Context, options []acp.SessionConfigOption) ([]acp.SessionConfigOption, error) {
 	model := s.spec.Model
 	opt := modelOption(options)
 	if opt == nil {
-		return fmt.Errorf("model %s: the harness offers no model option in its session configOptions", model)
+		return nil, fmt.Errorf("model %s: the harness offers no model option in its session configOptions", model)
 	}
 	values := optionValues(opt)
 	if !slices.Contains(values, model) {
-		return &ModelNotOfferedError{Model: model, Offered: values}
+		return nil, &ModelNotOfferedError{Model: model, Offered: values}
 	}
 	resp, err := call(ctx, s, "session/set_config_option", func(ctx context.Context) (acp.SetSessionConfigOptionResponse, error) {
 		return s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
@@ -341,7 +418,7 @@ func (s *Session) setModel(ctx context.Context, options []acp.SessionConfigOptio
 		}})
 	})
 	if err != nil {
-		return fmt.Errorf("model %s: %w", model, err)
+		return nil, fmt.Errorf("model %s: %w", model, err)
 	}
 	after := modelOption(resp.ConfigOptions)
 	if after == nil || string(after.CurrentValue) != model {
@@ -349,9 +426,9 @@ func (s *Session) setModel(ctx context.Context, options []acp.SessionConfigOptio
 		if after != nil {
 			current = string(after.CurrentValue)
 		}
-		return fmt.Errorf("model %s was not applied; the session's model is %s", model, current)
+		return nil, fmt.Errorf("model %s was not applied; the session's model is %s", model, current)
 	}
-	return nil
+	return resp.ConfigOptions, nil
 }
 
 func modelOption(options []acp.SessionConfigOption) *acp.SessionConfigOptionSelect {
@@ -495,6 +572,22 @@ func deref(p *int) int {
 		return 0
 	}
 	return *p
+}
+
+// Exited reports whether the harness process has exited.
+func (s *Session) Exited() bool {
+	select {
+	case <-s.exited:
+		return true
+	default:
+		return false
+	}
+}
+
+// SetIdleLimit changes Spec.IdleLimit for the turns to come, for a session
+// that serves more than one step.
+func (s *Session) SetIdleLimit(d time.Duration) {
+	s.spec.IdleLimit = d
 }
 
 // Close ends the session and stops the harness: it closes stdin, waits a
