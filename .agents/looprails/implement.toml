@@ -15,9 +15,22 @@ feedback = { type = "string", description = "Review feedback on work already don
 [agents.coder]
 lifetime = "item"
 
+# claude-agent-acp only offers the alias opus, so each step that names the
+# coder pins it to Opus 5.5 with ANTHROPIC_DEFAULT_OPUS_MODEL in its env.
 [[agents.coder.llm]]
 provider = "claude"
 model = "opus"
+config = { effort = "high" }
+
+[[agents.coder.llm]]
+provider = "codex"
+model = "gpt-6.2-astra"
+config = { reasoning_effort = "high" }
+
+[[agents.coder.llm]]
+provider = "grok"
+model = "grok-4.6"
+config = { reasoning_effort = "high" }
 
 [[step.init]]
 kind = "shell"
@@ -34,6 +47,7 @@ description = "The coder implements the task, or fixes the feedback or the faile
 needs = ["init"]
 cwd = "{{ inputs.worktree }}"
 agent = { name = "coder" }
+env = { ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5" }
 brief = "briefs/code.md"
 
 [step.code.outputs]

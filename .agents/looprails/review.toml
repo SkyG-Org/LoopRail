@@ -21,9 +21,22 @@ worktree = { type = "string", description = "The checkout to review, relative to
 [agents.reviewer]
 lifetime = "step"
 
+# claude-agent-acp only offers the alias sonnet, so each step pins it to
+# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [[agents.reviewer.llm]]
 provider = "claude"
 model = "sonnet"
+config = { effort = "high" }
+
+[[agents.reviewer.llm]]
+provider = "codex"
+model = "gpt-6.2-sol"
+config = { reasoning_effort = "high" }
+
+[[agents.reviewer.llm]]
+provider = "grok"
+model = "grok-4.6"
+config = { reasoning_effort = "high" }
 
 [agents.auditor]
 lifetime = "step"
@@ -31,6 +44,17 @@ lifetime = "step"
 [[agents.auditor.llm]]
 provider = "claude"
 model = "sonnet"
+config = { effort = "medium" }
+
+[[agents.auditor.llm]]
+provider = "codex"
+model = "gpt-6.2-sol"
+config = { reasoning_effort = "medium" }
+
+[[agents.auditor.llm]]
+provider = "grok"
+model = "grok-4.6"
+config = { reasoning_effort = "medium" }
 
 [[step.diff]]
 kind = "shell"
@@ -48,6 +72,7 @@ description = "An agent reviews the change and lists what it finds, changing not
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
 agent = { name = "reviewer" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/review-local.md"
 
 [step.review.outputs]
@@ -61,6 +86,7 @@ needs = ["review"]
 when = "{{ steps.review.outputs.clean == false }}"
 cwd = "{{ inputs.worktree }}"
 agent = { name = "auditor" }
+env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
 brief = "briefs/audit-local.md"
 
 [step.audit.outputs]
