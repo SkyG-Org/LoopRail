@@ -7,7 +7,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 // Step is one step of a looprail, as a preview lists it.
@@ -33,7 +33,7 @@ type Checked struct {
 // does, with every looprail its looprail steps name, which are relative to
 // base.
 func Check(path, base string) (Checked, error) {
-	f, err := looprail.Load(path)
+	f, err := spec.Load(path)
 	if err != nil {
 		return Checked{}, err
 	}

@@ -27,7 +27,7 @@ A skill is a file of instructions an agent reads and tries to follow. On a long 
 | Watch and answer it in a browser | `looprail run --web tidy.toml`                                                                                    |
 | Check a file without running it  | `looprail validate tidy.toml`                                                                                     |
 | Let an agent run looprails       | `looprail install`, then the [MCP tools](looprail/MCP.md#tools)                                                   |
-| Run and watch looprails in pi    | `looprail install` writes the [pi extension](pi/): `/looprail` and live progress                                  |
+| Run and watch looprails in pi    | `looprail install` writes the [pi extension](looprail/internal/install/pi/): `/looprail` and live progress        |
 | Watch runs in Claude Code        | `looprail install` adds a status line and a progress hook ([install guide](docs/looprail-install.md#claude-code)) |
 | Drive a run from a program       | `looprail run --std`, the [stdio protocol](looprail/PROTOCOL.md)                                                  |
 | Write a looprail                 | The [file format](looprail/SPEC.md)                                                                               |
@@ -196,7 +196,7 @@ The checkpoint does not record the `--set`s, so a continue may pass different on
 
 ## Shell and agent steps
 
-An agent step either writes its harness inline, `agent = { command = [...], model = "..." }`, or names a named agent, `agent = { name = "coder" }`. A named agent is an `[agents.<name>]` table with a required `lifetime` (`step`, `item` or `run`: how long its session lives) and a required `llm` list of the models it may run on, and `[harnesses.<name>]` adds an ACP harness its `provider` may name. A step starts its named agent on the first `llm` row whose harness starts and takes the row's `config`, and a session the run keeps for the agent's `lifetime` takes the prompts of every step it covers. [SPEC.md](looprail/SPEC.md#named-agents) has every field and load rule, and [`testdata/code-loop`](looprail/testdata/code-loop/code-loop.toml) is a coding loop written with them.
+An agent step either writes its harness inline, `agent = { command = [...], model = "..." }`, or names a named agent, `agent = { name = "coder" }`. A named agent is an `[agents.<name>]` table with a required `lifetime` (`step`, `item` or `run`: how long its session lives) and a required `llm` list of the models it may run on, and `[harnesses.<name>]` adds an ACP harness its `provider` may name. A step starts its named agent on the first `llm` row whose harness starts and takes the row's `config`, and a session the run keeps for the agent's `lifetime` takes the prompts of every step it covers. [SPEC.md](looprail/SPEC.md#named-agents) has every field and load rule, and [`testdata/code-loop`](looprail/internal/cli/testdata/code-loop/code-loop.toml) is a coding loop written with them.
 
 Each `run` entry of a shell step runs through `sh -c`, with stdin closed. Its output goes to the run folder and, with `--std` or `--web`, to stderr. Never to stdout. `$NBOT_LR_OUTPUTS` names the step's outputs file and `$NBOT_LR_RUN_DIR` the run folder. Both are in [SPEC.md](looprail/SPEC.md).
 

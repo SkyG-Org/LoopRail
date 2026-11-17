@@ -4,28 +4,31 @@
 # looprail/; the read_by_tests directories are relative to the repo root.
 
 # looprail-dev gen runs this package.
-generator = "./internal/spec/gen"
+generator = "./cmd/looprail-gen"
 
 # looprail-dev run, demo and release-build build the looprail binary from this target.
-binary = "."
+binary = "./cmd/looprail"
+
+# looprail-dev demo runs the dummy looprails in this folder.
+demo = "internal/cli/testdata/demo"
 
 # Each check runs `go test` once per item: its packages, with -run or -skip when given.
 [checks]
 generated = [
-  { run = "^TestSpecMatchesTheCommittedFiles$", packages = ["."] },
-  { packages = ["./internal/guidedoc"] },
+  { run = "^TestSpecMatchesTheCommittedFiles$", packages = ["./internal/cli"] },
+  { packages = ["./internal/docgen/guidedoc"] },
 ]
 format = [
-  { packages = ["./internal/spec", "./internal/rules", "./internal/looprail", "./internal/tmpl"] },
+  { packages = ["./internal/docgen/specdoc", "./internal/spec/rules", "./internal/spec", "./internal/spec/tmpl"] },
 ]
-std = [{ packages = ["./internal/std"] }]
-mcp = [{ packages = ["./internal/mcpserver"] }]
-acp = [{ skip = "^(TestClaude|TestACPContract)", packages = ["./internal/harness"] }]
-shell = [{ run = "^TestShell", packages = ["./internal/kinds"] }]
+std = [{ packages = ["./internal/front/std"] }]
+mcp = [{ packages = ["./internal/front/mcpserver"] }]
+acp = [{ skip = "^(TestClaude|TestACPContract)", packages = ["./internal/agent/harness"] }]
+shell = [{ run = "^TestShell", packages = ["./internal/run/kinds"] }]
 
 # Repo files that a package's tests read, besides the package that owns them,
 # for looprail-dev test affected. A key ending in / covers everything below it.
 [read_by_tests]
-".agents/looprails/" = ["looprail", "looprail/internal/spec", "looprail/internal/engine"]
-"docs/looprail-install.md" = ["looprail/internal/guidedoc"]
-"assets/looprails.jpg" = ["looprail/internal/guidedoc"]
+".agents/looprails/" = ["looprail/internal/cli", "looprail/internal/docgen/specdoc", "looprail/internal/run/engine"]
+"docs/looprail-install.md" = ["looprail/internal/docgen/guidedoc"]
+"assets/looprails.jpg" = ["looprail/internal/docgen/guidedoc"]

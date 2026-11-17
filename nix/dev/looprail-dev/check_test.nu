@@ -99,7 +99,7 @@ def "test every package in the packages file is in the checkout" [] {
   let checks = registry | columns | where {|name| (go-packages $top checks | get --optional $name) != null }
   assert equal $checks [generated format std mcp acp shell]
   let packages = $checks | each {|name| go-test-runs $top $name | flatten | where {|a| $a | str starts-with "." } } | flatten
-  for dir in ([(go-packages $top generator) (go-packages $top binary)] ++ $packages) {
+  for dir in ([(go-packages $top generator) (go-packages $top binary) (go-packages $top demo)] ++ $packages) {
     assert ($go | path join $dir | path exists) $"looprail/($dir) is not in the checkout"
   }
   for read in (go-packages $top read_by_tests | transpose file dirs) {

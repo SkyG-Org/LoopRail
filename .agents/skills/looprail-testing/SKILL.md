@@ -14,7 +14,7 @@ Run through `looprail-dev test <mode>` inside `nix develop`. Outside it, `go` is
 | `race`     | `affected` with `-race`                                                                                                                                                                                                                                | to prove a race fix on the test itself      |
 | `all`      | `go test -count=1 ./...`                                                                                                                                                                                                                               | a full run with nothing from the cache      |
 
-Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode. To prove a race fix, run the test itself: `looprail-dev test race --run TestName --count 20 ./internal/engine`. One passing run proves nothing.
+Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode. To prove a race fix, run the test itself: `looprail-dev test race --run TestName --count 20 ./internal/run/engine`. One passing run proves nothing.
 
 Rules for deterministic tests under `-race`:
 

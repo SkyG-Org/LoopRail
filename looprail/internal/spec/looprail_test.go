@@ -1,0 +1,881 @@
+package spec
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/BurntSushi/toml"
+)
+
+const changeTOML = `
+name = "nbot-change"
+description = "One change, from issue to merge."
+
+[inputs.static]
+issue = { type = "int", description = "The issue.", min = 1 }
+label = { type = "enum", description = "The label.", values = ["bug", "chore", "enhancement", "new-feature", "other"] }
+slug = { type = "string", description = "The slug.", min_length = 1, max_length = 40 }
+
+[inputs.derived]
+branch = "{{ inputs.label }}/{{ inputs.issue }}/{{ inputs.slug }}"
+worktree = "../nbot-{{ inputs.issue }}"
+dir = ".looprail/{{ inputs.issue }}"
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[limits.shell]
+max_parallel = 2
+
+[limits.decision-model.jev]
+max_parallel = 4
+
+[[step.ticket]]
+kind = "shell"
+description = "Runs ticket."
+run = [
+  "mkdir -p {{ inputs.dir }}",
+  "gh issue view {{ inputs.issue }} --comments --json number,title,body,comments > {{ inputs.dir }}/ticket.json",
+]
+
+[[step.worktree]]
+kind = "shell"
+description = "Runs worktree."
+needs = ["ticket"]
+run = [
+  "git fetch origin",
+  "git worktree add --no-track -b {{ inputs.branch }} {{ inputs.worktree }} origin/main",
+]
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+needs = ["worktree"]
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "claude-opus-5-5" }
+brief = "briefs/code.md"
+
+[step.code.outputs]
+message = { type = "string", description = "The message.", min_length = 1, max_length = 72 }
+
+[[step.commit]]
+kind = "shell"
+description = "Runs commit."
+needs = ["code"]
+cwd = "{{ inputs.worktree }}"
+run = [
+  "git add -A",
+  "git commit -m {{ steps.code.outputs.message }} -m 'Co-Authored-By: nBot'",
+]
+
+[[step.checks]]
+kind = "shell-gate"
+description = "Runs checks."
+needs = ["commit"]
+cwd = "{{ inputs.worktree }}"
+run = ["nix develop -c pre-commit run --hook-stage manual --from-ref origin/main --to-ref HEAD"]
+accept_exit = [0]
+on_fail = "code"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Runs review."
+needs = ["checks"]
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "claude-sonnet-5-5" }
+brief = "briefs/review.md"
+accept = "no blockers"
+
+[step.review.outputs]
+findings = { type = "list", description = "The findings." }
+
+[[step.file]]
+kind = "decision-model"
+description = "Runs file."
+provider = "jev"
+needs = ["review"]
+for_each = "{{ steps.review.outputs.findings }}"
+state = "{{ each.body }}"
+
+[step.file.questions.disposition]
+type = "choice"
+instructions = "What happens to this finding?"
+
+[step.file.questions.disposition.criteria]
+fix_now = "Wrong behaviour. Fix it in this change."
+backlog = "Real, but it can wait. File a GitHub issue."
+dismiss = "Not a problem, or already covered."
+
+[[step.backlog]]
+kind = "shell"
+description = "Runs backlog."
+needs = ["file"]
+for_each = "{{ steps.file.outputs }}"
+when = "{{ each.disposition == 'backlog' }}"
+run = ["gh issue create --title {{ each.title }} --body {{ each.body }} --label {{ each.labels }}"]
+
+[[step.fix]]
+kind = "agent"
+description = "Runs fix."
+needs = ["file"]
+for_each = "{{ steps.file.outputs }}"
+cwd = "{{ inputs.worktree }}"
+agent = { command = ["claude-agent-acp"], model = "claude-opus-5-5" }
+brief = "briefs/fix.md"
+when = "{{ each.disposition == 'fix_now' }}"
+on_fail = "review"
+max_loops = 3
+
+[[step.unresolved]]
+kind = "human"
+description = "Runs unresolved."
+needs = ["fix"]
+when = "{{ steps.fix.loops == 3 && steps.review.accepted == false }}"
+ask = "Review still has blockers after three rounds. Continue, or stop?"
+
+[[step.pr]]
+kind = "shell"
+description = "Runs pr."
+needs = ["review"]
+run = [
+  "git -C {{ inputs.worktree }} push -u origin {{ inputs.branch }}:refs/heads/{{ inputs.branch }}",
+  "gh pr create --draft --base main --head {{ inputs.branch }} --title {{ steps.code.outputs.message }} --body-file pr.md",
+]
+
+[step.pr.outputs]
+url = { type = "string", description = "The url." }
+
+[[step.ci]]
+kind = "shell-gate"
+description = "Runs ci."
+needs = ["pr"]
+run = ["gh pr checks {{ steps.pr.outputs.url }} --watch"]
+accept_exit = [0]
+on_fail = "code"
+
+[[step.merge-approval]]
+kind = "human"
+description = "Runs merge approval."
+needs = ["ci"]
+ask = "CI is green and the review found no blockers. Merge {{ steps.pr.outputs.url }}?"
+
+[[step.merge]]
+kind = "shell"
+description = "Runs merge."
+needs = ["merge-approval"]
+run = ["gh pr merge {{ steps.pr.outputs.url }} --merge"]
+
+[[step.cleanup]]
+kind = "shell"
+description = "Runs cleanup."
+needs = ["merge"]
+run = [
+  "git worktree remove {{ inputs.worktree }}",
+  "git branch -d {{ inputs.branch }}",
+]
+`
+
+const batchTOML = `
+name = "nbot-batch"
+
+[limits.agent.claude-agent-acp]
+max_parallel = 3
+
+[limits.agent.codex-acp]
+max_parallel = 1
+
+[[step.intake]]
+kind = "agent"
+description = "Runs intake."
+agent = { command = ["claude-agent-acp"], model = "claude-opus-5-5" }
+brief = "briefs/intake.md"
+failover = "human"
+
+[step.intake.outputs]
+groups = { type = "list", description = "The groups." }
+
+[[step.run]]
+kind = "looprail"
+description = "Runs run."
+looprail = "looprails/nbot-change.toml"
+for_each = "{{ steps.intake.outputs.groups }}"
+needs = ["intake"]
+
+[[step.run.override]]
+match = { label = "needs-evidence" }
+agent = { command = ["codex-acp"], model = "gpt-5.5" }
+
+[[step.docs]]
+kind = "agent"
+description = "Runs docs."
+needs = ["run"]
+agent = { command = ["claude-agent-acp"], model = "claude-sonnet-5-5" }
+brief = "briefs/docs.md"
+`
+
+func writeDir(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, b := range []string{"code", "review", "fix", "intake", "docs"} {
+		files["briefs/"+b+".md"] = "Work on issue {{ inputs.issue }}."
+	}
+	files["briefs/intake.md"] = "Group the issues."
+	files["briefs/docs.md"] = "Update the docs."
+	files["briefs/fix.md"] = "Fix {{ each.title }} ({{ each.disposition }}) in {{ inputs.worktree }}."
+	for name, text := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func parse(t *testing.T, text string) (*File, error) {
+	t.Helper()
+	dir := writeDir(t, map[string]string{})
+	return Parse([]byte(text), Source{Path: "test.toml", Dir: dir})
+}
+
+func names(f *File) []string {
+	var out []string
+	for _, s := range f.Steps {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+func TestExamplesLoad(t *testing.T) {
+	f, err := parse(t, changeTOML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"ticket", "worktree", "code", "commit", "checks", "review", "file", "backlog", "fix", "unresolved", "pr", "ci", "merge-approval", "merge", "cleanup"}
+	if got := names(f); !reflect.DeepEqual(got, want) {
+		t.Errorf("steps %v, want %v", got, want)
+	}
+	if got := []string{f.Static[0].Name, f.Static[1].Name, f.Static[2].Name}; !reflect.DeepEqual(got, []string{"issue", "label", "slug"}) {
+		t.Errorf("static order %v", got)
+	}
+	wantLimits := map[string]int{"agent.claude-agent-acp": 1, "shell": 2, "decision-model.jev": 4}
+	if !reflect.DeepEqual(f.Limits, wantLimits) {
+		t.Errorf("limits %v", f.Limits)
+	}
+	if d := f.Step("file").Out["disposition"]; d.Type != "enum" || !reflect.DeepEqual(d.Values, []string{"backlog", "dismiss", "fix_now"}) {
+		t.Errorf("disposition decl %+v", d)
+	}
+	if got := f.Step("code").Outputs["message"]; *got.MaxLength != 72 {
+		t.Errorf("code outputs %+v", got)
+	}
+
+	b, err := parse(t, batchTOML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(b); !reflect.DeepEqual(got, []string{"intake", "run", "docs"}) {
+		t.Errorf("batch nodes %v", got)
+	}
+	if r := b.Step("run"); r.Kind != KindLooprail || r.Looprail != "looprails/nbot-change.toml" || r.Override[0].Agent.Command[0] != "codex-acp" {
+		t.Errorf("looprail step %+v", r)
+	}
+}
+
+// toJSON turns TOML into the JSON form, where step is an object of name to
+// step.
+func toJSON(t *testing.T, text string) []byte {
+	t.Helper()
+	var m map[string]any
+	if _, err := toml.Decode(text, &m); err != nil {
+		t.Fatal(err)
+	}
+	if steps, ok := m["step"].(map[string]any); ok {
+		for k, v := range steps {
+			steps[k] = v.([]map[string]any)[0]
+		}
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestJSONMatchesTOML(t *testing.T) {
+	dir := writeDir(t, map[string]string{})
+	fromTOML, err := Parse([]byte(changeTOML), Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := toJSON(t, changeTOML)
+	fromJSON, err := Parse(data, Source{Dir: dir, JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !LooksLikeJSON(data) || LooksLikeJSON([]byte(changeTOML)) {
+		t.Error("LooksLikeJSON is wrong")
+	}
+	for _, s := range fromTOML.Steps {
+		j := fromJSON.Step(s.Name)
+		if j == nil {
+			t.Fatalf("JSON has no step %s", s.Name)
+		}
+		if !reflect.DeepEqual(s.Run, j.Run) || !reflect.DeepEqual(s.Needs, j.Needs) || !reflect.DeepEqual(s.Out, j.Out) || s.Kind != j.Kind {
+			t.Errorf("step %s differs:\n%+v\n%+v", s.Name, s, j)
+		}
+	}
+	if !reflect.DeepEqual(fromTOML.Limits, fromJSON.Limits) || !reflect.DeepEqual(fromTOML.Static, fromJSON.Static) {
+		t.Errorf("limits or inputs differ")
+	}
+
+	bad := strings.Replace(string(data), `"max_loops":3`, `"max_loops":"3"`, 1)
+	_, err = Parse([]byte(bad), Source{Dir: dir, JSON: true})
+	if err == nil || !strings.Contains(err.Error(), "step.fix.max_loops") {
+		t.Errorf("JSON type error %v", err)
+	}
+	_, err = Parse([]byte(`{"name":"x","step":{"a":{"kind":"shell","description":"Runs a.","run":["true"],"bogus":1}}}`), Source{JSON: true})
+	if err == nil || !strings.Contains(err.Error(), "step.a.bogus: unknown field") {
+		t.Errorf("JSON unknown field %v", err)
+	}
+	_, err = Parse([]byte(`{"name":null}`), Source{JSON: true})
+	if err == nil || !strings.Contains(err.Error(), "name: null") {
+		t.Errorf("JSON null %v", err)
+	}
+}
+
+func TestJSONStepAsTOMLDecodesIt(t *testing.T) {
+	var m map[string]any
+	if _, err := toml.Decode(changeTOML, &m); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Parse(data, Source{Dir: writeDir(t, map[string]string{}), JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Step("code") == nil {
+		t.Error("the step code is missing")
+	}
+	for _, step := range []string{`[]`, `[{"kind":"shell","description":"Runs a.","run":["true"]},{"kind":"shell","description":"Runs a.","run":["true"]}]`, `"shell"`} {
+		_, err := Parse([]byte(`{"name":"x","step":{"a":`+step+`}}`), Source{JSON: true})
+		if err == nil || !strings.Contains(err.Error(), "step.a: must be an object, or a list holding one object") {
+			t.Errorf("%s: %v", step, err)
+		}
+	}
+}
+
+func TestEmptyListsJSON(t *testing.T) {
+	tests := []struct{ name, step, want string }{
+		{"shell with empty run", `{"kind":"shell","description":"Runs a.","run":[]}`, "step.a.run: is empty"},
+		{"gate with empty run", `{"kind":"shell-gate","description":"Runs a.","run":[],"accept_exit":[0]}`, "step.a.run: is empty"},
+		{"gate with empty accept_exit", `{"kind":"shell-gate","description":"Runs a.","run":["true"],"accept_exit":[]}`, "step.a.accept_exit: is empty"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte(`{"name":"x","step":{"a":`+tt.step+`}}`), Source{JSON: true})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("want %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestWholeFloats(t *testing.T) {
+	const shell = `"kind":"shell","description":"Runs a.","run":["true"]`
+	doc := func(step, extra string) []byte {
+		return []byte(`{"name":"x","inputs":{"static":{"s":{"type":"string","description":"A string.","min_length":1.0,"max_length":3.0}}},"step":{"a":{` + step + `}}` + extra + `}`)
+	}
+	f, err := Parse(doc(shell+`,"on_fail":"a","max_loops":2.0`, `,"limits":{"shell":{"max_parallel":4.0}}`), Source{JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := f.Static[0]; *f.Step("a").MaxLoops != 2 || f.Limits["shell"] != 4 || *s.MinLength != 1 || *s.MaxLength != 3 {
+		t.Errorf("max_loops %d, limits %v, min_length %d, max_length %d", *f.Step("a").MaxLoops, f.Limits, *s.MinLength, *s.MaxLength)
+	}
+	g, err := Parse(doc(`"kind":"shell-gate","description":"Runs a.","run":["true"],"accept_exit":[0,1.0]`, ""), Source{JSON: true})
+	if err != nil || !slices.Equal(g.Step("a").AcceptExit, []Int{0, 1}) {
+		t.Errorf("accept_exit: %v %v", g, err)
+	}
+	for _, tt := range []struct{ name, step, extra, want string }{
+		{"max_loops", shell + `,"on_fail":"a","max_loops":2.5`, "", "step.a.max_loops: 2.5 is not a whole number"},
+		{"max_loops string", shell + `,"on_fail":"a","max_loops":"2"`, "", `step.a.max_loops: "2" is not a whole number`},
+		{"accept_exit", `"kind":"shell-gate","description":"Runs a.","run":["true"],"accept_exit":[0,1.5]`, "", "step.a.accept_exit: 1.5 is not a whole number"},
+		{"max_parallel", shell, `,"limits":{"shell":{"max_parallel":2.5}}`, "limits.shell.max_parallel: 2.5 is not a whole number"},
+		{"output max_length", shell + `,"outputs":{"o":{"type":"string","max_length":2.5}}`, "", "step.a.outputs.o.max_length: 2.5 is not a whole number"},
+		{"huge", shell + `,"on_fail":"a","max_loops":1e300`, "", "step.a.max_loops: 1e+300 is not a whole number"},
+	} {
+		_, err := Parse(doc(tt.step, tt.extra), Source{JSON: true})
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("%s: want %q, got %v", tt.name, tt.want, err)
+		}
+	}
+	for _, v := range []string{"nan", "inf", "-inf"} {
+		_, err := Parse([]byte("name = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\non_fail = \"a\"\nmax_loops = "+v+"\n"), Source{})
+		if err == nil || !strings.Contains(err.Error(), "step.a.max_loops: ") || !strings.Contains(err.Error(), "is not a whole number") {
+			t.Errorf("max_loops = %s: got %v", v, err)
+		}
+		var errs Errors
+		if errors.As(err, &errs) && (len(errs) != 1 || errs[0].Rule != "whole-number") {
+			t.Errorf("max_loops = %s: rules %v, want whole-number", v, errs)
+		}
+	}
+	z, err := Parse([]byte("name = \"x\"\n[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\naccept_exit = [-0.0]\n"), Source{})
+	if err != nil || !slices.Equal(z.Step("a").AcceptExit, []Int{0}) {
+		t.Errorf("accept_exit = [-0.0]: %v %v", z, err)
+	}
+}
+
+const base = `
+name = "t"
+
+[inputs.static]
+n = { type = "int", description = "The n.", min = 1, max = 9 }
+mode = { type = "enum", description = "The mode.", values = ["a", "b"], default = "a" }
+
+[inputs.derived]
+dir = "d-{{ inputs.n }}"
+
+[[step.one]]
+kind = "shell"
+description = "Runs one."
+run = ["true"]
+
+[step.one.outputs]
+list = { type = "list", description = "The list." }
+word = { type = "string", description = "The word." }
+
+[[step.pick]]
+kind = "decision-model"
+description = "Runs pick."
+provider = "jev"
+needs = ["one"]
+state = "s"
+
+[step.pick.questions.q]
+type = "choice"
+
+[step.pick.questions.q.criteria]
+yes = "y"
+no = "n"
+`
+
+func TestValidation(t *testing.T) {
+	tests := []struct {
+		name, extra, field, msg string
+		replace                 [2]string
+	}{
+		{name: "step without description", replace: [2]string{`description = "Runs one."`, ""}, field: "step.one.description", msg: "is required"},
+		{name: "blank step description", replace: [2]string{`description = "Runs one."`, `description = " "`}, field: "step.one.description", msg: "is required"},
+		{name: "input without description", replace: [2]string{`description = "The n.", `, ""}, field: "inputs.static.n.description", msg: "is required"},
+		{name: "output without description", replace: [2]string{`description = "The word." `, ""}, field: "step.one.outputs.word.description", msg: "is required"},
+		{name: "missing name", replace: [2]string{`name = "t"`, ""}, field: "name", msg: "is required"},
+		{name: "field of another kind", extra: "\n[step.one.agent]\ncommand=[\"x\"]\n", field: "step.one.agent", msg: "a shell step has no agent"},
+		{name: "unknown field", replace: [2]string{`kind = "shell"`, "kind = \"shell\"\nbogus = 1"}, field: "step.one.bogus", msg: "unknown field"},
+		{name: "bad kind", replace: [2]string{`kind = "shell"`, `kind = "shel"`}, field: "step.one.kind", msg: `"shel" is not a kind`},
+		{name: "two steps share a name", extra: "[[step.one]]\nkind = \"shell\"\ndescription = \"Runs one.\"\nrun = [\"true\"]\n", field: "step.one", msg: "two steps share the name"},
+		{name: "static and derived share a name", replace: [2]string{`dir = "d-`, `n = "d-`}, field: "inputs.derived.n", msg: "share the name"},
+		{name: "derived references derived", extra: "", replace: [2]string{`dir = "d-{{ inputs.n }}"`, "dir = \"x\"\ndir2 = \"{{ inputs.dir }}\""}, field: "inputs.derived.dir2", msg: "may only reference a static input"},
+		{name: "derived references step", replace: [2]string{`dir = "d-{{ inputs.n }}"`, `dir = "{{ steps.one.status }}"`}, field: "inputs.derived.dir", msg: "may only reference a static input"},
+		{name: "enum without values", replace: [2]string{`values = ["a", "b"], default = "a"`, ``}, field: "inputs.static.mode.values", msg: "an enum needs values"},
+		{name: "values on int", replace: [2]string{`min = 1, max = 9`, `values = ["1"]`}, field: "inputs.static.n.values", msg: "only an enum has values"},
+		{name: "max_length on int", replace: [2]string{`min = 1, max = 9`, `max_length = 3`}, field: "inputs.static.n.max_length", msg: "an int has no max_length"},
+		{name: "min on string", replace: [2]string{`word = { type = "string"`, `word = { type = "string", min = 1`}, field: "step.one.outputs.word.min", msg: "a string has no min"},
+		{name: "min exceeds max", replace: [2]string{`min = 1, max = 9`, `min = 10, max = 9`}, field: "inputs.static.n.min", msg: "10 exceeds max 9"},
+		{name: "min_length exceeds max_length", replace: [2]string{`word = { type = "string"`, `word = { type = "string", min_length = 5, max_length = 2`}, field: "step.one.outputs.word.min_length", msg: "5 exceeds max_length 2"},
+		{name: "bad default", replace: [2]string{`default = "a"`, `default = "c"`}, field: "inputs.static.mode.default", msg: `"c" is not one of a, b`},
+		{name: "default out of bounds", replace: [2]string{`min = 1, max = 9`, `min = 1, max = 9, default = 10`}, field: "inputs.static.n.default", msg: "10 is above max 9"},
+		{name: "list input", replace: [2]string{`type = "int"`, `type = "list"`}, field: "inputs.static.n.type", msg: `"list" is not a type`},
+		{name: "output default", replace: [2]string{`word = { type = "string"`, `word = { type = "string", default = "x"`}, field: "step.one.outputs.word.default", msg: "an output has no default"},
+		{name: "unresolved input", extra: step("two", `run = ["echo {{ inputs.nope }}"]`), field: "step.two.run[0]", msg: `no input is named "nope"`},
+		{name: "unknown namespace", extra: step("two", `run = ["echo {{ nope.x }}"]`), field: "step.two.run[0]", msg: "not a namespace"},
+		{name: "unknown step", extra: step("two", `run = ["echo {{ steps.nope.status }}"]`), field: "step.two.run[0]", msg: `no step is named "nope"`},
+		{name: "unreachable step", extra: step("two", `run = ["echo {{ steps.one.outputs.word }}"]`), field: "step.two.run[0]", msg: "not reachable through needs"},
+		{name: "unknown output", extra: step("two", "needs = [\"one\"]\nrun = [\"echo {{ steps.one.outputs.nope }}\"]"), field: "step.two.run[0]", msg: `has no output "nope"`},
+		{name: "bad step field", extra: step("two", "needs = [\"one\"]\nrun = [\"echo {{ steps.one.nope }}\"]"), field: "step.two.run[0]", msg: "not a step field"},
+		{name: "reference in single quotes", extra: step("two", "run = [\"true\", \"echo '{{ inputs.n }}'\"]"), field: "step.two.run[1]", msg: "inside quotes"},
+		{name: "reference in double quotes", extra: step("two", `run = ["echo \"n={{ inputs.n }}\""]`), field: "step.two.run[0]", msg: "inside quotes"},
+		{name: "reference after a dollar", extra: step("two", `run = ["echo ${{ inputs.n }}"]`), field: "step.two.run[0]", msg: "follows a $"},
+		{name: "each without for_each", extra: step("two", `run = ["echo {{ each.x }}"]`), field: "step.two.run[0]", msg: "each is only valid in a step with for_each"},
+		{name: "for_each not a list", extra: step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\nrun = [\"true\"]"), field: "step.two.for_each", msg: "is not a list"},
+		{name: "for_each not a reference", extra: step("two", "for_each = \"x {{ inputs.n }}\"\nrun = [\"true\"]"), field: "step.two.for_each", msg: "must be one reference"},
+		{name: "for_each output path", extra: step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"true\"]") + step("three", "needs = [\"two\"]\nrun = [\"echo {{ steps.two.outputs.x }}\"]"), field: "step.three.run[0]", msg: "its outputs are a list of entries"},
+		{name: "choice compared with unknown value", extra: step("two", "needs = [\"pick\"]\nwhen = \"{{ steps.pick.outputs.q == 'maybe' }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: `"maybe" is not one of the values of steps.pick.outputs.q (no, yes)`},
+		{name: "enum input compared with unknown value", extra: step("two", "when = \"{{ inputs.mode != 'c' }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: `"c" is not one of the values of inputs.mode`},
+		{name: "status compared with unknown value", extra: step("two", "needs = [\"one\"]\nwhen = \"{{ steps.one.status == 'done' }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: `"done" is not one of the values`},
+		{name: "when compares types", extra: step("two", "when = \"{{ inputs.n == 'x' }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: "compares a number with a string"},
+		{name: "when not bool", extra: step("two", "when = \"{{ inputs.mode }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: "is not a true or false expression"},
+		{name: "when operand not bool", extra: step("two", "when = \"{{ inputs.n && true }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: "&& needs true or false, not a number"},
+		{name: "when without braces", extra: step("two", "when = \"true\"\nrun = [\"true\"]"), field: "step.two.when", msg: "must be one {{ }}"},
+		{name: "on_fail unknown", extra: step("two", "needs = [\"one\"]\non_fail = \"nope\"\nrun = [\"true\"]"), field: "step.two.on_fail", msg: `no step is named "nope"`},
+		{name: "on_fail not upstream", extra: step("two", "on_fail = \"one\"\nrun = [\"true\"]"), field: "step.two.on_fail", msg: "neither upstream nor downstream"},
+		{name: "on_fail ahead from a shell step", extra: step("two", "needs = [\"one\"]\nrun = [\"true\"]") + step("three", "needs = [\"two\"]\nrun = [\"true\"]"), replace: [2]string{"run = [\"true\"]\n\n[step.one.outputs]", "run = [\"true\"]\non_fail = \"three\"\n\n[step.one.outputs]"}, field: "step.one.on_fail", msg: "only a gate without for_each"},
+		{name: "max_loops without on_fail", extra: step("two", "max_loops = 2\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "has no on_fail"},
+		{name: "max_loops below 1", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 0\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "0 is below 1"},
+		{name: "needs unknown", extra: step("two", "needs = [\"nope\"]\nrun = [\"true\"]"), field: "step.two.needs[0]", msg: `no step is named "nope"`},
+		{name: "needs itself", extra: step("two", "needs = [\"two\"]\nrun = [\"true\"]"), field: "step.two.needs[0]", msg: "cannot need itself"},
+		{name: "needs cycle", extra: step("two", "needs = [\"three\"]\nrun = [\"true\"]") + step("three", "needs = [\"two\"]\nrun = [\"true\"]"), field: "step.two.needs", msg: "cycle"},
+		{name: "shell without run", replace: [2]string{"run = [\"true\"]\n\n[step.one.outputs]", "\n[step.one.outputs]"}, field: "step.one.run", msg: "a shell step needs run"},
+		{name: "gate without accept_exit", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]", true), field: "step.two.accept_exit", msg: "needs accept_exit"},
+		{name: "shell with empty run", extra: step("two", "run = []"), field: "step.two.run", msg: "is empty"},
+		{name: "gate with empty run", extra: step("two", "kind = \"shell-gate\"\nrun = []\naccept_exit = [0]", true), field: "step.two.run", msg: "is empty"},
+		{name: "gate with empty accept_exit", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = []", true), field: "step.two.accept_exit", msg: "is empty"},
+		{name: "accept_exit on shell", extra: step("two", "accept_exit = [0]\nrun = [\"true\"]"), field: "step.two.accept_exit", msg: "a shell step has no accept_exit"},
+		{name: "human without ask", extra: step("two", "kind = \"human\"", true), field: "step.two.ask", msg: "a human step needs ask"},
+		{name: "human with outputs", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { x = { type = \"string\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
+		{name: "agent without name or command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"m\" }", true), field: "step.two.agent", msg: "set name, for a named agent, or provider or command"},
+		{name: "agent with an empty command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { command = [] }", true), field: "step.two.agent.command", msg: "is empty"},
+		{name: "agent without brief", extra: step("two", "kind = \"agent\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "needs brief"},
+		{name: "brief missing", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/nope.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "no such file"},
+		{name: "brief with bad reference", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/fix.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "each is only valid"},
+		{name: "gate without accept", extra: step("two", "kind = \"agent-gate\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.accept", msg: "needs accept"},
+		{name: "gate declares verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }\noutputs = { verdict = { type = \"string\" } }", true), field: "step.two.outputs.verdict", msg: "the gate's own output"},
+		{name: "accept on agent", extra: step("two", "kind = \"agent\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.accept", msg: "an agent step has no accept"},
+		{name: "failover unknown", extra: step("two", "failover = \"nobody\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "not a failover"},
+		{name: "failover agent on shell", extra: step("two", "failover = \"agent\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "only an agent or agent-gate step"},
+		{name: "bad provider", replace: [2]string{`provider = "jev"`, `provider = "nope"`}, field: "step.pick.provider", msg: `"nope" is not a provider`},
+		{name: "bad question type", replace: [2]string{`type = "choice"`, `type = "maybe"`}, field: "step.pick.questions.q.type", msg: "not a question type"},
+		{name: "choice without criteria", replace: [2]string{"[step.pick.questions.q.criteria]\nyes = \"y\"\nno = \"n\"", ""}, field: "step.pick.questions.q.criteria", msg: "a choice needs criteria"},
+		{name: "criteria on score", replace: [2]string{`type = "choice"`, `type = "score"`}, field: "step.pick.questions.q.criteria", msg: "only a choice has criteria"},
+		{name: "decision-model with outputs", replace: [2]string{`state = "s"`, "state = \"s\"\noutputs = { x = { type = \"string\" } }"}, field: "step.pick.outputs", msg: "has no outputs"},
+		{name: "human describes answer", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { answer = { type = \"string\", description = \"The answer.\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
+		{name: "gate describes verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }\noutputs = { verdict = { type = \"bool\", description = \"The verdict.\" } }", true), field: "step.two.outputs.verdict", msg: "the gate's own output"},
+		{name: "question with description", replace: [2]string{`type = "choice"`, "type = \"choice\"\ndescription = \"The question.\""}, field: "step.pick.questions.q.description", msg: "unknown field"},
+		{name: "limit without max_parallel", extra: "[limits.shell]\n", field: "limits.shell.max_parallel", msg: "is required"},
+		{name: "limit below 1", extra: "[limits.agent.x]\nmax_parallel = 0\n", field: "limits.agent.x.max_parallel", msg: "0 is below 1"},
+		{name: "limit bad provider", extra: "[limits.decision-model.nope]\nmax_parallel = 1\n", field: "limits.decision-model.nope", msg: "not a provider"},
+		{name: "run without looprail", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nneeds = [\"one\"]\n", field: "step.run.looprail", msg: "a looprail step needs looprail"},
+		{name: "run needs unknown", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"nope\"]\n", field: "step.run.needs[0]", msg: `no step is named "nope"`},
+		{name: "run for_each not a list", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\n", field: "step.run.for_each", msg: "is not a list"},
+		{name: "override adds a step", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nagent = { command = [\"x\"] }\n[step.run.override.step.extra]\nkind = \"shell\"\n", field: "step.run.override.step", msg: "cannot add, remove or reorder a step"},
+		{name: "override reorders", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nneeds = [\"x\"]\n", field: "step.run.override.needs", msg: "cannot add, remove or reorder a step"},
+		{name: "override without agent", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\n", field: "step.run.override[0].agent", msg: "is required"},
+		{name: "override without match", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nagent = { command = [\"x\"] }\n", field: "step.run.override[0].match", msg: "is required"},
+		{name: "a top-level run", replace: [2]string{`name = "t"`, "name = \"t\"\nrun = \"w.toml\""}, field: "run", msg: "unknown field"},
+		{name: "looprail step with when", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nwhen = \"{{ inputs.n == 1 }}\"\n", field: "step.run.when", msg: "a looprail step has no when"},
+		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { type = \"string\", description = \"The x.\" }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
+		{name: "step name with brace", extra: step(`"a{b"`, `run = ["true"]`), field: `step."a{b"`, msg: "must not be empty"},
+		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 40: 2.5 is not a whole number"},
+		{name: "accept_exit not whole", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0, 1.5]", true), field: "step.two.accept_exit", msg: "1.5 is not a whole number"},
+		{name: "max_parallel not whole", extra: "[limits.shell]\nmax_parallel = 2.5\n", field: "limits.shell.max_parallel", msg: "2.5 is not a whole number"},
+		{name: "min_length not whole", extra: step("two", "run = [\"true\"]\noutputs = { x = { type = \"string\", min_length = 0.5 } }"), field: "step.two.outputs.x.min_length", msg: "0.5 is not a whole number"},
+		{name: "toml type error", replace: [2]string{`run = ["true"]`, `run = "true"`}, field: "step.one.run", msg: "is a string, but must be a list"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text := base
+			if tt.replace[0] != "" {
+				if !strings.Contains(text, tt.replace[0]) {
+					t.Fatalf("base has no %q", tt.replace[0])
+				}
+				text = strings.Replace(text, tt.replace[0], tt.replace[1], 1)
+			}
+			_, err := parse(t, text+"\n"+tt.extra)
+			if err == nil {
+				t.Fatal("the file loaded")
+			}
+			var errs Errors
+			if !errors.As(err, &errs) {
+				t.Fatalf("the error is not a list of field errors: %v", err)
+			}
+			for _, fe := range errs {
+				if fe.Field == tt.field && strings.Contains(fe.Msg, tt.msg) {
+					if fe.Rule == "" {
+						t.Errorf("%v names no rule", fe)
+					}
+					return
+				}
+			}
+			t.Errorf("error does not name %s with %q:\n%v", tt.field, tt.msg, err)
+		})
+	}
+}
+
+// step writes a step table. With own set the body carries its own kind.
+func step(name, body string, own ...bool) string {
+	kind := "kind = \"shell\"\n"
+	if len(own) > 0 {
+		kind = ""
+	}
+	return "\n[[step." + name + "]]\n" + kind + "description = \"Runs it.\"\n" + body + "\n"
+}
+
+func TestBaseLoads(t *testing.T) {
+	if _, err := parse(t, base); err != nil {
+		t.Fatal(err)
+	}
+	extra := step("loop", "needs = [\"pick\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"true\"]") +
+		step("after", "needs = [\"loop\"]\nfor_each = \"{{ steps.loop.outputs }}\"\nwhen = \"{{ each.x == 1 && !(steps.pick.outputs.q == 'yes') }}\"\nrun = [\"echo {{ each.x }} {{ steps.one.outputs.word }}\"]") +
+		step(`"needs work"`, "needs = [\"after\"]\nrun = [\"echo {{ steps.after.loops }}\"]\non_fail = \"one\"") +
+		step("last", "needs = [\"needs work\"]\nkind = \"human\"\nask = \"{{ steps.\\\"needs work\\\".status }}\"", true)
+	f, err := parse(t, base+extra)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Step("after").ForEachRef == nil || f.Step("after").WhenExpr == nil {
+		t.Error("for_each or when not parsed")
+	}
+}
+
+func TestAheadGateNeedsMaxLoops(t *testing.T) {
+	gate := func(loops string) string {
+		return base + step("gate", "kind = \"shell-gate\"\nneeds = [\"one\"]\nrun = [\"true\"]\naccept_exit = [0]\non_fail = \"fix\""+loops, true) +
+			step("fix", "needs = [\"gate\"]\nrun = [\"true\"]")
+	}
+	want := "step.gate.max_loops: must be set"
+	_, err := parse(t, gate(""))
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("TOML: %v", err)
+	}
+	_, err = Parse(toJSON(t, gate("")), Source{Dir: writeDir(t, map[string]string{}), JSON: true})
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("JSON: %v", err)
+	}
+	f, err := parse(t, gate("\nmax_loops = 2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := f.Step("gate"); !g.Ahead || *g.MaxLoops != 2 {
+		t.Errorf("gate %+v", g)
+	}
+
+	f, err = parse(t, base+step("check", "needs = [\"one\"]\nrun = [\"true\"]\non_fail = \"one\""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := f.Step("check"); c.Ahead || c.MaxLoops != nil {
+		t.Errorf("upstream on_fail %+v", c)
+	}
+}
+
+func TestChoiceThroughEach(t *testing.T) {
+	_, err := parse(t, strings.Replace(changeTOML, "each.disposition == 'backlog'", "each.disposition == 'later'", 1))
+	if err == nil || !strings.Contains(err.Error(), `step.backlog.when: "later" is not one of the values of each.disposition`) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestCheckInputs(t *testing.T) {
+	f, err := parse(t, changeTOML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vals, errs := f.CheckInputs(map[string]any{"issue": json.Number("1234"), "label": "bug", "slug": "canvas"})
+	if len(errs) != 0 || vals["issue"] != int64(1234) {
+		t.Fatalf("%v %v", vals, errs)
+	}
+	_, errs = f.CheckInputs(map[string]any{"issue": json.Number("0"), "label": "nope", "slug": strings.Repeat("x", 41), "extra": 1})
+	want := []string{
+		"issue: 0 is below min 1",
+		"label: \"nope\" is not one of bug, chore, enhancement, new-feature, other",
+		"slug: \"" + strings.Repeat("x", 41) + "\" is 41 characters, above max_length 40",
+		"extra: is not an input of this looprail",
+	}
+	var got []string
+	for _, e := range errs {
+		got = append(got, e.Error())
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	_, errs = f.CheckInputs(map[string]any{"issue": 1.5, "label": "bug"})
+	if len(errs) != 2 || errs[0].Field != "issue" || !errs[1].Missing || errs[1].Field != "slug" {
+		t.Errorf("got %v", errs)
+	}
+	all, err := f.Derive(map[string]any{"issue": int64(7), "label": "bug", "slug": "s"})
+	if err != nil || all["branch"] != "bug/7/s" || all["worktree"] != "../nbot-7" {
+		t.Errorf("derive %v %v", all, err)
+	}
+}
+
+func TestCheckOutputs(t *testing.T) {
+	max := Int(3)
+	decls := map[string]*Decl{"m": {Type: "string", MaxLength: &max}, "n": {Type: "int"}}
+	if out, err := CheckOutputs(decls, map[string]any{"m": "abc", "n": 2.0}); err != nil || out["n"] != int64(2) {
+		t.Errorf("%v %v", out, err)
+	}
+	for _, tt := range []struct {
+		values map[string]any
+		err    string
+	}{
+		{map[string]any{"m": "abcd", "n": 1}, "output m: \"abcd\" is 4 characters, above max_length 3"},
+		{map[string]any{"m": "a"}, "output n is missing"},
+		{map[string]any{"m": "a", "n": 1, "x": 1}, "output x is not declared"},
+		{map[string]any{"m": "a", "n": "1"}, "output n: \"1\" is not a whole number"},
+	} {
+		if _, err := CheckOutputs(decls, tt.values); err == nil || err.Error() != tt.err {
+			t.Errorf("%v: got %v, want %s", tt.values, err, tt.err)
+		}
+	}
+	if v, err := (&Decl{Type: "bool"}).FromText("true"); err != nil || v != true {
+		t.Errorf("%v %v", v, err)
+	}
+	if v, err := (&Decl{Type: "float"}).FromText("0.25"); err != nil || v != 0.25 {
+		t.Errorf("%v %v", v, err)
+	}
+}
+
+func TestLimits(t *testing.T) {
+	for _, tt := range []struct {
+		arg, key string
+		n        int
+		err      string
+	}{
+		{arg: "shell=4", key: "shell", n: 4},
+		{arg: "agent.claude-agent-acp=3", key: "agent.claude-agent-acp", n: 3},
+		{arg: "agent.grok=2", key: "agent.grok", n: 2},
+		{arg: "agent.pi-acp=1", key: "agent.pi-acp", n: 1},
+		{arg: "decision-model.jev=2", key: "decision-model.jev", n: 2},
+		{arg: "shell", err: "key=N"},
+		{arg: "shell=0", err: "at least 1"},
+		{arg: "shell=x", err: "at least 1"},
+		{arg: "agent=1", err: "not a limit key"},
+		{arg: "decision-model.nope=1", err: "not a provider"},
+		{arg: "gpu=1", err: "not a limit key"},
+	} {
+		key, n, err := ParseLimit(tt.arg)
+		if tt.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tt.err) {
+				t.Errorf("%s: %v", tt.arg, err)
+			}
+			continue
+		}
+		if err != nil || key != tt.key || n != tt.n {
+			t.Errorf("%s = %s %d %v", tt.arg, key, n, err)
+		}
+	}
+
+	got := ResolveLimits(
+		map[string]int{"agent.claude-agent-acp": 2},
+		[]map[string]int{{"shell": 2, "agent.claude-agent-acp": 5}, {"shell": 4}, {}},
+		map[string]int{"decision-model.jev": 1},
+	)
+	want := map[string]int{"agent.claude-agent-acp": 2, "shell": 4, "decision-model.jev": 1}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("resolved %v", got)
+	}
+	if got := ResolveLimits(map[string]int{"shell": 2}, nil, map[string]int{"shell": 6}); got["shell"] != 6 {
+		t.Errorf("override lost: %v", got)
+	}
+
+	f, err := parse(t, changeTOML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step, key := range map[string]string{"ticket": "shell", "checks": "shell", "code": "agent.claude-agent-acp", "file": "decision-model.jev", "unresolved": ""} {
+		if got := f.Step(step).LimitKey(); got != key {
+			t.Errorf("%s limit key %q, want %q", step, got, key)
+		}
+	}
+}
+
+func TestAgentProvider(t *testing.T) {
+	file := func(agent, extra string) string {
+		return "name = \"x\"\n" + extra + `
+[limits.agent.grok]
+max_parallel = 3
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = ` + agent + `
+brief = "briefs/docs.md"
+`
+	}
+	mine := "\n[harnesses.mine]\ncommand = [\"my-acp\", \"--stdio\"]\n"
+	for _, tt := range []struct {
+		agent, extra string
+		argv         []string
+		key          string
+	}{
+		{agent: `{ provider = "grok" }`, argv: []string{"grok", "agent", "stdio"}, key: "agent.grok"},
+		{agent: `{ provider = "codex", model = "o3" }`, argv: []string{"codex-acp"}, key: "agent.codex-acp"},
+		{agent: `{ provider = "mine" }`, extra: mine, argv: []string{"my-acp", "--stdio"}, key: "agent.my-acp"},
+		{agent: `{ provider = "grok", command = ["other-acp"] }`, argv: []string{"other-acp"}, key: "agent.other-acp"},
+		{agent: `{ command = ["claude-agent-acp"] }`, argv: []string{"claude-agent-acp"}, key: "agent.claude-agent-acp"},
+	} {
+		f, err := parse(t, file(tt.agent, tt.extra))
+		if err != nil {
+			t.Errorf("%s: %v", tt.agent, err)
+			continue
+		}
+		s := f.Step("code")
+		if !slices.Equal(s.Agent.Command, tt.argv) || s.LimitKey() != tt.key || f.Limits["agent.grok"] != 3 {
+			t.Errorf("%s: %v %q %v", tt.agent, s.Agent.Command, s.LimitKey(), f.Limits)
+		}
+	}
+	for agent, want := range map[string]string{
+		`{ provider = "nosuch" }`: `step.code.agent.provider: provider "nosuch" has no harness`,
+		`{ model = "o3" }`:        "step.code.agent: set name, for a named agent, or provider or command",
+	} {
+		if _, err := parse(t, file(agent, "")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", agent, err, want)
+		}
+	}
+	if _, err := parse(t, file(`{ provider = "mine" }`, "\n[harnesses.mine]\ncommand = []\n")); err == nil || !strings.Contains(err.Error(), "harnesses.mine.command: is required") {
+		t.Errorf("empty harness: %v", err)
+	}
+}
+
+func TestListItems(t *testing.T) {
+	d := &Decl{Type: "list", Items: map[string]*Decl{"title": {Type: "string"}, "n": {Type: "int"}}}
+	got, err := d.Check([]any{map[string]any{"title": "a", "n": 1.0, "extra": true}})
+	if err != nil || got.([]any)[0].(map[string]any)["n"] != int64(1) {
+		t.Errorf("%v %v", got, err)
+	}
+	for _, tt := range []struct {
+		v   []any
+		err string
+	}{
+		{[]any{"a"}, `item 0: "a" is not an object`},
+		{[]any{map[string]any{"title": "a"}}, "item 0 has no n"},
+		{[]any{map[string]any{"title": 1, "n": 1}}, "item 0: title: 1 is not a string"},
+	} {
+		if _, err := d.Check(tt.v); err == nil || err.Error() != tt.err {
+			t.Errorf("%v: got %v, want %s", tt.v, err, tt.err)
+		}
+	}
+}
+
+func TestEachFields(t *testing.T) {
+	items := strings.Replace(base, `list = { type = "list"`, `list = { type = "list", items = { x = { type = "int" }, tag = { type = "enum", values = ["a", "b"] } }`, 1)
+	loop := step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.x }} {{ each.tag }}\"]\n[step.two.outputs]\ndone = { type = \"bool\", description = \"The done.\" }")
+	tests := []struct {
+		name, file, err string
+	}{
+		{name: "declared fields", file: items + loop},
+		{name: "undeclared field", file: items + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.y }}\"]"),
+			err: `step.two.run[0]: {{ each.y }}: the items have no field "y" (they have tag, x)`},
+		{name: "a field has no fields", file: items + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.x.y }}\"]"),
+			err: "each.x is an int, which has no fields"},
+		{name: "a field's values", file: items + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nwhen = \"{{ each.tag == 'c' }}\"\nrun = [\"true\"]"),
+			err: `"c" is not one of the values of each.tag`},
+		{name: "through a for_each step", file: items + loop + step("three", "needs = [\"two\"]\nfor_each = \"{{ steps.two.outputs }}\"\nwhen = \"{{ each.done && each.x == 1 }}\"\nrun = [\"echo {{ each.tag }}\"]")},
+		{name: "undeclared through a for_each step", file: items + loop + step("three", "needs = [\"two\"]\nfor_each = \"{{ steps.two.outputs }}\"\nrun = [\"echo {{ each.dnoe }}\"]"),
+			err: `the items have no field "dnoe" (they have done, tag, x)`},
+		{name: "open without items", file: base + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.anything }}\"]")},
+		{name: "items on a string", file: strings.Replace(base, `word = { type = "string"`, `word = { type = "string", items = { x = { type = "int" } }`, 1),
+			err: "step.one.outputs.word.items: only a list has items"},
+		{name: "bad item type", file: strings.Replace(base, `list = { type = "list"`, `list = { type = "list", items = { x = { type = "map" } }`, 1),
+			err: `step.one.outputs.list.items.x.type: "map" is not a type`},
+	}
+	for _, tt := range tests {
+		_, err := parse(t, tt.file)
+		switch {
+		case tt.err == "" && err != nil:
+			t.Errorf("%s: %v", tt.name, err)
+		case tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)):
+			t.Errorf("%s: got %v, want %s", tt.name, err, tt.err)
+		}
+	}
+}

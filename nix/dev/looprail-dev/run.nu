@@ -21,8 +21,9 @@ export def --wrapped "main run" [
   ^$bin ...$args
 }
 
-# Run a dummy looprail from looprail/testdata/demo in web mode, with looprail
-# built from this checkout, to try the live page. NAME is home or parallel.
+# Run a dummy looprail from the demo folder named in nix/dev/go-packages.toml in
+# web mode, with looprail built from this checkout, to try the live page. NAME is
+# home or parallel.
 #
 #   home      a smart-home pipeline: an agent gate with haiku splits "can we turn
 #             the lights on in the kitchen?" into intent, action and device, a
@@ -43,6 +44,6 @@ export def "main demo" [
   }
   let bin = lr-bin
   let dir = ^mktemp -d -t looprail-demo.XXXXXX | str trim
-  cd (go-dir | path join testdata demo)
+  cd (go-dir | path join (go-packages (root) demo))
   ^$bin run --web --dir $dir $file
 }

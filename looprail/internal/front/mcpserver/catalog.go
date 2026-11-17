@@ -1,0 +1,232 @@
+package mcpserver
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+)
+
+// Tool is one MCP tool, with the arguments its handler reads.
+type Tool struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Example     string `json:"example,omitempty"`
+	Args        []Arg  `json:"args,omitempty"`
+}
+
+// Arg is one argument of a tool, taken from the handler's input struct.
+type Arg struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	What     string `json:"what"`
+	Required bool   `json:"required,omitempty"`
+}
+
+// Resource is one MCP resource.
+type Resource struct {
+	URI         string `json:"uri"`
+	Description string `json:"description"`
+}
+
+// State is one run state the tools report.
+type State struct {
+	Name    string `json:"name"`
+	Meaning string `json:"meaning"`
+}
+
+type toolSpec struct {
+	desc    string
+	example string
+	in      any
+	add     func(s *mcp.Server, h *handlers, name, desc string)
+}
+
+// toolSpecs is the tool list New registers and Catalog documents. The
+// arguments come from the handler input, so a new field shows up here.
+func toolSpecs() []toolSpec {
+	return []toolSpec{
+		{"Load a looprail file and every looprail it runs, and list what is wrong with each, naming the field. The same as looprail validate.",
+			`{"file":".agents/looprails/release.toml"}`, validateIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.validate)
+			}},
+		{"List the looprails in .agents/looprails of the project and of the home directory, with their inputs. The same as looprail list.",
+			`{"scope":"all"}`, listIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.list)
+			}},
+		{"Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits.",
+			`{"file":".agents/looprails/release.toml","inputs":{"version":"1.4.0"},"wait_seconds":5}`, startIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.start)
+			}},
+		{"Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.",
+			`{"run_id":"release-3f9a01c2"}`, runIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.resume)
+			}},
+		{"Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.",
+			`{"run_id":"release-3f9a01c2"}`, runIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cancel)
+			}},
+		{"Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.",
+			`{"run_id":"release-3f9a01c2","wait_seconds":120}`, statusIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
+			}},
+		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.",
+			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)
+			}},
+		{"Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel.",
+			"", struct{}{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.capacity)
+			}},
+		{"Return the looprail file format, the same text as the resource " + SpecURI + ".",
+			"", struct{}{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.spec)
+			}},
+		{"Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource " + GuideURI + ".",
+			"", struct{}{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.guide)
+			}},
+	}
+}
+
+var toolNames = []string{
+	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
+	"get_looprail_status", "provide_looprail_input", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
+}
+
+// legacyToolNames are toolNames, in the same order, under their names from
+// before the rename to looprails. The server still answers them, and says
+// they are deprecated, until the next release.
+var legacyToolNames = []string{
+	"validate_workflow", "list_workflows", "start_workflow", "resume_workflow", "cancel_workflow",
+	"get_workflow_status", "provide_workflow_input", "get_workflow_capacity", "get_workflow_file_spec", "get_workflow_guide",
+}
+
+func deprecatedDesc(name string) string {
+	return "Deprecated: this is " + name + " under its old name, which goes away in the next release. Call " + name + " instead. "
+}
+
+// Resources the server serves. New registers these same values.
+func Resources() []Resource {
+	return []Resource{
+		{SpecURI, "The looprail file format, as looprail spec prints it."},
+		{GuideURI, "How to run, write, update, stop and resume a looprail."},
+	}
+}
+
+// States are the run states the tools report. A state added to the supervisor
+// without a line here fails the catalog test.
+func States() []State {
+	return []State{
+		{string(supervisor.AwaitingInputs), "The run waits for its inputs. Nothing has run."},
+		{string(supervisor.Running), "Steps are running, and nothing waits for an answer."},
+		{string(supervisor.NeedsInput), "A step asks a person a question, or the run asks whether to continue from a checkpoint."},
+		{string(supervisor.Passed), "Every step passed or was skipped."},
+		{string(supervisor.Failed), "A step failed, the file was not valid, or the run could not start. The last output says why."},
+		{string(supervisor.Cancelled), "cancel_looprail, or the client closing, stopped it. Its checkpoint is kept."},
+		{string(supervisor.Interrupted), "Its process stopped before it finished and left a checkpoint. It is never started again on its own."},
+	}
+}
+
+// Catalog is the tool list, with each tool's arguments read from its handler.
+func Catalog() ([]Tool, error) {
+	specs := toolSpecs()
+	if len(specs) != len(toolNames) {
+		return nil, fmt.Errorf("mcp: %d tools and %d names", len(specs), len(toolNames))
+	}
+	out := make([]Tool, len(specs))
+	for i, spec := range specs {
+		args, err := argsOf(spec.in)
+		if err != nil {
+			return nil, fmt.Errorf("mcp: %s: %w", toolNames[i], err)
+		}
+		if spec.example != "" {
+			if err := checkExample(spec.example, spec.in); err != nil {
+				return nil, fmt.Errorf("mcp: %s example: %w", toolNames[i], err)
+			}
+		}
+		out[i] = Tool{Name: toolNames[i], Description: spec.desc, Example: spec.example, Args: args}
+	}
+	return out, nil
+}
+
+func argsOf(in any) ([]Arg, error) {
+	t := reflect.TypeOf(in)
+	if t.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("%s is not a struct", t)
+	}
+	var args []Arg
+	for i := range t.NumField() {
+		sf := t.Field(i)
+		tag := sf.Tag.Get("json")
+		name, rest, _ := strings.Cut(tag, ",")
+		if name == "" || name == "-" {
+			continue
+		}
+		what := sf.Tag.Get("jsonschema")
+		if what == "" {
+			return nil, fmt.Errorf("%s has no jsonschema description", name)
+		}
+		args = append(args, Arg{Name: name, Type: jsonType(sf.Type), What: what, Required: !strings.Contains(rest, "omitempty") && !isPointer(sf.Type)})
+	}
+	return args, nil
+}
+
+func isPointer(t reflect.Type) bool { return t.Kind() == reflect.Pointer }
+
+func jsonType(t reflect.Type) string {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return "string"
+	case reflect.Bool:
+		return "boolean"
+	case reflect.Int, reflect.Int64:
+		return "integer"
+	case reflect.Map, reflect.Struct:
+		return "object"
+	case reflect.Slice:
+		return "array"
+	default:
+		return t.Kind().String()
+	}
+}
+
+func checkExample(example string, in any) error {
+	dec := json.NewDecoder(strings.NewReader(example))
+	dec.DisallowUnknownFields()
+	v := reflect.New(reflect.TypeOf(in))
+	if err := dec.Decode(v.Interface()); err != nil {
+		return err
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(example), &obj); err != nil {
+		return err
+	}
+	args, err := argsOf(in)
+	if err != nil {
+		return err
+	}
+	for _, a := range args {
+		if a.Required && obj[a.Name] == nil {
+			return fmt.Errorf("missing required %s", a.Name)
+		}
+	}
+	return nil
+}

@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/pi"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/install/pi"
 )
 
 // ServerName is the name the MCP server and the skill are registered under.

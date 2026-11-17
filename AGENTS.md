@@ -15,7 +15,7 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 - `nix develop` (`nix/dev/shell.nix`) is the development environment. All tools required to build, test, and run code in this repo are provided by the flake — use it rather than system tools.
 - `looprail-dev` is on the PATH inside `nix develop` and wraps the day-to-day commands: `check`, `lint`, `test`, `gen`, `run`, and `demo`. It also holds every command a looprail's shell steps run; the steps call nothing else. Run `looprail-dev <command> --help` for options.
 - Looprails run inside `nix develop`. Its `looprail-dev` is the build from when the shell was entered, so after changing `nix/dev/looprail-dev/*.nu`, or pulling such a change, re-enter `nix develop` (or `direnv reload`); otherwise a loop runs against the old command and fails with errors such as `output clean is missing`. A new `.nu` file must be added to Git first, since the flake sees only tracked files.
-- The Go packages and build targets that looprail-dev runs (each Go check's packages, the generator, the binary's build target, and the packages whose tests read repo files) live in `nix/dev/go-packages.toml`. looprail-dev reads it from the checkout on every command, so a change that moves a package updates that file and needs no re-entry of the shell; a change to the `.nu` sources still does.
+- The Go packages and build targets that looprail-dev runs (each Go check's packages, the generator, the binary's build target, the demo folder, and the packages whose tests read repo files) live in `nix/dev/go-packages.toml`. looprail-dev reads it from the checkout on every command, so a change that moves a package updates that file and needs no re-entry of the shell; a change to the `.nu` sources still does.
 - Go code lives in `looprail/`, and that's where `go` commands run. Nix files should either live in `nix/` or in the `flake.nix` and docs live in `README.md` or `docs` folder.
 
 ## Versioning
@@ -32,7 +32,8 @@ Before finishing, also run `looprail-dev lint all`, `looprail-dev gen --check` a
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - The `looprail` module is this repo's only Go module. Packages under `looprail/internal/` stay internal.
-- Shared test waits go in `internal/waitfor`. ACP test helpers go in `internal/acptest`.
+- `cmd/looprail` holds only `main`, which calls `internal/cli`, where the commands live; `cmd/looprail-gen` writes the generated docs. Under `internal/`, `spec` is the looprail file format, `agent/` the agent harnesses and sessions, `run/` running a looprail, `front/` the front ends and `docgen/` the doc generators. `bgtask` and `lrinfo` stay outside `internal/` because another repo imports them.
+- Shared test waits go in `internal/waitfor`. ACP test helpers go in `internal/agent/acptest`.
 - A test waits with `waitfor.WaitFor`, which fails the test when it times out, never with a hand-written loop or a fixed sleep.
 
 ## Code style
@@ -50,7 +51,7 @@ Before finishing, also run `looprail-dev lint all`, `looprail-dev gen --check` a
 
 Update the matching doc in the same change:
 
-- looprail's line protocol → the types in `looprail/internal/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec`, written into `SPEC.md` and `looprail.schema.json`.
+- looprail's line protocol → the types in `looprail/internal/front/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/front/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec` and the descriptions and examples in `internal/docgen/specdoc`, written into `SPEC.md` and `looprail.schema.json`.
 - Install and upgrade → `docs/looprail-install.md`, and `README.md` for the overview.
 - Workflow → "How work runs" in this file, the looprails in `.agents/looprails/` with their briefs, and the repo's looprails in `README.md` ("In this repo").
 - Rules → this file.

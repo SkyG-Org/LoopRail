@@ -14,12 +14,12 @@ fix dependency metadata. Review those changes yourself.
 | `vet`         | `go vet ./...`                                                                                                                                                |
 | `staticcheck` | `staticcheck ./...`                                                                                                                                           |
 | `tidy`        | `go mod tidy -diff`; fails on untidy go.mod/go.sum without rewriting them                                                                                     |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/guidedoc` tests; checks generated SPEC, schema, PROTOCOL, MCP and guide without rewriting them              |
-| `format`      | `internal/spec`, `rules`, `looprail` and `tmpl` tests: schema/loader agreement, documented examples, load errors through rules, field and rule coverage       |
-| `std`         | All `internal/std` tests, including wire field coverage and accepted replies                                                                                  |
-| `mcp`         | All `internal/mcpserver` tests, including catalog/tool/state agreement                                                                                        |
-| `acp`         | `internal/harness` tests except `TestClaude*` and `TestACPContract*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
-| `shell`       | `TestShell*` in `internal/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                            |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/docgen/guidedoc` tests; checks generated SPEC, schema, PROTOCOL, MCP and guide without rewriting them       |
+| `format`      | `internal/docgen/specdoc`, `spec`, `spec/rules` and `spec/tmpl` tests: schema/loader agreement, documented examples, load errors through rules, field and rule coverage |
+| `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                                                            |
+| `mcp`         | All `internal/front/mcpserver` tests, including catalog/tool/state agreement                                                                                  |
+| `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
+| `shell`       | `TestShell*` in `internal/run/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                        |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions, the packages file                   |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
 | `security`    | `govulncheck ./...` for known vulnerabilities in reachable dependencies, then `gitleaks` for secrets: the history of a checkout, or the files of a `--staged` snapshot |
@@ -42,8 +42,8 @@ remain `looprail-dev lint all`, `looprail-dev gen --check` and
 
 ## Harness contract tests
 
-`TestACPContract*` in `internal/harness` start each built-in harness with its
-recipe argv through `harness.Start`, in a temporary directory, and assert that
+`TestACPContract*` in `internal/agent/harness` start each built-in harness with
+its recipe argv through `harness.Start`, in a temporary directory, and assert that
 initialize agrees on the ACP version the SDK speaks and that `session/new`
 returns a session id. They catch a harness that renames its stdio command, drops
 `session/new` or changes initialize. They look for these binaries on PATH:
@@ -68,7 +68,7 @@ the `acp` check and run with `looprail-dev test`.
 
 ## HTTP contract tests
 
-`looprail/internal/httpagent/contract_test.go` checks what the HTTP client sends to
+`looprail/internal/agent/httpagent/contract_test.go` checks what the HTTP client sends to
 and reads from a chat completions server, against an `httptest` server that
 answers with the replies in `testdata/`. `TestOllamaContract` checks that a request
 goes to `POST {endpoint}/chat/completions` with `model` and `messages` and no
@@ -104,7 +104,7 @@ PATH and runs that tool's tests with `LOOPRAIL_HARNESS_TESTS=1`:
 | `grok`   | `grok-build` from nixpkgs-unstable                                  | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand`     |
 | `goose`  | `goose-cli` from nixpkgs-unstable                                   | `TestACPContractGoose`                                            |
 | `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm               | `TestACPContractPi`                                               |
-| `ollama` | `ollama` from nixpkgs-unstable, serving `qwen2.5:0.5b` it pulls     | the `internal/httpagent` tests matching `Contract` or `Live`      |
+| `ollama` | `ollama` from nixpkgs-unstable, serving `qwen2.5:0.5b` it pulls     | the `internal/agent/httpagent` tests matching `Contract` or `Live` |
 
 The runners are NixOS, where a downloaded release binary does not run, so the
 tools npm does not ship come from nixpkgs-unstable as it is on the day of the

@@ -1,3 +1,3 @@
 # A fake token in a test that checks the token never reaches events or records.
 ef812545fc9c3aaa5e0792e2330dc624e1775da0:looprail/requests_test.go:generic-api-key:20
-looprail/requests_test.go:generic-api-key:20
+looprail/internal/cli/requests_test.go:generic-api-key:20
