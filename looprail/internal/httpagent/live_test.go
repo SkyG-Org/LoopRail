@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/openai/openai-go"
 )
 
 // smallModel caps the size of a model the live test runs, in bytes.
@@ -83,25 +83,26 @@ var modelTrouble = []string{
 }
 
 // badField matches the 400 ollama gives when a parameter is out of range. A
-// field Chat never sends comes from the model's own Modelfile.
+// field Prompt never sends comes from the model's own Modelfile.
 var badField = regexp.MustCompile(`Field '([^']+)'`)
 
 var sentFields = []string{"model", "messages", "role", "content"}
 
-func isModelTrouble(status *StatusError) bool {
-	switch status.Code {
+func isModelTrouble(status *openai.Error) bool {
+	body := status.RawJSON()
+	switch status.StatusCode {
 	case http.StatusNotFound, http.StatusInternalServerError:
-		body := strings.ToLower(status.Body)
+		body = strings.ToLower(body)
 		return slices.ContainsFunc(modelTrouble, func(s string) bool { return strings.Contains(body, s) })
 	case http.StatusBadRequest:
-		m := badField.FindStringSubmatch(status.Body)
+		m := badField.FindStringSubmatch(body)
 		return m != nil && !slices.Contains(sentFields, m[1])
 	}
 	return false
 }
 
-// TestLiveOllama fails when a running ollama rejects the request Chat sends
-// or changes the reply shape Chat reads. It skips when the daemon stops
+// TestLiveOllama fails when a running ollama rejects the request Prompt sends
+// or changes the reply shape Prompt reads. It skips when the daemon stops
 // answering, no small model can run, or a model is too slow to reply.
 func TestLiveOllama(t *testing.T) {
 	if testing.Short() {
@@ -110,14 +111,15 @@ func TestLiveOllama(t *testing.T) {
 	base := ollamaBase()
 	var trouble []string
 	for _, model := range liveModels(t, base) {
-		c, err := New(looprail.LLM{Provider: "ollama", Model: model, Endpoint: base + "/v1"}, os.Getenv)
+		s, err := Start(Spec{Provider: "ollama", Model: model, Endpoint: base + "/v1"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		reply, err := c.Chat(ctx, []Message{{Role: "user", Content: "Reply with {} and nothing else."}})
+		turn, err := s.Prompt(ctx, "Reply with {} and nothing else.")
 		cancel()
-		var status *StatusError
+		s.Close()
+		var status *openai.Error
 		var transport *url.Error
 		switch {
 		case errors.As(err, &status) && isModelTrouble(status):
@@ -126,9 +128,9 @@ func TestLiveOllama(t *testing.T) {
 		case errors.Is(err, context.DeadlineExceeded), errors.As(err, &transport):
 			t.Skipf("ollama did not reply with %s in time or stopped answering: %v", model, err)
 		case err != nil:
-			t.Fatalf("Chat with %s: %v", model, err)
+			t.Fatalf("Prompt with %s: %v", model, err)
 		}
-		t.Logf("%s replied %q", model, reply)
+		t.Logf("%s replied %q", model, turn.Text)
 		return
 	}
 	t.Skipf("ollama could run none of its small models, which is no protocol break:\n%s", strings.Join(trouble, "\n"))

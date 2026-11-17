@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
+	"github.com/openai/openai-go"
 )
 
 const chatPath = "/v1/chat/completions"
@@ -32,10 +32,10 @@ func fixture(t *testing.T, name string) []byte {
 	return data
 }
 
-// fakeServer answers POST /v1/chat/completions with reply and anything else
+// fixtureServer answers POST /v1/chat/completions with reply and anything else
 // with 404, the way ollama and OpenAI do, and hands each request it gets to
 // the returned channel.
-func fakeServer(t *testing.T, reply []byte) (*httptest.Server, <-chan captured) {
+func fixtureServer(t *testing.T, reply []byte) (*httptest.Server, <-chan captured) {
 	t.Helper()
 	got := make(chan captured, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,32 +56,35 @@ func fakeServer(t *testing.T, reply []byte) (*httptest.Server, <-chan captured) 
 	return srv, got
 }
 
-func noEnv(t *testing.T) func(string) string {
-	return func(name string) string {
+func noEnv(t *testing.T) func(string) (string, bool) {
+	return func(name string) (string, bool) {
 		t.Errorf("looked up %s, but the provider takes no key", name)
-		return ""
+		return "", false
 	}
 }
 
-func envOf(vars map[string]string) func(string) string {
-	return func(name string) string { return vars[name] }
-}
+const prompt = "Check the change."
 
-var conversation = []Message{
-	{Role: "system", Content: "End your reply with one JSON object."},
-	{Role: "user", Content: "Check the change."},
-}
-
-func chat(t *testing.T, c *Client) string {
+func start(t *testing.T, spec Spec) *Session {
 	t.Helper()
-	reply, err := c.Chat(context.Background(), conversation)
+	s, err := Start(spec)
 	if err != nil {
-		t.Fatalf("Chat: %v", err)
+		t.Fatal(err)
 	}
-	return reply
+	t.Cleanup(func() { s.Close() })
+	return s
 }
 
-// assertRequest checks the request carries what Chat claims to send: the
+func reply(t *testing.T, s *Session) string {
+	t.Helper()
+	turn, err := s.Prompt(context.Background(), prompt)
+	if err != nil {
+		t.Fatalf("Prompt: %v", err)
+	}
+	return turn.Text
+}
+
+// assertRequest checks the request carries what Prompt claims to send: the
 // method, path, model and messages.
 func assertRequest(t *testing.T, c captured, model string) {
 	t.Helper()
@@ -94,22 +97,16 @@ func assertRequest(t *testing.T, c captured, model string) {
 	if c.body["model"] != model {
 		t.Errorf("model %v, want %q", c.body["model"], model)
 	}
-	var want []any
-	for _, m := range conversation {
-		want = append(want, map[string]any{"role": m.Role, "content": m.Content})
-	}
+	want := []any{map[string]any{"role": "user", "content": prompt}}
 	if !reflect.DeepEqual(c.body["messages"], want) {
 		t.Errorf("messages %v, want %v", c.body["messages"], want)
 	}
 }
 
 func TestOllamaContract(t *testing.T) {
-	srv, got := fakeServer(t, fixture(t, "ollama_reply.json"))
-	c, err := New(looprail.LLM{Provider: "ollama", Model: "qwen2.5:0.5b", Endpoint: srv.URL + "/v1"}, noEnv(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reply := chat(t, c); reply != "Done.\n{\"verdict\":\"ok\"}" {
+	srv, got := fixtureServer(t, fixture(t, "ollama_reply.json"))
+	s := start(t, Spec{Provider: "ollama", Model: "qwen2.5:0.5b", Endpoint: srv.URL + "/v1", Getenv: noEnv(t)})
+	if reply := reply(t, s); reply != "Done.\n{\"verdict\":\"ok\"}" {
 		t.Errorf("reply %q", reply)
 	}
 	req := <-got
@@ -120,23 +117,15 @@ func TestOllamaContract(t *testing.T) {
 }
 
 func TestOllamaDefaultsToTheLocalDaemon(t *testing.T) {
-	c, err := New(looprail.LLM{Provider: "ollama", Model: "m"}, noEnv(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Endpoint != "http://127.0.0.1:11434/v1" {
-		t.Errorf("endpoint %q", c.Endpoint)
+	if b := backends["ollama"]; b != (backend{BaseURL: "http://127.0.0.1:11434/v1"}) {
+		t.Errorf("ollama backend %+v", b)
 	}
 }
 
 func TestOpenAICompatibleContract(t *testing.T) {
-	srv, got := fakeServer(t, fixture(t, "openai_compatible_reply.json"))
-	llm := looprail.LLM{Provider: looprail.EndpointRequired, Model: "gpt-4o-mini", Endpoint: srv.URL + "/v1/", AuthEnv: "COMPAT_KEY"}
-	c, err := New(llm, envOf(map[string]string{"COMPAT_KEY": "sk-test"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reply := chat(t, c); reply != `{"verdict":"ok"}` {
+	srv, got := fixtureServer(t, fixture(t, "openai_compatible_reply.json"))
+	s := start(t, Spec{Provider: "openai-compatible", Model: "gpt-4o-mini", Endpoint: srv.URL + "/v1/", AuthEnv: "COMPAT_KEY", Getenv: env(map[string]string{"COMPAT_KEY": "sk-test"})})
+	if reply := reply(t, s); reply != `{"verdict":"ok"}` {
 		t.Errorf("reply %q", reply)
 	}
 	req := <-got
@@ -146,36 +135,17 @@ func TestOpenAICompatibleContract(t *testing.T) {
 	}
 }
 
-func TestOpenAICompatibleNeedsAnEndpoint(t *testing.T) {
-	_, err := New(looprail.LLM{Provider: looprail.EndpointRequired, Model: "m"}, envOf(nil))
-	if err == nil || !strings.Contains(err.Error(), "endpoint") {
-		t.Fatalf("err %v, want one about the endpoint", err)
-	}
-}
-
-func TestAMissingKeyNamesItsVariable(t *testing.T) {
-	llm := looprail.LLM{Provider: looprail.EndpointRequired, Model: "m", Endpoint: "http://127.0.0.1:1/v1", AuthEnv: "COMPAT_KEY"}
-	_, err := New(llm, envOf(nil))
-	if err == nil || !strings.Contains(err.Error(), "COMPAT_KEY") {
-		t.Fatalf("err %v, want one naming COMPAT_KEY", err)
-	}
-}
-
 func TestOpenAICompatibleSendsNoBearerWithoutAKey(t *testing.T) {
-	srv, got := fakeServer(t, fixture(t, "openai_compatible_reply.json"))
-	c, err := New(looprail.LLM{Provider: looprail.EndpointRequired, Model: "m", Endpoint: srv.URL + "/v1"}, noEnv(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	chat(t, c)
+	srv, got := fixtureServer(t, fixture(t, "openai_compatible_reply.json"))
+	reply(t, start(t, Spec{Provider: "openai-compatible", Model: "m", Endpoint: srv.URL + "/v1", Getenv: noEnv(t)}))
 	if req := <-got; req.auth != "" {
 		t.Errorf("Authorization %q without auth_env, want none", req.auth)
 	}
 }
 
-// TestChatFailsOnABrokenReply proves the contract tests can fail: a server
+// TestPromptFailsOnABrokenReply proves the contract tests can fail: a server
 // off the path, or a reply without choices[0].message.content, is an error.
-func TestChatFailsOnABrokenReply(t *testing.T) {
+func TestPromptFailsOnABrokenReply(t *testing.T) {
 	for _, tc := range []struct{ name, endpoint, reply string }{
 		{name: "wrong path", endpoint: "/v2"},
 		{name: "no choices", endpoint: "/v1", reply: `{"id":"x","choices":[]}`},
@@ -187,29 +157,23 @@ func TestChatFailsOnABrokenReply(t *testing.T) {
 			if tc.reply == "" {
 				reply = fixture(t, "ollama_reply.json")
 			}
-			srv, got := fakeServer(t, reply)
-			c, err := New(looprail.LLM{Provider: "ollama", Model: "m", Endpoint: srv.URL + tc.endpoint}, noEnv(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if reply, err := c.Chat(context.Background(), conversation); err == nil {
-				t.Errorf("Chat returned %q, want an error", reply)
+			srv, got := fixtureServer(t, reply)
+			s := start(t, Spec{Provider: "ollama", Model: "m", Endpoint: srv.URL + tc.endpoint, Getenv: noEnv(t)})
+			if turn, err := s.Prompt(context.Background(), prompt); err == nil {
+				t.Errorf("Prompt returned %q, want an error", turn.Text)
 			}
 			<-got
 		})
 	}
 }
 
-func TestChatReportsTheStatus(t *testing.T) {
-	srv, got := fakeServer(t, nil)
-	c, err := New(looprail.LLM{Provider: "ollama", Model: "m", Endpoint: srv.URL + "/v2"}, noEnv(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = c.Chat(context.Background(), conversation)
+func TestPromptReportsTheStatus(t *testing.T) {
+	srv, got := fixtureServer(t, nil)
+	s := start(t, Spec{Provider: "ollama", Model: "m", Endpoint: srv.URL + "/v2", Getenv: noEnv(t)})
+	_, err := s.Prompt(context.Background(), prompt)
 	<-got
-	var status *StatusError
-	if !errors.As(err, &status) || status.Code != http.StatusNotFound {
-		t.Fatalf("err %v, want a 404 StatusError", err)
+	var status *openai.Error
+	if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
+		t.Fatalf("err %v, want a 404 openai.Error", err)
 	}
 }

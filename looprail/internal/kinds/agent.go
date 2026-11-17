@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/httpagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
@@ -76,9 +77,9 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		defer s.b.bind(nil)
 	}
 	s.SetIdleLimit(t.Step.IdleWait())
-	res := turns(ctx, t, s.Session, prompt)
+	res := turns(ctx, t, s, prompt)
 	if summarisable(ctx, t, res) {
-		res.Summary = summariseOwn(ctx, t, s.Session, res.Err)
+		res.Summary = summariseOwn(ctx, t, s, res.Err)
 	}
 	return res
 }
@@ -95,8 +96,17 @@ type unit struct {
 // live is a started harness and the unit it reports to, which changes when
 // the engine keeps the session for a later unit.
 type live struct {
-	*harness.Session
+	conversation
 	b *binding
+}
+
+// conversation is a live session over ACP or HTTP.
+type conversation interface {
+	Prompt(ctx context.Context, text string) (harness.Turn, error)
+	BackgroundTasks() bool
+	SetIdleLimit(time.Duration)
+	Close() error
+	Exited() bool
 }
 
 // Talk prompts the session between units, for a person deciding about a
@@ -213,6 +223,9 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *looprail.NamedAgen
 }
 
 func (a Agent) startRow(ctx context.Context, u unit, row looprail.LLM) (*live, error) {
+	if len(row.Command) == 0 && httpagent.Serves(row.Provider) {
+		return startHTTP(u, row)
+	}
 	if len(row.Command) == 0 && slices.Contains(looprail.HTTPProviders, row.Provider) {
 		return nil, fmt.Errorf("provider %s is reached over HTTP, which looprail cannot start a session of yet", row.Provider)
 	}
@@ -272,7 +285,7 @@ func harnessCommands(f *looprail.File) map[string][]string {
 
 // turns sends the prompt and reads the step's outputs from the reply,
 // asking again for JSON it cannot use.
-func turns(ctx context.Context, t *engine.Task, s *harness.Session, prompt string) engine.Result {
+func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) engine.Result {
 	gate := t.Step.Kind == looprail.KindAgentGate
 	res := engine.Result{}
 	text := prompt
@@ -508,7 +521,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	if err != nil {
 		return nil, err
 	}
-	return &live{Session: s, b: b}, nil
+	return &live{conversation: s, b: b}, nil
 }
 
 // binding is the unit a session reports to. Nil, between the units of a
