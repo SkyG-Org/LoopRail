@@ -133,7 +133,7 @@ const setSep = "\x00"
 // it refuses in full, and an env value may be a secret.
 func setFlag(fs *flag.FlagSet, sets looprail.Sets) func() error {
 	var raw []string
-	fs.Func("set", "`step|* key=V,...` set an agent step's model, command, idle_limit or env.NAME (repeatable)", func(s string) error {
+	fs.Func("set", "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION (repeatable)", func(s string) error {
 		raw = append(raw, s)
 		return nil
 	})

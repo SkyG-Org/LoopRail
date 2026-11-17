@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
 // errFlagsShown is a parse error the flag set has already printed.
@@ -31,15 +32,32 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 func validateCmd(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("validate", stderr)
 	asJSON := fs.Bool("json", false, "print the result as JSON")
+	sets := looprail.Sets{}
+	parseSets := setFlag(fs, sets)
+	args, err := pairSets(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
-	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "looprail: validate needs one looprail file: looprail validate [--json] file")
+	if err := parseSets(); err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	v := catalog.Validate(pos[0], ".")
+	if len(pos) != 1 {
+		fmt.Fprintln(stderr, "looprail: validate needs one looprail file: looprail validate [--json] [--set step|@agent key=V,...]... file")
+		return 2
+	}
+	f, v := catalog.Load(pos[0], ".")
+	if f != nil {
+		if err := f.ApplySets(sets); err != nil {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
+	}
 	if *asJSON {
 		stdout.Write(v.JSON())
 	} else {

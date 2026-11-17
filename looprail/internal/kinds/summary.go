@@ -71,6 +71,9 @@ func (a Agent) Summarise(ctx context.Context, t *engine.Task, from string, faile
 	if err != nil {
 		return "", err
 	}
+	if err := startable(t.Step); err != nil {
+		return "", err
+	}
 	model, err := AllowedModel(t.Step.Agent.Model)
 	if err != nil {
 		return "", err
@@ -181,6 +184,9 @@ func (a Agent) Investigate(ctx context.Context, t *engine.Task, inv engine.Inves
 		return "", err
 	}
 	defer log.Close()
+	if err := startable(t.Step); err != nil {
+		return "", err
+	}
 	model, err := AllowedModel(t.Step.Agent.Model)
 	if err != nil {
 		return "", err

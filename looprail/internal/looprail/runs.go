@@ -50,7 +50,7 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 			errs = append(errs, at(field, ruleRunSelf, s.Looprail, through))
 			continue
 		}
-		child, err := Load(path)
+		child, err := loadWith(path, f.passedAgents())
 		if err != nil {
 			fe := at(field, ruleRunInvalid, s.Looprail, err)
 			fe.Looprail = s.Looprail
@@ -68,7 +68,11 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 		if len(s.Override) > 0 && !slices.ContainsFunc(child.Steps, isAgent) {
 			errs = append(errs, at(s.Field+".override", ruleRunNoAgents, s.Looprail))
 		}
+		errs = append(errs, f.childAgents(s, child)...)
 		s.Child = child
+	}
+	if len(errs) == 0 && slices.ContainsFunc(f.Steps, func(s *Step) bool { return s.Kind == KindLooprail }) {
+		errs = f.unusedAgents()
 	}
 	return errs
 }
@@ -138,13 +142,13 @@ func (f *File) ChildLimits() []map[string]int {
 	return out
 }
 
-// Agents lists every agent the file can start: its agent steps and those
-// of the looprails it runs, with the agents its overrides put in their
-// place.
+// Agents lists every inline agent the file can start: its agent steps and
+// those of the looprails it runs, with the agents its overrides put in their
+// place. Named agents are left out.
 func (f *File) Agents() []StepAgent {
 	var out []StepAgent
 	for _, s := range f.Steps {
-		if isAgent(s) {
+		if isAgent(s) && s.Agent.Name == "" {
 			out = append(out, StepAgent{Step: s.Name, Kind: s.Kind, Description: s.Description, File: f.Path, Agent: *s.Agent, Env: s.Env})
 		}
 		if s.Child == nil {
@@ -162,6 +166,9 @@ func (f *File) Agents() []StepAgent {
 					continue
 				}
 				a := *o.Agent
+				if a.Name != "" {
+					continue
+				}
 				if st.Set != nil {
 					a = st.Set.apply(a)
 				}

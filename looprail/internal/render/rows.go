@@ -122,6 +122,10 @@ func (l *rowList) agent(s *looprail.Step) {
 	if s.Agent == nil {
 		return
 	}
+	if s.Agent.Name != "" {
+		l.add(&row{Label: "agent", Style: styleText, Text: s.Agent.Name, Note: "a named agent"})
+		return
+	}
 	note := "model " + s.Agent.Model
 	if s.Agent.Model == "" {
 		note = "the harness's default model"
@@ -173,6 +177,9 @@ func overrides(s *looprail.Step) []string {
 func agentText(a *looprail.Agent) string {
 	if a == nil {
 		return ""
+	}
+	if a.Name != "" {
+		return "the named agent " + a.Name
 	}
 	cmd := strings.Join(a.Command, " ")
 	if a.Model == "" {
