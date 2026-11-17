@@ -184,6 +184,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `run_changes.added` | integer | Lines the run's edits added so far. |
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
 | `run_changes.removed` | integer | Lines the run's edits removed so far. |
+| `session` | string | Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first. |
 | `started_at` | string | When the step started, RFC 3339. |
 | `status` | string | The step's status: pending, running, passed, failed or skipped. |
 | `step` | string | The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step. |

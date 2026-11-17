@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
@@ -97,5 +98,135 @@ for_each = "{{ steps.list.outputs.items }}"
 	}
 	if fmt.Sprint(front.inputs["w[0]/"]["ticket"]) != "7" || fmt.Sprint(front.inputs["w[1]/"]["ticket"]) != "8" {
 		t.Errorf("inputs of w[0]: %v", front.inputs)
+	}
+}
+
+type fakeSession struct {
+	id     int
+	closed *atomic.Int32
+}
+
+func (s *fakeSession) Close() error {
+	s.closed.Add(1)
+	return nil
+}
+
+func (s *fakeSession) Exited() bool { return false }
+
+// poolAgent stands in for the agent kind: it takes its named agent's session
+// from the pool and notes which one each unit used.
+type poolAgent struct {
+	mu      sync.Mutex
+	started int
+	closed  atomic.Int32
+	used    map[string]int
+}
+
+func (a *poolAgent) Run(ctx context.Context, t *engine.Task) engine.Result {
+	if t.Session == nil {
+		return engine.Result{Err: fmt.Errorf("agent %s is not pooled", t.Step.Agent.Name)}
+	}
+	var spec engine.SessionSpec
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, _ := t.Session.Session(spec).(*fakeSession)
+	if s == nil {
+		a.started++
+		s = &fakeSession{id: a.started, closed: &a.closed}
+		t.Session.Keep(spec, s)
+	}
+	a.used[engine.ItemPath(t.Within, "", nil)+"/"+t.Step.Name] = s.id
+	return engine.Result{}
+}
+
+func TestNestedLooprailsShareTheItemsSessions(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("brief.md", "Do it.\n")
+	write("code-loop.toml", `name = "code-loop"
+[agents.helper]
+lifetime = "item"
+[[agents.helper.llm]]
+provider = "claude"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+agent = { name = "coder" }
+brief = "brief.md"
+[[step.help]]
+kind = "agent"
+description = "Helps."
+needs = ["code"]
+agent = { name = "helper" }
+brief = "brief.md"
+`)
+	write("ticket.toml", `name = "ticket"
+[inputs.static]
+ticket = { type = "int", description = "The ticket." }
+[[step.plan]]
+kind = "agent"
+description = "Plans."
+agent = { name = "coder" }
+brief = "brief.md"
+[[step.loop]]
+kind = "looprail"
+description = "Runs the code loop."
+needs = ["plan"]
+looprail = "code-loop.toml"
+`)
+	parent := write("parent.toml", `name = "parent"
+[agents.coder]
+lifetime = "item"
+[[agents.coder.llm]]
+provider = "claude"
+[[step.list]]
+kind = "shell"
+description = "Lists the tickets."
+run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$NBOT_LR_OUTPUTS\""]
+[step.list.outputs]
+items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
+[[step.w]]
+kind = "looprail"
+description = "Runs each ticket."
+looprail = "ticket.toml"
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+`)
+	f, err := looprail.Load(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.LoadRuns(dir); err != nil {
+		t.Fatal(err)
+	}
+	agent := &poolAgent{used: map[string]int{}}
+	front := &childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}
+	code, err := Run(context.Background(), Config{
+		File: f, Static: map[string]any{}, Dir: filepath.Join(dir, "run"), Mode: Fresh, Front: front, Output: io.Discard,
+		Runners: map[string]engine.Runner{looprail.KindAgent: agent},
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("run: exit %d, %v", code, err)
+	}
+	u := agent.used
+	for _, item := range []string{"w[0]", "w[1]"} {
+		if u[item+"/plan"] == 0 || u[item+"/plan"] != u[item+"/code"] {
+			t.Errorf("%s: plan and the nested code used sessions %d and %d, want the same one: %v", item, u[item+"/plan"], u[item+"/code"], u)
+		}
+		if u[item+"/help"] == 0 || u[item+"/help"] == u[item+"/code"] {
+			t.Errorf("%s: the child-only helper used session %d, want one of its own: %v", item, u[item+"/help"], u)
+		}
+	}
+	if u["w[0]/code"] == u["w[1]/code"] || u["w[0]/help"] == u["w[1]/help"] {
+		t.Errorf("sibling items share a session: %v", u)
+	}
+	if agent.started != 4 || agent.closed.Load() != 4 {
+		t.Errorf("started %d sessions and closed %d, want 4 and 4", agent.started, agent.closed.Load())
 	}
 }

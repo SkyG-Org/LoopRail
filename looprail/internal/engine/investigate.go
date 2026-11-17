@@ -135,7 +135,7 @@ func (r *run) session(ctx context.Context, n *node, sc *scope, h *helper, kind s
 			}
 		}
 	}
-	release, err := r.acquire(ctx, h.agent)
+	release, err := r.acquire(ctx, h.agent, h.agent.LimitKey())
 	if err != nil {
 		return "", err
 	}
