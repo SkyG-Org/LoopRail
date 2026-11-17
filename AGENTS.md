@@ -51,14 +51,14 @@ Before finishing, also run `looprail-dev lint all`, `looprail-dev gen --check` a
 
 Update the matching doc in the same change:
 
-- looprail's line protocol → the types in `looprail/internal/front/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/front/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec` and the descriptions and examples in `internal/docgen/specdoc`, written into `SPEC.md` and `looprail.schema.json`.
+- looprail's line protocol → the types in `looprail/internal/front/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/front/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec` and the descriptions, page templates (`pages/`) and examples in `internal/docgen/specdoc`, written into the pages of `docs/spec/` and `looprail/looprail.schema.json`. `docs/spec/README.md` is the index, with a page per subject, one per step kind (`kinds/`) and one per rule group (`rules/`); a new kind needs its page template, a new rule group its line in `groupDescs`, or the generator fails naming it.
 - Install and upgrade → `docs/looprail-install.md`, and `README.md` for the overview.
 - Workflow → "How work runs" in this file, the looprails in `.agents/looprails/` with their briefs, and the repo's looprails in `README.md` ("In this repo").
 - Rules → this file.
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.
 
-Never edit `SPEC.md`, `PROTOCOL.md`, `MCP.md` or `looprail.schema.json` by hand. `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when they are stale.
+Never edit the pages of `docs/spec/`, `PROTOCOL.md`, `MCP.md`'s generated tables or `looprail.schema.json` by hand. The generator writes every page of `docs/spec/` and removes one it no longer writes; `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when a file is stale, and the first also on a page missing from `docs/spec/` or one the generator does not write.
 
 ## Git
 

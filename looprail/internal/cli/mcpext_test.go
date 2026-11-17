@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
 // rawMCP speaks JSON-RPC lines to the server, as a client the SDK has no
@@ -306,7 +306,7 @@ func TestMCPWithoutLayersIsUnchanged(t *testing.T) {
 	}
 	var resources struct{ Resources []struct{ URI string } }
 	c.ok("resources/list", `{}`, &resources)
-	if len(resources.Resources) != 4 {
+	if len(resources.Resources) != 2+2*len(lrinfo.SpecPages()) {
 		t.Errorf("resources %+v", resources)
 	}
 	c.fails("resources/read", `{"uri":"`+mcpserver.RunAppURI+`"}`)
@@ -336,7 +336,12 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 		uris = append(uris, r.URI)
 	}
 	slices.Sort(uris)
-	if !slices.Equal(uris, []string{mcpserver.GuideURI, mcpserver.SpecURI, mcpserver.LegacyGuideURI, mcpserver.LegacySpecURI, mcpserver.RunAppURI, mcpserver.RunsAppURI}) {
+	want := []string{mcpserver.GuideURI, mcpserver.LegacyGuideURI, mcpserver.RunAppURI, mcpserver.RunsAppURI}
+	for _, p := range lrinfo.SpecPages() {
+		want = append(want, mcpserver.SpecPageURI(mcpserver.SpecURI, p.Name), mcpserver.SpecPageURI(mcpserver.LegacySpecURI, p.Name))
+	}
+	slices.Sort(want)
+	if !slices.Equal(uris, want) {
 		t.Errorf("resources %v", uris)
 	}
 	for _, app := range mcpserver.Apps() {
@@ -348,11 +353,11 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 			t.Errorf("%s: %+v", app.URI, read.Contents)
 		}
 	}
-	want, err := specdoc.Markdown()
+	index, err := lrinfo.Spec()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for uri, text := range map[string]string{mcpserver.SpecURI: string(want), mcpserver.GuideURI: mcpserver.Guide()} {
+	for uri, text := range map[string]string{mcpserver.SpecURI: string(index), mcpserver.GuideURI: mcpserver.Guide()} {
 		var read struct{ Contents []struct{ Text string } }
 		c.ok("resources/read", `{"uri":"`+uri+`"}`, &read)
 		if read.Contents[0].Text != text {

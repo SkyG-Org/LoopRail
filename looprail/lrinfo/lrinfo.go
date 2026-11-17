@@ -1,5 +1,5 @@
 // Package lrinfo is what nbot reads about looprails without running looprail:
-// the spec `looprail spec` prints and a file's static inputs. It is the one
+// the pages of the spec `looprail spec` prints and a file's static inputs. It is the one
 // package of looprail outside internal/, so nbot can import it, and it only
 // passes on what looprail's own code produces, so the two can't drift apart.
 package lrinfo
@@ -29,10 +29,51 @@ var (
 	LegacyMCPServersEnv = spec.LegacyEnvName(MCPServersEnv)
 )
 
-var markdown = sync.OnceValues(specdoc.Markdown)
+var pages = sync.OnceValues(specdoc.Pages)
 
-// Spec is the looprail file format, byte for byte what `looprail spec` prints.
-func Spec() ([]byte, error) { return markdown() }
+// SpecPage is one page of the looprail file format. Name is what `looprail
+// spec <name>` takes, and Path where the page is in docs/spec of the repo.
+type SpecPage struct {
+	Name    string
+	Path    string
+	Title   string
+	Summary string
+}
+
+// Spec is the index of the looprail file format, byte for byte what
+// `looprail spec` prints. It names every page.
+func Spec() ([]byte, error) { return SpecPageText(specdoc.IndexName) }
+
+// SpecPages lists every page of the format, the index first, in the order
+// the index lists them.
+func SpecPages() []SpecPage {
+	var out []SpecPage
+	for _, p := range specdoc.List() {
+		out = append(out, SpecPage{Name: p.Name, Path: p.Path, Title: p.Title, Summary: p.Summary})
+	}
+	return out
+}
+
+// SpecPageText is one page, byte for byte what `looprail spec <name>`
+// prints. A name the format has no page for is an error that lists them.
+func SpecPageText(name string) ([]byte, error) {
+	all, err := pages()
+	if err != nil {
+		return nil, err
+	}
+	name = specdoc.PageName(name)
+	for _, p := range all {
+		if p.Name == name {
+			return p.Text, nil
+		}
+	}
+	return nil, specdoc.NoPageError{Name: name}
+}
+
+// SpecAll is every page as one document, what `looprail spec --all` prints.
+func SpecAll() ([]byte, error) { return all() }
+
+var all = sync.OnceValues(specdoc.All)
 
 // Input is one static input. Required is true when it has no default.
 type Input struct {

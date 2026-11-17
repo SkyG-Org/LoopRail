@@ -1,0 +1,15 @@
+A step is a table in the array `step.<name>`. Write each step as `[[step.<name>]]`, and its sub-tables after it, named after the step: `[step.<name>.outputs]` and `[step.<name>.questions.<question>]`. A second `[[step.<name>]]` with the same name fails with "two steps share the name".
+
+A step runs once every step in its `needs` has passed or been skipped. Steps that are ready run at the same time, up to the [limits](#limits). The order of the file is only the order the steps are listed in.
+
+{% table "step" %}
+## Kinds
+
+Each kind has a page of its own, with the fields it needs and may set, the outputs it sets and its examples.
+
+{% kinds %}
+Every kind must set `description`, and may set {% list .Common %}, except `looprail`, which may not set {% orList .Denied %}. A step that sets a field its kind does not have fails, naming the field, and so does one that leaves out a field its kind needs. These lists may not be empty: `run`, `accept_exit`, `agent.command` and `questions`, as well as an enum's `values` and a list's `items`.
+
+{% examples "steps" %}
+
+{% rulesOf "steps" "loops" %}
