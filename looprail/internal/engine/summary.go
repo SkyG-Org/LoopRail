@@ -32,12 +32,12 @@ const NoSummary = "could not generate summary"
 const LimitedSummary = "The agent's provider refused the work: a usage, rate or billing limit was reached, or the account is on hold. Retry once the limit resets or the account is sorted out."
 
 // FailureSession is a live pooled session of a named agent, which a
-// failure's summary, investigation or fix prompts in place. t.Step is the
-// agent's step and t.Dir the folder for the prompt and the reply.
+// failure's summary or fix prompts in place. t.Step is the agent's step and
+// t.Dir the folder for the prompt and the reply.
 type FailureSession interface {
 	Session
 	Summarise(ctx context.Context, t *Task, failed *looprail.Step, failure error) (string, error)
-	Investigate(ctx context.Context, t *Task, inv Investigation) (string, error)
+	Fix(ctx context.Context, t *Task, inv Investigation) (string, error)
 }
 
 var errNoSession = errors.New("the agent's session is no longer live")

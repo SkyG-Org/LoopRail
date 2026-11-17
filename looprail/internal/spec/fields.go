@@ -164,7 +164,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minimum": 1},
 	},
 	"step.max_retries": {
-		Desc:   "How many times a person may answer the step's failure with `retry`, counted afresh each time `on_fail` runs the step again. Unset, it is 3; 0 offers only `skip` and `stop`. These retries count toward neither `loops` nor `max_loops`, and `investigate` counts as none. See [Failure](#failure).",
+		Desc:   "How many times a person may answer the step's failure with `retry`, counted afresh each time `on_fail` runs the step again. Unset, it is 3; 0 offers only `skip` and `stop`. These retries count toward neither `loops` nor `max_loops`. `retry` and `feedback` each spend one retry, and `ask` spends none. See [Failure](#failure).",
 		Schema: map[string]any{"minimum": 0},
 	},
 	"step.for_each": {

@@ -99,6 +99,13 @@ type live struct {
 	b *binding
 }
 
+// Talk prompts the session between units, for a person deciding about a
+// failure.
+func (l *live) Talk(ctx context.Context, text string) (string, error) {
+	turn, err := l.Prompt(ctx, text)
+	return turn.Text, err
+}
+
 // session gives the unit its session. own says the unit closes it: an
 // inline agent's, or a named agent's the engine keeps no lease for. A
 // failover closes the lease's session and starts a new one, which the

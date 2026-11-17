@@ -359,8 +359,8 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 		if q.Failure.Summary != "" {
 			prompt += "Summary: " + q.Failure.Summary + "\n"
 		}
-		if q.Failure.Investigation != "" {
-			prompt += "Investigation:\n" + strings.TrimRight(q.Failure.Investigation, "\n") + "\n"
+		if q.Failure.Reply != "" {
+			prompt += "The agent replies:\n" + strings.TrimRight(q.Failure.Reply, "\n") + "\n"
 		}
 		if q.Failure.SessionError != "" {
 			prompt += q.Failure.SessionError + "\n"
@@ -371,8 +371,11 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 		if slices.Contains(q.Choices, engine.ActionRetry) {
 			prompt += "Type retry: and your feedback to retry with it.\n"
 		}
-		if slices.Contains(q.Choices, engine.ActionInvestigate) {
-			prompt += "Type investigate: and what to look at to investigate it.\n"
+		if slices.Contains(q.Choices, engine.ActionFeedback) {
+			prompt += "Type feedback: and what to tell the agent to have it fix the step and run it again.\n"
+		}
+		if slices.Contains(q.Choices, engine.ActionAsk) {
+			prompt += "Type ask: and a question to ask the agent about the failure.\n"
 		}
 	}
 	text, err := t.line(ctx, prompt+"> ")
@@ -383,12 +386,11 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 }
 
 // choose is the answer text typed: the choice it names, in any case, or
-// plain text. "retry: <feedback>" retries with the feedback, and
-// "investigate: <text>" investigates with the text, when the action is a
-// choice.
+// plain text. "retry: <feedback>", "feedback: <text>" and "ask: <text>"
+// carry their text, when the action is a choice.
 func choose(choices []string, text string) engine.Answer {
 	if head, rest, ok := strings.Cut(text, ":"); ok {
-		for _, a := range []string{engine.ActionRetry, engine.ActionInvestigate} {
+		for _, a := range []string{engine.ActionRetry, engine.ActionFeedback, engine.ActionAsk} {
 			if slices.Contains(choices, a) && strings.EqualFold(strings.TrimSpace(head), a) {
 				return engine.Answer{Action: a, Text: strings.TrimSpace(rest)}
 			}

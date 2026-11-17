@@ -223,17 +223,22 @@ type LiveObserver interface {
 	Live(step string, item *int, kind LiveKind, text string)
 }
 
-// The actions a failure may offer a person, in this order. Investigate is
-// offered only when an agent can look into the failure.
+// The actions a failure may offer a person, in this order. Feedback and ask
+// are offered only when a gate fails and the named agent of its on_fail
+// target, or its own, has a live session: feedback tells that session what
+// the person says and runs the gate again, and ask asks it and asks the
+// person again with its reply.
 const (
-	ActionRetry       = "retry"
-	ActionSkip        = "skip"
-	ActionStop        = "stop"
-	ActionInvestigate = "investigate"
+	ActionRetry    = "retry"
+	ActionSkip     = "skip"
+	ActionStop     = "stop"
+	ActionFeedback = "feedback"
+	ActionAsk      = "ask"
 )
 
 // FailureChoices are the actions a failed step offers while it has retries
-// left, and FinalChoices those it offers once they are spent.
+// left, and FinalChoices those it offers once they are spent. Retry and
+// feedback spend a retry.
 var (
 	FailureChoices = []string{ActionRetry, ActionSkip, ActionStop}
 	FinalChoices   = []string{ActionSkip, ActionStop}
@@ -272,11 +277,11 @@ type Failure struct {
 	// LimitedSummary for a usage limit, or NoSummary when the session gave
 	// none in time. It is empty when no live session saw the work.
 	Summary string `json:"summary,omitempty"`
-	// Investigation is the report of the last investigation a person
-	// asked for, which changed nothing.
-	Investigation string `json:"investigation,omitempty"`
-	// SessionError says why the last investigation, or the fix before a
-	// retry, failed or timed out.
+	// Reply is what the agent's live session answered the person's last
+	// ask.
+	Reply string `json:"reply,omitempty"`
+	// SessionError says why the last ask or feedback to the agent's live
+	// session, or the fix before a retry, failed or timed out.
 	SessionError string `json:"session_error,omitempty"`
 }
 
@@ -454,11 +459,8 @@ type Engine struct {
 	// a failure before the person is asked about it. Zero is
 	// DefaultSummaryWait.
 	SummaryWait time.Duration
-	// InvestigateWait caps an investigation of a failure, and FixWait the
-	// fix before a retry. Zero is DefaultInvestigateWait and
-	// DefaultFixWait.
-	InvestigateWait time.Duration
-	FixWait         time.Duration
+	// FixWait caps the fix before a retry. Zero is DefaultFixWait.
+	FixWait time.Duration
 	// Pool holds the live sessions of named agents, shared with the run
 	// whose looprail step runs this one. Nil makes one, closed when the run
 	// ends.
