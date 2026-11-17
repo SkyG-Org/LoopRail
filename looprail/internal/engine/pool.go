@@ -23,6 +23,12 @@ type Session interface {
 	Exited() bool
 }
 
+// Talker is a Session a person can talk to about a failure: Talk prompts it
+// with text and returns its reply.
+type Talker interface {
+	Talk(ctx context.Context, text string) (string, error)
+}
+
 // SessionSpec is what a session was started with. A step whose spec differs
 // from the live session's gets a new session.
 type SessionSpec struct {
@@ -181,6 +187,26 @@ func (p *Pool) lock(ctx context.Context, key string) (func(), error) {
 	}
 }
 
+// talker is key's live session when a person can talk to it, or nil.
+func (p *Pool) talker(key string) Talker {
+	t, _ := p.live(key).(Talker)
+	return t
+}
+
+// talk prompts key's live session with text once no unit uses it.
+func (p *Pool) talk(ctx context.Context, key, text string) (string, error) {
+	unlock, err := p.lock(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	t := p.talker(key)
+	if t == nil {
+		return "", errNoSession
+	}
+	return t.Talk(ctx, text)
+}
+
 // Waiting counts the units waiting for key while another uses it, and the
 // one taking it.
 func (p *Pool) Waiting(key string) int {
@@ -264,6 +290,16 @@ func ItemPath(within []Place, step string, item *int) string {
 		}
 	}
 	return strings.Join(parts, "/")
+}
+
+// live returns key's session while its harness runs, or nil.
+func (p *Pool) live(key string) Session {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e := p.entries[key]; e != nil && e.sess != nil && !e.sess.Exited() {
+		return e.sess
+	}
+	return nil
 }
 
 // Lease is a unit's hold on the session key of its named agent, for as long
@@ -398,11 +434,51 @@ func (r *run) lease(ctx context.Context, n *node, t *Task) (*Lease, func(), erro
 	}, nil
 }
 
+// talkKeys are the session keys a person may talk to about gate n's
+// failure: of its on_fail target's named agent, then of its own. None when
+// n is not a gate.
+func (r *run) talkKeys(n *node) []string {
+	if n.step.Kind != looprail.KindShellGate && n.step.Kind != looprail.KindAgentGate {
+		return nil
+	}
+	var keys []string
+	for _, m := range []*node{r.byName[n.step.OnFail], n} {
+		if m == nil {
+			continue
+		}
+		if a := namedAgent(r.e.File, m.step); a != nil {
+			keys = append(keys, SessionKey(a.Lifetime, a.Name, r.e.Within, m.step.Name, nil))
+		}
+	}
+	return keys
+}
+
+// liveKey is the first of keys whose session a person can talk to, or "".
+func (p *Pool) liveKey(keys []string) string {
+	for _, k := range keys {
+		if p.talker(k) != nil {
+			return k
+		}
+	}
+	return ""
+}
+
 func namedAgent(f *looprail.File, s *looprail.Step) *looprail.NamedAgent {
 	if s.KindLimit() != looprail.KindLimitAgent || s.Agent == nil || s.Agent.Name == "" {
 		return nil
 	}
 	return f.NamedAgent(s.Agent.Name)
+}
+
+// sessionKey is the key of the session n's named agent keeps between its
+// units, when one key serves the whole step: a for_each step's items have
+// their own unless the agent's lifetime is the run.
+func (r *run) sessionKey(n *node) (string, bool) {
+	a := namedAgent(r.e.File, n.step)
+	if a == nil || n.step.ForEachRef != nil && a.Lifetime != looprail.LifetimeRun {
+		return "", false
+	}
+	return SessionKey(a.Lifetime, a.Name, r.e.Within, n.step.Name, nil), true
 }
 
 // closeSessions closes the "step" and "item" sessions of this run that no

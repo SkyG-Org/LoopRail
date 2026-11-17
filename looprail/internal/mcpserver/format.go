@@ -283,7 +283,6 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 				fmt.Fprintf(w, "  Session: %s\n", f.SessionError)
 			}
 			writeBlock(w, "The agent replied", f.Reply)
-			writeBlock(w, "Investigation", f.Investigation)
 			if f.Output != "" {
 				fmt.Fprintln(w, "  End of its output:")
 				for _, line := range readableOutput(strings.Split(strings.TrimRight(f.Output, "\n"), "\n")) {

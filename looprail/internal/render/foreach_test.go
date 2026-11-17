@@ -43,7 +43,7 @@ func loadForEach(t *testing.T) *looprail.File {
 
 func TestForEachStepIsNestedOnTheLivePageOnly(t *testing.T) {
 	f := loadForEach(t)
-	live, err := Live(f)
+	live, err := Live(f, ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestForEachItemsAreBoxesWithTheirOwnDetails(t *testing.T) {
 		}
 		t.Skip("chromium not found; run the test in nix develop")
 	}
-	page, err := Live(loadForEach(t))
+	page, err := Live(loadForEach(t), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
