@@ -1,0 +1,16 @@
+{
+  "id": "chatcmpl-392",
+  "object": "chat.completion",
+  "created": 1763337600,
+  "model": "qwen2.5:0.5b",
+  "system_fingerprint": "fp_ollama",
+  "choices": [
+    {
+      "index": 0,
+      "message": {"role": "assistant", "content": "Done.\n{\"verdict\":\"ok\"}", "reasoning": "The change is fine."},
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {"prompt_tokens": 26, "completion_tokens": 9, "total_tokens": 35},
+  "a_field_ollama_adds_later": {"nested": [1, 2, 3]}
+}
