@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/flow"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/render"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/tui"
 )
 
@@ -75,6 +77,10 @@ func (w *Web) URL() string { return w.url }
 
 type runView struct {
 	Looprail string `json:"workflow,omitempty"`
+	// Dir is the run folder and Checkpoint the checkpoint in it, both
+	// absolute.
+	Dir        string `json:"dir,omitempty"`
+	Checkpoint string `json:"checkpoint,omitempty"`
 	// State is starting, running or done.
 	State   string `json:"state"`
 	Exit    *int   `json:"exit,omitempty"`
@@ -233,10 +239,10 @@ func stepPath(name string) string {
 	return itemIndex.ReplaceAllString(name, "")
 }
 
-// Begin renders the page for f, whose looprail steps are loaded, and calls
-// ready. The run calls it before it asks anything.
-func (w *Web) Begin(f *looprail.File) error {
-	page, err := render.Live(f)
+// Begin renders the page for f, whose looprail steps are loaded from base,
+// and calls ready. The run calls it before it asks anything.
+func (w *Web) Begin(f *looprail.File, base string) error {
+	page, err := render.Live(f, base)
 	if err != nil {
 		return err
 	}
@@ -250,6 +256,23 @@ func (w *Web) Begin(f *looprail.File) error {
 		w.ready(w.url)
 	}
 	return nil
+}
+
+// Located takes the run folder, once the run knows it, so the page shows
+// where the run and its checkpoint are.
+func (w *Web) Located(dir string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.run.Dir = absolute(dir)
+	w.run.Checkpoint = filepath.Join(w.run.Dir, rundir.CheckpointFile)
+	w.broadcast(message{Type: "run", Run: &w.run})
+}
+
+func absolute(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
 }
 
 // Changed takes a step's event. It makes Web an engine.Observer. steps is
@@ -615,7 +638,7 @@ func (w *Web) Resume(ctx context.Context, cp flow.CheckpointInfo) (bool, error) 
 	if finished == nil {
 		finished = []string{}
 	}
-	r := w.open(&request{Kind: kindCheckpoint, Dir: cp.Dir, Saved: &saved, Finished: finished})
+	r := w.open(&request{Kind: kindCheckpoint, Dir: absolute(cp.Dir), Saved: &saved, Finished: finished})
 	a, err := w.wait(ctx, r)
 	return a.Continue, err
 }
@@ -623,7 +646,7 @@ func (w *Web) Resume(ctx context.Context, cp flow.CheckpointInfo) (bool, error) 
 // Proceed asks on the page whether to continue from a checkpoint although
 // what it was saved from changed. It makes Web a flow.Cautious.
 func (w *Web) Proceed(ctx context.Context, dir, why string) (bool, error) {
-	r := w.open(&request{Kind: kindProceed, Dir: dir, Why: why})
+	r := w.open(&request{Kind: kindProceed, Dir: absolute(dir), Why: why})
 	a, err := w.wait(ctx, r)
 	return a.Continue, err
 }
