@@ -297,8 +297,8 @@ var protocolFields = map[string]wireField{
 	"step.files.commands":           {Type: "array of string", What: "The commands the step ran, in order, repeats included."},
 	"step.files.commands_dropped":   {Type: "integer", What: "Commands run past the first 200, not listed. Left out when none."},
 	"step.waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: nbot-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
-	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry: 1 for the first. Absent before any retry. Retries do not count in loops."},
-	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, absent when they said nothing. The step event of each retry carries its own."},
+	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops."},
+	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
 	"step.session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
 
 	"question.event": {Type: "string", What: "Always question."},
@@ -314,8 +314,8 @@ var protocolFields = map[string]wireField{
 	"question.failure.log":           {Type: "string", What: "The absolute path of the failed command's full log, run-<i>.log."},
 	"question.failure.summary":       {Type: "string", What: "The explanation of the failure: a few sentences on what failed and the likely cause, or could not generate summary when the agent that did the work did not answer in time. Show it as it is. Absent when no agent can explain the failure."},
 	"question.failure.reply":         {Type: "string", What: "The reply of the agent that did the work to the last ask. The question is asked again with it after each ask. Absent before any."},
-	"question.failure.investigation": {Type: "string", What: "The report of the last investigation a person asked for, as the step's folder keeps it in investigation.md. The question is asked again with it after each investigate. Absent before any."},
-	"question.failure.session_error": {Type: "string", What: "Why the last investigation, or the fix session that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked."},
+	"question.failure.investigation": {Type: "string", What: "Not used: investigations are no longer offered. Always absent."},
+	"question.failure.session_error": {Type: "string", What: "Not used: no fix session runs before a retry with feedback. Always absent."},
 
 	"limits.event":  {Type: "string", What: "Always limits."},
 	"limits.limits": {Type: "object", What: "One entry per limit key in use or capped. The key is the limit's name, such as shell or agent.claude-agent-acp."},
