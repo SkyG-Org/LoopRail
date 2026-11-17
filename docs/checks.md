@@ -18,7 +18,7 @@ fix dependency metadata. Review those changes yourself.
 | `format`      | `internal/spec`, `rules`, `looprail` and `tmpl` tests: schema/loader agreement, documented examples, load errors through rules, field and rule coverage       |
 | `std`         | All `internal/std` tests, including wire field coverage and accepted replies                                                                                  |
 | `mcp`         | All `internal/mcpserver` tests, including catalog/tool/state agreement                                                                                        |
-| `acp`         | `internal/harness` tests except `TestClaude*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
+| `acp`         | `internal/harness` tests except `TestClaude*` and `TestACPContract*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
 | `shell`       | `TestShell*` in `internal/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                            |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions                                       |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
@@ -32,6 +32,32 @@ comment quality, all documentation obligations, or deterministic concurrency by
 static analysis. Keep the rules in the testing skill. The broader final gates
 remain `looprail-dev lint all`, `looprail-dev gen --check` and
 `looprail-dev test affected`; the latter can include external integration tests.
+
+## Harness contract tests
+
+`TestACPContract*` in `internal/harness` start each built-in harness with its
+recipe argv through `harness.Start`, in a temporary directory, and assert that
+initialize agrees on the ACP version the SDK speaks and that `session/new`
+returns a session id. They catch a harness that renames its stdio command, drops
+`session/new` or changes initialize. They look for these binaries on PATH:
+
+| Test                     | Binary and argv     |
+| ------------------------ | ------------------- |
+| `TestACPContractClaude`  | `claude-agent-acp`  |
+| `TestACPContractCodex`   | `codex-acp`         |
+| `TestACPContractGrok`    | `grok agent stdio`  |
+| `TestACPContractGoose`   | `goose acp`         |
+| `TestACPContractPi`      | `pi-acp`            |
+
+`nix develop` provides `claude-agent-acp`; the others come from the machine. A
+test whose binary is missing skips with `<binary> is not on PATH`, or fails when
+`LOOPRAIL_HARNESS_TESTS=1` is set. The claude test also prompts once, against a
+fake Anthropic API. The others call no model, and a harness that is not logged in
+may refuse `session/new` with ACP's auth_required error, which passes. A handshake
+has 30 seconds; `TestACPContractFailsOnABrokenCommand` starts `grok` without
+`agent stdio` and checks the handshake fails rather than hangs. They run their
+harnesses with your own environment and configuration, so they are left out of
+the `acp` check and run with `looprail-dev test`.
 
 ## The checks looprail
 

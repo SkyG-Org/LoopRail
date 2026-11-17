@@ -155,7 +155,10 @@ func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string
 	stderr := &syncBuffer{}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
-	spec.Command, spec.Model, spec.Cwd, spec.Env, spec.Stderr = []string{bin}, "sonnet", work, env, stderr
+	if spec.Command == nil {
+		spec.Command = []string{bin}
+	}
+	spec.Model, spec.Cwd, spec.Env, spec.Stderr = "sonnet", work, env, stderr
 	s, err := Start(ctx, spec)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr.String())

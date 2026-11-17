@@ -5,7 +5,7 @@ description: Use when choosing which tests to run for a change to the LoopRail r
 
 # Choosing and writing tests
 
-Run through `looprail-dev test <mode>` inside `nix develop`. Outside it, `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc` or `chromium` skip themselves, so the run proves less.
+Run through `looprail-dev test <mode>` inside `nix develop`. Outside it, `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc` or `chromium` skip themselves, and so do the `TestACPContract*` tests for a harness binary that is not on PATH (`codex-acp`, `grok`, `goose`, `pi-acp`), so the run proves less. Those four come from the machine, not from `nix develop`; `LOOPRAIL_HARNESS_TESTS=1` turns that skip into a failure (see [Harness contract tests](../../../docs/checks.md#harness-contract-tests)).
 
 | Mode       | Runs                                                                                                                                                                                                                                                   | Use it                                      |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
