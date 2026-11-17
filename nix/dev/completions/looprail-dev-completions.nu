@@ -6,84 +6,13 @@ def "nu-complete looprail-dev demo" [] { [home parallel] }
 def "nu-complete looprail-dev check" [] { [all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security] }
 
 export extern "looprail-dev" []
-export extern "looprail-dev list-checks" [
-  --failed
-  --exit-code
-]
-export extern "looprail-dev task-init" [
-  task: string
-  --feedback: string
-]
-export extern "looprail-dev diff-compute" [
-  base?: string
-  --fetch
-]
-export extern "looprail-dev review-findings" [
-  --clear
-  --exit-code
-]
-export extern "looprail-dev worktree-add" [
-  branch: string
-  root?: path
-]
-export extern "looprail-dev merge-main" []
-export extern "looprail-dev merge-broken" [
-  conflicted: bool
-]
-export extern "looprail-dev merge-commit" []
-export extern "looprail-dev worktree-remove" [
-  path: path
-]
-export extern "looprail-dev main-update" []
-export extern "looprail-dev commit" [
-  message: string
-  --issue: int
-  --push
-]
-export extern "looprail-dev ticket" [
-  issue: int
-  root?: path
-]
-export extern "looprail-dev pr-open" [
-  issue: int
-  title: string
-]
-export extern "looprail-dev pr-merge" [
-  url: string
-]
-export extern "looprail-dev followup" [
-  issue: int
-  title: string
-  pr: string
-]
-export extern "looprail-dev wave-plan" [
-  waves: string
-  root?: path
-]
-export extern "looprail-dev wave-done" [
-  waves: string
-  wave: int
-]
-export extern "looprail-dev wave-report" [
-  waves: string
-]
-export extern "looprail-dev release-check" [
-  since?: string
-]
-export extern "looprail-dev release-docs" []
-export extern "looprail-dev release-version" []
-export extern "looprail-dev release-build" [
-  os: string
-  arch: string
-  version: string
-]
-export extern "looprail-dev release-publish" [
-  version: string
-  notes: string
-]
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged
+]
+export extern "looprail-dev check list" [
+  --failed
+  --exit-code
 ]
 export extern "looprail-dev lint" [
   target?: string@"nu-complete looprail-dev lint"
@@ -102,4 +31,85 @@ export extern "looprail-dev gen" [
 ]
 export extern "looprail-dev demo" [
   name?: string@"nu-complete looprail-dev demo"
+]
+export extern "looprail-dev diff" []
+export extern "looprail-dev diff compute" [
+  base?: string
+  --fetch
+]
+export extern "looprail-dev task" []
+export extern "looprail-dev task init" [
+  task: string
+  --feedback: string
+]
+export extern "looprail-dev review" []
+export extern "looprail-dev review findings" [
+  --clear
+  --exit-code
+]
+export extern "looprail-dev review followup" [
+  issue: int
+  title: string
+  pr: string
+]
+export extern "looprail-dev worktree" []
+export extern "looprail-dev worktree add" [
+  branch: string
+  root?: path
+]
+export extern "looprail-dev worktree remove" [
+  path: path
+]
+export extern "looprail-dev merge" []
+export extern "looprail-dev merge main" []
+export extern "looprail-dev merge broken" [
+  conflicted: bool
+]
+export extern "looprail-dev merge commit" []
+export extern "looprail-dev branch" []
+export extern "looprail-dev branch update-main" []
+export extern "looprail-dev branch commit" [
+  message: string
+  --issue: int
+  --push
+]
+export extern "looprail-dev ticket" []
+export extern "looprail-dev ticket read" [
+  issue: int
+  root?: path
+]
+export extern "looprail-dev pr" []
+export extern "looprail-dev pr open" [
+  issue: int
+  title: string
+]
+export extern "looprail-dev pr merge" [
+  url: string
+]
+export extern "looprail-dev wave" []
+export extern "looprail-dev wave plan" [
+  waves: string
+  root?: path
+]
+export extern "looprail-dev wave done" [
+  waves: string
+  wave: int
+]
+export extern "looprail-dev wave report" [
+  waves: string
+]
+export extern "looprail-dev release" []
+export extern "looprail-dev release check" [
+  since?: string
+]
+export extern "looprail-dev release docs" []
+export extern "looprail-dev release version" []
+export extern "looprail-dev release build" [
+  os: string
+  arch: string
+  version: string
+]
+export extern "looprail-dev release publish" [
+  version: string
+  notes: string
 ]

@@ -16,7 +16,7 @@ worktrees_root = { type = "string", description = "The folder the worktrees live
 [[step.setup]]
 kind = "shell"
 description = "Fetches main, then makes the worktree and branch from origin/main."
-run = ["looprail-dev worktree-add {{ inputs.branch }} {{ inputs.worktrees_root }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev worktree add {{ inputs.branch }} {{ inputs.worktrees_root }} > $NBOT_LR_OUTPUTS"]
 
 [step.setup.outputs]
 worktree = { type = "string", description = "The worktree's folder, relative to the main checkout." }

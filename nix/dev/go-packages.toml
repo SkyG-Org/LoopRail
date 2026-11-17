@@ -6,7 +6,7 @@
 # looprail-dev gen runs this package.
 generator = "./cmd/looprail-gen"
 
-# looprail-dev run, demo and release-build build the looprail binary from this target.
+# looprail-dev run, demo and release build build the looprail binary from this target.
 binary = "./cmd/looprail"
 
 # looprail-dev demo runs the dummy looprails in this folder.
