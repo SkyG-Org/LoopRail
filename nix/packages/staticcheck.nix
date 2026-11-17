@@ -1,7 +1,7 @@
 # staticcheck has to be built with the same Go as the code it reads, so
 # nixpkgs' build (Go 1.26) can't check Go 1.27 code.
 { pkgs }:
-pkgs.buildGoModule.override { go = pkgs.go_1_27; } {
+pkgs.buildGoModule.override { go = import ./go.nix { inherit pkgs; }; } {
   pname = "go-tools";
   version = "2026.2.2";
   src = pkgs.fetchFromGitHub {
