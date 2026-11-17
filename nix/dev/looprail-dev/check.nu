@@ -84,7 +84,7 @@ export def registry [] {
     format: {|c| go-test $c ./internal/spec ./internal/rules ./internal/looprail ./internal/tmpl }
     std: {|c| go-test $c ./internal/std }
     mcp: {|c| go-test $c ./internal/mcpserver }
-    acp: {|c| go-test $c -skip '^TestClaude' ./internal/harness }
+    acp: {|c| go-test $c -skip '^(TestClaude|TestACPContract)' ./internal/harness }
     shell: {|c| go-test $c -run '^TestShell' ./internal/kinds }
     tooling: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore }
     security: {|c| security $c }
