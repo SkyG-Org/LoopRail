@@ -290,7 +290,7 @@ var fields = map[string]field{
 	"llm.provider": {
 		Desc: "Who runs the model: an ACP harness (" + codeList(looprail.ACPProviders, "or") + ", or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (" + codeList(looprail.HTTPProviders, "or") + "). With `command`, any name is a label. Set `provider`, `command` or both.",
 	},
-	"llm.model": {Desc: "The model, as the provider names it."},
+	"llm.model": {Desc: "The model, as the provider names it; for `" + looprail.ProviderGoinfer + "`, the path to a `.gguf` file, absolute or from the step's `cwd`."},
 	"llm.endpoint": {
 		Desc:   "The base URL of an HTTP backend: required for `" + looprail.EndpointRequired + "`, and an override for " + codeList(looprail.EndpointProviders, "and") + ". Any other provider, an ACP harness among them, takes none.",
 		Schema: map[string]any{"pattern": "^https?://"},

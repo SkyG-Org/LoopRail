@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/httpagent"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/localagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
@@ -31,6 +32,8 @@ type Agent struct {
 	// grace is how long a turn waits for a background task's autonomous
 	// turn. Zero is bgtask.DefaultGrace.
 	grace time.Duration
+	// load loads a goinfer model. Nil is localagent.Load.
+	load func(path string, config map[string]string) (localagent.Model, error)
 }
 
 func (a Agent) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -77,9 +80,9 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		defer s.b.bind(nil)
 	}
 	s.SetIdleLimit(t.Step.IdleWait())
-	res := turns(ctx, t, s, prompt)
+	res := turns(ctx, t, s.conversation, prompt)
 	if summarisable(ctx, t, res) {
-		res.Summary = summariseOwn(ctx, t, s, res.Err)
+		res.Summary = summariseOwn(ctx, t, s.conversation, res.Err)
 	}
 	return res
 }
@@ -93,20 +96,27 @@ type unit struct {
 	servers []harness.MCPServer
 }
 
-// live is a started harness and the unit it reports to, which changes when
-// the engine keeps the session for a later unit.
-type live struct {
-	conversation
-	b *binding
-}
-
-// conversation is a live session over ACP or HTTP.
+// conversation is a session a step prompts: an ACP harness's, one over
+// HTTP, or one looprail runs itself.
 type conversation interface {
 	Prompt(ctx context.Context, text string) (harness.Turn, error)
 	BackgroundTasks() bool
 	SetIdleLimit(time.Duration)
-	Close() error
 	Exited() bool
+	Close() error
+}
+
+// outputsPrompter is a conversation that can hold its reply to the JSON
+// schema of a step's outputs.
+type outputsPrompter interface {
+	PromptOutputs(ctx context.Context, text string, schema []byte) (harness.Turn, error)
+}
+
+// live is a started session and the unit it reports to, which changes when
+// the engine keeps the session for a later unit.
+type live struct {
+	conversation
+	b *binding
 }
 
 // Talk prompts the session between units, for a person deciding about a
@@ -223,6 +233,9 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *looprail.NamedAgen
 }
 
 func (a Agent) startRow(ctx context.Context, u unit, row looprail.LLM) (*live, error) {
+	if len(row.Command) == 0 && row.Provider == looprail.ProviderGoinfer {
+		return a.startLocal(u, row)
+	}
 	if len(row.Command) == 0 && httpagent.Serves(row.Provider) {
 		return startHTTP(u, row)
 	}
@@ -291,8 +304,18 @@ func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) e
 	text := prompt
 	var outputs map[string]any
 	var used harness.Usage
+	send := s.Prompt
+	if p, ok := s.(outputsPrompter); ok {
+		schema, err := OutputSchema(t.Step)
+		if err != nil {
+			return engine.Result{Err: err}
+		}
+		send = func(ctx context.Context, text string) (harness.Turn, error) {
+			return p.PromptOutputs(ctx, text, schema)
+		}
+	}
 	for fix := 0; ; fix++ {
-		turn, err := s.Prompt(ctx, text)
+		turn, err := send(ctx, text)
 		usage := turn.Usage
 		spend(t, engine.Spend{In: usage.InputTokens + usage.CachedRead + usage.CachedWrite, Out: usage.OutputTokens, Ended: true})
 		used = used.Add(usage)
