@@ -5,7 +5,7 @@ system:
 let
   p = nixpkgs.legacyPackages.${system};
 in
-p.buildGoModule.override { go = p.go_1_27; } {
+p.buildGoModule.override { go = import ./go.nix { pkgs = p; }; } {
   pname = "looprail";
   inherit version vendorHash src;
   ldflags = [ "-X main.version=${version}" ];

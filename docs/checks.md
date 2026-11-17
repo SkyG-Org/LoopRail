@@ -22,6 +22,7 @@ fix dependency metadata. Review those changes yourself.
 | `shell`       | `TestShell*` in `internal/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                            |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions                                       |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
+| `security`    | `govulncheck ./...` for known vulnerabilities in reachable dependencies, then `gitleaks` for secrets: the history of a checkout, or the files of a `--staged` snapshot |
 
 Go check runs use `-count=1` and a five-minute per-package timeout. The ACP check
 does not call a paid model or depend on credentials. These are regression checks

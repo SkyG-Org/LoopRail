@@ -85,3 +85,9 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: security
+        name: Dependency vulnerabilities and secrets
+        entry: nix develop --command looprail-dev check security --staged
+        language: system
+        pass_filenames: false
+        always_run: true
