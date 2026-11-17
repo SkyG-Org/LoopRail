@@ -99,9 +99,9 @@ Every mode runs the same file through the same code. What differs is who answers
 ## Commands
 
 ```
-looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|* model=M,command=C|env.NAME=V]... [--dir path] [looprail] [inputs-json]
-looprail doctor [--json] [--set step|* model=M,command=C|env.NAME=V]... [looprail]
-looprail validate [--json] looprail
+looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent key=V,...]... [looprail]
+looprail validate [--json] [--set step|@agent key=V,...]... looprail
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
@@ -208,7 +208,7 @@ A looprail step's looprail gets its own run folder. On stdout its steps are name
 
 ## validate and list
 
-`validate <looprail>` loads the file and every file its looprail steps run, and lists every error. Nothing runs. Each error names the field. `--json` prints the same errors, each with `field`, `message` and the `rule` it breaks, as SPEC.md lists them. Exit 0 when the file is valid, 2 otherwise.
+`validate <looprail>` loads the file and every file its looprail steps run, and lists every error. Nothing runs. `--set` (steps and `@agent`) is applied as in `run` and checked against the file, without running it; errors from the sets are listed too and exit 2. Each error names the field. `--json` prints the same errors, each with `field`, `message` and the `rule` it breaks, as SPEC.md lists them. Exit 0 when the file is valid, 2 otherwise.
 
 `list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`. `--global` shows only the global ones. A file that does not load is listed with its errors, and the command still exits 0. A name that more than one file has is a clash, and the list says so. `--json` gives the same, with each input in the shape of a `--std` inputs field.
 
