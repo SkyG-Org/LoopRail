@@ -15,8 +15,12 @@ description = "Releases looprail from main when it changed since the last loopra
 [inputs.static]
 since = { type = "string", description = "The commit to release from when there is no earlier looprail release, or to override the last release. Empty uses the last release, or the first commit when there is none.", default = "" }
 
-[limits.agent.claude-agent-acp]
-max_parallel = 1
+[agents.release-notes]
+lifetime = "step"
+
+[[agents.release-notes.llm]]
+provider = "claude"
+model = "sonnet"
 
 [[step.check]]
 kind = "shell"
@@ -49,7 +53,7 @@ kind = "agent"
 description = "An agent writes the release notes: top-level features with links to their docs, then the fixes and small changes tied to their issues."
 needs = ["commit-docs"]
 when = "{{ steps.check.outputs.changed }}"
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "release-notes" }
 brief = "briefs/release-notes.md"
 
 [step.notes.outputs]

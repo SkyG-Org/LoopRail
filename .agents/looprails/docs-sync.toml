@@ -15,6 +15,20 @@ worktree = { type = "string", description = "The checkout that holds the change,
 [limits.agent.claude-agent-acp]
 max_parallel = 1
 
+[agents.investigator]
+lifetime = "step"
+
+[[agents.investigator.llm]]
+provider = "claude"
+model = "sonnet"
+
+[agents.updater]
+lifetime = "step"
+
+[[agents.updater.llm]]
+provider = "claude"
+model = "sonnet"
+
 [[step.diff]]
 kind = "shell"
 description = "Fetches main and the tags, and writes the change, untracked files included, to one diff file."
@@ -30,7 +44,7 @@ kind = "agent"
 description = "An agent reads the diff and lists the docs it makes out of date."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "investigator" }
 brief = "briefs/docs-investigate.md"
 
 [step.investigate.outputs]
@@ -42,7 +56,7 @@ description = "An agent makes one doc change."
 needs = ["investigate", "diff"]
 for_each = "{{ steps.investigate.outputs.changes }}"
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "updater" }
 brief = "briefs/docs-update.md"
 
 [step.update.outputs]
