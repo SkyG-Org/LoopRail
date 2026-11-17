@@ -20,7 +20,7 @@ Put it on `PATH`, with the harnesses your looprails name (the built-in `claude`,
 
 ```
 looprail version   # YYYY.MM.DD-HHMMSS-<short commit>
-looprail doctor    # which known harnesses are installed, and the models they offer
+looprail doctor    # which of claude, codex, grok, goose and pi are installed, and the models they offer
 looprail spec      # the looprail file format
 ```
 
@@ -37,14 +37,17 @@ looprail install --global   # your home directory
 | ----------- | -------------------- | ----------------------------- | ----------------- |
 | Claude Code | `.mcp.json`          | `~/.claude.json`              | `.claude/skills/` |
 | Codex       | `.codex/config.toml` | `$CODEX_HOME/config.toml`     | `.agents/skills/` |
+| Grok        | `.grok/config.toml`  | `$GROK_HOME/config.toml`      | `.claude/skills/` |
 | goose       | none                 | `~/.config/goose/config.yaml` | `.agents/skills/` |
 | pi          | `.pi/mcp.json`       | `<agent-dir>/mcp.json`        | `.agents/skills/` |
 
-`$CODEX_HOME` is `~/.codex` when it is not set, and pi's `<agent-dir>` is `$PI_CODING_AGENT_DIR`, or `~/.pi/agent` when that is not set: the same folders Codex and pi read.
+`$CODEX_HOME` is `~/.codex` and `$GROK_HOME` is `~/.grok` when they are not set, and pi's `<agent-dir>` is `$PI_CODING_AGENT_DIR`, or `~/.pi/agent` when that is not set: the same folders Codex, Grok and pi read. Grok's entry is a `[mcp_servers.looprail]` table, as Codex's is, and Grok reads its skills from `.claude/skills/`.
 
-- **Project scope** runs `looprail` from `PATH`, so start the harness from the project root. Run from the home directory, a project config that is also the global one (Codex's `~/.codex/config.toml`) is left to `install --global`, and `install` says so.
+`install` writes for Grok only when it finds it: `grok` on `PATH`, or its folder (`$GROK_HOME` or `~/.grok/`). Otherwise it writes nothing for Grok and says `Grok not found, skipped` (the `skipped` list in `--json`). pi is found the same way ([below](#pi)).
+
+- **Project scope** runs `looprail` from `PATH`, so start the harness from the project root. Run from the home directory, a project config that is also the global one (Codex's `~/.codex/config.toml`, Grok's `~/.grok/config.toml`) is left to `install --global`, and `install` says so.
 - **Global scope** runs the binary you installed with. Run `install --global` again after you move or upgrade it.
-- **What stays**: the other servers, keys and comments, goose's `enabled` and `timeout` on an existing `looprail` entry (a new entry gets `true` and `300`), and the CRLF line ends of a Codex or goose file. A file that changes while `install` writes it, as `~/.claude.json` does under a running Claude Code session, is read and merged again, up to three times, before `install` reports it failed. Files are replaced with a rename, never written in place.
+- **What stays**: the other servers, keys and comments, goose's `enabled` and `timeout` on an existing `looprail` entry (a new entry gets `true` and `300`), and the CRLF line ends of a Codex, Grok or goose file. A file that changes while `install` writes it, as `~/.claude.json` does under a running Claude Code session, is read and merged again, up to three times, before `install` reports it failed. Files are replaced with a rename, never written in place.
 
 ### Claude Code
 
