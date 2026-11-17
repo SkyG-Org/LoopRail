@@ -242,8 +242,8 @@ func newDoc(f *looprail.File) *doc {
 	return &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: f.Name, Views: []*view{b.view(f, overviewID, "step-")}}
 }
 
-func newLiveDoc(f *looprail.File) *doc {
-	b := newBuilder(".")
+func newLiveDoc(f *looprail.File, base string) *doc {
+	b := newBuilder(base)
 	b.live = true
 	return &doc{
 		CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: f.Name, Views: []*view{b.view(f, overviewID, "step-")},
@@ -339,6 +339,21 @@ func slug(text, empty string) string {
 	return s
 }
 
+// shown is path as the page shows it: on a live page, absolute, with a
+// relative path taken from dir.
+func (b *builder) shown(path, dir string) string {
+	if !b.live || path == "" {
+		return path
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
+
 // id makes base unique on the page. A step's base reads as its path, as
 // step-code.review, so a link to it says which step it is and survives a
 // new render.
@@ -354,6 +369,11 @@ func (b *builder) id(base string) string {
 func (b *builder) looprail(f *looprail.File, prefix, path string, crumbs []link) *unit {
 	b.looprails++
 	sc := newScope(f, "w"+strconv.Itoa(b.looprails), crumbs)
+	if path != "" {
+		sc.info.Path = b.shown(f.Path, b.base)
+	} else {
+		sc.info.Path = b.shown(f.Path, ".")
+	}
 	u := &unit{Info: sc.info}
 	cards := b.cards(f, prefix, path, crumbs, sc)
 	u.cards = slices.Clone(cards)
@@ -383,7 +403,7 @@ func (b *builder) cards(f *looprail.File, prefix, path string, crumbs []link, sc
 			cards[i].Path = path + s.Name
 		}
 		if s.Brief != "" {
-			cards[i].Brief = &brief{Path: s.Brief, Text: s.BriefText}
+			cards[i].Brief = &brief{Path: b.shown(s.Brief, f.Dir), Text: s.BriefText}
 		}
 		sc.cards[s.Name] = cards[i]
 	}
@@ -523,7 +543,7 @@ func (b *builder) runBlock(s *looprail.Step, child *unit, parent *scope) *runInf
 		passed[i] = &c
 	}
 	r := &runInfo{
-		Looprail: &looprailInfo{ID: child.Info.ID, Name: child.Info.Name, Path: s.Looprail, Inputs: passed},
+		Looprail: &looprailInfo{ID: child.Info.ID, Name: child.Info.Name, Path: b.shown(s.Looprail, b.base), Inputs: passed},
 		Steps:    len(child.Items), ForEach: s.ForEach,
 	}
 	if len(child.Items) > 0 {

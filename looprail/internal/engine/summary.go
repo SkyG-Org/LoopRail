@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,21 +15,32 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/looprail"
 )
 
-// DefaultSummaryWait is how long an agent may take to summarise a failure
-// before the person is asked without its summary.
-const DefaultSummaryWait = time.Minute
+// DefaultSummaryWait is how long an agent's last session may take to
+// summarise a failure before the summary is NoSummary.
+const DefaultSummaryWait = 10 * time.Second
 
 // FailureSummaryFile is the file in a failed step's folder that holds the
 // summary an agent wrote of its failure.
 const FailureSummaryFile = "failure-summary.md"
 
-// Summariser is a Runner that can explain another step's failure in a new,
-// read-only session of one of its agent steps.
-type Summariser interface {
-	// Summarise asks t's agent step why failed failed: from is the folder
-	// of the agent step's last session, and t.Dir the folder of the new one.
-	Summarise(ctx context.Context, t *Task, from string, failed *looprail.Step, failure error) (string, error)
+// NoSummary is the summary of a failure whose agent's last session was
+// asked for one and gave none in time.
+const NoSummary = "could not generate summary"
+
+// LimitedSummary is the summary of a failure that hit a usage limit. No
+// session is asked for it.
+const LimitedSummary = "The agent's provider refused the work: a usage, rate or billing limit was reached, or the account is on hold. Retry once the limit resets or the account is sorted out."
+
+// FailureSession is a live pooled session of a named agent, which a
+// failure's summary or fix prompts in place. t.Step is the agent's step and
+// t.Dir the folder for the prompt and the reply.
+type FailureSession interface {
+	Session
+	Summarise(ctx context.Context, t *Task, failed *looprail.Step, failure error) (string, error)
+	Fix(ctx context.Context, t *Task, inv Investigation) (string, error)
 }
+
+var errNoSession = errors.New("the agent's session is no longer live")
 
 // summaryWait is how long n's own agent may take to summarise its failure:
 // zero when the failure would not reach a person, or n runs no agent.
@@ -85,46 +97,53 @@ func (r *run) lastDir(n *node) string {
 	return dir
 }
 
-// failureSummary returns what gives the summary of n's failure: the one its
-// own agent wrote, or one asked of the nearest agent step n needs. It reads
-// the nodes on the engine's goroutine, so what it returns may run on any.
-func (r *run) failureSummary(n *node, sc *scope, failed Result) func(context.Context, error) string {
-	if isAgent(n.step) {
+// failureSummary returns what gives the summary of n's failure: a fixed
+// sentence for a usage limit, the one n's own agent wrote, or one asked in
+// place of the live session of the nearest agent step n needs. With no such
+// session there is none. It reads the nodes on the engine's goroutine, so
+// what it returns may run on any.
+func (r *run) failureSummary(n *node, failed Result) func(context.Context, error) string {
+	none := func(context.Context, error) string { return "" }
+	switch {
+	case failed.Limited:
+		return func(context.Context, error) string { return LimitedSummary }
+	case isAgent(n.step):
 		return func(context.Context, error) string { return failed.Summary }
 	}
 	from := upstreamAgent(n)
 	if from == nil {
-		return func(context.Context, error) string { return "" }
+		return none
 	}
-	sr, ok := r.e.Runners[from.step.Kind].(Summariser)
-	if !ok {
-		return func(context.Context, error) string { return "" }
+	key, ok := r.sessionKey(from)
+	if !ok || r.pool.live(key) == nil {
+		return none
 	}
-	fromDir, dir := r.lastDir(from), r.lastDir(n)
+	dir := r.lastDir(n)
 	wait := cmp.Or(r.e.SummaryWait, DefaultSummaryWait)
 	return func(ctx context.Context, failure error) string {
 		ctx, cancel := context.WithTimeout(ctx, wait)
 		defer cancel()
-		text, err := r.summarise(ctx, sr, from.step, sc, fromDir, dir, n.step, failure)
-		if err != nil {
-			fmt.Fprintf(r.output, "looprail: step %s: no summary of its failure from step %s: %v\n", n.step.Name, from.step.Name, err)
+		text, err := r.summarise(ctx, n, from, key, dir, failure)
+		switch {
+		case errors.Is(err, errNoSession):
 			return ""
+		case err != nil:
+			fmt.Fprintf(r.output, "looprail: step %s: no summary of its failure from step %s: %v\n", n.step.Name, from.step.Name, err)
+			return NoSummary
 		}
 		return text
 	}
 }
 
-func (r *run) summarise(ctx context.Context, sr Summariser, agent *looprail.Step, sc *scope, fromDir, dir string, failed *looprail.Step, failure error) (string, error) {
-	session := filepath.Join(dir, "summary")
-	if err := os.MkdirAll(session, 0o755); err != nil {
+func (r *run) summarise(ctx context.Context, n, from *node, key, dir string, failure error) (string, error) {
+	session, err := sessionDir(dir, "summary")
+	if err != nil {
 		return "", err
 	}
-	cwd, err := agent.CwdT.Plain(sc)
-	if err != nil {
-		return "", fmt.Errorf("cwd: %w", err)
-	}
-	t := &Task{Step: agent, File: r.e.File, Scope: sc, Dir: session, RunDir: r.e.RunDir, Cwd: cwd, Output: io.Discard}
-	text, err := sr.Summarise(ctx, t, fromDir, failed, failure)
+	t := r.failureTask(from, session)
+	text, err := r.inPlace(ctx, key, func(fs FailureSession) (string, error) {
+		return fs.Summarise(ctx, t, n.step, failure)
+	})
 	if err != nil {
 		return "", err
 	}
@@ -135,6 +154,34 @@ func (r *run) summarise(ctx context.Context, sr Summariser, agent *looprail.Step
 		return "", err
 	}
 	return text, nil
+}
+
+// failureTask is the task of a prompt about n's failure in the session of
+// agent step from, whose tokens count on from.
+func (r *run) failureTask(from *node, dir string) *Task {
+	t := &Task{Step: from.step, File: r.e.File, Dir: dir, RunDir: r.e.RunDir, Output: io.Discard}
+	t.Spent = func(s Spend) {
+		select {
+		case r.msgs <- msg{kind: msgSpent, n: from, unit: dir, spend: s}:
+		case <-r.ctx.Done():
+		}
+	}
+	return t
+}
+
+// inPlace runs ask on the live session of key, holding the key so that no
+// unit uses the session meanwhile.
+func (r *run) inPlace(ctx context.Context, key string, ask func(FailureSession) (string, error)) (string, error) {
+	unlock, err := r.pool.lock(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	fs, ok := r.pool.live(key).(FailureSession)
+	if !ok {
+		return "", errNoSession
+	}
+	return ask(fs)
 }
 
 // WriteFailureSummary saves a failure's summary in the step's folder.

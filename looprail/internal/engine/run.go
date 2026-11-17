@@ -669,7 +669,7 @@ func (r *run) failover(n *node, failed Result) {
 	sc, loop := r.scope(), n.st.Loops
 	canRetry := n.st.Retry < n.step.Retries()
 	summary, _ := n.st.Outputs["summary"].(string)
-	summarise := r.failureSummary(n, sc, failed)
+	summarise := r.failureSummary(n, failed)
 	var h *helper
 	if n.step.Failover != "agent" && r.e.Attention != nil {
 		h = r.helper(n, sc)
@@ -689,11 +689,11 @@ func (r *run) failover(n *node, failed Result) {
 
 // takeOver handles a failure on_fail did not: an agent takes the step over,
 // or a person skips it, stops the run or, while canRetry, runs it again. A
-// retry with feedback of a step that is not an agent step first gets a fix
-// session from h. While one of talk's sessions is live, the person may also
-// ask it about the failure, as often as they like, or, while canRetry, give
-// it feedback and run the step again. An answer that names no offered
-// action is refused, and the person asked again.
+// retry with feedback of a step that is not an agent step first has h's
+// agent fix it in its live session. While one of talk's sessions is live,
+// the person may also ask it about the failure, as often as they like, or,
+// while canRetry, give it feedback and run the step again. An answer that
+// names no offered action is refused, and the person asked again.
 func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []string) (Result, string, *Retry) {
 	if n.step.Failover == "agent" {
 		res, note := r.handOver(ctx, n, sc, loop, failure)
@@ -749,8 +749,8 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}
 		default:
 			if h != nil && text != "" {
-				if err := r.fix(ctx, n, sc, h, f, text); err != nil {
-					f.SessionError = fmt.Sprintf("the fix session before the retry failed, so the step did not run again: %v", err)
+				if err := r.fix(ctx, n, h, f, text); err != nil {
+					f.SessionError = fmt.Sprintf("the fix before the retry failed, so the step did not run again: %v", err)
 					fmt.Fprintf(r.output, "looprail: step %s: %s\n", n.step.Name, f.SessionError)
 					continue
 				}

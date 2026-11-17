@@ -46,7 +46,7 @@
 {{- end }}
 {{- range .Views }}
 <div class="title vtitle" data-view="{{ .ID }}">
-<h1><a href="#{{ .ID }}{{ if $.Folder }}~graph{{ end }}" title="Show the {{ if $.Folder }}graph{{ else }}overview{{ end }}">{{ .Root.Name }}</a>{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}</h1>
+<h1><a href="#{{ .ID }}{{ if $.Folder }}~graph{{ end }}" title="Show the {{ if $.Folder }}graph{{ else }}overview{{ end }}">{{ .Root.Name }}</a>{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}{{ if $.Live }}<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span><span class="path runwhere" hidden><span class="runlabel">checkpoint</span> <span class="runcheckpoint"></span></span>{{ end }}</h1>
 {{- with .Root.Description }}
 <p class="lead" title="{{ . }}">{{ . }}</p>
 {{- end }}
