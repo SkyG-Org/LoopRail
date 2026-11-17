@@ -130,7 +130,7 @@ looprail version
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |                                                                      |
 | 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid.   | The invocation or the file was wrong. | The invocation was wrong, or a folder that exists could not be read. |
 
-`mcp` exits 0 when stdin ends, 1 when the session fails, and 2 when the invocation is wrong. Its `--kind-limit` caps, per step kind, the steps running at once across every run in your home, and a run it started stops on its own soon after the server dies ([MCP.md](looprail/MCP.md)). `install` exits 0 when every file was written or already right, 1 when a file could not be merged, and 2 when the invocation is wrong. It writes for pi, including the pi extension, only when pi is on `PATH` or its agent folder (`$PI_CODING_AGENT_DIR` or `~/.pi/agent/`) exists, and puts Codex's global config under `$CODEX_HOME` when it is set (see [the install guide](docs/looprail-install.md#pi)).
+`mcp` exits 0 when stdin ends, 1 when the session fails, and 2 when the invocation is wrong. Its `--kind-limit` caps, per step kind, the steps running at once across every run in your home, and a run it started stops on its own soon after the server dies ([MCP.md](looprail/MCP.md)). `install` exits 0 when every file was written or already right, 1 when a file could not be merged, and 2 when the invocation is wrong. It writes for Grok only when `grok` is on `PATH` or its folder (`$GROK_HOME` or `~/.grok/`) exists, for pi, including the pi extension, only when pi is on `PATH` or its agent folder (`$PI_CODING_AGENT_DIR` or `~/.pi/agent/`) exists, and puts Codex's and Grok's global configs under `$CODEX_HOME` and `$GROK_HOME` when they are set (see [the install guide](docs/looprail-install.md#let-an-agent-run-looprails)).
 
 Every step counts against its kind's limit, which every run in your home shares, whichever terminal, server or nbot started it: at most 30 agent steps (`agent`, `agent-gate`), 10 shell steps per CPU (`shell`, `shell-gate`), 50 `mcp` steps and 50 API calls (`api`, `decision-model`) run at once. A step whose kind is full waits for a free slot and says so on stderr; nothing refuses a run for how many runs there are. `run --kind-limit kind=N` (repeatable) sets a kind's limit for that run, and a looprail's own `[limits]` (or `--limit`) cap the run on its own beside it. The slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
 
@@ -225,7 +225,7 @@ A looprail step's looprail gets its own run folder. On stdout its steps are name
 
 With no looprail it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`. A known harness that is not installed is not a failure. One that is installed and does not start is.
 
-`--json` prints the same checks as one object, including the models a step could switch to. A field may be added later. None is renamed or removed, and an empty array is `[]`, never `null`.
+`--json` prints the same checks as one object, including the models a step could switch to. With a looprail, its `harnesses` list the built-in providers, then each harness the file names: the steps' commands and its `[harnesses]`. A field may be added later. None is renamed or removed, and an empty array is `[]`, never `null`.
 
 ## Run folder
 
