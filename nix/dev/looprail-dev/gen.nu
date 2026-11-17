@@ -1,5 +1,5 @@
 # Generated contracts and pages.
-use common.nu *
+use shared.nu *
 
 # What a generator can change in the checkout at TOP: the edits of tracked
 # files, every file added, removed or untracked, and what the untracked ones

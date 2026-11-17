@@ -5,7 +5,7 @@ description = "Implements a task, reviews it, and sends the review's must_fix fi
 #   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
 # implement and review get this run's inputs of the same names. A review that
 # leaves .tmp/review/findings.md sends the run back to implement, whose
-# task-init takes the findings over as feedback, so the coder only fixes them.
+# task init takes the findings over as feedback, so the coder only fixes them.
 # That happens once: findings the second review leaves ask a person.
 # Nothing is committed or pushed.
 
@@ -30,7 +30,7 @@ kind = "shell-gate"
 description = "Passes when the review left no must_fix findings, and otherwise sends them back to implement."
 needs = ["review"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev review-findings --exit-code"]
+run = ["looprail-dev review findings --exit-code"]
 accept_exit = [0]
 on_fail = "implement"
 max_loops = 1

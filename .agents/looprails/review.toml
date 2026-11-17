@@ -40,7 +40,7 @@ llm = [
 kind = "shell"
 description = "Clears the findings of an earlier review and writes the change against main, committed or not, to a diff file."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev review-findings --clear", "looprail-dev diff-compute > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev review findings --clear", "looprail-dev diff compute > $NBOT_LR_OUTPUTS"]
 
 [step.diff.outputs]
 file = { type = "string", description = "The absolute path of the diff of the change against main.", min_length = 1 }

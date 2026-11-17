@@ -5,7 +5,7 @@ The task is in `.tmp/task/task.md`.
 - If `.tmp/task/feedback.md` exists, the task is already implemented in this checkout and a review found problems with it. Do not start over or redo what is there. Read the change (`git status`, `git diff`), then fix only the issues the feedback names.
 - Otherwise, implement the task.
 
-If `.tmp/checks/` holds `*.failure` files, the repository checks failed on your last change: each file is named after its check and holds its output, and `looprail-dev list-checks --failed` lists them. Fix what they report. Never weaken, skip or delete a check or a test to make it pass.
+If `.tmp/checks/` holds `*.failure` files, the repository checks failed on your last change: each file is named after its check and holds its output, and `looprail-dev check list --failed` lists them. Fix what they report. Never weaken, skip or delete a check or a test to make it pass.
 
 If `.tmp/tests.failure` exists, every check passed but `looprail-dev test all` failed on your last change: the file holds its output. Fix the code or the test it names, and never skip or delete a test to pass.
 

@@ -1,7 +1,8 @@
 # The findings the review loop leaves in a checkout.
-use common.nu *
+use shared.nu *
 
-export def findings-file [top: path] { $top | path join .tmp review findings.md }
+# Commands for the review's findings.
+export def "main review" [] { help main review }
 
 # The review's findings files, by category.
 const categories = [
@@ -14,7 +15,7 @@ const categories = [
 #
 # Prints nothing when the last review found none. --clear removes the file
 # before a review starts. --exit-code exits 1 when there are findings, for a gate.
-export def "main review-findings" [
+export def "main review findings" [
   --clear # remove the findings of an earlier review
   --exit-code # exit 1 when there are findings
 ] {
@@ -58,7 +59,7 @@ export def followup-body [issue: int, pr: string, found: list] {
 # Reads .tmp/review/findings.md (must_fix left unfixed),
 # optional-findings.md and ignored-findings.md. Files nothing when all are
 # empty. Prints {"url": <the issue's URL, or empty>}.
-export def "main followup" [
+export def "main review followup" [
   issue: int # the issue the reviewed change closes
   title: string # that issue's title
   pr: string # the merged pull request's URL
