@@ -4,7 +4,7 @@ _looprail_dev() {
     opts="check list-checks task-init diff-compute review-findings worktree-add worktree-remove merge-main merge-broken merge-commit main-update commit ticket pr-open pr-merge followup wave-plan wave-done wave-report release-check release-docs release-version release-build release-publish lint test gen run demo"
   else
     case $cmd in
-      check) opts="all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build --staged" ;;
+      check) opts="all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security --staged" ;;
       list-checks) opts="--failed --exit-code" ;;
       task-init) opts="--feedback" ;;
       merge-broken) opts="true false" ;;
