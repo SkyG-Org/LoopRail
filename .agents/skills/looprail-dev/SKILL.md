@@ -5,7 +5,7 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 
 # Using `looprail-dev`
 
-`looprail-dev` is in `nix develop` (source: `nix/dev/looprail-dev/`, nushell modules). Run it from anywhere in the repo. Use it instead of typing `gofmt`, `staticcheck` or `go run ./internal/spec/gen` by hand, so you run the same steps the local gates do.
+`looprail-dev` is in `nix develop` (source: `nix/dev/looprail-dev/`, nushell modules). Run it from anywhere in the repo. Use it instead of typing `gofmt`, `staticcheck` or `go run` of the generator by hand, so you run the same steps the local gates do.
 
 ```
 looprail-dev check <name>|all [--staged]
@@ -55,7 +55,7 @@ looprail-dev <command> --help
 - `wave-plan`, `wave-done` and `wave-report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
 - `release-check`, `release-docs`, `release-version`, `release-build` and `release-publish` run the release looprail. `release-check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` (or `nbot-lr-`) release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release-docs` commits what docs-sync changed on main and pushes main. `release-version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release-build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release-publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
 - The git commands that change refs retry while another git process holds a lock, since parallel tickets share one repository.
-- The code lives in `nix/dev/looprail-dev/`, one nushell module per use case.
+- The code lives in `nix/dev/looprail-dev/`, one nushell module per use case. The Go packages it runs (each Go check's packages and filters, the generator, the binary's build target, and the `read_by_tests` map of `test affected`) live in `nix/dev/go-packages.toml`, read from the checkout on every command: moving a package means editing that file, with no shell re-entry. Never write a package path into the `.nu` sources.
 - `lint` rewrites what a formatter can fix (`gofmt -w` in `looprail/`, `nixpkgs-fmt` on every `.nix` file), then runs `go vet` and `staticcheck`, which only report. Every step runs even when one fails, and the exit code is non-zero if any failed. Fix what the report names by hand and run it again. `--watch` reruns on every change.
 - `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns.
 - `test` and `gen` are in the `looprail-testing` and `looprail-codegen` skills.

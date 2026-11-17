@@ -6,7 +6,7 @@ use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use common.nu [merge-base]
+use common.nu [merge-base go-packages packages_file]
 use branch.nu *
 use ticket.nu *
 use wave.nu *
@@ -69,6 +69,42 @@ def "test every check is a hook and completes" [] {
     for name in $names {
       assert str contains $text $name $"($file) does not complete ($name)"
     }
+  }
+}
+
+def error-of [run: closure] {
+  try { do $run; null } catch {|e| $e.msg }
+}
+
+def "test the packages file is read from the given checkout and names the file and key it lacks" [] {
+  let top = repo
+  let file = $top | path join $packages_file
+  assert str contains (error-of { go-packages $top binary }) $"($packages_file) is missing"
+  mkdir ($file | path dirname)
+  "binary = [" | save $file
+  assert str contains (error-of { go-packages $top binary }) $"($packages_file) is not valid TOML"
+  "binary = \"./cmd\"\n[checks]\nstd = [{ run = \"^TestX\", packages = [\"./a\", \"./b\"] }, { skip = \"^TestY\", packages = [\"./c\"] }]\nmcp = [{ run = \"^TestZ\" }]\nacp = [{ packages = \"./d\" }]\n" | save --force $file
+  assert equal (go-packages $top binary) "./cmd"
+  assert equal (go-test-runs $top std) [[-run "^TestX" ./a ./b] [-skip "^TestY" ./c]]
+  assert equal (error-of { go-packages $top generator }) $"($packages_file) has no key generator."
+  assert equal (error-of { go-test-runs $top shell }) $"($packages_file) has no key checks.shell."
+  assert equal (error-of { go-test-runs $top mcp }) $"($packages_file) has no key checks.mcp.0.packages."
+  assert str contains (error-of { go-test-runs $top acp }) "checks.acp.0.packages is not a list"
+  rm --recursive --force $top
+}
+
+def "test every package in the packages file is in the checkout" [] {
+  let top = ^git rev-parse --show-toplevel | str trim
+  let go = $top | path join looprail
+  let checks = registry | columns | where {|name| (go-packages $top checks | get --optional $name) != null }
+  assert equal $checks [generated format std mcp acp shell]
+  let packages = $checks | each {|name| go-test-runs $top $name | flatten | where {|a| $a | str starts-with "." } } | flatten
+  for dir in ([(go-packages $top generator) (go-packages $top binary)] ++ $packages) {
+    assert ($go | path join $dir | path exists) $"looprail/($dir) is not in the checkout"
+  }
+  for read in (go-packages $top read_by_tests | transpose file dirs) {
+    assert ($top | path join $read.file | path exists) $"($read.file) is not in the checkout"
+    for dir in $read.dirs { assert ($top | path join $dir | path exists) $"($dir) is not in the checkout" }
   }
 }
 
@@ -341,6 +377,8 @@ def main [] {
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
+    { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
+    { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
     { name: "task-init takes over the review findings as feedback", run: { test task-init takes over the review findings as feedback } }
     { name: "worktree-add makes an untracked branch from origin/main and reuses only its own", run: { test worktree-add makes an untracked branch from origin/main and reuses only its own } }

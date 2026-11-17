@@ -9,9 +9,10 @@ export def "main gen" [
   what: string = "all"
   --check # fail if generating changes any file
 ] {
+  let generator = go-packages (root) generator
   let steps = [
-    { name: "spec", run: { cd (go-dir); ^go run ./internal/spec/gen } }
-    { name: "pages", run: { cd (go-dir); ^go run ./internal/spec/gen -pages } }
+    { name: "spec", run: { cd (go-dir); ^go run $generator } }
+    { name: "pages", run: { cd (go-dir); ^go run $generator -pages } }
   ]
   let chosen = match $what {
     "all" => ($steps | where name != "pages")

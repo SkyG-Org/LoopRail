@@ -32,6 +32,35 @@ def --wrapped go-test [c: record, ...args: string] {
   logged $c.log go test -count=1 -timeout=5m ...$args | ignore
 }
 
+# The go test runs the packages file lists for the check NAME, each as its arguments.
+export def go-test-runs [top: path, name: string] {
+  let runs = go-packages $top checks $name
+  if ($runs | describe) !~ '^(list|table)' {
+    error make --unspanned { msg: $"($packages_file): checks.($name) is not a list of runs." }
+  }
+  mut args = []
+  for r in ($runs | enumerate) {
+    let key = $"checks.($name).($r.index).packages"
+    let packages = if ($r.item | describe) =~ '^record' { $r.item.packages? } else { null }
+    if $packages == null {
+      error make --unspanned { msg: $"($packages_file) has no key ($key)." }
+    }
+    if ($packages | describe) !~ '^list<string>' {
+      error make --unspanned { msg: $"($packages_file): ($key) is not a list of packages." }
+    }
+    $args ++= [[
+      ...(if $r.item.run? != null { [-run $r.item.run] } else { [] })
+      ...(if $r.item.skip? != null { [-skip $r.item.skip] } else { [] })
+      ...$packages
+    ]]
+  }
+  $args
+}
+
+def go-tests [c: record, name: string] {
+  for args in (go-test-runs $c.root $name) { go-test $c ...$args }
+}
+
 # Fails while a file is unmerged or any file holds a conflict marker line.
 def conflicts [c: record] {
   if not $c.staged {
@@ -80,12 +109,12 @@ export def registry [] {
     vet: {|c| cd ($c.root | path join looprail); logged $c.log go vet ./... | ignore }
     staticcheck: {|c| cd ($c.root | path join looprail); logged $c.log staticcheck ./... | ignore }
     tidy: {|c| cd ($c.root | path join looprail); logged $c.log go mod tidy -diff | ignore }
-    generated: {|c| go-test $c -run '^TestSpecMatchesTheCommittedFiles$' .; go-test $c ./internal/guidedoc }
-    format: {|c| go-test $c ./internal/spec ./internal/rules ./internal/looprail ./internal/tmpl }
-    std: {|c| go-test $c ./internal/std }
-    mcp: {|c| go-test $c ./internal/mcpserver }
-    acp: {|c| go-test $c -skip '^(TestClaude|TestACPContract)' ./internal/harness }
-    shell: {|c| go-test $c -run '^TestShell' ./internal/kinds }
+    generated: {|c| go-tests $c generated }
+    format: {|c| go-tests $c format }
+    std: {|c| go-tests $c std }
+    mcp: {|c| go-tests $c mcp }
+    acp: {|c| go-tests $c acp }
+    shell: {|c| go-tests $c shell }
     tooling: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore }
     security: {|c| security $c }
     nix-build: {|c|

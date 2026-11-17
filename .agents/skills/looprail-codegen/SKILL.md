@@ -5,7 +5,7 @@ description: Use when a change to the LoopRail repo touches the looprail file fo
 
 # Generated files
 
-Run `looprail-dev gen` after the change, and commit what it rewrites. `looprail-dev gen --check` fails when generating would change a file, which is what to run before you push.
+Run `looprail-dev gen` after the change, and commit what it rewrites. The generator's package is `generator` in `nix/dev/go-packages.toml`, which looprail-dev reads from the checkout. `looprail-dev gen --check` fails when generating would change a file, which is what to run before you push.
 
 | Generator | Reads | Writes | Run it when you change |
 | --- | --- | --- | --- |

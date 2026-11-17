@@ -20,9 +20,16 @@ fix dependency metadata. Review those changes yourself.
 | `mcp`         | All `internal/mcpserver` tests, including catalog/tool/state agreement                                                                                        |
 | `acp`         | `internal/harness` tests except `TestClaude*` and `TestACPContract*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
 | `shell`       | `TestShell*` in `internal/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                            |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions                                       |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `list-checks`, staged snapshot isolation, hooks and completions, the packages file                   |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
 | `security`    | `govulncheck ./...` for known vulnerabilities in reachable dependencies, then `gitleaks` for secrets: the history of a checkout, or the files of a `--staged` snapshot |
+
+The packages of `generated`, `format`, `std`, `mcp`, `acp` and `shell`, with
+their `-run` and `-skip` filters, come from `nix/dev/go-packages.toml`, which
+looprail-dev reads from the checkout under check (the index snapshot with
+`--staged`) every time. A change that moves a Go package updates that file, and
+the installed looprail-dev runs the new paths without re-entering `nix develop`.
+The `tooling` check fails when a path it lists is not in the checkout.
 
 Go check runs use `-count=1` and a five-minute per-package timeout. The ACP check
 does not call a paid model or depend on credentials. These are regression checks
