@@ -380,10 +380,31 @@ type Task struct {
 	Waiting func(string)
 	// Retry is set when a person answered the step's failure with retry.
 	Retry *Retry
+	// Session holds the live session of the step's named agent for its
+	// lifetime key. Nil gives the unit a session of its own, closed when
+	// it ends.
+	Session SessionSlot
 	// SummaryWait is how long an agent step that fails may take, in its own
 	// session before it closes, to summarise the failure for the person the
 	// engine will ask about it. Zero asks for no summary.
 	SummaryWait time.Duration
+}
+
+// Session is a live agent session the engine keeps between units.
+type Session interface {
+	Close() error
+}
+
+// SessionSlot is where the engine keeps the live session of one named
+// agent's lifetime key. It closes what the slot holds once the lifetime
+// ends.
+type SessionSlot interface {
+	// Live returns the session the slot holds, or nil.
+	Live() Session
+	// Hold makes s the slot's live session.
+	Hold(s Session)
+	// Drop closes the live session and empties the slot.
+	Drop()
 }
 
 type Result struct {
