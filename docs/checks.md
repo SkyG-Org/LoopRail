@@ -93,6 +93,18 @@ catch up. `go test -short` skips it. Nothing calls api.openai.com or OpenRouter.
 With `LOOPRAIL_HARNESS_TESTS=1` each of those skips is a failure instead; only
 `-short` still skips it.
 
+## System One live tests
+
+`TestLive*` in `looprail/internal/systemone/live_test.go` talk to the real System
+One API at `https://api.typesafe.ai/v1`, through the `jev` backend from
+`systemone.Lookup("jev")`.
+
+- They need `TYPESAFE_API_KEY`.
+- They skip under `-short`, when `TYPESAFE_API_KEY` is not set, and when the API
+  is overloaded or unreachable.
+- With `LOOPRAIL_HARNESS_TESTS=1` every skip except `-short` is a failure.
+- The weekly contract-tests workflow does not run them: its jobs have no API key.
+
 ## Scheduled contract job
 
 `.github/workflows/contract-tests.yml` runs these contract tests weekly, and by
