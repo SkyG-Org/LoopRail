@@ -107,7 +107,7 @@ type Limit struct {
 // Status is what get_looprail_status reports about one run.
 type Status struct {
 	ID        string     `json:"run_id"`
-	Looprail  string     `json:"workflow,omitempty"`
+	Looprail  string     `json:"loop,omitempty"`
 	File      string     `json:"file,omitempty"`
 	Dir       string     `json:"dir"`
 	State     State      `json:"state"`

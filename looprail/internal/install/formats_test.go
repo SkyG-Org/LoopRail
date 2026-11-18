@@ -137,7 +137,7 @@ func TestWriteMergesAgainWhenFileChanges(t *testing.T) {
 				return nil, err
 			}
 		}
-		return append(old, "nbot\n"...), nil
+		return append(old, "added\n"...), nil
 	})
 	if status != Updated || msg != "" {
 		t.Errorf("%s %s", status, msg)
@@ -145,7 +145,7 @@ func TestWriteMergesAgainWhenFileChanges(t *testing.T) {
 	if calls != 2 {
 		t.Errorf("merged %d times, want 2", calls)
 	}
-	if got, _ := os.ReadFile(path); string(got) != "a\nb\nnbot\n" {
+	if got, _ := os.ReadFile(path); string(got) != "a\nb\nadded\n" {
 		t.Errorf("file %q", got)
 	}
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
@@ -161,7 +161,7 @@ func TestWriteGivesUpOnAFileThatKeepsChanging(t *testing.T) {
 		if err := os.WriteFile(path, []byte(theirs), 0o644); err != nil {
 			return nil, err
 		}
-		return append(old, "nbot"...), nil
+		return append(old, "added"...), nil
 	})
 	if status != Failed || !strings.Contains(msg, "changed while looprail was writing it, 3 times") {
 		t.Errorf("%s %s", status, msg)

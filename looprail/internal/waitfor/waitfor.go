@@ -1,6 +1,5 @@
 // Package waitfor is the tests' wait for something that happens in the
-// background. looprail imports nothing from nbot/internal, so this is its
-// own copy of testutil.WaitFor.
+// background.
 package waitfor
 
 import (

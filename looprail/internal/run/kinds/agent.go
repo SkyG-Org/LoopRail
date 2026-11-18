@@ -504,7 +504,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	b.bind(&u)
 	s, err := harness.Start(ctx, harness.Spec{
 		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers,
-		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), spec.EnvPair(RunDirEnv, u.runDir)...),
+		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
 		Final:     func(text string) bool { _, err := LastJSON(text); return err == nil },

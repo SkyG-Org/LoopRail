@@ -6,7 +6,6 @@ result-*
 # local tooling and state
 .direnv/
 .looprail/
-.nbot-wf/
 .pi/
 .tmp/
 .worktree*

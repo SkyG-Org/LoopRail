@@ -15,7 +15,7 @@ demo = "internal/cli/testdata/demo"
 # Each check runs `go test` once per item: its packages, with -run or -skip when given.
 [checks]
 generated = [
-  { run = "^TestSpecMatchesTheCommittedFiles$", packages = ["./internal/cli"] },
+  { run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName)$", packages = ["./internal/cli"] },
   { packages = ["./internal/docgen/guidedoc"] },
 ]
 format = [

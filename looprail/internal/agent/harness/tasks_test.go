@@ -65,7 +65,7 @@ func TestTheClientDeclaresAsyncTasks(t *testing.T) {
 func TestTheTurnWaitsForABackgroundTaskAndItsAutonomousTurn(t *testing.T) {
 	w := &waits{}
 	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute}), "-air",
-		"-before", acptest.Script("spawn:b1:shell:nbot-dev test affected"),
+		"-before", acptest.Script("spawn:b1:shell:looprail-dev test affected"),
 		"-reply", "I'll wait for the background notification.",
 		"-after", acptest.Script("state:b1:completed", "turn:1", "say:The tests pass.\n", `say:{"ok":`, `say:true}`, "turn-end:1"))
 	if err != nil {

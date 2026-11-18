@@ -131,7 +131,7 @@ env = { A = "a\u0000b" }
 Do it.
 ```
 
-<a id="env-reserved"></a>**`env-reserved`**: A step's `env` sets a variable looprail uses itself. The example [`env-reserved`](../kinds/agent.md#example-env-reserved) fails with `step.code.env.PATH: PATH is reserved; a step's env may not set PATH, PWD, or a variable starting with NBOT_LR_, which looprail uses itself`.
+<a id="env-reserved"></a>**`env-reserved`**: A step's `env` sets a variable looprail uses itself. The example [`env-reserved`](../kinds/agent.md#example-env-reserved) fails with `step.code.env.PATH: PATH is reserved; a step's env may not set PATH, PWD, or a variable starting with LOOPRAIL_, which looprail uses itself`.
 
 <a id="failover"></a>**`failover`**: `failover` is not one of the failovers. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.failover: "nobody" is not a failover; use human or agent`:
 

@@ -15,7 +15,7 @@ The [step fields](../steps.md#step-fields) table describes each field.
 
 The agent is written inline on the step or named, as [Agents](../agents.md) describes. The prompt is the rendered brief, then a note listing the fields the final JSON must hold; a failover adds the failure. A turn that ends for any reason but the end of the turn fails the step.
 
-An agent or agent-gate step's last message must end with a JSON object holding its outputs. A harness that reports its background tasks through the AIR `asyncTasks` extension, as claude-agent-acp does, can end its turn while a command or a monitor it started in the background still runs, and carry on in a turn of its own once the task ends. The step then goes on until no task and no such turn is live, and the last message is the last one the agent wrote. While it waits, the step's `waiting` says for what, as in "2 background tasks: nbot-dev test affected, sleep 60", and its folder's `tasks.jsonl` records each task update. A wait that goes the step's `idle_limit` with no update fails the step, naming the tasks. A last message without the JSON when nothing is live fails the step as before, and with a harness that reports no background tasks, the error says so.
+An agent or agent-gate step's last message must end with a JSON object holding its outputs. A harness that reports its background tasks through the AIR `asyncTasks` extension, as claude-agent-acp does, can end its turn while a command or a monitor it started in the background still runs, and carry on in a turn of its own once the task ends. The step then goes on until no task and no such turn is live, and the last message is the last one the agent wrote. While it waits, the step's `waiting` says for what, as in "2 background tasks: looprail-dev test affected, sleep 60", and its folder's `tasks.jsonl` records each task update. A wait that goes the step's `idle_limit` with no update fails the step, naming the tasks. A last message without the JSON when nothing is live fails the step as before, and with a harness that reports no background tasks, the error says so.
 
 <a id="example-agent-env"></a>**An agent step's `env` is merged over the environment the harness gets.** (`agent-env`) Loads.
 
@@ -107,5 +107,5 @@ Fix it.
 ```
 
 ```
-step.code.env.PATH: PATH is reserved; a step's env may not set PATH, PWD, or a variable starting with NBOT_LR_, which looprail uses itself
+step.code.env.PATH: PATH is reserved; a step's env may not set PATH, PWD, or a variable starting with LOOPRAIL_, which looprail uses itself
 ```

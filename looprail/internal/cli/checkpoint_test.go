@@ -22,7 +22,7 @@ work = { type = "string", description = "The work." }
 kind = "shell"
 description = "Runs a."
 cwd = "{{ inputs.work }}"
-run = ["echo a >> log", "echo first=1 >> $NBOT_LR_OUTPUTS"]
+run = ["echo a >> log", "echo first=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 first = { type = "int", description = "The first." }
@@ -33,7 +33,7 @@ description = "Runs b."
 needs = ["a"]
 cwd = "{{ inputs.work }}"
 run = [
-  "echo b0 >> log; echo x=kept >> $NBOT_LR_OUTPUTS",
+  "echo b0 >> log; echo x=kept >> $LOOPRAIL_OUTPUTS",
   "echo b1 >> log; if [ ! -f flag ]; then touch flag waiting; sleep 60; fi",
   "echo b2-{{ steps.a.outputs.first }} >> log",
 ]
@@ -127,7 +127,7 @@ max_parallel = 1
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["""echo '{"items":[1,2,3]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"items":[1,2,3]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
 items = { type = "list", description = "The items." }

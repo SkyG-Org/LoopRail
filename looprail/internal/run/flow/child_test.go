@@ -61,7 +61,7 @@ ticket = { type = "int", description = "The ticket." }
 [[step.probe]]
 kind = "shell"
 description = "Probes."
-run = ["printf '{\"verdict\":\"fine %s\"}' {{ inputs.ticket }} > \"$NBOT_LR_OUTPUTS\""]
+run = ["printf '{\"verdict\":\"fine %s\"}' {{ inputs.ticket }} > \"$LOOPRAIL_OUTPUTS\""]
 [step.probe.outputs]
 verdict = { type = "string", description = "What it found." }
 `)
@@ -69,7 +69,7 @@ verdict = { type = "string", description = "What it found." }
 [[step.list]]
 kind = "shell"
 description = "Lists the tickets."
-run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$NBOT_LR_OUTPUTS\""]
+run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
 items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
 [[step.w]]
@@ -188,7 +188,7 @@ provider = "claude"
 [[step.list]]
 kind = "shell"
 description = "Lists the tickets."
-run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$NBOT_LR_OUTPUTS\""]
+run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
 items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
 [[step.w]]

@@ -54,7 +54,7 @@ Update the matching doc in the same change:
 
 - looprail's line protocol → the types in `looprail/internal/front/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/front/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec` and the descriptions, page templates (`pages/`) and examples in `internal/docgen/specdoc`, written into the pages of `docs/spec/` and `looprail/looprail.schema.json`. `docs/spec/README.md` is the index, with a page per subject, one per step kind (`kinds/`) and one per rule group (`rules/`); a new kind needs its page template, a new rule group its line in `groupDescs`, or the generator fails naming it.
 - Install and upgrade → `docs/looprail-install.md`, and `README.md` for the overview.
-- Workflow → "How work runs" in this file, the looprails in `.agents/looprails/` with their briefs, and the repo's looprails in `README.md` ("In this repo").
+- Loops → "How work runs" in this file, the looprails in `.agents/looprails/` with their briefs, and the repo's looprails in `README.md` ("In this repo").
 - Rules → this file.
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.
@@ -63,7 +63,7 @@ Never edit the pages of `docs/spec/`, `PROTOCOL.md`, `MCP.md`'s generated tables
 
 ## Git
 
-- Work where "How work runs" puts you: in an isolated worktree on the work branch by default, and in the main checkout on `main` only when the human explicitly asks for that. Every ask is routed by its scope, never by the files it touches: a Markdown-only change gets no exception. Never edit any checkout or worktree but the one you were given. Inside nbot, you return the changes for review and commit nothing unless asked.
+- Work where "How work runs" puts you: in an isolated worktree on the work branch by default, and in the main checkout on `main` only when the human explicitly asks for that. Every ask is routed by its scope, never by the files it touches: a Markdown-only change gets no exception. Never edit any checkout or worktree but the one you were given. If the system running you reviews changes itself, return them for review and commit nothing unless asked.
 - Commit to the work branch and push it routinely, always with the full refspec: `git push -u origin <branch>:refs/heads/<branch>`. A branch that tracks main can otherwise push to main, even when you name the branch.
 - Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge. Asking for a release is asking for `release`'s docs commit and push to `main`. Starting `single-ticket` or `wave-tickets` is asking for the merge of their pull requests.
 - Merge pull requests with a normal merge commit (`gh pr merge <pr> --merge`), never squash or rebase.

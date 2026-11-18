@@ -11,7 +11,7 @@ A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> 
 
 The outputs a kind sets are never declared, so they carry no `description`: a declared output needs one, and these are exempt. Writing one for them is not a way to describe them either: a human or decision-model step that sets `outputs` fails because its kind has none, and an agent-gate that declares `verdict` fails because it is the gate's own.
 
-A shell step's commands write the outputs to the file named by `$NBOT_LR_OUTPUTS`, which is empty when the step starts: either `KEY=value` lines, appended by any of the commands, a later line winning, or one JSON object. A `list` must be written as JSON. `$NBOT_LR_RUN_DIR` holds the run folder's absolute path, for files a later step reads. An agent step's last message must end with one JSON object holding the outputs (a closing code fence after it is allowed); the prompt lists the fields it must hold.
+A shell step's commands write the outputs to the file named by `$LOOPRAIL_OUTPUTS`, which is empty when the step starts: either `KEY=value` lines, appended by any of the commands, a later line winning, or one JSON object. A `list` must be written as JSON. `$LOOPRAIL_CURRENT_RUN_DIR` holds the run folder's absolute path, for files a later step reads. An agent step's last message must end with one JSON object holding the outputs (a closing code fence after it is allowed); the prompt lists the fields it must hold.
 
 ### Output fields
 
@@ -45,7 +45,7 @@ Written as `items = { <field> = { ... } }`, on a `list`.
 | `max` | number |  | A number's upper bound. Not below `min`. |
 | `items` | table of `<field>` to [item field](#item-field-fields) |  | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
 
-<a id="example-shell-outputs"></a>**A shell step writes its outputs to `$NBOT_LR_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
+<a id="example-shell-outputs"></a>**A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
 
 ```toml
 name = "outputs"
@@ -54,8 +54,8 @@ name = "outputs"
 kind = "shell"
 description = "Opens a pull request."
 run = [
-  "gh pr create --fill | tail -1 | sed 's/^/url=/' >> $NBOT_LR_OUTPUTS",
-  "echo draft=true >> $NBOT_LR_OUTPUTS",
+  "gh pr create --fill | tail -1 | sed 's/^/url=/' >> $LOOPRAIL_OUTPUTS",
+  "echo draft=true >> $LOOPRAIL_OUTPUTS",
 ]
 
 [step.pr.outputs]
@@ -66,7 +66,7 @@ draft = { type = "bool", description = "Whether it opened as a draft." }
 kind = "shell"
 description = "Lists the files the change touched."
 needs = ["pr"]
-run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
 files = { type = "list", description = "The paths of the changed files." }
@@ -80,7 +80,7 @@ name = "outputs"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
-run = ["echo n=1 >> $NBOT_LR_OUTPUTS"]
+run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = { type = "int", description = "The n.", default = 0 }
@@ -98,7 +98,7 @@ name = "outputs"
 [[step.count]]
 kind = "shell"
 description = "Counts the Go files."
-run = ["echo n=$(ls *.go | wc -l) >> $NBOT_LR_OUTPUTS"]
+run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 n = { type = "int" }

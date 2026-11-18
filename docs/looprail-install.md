@@ -1,10 +1,10 @@
 # Installing looprail
 
-<img src="../assets/looprails.jpg" alt="nBot Looprails" width="160" align="right">
+<img src="../assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
 looprail runs looprail files, which list the steps of a job. The [README](../README.md) has its commands, and [looprail.html](looprail.html) puts the whole guide on one page you can send.
 
-The binary stands alone: a machine that only runs looprails needs no systemd-nspawn, btrfs or Slack. A container that nbot starts already has `looprail` on its `PATH`. To install nbot itself, see the nbot repo's `docs/nbot-install.md`.
+The binary stands alone: a machine that only runs looprails needs no systemd-nspawn, btrfs or Slack.
 
 ## Get the binary
 
@@ -103,17 +103,6 @@ The MCP server is pi's child process, so when pi exits, the server stops its run
 
 The server's tools are in the [MCP reference](../looprail/MCP.md).
 
-## Upgrading from nbot-wf
-
-looprail was called nbot-wf, and looprails were called workflows. Until the next release the old names still work, and each one says it is deprecated:
-
-- A project's `.nbot-wf/` folder moves to `.looprail/` the first time looprail looks for runs there, and a link takes its place, with a warning on stderr. Older runs stay listed and resumable, and an nbot-wf still running writes where looprail reads. The moved folder gets its own `.gitignore`.
-- Looprail files in `.agents/workflows/` are found when the folder has no `.agents/looprails/`, with a warning on stderr the first time.
-- looprail reads `NBOT_WF_MODELS`, `NBOT_WF_MCP_SERVERS` and `NBOT_WF_KILL_AFTER` when the `NBOT_LR_` variable is unset, with a warning on stderr the first time. It sets `NBOT_WF_OUTPUTS` and `NBOT_WF_RUN_DIR` for a step next to the new ones.
-- The MCP server answers the old tool names (`start_workflow`, `get_workflow_status` and the rest) and the resources `nbot://workflows/spec` and `nbot://workflows/guide`. A file's own tool is now `looprail_<name>`.
-
-`looprail install` registers the server as `looprail` and leaves an `nbot-wf` registration in place. Remove that one by hand, or the harness starts both servers.
-
 ## Upgrading from `[[run]]` blocks
 
 A `[[run]]` block is now a step of kind `looprail`. A file that still has `[[run]]` fails to load with `unknown field`. There is no fallback, so convert each block:
@@ -125,7 +114,6 @@ A `[[run]]` block is now a step of kind `looprail`. A file that still has `[[run
 | no `name` (`run`, `run-1`, `run-2`, …) | pick a name, and use it in every `needs` and `steps.` reference that used the old one |
 | | `description`, required as on every step |
 | `looprail`, `needs`, `for_each` | unchanged |
-| `workflow = "…"` | `looprail = "…"` |
 | `[[run.override]]` | `[[step.<name>.override]]`, after its step |
 
 Before:

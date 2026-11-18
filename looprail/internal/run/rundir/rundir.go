@@ -27,7 +27,7 @@ const (
 )
 
 type State struct {
-	Looprail string `json:"workflow"`
+	Looprail string `json:"loop"`
 	File     string `json:"file,omitempty"`
 	// Project is the absolute folder the run started in, which File and
 	// the looprail steps' paths are relative to.

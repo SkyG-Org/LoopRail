@@ -20,7 +20,7 @@ const (
 
 // ResourceURI is the MCP resource of the index; each other page is the
 // resource ResourceURI/<name>.
-const ResourceURI = "nbot://looprails/spec"
+const ResourceURI = "looprail://spec"
 
 const schemaID = "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail/looprail.schema.json"
 

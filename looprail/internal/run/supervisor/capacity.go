@@ -53,7 +53,7 @@ type RunShare struct {
 
 type RunCapacity struct {
 	ID        string     `json:"run_id"`
-	Looprail  string     `json:"workflow,omitempty"`
+	Looprail  string     `json:"loop,omitempty"`
 	State     State      `json:"state"`
 	LastEvent *time.Time `json:"last_event,omitempty"`
 	Limited   []string   `json:"limited,omitempty"`

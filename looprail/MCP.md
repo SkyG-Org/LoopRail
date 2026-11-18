@@ -1,6 +1,6 @@
 # MCP
 
-<img src="assets/looprails.jpg" alt="nBot Looprails" width="160" align="right">
+<img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
 `looprail mcp` is an MCP (Model Context Protocol) server over stdio. It lets an agent validate, list, start, watch, answer, stop and resume looprail runs through tools. Stdout carries MCP messages only. The server's own lines go to stderr.
 
@@ -27,7 +27,7 @@ Each run is a child process, `looprail run --std`, in its own run folder, `<LOOP
 
 - `cancel_looprail` sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.
 - A run found at startup that stopped before it finished is `interrupted`. It is never started again on its own.
-- If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with `NBOT_LR_KILL_AFTER`, which the run unsets so its steps never inherit it.
+- If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with `LOOPRAIL_KILL_AFTER`, which the run unsets so its steps never inherit it.
 
 A run waits on a pending request of one of three kinds:
 
@@ -59,7 +59,7 @@ The last output in a status leaves out colour codes and the harness's debug line
 | `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint. |
 | `get_looprail_capacity` | none | Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel. |
 | `get_looprail_file_spec` | `page` | Return the looprail file format, one page at a time. |
-| `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource nbot://looprails/guide. |
+| `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide. |
 
 ### `validate_looprail`
 
@@ -162,7 +162,7 @@ Show the active runs, the steps of each kind (agent, shell, mcp, api) running in
 
 ### `get_looprail_file_spec`
 
-Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource nbot://looprails/spec/<page>; the index is the resource nbot://looprails/spec. A page that does not exist is an error that lists the pages.
+Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource looprail://spec/<page>; the index is the resource looprail://spec. A page that does not exist is an error that lists the pages.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
@@ -174,11 +174,9 @@ Return the looprail file format, one page at a time. With no page, the index: wh
 
 ### `get_looprail_guide`
 
-Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource nbot://looprails/guide.
+Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide.
 
 <!-- END generated tools -->
-
-Until the next release the server also answers each tool under its old name, with `workflow` in place of `looprail` (`start_workflow`, `get_workflow_status`, `list_workflows` and the rest). Those tools' descriptions say they are deprecated. The resources also answer under `nbot://workflows/spec`, `nbot://workflows/spec/<page>` and `nbot://workflows/guide`.
 
 ## Looprail tools
 
@@ -214,9 +212,9 @@ The server checks the looprail folders every two seconds, and before each `tools
 
 | URI | Holds |
 | --- | --- |
-| `nbot://looprails/spec` | The index of the looprail file format, the same text as `looprail spec`: what a looprail is, a first looprail, and every page with its resource. |
-| `nbot://looprails/spec/<page>` | One page of the format, such as `nbot://looprails/spec/kinds/api`, the same text as `looprail spec <page>`. The server lists one resource per page. |
-| `nbot://looprails/guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
+| `looprail://spec` | The index of the looprail file format, the same text as `looprail spec`: what a looprail is, a first looprail, and every page with its resource. |
+| `looprail://spec/<page>` | One page of the format, such as `looprail://spec/kinds/api`, the same text as `looprail spec <page>`. The server lists one resource per page. |
+| `looprail://guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
 
 Each resource has a tool that returns the same text, because a client may only use tools.
 

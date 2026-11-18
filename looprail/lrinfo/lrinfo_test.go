@@ -62,3 +62,28 @@ func TestSpecIsStable(t *testing.T) {
 		t.Fatalf("spec starts %q", a[:min(len(a), 40)])
 	}
 }
+
+func TestRewriteChangesProseAndNotCode(t *testing.T) {
+	const doc = "## old title\n\nold text `old`\n\n### old heading\n"
+	rewrite := func(s string) string { return strings.ReplaceAll(s, "old", "new") }
+	_, blocks := MD{Rewrite: rewrite}.Sections(doc)
+	if len(blocks) != 1 || blocks[0].Title != "new title" || len(blocks[0].Sub) != 1 || blocks[0].Sub[0].Label != "new heading" {
+		t.Fatalf("blocks %+v", blocks)
+	}
+	if !strings.Contains(blocks[0].HTML, "<p>new text <code>old</code></p>") {
+		t.Errorf("html %q", blocks[0].HTML)
+	}
+	_, blocks = MD{}.Sections(doc)
+	if blocks[0].Title != "old title" || blocks[0].Sub[0].Label != "old heading" || !strings.Contains(blocks[0].HTML, "<p>old text ") {
+		t.Errorf("without Rewrite: %+v", blocks[0])
+	}
+}
+
+func TestSearchPrefixIsOnThePage(t *testing.T) {
+	if page := Page(Doc{SearchPrefix: "/tool "}); !strings.Contains(page, `<body data-search-prefix="/tool ">`) {
+		t.Error("the page does not carry the search prefix")
+	}
+	if page := Page(Doc{}); !strings.Contains(page, "<body>\n") {
+		t.Error("a page with no search prefix has an attribute for one")
+	}
+}

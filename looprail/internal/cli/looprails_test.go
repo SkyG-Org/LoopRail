@@ -75,7 +75,7 @@ func TestDemoLooprail(t *testing.T) {
 	script := func(name string, args ...string) (string, error) {
 		out := filepath.Join(t.TempDir(), "outputs.json")
 		cmd := exec.Command("sh", append([]string{filepath.Join(dir, name)}, args...)...)
-		cmd.Env = append(os.Environ(), "NBOT_LR_OUTPUTS="+out)
+		cmd.Env = append(os.Environ(), "LOOPRAIL_OUTPUTS="+out)
 		stdout, err := cmd.Output()
 		data, _ := os.ReadFile(out)
 		return string(stdout) + string(data), err

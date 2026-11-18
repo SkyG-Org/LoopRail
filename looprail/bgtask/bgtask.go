@@ -1,8 +1,9 @@
 // Package bgtask follows the background work an ACP agent reports with the
 // AIR asyncTasks extension, which claude-agent-acp speaks: background Bash
 // and Monitor tasks, and the autonomous turns that their notifications start
-// after the prompt has ended. nbot and looprail both use it to tell whether a
-// turn is still live when session/prompt returns.
+// after the prompt has ended. looprail, and any other program that drives an
+// ACP agent, uses it to tell whether a turn is still live when session/prompt
+// returns.
 //
 // Background subagents are not in it: the client never declares the AIR
 // backgroundSubagents capability, so a subagent keeps holding the prompt.
@@ -394,7 +395,7 @@ func (t *Tracker) busy() bool {
 }
 
 // Waiting says what a live turn waits for, such as "2 background tasks:
-// nbot-dev test, sleep 60", or "" when nothing is live.
+// looprail-dev test, sleep 60", or "" when nothing is live.
 func (t *Tracker) Waiting() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()

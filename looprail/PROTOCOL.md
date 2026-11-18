@@ -1,6 +1,6 @@
 # stdio protocol
 
-<img src="assets/looprails.jpg" alt="nBot Looprails" width="160" align="right">
+<img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
 `looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail's own messages go to stderr.
 
@@ -192,7 +192,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `tokens.context` | integer | The context size of a turn still running. |
 | `tokens.in` | integer | Input tokens of the turns that ended, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turns that ended. |
-| `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: nbot-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
+| `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
 
 ### `question`
 

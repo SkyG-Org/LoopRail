@@ -232,13 +232,12 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		}
 	}
 	page := lrinfo.Page(lrinfo.Doc{
-		Title:   "nBot Looprails guide",
-		Brand:   "nBot Looprails",
+		Title:   "LoopRail guide",
+		Brand:   "LoopRail",
 		Lead:    "Put a job's steps in a file and let a program run them. This guide covers how to run one, the file format, the MCP tools and the stdio protocol.",
 		Icon:    icon,
 		Picture: large,
 		Starts:  starts,
-		Other:   lrinfo.Link{Label: "nBot guide →", Href: "nbot.html"},
 		Nav:     nav,
 		Blocks:  blocks,
 	})
@@ -341,7 +340,7 @@ func stateRows(states []mcpserver.State) string {
 }
 
 func messageCards(msgs []std.Message, dir string) string {
-	kind, flow := "Event", "nBot Looprails writes it to stdout"
+	kind, flow := "Event", "LoopRail writes it to stdout"
 	if dir == "reply" {
 		kind, flow = "Reply", "you write it to stdin"
 	}
