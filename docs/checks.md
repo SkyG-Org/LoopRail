@@ -14,12 +14,12 @@ fix dependency metadata. Review those changes yourself.
 | `vet`         | `go vet ./...`                                                                                                                                                |
 | `staticcheck` | `staticcheck ./...`                                                                                                                                           |
 | `tidy`        | `go mod tidy -diff`; fails on untidy go.mod/go.sum without rewriting them                                                                                     |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/docgen/guidedoc` tests; checks the generated spec pages in `docs/spec/` (stale, missing or extra), schema, PROTOCOL, MCP and guide without rewriting them |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` plus `internal/docgen/guidedoc` tests; checks the generated spec pages in `docs/spec/` (stale, missing or extra), schema, PROTOCOL, MCP and guide without rewriting them. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/rules` and `spec/tmpl` tests: schema/loader agreement, documented examples, load errors through rules, field and rule coverage |
 | `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                                                            |
 | `mcp`         | All `internal/front/mcpserver` tests, including catalog/tool/state agreement                                                                                  |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`; fake ACP processes, including `TestOpaqueArgv` with literal spaces, quotes, shell metacharacters and a newline |
-| `shell`       | `TestShell*` in `internal/run/kinds`: typed outputs through NBOT_LR_OUTPUTS, quoting, and an absolute NBOT_LR_RUN_DIR containing steps                        |
+| `shell`       | `TestShell*` in `internal/run/kinds`: typed outputs through LOOPRAIL_OUTPUTS, quoting, and an absolute LOOPRAIL_CURRENT_RUN_DIR containing steps                        |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, staged snapshot isolation, hooks and completions, the packages file                   |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail` when Nix or dependency inputs changed; validates the package and vendorHash                            |
 | `security`    | `govulncheck ./...` for known vulnerabilities in reachable dependencies, then `gitleaks` for secrets: the history of a checkout, or the files of a `--staged` snapshot |

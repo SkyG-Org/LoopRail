@@ -172,7 +172,7 @@ name = "parent"
 kind = "shell"
 description = "Runs slugs."
 needs = ["a"]
-run = ["""echo '{"items":[{"slug":"x"}]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"items":[{"slug":"x"}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.slugs.outputs]
 items = { type = "list", description = "The items." }

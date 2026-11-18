@@ -233,7 +233,7 @@
           ]
         },
         "description": {
-          "description": "One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form, the `inputs` event of `--std` and nbot's pre-run form show it.",
+          "description": "One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it.",
           "pattern": "\\S",
           "type": "string"
         },
@@ -1529,7 +1529,7 @@
           "description": "The decision model that answers the questions: a `[decision-models.<name>]` of this file or of a looprail that runs it."
         },
         "description": {
-          "description": "One sentence on what the step does. `looprail list`, `looprail doctor --json` and nbot's pre-run form show it.",
+          "description": "One sentence on what the step does. `looprail list` and `looprail doctor --json` show it.",
           "pattern": "\\S",
           "type": "string"
         },
@@ -1549,7 +1549,7 @@
                   ]
                 },
                 {
-                  "pattern": "^NBOT_LR_"
+                  "pattern": "^LOOPRAIL_"
                 }
               ]
             },
@@ -1761,7 +1761,7 @@
       "type": "object"
     },
     "description": {
-      "description": "One sentence on what the looprail does. `looprail list` and nbot's looprail list show it.",
+      "description": "One sentence on what the looprail does. `looprail list` shows it.",
       "type": "string"
     },
     "harnesses": {

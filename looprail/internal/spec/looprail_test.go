@@ -14,7 +14,7 @@ import (
 )
 
 const changeTOML = `
-name = "nbot-change"
+name = "demo-change"
 description = "One change, from issue to merge."
 
 [inputs.static]
@@ -24,7 +24,7 @@ slug = { type = "string", description = "The slug.", min_length = 1, max_length 
 
 [inputs.derived]
 branch = "{{ inputs.label }}/{{ inputs.issue }}/{{ inputs.slug }}"
-worktree = "../nbot-{{ inputs.issue }}"
+worktree = "../demo-{{ inputs.issue }}"
 dir = ".looprail/{{ inputs.issue }}"
 
 [limits.agent.claude-agent-acp]
@@ -74,7 +74,7 @@ needs = ["code"]
 cwd = "{{ inputs.worktree }}"
 run = [
   "git add -A",
-  "git commit -m {{ steps.code.outputs.message }} -m 'Co-Authored-By: nBot'",
+  "git commit -m {{ steps.code.outputs.message }} -m 'Co-Authored-By: looprail'",
 ]
 
 [[step.checks]]
@@ -185,7 +185,7 @@ run = [
 `
 
 const batchTOML = `
-name = "nbot-batch"
+name = "demo-batch"
 
 [limits.agent.claude-agent-acp]
 max_parallel = 3
@@ -206,7 +206,7 @@ groups = { type = "list", description = "The groups." }
 [[step.run]]
 kind = "looprail"
 description = "Runs run."
-looprail = "looprails/nbot-change.toml"
+looprail = "looprails/demo-change.toml"
 for_each = "{{ steps.intake.outputs.groups }}"
 needs = ["intake"]
 
@@ -287,7 +287,7 @@ func TestExamplesLoad(t *testing.T) {
 	if got := names(b); !reflect.DeepEqual(got, []string{"intake", "run", "docs"}) {
 		t.Errorf("batch nodes %v", got)
 	}
-	if r := b.Step("run"); r.Kind != KindLooprail || r.Looprail != "looprails/nbot-change.toml" || r.Override[0].Agent.Command[0] != "codex-acp" {
+	if r := b.Step("run"); r.Kind != KindLooprail || r.Looprail != "looprails/demo-change.toml" || r.Override[0].Agent.Command[0] != "codex-acp" {
 		t.Errorf("looprail step %+v", r)
 	}
 }
@@ -699,7 +699,7 @@ func TestCheckInputs(t *testing.T) {
 		t.Errorf("got %v", errs)
 	}
 	all, err := f.Derive(map[string]any{"issue": int64(7), "label": "bug", "slug": "s"})
-	if err != nil || all["branch"] != "bug/7/s" || all["worktree"] != "../nbot-7" {
+	if err != nil || all["branch"] != "bug/7/s" || all["worktree"] != "../demo-7" {
 		t.Errorf("derive %v %v", all, err)
 	}
 }

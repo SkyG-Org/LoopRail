@@ -116,7 +116,7 @@ func TestStatusLineSharedRunDir(t *testing.T) {
 func TestStatusLineFromASubfolder(t *testing.T) {
 	project, home := t.TempDir(), t.TempDir()
 	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
-	sub := filepath.Join(project, "nbot", "cmd")
+	sub := filepath.Join(project, "example", "cmd")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestHookFromASubfolder(t *testing.T) {
 	project := filepath.Join(home, "project")
 	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
 	writeLiveRun(t, home, "docs-sync-1", docsRun(), true)
-	sub := filepath.Join(project, "nbot", "cmd")
+	sub := filepath.Join(project, "example", "cmd")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}

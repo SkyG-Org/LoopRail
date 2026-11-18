@@ -19,7 +19,7 @@ import type {
 import { matchesKey, Text, truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 
 const SERVER = "looprail";
-const TOOL = /^mcp__nbot[_-]wf__(.+)$/;
+const TOOL = /^(?:mcp__looprail__|looprail_)(.+)$/;
 const KEY = "looprail";
 // SERVER_POLL_HINT starts the hint looprail mcp adds to a start (startHint in
 // internal/front/mcpserver).
@@ -60,7 +60,7 @@ type Request = { id: string; kind: string; step?: string; item?: number; ask?: s
 // The JSON part of a status result: supervisor.Status.
 type Status = {
 	run_id: string;
-	workflow?: string;
+	loop?: string;
 	file?: string;
 	dir: string;
 	state: string;
@@ -105,7 +105,7 @@ type Run = {
 const ENDED = new Set(["passed", "failed", "cancelled", "interrupted"]);
 const ACTIVE = new Set(["running", "needs_input", "awaiting_inputs"]);
 
-export default function nbotLr(pi: ExtensionAPI) {
+export default function looprailExtension(pi: ExtensionAPI) {
 	try {
 		pi.registerMcpServer(SERVER, { command: "looprail", args: ["mcp"], exposure: "direct" });
 	} catch {
@@ -177,7 +177,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 		r.readAt = mtime(file);
 		const st = readJSON(file);
 		if (!st) return;
-		r.looprail = st.workflow || r.looprail;
+		r.looprail = st.loop || r.looprail;
 		r.steps = Array.isArray(st.steps) ? st.steps : r.steps;
 		r.started = st.started ? Date.parse(st.started) : r.started;
 		r.finished = st.finished ? Date.parse(st.finished) : undefined;
@@ -199,7 +199,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 		if (ENDED.has(s.state) && !runs.has(s.run_id)) return;
 		const r = track(s.run_id, s.dir, true);
 		const before = r.state;
-		r.looprail = s.workflow || s.file || r.looprail;
+		r.looprail = s.loop || s.file || r.looprail;
 		r.state = s.state;
 		r.steps = s.steps ?? r.steps;
 		r.pending = s.pending ?? [];
@@ -514,12 +514,12 @@ export default function nbotLr(pi: ExtensionAPI) {
 		return [...names].sort();
 	}
 
-	// listRuns lists the project's runs from both scopes: a global server's
-	// runs of other projects are left out.
-	async function listRuns(c: ExtensionContext): Promise<RunInfo[]> {
-		const project = await nbotRuns(c, c.cwd);
+	// listProjectRuns lists the project's runs from both scopes: a global
+	// server's runs of other projects are left out.
+	async function listProjectRuns(c: ExtensionContext): Promise<RunInfo[]> {
+		const project = await listRuns(c, c.cwd);
 		const home = os.homedir();
-		const global = sharedRuns() || path.resolve(home) === path.resolve(c.cwd) ? [] : (await nbotRuns(c, home)).filter((info) => inProject(info.file));
+		const global = sharedRuns() || path.resolve(home) === path.resolve(c.cwd) ? [] : (await listRuns(c, home)).filter((info) => inProject(info.file));
 		const list = [...project, ...global].sort((a, b) => (b.started ?? "").localeCompare(a.started ?? ""));
 		for (const info of list) {
 			const r = runs.get(info.run);
@@ -528,7 +528,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 		return list;
 	}
 
-	async function nbotRuns(c: ExtensionContext, dir: string): Promise<RunInfo[]> {
+	async function listRuns(c: ExtensionContext, dir: string): Promise<RunInfo[]> {
 		const res = await pi.exec("looprail", ["runs", "--json", "--dir", dir], { cwd: c.cwd, timeout: 20_000 });
 		if (res.code !== 0) throw new Error(res.stderr.trim() || `looprail runs exited ${res.code}`);
 		return (JSON.parse(res.stdout) ?? []) as RunInfo[];
@@ -546,7 +546,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 		const res = await pi.exec("looprail", ["list", "--json", "--dir", cwd], { cwd, timeout: 20_000 });
 		if (res.code !== 0) return [];
 		try {
-			return (JSON.parse(res.stdout).workflows ?? []) as Looprail[];
+			return (JSON.parse(res.stdout).loops ?? []) as Looprail[];
 		} catch {
 			return [];
 		}
@@ -559,7 +559,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 		}
 		let list: RunInfo[];
 		try {
-			list = await listRuns(c);
+			list = await listProjectRuns(c);
 		} catch (err) {
 			c.ui.notify(`looprail runs failed: ${String(err)}`, "error");
 			return undefined;
@@ -576,7 +576,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 	async function listCommand(c: ExtensionCommandContext) {
 		let list: RunInfo[];
 		try {
-			list = await listRuns(c);
+			list = await listProjectRuns(c);
 		} catch (err) {
 			c.ui.notify(`looprail runs failed: ${String(err)}`, "error");
 			return;
@@ -595,7 +595,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 		const info = list[labels.indexOf(picked)];
 		const known = runs.get(info.run);
 		const waits = known?.fromTool === true && known.state === "needs_input";
-		const action = await c.ui.select(`${info.run}: ${info.workflow}`, waits ? ["Answer", "Details", "Cancel"] : ["Details", "Resume", "Cancel"]);
+		const action = await c.ui.select(`${info.run}: ${info.loop}`, waits ? ["Answer", "Details", "Cancel"] : ["Details", "Resume", "Cancel"]);
 		if (action === "Answer") return answerCommand(c, info.run);
 		if (action === "Details") return details(c, info.run, info.dir);
 		if (action === "Resume") return act(c, "resume", info.run);
@@ -680,7 +680,7 @@ export default function nbotLr(pi: ExtensionAPI) {
 	}
 }
 
-type RunInfo = { run: string; dir: string; workflow: string; file?: string; state: string; steps: string; resumable: boolean; started?: string };
+type RunInfo = { run: string; dir: string; loop: string; file?: string; state: string; steps: string; resumable: boolean; started?: string };
 
 type Field = { name: string; type: string; description?: string; values?: string[]; default?: unknown };
 
@@ -790,7 +790,7 @@ function runHeader(theme: Theme, r: Run): string {
 function statusHeader(theme: Theme, s: Status): string {
 	const started = s.started ? Date.parse(s.started) : undefined;
 	const finished = s.finished ? Date.parse(s.finished) : undefined;
-	return `${stateIcon(theme, s.state)} ${theme.bold(s.run_id)} ${theme.fg("muted", `${s.workflow || s.file || ""} · ${s.state} · ${elapsed(started, finished)} · ${tokenText(total(s.steps ?? []))}`)}`;
+	return `${stateIcon(theme, s.state)} ${theme.bold(s.run_id)} ${theme.fg("muted", `${s.loop || s.file || ""} · ${s.state} · ${elapsed(started, finished)} · ${tokenText(total(s.steps ?? []))}`)}`;
 }
 
 function stepLines(theme: Theme, steps: Step[], full: boolean): string[] {
@@ -838,7 +838,7 @@ function stateIcon(theme: Theme, state: string): string {
 }
 
 function runLabel(info: RunInfo): string {
-	return `${info.run} · ${info.workflow} · ${info.state} · ${info.steps}${info.resumable ? " · resumable" : ""}`;
+	return `${info.run} · ${info.loop} · ${info.state} · ${info.steps}${info.resumable ? " · resumable" : ""}`;
 }
 
 function stepCount(r: Run): string {

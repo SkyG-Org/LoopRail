@@ -57,7 +57,7 @@ func TestAPIStepSendsTheRequestAndSetsItsOutputs(t *testing.T) {
 [[step.list]]
 kind = "shell"
 description = "Lists the tags."
-run = ["echo '{\"tags\": [\"a\", \"b\"]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"tags\": [\"a\", \"b\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 tags = { type = "list", description = "The tags." }

@@ -17,7 +17,7 @@ import (
 
 // otherUpdate is the method a session/update notification of a kind the SDK
 // does not know is renamed to before the SDK reads it.
-const otherUpdate = "_nbotlr/session_update"
+const otherUpdate = "_looprail/session_update"
 
 // sdkKinds are the sessionUpdate kinds acp-go-sdk decodes. It does not drop
 // any other kind: it guesses a variant from the update's fields, so an

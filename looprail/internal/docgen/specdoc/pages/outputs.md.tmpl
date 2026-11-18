@@ -7,7 +7,7 @@ A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> 
 
 The outputs a kind sets are never declared, so they carry no `description`: a declared output needs one, and these are exempt. Writing one for them is not a way to describe them either: a human or decision-model step that sets `outputs` fails because its kind has none, and an agent-gate that declares `verdict` fails because it is the gate's own.
 
-A shell step's commands write the outputs to the file named by `${% .OutputsEnv %}`, which is empty when the step starts: either `KEY=value` lines, appended by any of the commands, a later line winning, or one JSON object. A `list` must be written as JSON. `${% .RunDirEnv %}` holds the run folder's absolute path, for files a later step reads. An agent step's last message must end with one JSON object holding the outputs (a closing code fence after it is allowed); the prompt lists the fields it must hold.
+A shell step's commands write the outputs to the file named by `${% .OutputsEnv %}`, which is empty when the step starts: either `KEY=value` lines, appended by any of the commands, a later line winning, or one JSON object. A `list` must be written as JSON. `${% .CurrentRunDirEnv %}` holds the run folder's absolute path, for files a later step reads. An agent step's last message must end with one JSON object holding the outputs (a closing code fence after it is allowed); the prompt lists the fields it must hold.
 
 {% table "output" %}
 {% table "item" %}

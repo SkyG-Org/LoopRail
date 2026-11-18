@@ -250,8 +250,10 @@
       rank: 2,
     });
   });
+  var searchPrefix = (document.body.getAttribute("data-search-prefix") || "").toLowerCase();
   entries.forEach(function (e) {
-    e.lt = e.title.toLowerCase().replace(/^\/nbot /, "");
+    e.lt = e.title.toLowerCase();
+    if (searchPrefix && e.lt.indexOf(searchPrefix) === 0) e.lt = e.lt.slice(searchPrefix.length);
     e.lx = e.text.toLowerCase();
   });
 

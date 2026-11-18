@@ -58,9 +58,9 @@ func TestSpecMatchesTheCommittedFiles(t *testing.T) {
 	}
 }
 
-// nbot's spec resources and get_looprail_file_spec tool serve lrinfo, so it
-// must be what `looprail spec` prints.
-func TestSpecIsWhatNbotServes(t *testing.T) {
+// The MCP spec resources and get_looprail_file_spec serve lrinfo, so it must
+// be what `looprail spec` prints.
+func TestSpecMatchesLrinfo(t *testing.T) {
 	for args, gen := range map[string]func() ([]byte, error){
 		"spec":           lrinfo.Spec,
 		"spec index":     func() ([]byte, error) { return lrinfo.SpecPageText("index") },
@@ -76,7 +76,7 @@ func TestSpecIsWhatNbotServes(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(out.Bytes(), want) {
-			t.Errorf("looprail %s differs from lrinfo, which nbot serves", args)
+			t.Errorf("looprail %s differs from lrinfo", args)
 		}
 	}
 }

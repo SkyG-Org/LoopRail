@@ -13,18 +13,18 @@ import (
 
 func TestDefaultDir(t *testing.T) {
 	t.Setenv(RunDirEnv, "")
-	a := DefaultDir("looprails/nbot-change.toml", "nbot-change", map[string]any{"issue": int64(1)})
-	if a != DefaultDir("looprails/nbot-change.toml", "x", map[string]any{"issue": int64(1)}) {
+	a := DefaultDir("looprails/demo-change.toml", "demo-change", map[string]any{"issue": int64(1)})
+	if a != DefaultDir("looprails/demo-change.toml", "x", map[string]any{"issue": int64(1)}) {
 		t.Error("the same invocation found another folder")
 	}
-	if a == DefaultDir("looprails/nbot-change.toml", "x", map[string]any{"issue": int64(2)}) {
+	if a == DefaultDir("looprails/demo-change.toml", "x", map[string]any{"issue": int64(2)}) {
 		t.Error("other inputs found the same folder")
 	}
 	runs, err := filepath.Abs(DefaultRunDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(a) != runs || !strings.HasPrefix(filepath.Base(a), "nbot-change-") {
+	if filepath.Dir(a) != runs || !strings.HasPrefix(filepath.Base(a), "demo-change-") {
 		t.Errorf("dir %s, want under %s", a, runs)
 	}
 	if b := DefaultDir("", "piped", nil); filepath.Dir(b) != runs || !strings.HasPrefix(filepath.Base(b), "piped-") {

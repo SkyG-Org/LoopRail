@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/BurntSushi/toml"
 
@@ -33,7 +32,7 @@ type LoadError struct {
 	Field    string      `json:"field"`
 	Message  string      `json:"message"`
 	Rule     string      `json:"rule,omitempty"`
-	Looprail string      `json:"workflow,omitempty"`
+	Looprail string      `json:"loop,omitempty"`
 	Errors   []LoadError `json:"errors,omitempty"`
 }
 
@@ -142,28 +141,13 @@ type Clash struct {
 }
 
 type Listing struct {
-	Looprails []Listed `json:"workflows"`
+	Looprails []Listed `json:"loops"`
 	Clashes   []Clash  `json:"clashes"`
 }
 
-var warnedDirs sync.Map
-
-// LooprailsDir is the looprails folder of a scope's directory. A directory
-// that has only .agents/workflows, the folder's name before the rename to
-// looprails, has that one, with a warning on stderr, until the next release.
+// LooprailsDir is the looprails folder of a scope's directory.
 func LooprailsDir(dir string) string {
-	now := filepath.Join(dir, ".agents", "looprails")
-	if _, err := os.Stat(now); err == nil {
-		return now
-	}
-	old := filepath.Join(dir, ".agents", "workflows")
-	if st, err := os.Stat(old); err == nil && st.IsDir() {
-		if _, warned := warnedDirs.LoadOrStore(old, true); !warned {
-			fmt.Fprintf(os.Stderr, "looprail: %s is deprecated, move it to %s\n", old, now)
-		}
-		return old
-	}
-	return now
+	return filepath.Join(dir, ".agents", "looprails")
 }
 
 // Files lists the looprail files in dir, the .toml and .json files, and

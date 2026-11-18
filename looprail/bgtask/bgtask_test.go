@@ -82,11 +82,11 @@ func TestBackgroundTaskThenAutonomousTurn(t *testing.T) {
 	if tr.Busy() {
 		t.Fatal("an empty tracker is busy")
 	}
-	tr.Apply(parse(t, `{"sessionUpdate":"async_task_spawned","asyncTaskId":"b1","name":"Bash","taskType":"shell","description":"nbot-dev test affected","toolCallId":"tc1"}`))
+	tr.Apply(parse(t, `{"sessionUpdate":"async_task_spawned","asyncTaskId":"b1","name":"Bash","taskType":"shell","description":"looprail-dev test affected","toolCallId":"tc1"}`))
 	if !tr.Busy() {
 		t.Fatal("a running task is not busy")
 	}
-	if got := tr.Waiting(); got != "1 background task: nbot-dev test affected" {
+	if got := tr.Waiting(); got != "1 background task: looprail-dev test affected" {
 		t.Fatalf("Waiting = %q", got)
 	}
 	tr.Apply(parse(t, `{"sessionUpdate":"async_task_state_update","asyncTaskId":"b1","state":"completed","summary":"ok"}`))
@@ -198,14 +198,14 @@ func TestWaitReturnsWhenTheTurnEnds(t *testing.T) {
 
 func TestWaitFailsWhenIdle(t *testing.T) {
 	tr := New()
-	tr.Apply(Update{Kind: KindSpawned, ID: "b", Description: "nbot-dev test affected"})
+	tr.Apply(Update{Kind: KindSpawned, ID: "b", Description: "looprail-dev test affected"})
 	tr.Apply(Update{Kind: KindSpawned, ID: "c", Name: "Monitor", Type: "monitor"})
 	err := tr.Wait(context.Background(), 30*time.Millisecond)
 	var idle *IdleError
 	if !errors.As(err, &idle) {
 		t.Fatalf("Wait = %v, want an IdleError", err)
 	}
-	want := "with no update for 2 background tasks: nbot-dev test affected, Monitor"
+	want := "with no update for 2 background tasks: looprail-dev test affected, Monitor"
 	if !strings.Contains(err.Error(), want) || len(idle.Live) != 2 {
 		t.Fatalf("error %q does not say %q", err, want)
 	}

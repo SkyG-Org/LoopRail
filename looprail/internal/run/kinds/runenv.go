@@ -8,24 +8,23 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 const (
 	// ModelsEnv lists, comma separated, the only models agent steps may use.
 	// A step without a model gets the first. Unset allows every model.
-	ModelsEnv = "NBOT_LR_MODELS"
+	ModelsEnv = "LOOPRAIL_MODELS"
 	// MCPServersEnv is a JSON array of stdio MCP servers every agent session
 	// gets: {"name", "command", "args", "env"}, where env names variables of
 	// looprail's environment the server is given.
-	MCPServersEnv = "NBOT_LR_MCP_SERVERS"
+	MCPServersEnv = "LOOPRAIL_MCP_SERVERS"
 )
 
 // AllowedModel is the model an agent step runs on under ModelsEnv: the
 // step's own when the list has it, the list's first when the step names
 // none, and an error otherwise.
 func AllowedModel(model string) (string, error) {
-	list, ok := spec.LookupEnv(ModelsEnv)
+	list, ok := os.LookupEnv(ModelsEnv)
 	if !ok {
 		return model, nil
 	}
@@ -48,7 +47,7 @@ func AllowedModel(model string) (string, error) {
 
 // MCPServersFromEnv reads MCPServersEnv.
 func MCPServersFromEnv() ([]harness.MCPServer, error) {
-	raw := spec.Getenv(MCPServersEnv)
+	raw := os.Getenv(MCPServersEnv)
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}

@@ -18,4 +18,4 @@ case "$action:$domain" in
     exit 1 ;;
 esac
 echo "verify: $device is a $domain, and $action suits it"
-printf '{"domain":"%s"}' "$domain" > "$NBOT_LR_OUTPUTS"
+printf '{"domain":"%s"}' "$domain" > "$LOOPRAIL_OUTPUTS"

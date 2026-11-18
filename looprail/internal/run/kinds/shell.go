@@ -23,10 +23,10 @@ import (
 
 // OutputsEnv names the file a shell step's commands write their outputs to,
 // as KEY=value lines or one JSON object.
-const OutputsEnv = "NBOT_LR_OUTPUTS"
+const OutputsEnv = "LOOPRAIL_OUTPUTS"
 
-// RunDirEnv names the run folder.
-const RunDirEnv = "NBOT_LR_RUN_DIR"
+// CurrentRunDirEnv names the run folder.
+const CurrentRunDirEnv = "LOOPRAIL_CURRENT_RUN_DIR"
 
 const killWait = 5 * time.Second
 
@@ -47,7 +47,7 @@ func (Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	env := append(append(os.Environ(), spec.EnvPair(OutputsEnv, outFile)...), spec.EnvPair(RunDirEnv, runDir)...)
+	env := append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir)
 	for i, tpl := range t.Step.Commands {
 		if slices.Contains(t.Done, i) {
 			fmt.Fprintf(t.Output, "looprail: %s run[%d] exited 0 before the checkpoint; not running it again\n", t.Step.Name, i)
