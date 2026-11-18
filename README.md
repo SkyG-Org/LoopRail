@@ -86,6 +86,8 @@ An agent names its harness one of two ways ([the agents page of the spec](docs/s
 | `agent = { provider = "grok", ... }`        | A built-in harness by name: `claude`, `codex`, `grok`, `goose` or `pi`. Use it instead of `command`.        |
 | `[harnesses.<name>]` with `command = [...]` | Adds a harness a `provider` may name, or overrides the built-in one of that name in this file.              |
 
+The `[config]` table holds settings for the whole file, all off when it is left out. Its one key is `enable_nix`, which runs the looprail inside [the Nix dev shell](#the-nix-dev-shell) of the directory it starts in.
+
 ## Ways to run one
 
 Every mode runs the same file through the same code. What differs is who answers its questions.
@@ -124,7 +126,7 @@ looprail version
 
 `looprail help <command>` (or `--help`) lists a command's flags. Flags and the two `run` arguments can come in any order. One argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin. A looprail argument with no folder and no `.toml` or `.json` ending, such as `looprail run checks`, is a name when no file of that name is in the working directory: it runs the looprail with that file name or `name` from the project's `.agents/looprails` or the home's. When both have one, `run` asks which; `--std` fails at once instead. A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 
-When the file sets `enable_nix = true` under `[config]`, `run` enters the Nix dev shell of the working directory once, before any step: it replaces itself with the same command through `nix develop <dir> -c` when the directory has a `flake.nix`, or else `nix-shell <dir>/shell.nix --run`, so the streams, process and exit code stay the run's. Steps, agents and child runs inherit the shell. A run already inside a Nix shell (`IN_NIX_SHELL` is set) carries on as it is. With no `nix`, no shell file, or a shell file that cannot be checked, `run` prints why and exits 2 before any step; the missing tool reads `Missing Nix installation but enable_nix is on`. Entering the shell runs the command again, so a looprail from stdin or a pipe, which cannot be read twice, exits 2 and asks for a regular file, or for the run to start inside the shell.
+When the file sets `enable_nix = true` under `[config]`, `run` and `runs resume` go on inside the Nix dev shell of the directory they work in, entered once before any step. See [The Nix dev shell](#the-nix-dev-shell).
 
 | Exit | `run`                                                             | `validate`                                 | `doctor`                              | Other                                                                |
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------- |
@@ -226,6 +228,30 @@ Two variables in looprail's own environment limit what agent steps get. A step's
 
 A looprail step's looprail gets its own run folder. On stdout its steps are named `<looprail step>[<item>]/<step>`. Answer such a question by that name, or by its id.
 
+### The Nix dev shell
+
+```toml
+[config]
+enable_nix = true
+```
+
+With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in, so every step, agent and child run has that shell's tools. It is off when unset. [The file page of the spec](docs/spec/file.md#the-nix-dev-shell) says the same.
+
+- **When it enters.** `looprail run` enters the shell before any step, when no Nix shell is active. So do the runs `runs resume` and the MCP server start, since both go through `run`; `runs resume` works from the run's project directory. Only the file given to `run` counts: `enable_nix` in the file of a `looprail` step has no effect.
+- **Which shell.** `run` looks for `flake.nix` and then `shell.nix`, in the directory it was invoked from and nowhere else. Parent directories are not searched, and neither the looprail file's folder nor `--dir` changes where it looks. A `flake.nix` runs the command through `nix develop <dir> -c`, and otherwise a `shell.nix` runs it through `nix-shell <dir>/shell.nix --run`. A directory with a `flake.nix` needs `nix`, even when `nix-shell` is installed and a `shell.nix` sits beside it.
+- **No nesting.** When `IN_NIX_SHELL` is set, to any value, the run carries on where it is, and looks for neither the shell files nor the tools. The entered shell sets it, so the run enters only once.
+- **What it costs.** `run` replaces itself with the same command inside the shell, so its process, streams and exit code stay the run's. Nix evaluates the shell, and builds it if it is not built yet, once before the first step. No step pays for it again.
+
+When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step, where `<dir>` is the absolute path of the directory:
+
+- `Missing Nix installation but enable_nix is on`: the tool the shell file needs is not on `PATH`, `nix` for a `flake.nix` or `nix-shell` for a `shell.nix`.
+- `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix`: the directory has no shell file.
+- `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>`: looking for a shell file failed, as on a symlink loop.
+- `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell`: the looprail came from stdin or a pipe, and entering the shell runs the command again.
+- `looprail: entering the Nix shell: <reason>`: the shell's command could not be started.
+
+[`looprail doctor`](#doctor) shows whether `nix` and `nix-shell` are on `PATH`.
+
 ## validate and list
 
 `validate <looprail>` loads the file and every file its looprail steps run, and lists every error. Nothing runs. `--set` (steps and `@agent`) is applied as in `run` and checked against the file, without running it; errors from the sets are listed too and exit 2. Each error names the field. `--json` prints the same errors, each with `field`, `message` and the `rule` it breaks, as [the load rules](docs/spec/rules/README.md) list them. Exit 0 when the file is valid, 2 otherwise.
@@ -238,7 +264,9 @@ A looprail step's looprail gets its own run folder. On stdout its steps are name
 
 With no looprail it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`. A known harness that is not installed is not a failure. One that is installed and does not start is.
 
-`--json` prints the same checks as one object, including the models a step could switch to. With a looprail, its `harnesses` list the built-in providers, then each harness the file names: the steps' commands and its `[harnesses]`. A field may be added later. None is renamed or removed, and an empty array is `[]`, never `null`.
+Either way it also says whether `nix` and `nix-shell`, the tools of [`enable_nix`](#the-nix-dev-shell), are on `PATH`. This is information only: a missing tool never fails `doctor`, whether the file sets `enable_nix` or not.
+
+`--json` prints the same checks as one object, including the models a step could switch to. With a looprail, its `harnesses` list the built-in providers, then each harness the file names: the steps' commands and its `[harnesses]`. Its `nix` list holds one entry per tool, with `tool`, `found` and, when found, `path`. A field may be added later. None is renamed or removed, and an empty array is `[]`, never `null`.
 
 ## Run folder
 
