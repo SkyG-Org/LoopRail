@@ -6,6 +6,7 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 
 - **A quick, scoped ask** (a fix, a small feature, a docs change, with no ticket) runs `worktree.toml` to make an isolated worktree from an up-to-date `origin/main`, then `code.toml` in it. Only when the human explicitly asks for the change on main does `code.toml` run in the main checkout itself.
 - **A bigger ask** becomes a GitHub ticket first (use the `github-issues` skill), then runs through `single-ticket`, which takes it to a merged pull request.
+- **An ask too big for one ticket** runs through `plan-waves` first: a planner scopes it, from its text or from an issue, into tasks and waves of tasks that touch no file in common, and prints the plan. With `create_issue`, it files a parent issue with a sub-issue per wave and per task, and gives back the `waves` string for `wave-tickets`.
 - **Several tickets** run through `wave-tickets`: independent tickets in one wave, and a later wave for tickets that build on earlier ones.
 - **Merging main into a branch** runs `merge-main`, **docs out of date** run `docs-sync`, and **a release**, when the human asks for one, runs `release`.
 - **An agent already running as a step of a looprail** does that step's work itself, in the checkout it was given. It never starts another looprail and never files a ticket to hand its task on.
