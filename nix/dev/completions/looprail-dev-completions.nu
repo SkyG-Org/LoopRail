@@ -98,6 +98,17 @@ export extern "looprail-dev wave done" [
 export extern "looprail-dev wave report" [
   waves: string
 ]
+export extern "looprail-dev scope" []
+export extern "looprail-dev scope read" [
+  task?: string
+  --issue: int
+]
+export extern "looprail-dev scope print" [
+  source?: string
+]
+export extern "looprail-dev scope issues" [
+  source?: string
+]
 export extern "looprail-dev release" []
 export extern "looprail-dev release check" [
   since?: string

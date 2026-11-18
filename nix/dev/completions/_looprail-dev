@@ -42,6 +42,11 @@ _looprail_dev_use() {
       'done:exit 1 when the next wave should run'
       'report:report the waves and their tickets'
     ) ;;
+    scope) subcommands=(
+      'read:read the task to scope, as text or from an issue'
+      'print:check the plan the planner wrote and print it'
+      'issues:file the plan as a parent issue with sub-issues per wave and task'
+    ) ;;
     release) subcommands=(
       'check:find the last release and whether looprail changed since it'
       'docs:commit the synced docs and push main'
@@ -83,6 +88,10 @@ _looprail_dev_use() {
           _arguments '1:waves:' '2:wave:' ;;
         'wave report')
           _arguments '1:waves:' ;;
+        'scope read')
+          _arguments '--issue=[the open issue to scope instead of the text]:issue:' '1:task:' ;;
+        'scope print' | 'scope issues')
+          _arguments '1:source:' ;;
         'release check')
           _arguments '1:since:' ;;
         'release build')
@@ -111,6 +120,7 @@ _looprail_dev() {
     'ticket:GitHub issues as work for single-ticket'
     "pr:the branch's pull request"
     'wave:tickets run in waves'
+    'scope:a task scoped into waves of parallel tasks'
     'release:releasing looprail from main'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
@@ -136,7 +146,7 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
-        diff | task | review | worktree | merge | branch | ticket | pr | wave | release)
+        diff | task | review | worktree | merge | branch | ticket | pr | wave | scope | release)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac
