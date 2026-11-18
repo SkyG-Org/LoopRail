@@ -16,6 +16,7 @@ use branch.nu *
 use ticket.nu *
 use pr.nu *
 use wave.nu *
+use scope.nu *
 use release.nu *
 
 # Dev tooling for the LoopRail repo.
