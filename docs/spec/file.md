@@ -29,7 +29,7 @@ Written as `[config]`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `enable_nix` | true or false |  | Asks for the Nix dev shell. Off when unset. looprail reads and checks this flag, but does not run nix yet. |
+| `enable_nix` | true or false |  | Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
 
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 
