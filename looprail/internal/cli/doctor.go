@@ -39,6 +39,13 @@ type doctorReport struct {
 	Harnesses []harnessReport  `json:"harnesses"`
 	Steps     []stepReport     `json:"steps"`
 	Providers []providerReport `json:"providers"`
+	Nix       []nixToolReport  `json:"nix"`
+}
+
+type nixToolReport struct {
+	Tool  string `json:"tool"`
+	Found bool   `json:"found"`
+	Path  string `json:"path,omitempty"`
 }
 
 type harnessReport struct {
@@ -142,6 +149,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	for _, p := range spec.Providers {
 		r.Providers = append(r.Providers, providerReport{Name: p, Note: providerNote(p)})
 	}
+	r.Nix = nixToolReports()
 	r.Exit = doctorExit(r)
 	r.OK = r.Exit == 0
 	if *asJSON {
@@ -155,6 +163,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	} else {
 		printHarnesses(stdout, r)
 	}
+	printNixTools(stdout, r.Nix)
 	return r.Exit
 }
 
@@ -264,11 +273,35 @@ func printHarnesses(w io.Writer, r doctorReport) {
 	}
 }
 
+func printNixTools(w io.Writer, tools []nixToolReport) {
+	for _, t := range tools {
+		if t.Found {
+			fmt.Fprintf(w, "ok    %s: %s\n", t.Tool, t.Path)
+			continue
+		}
+		fmt.Fprintf(w, "-     %s: %s is not on PATH\n", t.Tool, t.Tool)
+	}
+}
+
 func modelText(a spec.Agent) string {
 	if a.Model == "" {
 		return " (its default model)"
 	}
 	return ", model " + a.Model
+}
+
+// nixToolReports says which tools enable_nix enters a shell with are on PATH.
+// It is information only: doctorExit does not read it.
+func nixToolReports() []nixToolReport {
+	out := []nixToolReport{}
+	for _, tool := range []string{"nix", "nix-shell"} {
+		r := nixToolReport{Tool: tool}
+		if path, err := exec.LookPath(tool); err == nil {
+			r.Found, r.Path = true, path
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // harnessReports starts each known harness and each one the looprail
