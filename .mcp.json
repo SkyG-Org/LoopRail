@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "looprail": {
+    "repo-looprail": {
       "command": "nix",
       "args": [
         "develop",
