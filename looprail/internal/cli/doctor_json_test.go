@@ -69,7 +69,7 @@ func wantKeys(t *testing.T, what string, m map[string]any, required, optional []
 }
 
 var (
-	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "providers"}
+	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "providers", "nix"}
 	harnessKeys  = []string{"command", "found", "ok", "models"}
 	harnessOpt   = []string{"path", "error", "name", "version", "default_model"}
 	stepKeys     = []string{"step", "kind", "model", "env", "ok"}
@@ -91,6 +91,9 @@ func checkShape(t *testing.T, r map[string]any) {
 	}
 	for _, p := range r["providers"].([]any) {
 		wantKeys(t, "a provider", p.(map[string]any), providerKeys, []string{"note"})
+	}
+	for _, n := range r["nix"].([]any) {
+		wantKeys(t, "a nix tool", n.(map[string]any), []string{"tool", "found"}, []string{"path"})
 	}
 }
 
@@ -137,6 +140,85 @@ func TestDoctorJSONGlobal(t *testing.T) {
 		!strings.Contains(out.String(), "-     codex-acp: codex-acp is not on PATH") ||
 		!strings.Contains(out.String(), "-     decision-model provider jev is not implemented") {
 		t.Errorf("doctor with no looprail: exit %d\n%s", code, out.String())
+	}
+}
+
+func TestDoctorReportsNixTools(t *testing.T) {
+	writeLooprail := func(t *testing.T, config string) string {
+		t.Helper()
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "brief.md"), "x")
+		wf := filepath.Join(dir, "wf.toml")
+		writeFile(t, wf, `
+name = "d"
+`+config+`
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = ["claude-agent-acp"] }
+brief = "brief.md"
+`)
+		return wf
+	}
+	files := []struct {
+		name string
+		args func(*testing.T) []string
+	}{
+		{"no looprail", func(*testing.T) []string { return nil }},
+		{"enable_nix off", func(t *testing.T) []string { return []string{writeLooprail(t, "")} }},
+		{"enable_nix on", func(t *testing.T) []string { return []string{writeLooprail(t, "[config]\nenable_nix = true\n")} }},
+	}
+	for _, tools := range []struct {
+		name    string
+		present []string
+		absent  []string
+	}{
+		{"both present", []string{"nix", "nix-shell"}, nil},
+		{"only nix", []string{"nix"}, []string{"nix-shell"}},
+		{"both absent", nil, []string{"nix", "nix-shell"}},
+	} {
+		for _, file := range files {
+			t.Run(tools.name+"/"+file.name, func(t *testing.T) {
+				bin := fakePath(t)
+				for _, tool := range tools.present {
+					if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				args := file.args(t)
+
+				code, r := doctorJSON(t, args...)
+				checkShape(t, r)
+				if code != 0 || r["ok"] != true {
+					t.Errorf("exit %d: %v", code, r)
+				}
+				if got := len(r["nix"].([]any)); got != 2 {
+					t.Errorf("nix lists %d tools: %v", got, r["nix"])
+				}
+
+				var out, errOut bytes.Buffer
+				if code := Run(context.Background(), append([]string{"doctor"}, args...), nil, &out, &errOut); code != 0 {
+					t.Errorf("exit %d\n%s\n%s", code, out.String(), errOut.String())
+				}
+				for _, tool := range tools.present {
+					path := filepath.Join(bin, tool)
+					if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != true || n["path"] != path {
+						t.Errorf("%s: %v", tool, n)
+					}
+					if want := "ok    " + tool + ": " + path + "\n"; !strings.Contains(out.String(), want) {
+						t.Errorf("no %q in\n%s", want, out.String())
+					}
+				}
+				for _, tool := range tools.absent {
+					if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != false || n["path"] != nil {
+						t.Errorf("%s: %v", tool, n)
+					}
+					if want := "-     " + tool + ": " + tool + " is not on PATH\n"; !strings.Contains(out.String(), want) {
+						t.Errorf("no %q in\n%s", want, out.String())
+					}
+				}
+			})
+		}
 	}
 }
 
