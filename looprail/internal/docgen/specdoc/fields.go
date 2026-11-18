@@ -109,7 +109,7 @@ var fields = map[string]field{
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 	"config": {Desc: "Settings for the whole file. See [Config](#config)."},
 
-	"config.enable_nix": {Desc: "Asks for the Nix dev shell. Off when unset. looprail reads and checks this flag, but does not run nix yet."},
+	"config.enable_nix": {Desc: "Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
 
 	"inputs.static": {
 		Key: "name", Def: "input",
