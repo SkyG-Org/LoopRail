@@ -105,7 +105,8 @@ type tail struct{ buf []byte }
 func (w *tail) Write(p []byte) (int, error) {
 	w.buf = append(w.buf, p...)
 	if len(w.buf) > 2*tailBytes {
-		w.buf = append(w.buf[:0], w.buf[len(w.buf)-tailBytes:]...)
+		// One byte over tailBytes, so String still sees that the start was cut.
+		w.buf = append(w.buf[:0], w.buf[len(w.buf)-tailBytes-1:]...)
 	}
 	return len(p), nil
 }
