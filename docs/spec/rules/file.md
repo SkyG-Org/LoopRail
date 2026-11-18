@@ -4,6 +4,13 @@
 
 Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers. Every rule is in the [index of load rules](README.md).
 
+<a id="config-unknown-key"></a>**`config-unknown-key`**: `[config]` sets a key the table does not have. Adding this to the end of the [base file](README.md#base-file) fails with `config.enable_flakes: "enable_flakes" is not a config key; use enable_nix`:
+
+```toml
+[config]
+enable_flakes = true
+```
+
 <a id="file-read"></a>**`file-read`**: The looprail file cannot be read, as when it does not exist. Loading `missing.toml`, which does not exist, fails with `open missing.toml: <the system's error>`.
 
 <a id="json-encode"></a>**`json-encode`**: A JSON file cannot be turned into TOML. No example: every JSON value looprail accepts has a TOML form.
@@ -88,6 +95,13 @@ name = "x"
 kind = "shell"
 description = "Runs a."
 run = "true"
+```
+
+Adding this to the end of the [base file](README.md#base-file) fails with `config.enable_nix: line 10: is a string, but must be true or false`:
+
+```toml
+[config]
+enable_nix = "yes"
 ```
 
 <a id="unknown-field"></a>**`unknown-field`**: The file sets a field the format does not have. The example [`unknown-field`](../file.md#example-unknown-field) fails with `step.hello.nedes: unknown field`.
