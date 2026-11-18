@@ -1,6 +1,6 @@
-// Package lrinfo is what nbot reads about looprails without running looprail:
-// the pages of the spec `looprail spec` prints and a file's static inputs. It is the one
-// package of looprail outside internal/, so nbot can import it, and it only
+// Package lrinfo is what another program reads about looprails without running
+// looprail: the pages of the spec `looprail spec` prints and a file's static
+// inputs. It sits outside internal/ so that program can import it, and it only
 // passes on what looprail's own code produces, so the two can't drift apart.
 package lrinfo
 
@@ -21,13 +21,10 @@ const (
 	MCPServersEnv = kinds.MCPServersEnv
 )
 
-// The same variables under their names from before the rename to looprails,
-// which a looprail older than the rename, in a container that has not
-// restarted yet, reads instead. Set both until the next release.
-var (
-	LegacyModelsEnv     = spec.LegacyEnvName(ModelsEnv)
-	LegacyMCPServersEnv = spec.LegacyEnvName(MCPServersEnv)
-)
+// SpecURI is the MCP resource of the spec's index, and SpecURI/<name> the
+// resource of each other page, so a program that serves the spec uses the
+// same URIs as looprail mcp.
+const SpecURI = specdoc.ResourceURI
 
 var pages = sync.OnceValues(specdoc.Pages)
 

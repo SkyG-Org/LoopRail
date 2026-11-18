@@ -20,7 +20,7 @@ Written as `inputs.static.<name>`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `type` | string | yes | The input's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int` or `float`. |
-| `description` | string | yes | One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form, the `inputs` event of `--std` and nbot's pre-run form show it. Must not be blank. |
+| `description` | string | yes | One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it. Must not be blank. |
 | `default` | string, number, or true or false |  | The value used when the caller gives none. It must check out against the declaration. An input without one is required. |
 | `values` | list of strings |  | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
 | `min_length` | whole number |  | A string's least length, in characters. At least 0. |

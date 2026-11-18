@@ -31,7 +31,7 @@ name = "refs"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
-run = ["echo n=1 >> $NBOT_LR_OUTPUTS"]
+run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = { type = "int", description = "The n." }
@@ -152,7 +152,7 @@ name = "each"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
@@ -177,7 +177,7 @@ name = "each"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
@@ -187,7 +187,7 @@ kind = "shell"
 description = "Runs count."
 needs = ["list"]
 for_each = "{{ steps.list.outputs.files }}"
-run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $NBOT_LR_OUTPUTS"]
+run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 lines = { type = "int", description = "The lines." }

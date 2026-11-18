@@ -25,7 +25,7 @@ name = "web-child"
 [[step.probe]]
 kind = "shell"
 description = "Probes."
-run = ["echo probing-the-child", "printf '{\"verdict\":\"fine\"}' > \"$NBOT_LR_OUTPUTS\""]
+run = ["echo probing-the-child", "printf '{\"verdict\":\"fine\"}' > \"$LOOPRAIL_OUTPUTS\""]
 
 [step.probe.outputs]
 verdict = { type = "string", description = "What it found." }
@@ -272,7 +272,7 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	}
 	ev := follow(t, r.url)
 	snap := ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	if run := snap["run"].(map[string]any); run["workflow"] != "web" {
+	if run := snap["run"].(map[string]any); run["loop"] != "web" {
 		t.Errorf("snapshot run %v", run)
 	}
 	form := ev.findRequest(t, "inputs")

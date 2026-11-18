@@ -104,42 +104,42 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 
 ## Pages
 
-`looprail spec` prints this index, `looprail spec <page>` one page, as `looprail spec kinds/api`, and `looprail spec --all` every page as one document. Over MCP, `get_looprail_file_spec` returns this index, and with `page` one page; this index is the resource `nbot://looprails/spec`, and each page the resource in its row.
+`looprail spec` prints this index, `looprail spec <page>` one page, as `looprail spec kinds/api`, and `looprail spec --all` every page as one document. Over MCP, `get_looprail_file_spec` returns this index, and with `page` one page; this index is the resource `looprail://spec`, and each page the resource in its row.
 
 | Page | `page` | Resource | What it holds |
 |---|---|---|---|
-| [The file](file.md) | `file` | `nbot://looprails/spec/file` | The top level of a looprail file, its `[config]` table, its JSON form, and how errors name fields. |
-| [Inputs](inputs.md) | `inputs` | `nbot://looprails/spec/inputs` | The static inputs a caller passes, and the derived inputs worked out from them. |
-| [Types](types.md) | `types` | `nbot://looprails/spec/types` | The types of inputs, outputs and list items, their bounds and their descriptions. |
-| [Steps](steps.md) | `steps` | `nbot://looprails/spec/steps` | The fields every step shares, `needs`, and the kinds at a glance. |
-| [`agent` steps](kinds/agent.md) | `kinds/agent` | `nbot://looprails/spec/kinds/agent` | Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. |
-| [`shell` steps](kinds/shell.md) | `kinds/shell` | `nbot://looprails/spec/kinds/shell` | Runs `run`, each command through `sh -c`. |
-| [`agent-gate` steps](kinds/agent-gate.md) | `kinds/agent-gate` | `nbot://looprails/spec/kinds/agent-gate` | An agent that judges and changes nothing. |
-| [`shell-gate` steps](kinds/shell-gate.md) | `kinds/shell-gate` | `nbot://looprails/spec/kinds/shell-gate` | Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. |
-| [`decision-model` steps](kinds/decision-model.md) | `kinds/decision-model` | `nbot://looprails/spec/kinds/decision-model` | Asks the decision model that `decision-model` names the `questions` about `state`. |
-| [`human` steps](kinds/human.md) | `kinds/human` | `nbot://looprails/spec/kinds/human` | Asks a person `ask`, offering `choices` when it has them. |
-| [`api` steps](kinds/api.md) | `kinds/api` | `nbot://looprails/spec/kinds/api` | Sends one HTTP request to `url`, with `method`, `headers` and `body`. |
-| [`mcp` steps](kinds/mcp.md) | `kinds/mcp` | `nbot://looprails/spec/kinds/mcp` | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. |
-| [`looprail` steps](kinds/looprail.md) | `kinds/looprail` | `nbot://looprails/spec/kinds/looprail` | Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. |
-| [Agents](agents.md) | `agents` | `nbot://looprails/spec/agents` | Inline agents, named agents, llm rows, harnesses and briefs. |
-| [Outputs](outputs.md) | `outputs` | `nbot://looprails/spec/outputs` | What a step sets for later steps to read, and how each kind sets it. |
-| [References](references.md) | `references` | `nbot://looprails/spec/references` | References in templates, `when` and `for_each`. |
-| [Shell quoting](shell-quoting.md) | `shell-quoting` | `nbot://looprails/spec/shell-quoting` | How a reference becomes one word of a shell command, and the forms that fail. |
-| [Failure](failure.md) | `failure` | `nbot://looprails/spec/failure` | What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead. |
-| [Limits](limits.md) | `limits` | `nbot://looprails/spec/limits` | How many steps of each sort run at once. |
-| [Load rules](rules/README.md) | `rules` | `nbot://looprails/spec/rules` | Every load rule, the file most of their examples build on, and what the schema can't check. |
-| [Rules for the file](rules/file.md) | `rules/file` | `nbot://looprails/spec/rules/file` | Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers. |
-| [Rules for inputs](rules/inputs.md) | `rules/inputs` | `nbot://looprails/spec/rules/inputs` | Derived inputs, and the defaults of static ones. |
-| [Rules for types](rules/types.md) | `rules/types` | `nbot://looprails/spec/rules/types` | The declarations of inputs, outputs and item fields: their types, bounds and defaults. |
-| [Rules for steps](rules/steps.md) | `rules/steps` | `nbot://looprails/spec/rules/steps` | A step's name, kind and description, and the fields each kind needs, may set and may not. |
-| [Rules for named agents](rules/agents.md) | `rules/agents` | `nbot://looprails/spec/rules/agents` | Named agents, their llm rows, harnesses, and the agent a step names. |
-| [Rules for decision models](rules/decision-models.md) | `rules/decision-models` | `nbot://looprails/spec/rules/decision-models` | Decision models, their llm rows, and the decision model a step names. |
-| [Rules for needs and loops](rules/loops.md) | `rules/loops` | `nbot://looprails/spec/rules/loops` | `needs`, `on_fail`, `max_loops` and `max_retries`. |
-| [Rules for templates](rules/templates.md) | `rules/templates` | `nbot://looprails/spec/rules/templates` | The form of a `{{ }}` template and the expression it holds. |
-| [Rules for references](rules/references.md) | `rules/references` | `nbot://looprails/spec/rules/references` | What a reference may name, and where it may appear. |
-| [Rules for `when`](rules/when.md) | `rules/when` | `nbot://looprails/spec/rules/when` | The expression of `when` and the types it compares. |
-| [Rules for `for_each`](rules/for-each.md) | `rules/for-each` | `nbot://looprails/spec/rules/for-each` | `for_each`, `each` and the fields of an item. |
-| [Rules for shell quoting](rules/shell.md) | `rules/shell` | `nbot://looprails/spec/rules/shell` | Where a reference may sit in a shell command. |
-| [Rules for looprail steps](rules/looprail-steps.md) | `rules/looprail-steps` | `nbot://looprails/spec/rules/looprail-steps` | Looprail steps, the files they run, and their overrides. |
-| [Rules for limits](rules/limits.md) | `rules/limits` | `nbot://looprails/spec/rules/limits` | The `[limits]` table. |
-| [Rules for briefs](rules/briefs.md) | `rules/briefs` | `nbot://looprails/spec/rules/briefs` | Reading a step's brief. |
+| [The file](file.md) | `file` | `looprail://spec/file` | The top level of a looprail file, its `[config]` table, its JSON form, and how errors name fields. |
+| [Inputs](inputs.md) | `inputs` | `looprail://spec/inputs` | The static inputs a caller passes, and the derived inputs worked out from them. |
+| [Types](types.md) | `types` | `looprail://spec/types` | The types of inputs, outputs and list items, their bounds and their descriptions. |
+| [Steps](steps.md) | `steps` | `looprail://spec/steps` | The fields every step shares, `needs`, and the kinds at a glance. |
+| [`agent` steps](kinds/agent.md) | `kinds/agent` | `looprail://spec/kinds/agent` | Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. |
+| [`shell` steps](kinds/shell.md) | `kinds/shell` | `looprail://spec/kinds/shell` | Runs `run`, each command through `sh -c`. |
+| [`agent-gate` steps](kinds/agent-gate.md) | `kinds/agent-gate` | `looprail://spec/kinds/agent-gate` | An agent that judges and changes nothing. |
+| [`shell-gate` steps](kinds/shell-gate.md) | `kinds/shell-gate` | `looprail://spec/kinds/shell-gate` | Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. |
+| [`decision-model` steps](kinds/decision-model.md) | `kinds/decision-model` | `looprail://spec/kinds/decision-model` | Asks the decision model that `decision-model` names the `questions` about `state`. |
+| [`human` steps](kinds/human.md) | `kinds/human` | `looprail://spec/kinds/human` | Asks a person `ask`, offering `choices` when it has them. |
+| [`api` steps](kinds/api.md) | `kinds/api` | `looprail://spec/kinds/api` | Sends one HTTP request to `url`, with `method`, `headers` and `body`. |
+| [`mcp` steps](kinds/mcp.md) | `kinds/mcp` | `looprail://spec/kinds/mcp` | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. |
+| [`looprail` steps](kinds/looprail.md) | `kinds/looprail` | `looprail://spec/kinds/looprail` | Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. |
+| [Agents](agents.md) | `agents` | `looprail://spec/agents` | Inline agents, named agents, llm rows, harnesses and briefs. |
+| [Outputs](outputs.md) | `outputs` | `looprail://spec/outputs` | What a step sets for later steps to read, and how each kind sets it. |
+| [References](references.md) | `references` | `looprail://spec/references` | References in templates, `when` and `for_each`. |
+| [Shell quoting](shell-quoting.md) | `shell-quoting` | `looprail://spec/shell-quoting` | How a reference becomes one word of a shell command, and the forms that fail. |
+| [Failure](failure.md) | `failure` | `looprail://spec/failure` | What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead. |
+| [Limits](limits.md) | `limits` | `looprail://spec/limits` | How many steps of each sort run at once. |
+| [Load rules](rules/README.md) | `rules` | `looprail://spec/rules` | Every load rule, the file most of their examples build on, and what the schema can't check. |
+| [Rules for the file](rules/file.md) | `rules/file` | `looprail://spec/rules/file` | Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers. |
+| [Rules for inputs](rules/inputs.md) | `rules/inputs` | `looprail://spec/rules/inputs` | Derived inputs, and the defaults of static ones. |
+| [Rules for types](rules/types.md) | `rules/types` | `looprail://spec/rules/types` | The declarations of inputs, outputs and item fields: their types, bounds and defaults. |
+| [Rules for steps](rules/steps.md) | `rules/steps` | `looprail://spec/rules/steps` | A step's name, kind and description, and the fields each kind needs, may set and may not. |
+| [Rules for named agents](rules/agents.md) | `rules/agents` | `looprail://spec/rules/agents` | Named agents, their llm rows, harnesses, and the agent a step names. |
+| [Rules for decision models](rules/decision-models.md) | `rules/decision-models` | `looprail://spec/rules/decision-models` | Decision models, their llm rows, and the decision model a step names. |
+| [Rules for needs and loops](rules/loops.md) | `rules/loops` | `looprail://spec/rules/loops` | `needs`, `on_fail`, `max_loops` and `max_retries`. |
+| [Rules for templates](rules/templates.md) | `rules/templates` | `looprail://spec/rules/templates` | The form of a `{{ }}` template and the expression it holds. |
+| [Rules for references](rules/references.md) | `rules/references` | `looprail://spec/rules/references` | What a reference may name, and where it may appear. |
+| [Rules for `when`](rules/when.md) | `rules/when` | `looprail://spec/rules/when` | The expression of `when` and the types it compares. |
+| [Rules for `for_each`](rules/for-each.md) | `rules/for-each` | `looprail://spec/rules/for-each` | `for_each`, `each` and the fields of an item. |
+| [Rules for shell quoting](rules/shell.md) | `rules/shell` | `looprail://spec/rules/shell` | Where a reference may sit in a shell command. |
+| [Rules for looprail steps](rules/looprail-steps.md) | `rules/looprail-steps` | `looprail://spec/rules/looprail-steps` | Looprail steps, the files they run, and their overrides. |
+| [Rules for limits](rules/limits.md) | `rules/limits` | `looprail://spec/rules/limits` | The `[limits]` table. |
+| [Rules for briefs](rules/briefs.md) | `rules/briefs` | `looprail://spec/rules/briefs` | Reading a step's brief. |

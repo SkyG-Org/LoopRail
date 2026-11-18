@@ -185,32 +185,32 @@ func TestShellOutputs(t *testing.T) {
 	}{
 		{
 			name: "key value lines",
-			run:  `"echo msg=hello >> $NBOT_LR_OUTPUTS", "echo n=3 >> $NBOT_LR_OUTPUTS", "echo labels= >/dev/null"`,
+			run:  `"echo msg=hello >> $LOOPRAIL_OUTPUTS", "echo n=3 >> $LOOPRAIL_OUTPUTS", "echo labels= >/dev/null"`,
 			err:  "output labels is missing",
 		},
 		{
 			name: "json object",
-			run:  `"printf '%s' '{\"msg\":\"hi\",\"n\":3,\"labels\":[\"a\",\"b\"]}' > $NBOT_LR_OUTPUTS"`,
+			run:  `"printf '%s' '{\"msg\":\"hi\",\"n\":3,\"labels\":[\"a\",\"b\"]}' > $LOOPRAIL_OUTPUTS"`,
 			want: map[string]any{"msg": "hi", "n": int64(3), "labels": []any{"a", "b"}},
 		},
 		{
 			name: "too long",
-			run:  `"printf '%s' '{\"msg\":\"far too long\",\"n\":3,\"labels\":[]}' > $NBOT_LR_OUTPUTS"`,
+			run:  `"printf '%s' '{\"msg\":\"far too long\",\"n\":3,\"labels\":[]}' > $LOOPRAIL_OUTPUTS"`,
 			err:  "output msg: \"far too long\" is 12 characters, above max_length 5",
 		},
 		{
 			name: "undeclared",
-			run:  `"echo other=1 > $NBOT_LR_OUTPUTS"`,
+			run:  `"echo other=1 > $LOOPRAIL_OUTPUTS"`,
 			err:  "output other is not declared",
 		},
 		{
 			name: "wrong type",
-			run:  `"echo n=three > $NBOT_LR_OUTPUTS"`,
+			run:  `"echo n=three > $LOOPRAIL_OUTPUTS"`,
 			err:  `output n: "three" is not a whole number`,
 		},
 		{
 			name: "list as a line",
-			run:  `"echo labels=a > $NBOT_LR_OUTPUTS"`,
+			run:  `"echo labels=a > $LOOPRAIL_OUTPUTS"`,
 			err:  "a list is written as JSON",
 		},
 	}
@@ -269,7 +269,7 @@ func TestShellQuotesValuesAndRepeatsListFlags(t *testing.T) {
 [[step.src]]
 kind = "shell"
 description = "Runs src."
-run = ["""printf '%s' '{"labels":["bug","it'"'"'s; rm -rf /"]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""printf '%s' '{"labels":["bug","it'"'"'s; rm -rf /"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.src.outputs]
 labels = { type = "list", description = "The labels." }
@@ -281,7 +281,7 @@ needs = ["src"]
 cwd = "{{ inputs.work }}"
 run = [
   "printf '%s\n' --label {{ steps.src.outputs.labels }} --title {{ inputs.title }} > args",
-  "case $NBOT_LR_RUN_DIR in /*) test -d $NBOT_LR_RUN_DIR/steps ;; *) exit 9 ;; esac",
+  "case $LOOPRAIL_CURRENT_RUN_DIR in /*) test -d $LOOPRAIL_CURRENT_RUN_DIR/steps ;; *) exit 9 ;; esac",
 ]
 `, map[string]any{"work": work, "title": "'; touch pwned; echo '"})
 	if r.code != 0 {

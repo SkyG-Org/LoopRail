@@ -7,4 +7,4 @@ body="{\"entity_id\": \"$device\"}"
 request="curl -X POST $url -H 'Authorization: Bearer \$HA_TOKEN' -H 'Content-Type: application/json' -d '$body'"
 echo "$request"
 escaped=$(printf '%s' "$request" | sed 's/\\/\\\\/g; s/"/\\"/g')
-printf '{"request":"%s"}' "$escaped" > "$NBOT_LR_OUTPUTS"
+printf '{"request":"%s"}' "$escaped" > "$LOOPRAIL_OUTPUTS"

@@ -30,10 +30,10 @@ func knownHarnesses() [][]string {
 }
 
 // doctorReport is what doctor --json prints. Its field names are stable:
-// README.md documents them, and nbot reads them.
+// README.md documents them, and other programs read them.
 type doctorReport struct {
 	Version   string           `json:"version"`
-	Looprail  string           `json:"workflow,omitempty"`
+	Looprail  string           `json:"loop,omitempty"`
 	OK        bool             `json:"ok"`
 	Exit      int              `json:"exit"`
 	Harnesses []harnessReport  `json:"harnesses"`

@@ -79,7 +79,7 @@ name = "batch"
 [[step.intake]]
 kind = "shell"
 description = "Runs intake."
-run = ["""echo '{"groups":[{"slug":"a","label":"plain"},{"slug":"b","label":"needs-evidence","extra":1}]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"groups":[{"slug":"a","label":"plain"},{"slug":"b","label":"needs-evidence","extra":1}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.intake.outputs]
 groups = { type = "list", description = "The groups." }
@@ -146,7 +146,7 @@ name = "parent"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["""echo '{"items":[1,2,3,4]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"items":[1,2,3,4]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
 items = { type = "list", description = "The items." }

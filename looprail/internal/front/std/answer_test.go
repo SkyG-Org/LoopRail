@@ -9,7 +9,7 @@ import (
 )
 
 // A question id always wins over a step of that name, so a producer that
-// answers by id, as nbot and the MCP server do, never answers the wrong
+// answers by id, as the MCP server does, never answers the wrong
 // question.
 func TestAnIDWinsOverAStepOfThatName(t *testing.T) {
 	s, in, out := pipe(t)

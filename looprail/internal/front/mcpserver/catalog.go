@@ -109,26 +109,14 @@ var toolNames = []string{
 	"get_looprail_status", "provide_looprail_input", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
 }
 
-// legacyToolNames are toolNames, in the same order, under their names from
-// before the rename to looprails. The server still answers them, and says
-// they are deprecated, until the next release.
-var legacyToolNames = []string{
-	"validate_workflow", "list_workflows", "start_workflow", "resume_workflow", "cancel_workflow",
-	"get_workflow_status", "provide_workflow_input", "get_workflow_capacity", "get_workflow_file_spec", "get_workflow_guide",
-}
-
-func deprecatedDesc(name string) string {
-	return "Deprecated: this is " + name + " under its old name, which goes away in the next release. Call " + name + " instead. "
-}
-
 const guideDesc = "How to run, write, update, stop and resume a looprail."
 
-// Resources the server serves, besides the deprecated ones: the guide, the
-// spec's index and each page of the spec.
+// Resources the server serves: the guide, the spec's index and each page of
+// the spec.
 func Resources() []Resource {
 	out := []Resource{{GuideURI, guideDesc}}
 	for _, p := range lrinfo.SpecPages() {
-		out = append(out, Resource{SpecPageURI(SpecURI, p.Name), p.Title + ": " + p.Summary})
+		out = append(out, Resource{SpecPageURI(p.Name), p.Title + ": " + p.Summary})
 	}
 	return out
 }

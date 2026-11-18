@@ -302,7 +302,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   }
   if (new URLSearchParams(location.search).get('screen') === 'failure') {
    document.querySelector('[data-mode="graph"]').click(); await mode('graph');
-   await send({type:'request', request:{id:'f3', kind:'question', step:'w[2]/ci', path:'w/ci', ask:'Step ci failed: exit status 2: go test ./... failed in nbot/cmd/looprail. Continue, or stop?'}});
+   await send({type:'request', request:{id:'f3', kind:'question', step:'w[2]/ci', path:'w/ci', ask:'Step ci failed: exit status 2: go test ./... failed in example/cmd/looprail. Continue, or stop?'}});
    document.querySelector('svg.flow .node[data-path="w/ci"]').dispatchEvent(new MouseEvent('click', {bubbles:true}));
   }
   document.body.dataset.test = 'passed';

@@ -28,7 +28,7 @@ llm = [
 [[step.check]]
 kind = "shell"
 description = "Fast-forwards a clean main, finds the last looprail release and says whether looprail changed since it."
-run = ["looprail-dev release check {{ inputs.since }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev release check {{ inputs.since }} > $LOOPRAIL_OUTPUTS"]
 
 [step.check.outputs]
 previous = { type = "string", description = "The tag of the last looprail release, or none.", min_length = 1 }
@@ -68,7 +68,7 @@ kind = "shell"
 description = "Builds looprail with Nix at main's commit and reads the version it carries."
 needs = ["commit-docs"]
 when = "{{ steps.check.outputs.changed }}"
-run = ["looprail-dev release version > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev release version > $LOOPRAIL_OUTPUTS"]
 
 [step.version.outputs]
 version = { type = "string", description = "The release's version, YYYY.MM.DD-HHMMSS-<short commit>.", min_length = 1 }
@@ -86,7 +86,7 @@ kind = "shell"
 description = "Writes SHA256SUMS and publishes the GitHub release looprail-<version> on main's commit, with the binaries attached."
 needs = ["notes", "build"]
 when = "{{ steps.check.outputs.changed }}"
-run = ["looprail-dev release publish {{ steps.version.outputs.version }} {{ steps.notes.outputs.notes }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev release publish {{ steps.version.outputs.version }} {{ steps.notes.outputs.notes }} > $LOOPRAIL_OUTPUTS"]
 
 [step.publish.outputs]
 url = { type = "string", description = "The release's URL.", min_length = 1 }

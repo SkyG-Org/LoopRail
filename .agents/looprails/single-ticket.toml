@@ -36,7 +36,7 @@ max_parallel = 2
 [[step.ticket]]
 kind = "shell"
 description = "Reads the open issue, with its comments, as the task, and names its branch and worktree."
-run = ["looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.ticket.outputs]
 issue = { type = "int", description = "The issue's number." }
@@ -76,7 +76,7 @@ kind = "shell"
 description = "Opens a draft pull request that closes the issue, or keeps the one the branch has."
 needs = ["commit"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
-run = ["looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} > $LOOPRAIL_OUTPUTS"]
 
 [step.pr.outputs]
 url = { type = "string", description = "The pull request's URL.", min_length = 1 }
@@ -116,7 +116,7 @@ kind = "shell"
 description = "Files one follow-up issue with every finding the reviews left, by category, or none when they left none."
 needs = ["land"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
-run = ["looprail-dev review followup {{ inputs.issue }} {{ steps.ticket.outputs.title }} {{ steps.pr.outputs.url }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev review followup {{ inputs.issue }} {{ steps.ticket.outputs.title }} {{ steps.pr.outputs.url }} > $LOOPRAIL_OUTPUTS"]
 
 [step.followups.outputs]
 url = { type = "string", description = "The follow-up issue's URL, empty when the reviews left no findings." }

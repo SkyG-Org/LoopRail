@@ -296,7 +296,7 @@ var protocolFields = map[string]wireField{
 	"step.files.edited_dropped":     {Type: "integer", What: "Files edited past the first 200, not listed. Left out when none."},
 	"step.files.commands":           {Type: "array of string", What: "The commands the step ran, in order, repeats included."},
 	"step.files.commands_dropped":   {Type: "integer", What: "Commands run past the first 200, not listed. Left out when none."},
-	"step.waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: nbot-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
+	"step.waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
 	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops."},
 	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
 	"step.session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},

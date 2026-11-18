@@ -37,7 +37,7 @@ llm = [
 kind = "shell"
 description = "Fetches main and the tags, and writes the change, untracked files included, to one diff file."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev diff compute --fetch {{ inputs.against }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev diff compute --fetch {{ inputs.against }} > $LOOPRAIL_OUTPUTS"]
 
 [step.diff.outputs]
 file = { type = "string", description = "The absolute path of the diff file.", min_length = 1 }

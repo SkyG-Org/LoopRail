@@ -76,7 +76,7 @@ func New(addr, token string, ready func(url string)) *Web {
 func (w *Web) URL() string { return w.url }
 
 type runView struct {
-	Looprail string `json:"workflow,omitempty"`
+	Looprail string `json:"loop,omitempty"`
 	// Dir is the run folder and Checkpoint the checkpoint in it, both
 	// absolute.
 	Dir        string `json:"dir,omitempty"`

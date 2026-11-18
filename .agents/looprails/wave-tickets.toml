@@ -39,7 +39,7 @@ max_parallel = 4
 [[step.plan]]
 kind = "shell"
 description = "Finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
-run = ["looprail-dev wave plan {{ inputs.waves }} {{ inputs.worktrees_root }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev wave plan {{ inputs.waves }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
 wave = { type = "int", description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.", min = 0 }
@@ -67,7 +67,7 @@ max_loops = 60
 kind = "shell"
 description = "Prints and gives back whether every ticket is closed, with the tickets of each wave and their state."
 needs = ["more"]
-run = ["looprail-dev wave report {{ inputs.waves }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev wave report {{ inputs.waves }} > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
 file = { type = "string", description = "The path of the report file.", min_length = 1 }

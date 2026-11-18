@@ -15,9 +15,8 @@ export def dist-dir [top: path] { $top | path join .tmp release dist }
 export def binary-name [target: record] { $"looprail-($target.os)-($target.arch)" }
 
 # The newest published looprail release in gh's release list, or "" when there is none.
-# Releases from before the rename are tagged nbot-lr-.
 export def last-release [releases: list] {
-  let found = $releases | where {|r| ($r.tagName | str starts-with "looprail-") or ($r.tagName | str starts-with "nbot-lr-") }
+  let found = $releases | where {|r| $r.tagName | str starts-with "looprail-" }
   if ($found | is-empty) { return "" }
   $found | sort-by createdAt | last | get tagName
 }

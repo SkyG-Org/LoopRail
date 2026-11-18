@@ -543,8 +543,8 @@ func TestDetailFollowsTheLatestRunningUnit(t *testing.T) {
 }
 
 func TestCutDropsTabsAndControlCharacters(t *testing.T) {
-	got := cut("ok  \tnbot/x\t(cached)\r")
-	if want := "ok   nbot/x (cached)"; got != want {
+	got := cut("ok  \texample/x\t(cached)\r")
+	if want := "ok   example/x (cached)"; got != want {
 		t.Errorf("cut = %q, want %q", got, want)
 	}
 }

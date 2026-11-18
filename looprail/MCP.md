@@ -1,6 +1,6 @@
 # MCP
 
-<img src="assets/looprails.jpg" alt="nBot Looprails" width="160" align="right">
+<img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
 `looprail mcp` is an MCP server over stdio. An agent's client starts it and, through its tools, validates, lists, starts, watches, answers, stops and resumes looprail runs. Stdout carries MCP messages only. The server's own lines go to stderr.
 
@@ -16,7 +16,7 @@ The server answers the handshake before it loads a looprail or starts a process.
 
 Each run is a child process, `looprail run --std` in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>` (`.tmp/agents/looprail/runs` when that is unset), in a process group of its own. `cancel_looprail` sends SIGINT to the group, so the checkpoint is kept, and SIGKILL after 10 seconds if it has not stopped. A run found at startup that stopped before it finished is `interrupted` and is never started again on its own.
 
-A run does not outlive its server for long. On Linux the kernel sends the run SIGTERM when the server dies. Everywhere, a run the server started (it sets `NBOT_LR_KILL_AFTER`, which the run unsets so its steps never inherit it) takes the end of its stdin, which comes when the server dies, as an interrupt, and kills its own process group 10 seconds after an interrupt if it has not stopped by then. So a server that is killed rather than stopped, on macOS too, leaves no run behind beyond those seconds. The server kills what is left of a run's group once the run exits. On Linux it does so before the run's process is reaped, so the group's id cannot belong to another process yet. Off Linux it cannot wait without reaping, so it reaps the run's process first and then kills the group.
+A run does not outlive its server for long. On Linux the kernel sends the run SIGTERM when the server dies. Everywhere, a run the server started (it sets `LOOPRAIL_KILL_AFTER`, which the run unsets so its steps never inherit it) takes the end of its stdin, which comes when the server dies, as an interrupt, and kills its own process group 10 seconds after an interrupt if it has not stopped by then. So a server that is killed rather than stopped, on macOS too, leaves no run behind beyond those seconds. The server kills what is left of a run's group once the run exits. On Linux it does so before the run's process is reaped, so the group's id cannot belong to another process yet. Off Linux it cannot wait without reaping, so it reaps the run's process first and then kills the group.
 
 A run waits on a pending request of one of three kinds. `inputs` carries the form's schema and is answered with `inputs`. `question` carries the question id and is answered with `text`. `checkpoint` is answered with `continue`, true or false. A question goes from the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.
 
@@ -36,7 +36,7 @@ Each tool answers in plain text, and those that report a run, a listing or capac
 | `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint. |
 | `get_looprail_capacity` | none | Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel. |
 | `get_looprail_file_spec` | `page` | Return the looprail file format, one page at a time. |
-| `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource nbot://looprails/guide. |
+| `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide. |
 
 ### `validate_looprail`
 
@@ -139,7 +139,7 @@ Show the active runs, the steps of each kind (agent, shell, mcp, api) running in
 
 ### `get_looprail_file_spec`
 
-Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource nbot://looprails/spec/<page>; the index is the resource nbot://looprails/spec. A page that does not exist is an error that lists the pages.
+Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource looprail://spec/<page>; the index is the resource looprail://spec. A page that does not exist is an error that lists the pages.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
@@ -151,11 +151,9 @@ Return the looprail file format, one page at a time. With no page, the index: wh
 
 ### `get_looprail_guide`
 
-Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource nbot://looprails/guide.
+Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide.
 
 <!-- END generated tools -->
-
-Until the next release the server also answers each tool under its name from before looprails were renamed, with `workflow` in place of `looprail` (`start_workflow`, `get_workflow_status`, `list_workflows` and the rest), and those tools' descriptions say they are deprecated. The resources answer under `nbot://workflows/spec`, `nbot://workflows/spec/<page>` and `nbot://workflows/guide` too.
 
 ## Looprail tools
 
@@ -188,9 +186,9 @@ The server looks at the looprail folders every two seconds, and again before eac
 
 | URI | Holds |
 | --- | --- |
-| `nbot://looprails/spec` | The index of the looprail file format, the same text as `looprail spec`: what a looprail is, a first looprail, and every page with its resource. |
-| `nbot://looprails/spec/<page>` | One page of the format, such as `nbot://looprails/spec/kinds/api`, the same text as `looprail spec <page>`. The server lists one resource per page. |
-| `nbot://looprails/guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
+| `looprail://spec` | The index of the looprail file format, the same text as `looprail spec`: what a looprail is, a first looprail, and every page with its resource. |
+| `looprail://spec/<page>` | One page of the format, such as `looprail://spec/kinds/api`, the same text as `looprail spec <page>`. The server lists one resource per page. |
+| `looprail://guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
 
 Each resource has a tool that returns the same text, because a client may only use tools.
 
@@ -198,7 +196,7 @@ Two caps are different things. A kind limit is shared by every run in your home,
 
 ## Optional layers
 
-Two layers are there only for a client that declares them in its capabilities, in `initialize` or, on the stateless protocol, in a request's `_meta`. The server then declares them back. A client that declares neither sees the server above and nothing else: the same tools, the text resources, and the spec's resources, `nbot://looprails/guide` and their tools returning the same bytes.
+Two layers are there only for a client that declares them in its capabilities, in `initialize` or, on the stateless protocol, in a request's `_meta`. The server then declares them back. A client that declares neither sees the server above and nothing else: the same tools, the text resources, and the spec's resources, `looprail://guide` and their tools returning the same bytes.
 
 ### Tasks
 

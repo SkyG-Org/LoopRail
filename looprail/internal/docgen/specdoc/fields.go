@@ -92,7 +92,7 @@ var fields = map[string]field{
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
 	},
-	"description": {Desc: "One sentence on what the looprail does. `looprail list` and nbot's looprail list show it."},
+	"description": {Desc: "One sentence on what the looprail does. `looprail list` shows it."},
 	"inputs":      {Desc: "The inputs the looprail takes."},
 	"step": {
 		Required: true, Key: "name", Def: "step", Single: true,
@@ -157,7 +157,7 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the step does. `looprail list`, `looprail doctor --json` and nbot's pre-run form show it.",
+		Desc:     "One sentence on what the step does. `looprail list` and `looprail doctor --json` show it.",
 	},
 	"step.needs": {
 		Desc: "The steps that must settle before this one starts. A step may reference only the steps it needs, directly or through others. Each name must exist, appear once, not be the step itself, and the needs may not form a cycle.",
@@ -378,7 +378,7 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form, the `inputs` event of `--std` and nbot's pre-run form show it.",
+		Desc:     "One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it.",
 	},
 	"output.description": {
 		Required: true,
@@ -450,7 +450,7 @@ var typeFields = map[string][]string{
 // providerDescs each decision-model provider. The generator fails on one the
 // code lists without a description here.
 var kindDescs = map[string]string{
-	spec.KindShell:         "Runs `run`, each command through `sh -c`. It fails at the first command that exits non-zero. Its outputs are what the commands write to `$NBOT_LR_OUTPUTS`.",
+	spec.KindShell:         "Runs `run`, each command through `sh -c`. It fails at the first command that exits non-zero. Its outputs are what the commands write to `$LOOPRAIL_OUTPUTS`.",
 	spec.KindShellGate:     "Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. Another code rejects it.",
 	spec.KindAgent:         "Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. When that message has none, its JSON does not parse or it does not match the outputs, the step asks the agent for it again in the same session, with the reason, up to 2 times before it fails.",
 	spec.KindAgentGate:     "An agent that judges and changes nothing. Its prompt tells it to change no file; nothing enforces it for now, so it may make any tool call. Its JSON also holds `verdict`, its own output, and it passes, with `accepted` set, when the verdict equals the step's `accept`. Any other verdict rejects it.",
@@ -504,7 +504,7 @@ var providerDescs = map[string]string{
 
 func reservedEnvText() string {
 	return codeList(append(slices.Clone(spec.ReservedEnv), spec.ReservedEnvPrefix+"*"), "and") +
-		" (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.RunDirEnv + "` for it)"
+		" (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.CurrentRunDirEnv + "` for it)"
 }
 
 func harnessList() string {

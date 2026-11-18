@@ -308,12 +308,12 @@ def "test branch update-main fast-forwards main, branch commit commits only chan
 
 def "test a release compares main with since, the last release or the first commit" [] {
   let releases = [
-    { tagName: "nbot-lr-2026.01.01-000000-aaaaaaa", createdAt: "2026-01-01T00:00:00Z" }
+    { tagName: "looprail-2026.01.01-000000-aaaaaaa", createdAt: "2026-01-01T00:00:00Z" }
     { tagName: "looprail-2026.03.01-000000-bbbbbbb", createdAt: "2026-03-01T00:00:00Z" }
     { tagName: "other-1.0", createdAt: "2026-04-01T00:00:00Z" }
   ]
   assert equal (last-release $releases) "looprail-2026.03.01-000000-bbbbbbb"
-  assert equal (last-release ($releases | first 1)) "nbot-lr-2026.01.01-000000-aaaaaaa"
+  assert equal (last-release ($releases | first 1)) "looprail-2026.01.01-000000-aaaaaaa"
   assert equal (last-release []) ""
   let top = repo
   let first = ^git -C $top rev-parse HEAD | str trim

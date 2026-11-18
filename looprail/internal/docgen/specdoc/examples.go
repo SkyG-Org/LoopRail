@@ -244,7 +244,7 @@ max_parallel = 20
 [[step.fetch]]
 kind = "shell"
 description = "Lists the open issues."
-run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $NBOT_LR_OUTPUTS"]
+run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $LOOPRAIL_OUTPUTS"]
 
 [step.fetch.outputs]
 issues = { type = "list", description = "The open issues.", items = { number = { type = "int" }, title = { type = "string" }, body = { type = "string" } } }
@@ -449,9 +449,9 @@ name = "post"
 
 [[step.post]]
 kind = "mcp"
-description = "Posts the summary to Slack through nbot's tools."
+description = "Posts the summary to Slack through a team's tools."
 url = "http://127.0.0.1:1985/mcp"
-headers = { Authorization = "Bearer {{ env.NBOT_MCP_TOKEN }}" }
+headers = { Authorization = "Bearer {{ env.MCP_TOKEN }}" }
 tool = "slack_post"
 arguments = { channel = "C0123", text = "The nightly run passed." }
 
@@ -464,7 +464,7 @@ description = "Lists the open issues with a server started for the step."
 command = ["github-mcp-server", "stdio"]
 env = { GITHUB_TOOLSETS = "issues" }
 tool = "list_issues"
-arguments = { owner = "SkyG-Org", repo = "nbot", state = "OPEN" }
+arguments = { owner = "SkyG-Org", repo = "LoopRail", state = "OPEN" }
 `,
 	},
 	{
@@ -497,7 +497,7 @@ tool = "slack_post"
 	},
 	{
 		Name: "shell-outputs", Section: "outputs",
-		Title: "A shell step writes its outputs to `$NBOT_LR_OUTPUTS`, as KEY=value lines or one JSON object.",
+		Title: "A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.",
 		TOML: `
 name = "outputs"
 
@@ -505,8 +505,8 @@ name = "outputs"
 kind = "shell"
 description = "Opens a pull request."
 run = [
-  "gh pr create --fill | tail -1 | sed 's/^/url=/' >> $NBOT_LR_OUTPUTS",
-  "echo draft=true >> $NBOT_LR_OUTPUTS",
+  "gh pr create --fill | tail -1 | sed 's/^/url=/' >> $LOOPRAIL_OUTPUTS",
+  "echo draft=true >> $LOOPRAIL_OUTPUTS",
 ]
 
 [step.pr.outputs]
@@ -517,7 +517,7 @@ draft = { type = "bool", description = "Whether it opened as a draft." }
 kind = "shell"
 description = "Lists the files the change touched."
 needs = ["pr"]
-run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
 files = { type = "list", description = "The paths of the changed files." }
@@ -532,7 +532,7 @@ name = "outputs"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
-run = ["echo n=1 >> $NBOT_LR_OUTPUTS"]
+run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = { type = "int", description = "The n.", default = 0 }
@@ -549,7 +549,7 @@ name = "outputs"
 [[step.count]]
 kind = "shell"
 description = "Counts the Go files."
-run = ["echo n=$(ls *.go | wc -l) >> $NBOT_LR_OUTPUTS"]
+run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 n = { type = "int" }
@@ -602,7 +602,7 @@ name = "refs"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
-run = ["echo n=1 >> $NBOT_LR_OUTPUTS"]
+run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = { type = "int", description = "The n." }
@@ -699,7 +699,7 @@ name = "each"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
@@ -722,7 +722,7 @@ name = "each"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
@@ -732,7 +732,7 @@ kind = "shell"
 description = "Runs count."
 needs = ["list"]
 for_each = "{{ steps.list.outputs.files }}"
-run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $NBOT_LR_OUTPUTS"]
+run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 lines = { type = "int", description = "The lines." }
@@ -758,7 +758,7 @@ title = { type = "string", description = "The title." }
 [[step.labels]]
 kind = "shell"
 description = "Runs labels."
-run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
 labels = { type = "list", description = "The labels." }
@@ -970,7 +970,7 @@ name = "batch"
 [[step.plan]]
 kind = "shell"
 description = "Runs plan."
-run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
 changes = { type = "list", description = "The changes.", items = { issue = { type = "int" }, slug = { type = "string" }, hard = { type = "bool" } } }

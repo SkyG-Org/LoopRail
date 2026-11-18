@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 // supervised is for a run an MCP server started, which sets
@@ -20,9 +19,8 @@ import (
 // when the run is done. It unsets supervisor.EnvKillAfter, so the run's
 // steps, and runs they start, never inherit it.
 func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
-	grace, err := time.ParseDuration(spec.Getenv(supervisor.EnvKillAfter))
+	grace, err := time.ParseDuration(os.Getenv(supervisor.EnvKillAfter))
 	os.Unsetenv(supervisor.EnvKillAfter)
-	os.Unsetenv(spec.LegacyEnvName(supervisor.EnvKillAfter))
 	if err != nil || grace <= 0 {
 		return ctx, answers, func() {}
 	}

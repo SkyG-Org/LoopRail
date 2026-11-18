@@ -39,7 +39,7 @@ cwd = "{{ inputs.work }}"
 run = [
   "printf '%s\n' {{ inputs.title }} > {{ inputs.file }}",
   "echo noise-on-stderr",
-  "echo lines=1 >> $NBOT_LR_OUTPUTS",
+  "echo lines=1 >> $LOOPRAIL_OUTPUTS",
 ]
 
 [step.write.outputs]
@@ -56,7 +56,7 @@ accept_exit = [0, 1]
 [[step.labels]]
 kind = "shell"
 description = "Runs labels."
-run = ["""echo '{"labels":["a","b c"]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"labels":["a","b c"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.labels.outputs]
 labels = { type = "list", description = "The labels." }
