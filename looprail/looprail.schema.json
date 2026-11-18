@@ -1666,6 +1666,17 @@
       },
       "type": "object"
     },
+    "config": {
+      "additionalProperties": false,
+      "description": "Settings for the whole file. See [Config](#config).",
+      "properties": {
+        "enable_nix": {
+          "description": "Asks for the Nix dev shell. Off when unset. looprail reads and checks this flag, but does not run nix yet.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "description": {
       "description": "One sentence on what the looprail does. `looprail list` and nbot's looprail list show it.",
       "type": "string"

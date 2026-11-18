@@ -49,6 +49,8 @@ var ruleOnlyExamples = []example{
 	{Name: "file-read", Rule: "file-read", Missing: "missing.toml", Err: "open missing.toml: " + systemError},
 	{Name: "toml-syntax", Rule: "toml-syntax", TOML: exTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"\n", Err: "line 7: expected a comma", SchemaRejects: true},
 	{Name: "toml-type", Rule: "toml-type", TOML: exTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = \"true\"\n", Err: "run: line 7: is a string, but must be a list", SchemaRejects: true},
+	{Name: "config-unknown-key", Rule: "config-unknown-key", TOML: exBase + "\n[config]\nenable_flakes = true\n", Err: `config.enable_flakes: "enable_flakes" is not a config key; use enable_nix`, SchemaRejects: true},
+	{Name: "config-enable-nix-type", Rule: "toml-type", TOML: exBase + "\n[config]\nenable_nix = \"yes\"\n", Err: "config.enable_nix: line 10: is a string, but must be true or false", SchemaRejects: true},
 	{Name: "name-required", Rule: "name-required", TOML: exShell, Err: "name: is required", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},
 	{Name: "step-twice", Rule: "step-twice", TOML: exBase + exShell, Err: `step.a: two steps share the name "a"`, SchemaRejects: true},

@@ -108,7 +108,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 
 | Page | `page` | Resource | What it holds |
 |---|---|---|---|
-| [The file](file.md) | `file` | `nbot://looprails/spec/file` | The top level of a looprail file, its JSON form, and how errors name fields. |
+| [The file](file.md) | `file` | `nbot://looprails/spec/file` | The top level of a looprail file, its `[config]` table, its JSON form, and how errors name fields. |
 | [Inputs](inputs.md) | `inputs` | `nbot://looprails/spec/inputs` | The static inputs a caller passes, and the derived inputs worked out from them. |
 | [Types](types.md) | `types` | `nbot://looprails/spec/types` | The types of inputs, outputs and list items, their bounds and their descriptions. |
 | [Steps](steps.md) | `steps` | `nbot://looprails/spec/steps` | The fields every step shares, `needs`, and the kinds at a glance. |

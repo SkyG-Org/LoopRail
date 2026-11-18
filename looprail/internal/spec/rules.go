@@ -13,6 +13,7 @@ var (
 	ruleTOMLSyntax    = rules.New(rules.File, "toml-syntax", "The file is not valid TOML.", "line %d: %s")
 	ruleTOMLType      = rules.New(rules.File, "toml-type", "The TOML decoder rejects the file for a reason other than its syntax, most often a value of the wrong type for its field, such as a string where a list goes.", "%s")
 	ruleUnknownField  = rules.New(rules.File, "unknown-field", "The file sets a field the format does not have.", "unknown field")
+	ruleConfigKey     = rules.New(rules.File, "config-unknown-key", "`[config]` sets a key the table does not have.", "%q is not a config key; use enable_nix")
 	ruleOverrideStep  = rules.New(rules.Looprails, "override-step", "An override sets anything but `match` and `agent`.", "an override can only replace an agent; it cannot add, remove or reorder a step")
 	ruleStepTwice     = rules.New(rules.File, "step-twice", "Two `[[step.<name>]]` tables share a name.", "two steps share the name %q")
 	ruleJSONObject    = rules.New(rules.File, "json-object", "A JSON file is not one JSON object.", "the file is not a JSON object: %v")
