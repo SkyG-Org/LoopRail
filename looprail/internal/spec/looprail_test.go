@@ -779,6 +779,55 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestConfig(t *testing.T) {
+	file := func(extra string) string {
+		return "name = \"x\"\n" + extra + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
+	}
+	for _, tt := range []struct {
+		name, extra string
+		want        bool
+	}{
+		{name: "no table"},
+		{name: "empty table", extra: "[config]\n"},
+		{name: "off", extra: "[config]\nenable_nix = false\n"},
+		{name: "on", extra: "[config]\nenable_nix = true\n", want: true},
+	} {
+		f, err := parse(t, file(tt.extra))
+		if err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		if f.Config.EnableNix != tt.want {
+			t.Errorf("%s: EnableNix = %v", tt.name, f.Config.EnableNix)
+		}
+	}
+
+	f, err := Parse([]byte(`{"name":"x","config":{"enable_nix":true},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`), Source{JSON: true})
+	if err != nil || !f.Config.EnableNix {
+		t.Errorf("JSON config: %+v, %v", f, err)
+	}
+
+	for _, tt := range []struct {
+		name, extra, field, rule, msg string
+	}{
+		{"wrong type", "[config]\nenable_nix = \"yes\"\n", "config.enable_nix", "toml-type", "is a string, but must be true or false"},
+		{"not a table", "config = true\n", "config", "toml-type", "expected table but found bool"},
+		{"unknown key", "[config]\nnix = true\n", "config.nix", "config-unknown-key", `"nix" is not a config key; use enable_nix`},
+		{"unknown table", "[config.nix]\nenable = true\n", "config.nix", "config-unknown-key", `"nix" is not a config key; use enable_nix`},
+	} {
+		_, err := parse(t, file(tt.extra))
+		var errs Errors
+		if !errors.As(err, &errs) || len(errs) != 1 {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		e := errs[0]
+		if e.Field != tt.field || e.Rule != tt.rule || !strings.Contains(e.Msg, tt.msg) {
+			t.Errorf("%s: %+v", tt.name, e)
+		}
+	}
+}
+
 func TestAgentProvider(t *testing.T) {
 	file := func(agent, extra string) string {
 		return "name = \"x\"\n" + extra + `

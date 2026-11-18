@@ -1051,6 +1051,21 @@ go = { type = "bool", description = "Whether to run it." }
 		SchemaRejects: true,
 	},
 	{
+		Name: "config", Section: "config",
+		Title: "Turning a setting on.",
+		TOML: `
+name = "config"
+
+[config]
+enable_nix = true
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+`,
+	},
+	{
 		Name: "limits", Section: "limits",
 		Title: "Limits by key.",
 		TOML: `

@@ -234,6 +234,7 @@ type File struct {
 	// Limits maps a limit key (shell, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
+	Config Config
 	Path   string
 	Dir    string
 	Hash   string
@@ -263,6 +264,11 @@ func (f *File) Step(name string) *Step {
 	return nil
 }
 
+// Config is the file's [config] table.
+type Config struct {
+	EnableNix bool `toml:"enable_nix"`
+}
+
 type rawFile struct {
 	Name        string `toml:"name"`
 	Description string `toml:"description"`
@@ -274,6 +280,7 @@ type rawFile struct {
 	Harnesses map[string]*Harness    `toml:"harnesses"`
 	Step      map[string][]*Step     `toml:"step"`
 	Limits    rawLimits              `toml:"limits"`
+	Config    Config                 `toml:"config"`
 }
 
 // FieldError names the field that is wrong.
@@ -369,6 +376,7 @@ func parseWith(data []byte, src Source, inherited map[string]*NamedAgent) (*File
 		Hash:        hex.EncodeToString(sum[:]),
 		briefs:      map[string]string{},
 		Harnesses:   raw.Harnesses,
+		Config:      raw.Config,
 		inherited:   inherited,
 		named:       map[string]bool{},
 	}
@@ -424,17 +432,22 @@ func undecoded(md toml.MetaData) Errors {
 			continue
 		}
 		rule := ruleUnknownField
+		var args []any
 		switch {
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
+		case len(k) >= 2 && k[0] == "config":
+			k = k[:2]
+			rule = ruleConfigKey
+			args = []any{k[1]}
 		}
 		key := k.String()
 		if slices.ContainsFunc(reported, func(r string) bool { return key == r || strings.HasPrefix(key, r+".") }) {
 			continue
 		}
 		reported = append(reported, key)
-		errs = append(errs, at(key, rule))
+		errs = append(errs, at(key, rule, args...))
 	}
 	return errs
 }

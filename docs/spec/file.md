@@ -17,6 +17,33 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
 | `step` | table of `<name>` to [step](steps.md#step-fields) | yes | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
 | `limits` | [limits](limits.md#limits-fields) |  | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
+| `config` | [config](#config-fields) |  | Settings for the whole file. See [Config](#config). |
+
+## Config
+
+The `[config]` table holds settings for the whole file. A file without it loads with every setting off, and a key the table does not have fails, naming it.
+
+### Config fields
+
+Written as `[config]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `enable_nix` | true or false |  | Asks for the Nix dev shell. Off when unset. looprail reads and checks this flag, but does not run nix yet. |
+
+<a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
+
+```toml
+name = "config"
+
+[config]
+enable_nix = true
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
 
 ## JSON
 
