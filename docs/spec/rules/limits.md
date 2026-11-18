@@ -16,3 +16,5 @@ max_parallel = 0
 ```toml
 [limits.shell]
 ```
+
+<a id="provider"></a>**`provider`**: A decision-model limit names a provider looprail does not have. The example [`limits-provider`](../limits.md#example-limits-provider) fails with `limits.decision-model.gpt: "gpt" is not a provider; use one of jev`.

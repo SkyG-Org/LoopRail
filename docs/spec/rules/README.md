@@ -59,14 +59,17 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 | [`kind`](steps.md#kind) | [steps](steps.md) | A step's `kind` is not one of the kinds. | yes |
 | [`kind-has-no`](steps.md#kind-has-no) | [steps](steps.md) | A step sets a field its kind does not have, or outputs on a kind whose outputs are its own. | yes |
 | [`kind-needs`](steps.md#kind-needs) | [steps](steps.md) | A step leaves out a field its kind needs. | yes |
+| [`levels-not-score`](steps.md#levels-not-score) | [steps](steps.md) | A question that is not a `score` sets `levels`. | yes |
 | [`mcp-command`](steps.md#mcp-command) | [steps](steps.md) | An mcp step's `command` is an empty list, or holds an empty entry. | yes |
 | [`mcp-env`](steps.md#mcp-env) | [steps](steps.md) | An mcp step sets `env` with `url`: env goes to a server it starts with `command`. | no |
 | [`mcp-headers`](steps.md#mcp-headers) | [steps](steps.md) | An mcp step sets `headers` with `command`: headers go to a server it reaches at `url`. | no |
 | [`mcp-server`](steps.md#mcp-server) | [steps](steps.md) | An mcp step sets neither `url` nor `command`, or both. | no |
-| [`provider`](steps.md#provider) | [steps](steps.md) | A decision-model step or a limit names a provider looprail does not have. | yes |
+| [`probabilities-yes-no`](steps.md#probabilities-yes-no) | [steps](steps.md) | A `yes-no` question sets `probabilities`. | yes |
+| [`question-output-name`](steps.md#question-output-name) | [steps](steps.md) | A question is named like an output another question sets, such as `category_confidence` beside `category`. | no |
 | [`question-type`](steps.md#question-type) | [steps](steps.md) | A question's `type` is not one of the question types. | yes |
 | [`questions-empty`](steps.md#questions-empty) | [steps](steps.md) | A decision-model step's `questions` names no questions. | yes |
 | [`run-empty`](steps.md#run-empty) | [steps](steps.md) | A shell or shell-gate step's `run` is an empty list. | yes |
+| [`score-levels`](steps.md#score-levels) | [steps](steps.md) | A `score` question has no `levels`, too few or too many. | yes |
 | [`step-name`](steps.md#step-name) | [steps](steps.md) | A step name is empty or holds `"`, `{` or `}`. | yes |
 | [`agent-lifetime-on-step`](agents.md#agent-lifetime-on-step) | [named agents](agents.md) | A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. | yes |
 | [`agent-model-with-name`](agents.md#agent-model-with-name) | [named agents](agents.md) | A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. | yes |
@@ -85,6 +88,15 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 | [`llm-endpoint`](agents.md#llm-endpoint) | [named agents](agents.md) | An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. | no |
 | [`llm-harness`](agents.md#llm-harness) | [named agents](agents.md) | An llm row sets neither `provider` nor `command`. | yes |
 | [`llm-provider`](agents.md#llm-provider) | [named agents](agents.md) | An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`. | no |
+| [`decision-model-name-missing`](decision-models.md#decision-model-name-missing) | [decision models](decision-models.md) | `decision-model.name` names no decision model of the file or of a looprail that runs it. | no |
+| [`decision-model-name-required`](decision-models.md#decision-model-name-required) | [decision models](decision-models.md) | A step's `decision-model` has no `name`, or an empty one. | yes |
+| [`decision-model-only-name`](decision-models.md#decision-model-only-name) | [decision models](decision-models.md) | A step's `decision-model` sets anything but `name`. | yes |
+| [`decision-models-agent-name`](decision-models.md#decision-models-agent-name) | [decision models](decision-models.md) | A decision model and a named agent share a name, among those of the file and of the looprails that run it. | no |
+| [`decision-models-llm-empty`](decision-models.md#decision-models-llm-empty) | [decision models](decision-models.md) | A decision model has no `llm`, or an empty one. | yes |
+| [`decision-models-llm-provider`](decision-models.md#decision-models-llm-provider) | [decision models](decision-models.md) | An llm row of a decision model has no `provider`, or names one looprail does not have. | yes |
+| [`decision-models-name`](decision-models.md#decision-models-name) | [decision models](decision-models.md) | A decision model's name is empty or holds `"`, `{` or `}`. | yes |
+| [`decision-models-unused`](decision-models.md#decision-models-unused) | [decision models](decision-models.md) | No step of the file, or of a looprail it runs, names a decision model. | no |
+| [`step-provider`](decision-models.md#step-provider) | [decision models](decision-models.md) | A decision-model step sets `provider`, which belongs on an llm row of a decision model. | yes |
 | [`ahead-max-loops`](loops.md#ahead-max-loops) | [needs and loops](loops.md) | A gate sends its rejection ahead without `max_loops`. | no |
 | [`max-loops-alone`](loops.md#max-loops-alone) | [needs and loops](loops.md) | A step sets `max_loops` without `on_fail`. | yes |
 | [`max-loops-low`](loops.md#max-loops-low) | [needs and loops](loops.md) | `max_loops` is below 1. | yes |
@@ -133,6 +145,7 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 | [`shell-in-quotes`](shell.md#shell-in-quotes) | [shell quoting](shell.md) | A reference in a shell command sits inside the command's own quotes. | no |
 | [`shell-nested`](shell.md#shell-nested) | [shell quoting](shell.md) | A reference in a shell command comes after `$(`, a backtick, `${`, `$((`, `((`, `$[`, `$'` or `$"`. | no |
 | [`agents-redefine`](looprail-steps.md#agents-redefine) | [looprail steps](looprail-steps.md) | A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`. | no |
+| [`decision-models-redefine`](looprail-steps.md#decision-models-redefine) | [looprail steps](looprail-steps.md) | A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows. | no |
 | [`looprail-invalid`](looprail-steps.md#looprail-invalid) | [looprail steps](looprail-steps.md) | The looprail a looprail step names does not load. | no |
 | [`looprail-nested`](looprail-steps.md#looprail-nested) | [looprail steps](looprail-steps.md) | A looprail step of the looprail a looprail step names fails. | no |
 | [`looprail-override-no-agent`](looprail-steps.md#looprail-override-no-agent) | [looprail steps](looprail-steps.md) | A looprail step has overrides, but its looprail has no agent or agent-gate step. | no |
@@ -145,6 +158,7 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 | [`override-step`](looprail-steps.md#override-step) | [looprail steps](looprail-steps.md) | An override sets anything but `match` and `agent`. | yes |
 | [`limit-low`](limits.md#limit-low) | [limits](limits.md) | A limit's `max_parallel` is below 1. | yes |
 | [`limit-required`](limits.md#limit-required) | [limits](limits.md) | A limit has no `max_parallel`. | yes |
+| [`provider`](limits.md#provider) | [limits](limits.md) | A decision-model limit names a provider looprail does not have. | yes |
 | [`brief-read`](briefs.md#brief-read) | [briefs](briefs.md) | A brief cannot be read. | no |
 
 ## The base file

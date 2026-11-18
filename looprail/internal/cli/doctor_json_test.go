@@ -352,11 +352,14 @@ accept = "ok"
 [[step.file]]
 kind = "decision-model"
 description = "Runs file."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 
 [step.file.questions.ok]
 type = "yes-no"
+
+[[decision-models.triage.llm]]
+provider = "jev"
 
 [[step.run]]
 kind = "looprail"
@@ -387,7 +390,7 @@ agent = { command = %s, model = "small" }
 	if s := byField(r["steps"], "step", "review"); s["model"] != "" || len(s["env"].([]any)) != 0 {
 		t.Errorf("review %v", s)
 	}
-	if s := byField(r["steps"], "step", "file"); s == nil || s["ok"] != false || s["provider"] != "jev" || s["kind"] != "decision-model" || !strings.Contains(s["error"].(string), "#317") {
+	if s := byField(r["steps"], "step", "file"); s == nil || s["ok"] != false || s["provider"] != "jev" || s["kind"] != "decision-model" || !strings.Contains(s["error"].(string), "is not implemented") {
 		t.Errorf("file %v", s)
 	}
 	for name, desc := range map[string]any{"code": "Runs code.", "run/fix": "Runs fix.", "file": "Runs file.", "step.run.override[0]": nil} {

@@ -2,22 +2,64 @@
 
 # `decision-model` steps
 
-Asks `provider` the `questions` about `state`. Each question is an output of the same name. No provider is built yet, so the step always fails (#317).
+Asks the decision model that `decision-model` names the `questions` about `state`. Each question sets an output of the same name, and a `choice` or a `score` sets more. No provider is built yet, so the step always fails when it runs.
 
-- **Needs:** `kind`, `description`, `provider`, `state` and `questions`.
+- **Needs:** `kind`, `description`, `decision-model`, `state` and `questions`.
 - **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** no.
-- **Sets outputs itself:** one per question, of the same name.
+- **Sets outputs itself:** one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`.
 - **Fails over to an agent:** no.
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-A decision-model step names a `provider`:
+A decision-model step names a decision model, `decision-model = { name = "<name>" }`, and asks it its `questions` about `state`.
 
-- `jev`: A placeholder that fails with "not implemented" until #317 builds it.
+## Decision models
 
-Each question is written `[step.<name>.questions.<question>]` and is an output of the step of the same name: a `choice` is an enum of its criteria keys, `yes-no` a float from 0 to 1, and `score` a float.
+A decision model is a `[decision-models.<name>]` table with one field, `llm`: the models it may call, in order, each written `[[decision-models.<name>.llm]]`. The `[decision-models.<name>]` header may be left out above its rows. A row names a `provider`, and a `model`, which is `jev-latest` when left out. The providers are:
+
+- `jev`: Not built yet: a step that reaches it fails with "not implemented".
+
+A step of a looprail this one runs may name the decision model too, and a looprail that defines the name again must give it the same rows. A decision model may not share its name with a named agent, and a step of the file or of a looprail it runs must name it. A looprail step's `override` replaces agents, not decision models.
+
+### Step decision model fields
+
+Written as `decision-model = { ... }`, on a decision-model step. The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The decision model, a `[decision-models.<name>]` of this file or of a looprail that runs it. It is the only field: `provider` and `model` go on `[[decision-models.<name>.llm]]`. Must not be empty. |
+
+### Decision model fields
+
+Written as `[decision-models.<name>]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `llm` | list of [decision model llm](#decision-model-llm-fields) | yes | The models the decision model may call, in order. Must not be empty. |
+
+### Decision model LLM fields
+
+Written as `[[decision-models.<name>.llm]]`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `provider` | string | yes | Who runs the model. Must be `jev`. |
+| `model` | string |  | The model, as the provider names it. Unset, it is `jev-latest`. |
+
+
+## Questions
+
+Each question is written `[step.<name>.questions.<question>]`. What it sets depends on its type:
+
+| Type | Outputs |
+|---|---|
+| `yes-no` | `<question>`, a float from 0 to 1 |
+| `choice` | `<question>`, an enum of its criteria keys, and `<question>_confidence`, a float from 0 to 1 |
+| `score` | `<question>`, a float from 0 to the index of its last level, and `<question>_confidence`, a float from 0 to 1 |
+
+With `probabilities = true`, a `choice` or a `score` also sets `<question>_probabilities`, a list with one item per answer. A choice's items are `{value, probability}`, and a score's `{level, probability}`, with `level` an int. A question may not be named like an output another question sets.
 
 ### Question fields
 
@@ -25,43 +67,61 @@ Written as `[step.<name>.questions.<question>]`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `type` | string | yes | `choice` is an enum of its criteria keys, `yes-no` a number from 0 to 1, and `score` a number. Must be one of `choice`, `yes-no` or `score`. |
+| `type` | string | yes | `choice` picks one of its criteria keys, `yes-no` is a number from 0 to 1, and `score` a number from 0 to the index of its last level. Must be one of `choice`, `yes-no` or `score`. |
 | `instructions` | string |  | What the decision model is told about the question. |
 | `criteria` | table of `<value>` to string |  | A choice's values, each with what it means. A choice needs criteria, and only a choice has them. Must not be empty. |
+| `levels` | list of strings |  | A score's levels, lowest first. A score needs them, and only a score has them. At most 10 entries. At least 2 entries. |
+| `probabilities` | true or false |  | Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false. |
 
-<a id="example-decision-model"></a>**A decision-model step: its questions are its outputs.** (`decision-model`) Loads.
+<a id="example-decision-model"></a>**A decision-model step that gives each open issue a category, for an agent to report on.** (`decision-model`) Loads.
 
 ```toml
-name = "triage"
+name = "issue-report"
+description = "Fetches open issues, categorises each, and writes a report."
 
-[[step.find]]
-kind = "shell"
-description = "Runs find."
-run = ["echo 'finding=flaky test' >> $NBOT_LR_OUTPUTS"]
-
-[step.find.outputs]
-finding = { type = "string", description = "The finding." }
-
-[[step.triage]]
-kind = "decision-model"
-description = "Runs triage."
-needs = ["find"]
+[[decision-models.triage.llm]]
 provider = "jev"
-state = "{{ steps.find.outputs.finding }}"
+model = "jev-1.14.0"
 
-[step.triage.questions.disposition]
-type = "choice"
-instructions = "What should happen to the finding?"
-criteria = { now = "Fix it in this change.", later = "File an issue." }
+[limits.decision-model.jev]
+max_parallel = 20
 
-[step.triage.questions.severity]
-type = "score"
-instructions = "How bad is it?"
-
-[[step.file]]
+[[step.fetch]]
 kind = "shell"
-description = "Runs file."
-needs = ["triage"]
-when = "{{ steps.triage.outputs.disposition == 'later' }}"
-run = ["gh issue create --title {{ steps.find.outputs.finding }} --body x"]
+description = "Lists the open issues."
+run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $NBOT_LR_OUTPUTS"]
+
+[step.fetch.outputs]
+issues = { type = "list", description = "The open issues.", items = { number = { type = "int" }, title = { type = "string" }, body = { type = "string" } } }
+
+[[step.categorise]]
+kind = "decision-model"
+description = "Gives one issue a category."
+needs = ["fetch"]
+for_each = "{{ steps.fetch.outputs.issues }}"
+decision-model = { name = "triage" }
+state = "{{ each }}"
+
+[step.categorise.questions.category]
+type = "choice"
+instructions = "Which category fits the issue in `title` and `body` best?"
+criteria = { bug = "Something that worked is broken.", feature = "A new capability.", docs = "Documentation only.", chore = "Upkeep with no behaviour change.", other = "None of the others." }
+
+[[step.report]]
+kind = "agent"
+description = "An agent writes the report from the categorised issues."
+needs = ["categorise"]
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/report.md"
+
+[step.report.outputs]
+report = { type = "string", description = "The report, as Markdown.", min_length = 1 }
 ```
+
+`briefs/report.md`:
+
+```markdown
+{{ steps.categorise.outputs }}
+```
+
+The load rules are in [Rules for decision models](../rules/decision-models.md) and [Rules for steps](../rules/steps.md).

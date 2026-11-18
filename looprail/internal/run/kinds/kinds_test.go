@@ -302,13 +302,16 @@ func TestStubs(t *testing.T) {
 [[step.d]]
 kind = "decision-model"
 description = "Runs d."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 
 [step.d.questions.ok]
 type = "yes-no"
+
+[[decision-models.triage.llm]]
+provider = "jev"
 `, nil)
-	if r.code != 1 || r.st.get("d").Error != "decision-model provider jev is not implemented (see #317)" {
+	if r.code != 1 || r.st.get("d").Error != "decision model triage: provider jev is not implemented" {
 		t.Errorf("exit %d, %+v", r.code, r.st.get("d"))
 	}
 }

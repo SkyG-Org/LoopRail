@@ -2,7 +2,7 @@ package specdoc
 
 import "slices"
 
-var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples)
+var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples)
 
 const (
 	exTop   = "\nname = \"x\"\n"
@@ -17,7 +17,38 @@ const (
 	exLLM   = exTop + exNamed + "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\n"
 )
 
+const (
+	exTriage   = "\n[[decision-models.triage.llm]]\nprovider = \"jev\"\n"
+	exDecide   = "\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Decides.\"\nstate = \"s\"\n"
+	exUses     = exDecide + "decision-model = { name = \"triage\" }\n"
+	exYesNo    = "\n[step.d.questions.ok]\ntype = \"yes-no\"\n"
+	exDecision = exTop + exUses + exYesNo
+)
+
 var exBrief = map[string]string{"brief.md": "Do it.\n"}
+
+// decisionRuleExamples break the rules of decision models and of the
+// questions asked of them.
+var decisionRuleExamples = []example{
+	{Name: "step-provider", Rule: "step-provider", TOML: exTop + exUses + "provider = \"jev\"\n" + exYesNo + exTriage, Err: "step.d.provider: a step has no provider; list it under [decision-models.<name>]", SchemaRejects: true},
+	{Name: "decision-model-provider", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = { name = \"triage\", provider = \"jev\" }\n" + exYesNo + exTriage, Err: "step.d.decision-model.provider: provider belongs on [[decision-models.<name>.llm]]", SchemaRejects: true},
+	{Name: "decision-model-model", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = { name = \"triage\", model = \"jev-1.14.0\" }\n" + exYesNo + exTriage, Err: "step.d.decision-model.model: model belongs on [[decision-models.<name>.llm]]", SchemaRejects: true},
+	{Name: "decision-model-other-field", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = { name = \"triage\", lifetime = \"run\" }\n" + exYesNo + exTriage, Err: "step.d.decision-model.lifetime: a step's decision-model has only name", SchemaRejects: true},
+	{Name: "decision-model-name-required", Rule: "decision-model-name-required", TOML: exTop + exDecide + "decision-model = {}\n" + exYesNo, Err: "step.d.decision-model.name: is required", SchemaRejects: true},
+	{Name: "decision-model-name-missing", Rule: "decision-model-name-missing", TOML: exDecision, Err: `step.d.decision-model.name: no decision model is named "triage"`},
+	{Name: "decision-models-name", Rule: "decision-models-name", TOML: exTop + exDecide + "decision-model = { name = \"a{\" }\n" + exYesNo + "\n[[decision-models.\"a{\".llm]]\nprovider = \"jev\"\n", Err: "a decision model's name must not be empty or hold", SchemaRejects: true},
+	{Name: "decision-models-llm-empty", Rule: "decision-models-llm-empty", TOML: exDecision + "\n[decision-models.triage]\n", Err: "decision-models.triage.llm: is required", SchemaRejects: true},
+	{Name: "decision-models-llm-no-provider", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nmodel = \"jev-1.14.0\"\n", Err: "decision-models.triage.llm[0].provider: is required; use one of jev", SchemaRejects: true},
+	{Name: "decision-models-llm-provider", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nprovider = \"gpt\"\n", Err: `decision-models.triage.llm[0].provider: "gpt" is not a provider; use one of jev`, SchemaRejects: true},
+	{Name: "decision-models-agent-name", Rule: "decision-models-agent-name", TOML: exDecision + exTriage + exCode + "agent = { name = \"triage\" }\n\n[agents.triage]\nlifetime = \"step\"\n\n[[agents.triage.llm]]\nprovider = \"claude\"\n", Files: exBrief, Err: `decision-models.triage: a decision model and an agent share the name "triage"`},
+	{Name: "decision-models-unused", Rule: "decision-models-unused", TOML: exBase + exTriage, Err: `decision-models.triage: no step names the decision model "triage"`},
+	{Name: "decision-models-redefine", Rule: "decision-models-redefine", TOML: exTop + exRun + exTriage, Files: map[string]string{"child.toml": "name = \"child\"\n" + exUses + exYesNo + exTriage + "model = \"jev-1.14.0\"\n"}, Err: `step.c.looprail: child.toml defines decision model "triage" with different llm rows`},
+	{Name: "score-levels", Rule: "score-levels", TOML: exTop + exUses + exTriage + "\n[step.d.questions.risk]\ntype = \"score\"\n", Err: "step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 0", SchemaRejects: true},
+	{Name: "score-one-level", Rule: "score-levels", TOML: exTop + exUses + exTriage + "\n[step.d.questions.risk]\ntype = \"score\"\nlevels = [\"low\"]\n", Err: "a score needs 2 to 10 levels, lowest first, and has 1", SchemaRejects: true},
+	{Name: "levels-not-score", Rule: "levels-not-score", TOML: exDecision + "levels = [\"no\", \"yes\"]\n" + exTriage, Err: "step.d.questions.ok.levels: only a score has levels", SchemaRejects: true},
+	{Name: "probabilities-yes-no", Rule: "probabilities-yes-no", TOML: exDecision + "probabilities = true\n" + exTriage, Err: "step.d.questions.ok.probabilities: a yes-no question has no probabilities", SchemaRejects: true},
+	{Name: "question-output-name", Rule: "question-output-name", TOML: exTop + exUses + exTriage + "\n[step.d.questions.category]\ntype = \"choice\"\ncriteria = { bug = \"A bug.\" }\n\n[step.d.questions.category_confidence]\ntype = \"yes-no\"\n", Err: `step.d.questions.category_confidence: "category_confidence" is an output question "category" sets`},
+}
 
 // agentRuleExamples break the rules of named agents.
 var agentRuleExamples = []example{
@@ -74,10 +105,10 @@ var ruleOnlyExamples = []example{
 	{Name: "agent-provider", Rule: "agent-provider", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { provider = \"nosuch\" }\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: `step.a.agent.provider: provider "nosuch" has no harness`},
 	{Name: "env-name", Rule: "env-name", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\nenv = { \"1A\" = \"x\" }\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.1A: a variable's name is letters, digits and _", SchemaRejects: true},
 	{Name: "env-nul", Rule: "env-nul", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\nenv = { A = \"a\\u0000b\" }\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.A: holds a NUL character", SchemaRejects: true},
-	{Name: "questions-empty", Rule: "questions-empty", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"s\"\nquestions = {}\n", Err: "step.a.questions: names no questions", SchemaRejects: true},
-	{Name: "choice-criteria", Rule: "choice-criteria", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"s\"\n\n[step.a.questions.next]\ntype = \"choice\"\n", Err: "a choice needs criteria", SchemaRejects: true},
-	{Name: "criteria-not-choice", Rule: "criteria-not-choice", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"s\"\n\n[step.a.questions.ok]\ntype = \"yes-no\"\ncriteria = { yes = \"It works.\" }\n", Err: "only a choice has criteria", SchemaRejects: true},
-	{Name: "question-type", Rule: "question-type", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"s\"\n\n[step.a.questions.q]\ntype = \"rank\"\n", Err: `"rank" is not a question type`, SchemaRejects: true},
+	{Name: "questions-empty", Rule: "questions-empty", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"triage\" }\nstate = \"s\"\nquestions = {}\n" + exTriage, Err: "step.a.questions: names no questions", SchemaRejects: true},
+	{Name: "choice-criteria", Rule: "choice-criteria", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"triage\" }\nstate = \"s\"\n\n[step.a.questions.next]\ntype = \"choice\"\n" + exTriage, Err: "a choice needs criteria", SchemaRejects: true},
+	{Name: "criteria-not-choice", Rule: "criteria-not-choice", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"triage\" }\nstate = \"s\"\n\n[step.a.questions.ok]\ntype = \"yes-no\"\ncriteria = { yes = \"It works.\" }\n" + exTriage, Err: "only a choice has criteria", SchemaRejects: true},
+	{Name: "question-type", Rule: "question-type", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"triage\" }\nstate = \"s\"\n\n[step.a.questions.q]\ntype = \"rank\"\n" + exTriage, Err: `"rank" is not a question type`, SchemaRejects: true},
 	{Name: "looprail-kind-needs", Rule: "kind-needs", TOML: exBase + "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\n", Err: "step.c.looprail: a looprail step needs looprail", SchemaRejects: true},
 	{Name: "override-match-required", Rule: "override-match-required", TOML: exBase + exRun + "\n[[step.c.override]]\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].match: is required", SchemaRejects: true},
 	{Name: "override-match-value", Rule: "override-match-value", TOML: exBase + exRun + "\n[[step.c.override]]\nmatch = { labels = [\"hard\"] }\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "must be a string, a number or true or false", SchemaRejects: true},

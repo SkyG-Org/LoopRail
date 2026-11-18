@@ -59,10 +59,13 @@ accept = "pass"
 kind = "decision-model"
 description = "Judges."
 needs = ["review"]
-provider = "jev"
+decision-model = { name = "triage" }
 state = "{{ steps.review.outputs.verdict }} for {{ inputs.tag }}"
 [step.judge.questions.ok]
 type = "yes-no"
+
+[[decision-models.triage.llm]]
+provider = "jev"
 
 [[step.ask]]
 kind = "human"
