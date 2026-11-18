@@ -2,27 +2,50 @@
 
 <img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
-`looprail mcp` is an MCP server over stdio. An agent's client starts it and, through its tools, validates, lists, starts, watches, answers, stops and resumes looprail runs. Stdout carries MCP messages only. The server's own lines go to stderr.
+`looprail mcp` is an MCP (Model Context Protocol) server over stdio. It lets an agent validate, list, start, watch, answer, stop and resume looprail runs through tools. Stdout carries MCP messages only. The server's own lines go to stderr.
 
 ```
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 ```
 
-- `--dir` is the project folder, the folder the server was started in by default. Relative looprail paths are relative to it, and every run works in it.
-- `--global` uses the home directory: run folders go under `~/.looprail/runs`, and `list_looprails` lists only `~/.agents/looprails` unless asked for both.
-- `--kind-limit kind=N` (repeatable) caps the steps of one kind running at once across every run in your home, whichever server or terminal started it: `agent` (agent and agent-gate steps, 30 by default), `shell` (shell and shell-gate steps, 10 per CPU), `mcp` (50) and `api` (api and decision-model steps, 50). The server passes it on to each run it starts. Runs are not capped by count, so a start or resume is never refused for how many are active: a step whose kind is full waits for a free slot, and says so in the run's output. A running step holds a lock on one of the files `~/.looprail/slots/<kind>/slot-<n>.lock`, with `n` below its own run's limit, until it ends, so runs started with different limits share the lower slots. The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
+- `--dir` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.
+- `--global` uses the home directory. Run folders go under `~/.looprail/runs`, and `list_looprails` lists only `~/.agents/looprails` unless asked for both.
+- `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. The server passes it on to each run it starts.
 
-The server answers the handshake before it loads a looprail or starts a process. It serves until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. `looprail install` registers this server with Claude Code, Codex, Grok, goose and pi. Restart the harness session afterwards.
+| Kind | Covers | Default limit |
+| --- | --- | --- |
+| `agent` | agent and agent-gate steps | 30 |
+| `shell` | shell and shell-gate steps | 10 per CPU |
+| `mcp` | mcp steps | 50 |
+| `api` | api and decision-model steps | 50 |
 
-Each run is a child process, `looprail run --std` in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>` (`.tmp/agents/looprail/runs` when that is unset), in a process group of its own. `cancel_looprail` sends SIGINT to the group, so the checkpoint is kept, and SIGKILL after 10 seconds if it has not stopped. A run found at startup that stopped before it finished is `interrupted` and is never started again on its own.
+Runs are not capped by count, so a start or resume is never refused for how many are active. A step whose kind is full waits for a free slot and says so in the run's output. Slots are the lock files `~/.looprail/slots/<kind>/slot-<n>.lock`. The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
 
-A run does not outlive its server for long. On Linux the kernel sends the run SIGTERM when the server dies. Everywhere, a run the server started (it sets `LOOPRAIL_KILL_AFTER`, which the run unsets so its steps never inherit it) takes the end of its stdin, which comes when the server dies, as an interrupt, and kills its own process group 10 seconds after an interrupt if it has not stopped by then. So a server that is killed rather than stopped, on macOS too, leaves no run behind beyond those seconds. The server kills what is left of a run's group once the run exits. On Linux it does so before the run's process is reaped, so the group's id cannot belong to another process yet. Off Linux it cannot wait without reaping, so it reaps the run's process first and then kills the group.
+The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. `looprail install` registers it with Claude Code, Codex, Grok, goose and pi. Restart the session of the harness (the agent program) afterwards.
 
-A run waits on a pending request of one of three kinds. `inputs` carries the form's schema and is answered with `inputs`. `question` carries the question id and is answered with `text`. `checkpoint` is answered with `continue`, true or false. A question goes from the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.
+Each run is a child process, `looprail run --std`, in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>` (`.tmp/agents/looprail/runs` when that is unset).
+
+- `cancel_looprail` sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.
+- A run found at startup that stopped before it finished is `interrupted`. It is never started again on its own.
+- If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with `LOOPRAIL_KILL_AFTER`, which the run unsets so its steps never inherit it.
+
+A run waits on a pending request of one of three kinds:
+
+| Kind | Carries | Answer with |
+| --- | --- | --- |
+| `inputs` | the form's schema | `inputs` |
+| `question` | the question id | `text` |
+| `checkpoint` | | `continue`, true or false |
+
+A question leaves the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.
 
 ## Tools
 
-Each tool answers in plain text, and those that report a run, a listing or capacity add the same as JSON in a second text block. Claude Code (client name `claude-code`) gets no JSON block unless it declares the App UI extension, because it shows the model and the user every block as it is, and shows only `structuredContent` when an answer has it. Its status line and hook find the run id on the text's `Run <id> (<looprail>) is <state>.` line instead. The last output in a status leaves out colour codes and the harness's own debug lines (claude-agent-acp's `[session/...]` timings, the ACP connection's info logs). A shell step with a `description` shows it as its input. A tool that cannot do what it was asked answers with an error result.
+Each tool answers in plain text. Tools that report a run, a listing or capacity add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
+
+Claude Code (client name `claude-code`) gets no JSON block unless it declares the App UI extension, because it shows every block as it is, and only `structuredContent` when an answer has it. Its status line and hook read the run id from the text's `Run <id> (<looprail>) is <state>.` line.
+
+The last output in a status leaves out colour codes and the harness's debug lines (claude-agent-acp's `[session/...]` timings, the info logs of ACP, the protocol looprail uses to talk to the harness). A shell step with a `description` shows it as its input.
 
 <!-- BEGIN generated tools -->
 | Tool | Arguments | Does |
@@ -157,15 +180,18 @@ Return the guide to running, writing, updating, stopping and resuming looprails,
 
 ## Looprail tools
 
-Beside the tools above, every looprail the server can run has a tool of its own: those in `.agents/looprails` of the project and of the home directory, the same set `list_looprails` lists (only the home's with `--global`). A client lists them, shows their descriptions and checks their arguments, so an agent can call a looprail without looking it up first.
+Every looprail the server can run also has a tool of its own, so an agent can call it without looking it up first. These are the looprails `list_looprails` lists: those in `.agents/looprails` of the project and of the home directory (only the home's with `--global`).
 
-- **Name.** `looprail_` and the looprail's `name`, with every run of characters outside `A-Z a-z 0-9 _ . -` turned into `_`: `release` is `looprail_release`, `tidy up` is `looprail_tidy_up`. A name with none of those characters, or one that would make a tool name longer than 128 characters, ends in `_` and 12 hex digits of a hash of the whole name instead: `!!!` gets `looprail_` and the hash alone, and two long names that start alike get two tools. No built-in tool starts with `looprail_`, so an alias never replaces one. When two files have the same name, the project's wins over the home's, and within one folder the first file in name order wins. A file that does not load still holds its name, its `name` field when that can be read and else its file name, so a broken project file leaves the home file of that name without a tool rather than handing it the name. The server says on stderr which file got no tool.
+- **Name.** `looprail_` plus the looprail's `name`, with every run of characters outside `A-Z a-z 0-9 _ . -` turned into `_`. `release` is `looprail_release`, and `tidy up` is `looprail_tidy_up`.
+- **Odd names.** A name with none of those characters (`!!!`), or one that would make a tool name longer than 128 characters, ends in `_` and 12 hex digits of a hash of the name.
+- **Clashes.** The project's file wins over the home's, and within a folder the first file in name order wins. A file that does not load still holds its name, so a broken project file leaves the home file of that name without a tool. The server says so on stderr.
 - **Description.** The looprail's own `description`, then a line naming its file and saying the tool is an alias for `start_looprail` and `resume_looprail`.
-- **Arguments.** One per static input, with its type (`string`, `enum` as a string with its values, `bool`, `int`, `float`), description, default and bounds. Then an optional `run_id`. The schema takes either `run_id` alone or the inputs without it, and then every input with no default is required. It says so with `if`, `then` and `else` rather than `oneOf`, because some clients, the Anthropic API among them, refuse `oneOf`, `anyOf` and `allOf` at the top of a tool's schema. A looprail with an input called `run_id` gets no tool.
-- **Without `run_id`** the call is `start_looprail` with that file and the other arguments as `inputs`, and answers the same. Missing or wrong inputs leave the run `awaiting_inputs`, as there.
-- **With `run_id`** and no other argument, the call is `resume_looprail` for that run. A run of another looprail is refused, naming that looprail and its tool.
+- **Arguments.** One per static input, with its type (`string`, `enum` as a string with its values, `bool`, `int`, `float`), description, default and bounds, then an optional `run_id`. A looprail with an input called `run_id` gets no tool.
+- **Schema.** It takes either `run_id` alone, or the inputs without `run_id`. With the inputs, every input that has no default is required. It uses `if`, `then` and `else`, because some clients, the Anthropic API among them, refuse `oneOf`, `anyOf` and `allOf` at the top of a tool's schema.
+- **Without `run_id`** the call is `start_looprail` with that file and the arguments as `inputs`. Missing or wrong inputs leave the run `awaiting_inputs`.
+- **With `run_id`** alone, the call is `resume_looprail` for that run. A run of another looprail is refused, naming that looprail and its tool.
 
-The server looks at the looprail folders every two seconds, and again before each `tools/list` and each call to a `looprail_` tool. When a file is added, edited or deleted the tools change, and the client gets `notifications/tools/list_changed`. A file that does not load gets no tool, and the server says why on stderr. It never stops the server.
+The server checks the looprail folders every two seconds, and before each `tools/list` and each call to a `looprail_` tool. When a file changes, the tools change and the client gets `notifications/tools/list_changed`. A file that does not load gets no tool, and the server says why on stderr.
 
 ## States
 
@@ -192,17 +218,17 @@ The server looks at the looprail folders every two seconds, and again before eac
 
 Each resource has a tool that returns the same text, because a client may only use tools.
 
-Two caps are different things. A kind limit is shared by every run in your home, and a looprail's `limits.<key>.max_parallel` is the run's own. Runs do not share a key, so the summed `in_use` of a key can pass any one run's max. `get_looprail_capacity` gives `kind_limits`, per kind the steps `running` in your home against its `max`, beside `active_runs`, this server's runs.
+A kind limit is shared by every run in your home. A looprail's `limits.<key>.max_parallel` belongs to one run, so the summed `in_use` of a key can pass any one run's max. `get_looprail_capacity` gives `kind_limits`, with the steps `running` in your home against `max` for each kind, beside `active_runs`, this server's runs.
 
 ## Optional layers
 
-Two layers are there only for a client that declares them in its capabilities, in `initialize` or, on the stateless protocol, in a request's `_meta`. The server then declares them back. A client that declares neither sees the server above and nothing else: the same tools, the text resources, and the spec's resources, `looprail://guide` and their tools returning the same bytes.
+A client gets these layers only if it declares them in its capabilities, in `initialize` or in a request's `_meta`. The server then declares them back. A client that declares neither gets the same tools and text resources, with the same bytes.
 
 ### Tasks
 
 A client that declares `capabilities.tasks`, or the extension `io.modelcontextprotocol/tasks`, gets each run as an MCP task. The server declares `tasks` with `list` and `cancel`.
 
-A task's `taskId` is its run's `run_id`, the one `start_looprail` returns. No other run ever gets that id, and it stays the same when the run is resumed, as the run folder does. Its status comes from the run's state:
+A task's `taskId` is its run's `run_id`, the one `start_looprail` returns. No other run ever gets that id, and it stays the same when the run is resumed. Its status comes from the run's state:
 
 | Run state | Task status |
 | --- | --- |
@@ -213,23 +239,25 @@ A task's `taskId` is its run's `run_id`, the one `start_looprail` returns. No ot
 | `cancelled` | `cancelled` |
 | `interrupted` | `failed`, with `_meta."looprail/retryable"` true |
 
-Every task's `_meta` carries `looprail/state`, the run's own state, and `looprail/retryable`, whether `resume_looprail` can continue it. `statusMessage` names the pending requests, the last error, or how to resume, and otherwise the state with the run's changes once its agents changed or read anything, as in `running: +1231 -123, 42 files read`. `ttl` is null, since the server keeps a run until it exits, and `pollInterval` is 2000.
+Every task's `_meta` carries `looprail/state`, the run's own state, and `looprail/retryable`, whether `resume_looprail` can continue it. `statusMessage` names the pending requests, the last error or how to resume, or else the state and changes, as in `running: +1231 -123, 42 files read`. `ttl` is null, and `pollInterval` is 2000.
 
-- **`tasks/list`** lists every run the server owns or found, as `get_looprail_status` does.
-- **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: its status as `get_looprail_status` reports it, its static `inputs` and its last 50 `events`, oldest first.
-- **`tasks/cancel`** is `cancel_looprail`: the same SIGINT, the same wait, the same kept checkpoint. A run that has ended is refused.
-- **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says about it, with `_meta."io.modelcontextprotocol/related-task"`.
-- **`notifications/tasks/status`** comes once for each state a run enters, from the client's handshake on, with the task as it was then.
+- **`tasks/list`** lists every run the server owns or found.
+- **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: its status, its static `inputs` and its last 50 `events`, oldest first.
+- **`tasks/cancel`** works like `cancel_looprail` and keeps the checkpoint. A run that has ended is refused.
+- **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says, with `_meta."io.modelcontextprotocol/related-task"`.
+- **`notifications/tasks/status`** comes once for each state a run enters.
 
-Requests stay on the tools: a run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`, and `cancel_looprail` keeps working for any client. The server does not take task-augmented `tools/call`.
+A run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`. The server does not take task-augmented `tools/call`.
 
 ### Apps
 
-A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) gets two more resources, HTML apps of MIME type `text/html;profile=mcp-app`, beside the text ones:
+A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) gets two more resources beside the text ones. They are HTML apps of MIME type `text/html;profile=mcp-app`:
 
 | URI | Shows |
 | --- | --- |
-| `ui://looprail/runs` | The looprails, each with a form for its inputs and Start, and the runs of the server, each opening its run view. |
-| `ui://looprail/run` | One run, live: its state, tokens and changes (lines added and removed, files read), steps (elapsed time, model, tokens, changes, output), pending requests with forms to answer them, checkpoint, errors, last events and last output, with Cancel and Resume. |
+| `ui://looprail/runs` | The looprails, each with a form for its inputs and Start, and the server's runs, each opening its run view. |
+| `ui://looprail/run` | One live run: state, tokens, changes (lines added and removed, files read), steps, pending requests with forms to answer them, checkpoint, errors, last events and last output, with Cancel and Resume. |
 
-The tools that report runs carry `_meta.ui.resourceUri`: `list_looprails` the runs app, and `start_looprail`, `resume_looprail`, `cancel_looprail`, `get_looprail_status`, `provide_looprail_input` and each looprail's tool the run app, which shows the run in the tool's result. The apps call the same tools, through the client, and one more that only they see: `get_looprail_events` (`run_id`, `limit`), with `_meta.ui.visibility` `["app"]`, which gives a run with its inputs and last events as `tasks/get` does. The run view asks for the run every two seconds while it is live. The apps hold nothing of their own, so a run never outlives the server because an app is open.
+The tools that report runs carry `_meta.ui.resourceUri`: `list_looprails` points to the runs app, and `start_looprail`, `resume_looprail`, `cancel_looprail`, `get_looprail_status`, `provide_looprail_input` and each looprail's tool point to the run app.
+
+The apps call the same tools, plus one only they see: `get_looprail_events` (`run_id`, `limit`), with `_meta.ui.visibility` `["app"]`. The run view asks for the run every two seconds while it is live. An open app never keeps a run going after the server ends.

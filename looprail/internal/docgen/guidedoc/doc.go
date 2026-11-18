@@ -234,7 +234,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 	page := lrinfo.Page(lrinfo.Doc{
 		Title:   "LoopRail guide",
 		Brand:   "LoopRail",
-		Lead:    "Looprail files that a program runs: what they are, how to run one, and the file format, MCP tools and stdio protocol, generated from the code.",
+		Lead:    "Put a job's steps in a file and let a program run them. This guide covers how to run one, the file format, the MCP tools and the stdio protocol.",
 		Icon:    icon,
 		Picture: large,
 		Starts:  starts,
