@@ -63,6 +63,43 @@
       },
       "type": "object"
     },
+    "decision-llm": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "description": "The model, as the provider names it. Unset, it is `jev-latest`.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Who runs the model.",
+          "enum": [
+            "jev"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "type": "object"
+    },
+    "decision-model": {
+      "additionalProperties": false,
+      "properties": {
+        "llm": {
+          "description": "The models the decision model may call, in order.",
+          "items": {
+            "$ref": "#/$defs/decision-llm"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "llm"
+      ],
+      "type": "object"
+    },
     "harness": {
       "additionalProperties": false,
       "properties": {
@@ -746,11 +783,6 @@
       "additionalProperties": false,
       "allOf": [
         {
-          "else": {
-            "properties": {
-              "criteria": false
-            }
-          },
           "if": {
             "properties": {
               "type": {
@@ -762,8 +794,50 @@
             ]
           },
           "then": {
+            "properties": {
+              "levels": false
+            },
             "required": [
               "criteria"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "yes-no"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "criteria": false,
+              "levels": false,
+              "probabilities": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "score"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "criteria": false
+            },
+            "required": [
+              "levels"
             ]
           }
         }
@@ -781,8 +855,21 @@
           "description": "What the decision model is told about the question.",
           "type": "string"
         },
+        "levels": {
+          "description": "A score's levels, lowest first. A score needs them, and only a score has them.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "type": "array"
+        },
+        "probabilities": {
+          "description": "Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false.",
+          "type": "boolean"
+        },
         "type": {
-          "description": "`choice` is an enum of its criteria keys, `yes-no` a number from 0 to 1, and `score` a number.",
+          "description": "`choice` picks one of its criteria keys, `yes-no` is a number from 0 to 1, and `score` a number from 0 to the index of its last level.",
           "enum": [
             "choice",
             "yes-no",
@@ -827,6 +914,7 @@
               },
               "choices": false,
               "command": false,
+              "decision-model": false,
               "headers": false,
               "looprail": {
                 "const": ""
@@ -835,9 +923,6 @@
                 "const": ""
               },
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "run": false,
               "state": {
@@ -885,6 +970,7 @@
               },
               "choices": false,
               "command": false,
+              "decision-model": false,
               "env": false,
               "failover": {
                 "enum": [
@@ -903,9 +989,6 @@
                 "const": ""
               },
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "state": {
                 "const": ""
@@ -949,6 +1032,7 @@
               },
               "choices": false,
               "command": false,
+              "decision-model": false,
               "headers": false,
               "looprail": {
                 "const": ""
@@ -957,9 +1041,6 @@
                 "const": ""
               },
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "run": false,
               "state": {
@@ -1007,6 +1088,7 @@
               },
               "choices": false,
               "command": false,
+              "decision-model": false,
               "env": false,
               "failover": {
                 "enum": [
@@ -1025,9 +1107,6 @@
                 "const": ""
               },
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "state": {
                 "const": ""
@@ -1093,9 +1172,6 @@
               },
               "outputs": false,
               "override": false,
-              "provider": {
-                "minLength": 1
-              },
               "run": false,
               "state": {
                 "minLength": 1
@@ -1108,7 +1184,7 @@
               }
             },
             "required": [
-              "provider",
+              "decision-model",
               "state",
               "questions"
             ]
@@ -1142,6 +1218,7 @@
                 "const": ""
               },
               "command": false,
+              "decision-model": false,
               "env": false,
               "failover": {
                 "enum": [
@@ -1161,9 +1238,6 @@
               },
               "outputs": false,
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "run": false,
               "state": {
@@ -1209,6 +1283,7 @@
               },
               "choices": false,
               "command": false,
+              "decision-model": false,
               "env": false,
               "failover": {
                 "enum": [
@@ -1223,9 +1298,6 @@
                 "const": ""
               },
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "run": false,
               "state": {
@@ -1270,6 +1342,7 @@
                 "const": ""
               },
               "choices": false,
+              "decision-model": false,
               "failover": {
                 "enum": [
                   "",
@@ -1286,9 +1359,6 @@
                 "const": ""
               },
               "override": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "run": false,
               "state": {
@@ -1335,6 +1405,7 @@
               "cwd": {
                 "const": ""
               },
+              "decision-model": false,
               "env": false,
               "failover": {
                 "const": ""
@@ -1355,9 +1426,6 @@
                 "const": ""
               },
               "outputs": false,
-              "provider": {
-                "const": ""
-              },
               "questions": false,
               "run": false,
               "state": {
@@ -1455,6 +1523,10 @@
         "cwd": {
           "description": "The directory the step's commands or agent run in: a template, rendered as plain text. Unset, it is the directory looprail was started in, and a relative path is relative to that.",
           "type": "string"
+        },
+        "decision-model": {
+          "$ref": "#/$defs/step-decision-model",
+          "description": "The decision model that answers the questions: a `[decision-models.<name>]` of this file or of a looprail that runs it."
         },
         "description": {
           "description": "One sentence on what the step does. `looprail list`, `looprail doctor --json` and nbot's pre-run form show it.",
@@ -1597,25 +1669,11 @@
           },
           "type": "array"
         },
-        "provider": {
-          "anyOf": [
-            {
-              "const": ""
-            },
-            {
-              "enum": [
-                "jev"
-              ]
-            }
-          ],
-          "description": "The decision model that answers the questions.",
-          "type": "string"
-        },
         "questions": {
           "additionalProperties": {
             "$ref": "#/$defs/question"
           },
-          "description": "The questions, written `[step.<name>.questions.<question>]`. Each becomes an output of the step, of the same name.",
+          "description": "The questions, written `[step.<name>.questions.<question>]`. Each sets an output of the step of the same name, and a `choice` or a `score` sets more. See [Questions](#questions).",
           "minProperties": 1,
           "type": "object"
         },
@@ -1649,6 +1707,21 @@
         "description"
       ],
       "type": "object"
+    },
+    "step-decision-model": {
+      "additionalProperties": false,
+      "description": "The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.",
+      "properties": {
+        "name": {
+          "description": "The decision model, a `[decision-models.<name>]` of this file or of a looprail that runs it. It is the only field: `provider` and `model` go on `[[decision-models.<name>.llm]]`.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
     }
   },
   "$id": "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail/looprail.schema.json",
@@ -1674,6 +1747,16 @@
           "description": "Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin.",
           "type": "boolean"
         }
+      },
+      "type": "object"
+    },
+    "decision-models": {
+      "additionalProperties": {
+        "$ref": "#/$defs/decision-model"
+      },
+      "description": "Decision models, by name, which decision-model steps use with `decision-model = { name = \"<name>\" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](#decision-models).",
+      "propertyNames": {
+        "pattern": "^[^\"{}]+$"
       },
       "type": "object"
     },
@@ -1727,7 +1810,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/limit"
           },
-          "description": "Caps decision-model steps by provider.",
+          "description": "Caps decision-model steps by the provider of the first `llm` row of their decision model.",
           "propertyNames": {
             "enum": [
               "jev"

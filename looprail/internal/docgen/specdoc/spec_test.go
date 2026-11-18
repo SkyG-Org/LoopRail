@@ -179,7 +179,9 @@ func TestSchemaRejects(t *testing.T) {
 		{"bad kind", "name = \"x\"\n[[step.a]]\nkind = \"bash\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "is not one of"},
 		{"enum without values", "name = \"x\"\n[inputs.static]\nm = { type = \"enum\", description = \"The m.\" }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "values is required"},
 		{"bound on the wrong type", "name = \"x\"\n[inputs.static]\nn = { type = \"int\", description = \"The n.\", min_length = 1 }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "min_length: not allowed"},
-		{"choice without criteria", "name = \"x\"\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\nprovider = \"jev\"\nstate = \"s\"\n[step.d.questions.q]\ntype = \"choice\"\n", "criteria is required"},
+		{"choice without criteria", "name = \"x\"\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"choice\"\n", "criteria is required"},
+		{"score without levels", "name = \"x\"\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"score\"\n", "levels is required"},
+		{"a step-level provider", "name = \"x\"\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\nprovider = \"jev\"\nstate = \"s\"\n[step.d.questions.q]\ntype = \"yes-no\"\n", "decision-model is required"},
 		{"two elements", "name = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "matches none of anyOf"},
 		{"zero limit", "name = \"x\"\n[limits.shell]\nmax_parallel = 0\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "is below 1"},
 	} {
@@ -473,13 +475,20 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		run   = "[[step.r]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n"
 		sgate = "[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 		str   = "[inputs.static.s]\ndescription = \"The s.\"\ntype = \"string\"\n"
+		model = "[[decision-models.t.llm]]\nprovider = \"jev\"\n"
+		dm    = "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n"
+		yesNo = "[step.a.questions.q]\ntype = \"yes-no\"\n"
+		score = "[step.a.questions.q]\ntype = \"score\"\n"
+		pick  = "[step.a.questions.q]\ntype = \"choice\"\ncriteria = { a = \"An a.\" }\n"
 	)
 	for _, tt := range []struct {
 		name, toml string
 		valid      bool
 	}{
 		{"shell", top + shell, true},
-		{"shell with empty other-kind strings", top + shell + "brief = \"\"\naccept = \"\"\nprovider = \"\"\nstate = \"\"\nask = \"\"\n", true},
+		{"shell with empty other-kind strings", top + shell + "brief = \"\"\naccept = \"\"\nstate = \"\"\nask = \"\"\n", true},
+		{"shell with an empty provider", top + shell + "provider = \"\"\n", false},
+		{"shell with a decision-model", top + model + shell + "decision-model = { name = \"t\" }\n", false},
 		{"shell with brief", top + shell + "brief = \"b.md\"\n", false},
 		{"shell with a bad provider", top + shell + "provider = \"nope\"\n", false},
 		{"empty optional strings", top + shell + "when = \"\"\ncwd = \"\"\non_fail = \"\"\nfor_each = \"\"\nfailover = \"\"\n", true},
@@ -514,9 +523,31 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"agent-gate", top + gate + "brief = \"b.md\"\naccept = \"ok\"\n", true},
 		{"agent-gate with empty accept", top + gate + "brief = \"b.md\"\naccept = \"\"\n", false},
 		{"agent-gate with empty brief", top + gate + "brief = \"\"\naccept = \"ok\"\n", false},
-		{"decision-model", top + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"s\"\n[step.a.questions.q]\ntype = \"score\"\n", true},
-		{"decision-model with empty provider", top + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"\"\nstate = \"s\"\n[step.a.questions.q]\ntype = \"score\"\n", false},
-		{"decision-model with empty state", top + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nprovider = \"jev\"\nstate = \"\"\n[step.a.questions.q]\ntype = \"score\"\n", false},
+		{"decision-model", top + model + dm + yesNo, true},
+		{"decision-model with a model", top + "[[decision-models.t.llm]]\nprovider = \"jev\"\nmodel = \"jev-1.14.0\"\n" + dm + yesNo, true},
+		{"decision-model with its header", top + "[decision-models.t]\n" + model + dm + yesNo, true},
+		{"decision-model with no decision-model", top + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nstate = \"s\"\n" + yesNo, false},
+		{"decision-model with a provider", top + model + dm + "provider = \"jev\"\n" + yesNo, false},
+		{"decision-model with an empty provider", top + model + dm + "provider = \"\"\n" + yesNo, false},
+		{"decision-model with empty state", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\" }\nstate = \"\"\n" + yesNo, false},
+		{"decision-model naming a provider", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\", provider = \"jev\" }\nstate = \"s\"\n" + yesNo, false},
+		{"decision-model with no name", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = {}\nstate = \"s\"\n" + yesNo, false},
+		{"decision model with no rows", top + "[decision-models.t]\n" + dm + yesNo, false},
+		{"decision model with a lifetime", top + "[decision-models.t]\nlifetime = \"run\"\n" + model + dm + yesNo, false},
+		{"decision model row with no provider", top + "[[decision-models.t.llm]]\nmodel = \"m\"\n" + dm + yesNo, false},
+		{"decision model row with a bad provider", top + "[[decision-models.t.llm]]\nprovider = \"gpt\"\n" + dm + yesNo, false},
+		{"decision model row with a command", top + model + "command = [\"a\"]\n" + dm + yesNo, false},
+		{"score with two levels", top + model + dm + score + "levels = [\"a\", \"b\"]\n", true},
+		{"score with ten levels", top + model + dm + score + "levels = [\"0\", \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\"]\n", true},
+		{"score with probabilities", top + model + dm + score + "levels = [\"a\", \"b\"]\nprobabilities = true\n", true},
+		{"score with no levels", top + model + dm + score, false},
+		{"score with one level", top + model + dm + score + "levels = [\"a\"]\n", false},
+		{"score with eleven levels", top + model + dm + score + "levels = [\"0\", \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\"]\n", false},
+		{"choice with probabilities", top + model + dm + pick + "probabilities = false\n", true},
+		{"choice with levels", top + model + dm + pick + "levels = [\"a\", \"b\"]\n", false},
+		{"yes-no with levels", top + model + dm + yesNo + "levels = [\"a\", \"b\"]\n", false},
+		{"yes-no with probabilities", top + model + dm + yesNo + "probabilities = true\n", false},
+		{"yes-no with probabilities false", top + model + dm + yesNo + "probabilities = false\n", false},
 		{"human", top + human + "ask = \"Go?\"\n", true},
 		{"human with empty ask", top + human + "ask = \"\"\n", false},
 		{"human with empty brief", top + human + "ask = \"Go?\"\nbrief = \"\"\n", true},

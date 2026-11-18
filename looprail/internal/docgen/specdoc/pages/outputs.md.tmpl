@@ -2,7 +2,7 @@ A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> 
 
 - A human step has `answer`, a string.
 - An agent-gate has `verdict`, a string, besides those it declares. It may not declare `verdict` itself.
-- A decision-model step has one output per question: a `choice` is an enum of its criteria keys, `yes-no` a float from 0 to 1, and `score` a float.
+- A decision-model step has one output per question, of the same name: a `choice` is an enum of its criteria keys, `yes-no` a float from 0 to 1, and `score` a float from 0 to the index of its last level. A `choice` and a `score` also set `<question>_confidence`, and with `probabilities = true` `<question>_probabilities`: see [Questions](#questions).
 - An api step has `status_code`, an int, and `body`, a string, and an mcp step has `text`, a string, besides those they declare. Neither may declare its own: see [`api` steps](#api-steps) and [`mcp` steps](#mcp-steps).
 
 The outputs a kind sets are never declared, so they carry no `description`: a declared output needs one, and these are exempt. Writing one for them is not a way to describe them either: a human or decision-model step that sets `outputs` fails because its kind has none, and an agent-gate that declares `verdict` fails because it is the gate's own.

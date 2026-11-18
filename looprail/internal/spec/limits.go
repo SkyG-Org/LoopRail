@@ -71,7 +71,9 @@ func (s *Step) LimitKey() string {
 			return "agent." + s.Agent.Command[0]
 		}
 	case KindDecisionModel:
-		return "decision-model." + s.Provider
+		if p := s.DecisionProvider(); p != "" {
+			return "decision-model." + p
+		}
 	}
 	return ""
 }

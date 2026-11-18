@@ -116,7 +116,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [`shell` steps](kinds/shell.md) | `kinds/shell` | `nbot://looprails/spec/kinds/shell` | Runs `run`, each command through `sh -c`. |
 | [`agent-gate` steps](kinds/agent-gate.md) | `kinds/agent-gate` | `nbot://looprails/spec/kinds/agent-gate` | An agent that judges and changes nothing. |
 | [`shell-gate` steps](kinds/shell-gate.md) | `kinds/shell-gate` | `nbot://looprails/spec/kinds/shell-gate` | Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. |
-| [`decision-model` steps](kinds/decision-model.md) | `kinds/decision-model` | `nbot://looprails/spec/kinds/decision-model` | Asks `provider` the `questions` about `state`. |
+| [`decision-model` steps](kinds/decision-model.md) | `kinds/decision-model` | `nbot://looprails/spec/kinds/decision-model` | Asks the decision model that `decision-model` names the `questions` about `state`. |
 | [`human` steps](kinds/human.md) | `kinds/human` | `nbot://looprails/spec/kinds/human` | Asks a person `ask`, offering `choices` when it has them. |
 | [`api` steps](kinds/api.md) | `kinds/api` | `nbot://looprails/spec/kinds/api` | Sends one HTTP request to `url`, with `method`, `headers` and `body`. |
 | [`mcp` steps](kinds/mcp.md) | `kinds/mcp` | `nbot://looprails/spec/kinds/mcp` | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. |
@@ -133,6 +133,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [Rules for types](rules/types.md) | `rules/types` | `nbot://looprails/spec/rules/types` | The declarations of inputs, outputs and item fields: their types, bounds and defaults. |
 | [Rules for steps](rules/steps.md) | `rules/steps` | `nbot://looprails/spec/rules/steps` | A step's name, kind and description, and the fields each kind needs, may set and may not. |
 | [Rules for named agents](rules/agents.md) | `rules/agents` | `nbot://looprails/spec/rules/agents` | Named agents, their llm rows, harnesses, and the agent a step names. |
+| [Rules for decision models](rules/decision-models.md) | `rules/decision-models` | `nbot://looprails/spec/rules/decision-models` | Decision models, their llm rows, and the decision model a step names. |
 | [Rules for needs and loops](rules/loops.md) | `rules/loops` | `nbot://looprails/spec/rules/loops` | `needs`, `on_fail`, `max_loops` and `max_retries`. |
 | [Rules for templates](rules/templates.md) | `rules/templates` | `nbot://looprails/spec/rules/templates` | The form of a `{{ }}` template and the expression it holds. |
 | [Rules for references](rules/references.md) | `rules/references` | `nbot://looprails/spec/rules/references` | What a reference may name, and where it may appear. |

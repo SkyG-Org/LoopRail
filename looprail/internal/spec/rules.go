@@ -6,6 +6,9 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 )
 
+// StepProviderMsg is the error of a decision-model step that sets provider.
+const StepProviderMsg = `a step has no provider; list it under [decision-models.<name>] and set decision-model = { name = "..." }`
+
 // The rules a file must pass to load. Each load error is built by one of
 // them, and the spec lists each with an example that breaks it.
 var (
@@ -53,13 +56,17 @@ var (
 	ruleMCPHeaders       = rules.New(rules.Steps, "mcp-headers", "An mcp step sets `headers` with `command`: headers go to a server it reaches at `url`.", "headers go with url; a server started with command gets env instead")
 	ruleMCPEnv           = rules.New(rules.Steps, "mcp-env", "An mcp step sets `env` with `url`: env goes to a server it starts with `command`.", "env goes with command; a server reached at url gets headers instead")
 	ruleMCPCommand       = rules.New(rules.Steps, "mcp-command", "An mcp step's `command` is an empty list, or holds an empty entry.", "is empty")
-	ruleProvider         = rules.New(rules.Steps, "provider", "A decision-model step or a limit names a provider looprail does not have.", "%q is not a provider; use one of %s")
+	ruleProvider         = rules.New(rules.Limits, "provider", "A decision-model limit names a provider looprail does not have.", "%q is not a provider; use one of %s")
 	ruleCommandNone      = rules.New(rules.Steps, "command-required", "An inline agent's or an llm row's `command` is an empty list.", "is empty; name the harness and its arguments")
 	ruleCommandEmpty     = rules.New(rules.Steps, "command-empty-arg", "An entry of an agent's or an llm row's `command` is empty.", "is empty")
 	ruleQuestionsNone    = rules.New(rules.Steps, "questions-empty", "A decision-model step's `questions` names no questions.", "names no questions")
 	ruleCriteriaNone     = rules.New(rules.Steps, "choice-criteria", "A `choice` question has no criteria.", "a choice needs criteria")
 	ruleCriteriaNot      = rules.New(rules.Steps, "criteria-not-choice", "A question that is not a `choice` sets `criteria`.", "only a choice has criteria")
 	ruleQuestionType     = rules.New(rules.Steps, "question-type", "A question's `type` is not one of the question types.", "%q is not a question type; use %s")
+	ruleScoreLevels      = rules.New(rules.Steps, "score-levels", "A `score` question has no `levels`, too few or too many.", "a score needs %d to %d levels, lowest first, and has %d")
+	ruleLevelsNotScore   = rules.New(rules.Steps, "levels-not-score", "A question that is not a `score` sets `levels`.", "only a score has levels")
+	ruleProbsYesNo       = rules.New(rules.Steps, "probabilities-yes-no", "A `yes-no` question sets `probabilities`.", "a yes-no question has no probabilities; only a choice or a score does")
+	ruleQuestionOutput   = rules.New(rules.Steps, "question-output-name", "A question is named like an output another question sets, such as `category_confidence` beside `category`.", "%q is an output question %q sets")
 	ruleVerdict          = rules.New(rules.Types, "verdict-declared", "An agent-gate declares an output named `verdict`, which is its own.", "verdict is the gate's own output")
 	ruleKindOutput       = rules.New(rules.Types, "kind-output-declared", "An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step.", "%s is %s step's own output")
 	ruleOutputDefault    = rules.New(rules.Types, "output-default", "An output sets `default`.", "an output has no default")
@@ -84,7 +91,18 @@ var (
 	ruleAgentModelName   = rules.New(rules.Agents, "agent-model-with-name", "A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`.", "a named agent's model is in its llm; --set @<agent> model=<model> changes it for a run")
 	ruleLifetimeCwdEnv   = rules.New(rules.Agents, "lifetime-cwd-env", "Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ.", "steps %q and %q share the session of agent %q, but their %s differ; a session runs in one cwd and env")
 	ruleAgentsRedefine   = rules.New(rules.Looprails, "agents-redefine", "A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`.", "%s defines agent %q with a different llm or lifetime")
+	ruleModelsRedefine   = rules.New(rules.Looprails, "decision-models-redefine", "A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows.", "%s defines decision model %q with different llm rows")
 	ruleOverrideInline   = rules.New(rules.Looprails, "override-reusable-inline", "An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`.", "step %q of %s uses agent %q, whose session outlives a step; replace it with agent = { name = \"<agent>\" }")
+
+	ruleStepProvider           = rules.New(rules.Decisions, "step-provider", "A decision-model step sets `provider`, which belongs on an llm row of a decision model.", StepProviderMsg)
+	ruleDecisionModelOnlyName  = rules.New(rules.Decisions, "decision-model-only-name", "A step's `decision-model` sets anything but `name`.", "%s")
+	ruleDecisionModelName      = rules.New(rules.Decisions, "decision-model-name-required", "A step's `decision-model` has no `name`, or an empty one.", "is required; name a [decision-models.<name>]")
+	ruleDecisionModelMissing   = rules.New(rules.Decisions, "decision-model-name-missing", "`decision-model.name` names no decision model of the file or of a looprail that runs it.", "no decision model is named %q")
+	ruleDecisionModelsName     = rules.New(rules.Decisions, "decision-models-name", "A decision model's name is empty or holds `\"`, `{` or `}`.", "a decision model's name must not be empty or hold \", { or }")
+	ruleDecisionModelsLLMEmpty = rules.New(rules.Decisions, "decision-models-llm-empty", "A decision model has no `llm`, or an empty one.", "is required; list at least one llm")
+	ruleDecisionModelsProvider = rules.New(rules.Decisions, "decision-models-llm-provider", "An llm row of a decision model has no `provider`, or names one looprail does not have.", "%s")
+	ruleDecisionModelsAgent    = rules.New(rules.Decisions, "decision-models-agent-name", "A decision model and a named agent share a name, among those of the file and of the looprails that run it.", "a decision model and an agent share the name %q")
+	ruleDecisionModelsUnused   = rules.New(rules.Decisions, "decision-models-unused", "No step of the file, or of a looprail it runs, names a decision model.", "no step names the decision model %q")
 
 	ruleNoSuchStep  = rules.New(rules.Loops, "no-such-step", "`needs`, `on_fail` or a reference names a step that does not exist.", "no step is named %q")
 	ruleNeedsSelf   = rules.New(rules.Loops, "needs-self", "A step lists itself in `needs`.", "a step cannot need itself")

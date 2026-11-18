@@ -656,6 +656,12 @@ func builtinOutput(s *spec.Step, name string) string {
 	if q := s.Questions[name]; q != nil {
 		return q.Instructions
 	}
+	if q, ok := strings.CutSuffix(name, spec.ConfidenceSuffix); ok && s.Questions[q] != nil {
+		return "How sure the decision model is of " + q + ", from 0 to 1."
+	}
+	if q, ok := strings.CutSuffix(name, spec.ProbabilitiesSuffix); ok && s.Questions[q] != nil {
+		return "How likely the decision model finds each answer to " + q + "."
+	}
 	return ""
 }
 
