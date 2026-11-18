@@ -10,3 +10,4 @@ result-*
 .pi/
 .tmp/
 .worktree*
+.env
