@@ -137,6 +137,30 @@ run = ["seq 1 200; echo boom >&2; exit 1"]
 	}
 }
 
+func TestTailDropsALineCutShortHoweverTheOutputArrives(t *testing.T) {
+	long := strings.Repeat("x", 3*tailBytes)
+	for _, tt := range []struct {
+		name   string
+		writes []string
+	}{
+		{"in one write", []string{long + "\nend\n"}},
+		{"with the end in its own write", []string{long, "\nend\n"}},
+		{"with the end after the buffer was trimmed", []string{long[:2*tailBytes+1], long[2*tailBytes+1:] + "\nend\n"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := &tail{}
+			for _, s := range tt.writes {
+				if _, err := w.Write([]byte(s)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := w.String(); got != "end" {
+				t.Errorf("%d bytes, %.40q, want %q", len(got), got, "end")
+			}
+		})
+	}
+}
+
 func TestShellGate(t *testing.T) {
 	for _, tt := range []struct {
 		run, accept string
