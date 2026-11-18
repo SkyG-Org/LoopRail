@@ -50,7 +50,7 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 			errs = append(errs, at(field, ruleRunSelf, s.Looprail, through))
 			continue
 		}
-		child, err := loadWith(path, f.passedAgents())
+		child, err := loadWith(path, inheritedNames{agents: f.passedAgents(), models: f.passedDecisionModels()})
 		if err != nil {
 			fe := at(field, ruleRunInvalid, s.Looprail, err)
 			fe.Looprail = s.Looprail
@@ -69,12 +69,17 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 			errs = append(errs, at(s.Field+".override", ruleRunNoAgents, s.Looprail))
 		}
 		errs = append(errs, f.childAgents(s, child)...)
+		errs = append(errs, f.childDecisionModels(s, child)...)
 		s.Child = child
 	}
-	if len(errs) == 0 && slices.ContainsFunc(f.Steps, func(s *Step) bool { return s.Kind == KindLooprail }) {
-		errs = f.unusedAgents()
+	if len(errs) == 0 && f.runsLooprails() {
+		errs = append(f.unusedAgents(), f.unusedDecisionModels(f.decisionModelNames())...)
 	}
 	return errs
+}
+
+func (f *File) runsLooprails() bool {
+	return slices.ContainsFunc(f.Steps, func(s *Step) bool { return s.Kind == KindLooprail })
 }
 
 // PassedInputs names the inputs of the looprail the looprail step s runs that

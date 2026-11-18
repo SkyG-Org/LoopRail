@@ -66,15 +66,21 @@ var tables = map[string]tableInfo{
 		Title: "Agent", Where: "`agent = { ... }`, on a step or an override",
 		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
 	},
-	"named-agent": {Title: "Named agent", Where: "`[agents.<name>]`"},
-	"llm":         {Title: "LLM", Where: "`[[agents.<name>.llm]]`"},
-	"harness":     {Title: "Harness", Where: "`[harnesses.<name>]`"},
-	"question":    {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
-	"decl":        {Title: "Declaration"},
-	"input":       {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
-	"output":      {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
-	"item":        {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
-	"override":    {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
+	"named-agent":    {Title: "Named agent", Where: "`[agents.<name>]`"},
+	"llm":            {Title: "LLM", Where: "`[[agents.<name>.llm]]`"},
+	"harness":        {Title: "Harness", Where: "`[harnesses.<name>]`"},
+	"decision-model": {Title: "Decision model", Where: "`[decision-models.<name>]`"},
+	"decision-llm":   {Title: "Decision model LLM", Where: "`[[decision-models.<name>.llm]]`"},
+	"step-decision-model": {
+		Title: "Step decision model", Where: "`decision-model = { ... }`, on a decision-model step",
+		Desc: "The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.",
+	},
+	"question": {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
+	"decl":     {Title: "Declaration"},
+	"input":    {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
+	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
+	"item":     {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
+	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 }
 
 var anyScalar = map[string]any{"type": []string{"string", "number", "boolean"}}
@@ -106,6 +112,12 @@ var fields = map[string]field{
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
+	"decision-models": {
+		Key: "name", Def: "decision-model",
+		Desc:   "Decision models, by name, which decision-model steps use with `decision-model = { name = \"<name>\" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](#decision-models).",
+		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
+		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
+	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 	"config": {Desc: "Settings for the whole file. See [Config](#config)."},
 
@@ -127,7 +139,7 @@ var fields = map[string]field{
 	"limits.shell": {Def: "limit", Desc: "Caps shell and shell-gate steps."},
 	"limits.decision-model": {
 		Key: "provider", Def: "limit",
-		Desc:   "Caps decision-model steps by provider.",
+		Desc:   "Caps decision-model steps by the provider of the first `llm` row of their decision model.",
 		Schema: map[string]any{"propertyNames": map[string]any{"enum": spec.Providers}},
 	},
 	"limit.max_parallel": {
@@ -207,14 +219,12 @@ var fields = map[string]field{
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,
 		Rules: []string{"A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."},
 	},
-	"step.provider": {
-		Desc:   "The decision model that answers the questions.",
-		Schema: map[string]any{"enum": spec.Providers}, Blank: true,
-	},
-	"step.state": {Desc: "What the decision model judges: a template, rendered as plain text."},
+	"step.decision-model": {Def: "step-decision-model", Desc: "The decision model that answers the questions: a `[decision-models.<name>]` of this file or of a looprail that runs it."},
+	"step.provider":       {Desc: "A step has no provider: it belongs on an `llm` row of a decision model.", Not: spec.StepProviderMsg},
+	"step.state":          {Desc: "What the decision model judges: a template, rendered as plain text."},
 	"step.questions": {
 		Key: "question", Def: "question",
-		Desc:   "The questions, written `[step.<name>.questions.<question>]`. Each becomes an output of the step, of the same name.",
+		Desc:   "The questions, written `[step.<name>.questions.<question>]`. Each sets an output of the step of the same name, and a `choice` or a `score` sets more. See [Questions](#questions).",
 		Schema: map[string]any{"minProperties": 1},
 	},
 	"step.ask": {
@@ -323,9 +333,26 @@ var fields = map[string]field{
 		Elem:     map[string]any{"minLength": 1},
 	},
 
+	"step-decision-model.name": {
+		Required: true,
+		Desc:     "The decision model, a `[decision-models.<name>]` of this file or of a looprail that runs it. It is the only field: `provider` and `model` go on `[[decision-models.<name>.llm]]`.",
+		Schema:   map[string]any{"minLength": 1},
+	},
+	"decision-model.llm": {
+		Required: true, Def: "decision-llm",
+		Desc:   "The models the decision model may call, in order.",
+		Schema: map[string]any{"minItems": 1},
+	},
+	"decision-llm.provider": {
+		Required: true,
+		Desc:     "Who runs the model.",
+		Schema:   map[string]any{"enum": spec.Providers},
+	},
+	"decision-llm.model": {Desc: "The model, as the provider names it. Unset, it is `" + spec.DefaultDecisionLLM + "`."},
+
 	"question.type": {
 		Required: true,
-		Desc:     "`choice` is an enum of its criteria keys, `yes-no` a number from 0 to 1, and `score` a number.",
+		Desc:     "`choice` picks one of its criteria keys, `yes-no` is a number from 0 to 1, and `score` a number from 0 to the index of its last level.",
 		Schema:   map[string]any{"enum": spec.QuestionTypes},
 	},
 	"question.instructions": {Desc: "What the decision model is told about the question."},
@@ -333,6 +360,13 @@ var fields = map[string]field{
 		Key:    "value",
 		Desc:   "A choice's values, each with what it means. A choice needs criteria, and only a choice has them.",
 		Schema: map[string]any{"minProperties": 1},
+	},
+	"question.levels": {
+		Desc:   "A score's levels, lowest first. A score needs them, and only a score has them.",
+		Schema: map[string]any{"minItems": spec.MinLevels, "maxItems": spec.MaxLevels},
+	},
+	"question.probabilities": {
+		Desc: "Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false.",
 	},
 
 	"input.type": {
@@ -420,7 +454,7 @@ var kindDescs = map[string]string{
 	spec.KindShellGate:     "Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. Another code rejects it.",
 	spec.KindAgent:         "Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. When that message has none, its JSON does not parse or it does not match the outputs, the step asks the agent for it again in the same session, with the reason, up to 2 times before it fails.",
 	spec.KindAgentGate:     "An agent that judges and changes nothing. Its prompt tells it to change no file; nothing enforces it for now, so it may make any tool call. Its JSON also holds `verdict`, its own output, and it passes, with `accepted` set, when the verdict equals the step's `accept`. Any other verdict rejects it.",
-	spec.KindDecisionModel: "Asks `provider` the `questions` about `state`. Each question is an output of the same name. No provider is built yet, so the step always fails (#317).",
+	spec.KindDecisionModel: "Asks the decision model that `decision-model` names the `questions` about `state`. Each question sets an output of the same name, and a `choice` or a `score` sets more. No provider is built yet, so the step always fails when it runs.",
 	spec.KindHuman:         "Asks a person `ask`, offering `choices` when it has them. The reply is the output `answer`, and `stop`, in any case, ends the run.",
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
@@ -441,30 +475,31 @@ var typeDescs = map[string]string{
 var kindOutputDescs = map[string]string{
 	spec.KindAgentGate:     "`verdict`, a string, besides those it declares",
 	spec.KindHuman:         "`answer`, a string: the reply",
-	spec.KindDecisionModel: "one per question, of the same name",
+	spec.KindDecisionModel: "one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`",
 }
 
 // groupDescs says in one sentence what each rule group checks. Its page
 // and the index show it.
 var groupDescs = map[string]string{
-	"file":           "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
-	"inputs":         "Derived inputs, and the defaults of static ones.",
-	"types":          "The declarations of inputs, outputs and item fields: their types, bounds and defaults.",
-	"steps":          "A step's name, kind and description, and the fields each kind needs, may set and may not.",
-	"agents":         "Named agents, their llm rows, harnesses, and the agent a step names.",
-	"loops":          "`needs`, `on_fail`, `max_loops` and `max_retries`.",
-	"templates":      "The form of a `{{ }}` template and the expression it holds.",
-	"references":     "What a reference may name, and where it may appear.",
-	"when":           "The expression of `when` and the types it compares.",
-	"for-each":       "`for_each`, `each` and the fields of an item.",
-	"shell":          "Where a reference may sit in a shell command.",
-	"looprail-steps": "Looprail steps, the files they run, and their overrides.",
-	"limits":         "The `[limits]` table.",
-	"briefs":         "Reading a step's brief.",
+	"file":            "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
+	"inputs":          "Derived inputs, and the defaults of static ones.",
+	"types":           "The declarations of inputs, outputs and item fields: their types, bounds and defaults.",
+	"steps":           "A step's name, kind and description, and the fields each kind needs, may set and may not.",
+	"agents":          "Named agents, their llm rows, harnesses, and the agent a step names.",
+	"decision-models": "Decision models, their llm rows, and the decision model a step names.",
+	"loops":           "`needs`, `on_fail`, `max_loops` and `max_retries`.",
+	"templates":       "The form of a `{{ }}` template and the expression it holds.",
+	"references":      "What a reference may name, and where it may appear.",
+	"when":            "The expression of `when` and the types it compares.",
+	"for-each":        "`for_each`, `each` and the fields of an item.",
+	"shell":           "Where a reference may sit in a shell command.",
+	"looprail-steps":  "Looprail steps, the files they run, and their overrides.",
+	"limits":          "The `[limits]` table.",
+	"briefs":          "Reading a step's brief.",
 }
 
 var providerDescs = map[string]string{
-	"jev": "A placeholder that fails with \"not implemented\" until #317 builds it.",
+	"jev": "Not built yet: a step that reaches it fails with \"not implemented\".",
 }
 
 func reservedEnvText() string {

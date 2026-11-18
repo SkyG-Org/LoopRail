@@ -229,41 +229,50 @@ accept_exit = []
 	},
 	{
 		Name: "decision-model", Section: "decision-model",
-		Title: "A decision-model step: its questions are its outputs.",
+		Title: "A decision-model step that gives each open issue a category, for an agent to report on.",
 		TOML: `
-name = "triage"
+name = "issue-report"
+description = "Fetches open issues, categorises each, and writes a report."
 
-[[step.find]]
-kind = "shell"
-description = "Runs find."
-run = ["echo 'finding=flaky test' >> $NBOT_LR_OUTPUTS"]
-
-[step.find.outputs]
-finding = { type = "string", description = "The finding." }
-
-[[step.triage]]
-kind = "decision-model"
-description = "Runs triage."
-needs = ["find"]
+[[decision-models.triage.llm]]
 provider = "jev"
-state = "{{ steps.find.outputs.finding }}"
+model = "jev-1.14.0"
 
-[step.triage.questions.disposition]
-type = "choice"
-instructions = "What should happen to the finding?"
-criteria = { now = "Fix it in this change.", later = "File an issue." }
+[limits.decision-model.jev]
+max_parallel = 20
 
-[step.triage.questions.severity]
-type = "score"
-instructions = "How bad is it?"
-
-[[step.file]]
+[[step.fetch]]
 kind = "shell"
-description = "Runs file."
-needs = ["triage"]
-when = "{{ steps.triage.outputs.disposition == 'later' }}"
-run = ["gh issue create --title {{ steps.find.outputs.finding }} --body x"]
+description = "Lists the open issues."
+run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $NBOT_LR_OUTPUTS"]
+
+[step.fetch.outputs]
+issues = { type = "list", description = "The open issues.", items = { number = { type = "int" }, title = { type = "string" }, body = { type = "string" } } }
+
+[[step.categorise]]
+kind = "decision-model"
+description = "Gives one issue a category."
+needs = ["fetch"]
+for_each = "{{ steps.fetch.outputs.issues }}"
+decision-model = { name = "triage" }
+state = "{{ each }}"
+
+[step.categorise.questions.category]
+type = "choice"
+instructions = "Which category fits the issue in ` + "`title` and `body`" + ` best?"
+criteria = { bug = "Something that worked is broken.", feature = "A new capability.", docs = "Documentation only.", chore = "Upkeep with no behaviour change.", other = "None of the others." }
+
+[[step.report]]
+kind = "agent"
+description = "An agent writes the report from the categorised issues."
+needs = ["categorise"]
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/report.md"
+
+[step.report.outputs]
+report = { type = "string", description = "The report, as Markdown.", min_length = 1 }
 `,
+		Files: map[string]string{"briefs/report.md": "{{ steps.categorise.outputs }}\n"},
 	},
 	{
 		Name: "human", Section: "human",

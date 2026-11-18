@@ -93,11 +93,14 @@ brief = "brief.md"
 [[step.file]]
 kind = "decision-model"
 description = "Runs file."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 
 [step.file.questions.ok]
 type = "yes-no"
+
+[[decision-models.triage.llm]]
+provider = "jev"
 `, agentVector(t, "-models", "small,big"), agentVector(t))), 0o644)
 	code, out, _ := doctor(t, wf)
 	for _, want := range []string{
@@ -106,7 +109,7 @@ type = "yes-no"
 		"ok    ok: harness ",
 		"(its default model)",
 		"FAIL  missing: harness looprail-no-such-harness (its default model): starting looprail-no-such-harness",
-		"FAIL  file: decision-model provider jev is not implemented (see #317)",
+		"FAIL  file: decision-model provider jev is not implemented",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output has no %q:\n%s", want, out)

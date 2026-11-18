@@ -40,8 +40,13 @@ var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDec
 // Methods are the HTTP methods an api step may use.
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
-// Providers are the decision-model providers a file may name.
+// Providers are the decision-model providers an llm row of a decision model
+// may name.
 var Providers = []string{"jev"}
+
+// DefaultDecisionLLM is the model of a decision model's llm row that names
+// none.
+const DefaultDecisionLLM = "jev-latest"
 
 var Statuses = []string{"pending", "running", "passed", "failed", "skipped"}
 
@@ -59,6 +64,19 @@ const (
 )
 
 var QuestionTypes = []string{QuestionChoice, QuestionYesNo, QuestionScore}
+
+// MinLevels and MaxLevels bound how many levels a score has.
+const (
+	MinLevels = 2
+	MaxLevels = 10
+)
+
+// ConfidenceSuffix and ProbabilitiesSuffix end the names of the outputs a
+// question sets besides the one named after it.
+const (
+	ConfidenceSuffix    = "_confidence"
+	ProbabilitiesSuffix = "_probabilities"
+)
 
 // Schema is the type a looprail file decodes into, which the spec is
 // generated from.
@@ -131,10 +149,37 @@ const EndpointRequired = "openai-compatible"
 
 var EndpointProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "commandcode"}
 
+// DecisionModel is a [decision-models.<name>] table.
+type DecisionModel struct {
+	LLM []*DecisionLLM `toml:"llm"`
+
+	Name string `toml:"-"`
+}
+
+// DecisionLLM is one row of a decision model's llm list. Loading fills in
+// Model when the row names none.
+type DecisionLLM struct {
+	Provider string `toml:"provider"`
+	Model    string `toml:"model"`
+}
+
+// StepDecisionModel is a step's decision-model.
+type StepDecisionModel struct {
+	Name string `toml:"name"`
+
+	// Model is the decision model Name finds, the file's own or one of a
+	// looprail that runs it, once the file is validated.
+	Model *DecisionModel `toml:"-"`
+}
+
 type Question struct {
 	Type         string            `toml:"type"`
 	Instructions string            `toml:"instructions"`
 	Criteria     map[string]string `toml:"criteria"`
+	Levels       []string          `toml:"levels"`
+	// Probabilities is a pointer because a yes-no question may not set it at
+	// all, even to false.
+	Probabilities *bool `toml:"probabilities"`
 }
 
 type Step struct {
@@ -156,7 +201,7 @@ type Step struct {
 	Accept        string               `toml:"accept"`
 	AllowCommands *bool                `toml:"allow_commands"`
 	IdleLimit     string               `toml:"idle_limit"`
-	Provider      string               `toml:"provider"`
+	DecisionModel *StepDecisionModel   `toml:"decision-model"`
 	State         string               `toml:"state"`
 	Questions     map[string]*Question `toml:"questions"`
 	Ask           string               `toml:"ask"`
@@ -171,6 +216,9 @@ type Step struct {
 	Outputs       map[string]*Decl     `toml:"outputs"`
 	Looprail      string               `toml:"looprail"`
 	Override      []*Override          `toml:"override"`
+	// OldProvider is decoded only so that loading can say where a step's
+	// provider went.
+	OldProvider *string `toml:"provider"`
 
 	// Child is the looprail a looprail step runs, once LoadRuns has loaded
 	// it.
@@ -231,6 +279,8 @@ type File struct {
 	// extra harnesses.
 	NamedAgents map[string]*NamedAgent
 	Harnesses   map[string]*Harness
+	// DecisionModels holds the decision models the file defines.
+	DecisionModels map[string]*DecisionModel
 	// Limits maps a limit key (shell, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
@@ -239,11 +289,20 @@ type File struct {
 	Dir    string
 	Hash   string
 	briefs map[string]string
-	// inherited holds the named agents of the looprails that run this one,
-	// which its steps may name too.
-	inherited map[string]*NamedAgent
-	// named holds the named agents the file's steps and overrides name.
-	named map[string]bool
+	// inherited holds what the looprails that run this one define, which its
+	// steps may name too.
+	inherited inheritedNames
+	// named holds the named agents the file's steps and overrides name, and
+	// namedModels the decision models its steps name.
+	named       map[string]bool
+	namedModels map[string]bool
+}
+
+// inheritedNames are the named agents and decision models a looprail passes to
+// the looprails it runs.
+type inheritedNames struct {
+	agents map[string]*NamedAgent
+	models map[string]*DecisionModel
 }
 
 // NamedAgent finds the named agent a step may use by name: the file's own, or
@@ -252,7 +311,16 @@ func (f *File) NamedAgent(name string) *NamedAgent {
 	if a := f.NamedAgents[name]; a != nil {
 		return a
 	}
-	return f.inherited[name]
+	return f.inherited.agents[name]
+}
+
+// DecisionModel finds the decision model a step may use by name: the file's
+// own, or one of a looprail that runs it.
+func (f *File) DecisionModel(name string) *DecisionModel {
+	if m := f.DecisionModels[name]; m != nil {
+		return m
+	}
+	return f.inherited.models[name]
 }
 
 func (f *File) Step(name string) *Step {
@@ -276,11 +344,12 @@ type rawFile struct {
 		Static  map[string]*Decl  `toml:"static"`
 		Derived map[string]string `toml:"derived"`
 	} `toml:"inputs"`
-	Agents    map[string]*NamedAgent `toml:"agents"`
-	Harnesses map[string]*Harness    `toml:"harnesses"`
-	Step      map[string][]*Step     `toml:"step"`
-	Limits    rawLimits              `toml:"limits"`
-	Config    Config                 `toml:"config"`
+	Agents         map[string]*NamedAgent    `toml:"agents"`
+	Harnesses      map[string]*Harness       `toml:"harnesses"`
+	DecisionModels map[string]*DecisionModel `toml:"decision-models"`
+	Step           map[string][]*Step        `toml:"step"`
+	Limits         rawLimits                 `toml:"limits"`
+	Config         Config                    `toml:"config"`
 }
 
 // FieldError names the field that is wrong.
@@ -323,10 +392,10 @@ type Source struct {
 // Load reads and validates a looprail file. A .json file is JSON, anything
 // else TOML.
 func Load(path string) (*File, error) {
-	return loadWith(path, nil)
+	return loadWith(path, inheritedNames{})
 }
 
-func loadWith(path string, inherited map[string]*NamedAgent) (*File, error) {
+func loadWith(path string, inherited inheritedNames) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, Errors{at("", ruleFileRead, err)}
@@ -346,10 +415,10 @@ type order struct {
 }
 
 func Parse(data []byte, src Source) (*File, error) {
-	return parseWith(data, src, nil)
+	return parseWith(data, src, inheritedNames{})
 }
 
-func parseWith(data []byte, src Source, inherited map[string]*NamedAgent) (*File, error) {
+func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error) {
 	sum := sha256.Sum256(data)
 	text := string(data)
 	var ord order
@@ -379,6 +448,7 @@ func parseWith(data []byte, src Source, inherited map[string]*NamedAgent) (*File
 		Config:      raw.Config,
 		inherited:   inherited,
 		named:       map[string]bool{},
+		namedModels: map[string]bool{},
 	}
 	errs = append(errs, f.build(&raw, ord)...)
 	if len(errs) == 0 {
@@ -437,6 +507,10 @@ func undecoded(md toml.MetaData) Errors {
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
+		case len(k) >= 4 && k[0] == "step" && k[2] == "decision-model":
+			k = k[:4]
+			rule = ruleDecisionModelOnlyName
+			args = []any{stepDecisionModelField(k[3])}
 		case len(k) >= 2 && k[0] == "config":
 			k = k[:2]
 			rule = ruleConfigKey
@@ -486,6 +560,14 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		}
 		a.Name = name
 		f.NamedAgents[name] = a
+	}
+	f.DecisionModels = map[string]*DecisionModel{}
+	for name, m := range raw.DecisionModels {
+		if m == nil {
+			m = &DecisionModel{}
+		}
+		m.Name = name
+		f.DecisionModels[name] = m
 	}
 	for _, name := range ordered(ord.steps, raw.Step) {
 		field := "step." + tmpl.QuoteName(name)

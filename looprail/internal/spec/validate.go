@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,6 +35,7 @@ func validate(f *File) Errors {
 	v.inputs()
 	v.names()
 	v.namedAgents()
+	v.decisionModels()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
@@ -103,7 +105,7 @@ var KindFields = map[string][]string{
 	KindShellGate:     {"run", "accept_exit"},
 	KindAgent:         {"agent", "brief"},
 	KindAgentGate:     {"agent", "brief", "accept"},
-	KindDecisionModel: {"provider", "state", "questions"},
+	KindDecisionModel: {"decision-model", "state", "questions"},
 	KindHuman:         {"ask"},
 	KindAPI:           {"url"},
 	KindMCP:           {"tool"},
@@ -157,7 +159,8 @@ func setFields(s *Step) []string {
 		{"accept", s.Accept != ""},
 		{"allow_commands", s.AllowCommands != nil},
 		{"idle_limit", s.IdleLimit != ""},
-		{"provider", s.Provider != ""},
+		{"decision-model", s.DecisionModel != nil},
+		{"provider", s.OldProvider != nil},
 		{"state", s.State != ""},
 		{"questions", s.Questions != nil},
 		{"ask", s.Ask != ""},
@@ -231,6 +234,10 @@ func (v *validator) step(s *Step) {
 		v.choices(s)
 	}
 	for _, f := range set {
+		if f == "provider" && s.Kind == KindDecisionModel {
+			v.add(s.Field+".provider", ruleStepProvider)
+			continue
+		}
 		common := slices.Contains(CommonFields, f) && !slices.Contains(KindDenies[s.Kind], f)
 		if !common && !slices.Contains(fields, f) && !slices.Contains(KindOptional[s.Kind], f) && (f != "outputs" || !HasOutputs(s.Kind)) {
 			v.add(s.Field+"."+f, ruleKindHasNo, article(s.Kind), f)
@@ -265,9 +272,7 @@ func (v *validator) step(s *Step) {
 	v.idleLimit(s)
 	v.env(s)
 	v.request(s)
-	if s.Provider != "" && !slices.Contains(Providers, s.Provider) {
-		v.add(s.Field+".provider", ruleProvider, s.Provider, strings.Join(Providers, ", "))
-	}
+	v.stepDecisionModel(s)
 	v.questions(s)
 	for _, name := range sortedKeys(s.Outputs) {
 		v.output(s, name)
@@ -292,7 +297,28 @@ func (v *validator) questions(s *Step) {
 			}
 		default:
 			v.add(field+".type", ruleQuestionType, q.Type, strings.Join(QuestionTypes, ", "))
+			continue
 		}
+		v.levels(field, q)
+		if q.Type == QuestionYesNo && q.Probabilities != nil {
+			v.add(field+".probabilities", ruleProbsYesNo)
+		}
+		for _, out := range sortedKeys(q.outputs(name)) {
+			if out != name && s.Questions[out] != nil {
+				v.add(s.Field+".questions."+tmpl.QuoteName(out), ruleQuestionOutput, out, name)
+			}
+		}
+	}
+}
+
+func (v *validator) levels(field string, q *Question) {
+	switch {
+	case q.Type != QuestionScore:
+		if q.Levels != nil {
+			v.add(field+".levels", ruleLevelsNotScore)
+		}
+	case len(q.Levels) < MinLevels || len(q.Levels) > MaxLevels:
+		v.add(field+".levels", ruleScoreLevels, MinLevels, MaxLevels, len(q.Levels))
 	}
 }
 
@@ -427,24 +453,13 @@ func outputs(s *Step) map[string]*Decl {
 		out["verdict"] = &Decl{Type: "string"}
 	case KindDecisionModel:
 		for name, q := range s.Questions {
-			out[name] = q.decl()
+			maps.Copy(out, q.outputs(name))
 		}
 	}
 	for name, typ := range KindOutputs[s.Kind] {
 		out[name] = &Decl{Type: typ}
 	}
 	return out
-}
-
-func (q *Question) decl() *Decl {
-	zero, one := 0.0, 1.0
-	switch q.Type {
-	case QuestionChoice:
-		return &Decl{Type: "enum", Values: sortedKeys(q.Criteria)}
-	case QuestionYesNo:
-		return &Decl{Type: "float", Min: &zero, Max: &one}
-	}
-	return &Decl{Type: "float"}
 }
 
 func (v *validator) readBrief(s *Step) (string, bool) {

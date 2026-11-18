@@ -48,6 +48,37 @@ provider = "claude"
 model = "opus"
 ```
 
+<a id="decision-models-redefine"></a>**`decision-models-redefine`**: A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows. This file, with the files below, fails with `step.c.looprail: child.toml defines decision model "triage" with different llm rows`:
+
+```toml
+name = "x"
+[[step.c]]
+kind = "looprail"
+description = "Runs the child."
+looprail = "child.toml"
+[[decision-models.triage.llm]]
+provider = "jev"
+```
+
+`child.toml`:
+
+```toml
+name = "child"
+
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = { name = "triage" }
+
+[step.d.questions.ok]
+type = "yes-no"
+
+[[decision-models.triage.llm]]
+provider = "jev"
+model = "jev-1.14.0"
+```
+
 <a id="looprail-invalid"></a>**`looprail-invalid`**: The looprail a looprail step names does not load. Adding this to the end of the [base file](README.md#base-file), with the files below:
 
 ```toml

@@ -290,7 +290,13 @@ func schemaRules(kw map[string]any) []string {
 			case "minimum":
 				out = append(out, fmt.Sprintf("At least %d.", v))
 			case "minLength", "minItems", "minProperties":
-				out = append(out, "Must not be empty.")
+				if v > 1 {
+					out = append(out, fmt.Sprintf("At least %d entries.", v))
+				} else {
+					out = append(out, "Must not be empty.")
+				}
+			case "maxItems":
+				out = append(out, fmt.Sprintf("At most %d entries.", v))
 			}
 		}
 	}
@@ -414,9 +420,15 @@ func typeRules(types []string) []any {
 }
 
 func questionRules() []any {
-	return []any{map[string]any{
-		"if":   map[string]any{"properties": map[string]any{"type": map[string]any{"const": spec.QuestionChoice}}, "required": []string{"type"}},
-		"then": map[string]any{"required": []string{"criteria"}},
-		"else": map[string]any{"properties": map[string]any{"criteria": false}},
-	}}
+	rule := func(typ string, then map[string]any) any {
+		return map[string]any{
+			"if":   map[string]any{"properties": map[string]any{"type": map[string]any{"const": typ}}, "required": []string{"type"}},
+			"then": then,
+		}
+	}
+	return []any{
+		rule(spec.QuestionChoice, map[string]any{"required": []string{"criteria"}, "properties": map[string]any{"levels": false}}),
+		rule(spec.QuestionYesNo, map[string]any{"properties": map[string]any{"criteria": false, "levels": false, "probabilities": false}}),
+		rule(spec.QuestionScore, map[string]any{"required": []string{"levels"}, "properties": map[string]any{"criteria": false}}),
+	}
 }

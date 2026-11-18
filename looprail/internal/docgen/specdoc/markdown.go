@@ -76,6 +76,7 @@ func (m *model) renderer(exs []example) (*renderer, error) {
 		"URI":         ResourceURI,
 		"Kinds":       spec.Kinds,
 		"Providers":   spec.Providers,
+		"DecisionLLM": spec.DefaultDecisionLLM,
 		"Statuses":    spec.Statuses,
 		"InputTypes":  spec.InputTypes,
 		"OutputTypes": spec.OutputTypes,
@@ -490,7 +491,7 @@ func (r *renderer) commonFields() []string {
 	own := kindOwnFields()
 	var out []string
 	for _, row := range r.m.byName["step"].Rows {
-		if row.Key != "kind" && row.Key != "description" && row.Key != "outputs" && !slices.Contains(own, row.Key) {
+		if row.Not == "" && row.Key != "kind" && row.Key != "description" && row.Key != "outputs" && !slices.Contains(own, row.Key) {
 			out = append(out, row.Key)
 		}
 	}
