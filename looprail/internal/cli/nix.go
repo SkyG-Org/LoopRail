@@ -13,6 +13,8 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
+var errNixStdin = errors.New("looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell")
+
 type loadedLooprail struct {
 	data []byte
 	src  spec.Source
@@ -52,7 +54,7 @@ func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
 		return nil
 	}
 	if !rereadable(opts.path) {
-		return errors.New("looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell")
+		return errNixStdin
 	}
 	self, err := os.Executable()
 	if err != nil {
