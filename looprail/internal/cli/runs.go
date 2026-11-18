@@ -20,7 +20,7 @@ import (
 type runInfo struct {
 	Run        string         `json:"run"`
 	Dir        string         `json:"dir"`
-	Looprail   string         `json:"workflow"`
+	Looprail   string         `json:"loop"`
 	File       string         `json:"file,omitempty"`
 	Project    string         `json:"project,omitempty"`
 	Inputs     map[string]any `json:"inputs,omitempty"`

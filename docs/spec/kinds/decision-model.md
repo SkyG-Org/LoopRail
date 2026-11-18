@@ -89,7 +89,7 @@ max_parallel = 20
 [[step.fetch]]
 kind = "shell"
 description = "Lists the open issues."
-run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $NBOT_LR_OUTPUTS"]
+run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $LOOPRAIL_OUTPUTS"]
 
 [step.fetch.outputs]
 issues = { type = "list", description = "The open issues.", items = { number = { type = "int" }, title = { type = "string" }, body = { type = "string" } } }

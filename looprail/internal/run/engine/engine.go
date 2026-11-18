@@ -91,7 +91,7 @@ type StepState struct {
 	// the step ran, over all its loops.
 	Files *Files `json:"files,omitempty"`
 	// Waiting says what a running agent step waits for after its turn
-	// ended, such as "2 background tasks: nbot-dev test, sleep 60", and is
+	// ended, such as "2 background tasks: looprail-dev test, sleep 60", and is
 	// empty otherwise.
 	Waiting string `json:"waiting,omitempty"`
 	// Session says why the step's named agent got a new session in place of

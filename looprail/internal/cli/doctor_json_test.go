@@ -79,7 +79,7 @@ var (
 
 func checkShape(t *testing.T, r map[string]any) {
 	t.Helper()
-	wantKeys(t, "the report", r, reportKeys, []string{"workflow"})
+	wantKeys(t, "the report", r, reportKeys, []string{"loop"})
 	for _, h := range r["harnesses"].([]any) {
 		wantKeys(t, "a harness", h.(map[string]any), harnessKeys, harnessOpt)
 		for _, m := range h.(map[string]any)["models"].([]any) {
@@ -110,7 +110,7 @@ func TestDoctorJSONGlobal(t *testing.T) {
 	fakePath(t, "-models", "small,big")
 	code, r := doctorJSON(t)
 	checkShape(t, r)
-	if code != 0 || r["ok"] != true || r["exit"] != 0.0 || r["version"] != "dev" || r["workflow"] != nil {
+	if code != 0 || r["ok"] != true || r["exit"] != 0.0 || r["version"] != "dev" || r["loop"] != nil {
 		t.Errorf("exit %d: %v", code, r)
 	}
 	if steps := r["steps"].([]any); len(steps) != 0 {
@@ -373,7 +373,7 @@ agent = { command = %s, model = "small" }
 
 	code, r := doctorJSON(t, wf)
 	checkShape(t, r)
-	if code != 1 || r["ok"] != false || r["exit"] != 1.0 || r["workflow"] != wf {
+	if code != 1 || r["ok"] != false || r["exit"] != 1.0 || r["loop"] != wf {
 		t.Errorf("exit %d: %v", code, r)
 	}
 	codeStep := byField(r["steps"], "step", "code")

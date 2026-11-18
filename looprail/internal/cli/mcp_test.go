@@ -30,9 +30,9 @@ import (
 
 const processMarker = "looprail-process"
 
-// TestNbotLrProcess is looprail itself when the test binary is started by
+// TestLooprailProcess is looprail itself when the test binary is started by
 // selfCommand: the MCP server, or a run the server started.
-func TestNbotLrProcess(t *testing.T) {
+func TestLooprailProcess(t *testing.T) {
 	args := flag.Args()
 	if len(args) < 2 || args[0] != processMarker {
 		return
@@ -53,7 +53,7 @@ func selfCommand(t testing.TB) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return []string{self, "-test.run=^TestNbotLrProcess$", "--", processMarker}
+	return []string{self, "-test.run=^TestLooprailProcess$", "--", processMarker}
 }
 
 type mcpHarness struct {
@@ -215,13 +215,6 @@ var toolNames = []string{
 	"list_looprails", "provide_looprail_input", "resume_looprail", "start_looprail", "validate_looprail",
 }
 
-// legacyToolNames are toolNames under their names from before the rename,
-// which the server answers until the next release.
-var legacyToolNames = []string{
-	"cancel_workflow", "get_workflow_capacity", "get_workflow_file_spec", "get_workflow_guide", "get_workflow_status",
-	"list_workflows", "provide_workflow_input", "resume_workflow", "start_workflow", "validate_workflow",
-}
-
 func TestMCPToolsAndResources(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
@@ -241,7 +234,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	wantNames := append(slices.Concat(toolNames, legacyToolNames), "looprail_good")
+	wantNames := append(slices.Clone(toolNames), "looprail_good")
 	sort.Strings(wantNames)
 	if !reflect.DeepEqual(names, wantNames) {
 		t.Errorf("tools %v", names)
@@ -254,20 +247,16 @@ func TestMCPToolsAndResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	pages := lrinfo.SpecPages()
-	if len(resources.Resources) != 2+2*len(pages) {
+	if len(resources.Resources) != 1+len(pages) {
 		t.Errorf("resources %v", resources.Resources)
 	}
 
-	for uri, tool := range map[string]string{
-		mcpserver.GuideURI: "get_looprail_guide", mcpserver.LegacyGuideURI: "get_workflow_guide",
-	} {
-		res, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
-		if err != nil {
-			t.Fatalf("%s: %v", uri, err)
-		}
-		if twin := h.ok(tool, map[string]any{}, nil); res.Contents[0].Text != twin || twin == "" {
-			t.Errorf("%s and %s differ", uri, tool)
-		}
+	guide, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpserver.GuideURI})
+	if err != nil {
+		t.Fatalf("%s: %v", mcpserver.GuideURI, err)
+	}
+	if twin := h.ok("get_looprail_guide", map[string]any{}, nil); guide.Contents[0].Text != twin || twin == "" {
+		t.Errorf("%s and get_looprail_guide differ", mcpserver.GuideURI)
 	}
 	for _, p := range pages {
 		want, err := lrinfo.SpecPageText(p.Name)
@@ -278,15 +267,13 @@ func TestMCPToolsAndResources(t *testing.T) {
 		if p.Name == "index" {
 			args = map[string]any{}
 		}
-		for base, tool := range map[string]string{mcpserver.SpecURI: "get_looprail_file_spec", mcpserver.LegacySpecURI: "get_workflow_file_spec"} {
-			uri := mcpserver.SpecPageURI(base, p.Name)
-			res, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
-			if err != nil {
-				t.Fatalf("%s: %v", uri, err)
-			}
-			if twin := h.ok(tool, args, nil); res.Contents[0].Text != twin || twin != string(want) {
-				t.Errorf("%s and %s %v differ, or are not what looprail spec %s prints", uri, tool, args, p.Name)
-			}
+		uri := mcpserver.SpecPageURI(p.Name)
+		res, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+		if err != nil {
+			t.Fatalf("%s: %v", uri, err)
+		}
+		if twin := h.ok("get_looprail_file_spec", args, nil); res.Contents[0].Text != twin || twin != string(want) {
+			t.Errorf("%s and get_looprail_file_spec %v differ, or are not what looprail spec %s prints", uri, args, p.Name)
 		}
 	}
 	if index, _ := lrinfo.Spec(); h.ok("get_looprail_file_spec", map[string]any{"page": "index"}, nil) != string(index) {
@@ -321,7 +308,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 		Looprails []struct {
 			Name  string `json:"name"`
 			Scope string `json:"scope"`
-		} `json:"workflows"`
+		} `json:"loops"`
 	}
 	text = h.ok("list_looprails", map[string]any{}, &listing)
 	out.Reset()
@@ -438,7 +425,7 @@ name = "ids"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["""echo '{"names":["a","b"]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
 names = { type = "list", description = "The names." }

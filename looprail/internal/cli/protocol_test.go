@@ -19,7 +19,7 @@ name = "ids"
 [[step.list]]
 kind = "shell"
 description = "Runs list."
-run = ["""echo '{"names":["a","b"]}' > $NBOT_LR_OUTPUTS"""]
+run = ["""echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
 names = { type = "list", description = "The names." }

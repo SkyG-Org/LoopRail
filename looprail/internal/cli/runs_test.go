@@ -22,7 +22,7 @@ func writeRun(t *testing.T, project, name, state string, checkpoint bool) {
 		t.Fatal(err)
 	}
 	if checkpoint {
-		cp := `{"workflow":"x","hash":"h","briefs":{},"inputs":{"k":"v"},"saved":"2026-11-09T10:05:00Z","steps":{}}`
+		cp := `{"loop":"x","hash":"h","briefs":{},"inputs":{"k":"v"},"saved":"2026-11-09T10:05:00Z","steps":{}}`
 		if err := os.WriteFile(filepath.Join(dir, "checkpoint.json"), []byte(cp), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -31,8 +31,8 @@ func writeRun(t *testing.T, project, name, state string, checkpoint bool) {
 
 func TestRunsListsNewestFirst(t *testing.T) {
 	p := t.TempDir()
-	writeRun(t, p, "x-old", `{"workflow":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[{"name":"a","status":"passed"}]}`, false)
-	writeRun(t, p, "x-new", `{"workflow":"x","file":"x.toml","started":"2026-11-09T10:00:00Z","exit":1,"steps":[{"name":"a","status":"passed"},{"name":"b","status":"failed"}]}`, true)
+	writeRun(t, p, "x-old", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[{"name":"a","status":"passed"}]}`, false)
+	writeRun(t, p, "x-new", `{"loop":"x","file":"x.toml","started":"2026-11-09T10:00:00Z","exit":1,"steps":[{"name":"a","status":"passed"},{"name":"b","status":"failed"}]}`, true)
 	var out, errb bytes.Buffer
 	if code := runsCmd(t.Context(), []string{"--dir", p}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
@@ -45,13 +45,13 @@ func TestRunsListsNewestFirst(t *testing.T) {
 
 func TestRunsSharedRunDir(t *testing.T) {
 	shared, project := t.TempDir(), t.TempDir()
-	writeRun(t, project, "x-local", `{"workflow":"x","started":"2026-11-09T09:00:00Z","steps":[]}`, false)
+	writeRun(t, project, "x-local", `{"loop":"x","started":"2026-11-09T09:00:00Z","steps":[]}`, false)
 	t.Setenv(rundir.RunDirEnv, shared)
 	dir := filepath.Join(shared, "x-shared")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"workflow":"x","started":"2026-11-09T10:00:00Z","steps":[]}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"loop":"x","started":"2026-11-09T10:00:00Z","steps":[]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer

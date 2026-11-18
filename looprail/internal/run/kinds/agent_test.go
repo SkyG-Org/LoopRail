@@ -553,7 +553,7 @@ func TestReviewLoopStopsAtTheCapAndAsks(t *testing.T) {
 }
 
 func TestAgentEnv(t *testing.T) {
-	t.Setenv("NBOT_LR_TEST_KEPT", "kept")
+	t.Setenv("LOOPRAIL_TEST_KEPT", "kept")
 	t.Setenv("WF_TEST_SHADOW", "old")
 	envFile := filepath.Join(t.TempDir(), "env")
 	r := runAgents(t, `
@@ -572,7 +572,7 @@ env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new" }
 		t.Fatal(err)
 	}
 	env := strings.Split(strings.TrimSpace(string(b)), "\n")
-	for _, want := range []string{"FAKE_RELAY=http://relay", "EMPTY=", "NBOT_LR_TEST_KEPT=kept", RunDirEnv + "=" + r.runDir} {
+	for _, want := range []string{"FAKE_RELAY=http://relay", "EMPTY=", "LOOPRAIL_TEST_KEPT=kept", CurrentRunDirEnv + "=" + r.runDir} {
 		if !slices.Contains(env, want) {
 			t.Errorf("the harness's env has no %s", want)
 		}
@@ -583,7 +583,7 @@ env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new" }
 }
 
 func TestKindsEnvIsReserved(t *testing.T) {
-	for _, name := range []string{OutputsEnv, RunDirEnv} {
+	for _, name := range []string{OutputsEnv, CurrentRunDirEnv} {
 		if !spec.EnvReserved(name) {
 			t.Errorf("%s, which looprail sets itself, is not reserved for a step's env", name)
 		}

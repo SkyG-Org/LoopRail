@@ -25,13 +25,8 @@ import (
 
 const (
 	// SpecURI is the index of the spec, and SpecURI/<page> each page.
-	SpecURI  = specdoc.ResourceURI
-	GuideURI = "nbot://looprails/guide"
-
-	// The resources under their URIs from before the rename to looprails,
-	// served until the next release.
-	LegacySpecURI  = "nbot://workflows/spec"
-	LegacyGuideURI = "nbot://workflows/guide"
+	SpecURI  = lrinfo.SpecURI
+	GuideURI = "looprail://guide"
 )
 
 //go:embed guide.md
@@ -94,13 +89,12 @@ func SpecText(page string) (string, error) {
 	return string(b), err
 }
 
-// SpecPageURI is the resource of one page of the spec under base, SpecURI or
-// LegacySpecURI.
-func SpecPageURI(base, page string) string {
+// SpecPageURI is the resource of one page of the spec.
+func SpecPageURI(page string) string {
 	if page == specdoc.IndexName {
-		return base
+		return SpecURI
 	}
-	return base + "/" + page
+	return SpecURI + "/" + page
 }
 
 // New makes the server. Nothing in it loads a looprail or starts a
@@ -121,16 +115,13 @@ func New(o Options) *Server {
 	s.AddReceivingMiddleware(a.middleware)
 	for i, spec := range toolSpecs() {
 		spec.add(s, h, toolNames[i], spec.desc)
-		spec.add(s, h, legacyToolNames[i], deprecatedDesc(toolNames[i])+spec.desc)
 	}
 	s.AddResource(&mcp.Resource{URI: GuideURI, Name: "looprail-guide", Description: guideDesc, MIMEType: "text/markdown"}, h.guideResource)
 	for _, p := range lrinfo.SpecPages() {
-		uri := SpecPageURI(SpecURI, p.Name)
+		uri := SpecPageURI(p.Name)
 		desc := p.Title + ": " + p.Summary + " The same text as looprail spec " + p.Name + "."
 		s.AddResource(&mcp.Resource{URI: uri, Name: "looprail-file-spec/" + p.Name, Title: p.Title, Description: desc, MIMEType: "text/markdown"}, h.specResource(p.Name))
-		s.AddResource(&mcp.Resource{URI: SpecPageURI(LegacySpecURI, p.Name), Name: "workflow-file-spec/" + p.Name, Description: "Deprecated: " + uri + " under its old URI, which goes away in the next release.", MIMEType: "text/markdown"}, h.specResource(p.Name))
 	}
-	s.AddResource(&mcp.Resource{URI: LegacyGuideURI, Name: "workflow-guide", Description: "Deprecated: " + GuideURI + " under its old URI, which goes away in the next release.", MIMEType: "text/markdown"}, h.guideResource)
 	return &Server{Server: s, h: h}
 }
 

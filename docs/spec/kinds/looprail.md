@@ -38,7 +38,7 @@ name = "batch"
 [[step.plan]]
 kind = "shell"
 description = "Runs plan."
-run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
 changes = { type = "list", description = "The changes.", items = { issue = { type = "int" }, slug = { type = "string" }, hard = { type = "bool" } } }

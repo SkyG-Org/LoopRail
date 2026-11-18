@@ -21,7 +21,7 @@ const CheckpointFile = "checkpoint.json"
 
 // Checkpoint is checkpoint.json: what a run finished, and what it ran.
 type Checkpoint struct {
-	Looprail string `json:"workflow"`
+	Looprail string `json:"loop"`
 	Hash     string `json:"hash"`
 	// Files holds the hash of every looprail file the run references, by
 	// the path it is referenced with.

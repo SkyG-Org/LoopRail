@@ -29,9 +29,9 @@ name = "post"
 
 [[step.post]]
 kind = "mcp"
-description = "Posts the summary to Slack through nbot's tools."
+description = "Posts the summary to Slack through a team's tools."
 url = "http://127.0.0.1:1985/mcp"
-headers = { Authorization = "Bearer {{ env.NBOT_MCP_TOKEN }}" }
+headers = { Authorization = "Bearer {{ env.MCP_TOKEN }}" }
 tool = "slack_post"
 arguments = { channel = "C0123", text = "The nightly run passed." }
 
@@ -44,7 +44,7 @@ description = "Lists the open issues with a server started for the step."
 command = ["github-mcp-server", "stdio"]
 env = { GITHUB_TOOLSETS = "issues" }
 tool = "list_issues"
-arguments = { owner = "SkyG-Org", repo = "nbot", state = "OPEN" }
+arguments = { owner = "SkyG-Org", repo = "LoopRail", state = "OPEN" }
 ```
 
 <a id="example-mcp-server"></a>**An mcp step reaches its server at `url` or starts it with `command`, never both.** (`mcp-server`) Fails to load, breaking [`mcp-server`](../rules/steps.md#mcp-server):

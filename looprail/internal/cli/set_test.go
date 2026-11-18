@@ -113,13 +113,13 @@ func TestParseSetEnv(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]string{
-		"env.PATH=/bin":          "--set code env.PATH: PATH is reserved",
-		"env.PWD=/":              "env.PWD: PWD is reserved",
-		"env.NBOT_LR_RUN_DIR=/x": "env.NBOT_LR_RUN_DIR: NBOT_LR_RUN_DIR is reserved",
-		"env.1A=x":               "a variable's name is letters, digits and _",
-		"env.=x":                 "a variable's name is letters, digits and _",
-		"env.A-B=x":              "a variable's name is letters, digits and _",
-		"env.A=a\x00b":           "holds a NUL character",
+		"env.PATH=/bin":                   "--set code env.PATH: PATH is reserved",
+		"env.PWD=/":                       "env.PWD: PWD is reserved",
+		"env.LOOPRAIL_CURRENT_RUN_DIR=/x": "env.LOOPRAIL_CURRENT_RUN_DIR: LOOPRAIL_CURRENT_RUN_DIR is reserved",
+		"env.1A=x":                        "a variable's name is letters, digits and _",
+		"env.=x":                          "a variable's name is letters, digits and _",
+		"env.A-B=x":                       "a variable's name is letters, digits and _",
+		"env.A=a\x00b":                    "holds a NUL character",
 	} {
 		if _, err := spec.ParseSet("code", text); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", text, err, want)
@@ -168,7 +168,7 @@ env = { RELAY = "file", KEPT = "file", ALSO = "file" }
 	}
 
 	var errOut strings.Builder
-	if code := Run(context.Background(), []string{"run", "--std", "--set", "code", "env.NBOT_LR_OUTPUTS=/tmp/x", wf, "{}"}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "env.NBOT_LR_OUTPUTS: NBOT_LR_OUTPUTS is reserved") {
+	if code := Run(context.Background(), []string{"run", "--std", "--set", "code", "env.LOOPRAIL_OUTPUTS=/tmp/x", wf, "{}"}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "env.LOOPRAIL_OUTPUTS: LOOPRAIL_OUTPUTS is reserved") {
 		t.Errorf("a reserved name: exit %d, stderr %s", code, errOut.String())
 	}
 }
@@ -205,8 +205,8 @@ env = { KEPT = "file" }
 }
 
 // TestContinueWithOtherEnvValues pins that the checkpoint does not compare
-// --set: nbot passes a subscription's relay env with --set env.*, and works
-// it out again on each resume, so the values may differ from the run being
+// --set: another program may pass a relay's env with --set env.*, and work it
+// out again on each resume, so the values may differ from the run being
 // continued. No value reaches the run folder.
 func TestContinueWithOtherEnvValues(t *testing.T) {
 	dir := t.TempDir()

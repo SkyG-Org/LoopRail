@@ -87,7 +87,7 @@ type Config struct {
 // EnvKillAfter tells a run's child how long after its server goes away,
 // when its stdin ends or it gets SIGTERM, it kills its own process group if
 // it has not stopped by then.
-const EnvKillAfter = "NBOT_LR_KILL_AFTER"
+const EnvKillAfter = "LOOPRAIL_KILL_AFTER"
 
 type Supervisor struct {
 	cfg      Config

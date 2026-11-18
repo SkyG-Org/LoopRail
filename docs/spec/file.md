@@ -11,7 +11,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | yes | The looprail's name. A looprail read from stdin names its run folder with it. Must not be blank. |
-| `description` | string |  | One sentence on what the looprail does. `looprail list` and nbot's looprail list show it. |
+| `description` | string |  | One sentence on what the looprail does. `looprail list` shows it. |
 | `inputs` | [inputs](inputs.md#inputs-fields) |  | The inputs the looprail takes. |
 | `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
 | `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |

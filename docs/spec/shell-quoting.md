@@ -24,7 +24,7 @@ title = { type = "string", description = "The title." }
 [[step.labels]]
 kind = "shell"
 description = "Runs labels."
-run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $NBOT_LR_OUTPUTS"]
+run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
 labels = { type = "list", description = "The labels." }

@@ -26,7 +26,7 @@ llm = [
 kind = "shell"
 description = "Writes the task and feedback for the coder, clears old check failures, and records where the checkout starts."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev task init {{ inputs.task }} --feedback {{ inputs.feedback }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev task init {{ inputs.task }} --feedback {{ inputs.feedback }} > $LOOPRAIL_OUTPUTS"]
 
 [step.init.outputs]
 base = { type = "string", description = "The checkout's git tree before the coder starts.", min_length = 1 }
@@ -84,7 +84,7 @@ kind = "shell"
 description = "Writes the change the run made to the checkout as a diff."
 needs = ["tests"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev diff compute {{ steps.init.outputs.base }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev diff compute {{ steps.init.outputs.base }} > $LOOPRAIL_OUTPUTS"]
 
 [step.diff.outputs]
 file = { type = "string", description = "The absolute path of the diff of what the run changed.", min_length = 1 }

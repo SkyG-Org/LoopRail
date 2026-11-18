@@ -1,8 +1,8 @@
 # LoopRail
 
-<img src="assets/looprails.jpg" alt="nBot Looprails" width="160" align="right">
+<img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
-A looprail is a file that lists the steps of a job. `looprail` is the program that runs it. It builds and runs without nbot. [Install it](docs/looprail-install.md) first. It used to be called nbot-wf, and looprails were workflows: [Upgrading from nbot-wf](docs/looprail-install.md#upgrading-from-nbot-wf) lists the old names that still work until the next release.
+A looprail is a file that lists the steps of a job. `looprail` is the program that runs it. [Install it](docs/looprail-install.md) first.
 
 | Reference                           | Holds                                                             |
 | ----------------------------------- | ----------------------------------------------------------------- |
@@ -112,7 +112,7 @@ Every mode runs the same file through the same code. The difference is who answe
 | -------- | ------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------- |
 | Terminal | `looprail run tidy.toml`                                | You, under a live list of steps.  | Running a looprail by hand and watching it.                       |
 | Browser  | `looprail run --web tidy.toml`                          | You, on the page it opens.        | Running by hand with the graph in view, or with no terminal.      |
-| Program  | `looprail run --std tidy.toml`                          | The program, in JSON lines.       | A program that drives runs. nbot runs its looprails this way.     |
+| Program  | `looprail run --std tidy.toml`                          | The program, in JSON lines.       | A program that drives runs.                                       |
 | Agent    | `looprail mcp`                                          | The agent, through the MCP tools. | An agent that starts, watches, answers, cancels and resumes runs. |
 | Check    | `looprail validate`, `looprail doctor`, `looprail list` | Nobody. No step runs.             | Finding errors before a run.                                      |
 
@@ -170,7 +170,7 @@ looprail version
 
 It exits 0 on success, 2 for a page that does not exist (the error names the pages) or a wrong invocation, and 1 when it cannot print. The MCP tool `get_looprail_file_spec` serves the same pages.
 
-**Limits.** All runs in your home share a limit per step kind, whichever terminal, server or nbot started them. At most 30 agent steps (`agent`, `agent-gate`), 10 shell steps per CPU (`shell`, `shell-gate`), 50 `mcp` steps and 50 API calls (`api`, `decision-model`) run at once. A step whose kind is full waits for a free slot and says so on stderr. No run is refused for how many runs there are.
+**Limits.** All runs in your home share a limit per step kind, whichever terminal, server or program started them. At most 30 agent steps (`agent`, `agent-gate`), 10 shell steps per CPU (`shell`, `shell-gate`), 50 `mcp` steps and 50 API calls (`api`, `decision-model`) run at once. A step whose kind is full waits for a free slot and says so on stderr. No run is refused for how many runs there are.
 
 `--kind-limit kind=N` (repeatable) sets a kind's limit, for `run` and for `mcp`. A looprail's own `[limits]` (or `--limit`) also cap its run. The slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
 
@@ -251,7 +251,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `*` is every agent step. A step named on its own wins over `*`.
 - A command with a space in an argument is a JSON array: `command=["my agent","--flag"]`.
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
-- `PATH`, `PWD` and names starting with `NBOT_LR_` are refused.
+- `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - A step that names a named agent takes no `model` or `command` of its own.
 - `looprail validate --set ...` checks the sets without running anything.
 
@@ -259,7 +259,7 @@ The checkpoint does not record the `--set`s, so a continue may pass different on
 
 ## Shell and agent steps
 
-**Shell steps.** Each `run` entry runs through `sh -c`, with stdin closed. Its output goes to the run folder and, with `--std` or `--web`, to stderr, never to stdout. `$NBOT_LR_OUTPUTS` names the step's outputs file and `$NBOT_LR_RUN_DIR` the run folder ([Outputs](docs/spec/outputs.md)).
+**Shell steps.** Each `run` entry runs through `sh -c`, with stdin closed. Its output goes to the run folder and, with `--std` or `--web`, to stderr, never to stdout. `$LOOPRAIL_OUTPUTS` names the step's outputs file and `$LOOPRAIL_CURRENT_RUN_DIR` the run folder ([Outputs](docs/spec/outputs.md)).
 
 **Agent steps.** A step writes its harness inline, `agent = { command = [...], model = "..." }`, or names an agent, `agent = { name = "coder" }`. A named agent is an `[agents.<name>]` table with a `lifetime` (`step`, `item` or `run`: how long its session lives) and an `llm` list of models to try. [The agents page](docs/spec/agents.md#named-agents) has every field, [its rules page](docs/spec/rules/agents.md) every load rule, and [`testdata/code-loop`](looprail/internal/cli/testdata/code-loop/code-loop.toml) an example.
 
@@ -277,12 +277,12 @@ An error that only mentions a 429, a quota or a rate limit further in is still a
 
 **Background tasks.** looprail declares the AIR `asyncTasks` capability (`_meta.jetbrains.air` in the client capabilities). A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background. The step keeps going until those tasks end, and takes the JSON from the agent's last message. While it waits, the step event's `waiting` says why. A wait that passes the step's `idle_limit` (1h by default, or `unlimited`) with no update fails the step, which goes to its failover. looprail does not declare `backgroundSubagents`, so a background subagent still holds `session/prompt` open until it settles.
 
-**Environment and files.** The harness gets looprail's environment, with the step's `env` merged over it, then `NBOT_LR_RUN_DIR`. Each run of an agent step writes `prompt.md`, `reply.md`, `usage.json` and `harness.log` into its folder under `steps/<step>/<loop>/`, plus `tasks.jsonl` if its harness reported background tasks.
+**Environment and files.** The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`. Each run of an agent step writes `prompt.md`, `reply.md`, `usage.json` and `harness.log` into its folder under `steps/<step>/<loop>/`, plus `tasks.jsonl` if its harness reported background tasks.
 
-Two variables in looprail's own environment limit agent steps. A step's `env` can't set them. nbot sets both for a cron job's run.
+Two variables in looprail's own environment limit agent steps. A step's `env` can't set them. A program that starts runs can set both.
 
-- `NBOT_LR_MODELS` is a comma-separated list of the only models agent steps may use. A step on another model fails before its harness starts, and a step that names no model gets the first. A model a person picks must be on the list too. Unset, every model is allowed.
-- `NBOT_LR_MCP_SERVERS` is a JSON array of stdio MCP servers every agent session gets, each `{"name", "command", "args", "env"}`. `env` names variables of looprail's environment to pass on, so their values stay out of the array.
+- `LOOPRAIL_MODELS` is a comma-separated list of the only models agent steps may use. A step on another model fails before its harness starts, and a step that names no model gets the first. A model a person picks must be on the list too. Unset, every model is allowed.
+- `LOOPRAIL_MCP_SERVERS` is a JSON array of stdio MCP servers every agent session gets, each `{"name", "command", "args", "env"}`. `env` names variables of looprail's environment to pass on, so their values stay out of the array.
 
 A looprail step's looprail gets its own run folder. On stdout its steps are named `<looprail step>[<item>]/<step>`. Answer such a question by that name or by its id.
 
@@ -357,7 +357,7 @@ Set it to an absolute path and every project shares the folder. `runs` and `stat
 
 [AGENTS.md](AGENTS.md) says how work on this repo runs. Inside `nix develop`, `looprail-dev check <name>` or `looprail-dev check all` run the read-only checks. [Repository checks](docs/checks.md) lists them and the opt-in pre-commit setup.
 
-The repo's looprails live in `.agents/looprails/`, and nbot keeps its own copy. Run them from the main checkout, inside `nix develop`. Their shell steps call only `looprail-dev`, the build from when the shell was entered. After a change to `nix/dev/looprail-dev/`, re-enter `nix develop` (or `direnv reload`), or a loop runs the old command.
+The repo's looprails live in `.agents/looprails/`. Run them from the main checkout, inside `nix develop`. Their shell steps call only `looprail-dev`, the build from when the shell was entered. After a change to `nix/dev/looprail-dev/`, re-enter `nix develop` (or `direnv reload`), or a loop runs the old command.
 
 Nothing commits or pushes unless the table says so, and nothing waits on GitHub CI. The coder agent keeps one session per ticket (`lifetime = "item"`). The other agents get one per step (`lifetime = "step"`).
 

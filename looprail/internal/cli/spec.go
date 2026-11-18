@@ -12,7 +12,7 @@ import (
 const specUsage = "looprail spec [<page> | --all | --json]"
 
 func specCmd(args []string, stdout, stderr io.Writer) int {
-	// nbot serves the spec from lrinfo too, so both print the same bytes.
+	// Another program can serve the spec from lrinfo, so both print the same bytes.
 	fs := newFlags("spec", stderr)
 	asJSON := fs.Bool("json", false, "print a JSON Schema instead of Markdown")
 	all := fs.Bool("all", false, "print every page as one document")

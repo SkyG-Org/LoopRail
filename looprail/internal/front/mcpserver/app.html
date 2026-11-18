@@ -81,7 +81,7 @@ async function call(name, args) {
 
 function pickRun(v) {
   if (v && typeof v.run_id === "string" && v.run_id) { runID = v.run_id; view = "run"; }
-  else if (v && Array.isArray(v.workflows)) view = "runs";
+  else if (v && Array.isArray(v.loops)) view = "runs";
   refresh();
 }
 
@@ -127,7 +127,7 @@ function inputFields(fields, d) {
 
 async function renderRuns() {
   const [listing, status] = await Promise.all([call("list_looprails", {}), call("get_looprail_status", {})]);
-  const looprails = (dataOf(listing) || {}).workflows || [];
+  const looprails = (dataOf(listing) || {}).loops || [];
   const runs = (dataOf(status) || {}).runs || [];
   return [
     el("h1", {}, "Looprails"),
@@ -148,7 +148,7 @@ async function renderRuns() {
     runs.length ? el("table", {}, el("tr", {}, el("th", {}, "Run"), el("th", {}, "Looprail"), el("th", {}, "State"), el("th", {}, "Started")),
       runs.slice().reverse().map((r) => el("tr", {},
         el("td", {}, el("a", { onclick: () => { runID = r.run_id; view = "run"; refresh(); } }, r.run_id)),
-        el("td", {}, r.workflow || ""), el("td", { class: "state " + r.state }, r.state), el("td", {}, new Date(r.started).toLocaleString()))))
+        el("td", {}, r.loop || ""), el("td", { class: "state " + r.state }, r.state), el("td", {}, new Date(r.started).toLocaleString()))))
       : el("p", { class: "muted" }, "No runs yet."),
   ];
 }
@@ -192,7 +192,7 @@ async function renderRun() {
   try { events = (dataOf(await call(EVENTS_TOOL, { run_id: runID, limit: 20 })) || {}).events || []; } catch (_) {}
   const tokens = (st.steps || []).reduce((n, s) => n + (s.tokens ? s.tokens.in + s.tokens.out : 0), 0);
   return [
-    el("div", { class: "row" }, el("a", { onclick: () => { view = "runs"; refresh(); } }, "← all runs"), el("h1", {}, st.workflow || st.run_id)),
+    el("div", { class: "row" }, el("a", { onclick: () => { view = "runs"; refresh(); } }, "← all runs"), el("h1", {}, st.loop || st.run_id)),
     el("div", { class: "row" }, el("span", { class: "state " + st.state }, st.state), el("span", { class: "muted" }, st.run_id), st.pid ? el("span", { class: "muted" }, "pid " + st.pid) : null, tokens ? el("span", { class: "muted" }, tokens + " tokens") : null, st.changes ? el("span", { class: "muted" }, changesText(st.changes)) : null),
     st.note ? el("p", { class: "muted" }, st.note) : null,
     el("div", { class: "row" },

@@ -18,12 +18,12 @@ ACP (Agent Client Protocol) is how looprail talks to a harness, the agent progra
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages (stale, missing or extra), schema, PROTOCOL, MCP and guide are current |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages (stale, missing or extra), schema, PROTOCOL, MCP and guide are current. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage |
 | `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                 |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
-| `shell`       | `TestShell*` in `internal/run/kinds`: outputs through NBOT_LR_OUTPUTS, quoting, an absolute NBOT_LR_RUN_DIR        |
+| `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |

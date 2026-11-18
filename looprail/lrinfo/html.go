@@ -55,6 +55,9 @@ type Doc struct {
 	Starts []Link
 	// Other is the sibling guide, linked from the top bar.
 	Other Link
+	// SearchPrefix is left off the start of a title when the search matches
+	// it, for titles that all start the same way.
+	SearchPrefix string
 	// Nav groups the blocks. A block's own Sub is added under its entry.
 	Nav    []Nav
 	Blocks []Block
@@ -79,7 +82,11 @@ func Page(d Doc) string {
 	b.WriteString(pageCSS)
 	b.WriteString("\n</style>\n")
 	b.WriteString("<script>try{var t=localStorage.getItem(\"guide-theme\");if(t)document.documentElement.setAttribute(\"data-theme\",t)}catch(e){}</script>\n")
-	b.WriteString("</head>\n<body>\n<a class=\"skip\" href=\"#content\">Skip to content</a>\n")
+	b.WriteString("</head>\n<body")
+	if d.SearchPrefix != "" {
+		b.WriteString(" data-search-prefix=\"" + Esc(d.SearchPrefix) + "\"")
+	}
+	b.WriteString(">\n<a class=\"skip\" href=\"#content\">Skip to content</a>\n")
 	b.WriteString("<header class=\"bar\">\n<button id=\"menu\" class=\"icon\" type=\"button\" aria-label=\"Contents\" aria-expanded=\"false\">&#9776;</button>\n")
 	b.WriteString("<a class=\"brand\" href=\"#top\">" + mark + Esc(d.Brand) + "</a>\n")
 	b.WriteString("<div class=\"search\"><input id=\"q\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Search\" aria-label=\"Search this guide\" aria-controls=\"results\"><kbd>/</kbd>\n")
@@ -143,54 +150,6 @@ func navEntry(n Nav, subs map[string][]Nav) string {
 	return b.String()
 }
 
-var (
-	nameRE     = regexp.MustCompile(`nbot(-wf)?`)
-	subcommand = regexp.MustCompile(`^ (run|doctor|validate|list|status|mcp|install|spec|version|render)\b`)
-)
-
-// Name spells the products as a reader sees them: nBot, and nBot Looprails
-// for looprail. A command, a path or a file name keeps its spelling: text in a
-// code span never comes here, and a match that is part of a longer word, a
-// path or a command line is left alone.
-func Name(s string) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range nameRE.FindAllStringIndex(s, -1) {
-		i, j := m[0], m[1]
-		wf := j-i > len("nbot")
-		if i > 0 && (wordByte(s[i-1]) || strings.IndexByte("/#.@-:", s[i-1]) >= 0) {
-			continue
-		}
-		rest := s[j:]
-		if rest != "" && (wordByte(rest[0]) || strings.IndexByte("/-:", rest[0]) >= 0) {
-			continue
-		}
-		if len(rest) > 1 && rest[0] == '.' && wordByte(rest[1]) {
-			continue
-		}
-		if strings.HasPrefix(rest, " -") || (wf && subcommand.MatchString(rest)) {
-			continue
-		}
-		b.WriteString(s[last:i])
-		switch {
-		case wf && strings.HasPrefix(rest, "'s"):
-			b.WriteString("nBot Looprails'")
-			j += 2
-		case wf:
-			b.WriteString("nBot Looprails")
-		default:
-			b.WriteString("nBot")
-		}
-		last = j
-	}
-	b.WriteString(s[last:])
-	return b.String()
-}
-
-func wordByte(c byte) bool {
-	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-}
-
 // Icon is a picture as a small JPEG data URI, so a page carries it without
 // carrying the whole file.
 func Icon(jpegFile []byte) (string, error) { return Picture(jpegFile, 128) }
@@ -247,6 +206,16 @@ type MD struct {
 	Files map[string]File
 	// Slots replace a line that is only <div data-slot="name"></div>.
 	Slots map[string]string
+	// Rewrite changes prose before it is rendered: running text and the
+	// titles of sections and headings, never code. Nil leaves it as it is.
+	Rewrite func(string) string
+}
+
+func (m MD) rewrite(s string) string {
+	if m.Rewrite == nil {
+		return s
+	}
+	return m.Rewrite(s)
 }
 
 // Inline renders one line of text: code spans, bold and links.
@@ -276,7 +245,7 @@ func (m MD) Sections(markdown string) (string, []Block) {
 	var blocks []Block
 	for _, p := range parts[1:] {
 		body, sub := m.HTML(strings.Join(p.body, "\n"))
-		blocks = append(blocks, Block{ID: m.Prefix + Slug(p.title), Title: Name(stripInlines(p.title)), HTML: body, Sub: sub})
+		blocks = append(blocks, Block{ID: m.Prefix + Slug(p.title), Title: m.rewrite(stripInlines(p.title)), HTML: body, Sub: sub})
 	}
 	return intro, blocks
 }
@@ -322,7 +291,7 @@ func (m MD) HTML(markdown string) (string, []Nav) {
 			id := m.Prefix + Slug(text)
 			level += m.Demote
 			if level == 3 {
-				nav = append(nav, Nav{ID: id, Label: Name(stripInlines(text))})
+				nav = append(nav, Nav{ID: id, Label: m.rewrite(stripInlines(text))})
 			}
 			if level > 6 {
 				level = 6
@@ -455,7 +424,7 @@ var linkRE = regexp.MustCompile(`\[([^]]+)\]\(([^)\s]+)\)`)
 func (m MD) format(s string) string {
 	anchors := anchor.FindAllStringSubmatch(s, -1)
 	s = anchor.ReplaceAllString(s, "\x00")
-	s = html.EscapeString(Name(s))
+	s = html.EscapeString(m.rewrite(s))
 	s = linkRE.ReplaceAllStringFunc(s, func(found string) string {
 		parts := linkRE.FindStringSubmatch(found)
 		href := m.href(html.UnescapeString(parts[2]))

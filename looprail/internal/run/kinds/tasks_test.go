@@ -57,7 +57,7 @@ func readTasks(t *testing.T, r agentRun) []bgtask.Update {
 
 func TestAgentPassesWithTheJSONOfItsAutonomousTurn(t *testing.T) {
 	r := runBackground(t, "", "-air",
-		"-before", acptest.Script("spawn:b1:shell:nbot-dev test affected"),
+		"-before", acptest.Script("spawn:b1:shell:looprail-dev test affected"),
 		"-reply", "I'll wait for the background notification.",
 		"-after", acptest.Script("state:b1:completed", "turn:1", "say:The tests pass.\n", `say:{"message":`, `say:"fixed it"}`, "turn-end:1"))
 	st := r.st.get("code")
@@ -69,7 +69,7 @@ func TestAgentPassesWithTheJSONOfItsAutonomousTurn(t *testing.T) {
 		t.Errorf("reply.md %q", reply)
 	}
 	tasks := readTasks(t, r)
-	if len(tasks) != 4 || tasks[0].Description != "nbot-dev test affected" || tasks[3].ID != "autonomous-turn-1" || tasks[3].State != "completed" {
+	if len(tasks) != 4 || tasks[0].Description != "looprail-dev test affected" || tasks[3].ID != "autonomous-turn-1" || tasks[3].State != "completed" {
 		t.Errorf("tasks.jsonl %+v", tasks)
 	}
 }

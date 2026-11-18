@@ -81,6 +81,22 @@ func ReadActivity(dir string) (Activity, error) {
 	return a, sc.Err()
 }
 
+// dirName is the folder under a project or home that holds looprail's runs
+// and slots.
+const dirName = ".looprail"
+
+// Base is project's looprail folder.
+func Base(project string) string { return filepath.Join(project, dirName) }
+
+// IsBase says whether name is the name of the folder Base returns.
+func IsBase(name string) bool { return name == dirName }
+
+// SlotsDir is where every run of one home shares the kind limits: see
+// engine.KindSlots.
+func SlotsDir(home string) string {
+	return filepath.Join(Base(home), "slots")
+}
+
 // RunDirEnv names the environment variable that replaces every project's
 // runs folder with one folder. Unset or empty, it is DefaultRunDir.
 const RunDirEnv = "LOOPRAIL_RUN_DIR"

@@ -31,7 +31,7 @@ llm = [
 [[step.read]]
 kind = "shell"
 description = "Reads the task from its text or from the open issue with its comments, and writes it for the planner."
-run = ["looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"]
 
 [step.read.outputs]
 source = { type = "string", description = "Where the task came from: text, or #<issue>.", min_length = 1 }
@@ -54,7 +54,7 @@ tasks = { type = "int", description = "How many tasks the plan has, over every w
 kind = "shell"
 description = "Checks the plan, writes it as Markdown and prints it; a plan that breaks a rule goes back to the planner with what is wrong."
 needs = ["plan"]
-run = ["looprail-dev scope print {{ steps.read.outputs.source }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev scope print {{ steps.read.outputs.source }} > $LOOPRAIL_OUTPUTS"]
 on_fail = "plan"
 max_loops = 3
 
@@ -69,7 +69,7 @@ kind = "shell"
 description = "Files the plan as a parent issue, a sub-issue per wave and a sub-issue of the wave's per task, when create_issue is set."
 needs = ["print"]
 when = "{{ inputs.create_issue }}"
-run = ["looprail-dev scope issues {{ steps.read.outputs.source }} > $NBOT_LR_OUTPUTS"]
+run = ["looprail-dev scope issues {{ steps.read.outputs.source }} > $LOOPRAIL_OUTPUTS"]
 
 [step.issues.outputs]
 url = { type = "string", description = "The parent issue's URL.", min_length = 1 }

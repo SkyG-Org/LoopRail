@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,34 @@ func TestFilesMatchFolder(t *testing.T) {
 	}
 	if _, ok := got["index.ts"]; !ok {
 		t.Error("no index.ts")
+	}
+}
+
+// TestToolPatternMatchesTheServersTools reads the pattern out of the extension:
+// a tool it misses gets neither its result handled nor its call rendered.
+func TestToolPatternMatchesTheServersTools(t *testing.T) {
+	source, err := os.ReadFile("index.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(`(?m)^const TOOL = /(.+)/;$`).FindSubmatch(source)
+	if found == nil {
+		t.Fatal("index.ts has no TOOL pattern")
+	}
+	tool := regexp.MustCompile(string(found[1]))
+	for name, want := range map[string]string{
+		"mcp__looprail__start_looprail": "start_looprail",
+		"looprail_checks":               "checks",
+		"mcp__other__start_looprail":    "",
+		"read":                          "",
+	} {
+		got := ""
+		if m := tool.FindStringSubmatch(name); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
 	}
 }
 
