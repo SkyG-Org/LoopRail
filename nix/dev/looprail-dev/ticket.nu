@@ -4,6 +4,17 @@ use shared.nu *
 # Commands for GitHub issues.
 export def "main ticket" [] { help main ticket }
 
+# An issue as task text, from gh's JSON for it: its title, its body and its
+# comments.
+export def issue-text [issue: record] {
+  let comments = $issue.comments | each {|c| $"**($c.author.login)**: ($c.body)" }
+  [
+    $"# ($issue.title)"
+    ($issue.body | default "")
+    ...(if ($comments | is-empty) { [] } else { ["## Comments" ...$comments] })
+  ] | where {|p| $p | is-not-empty } | str join "\n\n"
+}
+
 # The work an issue gives, from gh's JSON for it: its branch, worktree, title
 # and the task text, with every field the looprails it runs take as inputs.
 export def ticket-of [issue: record, root: string] {
@@ -12,15 +23,9 @@ export def ticket-of [issue: record, root: string] {
   let slug = $issue.title | str lowercase | str replace --all --regex '[^a-z0-9]+' '-' | str substring 0..39 | str trim --char '-'
   let branch = $"($type)/($issue.number)/($slug)"
   let worktree = $root | path join (sanitize-branch $branch)
-  let comments = $issue.comments | each {|c| $"**($c.author.login)**: ($c.body)" }
-  let task = [
-    $"# ($issue.title)"
-    ($issue.body | default "")
-    ...(if ($comments | is-empty) { [] } else { ["## Comments" ...$comments] })
-  ] | where {|p| $p | is-not-empty } | str join "\n\n"
   {
     issue: $issue.number, title: $issue.title, branch: $branch, worktree: $worktree
-    items: [{ branch: $branch, worktrees_root: $root, worktree: $worktree, task: $task, against: "" }]
+    items: [{ branch: $branch, worktrees_root: $root, worktree: $worktree, task: (issue-text $issue), against: "" }]
   }
 }
 
