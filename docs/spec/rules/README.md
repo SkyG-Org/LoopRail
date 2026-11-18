@@ -8,6 +8,7 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 
 | Rule | Group | What breaks it | The schema rejects it |
 |---|---|---|---|
+| [`config-unknown-key`](file.md#config-unknown-key) | [the file](file.md) | `[config]` sets a key the table does not have. | yes |
 | [`file-read`](file.md#file-read) | [the file](file.md) | The looprail file cannot be read, as when it does not exist. | no: there is no file |
 | [`json-encode`](file.md#json-encode) | [the file](file.md) | A JSON file cannot be turned into TOML. | not known: no example |
 | [`json-null`](file.md#json-null) | [the file](file.md) | A JSON file holds `null`. | yes |
