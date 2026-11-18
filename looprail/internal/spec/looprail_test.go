@@ -33,6 +33,9 @@ max_parallel = 1
 [limits.shell]
 max_parallel = 2
 
+[[decision-models.triage.llm]]
+provider = "jev"
+
 [limits.decision-model.jev]
 max_parallel = 4
 
@@ -98,7 +101,7 @@ findings = { type = "list", description = "The findings." }
 [[step.file]]
 kind = "decision-model"
 description = "Runs file."
-provider = "jev"
+decision-model = { name = "triage" }
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
 state = "{{ each.body }}"
@@ -458,7 +461,7 @@ word = { type = "string", description = "The word." }
 [[step.pick]]
 kind = "decision-model"
 description = "Runs pick."
-provider = "jev"
+decision-model = { name = "triage" }
 needs = ["one"]
 state = "s"
 
@@ -468,6 +471,9 @@ type = "choice"
 [step.pick.questions.q.criteria]
 yes = "y"
 no = "n"
+
+[[decision-models.triage.llm]]
+provider = "jev"
 `
 
 func TestValidation(t *testing.T) {
@@ -543,7 +549,7 @@ func TestValidation(t *testing.T) {
 		{name: "accept on agent", extra: step("two", "kind = \"agent\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.accept", msg: "an agent step has no accept"},
 		{name: "failover unknown", extra: step("two", "failover = \"nobody\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "not a failover"},
 		{name: "failover agent on shell", extra: step("two", "failover = \"agent\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "only an agent or agent-gate step"},
-		{name: "bad provider", replace: [2]string{`provider = "jev"`, `provider = "nope"`}, field: "step.pick.provider", msg: `"nope" is not a provider`},
+		{name: "bad provider", replace: [2]string{`provider = "jev"`, `provider = "nope"`}, field: "decision-models.triage.llm[0].provider", msg: `"nope" is not a provider`},
 		{name: "bad question type", replace: [2]string{`type = "choice"`, `type = "maybe"`}, field: "step.pick.questions.q.type", msg: "not a question type"},
 		{name: "choice without criteria", replace: [2]string{"[step.pick.questions.q.criteria]\nyes = \"y\"\nno = \"n\"", ""}, field: "step.pick.questions.q.criteria", msg: "a choice needs criteria"},
 		{name: "criteria on score", replace: [2]string{`type = "choice"`, `type = "score"`}, field: "step.pick.questions.q.criteria", msg: "only a choice has criteria"},
@@ -565,7 +571,7 @@ func TestValidation(t *testing.T) {
 		{name: "looprail step with when", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nwhen = \"{{ inputs.n == 1 }}\"\n", field: "step.run.when", msg: "a looprail step has no when"},
 		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { type = \"string\", description = \"The x.\" }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
 		{name: "step name with brace", extra: step(`"a{b"`, `run = ["true"]`), field: `step."a{b"`, msg: "must not be empty"},
-		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 40: 2.5 is not a whole number"},
+		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 43: 2.5 is not a whole number"},
 		{name: "accept_exit not whole", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0, 1.5]", true), field: "step.two.accept_exit", msg: "1.5 is not a whole number"},
 		{name: "max_parallel not whole", extra: "[limits.shell]\nmax_parallel = 2.5\n", field: "limits.shell.max_parallel", msg: "2.5 is not a whole number"},
 		{name: "min_length not whole", extra: step("two", "run = [\"true\"]\noutputs = { x = { type = \"string\", min_length = 0.5 } }"), field: "step.two.outputs.x.min_length", msg: "0.5 is not a whole number"},

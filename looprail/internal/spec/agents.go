@@ -142,10 +142,11 @@ func (v *validator) harnessCommands() map[string][]string {
 	return out
 }
 
-// unused reports the named agents no step names. A file that runs other
-// looprails leaves this to LoadRuns, since their steps may name them.
+// unused reports the named agents and decision models no step names. A file
+// that runs other looprails leaves this to LoadRuns, since their steps may
+// name them.
 func (v *validator) unused() {
-	if slices.ContainsFunc(v.f.Steps, func(s *Step) bool { return s.Kind == KindLooprail }) {
+	if v.f.runsLooprails() {
 		return
 	}
 	for _, name := range sortedKeys(v.f.NamedAgents) {
@@ -153,6 +154,7 @@ func (v *validator) unused() {
 			v.add("agents."+tmpl.QuoteName(name), ruleAgentsUnused, name)
 		}
 	}
+	v.errs = append(v.errs, v.f.unusedDecisionModels(v.f.namedModels)...)
 }
 
 // sessions reports two steps that share the session of an item or run
@@ -188,7 +190,7 @@ func sameAgent(a, b *NamedAgent) bool {
 
 // passedAgents are the named agents a looprail this one runs may name.
 func (f *File) passedAgents() map[string]*NamedAgent {
-	out := maps.Clone(f.inherited)
+	out := maps.Clone(f.inherited.agents)
 	if out == nil {
 		out = map[string]*NamedAgent{}
 	}

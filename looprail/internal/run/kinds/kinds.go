@@ -50,7 +50,7 @@ func (n NotImplemented) Run(context.Context, *engine.Task) engine.Result {
 type decisionModel struct{}
 
 func (decisionModel) Run(_ context.Context, t *engine.Task) engine.Result {
-	return engine.Result{Err: fmt.Errorf("decision-model provider %s is not implemented (see #317)", t.Step.Provider)}
+	return engine.Result{Err: fmt.Errorf("decision model %s: provider %s is not implemented", t.Step.DecisionModel.Name, t.Step.DecisionProvider())}
 }
 
 // Runners returns the runner for every kind.

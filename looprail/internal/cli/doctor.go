@@ -168,7 +168,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 }
 
 func providerNote(p string) string {
-	return fmt.Sprintf("decision-model provider %s is not implemented (see #317)", p)
+	return fmt.Sprintf("decision-model provider %s is not implemented", p)
 }
 
 // doctorExit is 1 when a step of the looprail fails, or, with no looprail,
@@ -375,7 +375,7 @@ func decisionSteps(f *spec.File, prefix string) []decision {
 	var out []decision
 	for _, s := range f.Steps {
 		if s.Kind == spec.KindDecisionModel {
-			out = append(out, decision{name: prefix + s.Name, description: s.Description, provider: s.Provider})
+			out = append(out, decision{name: prefix + s.Name, description: s.Description, provider: s.DecisionProvider()})
 		}
 		if s.Child != nil {
 			out = append(out, decisionSteps(s.Child, prefix+s.Name+"/")...)

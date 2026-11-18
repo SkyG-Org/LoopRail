@@ -24,10 +24,12 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 [step.a.questions.next]
 type = "choice"
+[[decision-models.triage.llm]]
+provider = "jev"
 ```
 
 <a id="choices"></a>**`choices`**: A human step's `choices` is an empty list, or holds a blank or repeated choice. This file fails with `step.a.choices: is empty`:
@@ -82,11 +84,13 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 [step.a.questions.ok]
 type = "yes-no"
 criteria = { yes = "It works." }
+[[decision-models.triage.llm]]
+provider = "jev"
 ```
 
 <a id="description-required"></a>**`description-required`**: A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. The example [`description-required`](../outputs.md#example-description-required) fails with `step.count.outputs.n.description: is required`.
@@ -159,6 +163,22 @@ kind = "looprail"
 description = "Runs the child."
 ```
 
+<a id="levels-not-score"></a>**`levels-not-score`**: A question that is not a `score` sets `levels`. This file fails with `step.d.questions.ok.levels: only a score has levels`:
+
+```toml
+name = "x"
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = { name = "triage" }
+[step.d.questions.ok]
+type = "yes-no"
+levels = ["no", "yes"]
+[[decision-models.triage.llm]]
+provider = "jev"
+```
+
 <a id="mcp-command"></a>**`mcp-command`**: An mcp step's `command` is an empty list, or holds an empty entry. This file fails with `step.a.command[1]: is empty`:
 
 ```toml
@@ -196,7 +216,39 @@ tool = "post"
 
 <a id="mcp-server"></a>**`mcp-server`**: An mcp step sets neither `url` nor `command`, or both. The example [`mcp-server`](../kinds/mcp.md#example-mcp-server) fails with `step.post: an mcp step sets both url and command; set one`.
 
-<a id="provider"></a>**`provider`**: A decision-model step or a limit names a provider looprail does not have. The example [`limits-provider`](../limits.md#example-limits-provider) fails with `limits.decision-model.gpt: "gpt" is not a provider; use one of jev`.
+<a id="probabilities-yes-no"></a>**`probabilities-yes-no`**: A `yes-no` question sets `probabilities`. This file fails with `step.d.questions.ok.probabilities: a yes-no question has no probabilities; only a choice or a score does`:
+
+```toml
+name = "x"
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = { name = "triage" }
+[step.d.questions.ok]
+type = "yes-no"
+probabilities = true
+[[decision-models.triage.llm]]
+provider = "jev"
+```
+
+<a id="question-output-name"></a>**`question-output-name`**: A question is named like an output another question sets, such as `category_confidence` beside `category`. This file fails with `step.d.questions.category_confidence: "category_confidence" is an output question "category" sets`:
+
+```toml
+name = "x"
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = { name = "triage" }
+[[decision-models.triage.llm]]
+provider = "jev"
+[step.d.questions.category]
+type = "choice"
+criteria = { bug = "A bug." }
+[step.d.questions.category_confidence]
+type = "yes-no"
+```
 
 <a id="question-type"></a>**`question-type`**: A question's `type` is not one of the question types. This file fails with `step.a.questions.q.type: "rank" is not a question type; use choice, yes-no, score`:
 
@@ -205,10 +257,12 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 [step.a.questions.q]
 type = "rank"
+[[decision-models.triage.llm]]
+provider = "jev"
 ```
 
 <a id="questions-empty"></a>**`questions-empty`**: A decision-model step's `questions` names no questions. This file fails with `step.a.questions: names no questions`:
@@ -218,12 +272,45 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-provider = "jev"
+decision-model = { name = "triage" }
 state = "s"
 questions = {}
+[[decision-models.triage.llm]]
+provider = "jev"
 ```
 
 <a id="run-empty"></a>**`run-empty`**: A shell or shell-gate step's `run` is an empty list. The example [`quoted-name`](../file.md#example-quoted-name) fails with `step."needs work".run: is empty; a shell step needs at least one command`.
+
+<a id="score-levels"></a>**`score-levels`**: A `score` question has no `levels`, too few or too many. This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 0`:
+
+```toml
+name = "x"
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = { name = "triage" }
+[[decision-models.triage.llm]]
+provider = "jev"
+[step.d.questions.risk]
+type = "score"
+```
+
+This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 1`:
+
+```toml
+name = "x"
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = { name = "triage" }
+[[decision-models.triage.llm]]
+provider = "jev"
+[step.d.questions.risk]
+type = "score"
+levels = ["low"]
+```
 
 <a id="step-name"></a>**`step-name`**: A step name is empty or holds `"`, `{` or `}`. This file fails with `step."a{": a step name must not be empty or hold ", { or }`:
 

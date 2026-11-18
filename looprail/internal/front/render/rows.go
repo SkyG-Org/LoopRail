@@ -84,7 +84,9 @@ func configRows(s *spec.Step) []*row {
 	l.env(s)
 	l.items("accept_exit", exits(s.AcceptExit))
 	l.text("failover", s.Failover)
-	l.text("provider", s.Provider)
+	if s.DecisionModel != nil {
+		l.text("decision-model", s.DecisionModel.Name)
+	}
 	l.items("questions", questions(s))
 	l.code("state", s.State)
 	l.code("run", strings.Join(s.Run, "\n"))
