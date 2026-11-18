@@ -45,6 +45,25 @@ description = "Runs a."
 run = ["true"]
 ```
 
+### The Nix dev shell
+
+With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in, so every step, agent and child run has that shell's tools.
+
+- **When it enters.** `looprail run` enters the shell before any step, when no Nix shell is active. So do the runs `runs resume` and the MCP server start, since both go through `run`; `runs resume` works from the run's project directory. Only the file given to `run` counts: `enable_nix` in the file of a `looprail` step has no effect.
+- **Which shell.** `run` looks for `flake.nix` and then `shell.nix`, in the directory it was invoked from and nowhere else. Parent directories are not searched, and neither the looprail file's folder nor `--dir` changes where it looks. A `flake.nix` runs the command through `nix develop <dir> -c`, and otherwise a `shell.nix` runs it through `nix-shell <dir>/shell.nix --run`. A directory with a `flake.nix` needs `nix`, even when `nix-shell` is installed and a `shell.nix` sits beside it.
+- **No nesting.** When `IN_NIX_SHELL` is set, to any value, the run carries on where it is, and looks for neither the shell files nor the tools. The entered shell sets it, so the run enters only once.
+- **What it costs.** `run` replaces itself with the same command inside the shell, so its process, streams and exit code stay the run's. Nix evaluates the shell, and builds it if it is not built yet, once before the first step. No step pays for it again.
+
+When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step, where `<dir>` is the absolute path of the directory:
+
+- `Missing Nix installation but enable_nix is on`: the tool the shell file needs is not on `PATH`, `nix` for a `flake.nix` or `nix-shell` for a `shell.nix`.
+- `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix`: the directory has no shell file.
+- `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>`: looking for a shell file failed, as on a symlink loop.
+- `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell`: the looprail came from stdin or a pipe, and entering the shell runs the command again.
+- `looprail: entering the Nix shell: <reason>`: the shell's command could not be started.
+
+`looprail doctor` shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
+
 ## JSON
 
 A JSON looprail holds the same fields. `step` is an object of step name to step, and a step may also be a list holding one object, as TOML decodes `[[step.<name>]]`, so the JSON of a decoded TOML file loads:

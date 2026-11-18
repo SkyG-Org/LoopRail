@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/nixshell"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
 
@@ -350,5 +352,26 @@ func TestWithPickedReplacesOnlyTheLooprailArgument(t *testing.T) {
 	}
 	if got := withPicked(args, runOptions{path: file}); !reflect.DeepEqual(got, args) {
 		t.Errorf("with nothing picked: %q", got)
+	}
+}
+
+func TestDocsQuoteTheNixErrors(t *testing.T) {
+	const dir = "<dir>"
+	messages := []string{
+		(&nixshell.MissingNixError{Tool: "nix"}).Error(),
+		(&nixshell.NoShellFileError{Dir: dir}).Error(),
+		(&nixshell.InspectError{Dir: dir, Err: errors.New("<reason>")}).Error(),
+		errNixStdin.Error(),
+	}
+	for _, doc := range []string{filepath.Join("..", "..", "..", "README.md"), filepath.Join("..", "..", specdoc.Dir, "file.md")} {
+		data, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, message := range messages {
+			if !strings.Contains(string(data), "`"+message+"`") {
+				t.Errorf("%s does not quote %q", doc, message)
+			}
+		}
 	}
 }
