@@ -41,6 +41,11 @@ type runOptions struct {
 	mode   flow.Mode
 	force  bool
 	redo   []string
+	// picked is the bare name the person chose a file for.
+	picked string
+	// loaded is the looprail when it was already read, as it may not be
+	// readable twice.
+	loaded *loadedLooprail
 }
 
 // frontend is everything the TUI, --std and --web do differently: how the
@@ -201,6 +206,10 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	if err := enterNixShell(&opts, args, stdin); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	if opts.web {
 		return runWeb(ctx, opts, stdin, stderr, webHooks{})
 	}
@@ -271,7 +280,7 @@ func resolveName(opts *runOptions, stdin io.Reader, stdout io.Writer) error {
 	if err != nil || n < 1 || n > len(found) {
 		return fmt.Errorf("%q is not a number from 1 to %d", strings.TrimSpace(line), len(found))
 	}
-	opts.path = found[n-1].File
+	opts.picked, opts.path = opts.path, found[n-1].File
 	return nil
 }
 
@@ -378,7 +387,7 @@ func parseInputs(text string) (map[string]any, error) {
 // runLooprail is the run itself, whichever front end shows it.
 // ran, when not nil, is set to the run folder once the run starts.
 func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder) int {
-	data, src, err := readLooprail(opts.path, stdin)
+	data, src, err := opts.readLooprail(stdin)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
