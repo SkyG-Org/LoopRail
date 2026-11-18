@@ -33,8 +33,8 @@ Before finishing, also run `looprail-dev lint all`, `looprail-dev gen --check` a
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - The `looprail` module is this repo's only Go module. Packages under `looprail/internal/` stay internal.
-- `cmd/looprail` holds only `main`, which calls `internal/cli`, where the commands live; `cmd/looprail-gen` writes the generated docs. Under `internal/`, `spec` is the looprail file format, `agent/` the agent harnesses and sessions, `run/` running a looprail, `front/` the front ends and `docgen/` the doc generators. `bgtask` and `lrinfo` stay outside `internal/` because another repo imports them.
-- Shared test waits go in `internal/waitfor`. ACP test helpers go in `internal/agent/acptest`.
+- `cmd/looprail` holds only `main`, which calls `internal/cli`, where the commands live; `cmd/looprail-gen` writes the generated docs. Under `internal/`, `spec` is the looprail file format, `agent/` the agent harnesses and sessions, `run/` running a looprail, `front/` the front ends, `docgen/` the doc generators and `systemone` the client for the System One API. `bgtask` and `lrinfo` stay outside `internal/` because another repo imports them.
+- Shared test waits go in `internal/waitfor`. ACP test helpers go in `internal/agent/acptest`. System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
 - A test waits with `waitfor.WaitFor`, which fails the test when it times out, never with a hand-written loop or a fixed sleep.
 
 ## Code style
