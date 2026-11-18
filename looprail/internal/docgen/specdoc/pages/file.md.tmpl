@@ -1,6 +1,13 @@
 A looprail is TOML, or JSON for a file named `.json` or a document on stdin that starts with `{`. The whole file, every brief it reads and every looprail it runs are checked before anything is asked or run. A file that is not valid exits 2, and each error names its field. A field that takes a whole number also takes one written as a float, such as `2.0` in TOML or JSON, since a JSON Schema counts it as an integer; `2.5` fails, naming the field.
 
 {% table "" %}
+## Config
+
+The `[config]` table holds settings for the whole file. A file without it loads with every setting off, and a key the table does not have fails, naming it.
+
+{% table "config" %}
+{% examples "config" %}
+
 ## JSON
 
 A JSON looprail holds the same fields. `step` is an object of step name to step, and a step may also be a list holding one object, as TOML decodes `[[step.<name>]]`, so the JSON of a decoded TOML file loads:

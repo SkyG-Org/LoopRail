@@ -60,6 +60,7 @@ var tables = map[string]tableInfo{
 	"inputs": {Title: "Inputs", Where: "`[inputs]`"},
 	"limits": {Title: "Limits", Where: "`[limits]`"},
 	"limit":  {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
+	"config": {Title: "Config", Where: "`[config]`"},
 	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
 		Title: "Agent", Where: "`agent = { ... }`, on a step or an override",
@@ -106,6 +107,9 @@ var fields = map[string]field{
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
+	"config": {Desc: "Settings for the whole file. See [Config](#config)."},
+
+	"config.enable_nix": {Desc: "Asks for the Nix dev shell. Off when unset. looprail reads and checks this flag, but does not run nix yet."},
 
 	"inputs.static": {
 		Key: "name", Def: "input",
