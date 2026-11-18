@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -14,24 +16,37 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
 
 const missingNix = "Missing Nix installation but enable_nix is on"
 
+// nixMCPEnvFile asks TestNixMCPServer to serve and names where it writes its
+// environment.
+const nixMCPEnvFile = "NIX_MCP_ENV_FILE"
+
 // recordingTool logs each call's arguments, one per line after a "call" line,
-// and exits with code.
+// writes NIX_STDERR to stderr and exits with NIX_EXIT.
 const recordingTool = `#!/bin/sh
 {
   echo call
   for arg in "$@"; do echo "$arg"; done
 } >> "$NIX_CALLS"
+printf '%s' "${NIX_STDERR:-}" >&2
 exit ${NIX_EXIT:-0}
 `
 
-// enteringTool logs the call and runs what follows -c as nix develop does.
+// enteringTool logs the call and runs what follows -c as nix develop does. It
+// refuses to run inside its own shell, so a run that keeps re-entering fails
+// instead of looping.
 const enteringTool = `#!/bin/sh
 echo call >> "$NIX_CALLS"
+if [ -n "${IN_NIX_SHELL+set}" ]; then
+  echo "nix ran inside the shell" >&2
+  exit 99
+fi
 while [ "$1" != "-c" ]; do shift; done
 shift
 IN_NIX_SHELL=impure
@@ -43,6 +58,8 @@ type nixFixture struct {
 	dir, bin, file, marker, calls string
 }
 
+// newNixFixture also sets this test's environment to that of a looprail
+// started outside any Nix shell, with the fixture's tools first on PATH.
 func newNixFixture(t *testing.T, config string) nixFixture {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -62,6 +79,11 @@ func newNixFixture(t *testing.T, config string) nixFixture {
 		}
 	}
 	writeFile(t, f.file, f.text(config))
+	t.Setenv("IN_NIX_SHELL", "")
+	os.Unsetenv("IN_NIX_SHELL")
+	t.Setenv(asCLIEnv, "1")
+	t.Setenv("NIX_CALLS", f.calls)
+	t.Setenv("PATH", f.bin+":"+os.Getenv("PATH"))
 	return f
 }
 
@@ -88,9 +110,9 @@ func (f nixFixture) marked() bool {
 	return err == nil
 }
 
-// process starts the test binary as looprail, outside any Nix shell, with the
-// fixture's tools first on PATH.
-func (f nixFixture) process(stdin io.Reader, env []string, args ...string) (stdout, stderr string, code int, err error) {
+// process starts the test binary as looprail, in the project, with this
+// test's environment.
+func (f nixFixture) process(stdin io.Reader, args ...string) (stdout, stderr string, code int, err error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", "", 0, err
@@ -98,11 +120,6 @@ func (f nixFixture) process(stdin io.Reader, env []string, args ...string) (stdo
 	cmd := exec.Command(self, args...)
 	cmd.Dir = f.dir
 	cmd.Stdin = stdin
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(pair string) bool {
-		return strings.HasPrefix(pair, "IN_NIX_SHELL=")
-	})
-	cmd.Env = append(cmd.Env, asCLIEnv+"=1", "NIX_CALLS="+f.calls, "PATH="+f.bin+":"+os.Getenv("PATH"))
-	cmd.Env = append(cmd.Env, env...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err = cmd.Run()
@@ -111,6 +128,10 @@ func (f nixFixture) process(stdin io.Reader, env []string, args ...string) (stdo
 		return out.String(), errb.String(), exit.ExitCode(), nil
 	}
 	return out.String(), errb.String(), 0, err
+}
+
+func (f nixFixture) runArgs(rest ...string) []string {
+	return slices.Concat([]string{"run", "--std", "--dir", filepath.Join(f.dir, "rd")}, rest)
 }
 
 func (f nixFixture) recorded(t *testing.T) [][]string {
@@ -133,43 +154,48 @@ func (f nixFixture) recorded(t *testing.T) [][]string {
 	return calls
 }
 
-func outsideNixShell(t *testing.T) {
-	t.Helper()
-	t.Setenv("IN_NIX_SHELL", "")
-	os.Unsetenv("IN_NIX_SHELL")
-}
-
 func TestRunReentersThroughTheShellTool(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
+	flake := func(f nixFixture, argv []string) []string {
+		return slices.Concat([]string{"develop", f.dir, "-c"}, argv)
+	}
 	for _, tt := range []struct {
-		name, shellFile, tool string
-		want                  func(f nixFixture, argv []string) []string
+		name       string
+		shellFiles []string
+		want       func(f nixFixture, argv []string) []string
 	}{
-		{"flake", "flake.nix", "nix", func(f nixFixture, argv []string) []string {
-			return slices.Concat([]string{"develop", f.dir, "-c"}, argv)
-		}},
-		{"shell.nix", "shell.nix", "nix-shell", func(f nixFixture, argv []string) []string {
+		{"flake", []string{"flake.nix"}, flake},
+		{"shell.nix", []string{"shell.nix"}, func(f nixFixture, argv []string) []string {
 			words := make([]string, len(argv))
 			for i, word := range argv {
 				words[i] = tmpl.Quote(word)
 			}
 			return []string{filepath.Join(f.dir, "shell.nix"), "--run", strings.Join(words, " ")}
 		}},
+		{"flake wins over shell.nix", []string{"flake.nix", "shell.nix"}, flake},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newNixFixture(t, nixOn)
-			writeFile(t, filepath.Join(f.dir, tt.shellFile), "")
-			f.tool(t, tt.tool, recordingTool)
-			args := []string{"run", "--std", "--dir", filepath.Join(f.dir, "rd"), f.file, "{}"}
-			stdout, stderr, code, err := f.process(nil, []string{"NIX_EXIT=7"}, args...)
+			for _, name := range tt.shellFiles {
+				writeFile(t, filepath.Join(f.dir, name), "")
+			}
+			f.tool(t, "nix", recordingTool)
+			f.tool(t, "nix-shell", recordingTool)
+			t.Setenv("NIX_EXIT", "7")
+			t.Setenv("NIX_STDERR", "the tool failed\n")
+			args := f.runArgs(f.file, "{}")
+			stdout, stderr, code, err := f.process(nil, args...)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if code != 7 {
-				t.Errorf("exit %d, want the tool's 7; stderr: %s", code, stderr)
+				t.Errorf("exit %d, want the tool's 7", code)
+			}
+			if stderr != "the tool failed\n" {
+				t.Errorf("stderr = %q, want the tool's", stderr)
 			}
 			if stdout != "" {
 				t.Errorf("stdout = %q", stdout)
@@ -189,7 +215,7 @@ func TestRunInsideTheEnteredShellSendsStdEvents(t *testing.T) {
 	f := newNixFixture(t, nixOn)
 	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
 	f.tool(t, "nix", enteringTool)
-	stdout, stderr, code, err := f.process(nil, nil, "run", "--std", "--dir", filepath.Join(f.dir, "rd"), f.file, "{}")
+	stdout, stderr, code, err := f.process(nil, f.runArgs(f.file, "{}")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,19 +268,19 @@ func TestRunWithNixOnStopsOnAResolverError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newNixFixture(t, nixOn)
 			tt.setup(t, f)
-			outsideNixShell(t)
 			t.Setenv("PATH", f.bin)
-			t.Chdir(f.dir)
-			var stdout, stderr bytes.Buffer
-			code := Run(t.Context(), []string{"run", "--std", "--dir", filepath.Join(f.dir, "rd"), f.file, "{}"}, strings.NewReader(""), &stdout, &stderr)
+			stdout, stderr, code, err := f.process(nil, f.runArgs(f.file, "{}")...)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if code == 0 {
 				t.Error("exit 0")
 			}
-			if got, want := stderr.String(), tt.want(f)+"\n"; got != want {
-				t.Errorf("stderr = %q, want %q", got, want)
+			if want := tt.want(f) + "\n"; stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
-			if stdout.Len() != 0 {
-				t.Errorf("stdout = %q", stdout.String())
+			if stdout != "" {
+				t.Errorf("stdout = %q", stdout)
 			}
 			if f.marked() {
 				t.Error("a step ran")
@@ -267,7 +293,7 @@ func TestRunWithNixOnRefusesStdinOutsideTheShell(t *testing.T) {
 	f := newNixFixture(t, nixOn)
 	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
 	f.tool(t, "nix", recordingTool)
-	_, stderr, code, err := f.process(strings.NewReader(f.text(nixOn)), nil, "run", "--std", "--dir", filepath.Join(f.dir, "rd"), "{}")
+	_, stderr, code, err := f.process(strings.NewReader(f.text(nixOn)), f.runArgs("{}")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,17 +309,38 @@ func TestRunWithNixOnRefusesStdinOutsideTheShell(t *testing.T) {
 }
 
 func TestRunWithNixOnStaysPutInsideAShell(t *testing.T) {
-	f := newNixFixture(t, nixOn)
-	t.Setenv("IN_NIX_SHELL", "impure")
-	t.Setenv("PATH", f.bin+":"+os.Getenv("PATH"))
-	t.Chdir(f.dir)
-	var stdout, stderr bytes.Buffer
-	code := Run(t.Context(), []string{"run", "--std", "--dir", filepath.Join(f.dir, "rd"), "{}"}, strings.NewReader(f.text(nixOn)), &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("exit %d; stderr: %s", code, stderr.String())
-	}
-	if !f.marked() {
-		t.Error("the step did not run from the looprail on stdin")
+	for _, tt := range []struct {
+		name  string
+		stdin bool
+	}{
+		{"looprail in a file", false},
+		{"looprail on stdin", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newNixFixture(t, nixOn)
+			writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
+			f.tool(t, "nix", recordingTool)
+			t.Setenv("IN_NIX_SHELL", "impure")
+			var stdin io.Reader
+			args := f.runArgs(f.file, "{}")
+			if tt.stdin {
+				stdin = strings.NewReader(f.text(nixOn))
+				args = f.runArgs("{}")
+			}
+			_, stderr, code, err := f.process(stdin, args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code != 0 {
+				t.Fatalf("exit %d; stderr: %s", code, stderr)
+			}
+			if !f.marked() {
+				t.Error("the step did not run")
+			}
+			if calls := f.recorded(t); calls != nil {
+				t.Errorf("nix ran: %q", calls)
+			}
+		})
 	}
 }
 
@@ -301,20 +348,99 @@ func TestRunWithNixOffNeverLooksForNix(t *testing.T) {
 	f := newNixFixture(t, "")
 	f.tool(t, "nix", recordingTool)
 	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
-	outsideNixShell(t)
-	t.Setenv("NIX_CALLS", f.calls)
-	t.Setenv("PATH", f.bin+":"+os.Getenv("PATH"))
-	t.Chdir(f.dir)
-	var stdout, stderr bytes.Buffer
-	code := Run(t.Context(), []string{"run", "--std", "--dir", filepath.Join(f.dir, "rd"), f.file, "{}"}, strings.NewReader(""), &stdout, &stderr)
+	_, stderr, code, err := f.process(nil, f.runArgs(f.file, "{}")...)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if code != 0 {
-		t.Fatalf("exit %d; stderr: %s", code, stderr.String())
+		t.Fatalf("exit %d; stderr: %s", code, stderr)
 	}
 	if !f.marked() {
 		t.Error("the step did not run")
 	}
 	if calls := f.recorded(t); calls != nil {
 		t.Errorf("nix ran: %q", calls)
+	}
+}
+
+// TestNixMCPServer is the stdio server of
+// TestEveryStepKindRunsInsideTheEnteredShell, which starts this test binary
+// again.
+func TestNixMCPServer(t *testing.T) {
+	file := os.Getenv(nixMCPEnvFile)
+	if file == "" {
+		t.Skip("run by TestEveryStepKindRunsInsideTheEnteredShell")
+	}
+	if err := os.WriteFile(file, []byte(strings.Join(os.Environ(), "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "nix-env", Version: "1"}, nil)
+	mcp.AddTool(server, &mcp.Tool{Name: "ping"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "pong"}}}, nil, nil
+	})
+	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryStepKindRunsInsideTheEnteredShell(t *testing.T) {
+	f := newNixFixture(t, nixOn)
+	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
+	writeFile(t, filepath.Join(f.dir, "brief.md"), "Say done.\n")
+	f.tool(t, "nix", enteringTool)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	envFiles := map[string]string{}
+	for _, step := range []string{"shell", "agent", "mcp"} {
+		envFiles[step] = filepath.Join(f.dir, step+".env")
+	}
+	// The children are this test binary too, and must not start as looprail.
+	writeFile(t, f.file, fmt.Sprintf(`name = "nixed"
+description = "Records what each kind of step sees."
+%s
+[[step.shell]]
+kind = "shell"
+description = "Records its environment."
+run = ["env > %s"]
+
+[[step.agent]]
+kind = "agent"
+description = "Records its environment."
+agent = { command = %s }
+env = { %s = "" }
+brief = "brief.md"
+
+[step.agent.outputs]
+message = { type = "string", description = "The message." }
+
+[[step.mcp]]
+kind = "mcp"
+description = "Records its environment."
+command = [%q, "-test.run=^TestNixMCPServer$"]
+env = { %s = "", %s = %q }
+tool = "ping"
+`, nixOn, envFiles["shell"], agentVector(t, "-reply", `{"message":"done"}`, "-env-file", envFiles["agent"]), asCLIEnv, self, asCLIEnv, nixMCPEnvFile, envFiles["mcp"]))
+	_, stderr, code, err := f.process(nil, f.runArgs(f.file, "{}")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 {
+		t.Fatalf("exit %d; stderr: %s", code, stderr)
+	}
+	if got := len(f.recorded(t)); got != 1 {
+		t.Errorf("nix ran %d times, want once", got)
+	}
+	for step, file := range envFiles {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Errorf("%s step: %v", step, err)
+			continue
+		}
+		if !slices.Contains(strings.Split(string(data), "\n"), "IN_NIX_SHELL=impure") {
+			t.Errorf("%s step did not see IN_NIX_SHELL=impure:\n%s", step, data)
+		}
 	}
 }
 
