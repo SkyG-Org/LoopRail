@@ -27,6 +27,9 @@ looprail-dev pr merge <url>
 looprail-dev wave plan <waves> [root]
 looprail-dev wave done <waves> <wave>
 looprail-dev wave report <waves>
+looprail-dev scope read <task> [--issue <n>]
+looprail-dev scope print <source>
+looprail-dev scope issues <source>
 looprail-dev release check [since]
 looprail-dev release docs
 looprail-dev release version
@@ -53,6 +56,10 @@ looprail-dev <use> --help
 - `branch commit` stages everything and commits it, when anything changed; `--issue <n>` ends the message with ` (#<n>)`. `--push` then pushes the branch to its own name on origin (full refspec), also when nothing was committed, and refuses on main.
 - `ticket read`, `pr open` and `pr merge` are single-ticket's GitHub side, through `gh`. `ticket read` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr open` pushes the branch and opens a draft pull request that closes the issue, keeping one the branch already has open; a branch with no commit beyond origin/main fails. `pr merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged, then deletes the branch on origin (the local branch stays for `worktree remove`).
 - `wave plan`, `wave done` and `wave report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
+- `scope read`, `scope print` and `scope issues` run plan-waves.
+  - `scope read` takes the task as text or an open issue with its comments, writes `.tmp/scope/task.md`, clears the earlier plan and prints `{"source", "title"}`.
+  - `scope print` checks the planner's `.tmp/scope/plan.json` (waves numbered from 1, each task with its type and files, no file in two tasks of one wave), writes `.tmp/scope/plan.md` and prints `{"file", "waves", "tasks", "plan"}`. A bad plan fails and writes `.tmp/scope/plan.failure` for the planner.
+  - `scope issues` files a parent issue with a sub-issue per wave and per task, and prints `{"url", "waves"}`, where `waves` is the string wave-tickets takes, such as `16,17;19,20,21`.
 - `release check`, `release docs`, `release version`, `release build` and `release publish` run the release looprail. `release check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release docs` commits what docs-sync changed on main and pushes main. `release version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
 - The git commands that change refs retry while another git process holds a lock, since parallel tickets share one repository.
 - The code lives in `nix/dev/looprail-dev/`, one nushell module per use, named after it, its commands nested under the use (`export def "main worktree add"`); the helpers more than one use needs live in `shared.nu`. A use with one action of its own (`check`, `lint`, `test`, `gen`, `run`, `demo`) is a top-level command; `check list` sits under `check`. The Go packages it runs (each Go check's packages and filters, the generator, the binary's build target, and the `read_by_tests` map of `test affected`) live in `nix/dev/go-packages.toml`, read from the checkout on every command: moving a package means editing that file, with no shell re-entry. Never write a package path into the `.nu` sources.
