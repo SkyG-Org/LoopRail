@@ -7,6 +7,8 @@
 <a id="each-field-parts"></a>**`each-field-parts`**: A reference goes past an item field that has no fields. This file fails with `step.lint.run[0]: {{ each.path.dir }}: each.path is a string, which has no fields`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.list]]
 kind = "shell"
@@ -25,6 +27,8 @@ run = ["gofmt -l {{ each.path.dir }}"]
 <a id="each-outside"></a>**`each-outside`**: A step without `for_each` references `each`. This file fails with `step.a.run[0]: {{ each }}: each is only valid in a step with for_each`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -43,6 +47,8 @@ title = { type = "string", description = "The title." }
 <a id="for-each-outputs"></a>**`for-each-outputs`**: A reference names one output of a for_each step, whose outputs are a list. This file fails with `step.b.run[0]: {{ steps.a.outputs.n }}: step "a" has for_each, so its outputs are a list of entries; iterate them with for_each`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.list]]
 kind = "shell"

@@ -29,6 +29,8 @@ The value of every variable a step references is hidden from all the step writes
 <a id="example-api"></a>**An api step posts JSON with a token from looprail's environment, and reads an output from the JSON answer.** (`api`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "notify"
 
 [inputs.static]
@@ -55,6 +57,8 @@ run = ["echo {{ steps.post.outputs.id }} {{ steps.post.outputs.status_code }}"]
 <a id="example-env-ref-place"></a>**`env` may not be referenced outside an api or mcp step's request; a shell command reads the variable as `$NAME`.** (`env-ref-place`) Fails to load, breaking [`env-ref-place`](../rules/references.md#env-ref-place):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "leak"
 
 [[step.show]]
