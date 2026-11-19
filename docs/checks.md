@@ -18,8 +18,8 @@ ACP (Agent Client Protocol) is how looprail talks to a harness, the agent progra
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages (stale, missing or extra), schema, PROTOCOL, MCP and guide are current. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
-| `format`      | `internal/docgen/specdoc`, `spec`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and guide are current. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
+| `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
 | `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                 |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
