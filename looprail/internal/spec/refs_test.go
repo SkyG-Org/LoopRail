@@ -6,7 +6,9 @@ import (
 	"testing"
 )
 
-const refsLooprail = `name = "refs"
+const refsLooprail = `[metadata]
+spec_version = "0.1.0"
+name = "refs"
 [inputs.static]
 tag = { type = "string", description = "The tag." }
 deep = { type = "bool", default = false, description = "Whether to go deep." }
@@ -84,7 +86,9 @@ match = { name = "x" }
 agent = { command = ["other-acp"] }
 `
 
-const refsChild = `name = "child"
+const refsChild = `[metadata]
+spec_version = "0.1.0"
+name = "child"
 [inputs.static]
 name = { type = "string", description = "The name." }
 [[step.a]]
