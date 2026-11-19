@@ -1,6 +1,10 @@
 name = "release"
 description = "Releases looprail from main when it changed since the last looprail release: syncs and pushes the docs, writes the notes, builds the binaries and publishes a GitHub release."
 
+[config]
+enable_nix = true
+
+
 # Run inside nix develop, from the main checkout on a clean main, with gh logged in:
 #   looprail run .agents/looprails/release.toml
 #   looprail run .agents/looprails/release.toml '{"since": "053ea786"}'
