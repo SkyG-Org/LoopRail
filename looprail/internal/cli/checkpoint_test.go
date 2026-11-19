@@ -197,6 +197,22 @@ func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 	}
 }
 
+func TestContinueRefusalNamesBothSpecVersions(t *testing.T) {
+	versioned := strings.Replace(checkpointLooprail, `name = "ck"`, "[metadata]\nname = \"ck\"\nspec_version = \"0.0.1\"", 1)
+	sp := stopMidway(t, versioned)
+	b, err := os.ReadFile(sp.wf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sp.wf, []byte(strings.Replace(string(b), `"0.0.1"`, `"0.1.0"`, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, sp.inputs)
+	if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), "the looprail changed from spec 0.0.1 to 0.1.0 since the checkpoint") {
+		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
+	}
+}
+
 func TestStdAsksWhetherToContinue(t *testing.T) {
 	for _, cont := range []bool{true, false} {
 		sp := stopMidway(t, checkpointLooprail)
