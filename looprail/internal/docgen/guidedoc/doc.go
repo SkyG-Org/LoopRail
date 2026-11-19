@@ -19,7 +19,6 @@ const (
 	protocolFile = "PROTOCOL.md"
 	mcpFile      = "MCP.md"
 	pageFile     = "../docs/looprail.html"
-	usageFile    = "../README.md"
 	installFile  = "../docs/looprail-install.md"
 	iconFile     = "../assets/looprails.jpg"
 )
@@ -85,6 +84,9 @@ func build() (protocol, mcp, page []byte, err error) {
 var files = func() map[string]lrinfo.File {
 	out := map[string]lrinfo.File{
 		"README.md":           {Home: "summary"},
+		"running.md":          {Home: "ways-to-run-one"},
+		"cli.md":              {Home: "commands"},
+		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
@@ -99,15 +101,26 @@ var files = func() map[string]lrinfo.File {
 	return out
 }()
 
-// usageGroups places README.md's sections in the page's contents. A section
-// that is neither here nor in usageLeftOut fails the build of the page.
+// usageFiles are the hand-written guides whose sections the page shows.
+var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/run-folder.md", "../docs/cli.md"}
+
+// usageGroups places the sections of usageFiles in the page's contents. A
+// section that is neither here nor in usageLeftOut fails the build of the page.
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "install"}, {ID: "how-a-looprail-runs"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "a-run"}, {ID: "checkpoints"}, {ID: "changing-a-step-for-one-run"},
-		{ID: "shell-and-agent-steps"}, {ID: "run-folder"},
+		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "from-an-agent"},
+		{ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"}, {ID: "limits-across-runs"},
+		{ID: "agent-steps-during-a-run"},
 	}},
-	{Label: "Command line", Sub: []lrinfo.Nav{{ID: "commands"}, {ID: "validate-and-list"}, {ID: "doctor"}}},
+	{Label: "The run folder", Sub: []lrinfo.Nav{
+		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "checkpoints"},
+		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
+	}},
+	{Label: "Command line", Sub: []lrinfo.Nav{
+		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "validate"}, {ID: "list"},
+		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "version"},
+	}},
 }
 
 // starts are the banner's links, the first one the main one.
@@ -118,15 +131,11 @@ var starts = []lrinfo.Link{
 	{Label: "Stdio protocol", Href: "#protocol"},
 }
 
-// usageLeftOut are the README sections about this repo, which a reader of the
-// page does not have.
-var usageLeftOut = map[string]bool{"in-this-repo": true}
+// usageLeftOut are the README sections that list files a reader of the page
+// does not have.
+var usageLeftOut = map[string]bool{"getting-started": true, "docs": true, "working-on-this-repo": true}
 
 func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte) ([]byte, error) {
-	usage, err := os.ReadFile(usageFile)
-	if err != nil {
-		return nil, err
-	}
 	install, err := os.ReadFile(installFile)
 	if err != nil {
 		return nil, err
@@ -136,10 +145,21 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		return nil, err
 	}
 
-	_, usageBlocks := lrinfo.MD{Files: files}.Sections(string(usage))
+	var usageBlocks []lrinfo.Block
 	byID := map[string]lrinfo.Block{}
-	for _, b := range usageBlocks {
-		byID[b.ID] = b
+	for _, path := range usageFiles {
+		usage, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		_, sections := lrinfo.MD{Files: files}.Sections(string(usage))
+		for _, b := range sections {
+			if _, shared := byID[b.ID]; shared {
+				return nil, fmt.Errorf("%s section %q shares its anchor with a section of another guide", path, b.Title)
+			}
+			byID[b.ID] = b
+		}
+		usageBlocks = append(usageBlocks, sections...)
 	}
 	installHTML, installNav := lrinfo.MD{Files: files, Prefix: "install-", Demote: 1}.HTML(stripTitle(string(install)))
 	byID["install"] = lrinfo.Block{ID: "install", Title: "Install", HTML: installHTML, Sub: installNav}
@@ -152,7 +172,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		for _, e := range g.Sub {
 			b, ok := byID[e.ID]
 			if !ok {
-				return nil, fmt.Errorf("the page's contents name %q, and %s has no section with that anchor", e.ID, usageFile)
+				return nil, fmt.Errorf("the page's contents name %q, and no guide has a section with that anchor", e.ID)
 			}
 			placed[e.ID] = true
 			blocks = append(blocks, b)
@@ -162,7 +182,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 	}
 	for _, b := range usageBlocks {
 		if !placed[b.ID] && !usageLeftOut[b.ID] {
-			return nil, fmt.Errorf("%s section %q is not in the page's contents (usageGroups in internal/docgen/guidedoc)", usageFile, b.Title)
+			return nil, fmt.Errorf("the guides' section %q is not in the page's contents (usageGroups in internal/docgen/guidedoc)", b.Title)
 		}
 	}
 	add := func(label string, group []lrinfo.Block) {

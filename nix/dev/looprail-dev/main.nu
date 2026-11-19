@@ -17,6 +17,7 @@ use ticket.nu *
 use pr.nu *
 use ci.nu *
 use wave.nu *
+use parallel.nu *
 use scope.nu *
 use release.nu *
 

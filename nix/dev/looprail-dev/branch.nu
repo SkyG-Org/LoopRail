@@ -1,4 +1,4 @@
-# The local main branch, and commits on the current one.
+# The local main branch, commits on the current one, and landing it on main.
 use shared.nu *
 
 # Commands for the local main branch and commits on the current one.
@@ -24,4 +24,31 @@ export def "main branch commit" [
   --push # push the branch afterwards
 ] {
   commit-all $message --issue=$issue --push=$push
+}
+
+# Merge the current branch into main with a merge commit and push main.
+#
+# The branch must already hold origin/main, as merge-main leaves it, and have
+# nothing uncommitted. The merge commit is made without touching any checkout,
+# with origin/main and the branch as its parents and the branch's tree, and
+# pushed to main, which fails rather than overwrite main when it moved. The
+# local main is left alone: `worktree remove` brings it up. A branch with
+# nothing beyond origin/main lands nothing.
+export def "main branch land" [] {
+  let top = root
+  let branch = work-branch $top
+  if (merging $top) or (^git -C $top status --porcelain | str trim | is-not-empty) {
+    error make --unspanned { msg: $"($branch) has a merge open or uncommitted changes; commit them before landing it." }
+  }
+  git-locked -C $top fetch --quiet origin main | ignore
+  if (^git -C $top merge-base --is-ancestor origin/main HEAD | complete).exit_code != 0 {
+    error make --unspanned { msg: $"($branch) does not hold origin/main, which moved since it was merged in; merge main into it again." }
+  }
+  if (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
+    print $"($branch) has nothing beyond origin/main; nothing lands."
+    return
+  }
+  let commit = ^git -C $top commit-tree "HEAD^{tree}" -p origin/main -p HEAD -m $"Merge branch '($branch)'" | str trim
+  git-locked -C $top push --quiet origin $"($commit):refs/heads/main" | ignore
+  print $"Merged ($branch) into main and pushed it."
 }

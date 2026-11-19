@@ -293,29 +293,122 @@ func TestAnExitedHarnessStartsANewSession(t *testing.T) {
 	t.Error("no docs event says the harness exited")
 }
 
-func TestAnIdleLiveSessionHoldsItsAgentSlot(t *testing.T) {
+func TestAnIdleLiveSessionHoldsNoAgentSlot(t *testing.T) {
 	p := newPoolRun(t, named("run")+coderStep("code", "")+shell("idle", `needs = ["code"]`)+coderStep("again", `needs = ["idle"]`))
 	p.e.Slots = NewSlots(map[string]int{"agent.claude-agent-acp": 1})
+	p.e.KindSlots = &KindSlots{Dir: t.TempDir(), Limits: map[string]int{spec.KindLimitAgent: 4}, Poll: 5 * time.Millisecond}
 	var idle, again Usage
+	var idleKind, againKind int
 	p.shell.fn["idle"] = func(context.Context, *Task, int) Result {
 		idle = p.e.Slots.Usage()["agent.claude-agent-acp"]
+		idleKind = p.e.KindSlots.Running(spec.KindLimitAgent, 4)
 		return Result{}
 	}
 	p.runner.fn["again"] = func(context.Context, *Task, int) Result {
 		again = p.e.Slots.Usage()["agent.claude-agent-acp"]
+		againKind = p.e.KindSlots.Running(spec.KindLimitAgent, 4)
 		return Result{}
 	}
 	if code := p.run(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if idle.InUse != 1 {
-		t.Errorf("between steps the live coder holds %d slots, want 1", idle.InUse)
+	if idle.InUse != 0 || idleKind != 0 {
+		t.Errorf("between steps the idle coder holds %d limit slots and %d agent kind slots, want none", idle.InUse, idleKind)
 	}
-	if again.InUse != 1 || again.Waiting != 0 {
-		t.Errorf("the coder's next step took another slot: %+v", again)
+	if again.InUse != 1 || againKind != 1 {
+		t.Errorf("the coder's next step holds %d limit slots and %d agent kind slots, want 1 each", again.InUse, againKind)
+	}
+	if len(p.runner.sessions) != 1 || p.runner.used["again"][0] != p.runner.sessions[0] {
+		t.Errorf("%d sessions, want the coder's next step on its first session", len(p.runner.sessions))
 	}
 	if u := p.e.Slots.Usage()["agent.claude-agent-acp"]; u.InUse != 0 {
 		t.Errorf("the run ended holding %d slots", u.InUse)
+	}
+}
+
+func TestAResumedSessionWaitsForAFreeSlot(t *testing.T) {
+	text := named("run") + "\n[agents.reviewer]\nlifetime = \"step\"\n\n[[agents.reviewer.llm]]\nprovider = \"claude\"\n" +
+		coderStep("code", "") +
+		"\n[[step.review]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { name = \"reviewer\" }\nbrief = \"b.md\"\nneeds = [\"code\"]\n" +
+		shell("ready", `needs = ["code"]`) +
+		coderStep("fix", `needs = ["ready"]`)
+	p := newPoolRun(t, text)
+	p.e.Slots = NewSlots(map[string]int{"agent.claude-agent-acp": 1})
+	reviewing := make(chan struct{})
+	var reviewed atomic.Bool
+	p.runner.fn["review"] = func(context.Context, *Task, int) Result {
+		close(reviewing)
+		waitfor.WaitFor(t, "the coder's next step to wait for the slot", func() bool {
+			return p.e.Slots.Usage()["agent.claude-agent-acp"].Waiting == 1
+		})
+		reviewed.Store(true)
+		return Result{}
+	}
+	p.shell.fn["ready"] = func(ctx context.Context, _ *Task, _ int) Result {
+		select {
+		case <-reviewing:
+			return Result{}
+		case <-ctx.Done():
+			return Result{Err: ctx.Err()}
+		}
+	}
+	var fixWaited bool
+	p.runner.fn["fix"] = func(context.Context, *Task, int) Result {
+		fixWaited = reviewed.Load()
+		return Result{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if code := p.e.Run(ctx); code != 0 {
+		t.Fatalf("exit %d: the idle coder starved the reviewer", code)
+	}
+	if p.runner.most != 1 {
+		t.Errorf("%d agent steps ran at once, want 1", p.runner.most)
+	}
+	if !fixWaited {
+		t.Error("the coder's next step ran before the reviewer gave the slot back")
+	}
+	if len(p.runner.sessions) != 2 || p.runner.used["fix"][0] != p.runner.used["code"][0] {
+		t.Errorf("%d sessions, want fix on code's session", len(p.runner.sessions))
+	}
+}
+
+func TestPausedItemSessionsDoNotStarveTheItemsSteps(t *testing.T) {
+	const items, slots = 4, 3
+	text := named("item") + "\n[agents.reviewer]\nlifetime = \"step\"\n\n[[agents.reviewer.llm]]\nprovider = \"claude\"\n" +
+		shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+		coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"") +
+		"\n[[step.review]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { name = \"reviewer\" }\nbrief = \"b.md\"\nneeds = [\"code\"]\nfor_each = \"{{ steps.src.outputs.l }}\"\n" +
+		coderStep("fix", "needs = [\"review\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")
+	p := newPoolRun(t, text)
+	p.e.Slots = NewSlots(map[string]int{"agent.claude-agent-acp": slots})
+	p.shell.fn["src"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"l": []any{"a", "b", "c", "d"}}}
+	}
+	var mu sync.Mutex
+	coded, fixed := map[int]*fakeSession{}, map[int]*fakeSession{}
+	record := func(to map[int]*fakeSession) func(context.Context, *Task, int) Result {
+		return func(_ context.Context, task *Task, _ int) Result {
+			s, _ := task.Session.Session(SessionSpec{Cwd: task.Cwd}).(*fakeSession)
+			mu.Lock()
+			to[task.Index] = s
+			mu.Unlock()
+			return Result{}
+		}
+	}
+	p.runner.fn["code"], p.runner.fn["fix"] = record(coded), record(fixed)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if code := p.e.Run(ctx); code != 0 {
+		t.Fatalf("exit %d: the paused coders starved the reviews", code)
+	}
+	if p.runner.most > slots {
+		t.Errorf("%d agent steps ran at once, want at most %d", p.runner.most, slots)
+	}
+	for i := range items {
+		if coded[i] == nil || fixed[i] != coded[i] {
+			t.Errorf("item %d fixed on another session than it coded on", i)
+		}
 	}
 }
 

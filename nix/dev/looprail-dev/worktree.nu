@@ -15,19 +15,15 @@ export def worktrees [] {
   }
 }
 
-# Make the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from origin/main.
-#
-# Fetches main first. The branch does not track origin/main, so a plain push
-# can never reach main. When the folder is already a worktree on BRANCH, from
-# an earlier run on the same change, it is kept as it is; any other folder
-# there is an error. Prints {"worktree": <path>}, the path relative to the
-# directory it ran in, for a looprail step's outputs.
-export def "main worktree add" [
-  branch: string # the branch to make, such as feature/123/live-trace
-  root: string = ".worktrees" # the folder the worktrees live in
-] {
+# Makes the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from BASE,
+# or keeps the one an earlier run made, and returns its path. Fetches main, and
+# BASE's branch too when it is another origin/<branch>.
+export def add-worktree [branch: string, root: string, base: string] {
   let path = $root | path join (sanitize-branch $branch)
   git-locked fetch --quiet origin main | ignore
+  if ($base | str starts-with "origin/") and $base != "origin/main" {
+    git-locked fetch --quiet origin ($base | str replace "origin/" "") | ignore
+  }
   let target = $path | path expand
   if ($target | path exists) {
     let found = worktrees | where path == $target
@@ -39,9 +35,25 @@ export def "main worktree add" [
     }
     print --stderr $"Reusing ($path) on ($branch)."
   } else {
-    git-locked worktree add --quiet --no-track -b $branch $path origin/main | ignore
+    git-locked worktree add --quiet --no-track -b $branch $path $base | ignore
   }
-  { worktree: $path } | to json --raw
+  $path
+}
+
+# Make the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from origin/main.
+#
+# Fetches main first. --base starts the branch from another commit or branch
+# instead. The branch does not track it, so a plain push can never reach main.
+# When the folder is already a worktree on BRANCH, from an earlier run on the
+# same change, it is kept as it is; any other folder there is an error. Prints
+# {"worktree": <path>}, the path relative to the directory it ran in, for a
+# looprail step's outputs.
+export def "main worktree add" [
+  branch: string # the branch to make, such as feature/123/live-trace
+  root: string = ".worktrees" # the folder the worktrees live in
+  --base: string = "origin/main" # the commit or branch to start the branch from
+] {
+  { worktree: (add-worktree $branch $root $base) } | to json --raw
 }
 
 # Remove the worktree PATH and its branch, once the branch is merged.

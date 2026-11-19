@@ -7,6 +7,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: docs
+        name: Markdown file length
+        entry: nix develop --command looprail-dev check docs --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: go-format
         name: Go formatting
         entry: nix develop --command looprail-dev check go-format --staged

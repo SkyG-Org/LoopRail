@@ -293,18 +293,8 @@ agent = { name = "coder" }
 brief = "code.md"
 ```
 
-## Briefs
+A step's `brief` is described in [Briefs](briefs.md).
 
-- `brief` is a path relative to the looprail file.
-- It is read at load, and its references are checked like any template's.
-- A missing brief, or an unresolved reference in one, fails the file.
-
-For `--continue`, a brief is part of the looprail:
-
-- The checkpoint holds a hash of every brief read, by absolute path, of every looprail file and of the static inputs.
-- A changed hash refuses the run, naming each: `the brief <path> changed since the checkpoint`.
-- A checkpoint from before briefs were hashed is refused: `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
-
-The load rules are in [Rules for named agents](rules/agents.md) and [Rules for briefs](rules/briefs.md).
+The load rules are in [Rules for named agents](rules/agents.md).
 
 What this page sets out was brought in by [LRP-0016](proposals/0016.md).

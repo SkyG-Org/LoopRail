@@ -77,6 +77,34 @@ def conflicts [c: record] {
   error make --unspanned { msg: $"git grep: exit status ($found.exit_code)" }
 }
 
+const docs_max_lines = 300
+
+# Generated reference pages that may run past docs_max_lines: a path, or a folder ending in /.
+const docs_long = [docs/spec/rules/ looprail/PROTOCOL.md]
+
+# The Markdown files of TOP, tracked or not, that are longer than docs_max_lines
+# and not let off, each as {file, lines}.
+export def long-docs [top: path, staged: bool] {
+  let files = if $staged {
+    glob ($top | path join "**/*.md") | path relative-to $top
+  } else {
+    git-files $top ls-files --cached --others --exclude-standard "*.md" | where {|p| $top | path join $p | path exists }
+  }
+  $files | uniq | sort
+    | where {|p| not ($docs_long | any {|long| $p == $long or (($long | str ends-with "/") and ($p | str starts-with $long)) }) }
+    | each {|p| { file: $p, lines: (open --raw ($top | path join $p) | lines | length) } }
+    | where lines > $docs_max_lines
+}
+
+# Fails while a Markdown file is too long.
+def docs [c: record] {
+  let long = long-docs $c.root $c.staged
+  if ($long | is-empty) { return }
+  let found = $long | each {|d| $"($d.file): ($d.lines) lines" } | str join "\n"
+  $"($found)\n" | save --raw --append $c.log
+  error make --unspanned { msg: $"These Markdown files are over ($docs_max_lines) lines; split each by subject:\n($found)" }
+}
+
 # Known vulnerabilities in the Go dependencies the code reaches, and secrets in the files.
 # govulncheck reads the vulnerability database over the network. gitleaks scans the
 # history of a checkout, and the files of an index snapshot, which has no history.
@@ -94,6 +122,7 @@ def security [c: record] {
 export def registry [] {
   {
     conflicts: {|c| conflicts $c }
+    docs: {|c| docs $c }
     go-format: {|c|
       cd ($c.root | path join looprail)
       let files = logged $c.log gofmt -l .
