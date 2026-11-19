@@ -94,13 +94,7 @@ var tables = map[string]tableInfo{
 var anyScalar = map[string]any{"type": []string{"string", "number", "boolean"}}
 
 var fields = map[string]field{
-	"metadata": {Desc: "The file's spec version, name and description. See [Metadata](#metadata)."},
-	"name": {
-		Desc:   "The looprail's name, in a file without `[metadata]`. Use `metadata.name` instead; a file may not set both.",
-		Schema: map[string]any{"pattern": `\S`},
-		Rules:  []string{"Must not be blank.", "Required when the file has no `[metadata]`."},
-	},
-	"description": {Desc: "One sentence on what the looprail does, in a file without `[metadata]`. Use `metadata.description` instead; a file may not set both."},
+	"metadata": {Required: true, Desc: "The file's spec version, name and description. See [Metadata](#metadata)."},
 
 	"metadata.spec_version": {
 		Required: true,

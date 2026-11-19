@@ -164,7 +164,7 @@ func changelog(releases []lrp.Release, byNumber map[int]lrp.Proposal) string {
 		b.WriteString("\nNo LRP is implemented yet.\n")
 	}
 	for _, r := range releases {
-		fmt.Fprintf(&b, "\n## Spec %s\n\n", r.Version)
+		fmt.Fprintf(&b, "\n## Version %s\n\n", r.Version)
 		for _, p := range r.Proposals {
 			fmt.Fprintf(&b, "- [%s](#%s), %s", proposalTitle(p), slug(proposalTitle(p)), p.Type)
 			if p.Migration != "" {
