@@ -1,0 +1,125 @@
+/* The Line view: in it the page is one screen, the header on top and the
+   line scrolling under it. */
+.railhost { display: none; min-height: 0 }
+.js body[data-rail="on"] { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden }
+body[data-rail="on"] > .railhost { display: block; flex: 1 1 auto; min-height: 0 }
+body[data-rail="on"] > .view, body[data-rail="on"] > .foot, body[data-rail="on"] > .index { display: none !important }
+body[data-rail="on"] > .top { position: relative; flex: none }
+body[data-rail="on"] > .build-version { flex: none }
+
+.line { position: relative; width: 100%; height: 100%; overflow: hidden; font: 15px/1.45 var(--sans); color: var(--fg); background: var(--bg) }
+.line .rl-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch }
+.line .rl-head { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 8px 10px 6px }
+.line .rl-hin, .line .rl-col { max-width: 720px; margin: 0 auto }
+.line .rl-sum { margin: 2px 0 0; color: var(--muted); font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.line .rl-hint { margin: 4px 0 0; font-size: .85rem; font-weight: 600; color: var(--fg) }
+.line .rl-trail { display: flex; align-items: center; margin-top: 4px }
+.line .rl-trail:not([hidden]) ~ .rl-hint { display: none }
+.line .rl-crumbs { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none }
+.line .rl-crumbs::-webkit-scrollbar { display: none }
+.line .rl-back { flex: none; margin-right: 6px }
+.line .rl-crumb {
+  display: inline-flex; align-items: center; flex: none; font: 600 .82rem/1 var(--mono); color: var(--fg); background: none; border: 0;
+  padding: 0 6px; cursor: pointer; border-radius: 3px; text-decoration: underline; text-decoration-color: var(--line);
+  text-underline-offset: 4px; -webkit-tap-highlight-color: transparent;
+}
+.line .rl-crumb.is-here { text-decoration: none; cursor: default; color: var(--muted); min-height: 44px }
+.line .rl-sep { flex: none; color: var(--muted) }
+
+.line .rl-col { padding: 14px 10px 48px; overflow: hidden }
+.line .rl-body { position: relative }
+.line .rl-body.is-in-r { animation: rail-r .25s ease-out }
+.line .rl-body.is-in-l { animation: rail-l .25s ease-out }
+@keyframes rail-r { from { opacity: 0; transform: translateX(28px) } }
+@keyframes rail-l { from { opacity: 0; transform: translateX(-28px) } }
+.line .rl-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible }
+.line .rl-list, .line .rl-item { position: relative }
+.line .rl-row {
+  display: flex; align-items: flex-start; gap: 10px; min-height: 56px; padding: 10px 8px 10px 0; border-radius: 3px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s;
+}
+.line .rl-row:active, .line .rl-row.is-open { background: var(--hover) }
+.line .rl-row.is-flash { animation: rail-flash 1.2s ease-out }
+@keyframes rail-flash { 0%, 55% { background: color-mix(in srgb, var(--accent) 24%, transparent) } 100% { background: transparent } }
+.line .rl-row:focus-visible, .line .rl-crumb:focus-visible, .line .rl-x:focus-visible, .line .rl-bb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.line .rl-tx { flex: 1; min-width: 0; min-height: 36px }
+.line .rl-l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 26px }
+.line .rl-name { font: 700 .95rem/1.4 var(--mono); overflow-wrap: anywhere }
+.line .rl-ds { margin: 1px 0 0; font-size: .85rem; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.line .rl-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px }
+.line .rl-tag { font: 600 .75rem/1.3 var(--sans); color: var(--muted); border: 1px solid var(--line); background: var(--card); border-radius: 3px; padding: 1px 8px }
+.line .rl-also { margin: 4px 0 0; font-size: .8rem; line-height: 1.3; color: var(--muted); font-style: italic }
+.line .rl-inner { margin: 3px 0 0; font-size: .85rem; line-height: 1.3; color: var(--k-looprail); font-weight: 600 }
+.line .rl-fail { margin: 5px 0 0; font-size: .82rem; line-height: 1.3; font-weight: 600; color: var(--fail) }
+.line .rl-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.line .rl-act { padding: .35rem .95rem; font-size: .82rem; font-weight: 600; letter-spacing: .01em; color: var(--k-looprail); border-color: color-mix(in srgb, var(--f-looprail) 60%, transparent) }
+.line .rl-act.rl-brief { color: var(--k-agent); border-color: color-mix(in srgb, var(--f-agent) 60%, transparent) }
+
+.line .rl-det { margin: 2px 0 10px 46px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 3px; font-size: .88rem; animation: fade .2s ease-out }
+.line .rl-det p { margin: 0 0 8px }
+.line .rl-lab { margin: 8px 0 4px; font: 700 .75rem/1.3 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.line .rl-chips { display: flex; flex-wrap: wrap; gap: 5px }
+.line .rl-chip { font: 12px/1.4 var(--mono); background: var(--code); border-radius: 3px; padding: 2px 8px; overflow-wrap: anywhere }
+.line .rl-code { display: block; font: 12px/1.45 var(--mono); background: var(--code); border-radius: 3px; padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere }
+.line .rl-inp { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.line .rl-inp li { padding: 8px 10px; background: var(--code); border-radius: 3px }
+.line .rl-inp b { font: 700 .88rem var(--mono) }
+.line .rl-inp .t { font: 12px var(--mono); color: var(--muted); margin-left: 6px; overflow-wrap: anywhere }
+.line .rl-inp .rq { font: 700 .72rem var(--sans); color: var(--on-accent); background: var(--love); border-radius: 3px; padding: 1px 7px; margin-left: 6px }
+.line .rl-inp div { margin-top: 2px; color: var(--muted) }
+.line .rl-own { margin-top: .15rem }
+.line .rl-card { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: var(--accent); font-weight: 600; text-decoration: none }
+.line .rl-card:hover { text-decoration: underline }
+
+/* A clean split: lanes side by side, joined again below. */
+.line .rl-split { display: flex; padding: 30px 0 }
+.line .rl-split.is-first { padding-top: 4px }
+.line .rl-lane { flex: 1; min-width: 0 }
+.line .rl-lane .rl-row { gap: 8px; padding-right: 4px }
+.line .rl-lane .rl-l1 { flex-direction: column; align-items: flex-start }
+.line .rl-lane .rl-det { margin-left: 30px; padding: 10px }
+
+/* A looprail step opened in place. */
+.line .rl-sub { margin: 2px 0 10px 4px; padding: 8px 6px 8px 8px; position: relative }
+.line .rl-sub .rl-det { margin-left: 30px }
+.line .rl-prect { fill: var(--panel) }
+.line .rl-prect.p1 { fill: color-mix(in srgb, var(--panel) 50%, var(--card)) }
+.line .rl-pedge { fill: none; stroke: var(--f-looprail); stroke-width: 3; stroke-dasharray: 6 6; stroke-linecap: round }
+
+/* The brief sheet: up from the bottom on a phone, in from the right on a desktop. */
+.line .rl-ov { position: absolute; inset: 0; z-index: 20 }
+.line .rl-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 35%, transparent); touch-action: none; animation: rail-fade .25s ease-out }
+.line .rl-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 85%; display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--line); border-radius: 3px 3px 0 0; animation: rail-up .25s ease-out;
+}
+.line .rl-ov.is-wide .rl-sheet { left: auto; top: 0; width: 560px; height: 100%; border-radius: 0; border-width: 0 0 0 2px; animation: rail-side .25s ease-out }
+@keyframes rail-fade { from { opacity: 0 } }
+@keyframes rail-up { from { transform: translateY(100%) } }
+@keyframes rail-side { from { transform: translateX(100%) } }
+.line .rl-bh { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px 14px 28px; border-bottom: 1px solid var(--line) }
+.line .rl-bt { flex: 1; min-width: 0 }
+.line .rl-bt .t { font-size: .95rem; line-height: 1.3; overflow-wrap: anywhere }
+.line .rl-bt .t b { font: 700 1rem var(--mono) }
+.line .rl-bt .p { font: .75rem/1.3 var(--mono); color: var(--muted); overflow-wrap: anywhere }
+.line .rl-x {
+  flex: none; width: 44px; height: 44px; border-radius: 3px; border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent;
+}
+.line .rl-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
+.line .rl-bnote { flex: none; margin: 0; padding: 10px 28px 0; font-size: .8rem; color: var(--muted) }
+.line .rl-bb { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 18px 28px 36px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere }
+.line .rl-bb > * { max-width: 65ch }
+.line .rl-bb code { font: .88em/1.4 var(--mono); background: var(--code); border-radius: 3px; padding: 1px 5px }
+.line .rl-bb pre { padding: 10px 12px; background: var(--code); border-radius: 3px; overflow-x: auto; font: 13px/1.5 var(--mono); white-space: pre }
+.line .rl-bb pre code { background: none; padding: 0; font: inherit }
+.line .rl-ov.is-wide .rl-bh { padding-left: 40px }
+.line .rl-ov.is-wide .rl-bnote { padding-left: 40px; padding-right: 40px }
+.line .rl-ov.is-wide .rl-bb { padding: 22px 40px 40px }
+
+@media (max-width: 899px) {
+  /* A compact header in the Line view, so the line gets the screen. */
+  body[data-rail="on"] > .build-version { display: none }
+  body[data-rail="on"] > .top { padding: .6rem 1rem; gap: .45rem 1rem }
+  body[data-rail="on"] .top .lead { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; margin: .3rem 0 0 }
+}

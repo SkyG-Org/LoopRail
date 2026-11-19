@@ -135,7 +135,7 @@ def "test every package in the packages file is in the checkout" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let go = $top | path join looprail
   let checks = registry | columns | where {|name| (go-packages $top checks | get --optional $name) != null }
-  assert equal $checks [generated format std mcp acp shell]
+  assert equal $checks [generated format std mcp acp shell web]
   let packages = $checks | each {|name| go-test-runs $top $name | flatten | where {|a| $a | str starts-with "." } } | flatten
   for dir in ([(go-packages $top generator) (go-packages $top binary) (go-packages $top demo)] ++ $packages) {
     assert ($go | path join $dir | path exists) $"looprail/($dir) is not in the checkout"
