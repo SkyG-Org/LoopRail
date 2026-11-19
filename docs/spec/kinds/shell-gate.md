@@ -18,6 +18,8 @@ A shell-gate runs its commands as a [`shell`](shell.md) step does, and sets `{{ 
 <a id="example-empty-accept-exit"></a>**An empty list is rejected where the step could never work with one.** (`empty-accept-exit`) Fails to load, breaking [`accept-exit-empty`](../rules/steps.md#accept-exit-empty):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]

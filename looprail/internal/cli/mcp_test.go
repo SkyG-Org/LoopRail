@@ -218,8 +218,8 @@ var toolNames = []string{
 func TestMCPToolsAndResources(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	good := writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"good\"\n\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
-	bad := writeProjectLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
+	good := writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	bad := writeProjectLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
 	h := startMCP(t, project)
 
 	if !strings.Contains(h.sess.InitializeResult().Instructions, "provide_looprail_input") {
@@ -328,7 +328,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 func TestMCPOverStdio(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	wf := writeProjectLooprail(t, project, "ask.toml", "name = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
+	wf := writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
 	args := append(selfCommand(t), "mcp", "--dir", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	stderr := &lockedBuffer{}
@@ -360,6 +360,8 @@ func TestMCPOverStdio(t *testing.T) {
 }
 
 const inputsLooprail = `
+[metadata]
+spec_version = "0.1.0"
 name = "greet"
 
 [inputs.static]
@@ -420,6 +422,8 @@ func TestMCPQuestionsByID(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
 	writeProjectLooprail(t, project, "ids.toml", `
+[metadata]
+spec_version = "0.1.0"
 name = "ids"
 
 [[step.list]]
@@ -478,7 +482,7 @@ func TestMCPRunsDoNotCollide(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	shared := t.TempDir()
 	t.Setenv(rundir.RunDirEnv, shared)
-	wf := writeLooprail(t, "name = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
 	one, two := t.TempDir(), t.TempDir()
 	h1, h2 := startMCP(t, one), startMCP(t, two)
 	a := h1.start(map[string]any{"file": wf, "inputs": map[string]any{}})
@@ -509,6 +513,8 @@ func TestMCPRunsDoNotCollide(t *testing.T) {
 }
 
 const cancelLooprail = `
+[metadata]
+spec_version = "0.1.0"
 name = "ck"
 
 [inputs.static]
@@ -568,7 +574,7 @@ func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	writeProjectLooprail(t, project, "other.toml", "name = \"other\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	writeProjectLooprail(t, project, "other.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"other\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	h := startMCP(t, project)
 
 	var st supervisor.Status
@@ -789,7 +795,7 @@ func TestMCPStatusWaits(t *testing.T) {
 func TestMCPServersShareTheKindLimits(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	work := t.TempDir()
-	wf := writeLooprail(t, "name = \"wait\"\n[inputs.static]\nwork = { type = \"string\", description = \"The work.\" }\n"+
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"wait\"\n[inputs.static]\nwork = { type = \"string\", description = \"The work.\" }\n"+
 		"[[step.wait]]\nkind = \"shell\"\ndescription = \"Runs wait.\"\ncwd = \"{{ inputs.work }}\"\nrun = [\"while [ ! -f go ]; do sleep 0.05; done\"]\n")
 	h1 := startMCP(t, t.TempDir(), "--kind-limit", "shell=1")
 	h2 := startMCP(t, t.TempDir(), "--kind-limit", "shell=1")

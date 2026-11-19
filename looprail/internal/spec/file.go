@@ -473,7 +473,7 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	errs = append(errs, undecoded(md)...)
 	errs = append(errs, f.build(&raw, ord)...)
 	if len(errs) == 0 {
-		errs = validate(f)
+		errs = validate(f, md.Keys())
 	}
 	if len(errs) > 0 {
 		return nil, errs
