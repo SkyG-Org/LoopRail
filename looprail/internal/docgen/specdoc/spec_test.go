@@ -485,6 +485,44 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	}
 }
 
+func TestEverySinceIsChecked(t *testing.T) {
+	set := embeddedLRPs(t)
+	places := slices.Sorted(maps.Keys(fields))
+	if err := checkSince(spec.SinceTable, places, set); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name string
+		edit func(map[string]spec.Since)
+		want string
+	}{
+		{"a field with none", func(m map[string]spec.Since) { delete(m, "agent.model") }, `the field agent.model has no since; add "agent.model" to SinceTable`},
+		{"a kind with none", func(m map[string]spec.Since) { delete(m, spec.KindPlace(spec.KindMCP)) }, `the kind mcp has no since; add "kind:mcp"`},
+		{"no such place", func(m map[string]spec.Since) { m["step.owner"] = spec.Since{Version: "0.1.0", LRP: 1} }, "SinceTable in spec/since.go has step.owner, which is no field or kind"},
+		{"no such LRP", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.0", LRP: 999} }, "the since of step.when names LRP-0999, which does not exist"},
+		{"a bad version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1", LRP: 1} }, `the since of step.when: "0.1" is not MAJOR.MINOR.PATCH`},
+		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.3", LRP: 1} }, "spec.Version is " + spec.Version + ", lower than 0.1.3, the since of step.when; raise it"},
+	} {
+		table := maps.Clone(spec.SinceTable)
+		tt.edit(table)
+		if err := checkSince(table, places, set); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: want %q, got %v", tt.name, tt.want, err)
+		}
+	}
+}
+
+func TestASinceNeedsAnImplementedOrAcceptedLRP(t *testing.T) {
+	files := fstest.MapFS{"proposals/0001-spec-versioning.md": &fstest.MapFile{Data: []byte("---\nlrp: 1\ntitle: T\nauthor: A\nstatus: draft\ntype: feature\n---\n")}}
+	set, err := lrp.Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "the since of step.when names LRP-0001, which is draft; name an implemented or accepted LRP"
+	if err := checkSince(spec.SinceTable, slices.Sorted(maps.Keys(fields)), set); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("want %q, got %v", want, err)
+	}
+}
+
 func TestEveryRuleGroupHasAPage(t *testing.T) {
 	var ids []string
 	for _, g := range rules.Groups {
