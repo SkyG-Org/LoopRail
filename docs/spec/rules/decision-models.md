@@ -7,6 +7,8 @@ Decision models, their llm rows, and the decision model a step names. Every rule
 <a id="decision-model-name-missing"></a>**`decision-model-name-missing`**: `decision-model.name` names no decision model of the file or of a looprail that runs it. This file fails with `step.d.decision-model.name: no decision model is named "triage"`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -20,6 +22,8 @@ type = "yes-no"
 <a id="decision-model-name-required"></a>**`decision-model-name-required`**: A step's `decision-model` has no `name`, or an empty one. This file fails with `step.d.decision-model.name: is required; name a [decision-models.<name>]`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -33,6 +37,8 @@ type = "yes-no"
 <a id="decision-model-only-name"></a>**`decision-model-only-name`**: A step's `decision-model` sets anything but `name`. This file fails with `step.d.decision-model.provider: provider belongs on [[decision-models.<name>.llm]], not on a step's decision-model`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -48,6 +54,8 @@ provider = "jev"
 This file fails with `step.d.decision-model.model: model belongs on [[decision-models.<name>.llm]], not on a step's decision-model`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -63,6 +71,8 @@ provider = "jev"
 This file fails with `step.d.decision-model.lifetime: a step's decision-model has only name`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -78,6 +88,8 @@ provider = "jev"
 <a id="decision-models-agent-name"></a>**`decision-models-agent-name`**: A decision model and a named agent share a name, among those of the file and of the looprails that run it. This file, with the files below, fails with `decision-models.triage: a decision model and an agent share the name "triage"`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -108,6 +120,8 @@ Do it.
 <a id="decision-models-llm-empty"></a>**`decision-models-llm-empty`**: A decision model has no `llm`, or an empty one. This file fails with `decision-models.triage.llm: is required; list at least one llm`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -122,6 +136,8 @@ type = "yes-no"
 <a id="decision-models-llm-provider"></a>**`decision-models-llm-provider`**: An llm row of a decision model has no `provider`, or names one looprail does not have. This file fails with `decision-models.triage.llm[0].provider: is required; use one of jev`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -137,6 +153,8 @@ model = "jev-1.14.0"
 This file fails with `decision-models.triage.llm[0].provider: "gpt" is not a provider; use one of jev`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -152,6 +170,8 @@ provider = "gpt"
 <a id="decision-models-name"></a>**`decision-models-name`**: A decision model's name is empty or holds `"`, `{` or `}`. This file fails with `decision-models."a{": a decision model's name must not be empty or hold ", { or }`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -174,6 +194,8 @@ provider = "jev"
 <a id="step-provider"></a>**`step-provider`**: A decision-model step sets `provider`, which belongs on an llm row of a decision model. This file fails with `step.d.provider: a step has no provider; list it under [decision-models.<name>] and set decision-model = { name = "..." }`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"

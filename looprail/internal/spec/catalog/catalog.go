@@ -343,6 +343,9 @@ func describe(in spec.Input) string {
 // file name when the field cannot be read.
 func nameOf(path string) string {
 	var f struct {
+		Metadata struct {
+			Name string `toml:"name" json:"name"`
+		} `toml:"metadata" json:"metadata"`
 		Name string `toml:"name" json:"name"`
 	}
 	if data, err := os.ReadFile(path); err == nil {
@@ -352,8 +355,10 @@ func nameOf(path string) string {
 			toml.Unmarshal(data, &f)
 		}
 	}
-	if strings.TrimSpace(f.Name) != "" {
-		return f.Name
+	for _, name := range []string{f.Metadata.Name, f.Name} {
+		if strings.TrimSpace(name) != "" {
+			return name
+		}
 	}
 	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 }

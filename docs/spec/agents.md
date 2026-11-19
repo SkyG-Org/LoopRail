@@ -67,6 +67,8 @@ Written as `[harnesses.<name>]`.
 <a id="example-named-agents"></a>**A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.** (`named-agents`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "code-loop"
 
 [agents.coder]
@@ -129,6 +131,8 @@ Review the change.
 <a id="example-harnesses"></a>**An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.** (`harnesses`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "triage"
 
 [harnesses.amp]
@@ -170,6 +174,8 @@ Do it.
 <a id="example-nested-agents"></a>**A looprail step whose looprail names the coder of the file that runs it: with `lifetime = "item"`, each item has one coder session, shared with the steps it runs.** (`nested-agents`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "tickets"
 
 [agents.coder]
@@ -207,6 +213,8 @@ Implement the ticket.
 `implement.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "implement"
 
 [[step.code]]

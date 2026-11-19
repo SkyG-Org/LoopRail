@@ -32,6 +32,8 @@ Written as `inputs.static.<name>`.
 <a id="example-input-types"></a>**Each input type, with its bounds. An input with a default is optional.** (`input-types`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
@@ -53,6 +55,8 @@ run = ["echo {{ inputs.title }} {{ inputs.branch }} {{ inputs.draft }} {{ inputs
 <a id="example-input-list"></a>**An input cannot be a list.** (`input-list`) Fails to load, breaking [`type`](rules/types.md#type):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
@@ -71,6 +75,8 @@ inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, 
 <a id="example-bad-default"></a>**A default must check out against its declaration.** (`bad-default`) Fails to load, breaking [`default`](rules/inputs.md#default):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
@@ -89,6 +95,8 @@ inputs.static.slug.default: "too long" is 8 characters, above max_length 4
 <a id="example-derived-from-step"></a>**A derived input may reference only static inputs.** (`derived-from-step`) Fails to load, breaking [`derived-ref`](rules/inputs.md#derived-ref):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.derived]

@@ -26,6 +26,8 @@ run = ["echo a >> log", "if [ ! -f flag ]; then touch flag waiting; sleep 60; fi
 func briefLooprail(t *testing.T, extra string) (wf, brief string) {
 	t.Helper()
 	wf = writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "briefed"
 %s
 [[step.code]]
@@ -151,6 +153,8 @@ func childBriefLooprail(t *testing.T, override string) (wf, brief string) {
 	t.Helper()
 	childDir := t.TempDir()
 	child := writeChild(t, childDir, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [inputs.static]
@@ -166,6 +170,8 @@ brief = "brief.md"
 message = { type = "string", description = "The message." }
 `, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
 	wf = writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "parent"
 %s
 [[step.slugs]]

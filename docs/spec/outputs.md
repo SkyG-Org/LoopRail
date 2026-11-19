@@ -48,6 +48,8 @@ Written as `items = { <field> = { ... } }`, on a `list`.
 <a id="example-shell-outputs"></a>**A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.pr]]
@@ -75,6 +77,8 @@ files = { type = "list", description = "The paths of the changed files." }
 <a id="example-output-default"></a>**An output has no default.** (`output-default`) Fails to load, breaking [`output-default`](rules/types.md#output-default):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.a]]
@@ -93,6 +97,8 @@ step.a.outputs.n.default: an output has no default
 <a id="example-description-required"></a>**A declared output says what it holds, as every static input and step says what it is for.** (`description-required`) Fails to load, breaking [`description-required`](rules/steps.md#description-required):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.count]]
@@ -111,6 +117,8 @@ step.count.outputs.n.description: is required
 <a id="example-human-outputs"></a>**A human step's output is `answer`, which its kind sets, so it declares none.** (`human-outputs`) Fails to load, breaking [`kind-has-no`](rules/steps.md#kind-has-no):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.ask]]
@@ -129,6 +137,8 @@ step.ask.outputs: a human step has no outputs
 <a id="example-verdict-declared"></a>**An agent-gate's `verdict` is its own output, and may not be declared.** (`verdict-declared`) Fails to load, breaking [`verdict-declared`](rules/types.md#verdict-declared):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.review]]

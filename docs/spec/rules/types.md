@@ -56,6 +56,8 @@ path = { type = "string", description = "The path.", items = { x = { type = "str
 <a id="kind-output-declared"></a>**`kind-output-declared`**: An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step. This file fails with `step.a.outputs.body: body is an api step's own output`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "api"
