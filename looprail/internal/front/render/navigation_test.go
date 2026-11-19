@@ -13,6 +13,11 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
+// The CI runner's seccomp filter denies capset, which Chromium's zygote calls in
+// every child it forks, so the children die at birth; --no-zygote launches them
+// without it.
+var chromiumFlags = []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server"}
+
 func TestResponsiveRunNavigation(t *testing.T) {
 	browser, err := exec.LookPath("chromium")
 	if err != nil {
@@ -117,7 +122,7 @@ looprail = "child.toml"
 		t.Run(size, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 			defer cancel()
-			args := []string{"--headless", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--user-data-dir=" + filepath.Join(dir, "profile-"+size), "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom"}
+			args := append(slices.Clone(chromiumFlags), "--user-data-dir="+filepath.Join(dir, "profile-"+size), "--window-size="+size, "--virtual-time-budget=20000", "--dump-dom")
 			if dest := os.Getenv("LOOPRAIL_SCREENSHOTS"); dest != "" {
 				args = append(args, "--screenshot="+filepath.Join(dest, "looprail-"+size+".png"))
 			}
