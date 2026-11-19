@@ -1,0 +1,138 @@
+# Development
+
+This page covers working on this repo's code: the environment, where code goes, code style, versioning, tests, generated files and which doc a change updates. The rules an agent follows are in [AGENTS.md](../AGENTS.md), and the checks in [Repository checks](checks.md).
+
+## Environment
+
+`nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
+
+- `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `lint`, `test`, `gen`, `run` and `demo`.
+- It also holds every command a looprail's shell steps run. The steps call nothing else.
+- `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
+- Looprails run inside `nix develop`.
+
+`looprail-dev` is the build from when the shell was entered.
+
+- After changing `nix/dev/looprail-dev/*.nu`, or pulling such a change, re-enter `nix develop` or run `direnv reload`.
+- Otherwise a loop runs the old command and fails with errors such as `output clean is missing`.
+- A new `.nu` file must be added to Git first, because the flake sees only tracked files.
+
+## Where code goes
+
+| Path | Holds |
+| ---- | ----- |
+| `looprail/` | The Go code, and where `go` commands run. It is the repo's only Go module. |
+| `looprail/cmd/looprail` | Only `main`, which calls `internal/cli`. |
+| `looprail/cmd/looprail-gen` | The generator of the docs. |
+| `looprail/internal/cli` | The commands. |
+| `looprail/internal/spec` | The looprail file format. |
+| `looprail/internal/agent/` | The agent harnesses and sessions. |
+| `looprail/internal/run/` | Running a looprail. |
+| `looprail/internal/front/` | The front ends. |
+| `looprail/internal/docgen/` | The doc generators. |
+| `looprail/internal/systemone` | The client for the System One API. |
+| `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
+| `nix/`, `flake.nix` | The Nix files. |
+| `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
+| `README.md`, `docs/` | The docs. |
+
+- Each package does one job. Put new code where its job is, and don't create a package for a single function.
+- Packages under `looprail/internal/` stay internal.
+- Shared test waits go in `internal/waitfor`.
+- ACP test helpers go in `internal/agent/acptest`.
+- System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
+
+### The packages looprail-dev runs
+
+`nix/dev/go-packages.toml` holds the Go packages and build targets `looprail-dev` runs: each Go check's packages and filters, the generator, the binary's build target, the demo folder, and the packages whose tests read repo files.
+
+- `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
+- Never write a package path into the `.nu` sources.
+- A `looprail-dev` use with one action of its own is a top-level command. Others nest their commands, as `export def "main worktree add"`.
+- After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
+
+## Code style
+
+- Few comments. Code should document itself.
+- Add a comment only when the code really is unclear, such as a non-obvious reason, a protocol quirk or a race.
+- Don't add comments that repeat the code, section banners or doc comments on obvious functions.
+- Follow the existing style: short functions, early returns, errors wrapped with `%w`, and user-facing text written plainly.
+- Key struct literals for types from other packages, or `go vet` will complain.
+- Keep a function's arguments, results and locals from using a package's name.
+
+## Versioning
+
+Versions look like `YYYY.MM.DD-HHMMSS-<commit-sha>`. [`looprail version`](cli.md#version) prints one.
+
+- `nix/packages/version.nix` builds the string from the commit date and short rev, with `-dirty` for uncommitted trees.
+- It passes the string to the binary with `-X main.version`.
+- Don't hardcode a version anywhere.
+
+## Tests
+
+Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc` or `chromium` skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
+
+| Mode       | Runs                                                        | Use it                                      |
+| ---------- | ----------------------------------------------------------- | ------------------------------------------- |
+| `unit`     | `go test ./...` from `looprail/`                            | While editing.                              |
+| `affected` | The packages the branch's changes reach.                    | Before every push. The local gates run this. |
+| `race`     | `affected` with `-race`                                     | To prove a race fix on the test itself.     |
+| `all`      | `go test -count=1 ./...`                                    | A full run with nothing from the cache.     |
+
+- `affected` covers the changed packages, everything importing them, and the packages whose tests read a changed file. Those are `read_by_tests` in `nix/dev/go-packages.toml`.
+- `affected` runs everything when `go.mod`, `go.sum` or the flake changed.
+- Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode.
+
+Tests stay deterministic under `-race`:
+
+- Call `t.Error` and `t.Fatal` only from the test's own goroutine. Cleanups count. A goroutine sends its result over a channel, and the test checks it.
+- Don't add a package-level var as a knob for tests. Put the value on the struct, or in an unexported option that defaults to the production constant.
+- Wait for background work with `waitfor.WaitFor`, which fails the test when it times out. Never use a hand-written loop, a fixed sleep, or one read straight after a related event.
+- A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
+- Prove a race fix with `looprail-dev test race --run <Test> --count 20 <pkg>`. One passing run proves nothing.
+
+## Generated files
+
+Run `looprail-dev gen` after a change to a source below, and commit what it rewrites. Never edit an output by hand.
+
+| Output | Generated from |
+| ------ | -------------- |
+| The pages of `docs/spec/`, and `looprail/looprail.schema.json` | `internal/spec`, and the descriptions, page templates (`pages/`) and examples in `internal/docgen/specdoc` |
+| `docs/spec/proposals/`, `docs/spec/migrations/`, `docs/spec/CHANGELOG.md` | The LRPs in `internal/spec/lrp/proposals/` and the guides in `internal/spec/lrp/migrations/` |
+| The marked tables of `looprail/PROTOCOL.md` | The types in `internal/front/std` and the field descriptions in `protocol.go` |
+| The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
+| `docs/looprail.html` | The user docs and the files above, by `looprail-dev gen pages`, only when a person asks for it |
+
+- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. Run it before you push.
+- The generator writes every page of `docs/spec/` and removes one it no longer writes. Add a new page to Git, and commit a removed one.
+- `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when a file is stale. The first also fails on a missing or extra page of `docs/spec/`.
+
+The spec's pages:
+
+- `README.md` is the index, from `pages/index.md.tmpl`.
+- Each subject has a page, from `pages/<name>.md.tmpl`.
+- Each step kind has a page, from `pages/kinds/<kind>.md.tmpl`, under a header generated from `spec.KindFields`. A new kind with no template fails the generator, naming it.
+- Each rule group has a page, `rules/<group>.md`, generated whole. A new group needs its line in `groupDescs`, or the generator fails naming it.
+- Write a link as `#anchor` wherever its heading is. Anchors are unique across the pages, and the generator fails on a link that goes nowhere.
+- Each field table and each example section is shown exactly once across the pages.
+
+A new load check adds a rule, in `internal/spec/rules.go` or `internal/spec/tmpl/rules.go`, and an example in `internal/docgen/specdoc` that breaks only that rule. The generator fails, naming the field or rule, when a description or example is missing.
+
+## Which doc to update
+
+Update the matching doc in the same change.
+
+| A change to | Updates |
+| ----------- | ------- |
+| The looprail file format | Its sources under [Generated files](#generated-files), and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
+| The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`. The generator fails on a breaking LRP with no guide. |
+| The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). |
+| A command, its flags or its exit codes | [Command line](cli.md) |
+| What a run shows or how it is answered | [Running a looprail](running.md) |
+| The run folder, checkpoints, `runs` or `status` | [The run folder](run-folder.md) |
+| Install or upgrade | [Installing looprail](looprail-install.md) |
+| A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in `AGENTS.md` when the routing changes |
+| A check or a contract test | [Repository checks](checks.md) |
+| A rule for agents | `AGENTS.md` |
+
+Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.

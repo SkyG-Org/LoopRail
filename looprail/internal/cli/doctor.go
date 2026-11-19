@@ -31,7 +31,7 @@ func knownHarnesses() [][]string {
 }
 
 // doctorReport is what doctor --json prints. Its field names are stable:
-// README.md documents them, and other programs read them.
+// docs/cli.md documents them, and other programs read them.
 type doctorReport struct {
 	Version   string           `json:"version"`
 	Looprail  string           `json:"loop,omitempty"`
