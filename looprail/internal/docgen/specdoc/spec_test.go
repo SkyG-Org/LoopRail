@@ -681,7 +681,7 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"empty step name", top + "[[step.\"\"]]\nkind = \"shell\"\nrun = [\"true\"]\n", false},
 		{"blank name", "[metadata]\nspec_version = \"0.1.0\"\nname = \" \"\n" + shell, false},
 		{"no spec_version", "[metadata]\nname = \"x\"\n" + shell, false},
-		{"a name at the top level", "name = \"x\"\n" + shell, true},
+		{"a name at the top level", "name = \"x\"\n" + shell, false},
 		{"a name at the top level and in [metadata]", "name = \"x\"\n" + top + shell, false},
 		{"no steps", top, false},
 		{"step = {}", "step = {}\n" + top, false},

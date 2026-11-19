@@ -18,7 +18,8 @@ var (
 	ruleUnknownField  = rules.New(rules.File, "unknown-field", "The file sets a field the format does not have.", "unknown field")
 	ruleConfigKey     = rules.New(rules.File, "config-unknown-key", "`[config]` sets a key the table does not have.", "%q is not a config key; use enable_nix")
 	ruleMetadataKey   = rules.New(rules.File, "metadata-unknown-key", "`[metadata]` sets a key the table does not have.", "%q is not a metadata key; use spec_version, name or description")
-	ruleMetadataRoot  = rules.New(rules.File, "metadata-and-root", "The file sets `name` or `description` both at the top level and in `[metadata]`.", "is set both here and in [metadata]; set it only in [metadata]")
+	ruleMetaRequired  = rules.New(rules.File, "metadata-required", "The file has no `[metadata]` table.", "is required")
+	ruleUnversioned   = rules.New(rules.File, "spec-unversioned", "The file sets `name` at the top level and has no `[metadata]`: it follows the unversioned spec from before 0.1.0.", "this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = \"0.1.0\". See migration 0.1.0")
 	ruleSpecRequired  = rules.New(rules.File, "spec-version-required", "`[metadata]` has no `spec_version`, or a blank one.", "is required; add spec_version = %q")
 	ruleSpecFormat    = rules.New(rules.File, "spec-version-format", "`spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`.", "%q is not MAJOR.MINOR.PATCH, such as %q")
 	ruleSpecTooNew    = rules.New(rules.File, "spec-too-new", "`spec_version` has the major this looprail reads, but is higher than the version it supports.", "this file needs spec %s; this looprail supports up to %s, so upgrade looprail")
@@ -36,7 +37,7 @@ var (
 	ruleWholeRange    = rules.New(rules.File, "whole-number-range", "A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly.", "%s"+notWhole)
 	ruleJSONEncode    = rules.New(rules.File, "json-encode", "A JSON file cannot be turned into TOML.", "%v")
 
-	ruleNameRequired  = rules.New(rules.File, "name-required", "The file has no `name`, in `[metadata]` or at the top level, or a blank one.", "is required")
+	ruleNameRequired  = rules.New(rules.File, "name-required", "`[metadata]` has no `name`, or a blank one.", "is required")
 	ruleNoSteps       = rules.New(rules.File, "no-steps", "The file has no step.", "the file has no steps")
 	ruleDerivedShared = rules.New(rules.Inputs, "derived-shares-name", "A derived input is named like a static input.", "a static input and a derived input share the name %q")
 	ruleDerivedRef    = rules.New(rules.Inputs, "derived-ref", "A derived input references anything but a static input.", "{{ %s }}: a derived input may only reference a static input")

@@ -2,9 +2,9 @@
 lrp: 1
 title: Spec versioning
 author: LoopRail maintainers
-status: accepted
+status: implemented
 type: breaking
-since:
+since: 0.1.0
 supersedes:
 migration: 0.1.0
 ---

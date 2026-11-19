@@ -10,9 +10,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `metadata` | [metadata](#metadata-fields) |  | [0.1.0](proposals/0001.md) | The file's spec version, name and description. See [Metadata](#metadata). |
-| `name` | string |  | [0.1.0](proposals/0001.md) | The looprail's name, in a file without `[metadata]`. Use `metadata.name` instead; a file may not set both. Must not be blank. Required when the file has no `[metadata]`. |
-| `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does, in a file without `[metadata]`. Use `metadata.description` instead; a file may not set both. |
+| `metadata` | [metadata](#metadata-fields) | yes | [0.1.0](proposals/0001.md) | The file's spec version, name and description. See [Metadata](#metadata). |
 | `inputs` | [inputs](inputs.md#inputs-fields) |  | [0.1.0](proposals/0001.md) | The inputs the looprail takes. |
 | `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | [0.1.0](proposals/0001.md) | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
 | `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | [0.1.0](proposals/0001.md) | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
@@ -23,7 +21,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 
 ## Metadata
 
-The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. A file with `[metadata]` must set `spec_version` and `name` there, and may not also set `name` or `description` at the top level. A file without it still loads from its top-level `name` and `description`, with no spec version; that form is going away.
+The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. Every file has one, and must set `spec_version` and `name` in it; a `name` or `description` at the top level is an unknown field. A file with a top-level `name` and no `[metadata]` follows the unversioned spec from before 0.1.0, and fails with one error that points to [Migrating to 0.1.0](migrations/0.1.0.md).
 
 ### Metadata fields
 

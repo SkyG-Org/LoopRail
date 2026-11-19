@@ -2,9 +2,9 @@
 lrp: 0
 title: Spec proposals
 author: LoopRail maintainers
-status: accepted
+status: implemented
 type: clarification
-since:
+since: 0.1.0
 supersedes:
 migration:
 ---
