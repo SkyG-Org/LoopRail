@@ -154,7 +154,7 @@ Every change to the format is a numbered proposal, an LRP, listed in [Proposals]
 | [Rules for limits](rules/limits.md) | `rules/limits` | `looprail://spec/rules/limits` | The `[limits]` table. |
 | [Rules for briefs](rules/briefs.md) | `rules/briefs` | `looprail://spec/rules/briefs` | Reading a step's brief. |
 | [Proposals](proposals/README.md) | `proposals` | `looprail://spec/proposals` | Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions. |
-| [LRP-0000: Spec proposals](proposals/0000.md) | `proposals/0000` | `looprail://spec/proposals/0000` | An accepted clarification proposal. |
-| [LRP-0001: Spec versioning](proposals/0001.md) | `proposals/0001` | `looprail://spec/proposals/0001` | An accepted breaking proposal. |
+| [LRP-0000: Spec proposals](proposals/0000.md) | `proposals/0000` | `looprail://spec/proposals/0000` | An implemented clarification proposal, since 0.1.0. |
+| [LRP-0001: Spec versioning](proposals/0001.md) | `proposals/0001` | `looprail://spec/proposals/0001` | An implemented breaking proposal, since 0.1.0. |
 | [Migrating to 0.1.0](migrations/0.1.0.md) | `migrations/0.1.0` | `looprail://spec/migrations/0.1.0` | How to move an unversioned file to 0.1.0, by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

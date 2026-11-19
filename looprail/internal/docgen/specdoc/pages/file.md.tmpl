@@ -3,7 +3,7 @@ A looprail is TOML, or JSON for a file named `.json` or a document on stdin that
 {% table "" %}
 ## Metadata
 
-The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. A file with `[metadata]` must set `spec_version` and `name` there, and may not also set `name` or `description` at the top level. A file without it still loads from its top-level `name` and `description`, with no spec version; that form is going away.
+The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. Every file has one, and must set `spec_version` and `name` in it; a `name` or `description` at the top level is an unknown field. A file with a top-level `name` and no `[metadata]` follows the unversioned spec from before 0.1.0, and fails with one error that points to [Migrating to 0.1.0](#migrating-to-010).
 
 {% table "metadata" %}
 {% examples "metadata" %}
