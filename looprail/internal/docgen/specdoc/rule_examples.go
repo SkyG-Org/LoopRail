@@ -6,6 +6,8 @@ var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExample
 
 const (
 	exTop   = "\nname = \"x\"\n"
+	exMeta  = "\n[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n"
+	exNoVer = "\n[metadata]\nname = \"x\"\n"
 	exShell = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 	exBase  = exTop + exShell
 	exChild = "name = \"child\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
@@ -83,6 +85,13 @@ var ruleOnlyExamples = []example{
 	{Name: "config-unknown-key", Rule: "config-unknown-key", TOML: exBase + "\n[config]\nenable_flakes = true\n", Err: `config.enable_flakes: "enable_flakes" is not a config key; use enable_nix`, SchemaRejects: true},
 	{Name: "config-enable-nix-type", Rule: "toml-type", TOML: exBase + "\n[config]\nenable_nix = \"yes\"\n", Err: "config.enable_nix: line 10: is a string, but must be true or false", SchemaRejects: true},
 	{Name: "name-required", Rule: "name-required", TOML: exShell, Err: "name: is required", SchemaRejects: true},
+	{Name: "metadata-name-required", Rule: "name-required", TOML: "\n[metadata]\nspec_version = \"0.1.0\"\n" + exShell, Err: "metadata.name: is required", SchemaRejects: true},
+	{Name: "metadata-unknown-key", Rule: "metadata-unknown-key", TOML: exMeta + "version = \"1\"\n" + exShell, Err: `metadata.version: "version" is not a metadata key; use spec_version, name or description`, SchemaRejects: true},
+	{Name: "metadata-and-root", Rule: "metadata-and-root", TOML: exTop + exMeta + exShell, Err: "name: is set both here and in [metadata]; set it only in [metadata]", SchemaRejects: true},
+	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.1.0"`, SchemaRejects: true},
+	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.1.0"`, SchemaRejects: true},
+	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"0.2.0\"\n" + exShell, Err: "metadata.spec_version: this file needs spec 0.2.0; this looprail supports up to 0.1.0, so upgrade looprail"},
+	{Name: "spec-major", Rule: "spec-major", TOML: exNoVer + "spec_version = \"1.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},
 	{Name: "step-twice", Rule: "step-twice", TOML: exBase + exShell, Err: `step.a: two steps share the name "a"`, SchemaRejects: true},
 	{Name: "json-object", Rule: "json-object", JSON: true, TOML: "\n[\"x\"]\n", Err: "the file is not a JSON object: it is an array", SchemaRejects: true},

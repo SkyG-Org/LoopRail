@@ -55,8 +55,16 @@ type tableInfo struct {
 
 const namePattern = `^[^"{}]+$`
 
+// specVersionPattern matches the spec versions of the major this looprail
+// reads; the loader also rejects a version above spec.Version.
+var specVersionPattern = fmt.Sprintf(`^%d\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, spec.Current().Major)
+
 var tables = map[string]tableInfo{
-	"":       {Title: "Top level", Desc: "A looprail file, as TOML decodes it or as JSON writes it."},
+	"": {Title: "Top level", Desc: "A looprail file, as TOML decodes it or as JSON writes it."},
+	"metadata": {
+		Title: "Metadata", Where: "`[metadata]`",
+		Desc: "What the file is: the spec version it is written to, its name and its description.",
+	},
 	"inputs": {Title: "Inputs", Where: "`[inputs]`"},
 	"limits": {Title: "Limits", Where: "`[limits]`"},
 	"limit":  {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
@@ -86,14 +94,28 @@ var tables = map[string]tableInfo{
 var anyScalar = map[string]any{"type": []string{"string", "number", "boolean"}}
 
 var fields = map[string]field{
+	"metadata": {Desc: "The file's spec version, name and description. See [Metadata](#metadata)."},
 	"name": {
+		Desc:   "The looprail's name, in a file without `[metadata]`. Use `metadata.name` instead; a file may not set both.",
+		Schema: map[string]any{"pattern": `\S`},
+		Rules:  []string{"Must not be blank.", "Required when the file has no `[metadata]`."},
+	},
+	"description": {Desc: "One sentence on what the looprail does, in a file without `[metadata]`. Use `metadata.description` instead; a file may not set both."},
+
+	"metadata.spec_version": {
+		Required: true,
+		Desc:     "The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions).",
+		Schema:   map[string]any{"pattern": specVersionPattern},
+		Rules:    []string{fmt.Sprintf("`MAJOR.MINOR.PATCH` with major %d, no higher than %s: no leading `v`, no pre-release and no part left out.", spec.Current().Major, spec.Version)},
+	},
+	"metadata.name": {
 		Required: true,
 		Desc:     "The looprail's name. A looprail read from stdin names its run folder with it.",
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
 	},
-	"description": {Desc: "One sentence on what the looprail does. `looprail list` shows it."},
-	"inputs":      {Desc: "The inputs the looprail takes."},
+	"metadata.description": {Desc: "One sentence on what the looprail does. `looprail list` shows it."},
+	"inputs":               {Desc: "The inputs the looprail takes."},
 	"step": {
 		Required: true, Key: "name", Def: "step", Single: true,
 		Desc:   "The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order.",
