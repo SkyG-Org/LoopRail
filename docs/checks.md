@@ -27,6 +27,7 @@ ACP (Agent Client Protocol) is how looprail talks to a harness, the agent progra
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
+| `web`         | `TestV2*` and `TestClassicPageIsUnchanged` in `internal/front/render`, `TestRenderV2*` in `internal/cli`: the `render --v2` scripts parse (`tsc`), each kind's shape, the page's links land, the page works in headless Chromium (Line view, chooser, door, theme), and the classic page is byte for byte its golden |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
