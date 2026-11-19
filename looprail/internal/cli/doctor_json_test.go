@@ -150,6 +150,8 @@ func TestDoctorReportsNixTools(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "brief.md"), "x")
 		wf := filepath.Join(dir, "wf.toml")
 		writeFile(t, wf, `
+[metadata]
+spec_version = "0.1.0"
 name = "d"
 `+config+`
 [[step.code]]
@@ -277,6 +279,8 @@ func TestDoctorJSONLooprailHarnesses(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "d"
 
 [harnesses.mine]
@@ -320,6 +324,8 @@ func TestDoctorJSONLooprail(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	good := agentVector(t, "-models", "small,big")
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [inputs.static]
@@ -333,6 +339,8 @@ brief = "brief.md"
 `, good))
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "d"
 
 [[step.code]]

@@ -213,7 +213,7 @@ func extensionOf(init map[string]any, name string) any {
 func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "ask.toml", "name = \"ask\"\n[inputs.static]\nwho = { type = \"string\", description = \"Who.\" }\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it, {{ inputs.who }}?\"\n")
+	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"ask\"\n[inputs.static]\nwho = { type = \"string\", description = \"Who.\" }\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it, {{ inputs.who }}?\"\n")
 	c, init := startRawMCP(t, project, `{"tasks":{}}`)
 	if capsOf(init)["tasks"] == nil || extensionOf(init, mcpserver.TasksExtension) == nil {
 		t.Fatalf("capabilities %v", capsOf(init))
@@ -296,7 +296,7 @@ func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 func TestMCPWithoutLayersIsUnchanged(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "good.toml", "name = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	c, init := startRawMCP(t, project, `{}`)
 	if capsOf(init)["tasks"] != nil || capsOf(init)["extensions"] != nil {
 		t.Errorf("capabilities %v", capsOf(init))
@@ -322,7 +322,7 @@ func TestMCPWithoutLayersIsUnchanged(t *testing.T) {
 func TestMCPAppsBesideTheTextResources(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "ask.toml", "name = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
+	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
 	c, init := startRawMCP(t, project, `{"extensions":{"`+mcpserver.UIExtension+`":{"mimeTypes":["`+mcpserver.AppMIMEType+`"]}}}`)
 	if extensionOf(init, mcpserver.UIExtension) == nil || capsOf(init)["tasks"] != nil {
 		t.Fatalf("capabilities %v", capsOf(init))
@@ -403,7 +403,7 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "good.toml", "name = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	ui := `{"extensions":{"` + mcpserver.UIExtension + `":{"mimeTypes":["` + mcpserver.AppMIMEType + `"]}}}`
 	for _, tc := range []struct {
 		client, caps string

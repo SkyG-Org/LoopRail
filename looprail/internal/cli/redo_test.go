@@ -12,7 +12,7 @@ func TestRedoRunsAStepAndWhatFollowsAgain(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
 	wf := filepath.Join(dir, "wf.toml")
-	text := "name = \"redo\"\n"
+	text := "[metadata]\nspec_version = \"0.1.0\"\nname = \"redo\"\n"
 	marker := filepath.Join(dir, "failed-once")
 	for _, s := range []struct{ name, needs, then string }{{"a", "", ""}, {"b", `needs = ["a"]`, ""}, {"side", `needs = ["a"]`, ""},
 		{"c", `needs = ["b"]`, `, "test -f ` + marker + ` || { touch ` + marker + `; exit 1; }"`}} {

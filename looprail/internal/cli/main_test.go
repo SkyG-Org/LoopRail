@@ -18,6 +18,8 @@ import (
 )
 
 const e2eLooprail = `
+[metadata]
+spec_version = "0.1.0"
 name = "e2e"
 description = "A looprail with no git in it."
 
@@ -352,6 +354,8 @@ func TestStdStop(t *testing.T) {
 
 func TestStdShellFailureAsksAPerson(t *testing.T) {
 	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
 name = "fail"
 
 [[step.boom]]
@@ -382,7 +386,7 @@ run = ["true"]
 
 func TestStdLooprailFromStdin(t *testing.T) {
 	dir := t.TempDir()
-	s := start(t, strings.NewReader(`{"name":"j","step":{"hi":{"kind":"shell","description":"Runs a.","run":["echo hi from json >&2"]}}}`), "run", "--std", "--dir", dir)
+	s := start(t, strings.NewReader(`{"metadata":{"spec_version":"0.1.0","name":"j"},"step":{"hi":{"kind":"shell","description":"Runs a.","run":["echo hi from json >&2"]}}}`), "run", "--std", "--dir", dir)
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d: %s", code, s.stderr)
 	}
@@ -392,7 +396,7 @@ func TestStdLooprailFromStdin(t *testing.T) {
 }
 
 func TestStdInvalidFile(t *testing.T) {
-	wf := writeLooprail(t, "name = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ steps.nope.status }}\"]\n")
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ steps.nope.status }}\"]\n")
 	s := start(t, nil, "run", "--std", "--dir", t.TempDir(), wf)
 	if code := s.exit(); code != 2 {
 		t.Fatalf("exit %d", code)
