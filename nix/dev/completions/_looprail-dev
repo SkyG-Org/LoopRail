@@ -31,6 +31,7 @@ _looprail_dev_use() {
     branch) subcommands=(
       'update-main:fast-forward the local main to origin/main'
       'commit:commit everything in the checkout'
+      'land:merge the branch into main with a merge commit and push main'
     ) ;;
     ticket) subcommands=('read:read an open issue as the work for single-ticket') ;;
     pr) subcommands=(
@@ -48,6 +49,15 @@ _looprail_dev_use() {
       'plan:plan the first wave with an open ticket'
       'done:exit 1 when the next wave should run'
       'report:report the waves and their tickets'
+      'start:start wave-implement on the plan in .tmp/scope'
+      'next:turn the next wave of the plan into parallel-implement inputs'
+      'finish:record a wave as merged and exit 1 while one is left'
+    ) ;;
+    parallel) subcommands=(
+      'plan:make the branch worktree and plan a worktree per task'
+      'merge:commit and merge each task branch in order'
+      'merged:exit 1 while a task is not merged'
+      'cleanup:remove the merged task worktrees and branches'
     ) ;;
     scope) subcommands=(
       'read:read the task to scope, as text or from an issue'
@@ -72,11 +82,11 @@ _looprail_dev_use() {
         'diff compute')
           _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
         'review findings')
-          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' ;;
+          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' '--json[print only whether there are findings]' ;;
         'review followup')
           _arguments '1:issue:' '2:title:' '3:pr:' ;;
         'worktree add')
-          _arguments '1:branch:' '2:root:_files -/' ;;
+          _arguments '--base=[the commit or branch to start from]:base:' '1:branch:' '2:root:_files -/' ;;
         'worktree remove')
           _arguments '1:path:_files -/' ;;
         'merge broken')
@@ -103,6 +113,14 @@ _looprail_dev_use() {
           _arguments '1:waves:' '2:wave:' ;;
         'wave report')
           _arguments '1:waves:' ;;
+        'wave start')
+          _arguments '1:base:' '2:root:_files -/' ;;
+        'wave next')
+          _arguments '1:worktree:_files -/' '2:root:_files -/' ;;
+        'wave finish')
+          _arguments '1:worktree:_files -/' '2:wave:' ;;
+        'parallel plan')
+          _arguments '1:tasks:' '2:branch:' '3:root:_files -/' ;;
         'scope read')
           _arguments '--issue=[the open issue to scope instead of the text]:issue:' '1:task:' ;;
         'scope print' | 'scope issues')
@@ -135,7 +153,8 @@ _looprail_dev() {
     'ticket:GitHub issues as work for single-ticket'
     "pr:the branch's pull request"
     "ci:main's CI and the branch that fixes it"
-    'wave:tickets run in waves'
+    'wave:tickets or planned tasks run in waves'
+    'parallel:tasks worked on at once and merged into one branch'
     'scope:a task scoped into waves of parallel tasks'
     'release:releasing looprail from main'
   )
@@ -162,7 +181,7 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
-        diff | task | review | worktree | merge | branch | ticket | pr | ci | wave | scope | release)
+        diff | task | review | worktree | merge | branch | ticket | pr | ci | wave | parallel | scope | release)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac

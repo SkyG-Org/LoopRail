@@ -483,7 +483,7 @@ Set it to an absolute path and every project shares the folder.
 - **Looprails** live in `.agents/looprails/`. Run them from the main checkout, inside `nix develop`.
 - **`looprail-dev`.** Their shell steps call only `looprail-dev`, the build from when the shell was entered. After a change to `nix/dev/looprail-dev/`, re-enter `nix develop` (or `direnv reload`), or a loop runs the old command.
 - **Git.** Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
-- **Sessions.** The coder agent keeps one session per ticket (`lifetime = "item"`). The other agents get one per step (`lifetime = "step"`).
+- **Sessions.** The coder agents keep one session per ticket or task (`lifetime = "item"`), and wave-implement's fixer one per run. The other agents get one per step (`lifetime = "step"`).
 
 | File                 | What it does                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -491,7 +491,7 @@ Set it to an absolute path and every project shares the folder.
 | `implement.toml`     | An Opus coder does `task` in `worktree`. Check failures go back to it at most 20 times, then a person is asked.  |
 | `review.toml`        | A Sonnet review against main. An audit sorts findings into `must_fix`, `optional_fix` and `ignore`.              |
 | `code.toml`          | `implement.toml`, then `review.toml`. Must_fix findings go back once, then a person is asked.                    |
-| `worktree.toml`      | Makes `<worktrees_root>/<branch as one folder name>` on a new branch from an up-to-date origin/main, tracking nothing. |
+| `worktree.toml`      | Makes `<worktrees_root>/<branch as one folder name>` on a new branch from an up-to-date origin/main, or from `base`, tracking nothing. |
 | `merge-main.toml`    | Merges origin/main into a clean checkout's branch and commits. Conflicts and broken checks go to `code.toml`. Never pushes. |
 | `docs-sync.toml`     | Agents update the docs a change made stale, then `looprail-dev gen` runs.                                        |
 | `single-ticket.toml` | Takes one issue to a merged pull request: it commits, pushes and merges, then removes its worktree and branch.   |
@@ -510,6 +510,17 @@ Set it to an absolute path and every project shares the folder.
   - puts what the reviews left into one follow-up issue.
 - `wave-tickets.toml` starts a wave once every earlier ticket is closed, and reports in `.tmp/waves/report.md`.
 - `plan-waves.toml` prints its plan to `.tmp/scope/plan.md`. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. It gives back the `waves` string `wave-tickets.toml` takes.
+- `parallel-implement.toml`:
+  - takes `tasks` as a JSON list of `{"task", "category", "id"?}`, and makes `branch`'s worktree from origin/main unless it exists,
+  - gives each task the branch `<branch>--<id>` from `branch`, and runs `implement.toml` with the Opus 5.5 coder for `hard` tasks and the Sonnet 5.5 coder for `easy` ones,
+  - commits each task's worktree and merges its branch into `branch` in the list's order, sending a conflict to an Opus 5.5 merge-resolve agent,
+  - removes the task worktrees and branches once all are merged, and pushes nothing.
+- `wave-implement.toml`:
+  - has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`,
+  - takes `task` as plain text, `base`, the branch to start from (origin/main by default), and `worktrees_root`,
+  - merges each wave into `feature/<the plan's title>`, made from `base`, before the next wave starts from it,
+  - sends the review's must_fix findings to an Opus 5.5 fixer at most twice, then asks a person,
+  - runs `merge-main.toml`, then merges the branch into main with a merge commit and pushes main, with no pull request, and removes the worktree and branch.
 - `ci-fix.toml` does nothing when main's CI is green. Otherwise it:
   - runs `code.toml` on `fix/ci/<short sha>`, with the failing jobs and logs as the task,
   - opens a draft pull request and dispatches `main-checks` on the branch,
@@ -523,6 +534,7 @@ looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/named-agen
 looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/feature-123-named-agents"}'
 looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
 looprail run .agents/looprails/plan-waves.toml '{"issue": 123, "create_issue": true}'
+looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command"}'
 looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
 looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/feature-123-named-agents"}'
 looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
