@@ -2,9 +2,14 @@ package rundir
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 func TestInterruptedNeedsADeadOwner(t *testing.T) {
@@ -60,5 +65,47 @@ func TestFind(t *testing.T) {
 	}
 	if _, err := Find(project, "wf-nope"); err == nil {
 		t.Error("an unknown run id was found")
+	}
+}
+
+func TestStopInterruptsTheRunningProcess(t *testing.T) {
+	dir := t.TempDir()
+	if err := Stop(dir); err == nil {
+		t.Error("stopped a run nobody runs")
+	}
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), holdRunEnv+"="+dir)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the run to hold its folder", func() bool {
+		b, _ := os.ReadFile(filepath.Join(dir, RunLock))
+		return Owned(dir) && strings.TrimSpace(string(b)) == strconv.Itoa(cmd.Process.Pid)
+	})
+	if err := Stop(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("the run did not stop cleanly: %v", err)
+	}
+	st, err := Read(dir)
+	if err != nil || st.Exit == nil || *st.Exit != 130 || Owned(dir) {
+		t.Errorf("after stop: %+v %v, owned %v", st, err, Owned(dir))
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, RunLock)); len(b) != 0 {
+		t.Errorf("a finished run left its PID behind: %q", b)
+	}
+}
+
+func TestStopNeedsARecordedPID(t *testing.T) {
+	dir := t.TempDir()
+	f, err := Hold(dir, RunLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := Stop(dir); err == nil || !strings.Contains(err.Error(), "no PID") {
+		t.Errorf("stop with no PID recorded: %v", err)
 	}
 }

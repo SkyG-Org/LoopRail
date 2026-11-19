@@ -518,7 +518,7 @@ func TestASinceNeedsAnImplementedOrAcceptedLRP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "the since of step.when names LRP-0001, which is draft; name an implemented or accepted LRP"
+	want := "the since of metadata.name names LRP-0001, which is draft; name an implemented or accepted LRP"
 	if err := checkSince(spec.SinceTable, slices.Sorted(maps.Keys(fields)), set); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("want %q, got %v", want, err)
 	}
@@ -758,5 +758,30 @@ func TestPlatformTextIsElided(t *testing.T) {
 		if got := normalize(tt.in); got != tt.want {
 			t.Errorf("normalize(%q) = %q, want %q", tt.in, got, tt.want)
 		}
+	}
+}
+
+func TestFieldTablesMarkADeprecatedField(t *testing.T) {
+	table := spec.DeprecatedTable
+	t.Cleanup(func() { spec.DeprecatedTable = table })
+	spec.DeprecatedTable = map[string]spec.Deprecated{"step.when": {Version: "0.1.0", LRP: 1, Use: "`needs`"}}
+	m, err := newModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := m.pages(templates, examples, embeddedLRPs(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(pages, func(p Page) bool { return p.Path == "steps.md" })
+	if i < 0 {
+		t.Fatal("no steps.md page")
+	}
+	want := "| `when` | string |  | [0.1.0](proposals/0019.md) | **Deprecated** since 0.1.0 by [LRP-0001](proposals/0001.md), and removed in the next major. Use `needs` instead. Not for "
+	if !bytes.Contains(pages[i].Text, []byte(want)) {
+		t.Errorf("steps.md has no row %q", want)
+	}
+	if n := bytes.Count(pages[i].Text, []byte("**Deprecated**")); n != 1 {
+		t.Errorf("steps.md marks %d fields deprecated, want 1", n)
 	}
 }

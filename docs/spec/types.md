@@ -13,10 +13,22 @@ Inputs, outputs and the fields of a list's items declare a type. Inputs have the
 | `float` | yes | yes | `min` and `max` | A number, within `min` and `max`. |
 | `list` | no | yes | `items` | A JSON list. With `items`, each item is an object holding those fields. |
 
-Every static input, every step and every declared output has a `description`: one sentence on what it means, does or holds, for the person who did not write the looprail. One left out, or blank, fails at load, naming the field, as `inputs.static.slug.description`, `step.code.description` or `step.code.outputs.message.description`. An item field may have one too, but does not need it.
+## Descriptions
 
-A bound applies to its type only: a `min_length` on an `int` fails, naming the field. `min` may not exceed `max`, nor `min_length` `max_length`, and an `int`'s bounds are whole numbers. An empty `values` or `items` fails too.
+- Every static input, step and declared output needs a `description`.
+- One sentence on what it means, does or holds, for someone who did not write the looprail.
+- Missing or blank, it fails at load, naming the field: `inputs.static.slug.description`, `step.code.description` or `step.code.outputs.message.description`.
+- Optional on an item field.
+
+## Bounds
+
+- A bound applies to its own type only. `min_length` on an `int` fails, naming the field.
+- `min` may not exceed `max`, nor `min_length` `max_length`.
+- An `int`'s bounds are whole numbers.
+- An empty `values` or `items` fails.
 
 The fields of a declaration are in the [static input fields](inputs.md#static-input-fields), [output fields](outputs.md#output-fields) and [item field fields](outputs.md#item-field-fields) tables.
 
 The load rules are in [Rules for types](rules/types.md).
+
+What this page sets out was brought in by [LRP-0005](proposals/0005.md).

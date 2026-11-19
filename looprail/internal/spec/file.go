@@ -199,7 +199,6 @@ type Step struct {
 	Env           map[string]string    `toml:"env"`
 	Brief         string               `toml:"brief"`
 	Accept        string               `toml:"accept"`
-	AllowCommands *bool                `toml:"allow_commands"`
 	IdleLimit     string               `toml:"idle_limit"`
 	DecisionModel *StepDecisionModel   `toml:"decision-model"`
 	State         string               `toml:"state"`
@@ -298,6 +297,8 @@ type File struct {
 	// namedModels the decision models its steps name.
 	named       map[string]bool
 	namedModels map[string]bool
+	// fields holds each field the file sets.
+	fields []placeUse
 }
 
 // inheritedNames are the named agents and decision models a looprail passes to
@@ -460,8 +461,9 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	}
 	errs = append(errs, undecoded(md)...)
 	errs = append(errs, f.build(&raw, ord)...)
+	f.fields = fieldUses(md.Keys())
 	if len(errs) == 0 {
-		errs = validate(f, md.Keys())
+		errs = validate(f)
 	}
 	if len(errs) > 0 {
 		return nil, errs

@@ -1,16 +1,52 @@
-A step's outputs are what later steps read as `{{ steps.<name>.outputs.<output> }}`. Agent, agent-gate, shell, shell-gate, api and mcp steps declare theirs in `[step.<name>.outputs]`, and must set exactly those (an api or mcp step picks them out of an answer that may hold more): a missing output, an undeclared one, a value of the wrong type or out of bounds fails the step. The other kinds' outputs are set by the kind:
+Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`.
 
-- A human step has `answer`, a string.
-- An agent-gate has `verdict`, a string, besides those it declares. It may not declare `verdict` itself.
-- A decision-model step has one output per question, of the same name: a `choice` is an enum of its criteria keys, `yes-no` a float from 0 to 1, and `score` a float from 0 to the index of its last level. A `choice` and a `score` also set `<question>_confidence`, and with `probabilities = true` `<question>_probabilities`: see [Questions](#questions).
-- An api step has `status_code`, an int, and `body`, a string, and an mcp step has `text`, a string, besides those they declare. Neither may declare its own: see [`api` steps](#api-steps) and [`mcp` steps](#mcp-steps).
+## Declared outputs
 
-The outputs a kind sets are never declared, so they carry no `description`: a declared output needs one, and these are exempt. Writing one for them is not a way to describe them either: a human or decision-model step that sets `outputs` fails because its kind has none, and an agent-gate that declares `verdict` fails because it is the gate's own.
+- Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in `[step.<name>.outputs]`.
+- A step must set exactly those. A missing or undeclared output, a wrong type or a value out of bounds fails the step.
+- An api or mcp step picks them out of an answer that may hold more.
 
-A shell step's commands write the outputs to the file named by `${% .OutputsEnv %}`, which is empty when the step starts: either `KEY=value` lines, appended by any of the commands, a later line winning, or one JSON object. A `list` must be written as JSON. `${% .CurrentRunDirEnv %}` holds the run folder's absolute path, for files a later step reads. An agent step's last message must end with one JSON object holding the outputs (a closing code fence after it is allowed); the prompt lists the fields it must hold.
+## Outputs a kind sets
+
+| Kind | Outputs |
+|---|---|
+| human | `answer`, a string |
+| agent-gate | `verdict`, a string, besides those it declares |
+| api | `status_code`, an int, and `body`, a string, besides those it declares: see [`api` steps](#api-steps) |
+| mcp | `text`, a string, besides those it declares: see [`mcp` steps](#mcp-steps) |
+| decision-model | one per question, of the same name: see [Questions](#questions) |
+
+A decision-model question sets:
+
+- `choice`: an enum of its criteria keys.
+- `yes-no`: a float from 0 to 1.
+- `score`: a float from 0 to the index of its last level.
+- `choice` and `score` also set `<question>_confidence` and, with `probabilities = true`, `<question>_probabilities`.
+
+These outputs are never declared, so they have no `description`. Only a declared output needs one.
+
+- A human or decision-model step that sets `outputs` fails: its kind has none.
+- An agent-gate that declares `verdict` fails: it is the gate's own.
+- An api or mcp step may not declare the outputs its kind sets.
+
+## How a step writes its outputs
+
+**Shell.** The commands write to the file named by `${% .OutputsEnv %}`, empty when the step starts.
+
+- `KEY=value` lines, or one JSON object.
+- Any command may append lines. A later line wins.
+- A `list` must be JSON.
+- `${% .CurrentRunDirEnv %}` holds the run folder's absolute path, for files a later step reads.
+
+**Agent.** The last message must end with one JSON object holding the outputs.
+
+- A closing code fence after it is allowed.
+- The prompt lists the fields it must hold.
 
 {% table "output" %}
 {% table "item" %}
 {% examples "outputs" %}
 
 {% rulesOf "types" "steps" %}
+
+{% lrps 17 %}

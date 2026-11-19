@@ -17,11 +17,21 @@ A decision-model step names a decision model, `decision-model = { name = "<name>
 
 ## Decision models
 
-A decision model is a `[decision-models.<name>]` table with one field, `llm`: the models it may call, in order, each written `[[decision-models.<name>.llm]]`. The `[decision-models.<name>]` header may be left out above its rows. A row names a `provider`, and a `model`, which is `jev-latest` when left out. The providers are:
+A decision model is a `[decision-models.<name>]` table with one field, `llm`.
+
+- `llm` lists the models it may call, in order, each `[[decision-models.<name>.llm]]`.
+- The `[decision-models.<name>]` header may be left out above its rows.
+- A row names a `provider` and a `model`, `jev-latest` by default.
+
+The providers are:
 
 - `jev`: Not built yet: a step that reaches it fails with "not implemented".
 
-A step of a looprail this one runs may name the decision model too, and a looprail that defines the name again must give it the same rows. A decision model may not share its name with a named agent, and a step of the file or of a looprail it runs must name it. A looprail step's `override` replaces agents, not decision models.
+- A step of a looprail this one runs may name the decision model too.
+- A looprail that defines the name again must give it the same rows.
+- It may not share its name with a named agent.
+- A step of the file, or of a looprail it runs, must name it.
+- A looprail step's `override` replaces agents, not decision models.
 
 ### Step decision model fields
 
@@ -29,7 +39,7 @@ Written as `decision-model = { ... }`, on a decision-model step. The decision mo
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `name` | string | yes | [0.1.0](../proposals/0001.md) | The decision model, a `[decision-models.<name>]` of this file or of a looprail that runs it. It is the only field: `provider` and `model` go on `[[decision-models.<name>.llm]]`. Must not be empty. |
+| `name` | string | yes | [0.1.0](../proposals/0011.md) | The decision model, a `[decision-models.<name>]` of this file or of a looprail that runs it. It is the only field: `provider` and `model` go on `[[decision-models.<name>.llm]]`. Must not be empty. |
 
 ### Decision model fields
 
@@ -37,7 +47,7 @@ Written as `[decision-models.<name>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `llm` | list of [decision model llm](#decision-model-llm-fields) | yes | [0.1.0](../proposals/0001.md) | The models the decision model may call, in order. Must not be empty. |
+| `llm` | list of [decision model llm](#decision-model-llm-fields) | yes | [0.1.0](../proposals/0011.md) | The models the decision model may call, in order. Must not be empty. |
 
 ### Decision model LLM fields
 
@@ -45,13 +55,13 @@ Written as `[[decision-models.<name>.llm]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `provider` | string | yes | [0.1.0](../proposals/0001.md) | Who runs the model. Must be `jev`. |
-| `model` | string |  | [0.1.0](../proposals/0001.md) | The model, as the provider names it. Unset, it is `jev-latest`. |
+| `provider` | string | yes | [0.1.0](../proposals/0011.md) | Who runs the model. Must be `jev`. |
+| `model` | string |  | [0.1.0](../proposals/0011.md) | The model, as the provider names it. Unset, it is `jev-latest`. |
 
 
 ## Questions
 
-Each question is written `[step.<name>.questions.<question>]`. What it sets depends on its type:
+Each question is written `[step.<name>.questions.<question>]`. Its outputs depend on its type:
 
 | Type | Outputs |
 |---|---|
@@ -59,7 +69,12 @@ Each question is written `[step.<name>.questions.<question>]`. What it sets depe
 | `choice` | `<question>`, an enum of its criteria keys, and `<question>_confidence`, a float from 0 to 1 |
 | `score` | `<question>`, a float from 0 to the index of its last level, and `<question>_confidence`, a float from 0 to 1 |
 
-With `probabilities = true`, a `choice` or a `score` also sets `<question>_probabilities`, a list with one item per answer. A choice's items are `{value, probability}`, and a score's `{level, probability}`, with `level` an int. A question may not be named like an output another question sets.
+With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, a list with one item per answer.
+
+- A choice's items are `{value, probability}`.
+- A score's items are `{level, probability}`, with `level` an int.
+
+A question may not be named like an output another question sets.
 
 ### Question fields
 
@@ -67,11 +82,11 @@ Written as `[step.<name>.questions.<question>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.1.0](../proposals/0001.md) | `choice` picks one of its criteria keys, `yes-no` is a number from 0 to 1, and `score` a number from 0 to the index of its last level. Must be one of `choice`, `yes-no` or `score`. |
-| `instructions` | string |  | [0.1.0](../proposals/0001.md) | What the decision model is told about the question. |
-| `criteria` | table of `<value>` to string |  | [0.1.0](../proposals/0001.md) | A choice's values, each with what it means. A choice needs criteria, and only a choice has them. Must not be empty. |
-| `levels` | list of strings |  | [0.1.0](../proposals/0001.md) | A score's levels, lowest first. A score needs them, and only a score has them. At most 10 entries. At least 2 entries. |
-| `probabilities` | true or false |  | [0.1.0](../proposals/0001.md) | Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false. |
+| `type` | string | yes | [0.1.0](../proposals/0011.md) | `choice` picks one of its criteria keys, `yes-no` is a number from 0 to 1, and `score` a number from 0 to the index of its last level. Must be one of `choice`, `yes-no` or `score`. |
+| `instructions` | string |  | [0.1.0](../proposals/0011.md) | What the decision model is told about the question. |
+| `criteria` | table of `<value>` to string |  | [0.1.0](../proposals/0011.md) | A choice's values, each with what it means. A choice needs criteria, and only a choice has them. Must not be empty. |
+| `levels` | list of strings |  | [0.1.0](../proposals/0011.md) | A score's levels, lowest first. A score needs them, and only a score has them. At most 10 entries. At least 2 entries. |
+| `probabilities` | true or false |  | [0.1.0](../proposals/0011.md) | Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false. |
 
 <a id="example-decision-model"></a>**A decision-model step that gives each open issue a category, for an agent to report on.** (`decision-model`) Loads.
 
@@ -127,3 +142,5 @@ report = { type = "string", description = "The report, as Markdown.", min_length
 ```
 
 The load rules are in [Rules for decision models](../rules/decision-models.md) and [Rules for steps](../rules/steps.md).
+
+What this page sets out was brought in by [LRP-0011](../proposals/0011.md).

@@ -1,9 +1,29 @@
-Every load error comes from one of these rules, and nothing else makes a file fail to load. Each rule has an example that breaks it, and the generator loads every example and checks that it fails with that rule alone, so this list cannot fall behind the loader. The rules are in `internal/spec/rules.go` and `internal/spec/tmpl/rules.go`. A new check needs a new rule there, an example that breaks it in `internal/docgen/specdoc`, and the generator run again: a load error built without a rule fails the tests, and a rule with no example fails the generator.
+Every load error comes from one of these rules, and nothing else fails a load.
 
-Each group of rules has a page, and each rule is shown there with its examples. The last column says whether `looprail.schema.json` rejects the rule's examples too, which the tests check: see [What the schema can't check](#what-the-schema-cant-check). An example shown on a subject page is linked, with only its error. Where an error holds the operating system's own wording, which differs between systems, it is shown as `{% .SystemError %}`, and where it holds Go's JSON decoder's, which differs between Go versions, as `{% .JSONError %}`, so the pages are the same wherever they are generated.
+- Each rule has an example that breaks it.
+- The generator loads every example and checks it fails with that rule alone, so this list cannot fall behind the loader.
+- The rules are in `internal/spec/rules.go` and `internal/spec/tmpl/rules.go`.
+
+**A new check** needs:
+
+1. a rule in one of those files,
+2. an example that breaks it, in `internal/docgen/specdoc`,
+3. the generator run again.
+
+A load error with no rule fails the tests. A rule with no example fails the generator.
+
+**The table.**
+
+- Each group of rules has a page, showing each rule with its examples.
+- The last column says whether `looprail.schema.json` rejects the rule's examples too, which the tests check: see [What the schema can't check](#what-the-schema-cant-check).
+- An example from a subject page is linked, with only its error.
+- The operating system's wording in an error shows as `{% .SystemError %}`, and Go's JSON decoder's as `{% .JSONError %}`. Both differ between systems or Go versions, and this keeps the pages the same everywhere.
 
 {% ruleIndex %}
 
 ## What the schema can't check
 
-`looprail.schema.json` checks each field on its own: its type, its allowed values, what each kind and type may set, and that a required string is not empty. A file the schema accepts can still fail to load, because a JSON Schema cannot compare one field with another, read other files or follow references. The loader is the authority: `looprail validate` (or `looprail doctor` or `looprail run`) loads the file and every file it runs and reports every error. The last column of the table above says which rules the schema lets through.
+- **It checks** each field on its own: its type, its allowed values, what each kind and type may set, and that a required string is not empty.
+- **It cannot** compare fields, read other files or follow references. So a file it accepts can still fail to load.
+- **The loader decides.** `looprail validate`, `looprail doctor` or `looprail run` loads the file and every file it runs, and reports every error.
+- **Which rules** the schema lets through is in the last column above.

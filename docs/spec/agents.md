@@ -2,13 +2,24 @@
 
 # Agents
 
-An [`agent`](kinds/agent.md) or [`agent-gate`](kinds/agent-gate.md) step prompts an agent: one written inline on the step, or a named agent the file defines.
+An [`agent`](kinds/agent.md) or [`agent-gate`](kinds/agent-gate.md) step prompts an agent:
+
+- **Inline**: written on the step. A new session per prompt.
+- **Named**: an `[agents.<name>]` table. Its session can span steps.
 
 ## Inline agents
 
-An agent or agent-gate step starts `agent.command` in the step's `cwd` and speaks ACP to it over stdin and stdout. It applies `agent.model` through the session's model option, so the model is a name the harness offers, not an API model id: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`. A model the harness does not offer, or does not apply, fails the step, naming it; `looprail doctor <looprail>` tries each harness and model a file names.
+Set `agent.provider`, `agent.command` or both.
 
-An inline agent names its harness by `agent.provider`, by `agent.command`, or both, and `command` wins. Loading resolves a provider to an argv: the file's `[harnesses.<provider>]` first, then the built-in harness of that name, and a provider that is neither fails the load. From then on the step behaves as if it had written that `command`, so its limit is `agent.<command[0]>`. See [Named agents](#named-agents) for `[harnesses.<name>]`.
+- **Provider.** Resolved to a command at load: the file's `[harnesses.<provider>]` first, then the built-in harness. Neither fails the load.
+- **Command.** Wins over `provider`.
+- **Limit.** `agent.<command[0]>`.
+- **Running.** The command starts in the step's `cwd` and speaks ACP over stdin and stdout.
+- **Model.** A name the harness offers, not an API model id. claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`.
+- **Wrong model.** One the harness does not offer or apply fails the step, naming it.
+- **Check.** `looprail doctor <looprail>` tries each harness and model a file names.
+
+See [Named agents](#named-agents) for `[harnesses.<name>]`.
 
 ### Agent fields
 
@@ -16,15 +27,22 @@ Written as `agent = { ... }`, on a step or an override. An agent sets `name`, fo
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `name` | string |  | [0.1.0](proposals/0001.md) | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both. Must not be empty. |
-| `provider` | string |  | [0.1.0](proposals/0001.md) | An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
-| `command` | list of strings |  | [0.1.0](proposals/0001.md) | An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set. Must not be empty. Each entry: must not be empty. |
-| `model` | string |  | [0.1.0](proposals/0001.md) | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`. |
-| `lifetime` | - | not allowed | [0.1.0](proposals/0001.md) | A step's agent has no lifetime: it belongs to the named agent. Setting it fails with `lifetime belongs on [agents.<name>], not on a step's agent`. |
+| `name` | string |  | [0.1.0](proposals/0016.md) | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both. Must not be empty. |
+| `provider` | string |  | [0.1.0](proposals/0016.md) | An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
+| `command` | list of strings |  | [0.1.0](proposals/0016.md) | An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set. Must not be empty. Each entry: must not be empty. |
+| `model` | string |  | [0.1.0](proposals/0016.md) | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`. |
+| `lifetime` | - | not allowed | [0.1.0](proposals/0016.md) | A step's agent has no lifetime: it belongs to the named agent. Setting it fails with `lifetime belongs on [agents.<name>], not on a step's agent`. |
 
 ## Named agents
 
-An agent or agent-gate step either writes its harness inline, `agent = { provider = "...", model = "..." }` or `agent = { command = [...], model = "..." }`, which starts a new session for every prompt, or names a named agent, `agent = { name = "<name>" }`. A named agent is an `[agents.<name>]` table with two fields, both required: `lifetime`, how long its session lives, and `llm`, the models it may run on, in order, each written `[[agents.<name>.llm]]`. A step that names one sets neither `provider` nor `command` nor `model` nor `lifetime`: they are the named agent's. A step of a looprail this one runs may name it too, and a looprail that defines a name again must define it the same.
+Name one with `agent = { name = "<name>" }`.
+
+- `[agents.<name>]` needs both fields:
+  - `lifetime`: how long its session lives.
+  - `llm`: its models, in order, each `[[agents.<name>.llm]]`.
+- The step sets no `provider`, `command`, `model` or `lifetime`.
+- A step of a looprail this one runs may name it too.
+- A looprail that defines the name again must define it the same.
 
 | `lifetime` | One session for |
 |---|---|
@@ -32,7 +50,58 @@ An agent or agent-gate step either writes its harness inline, `agent = { provide
 | `item` | every step that names it in one for_each item, nested looprails included |
 | `run` | every step that names it in the run |
 
-An llm row names a `provider`, a `command` or both. A provider is an ACP harness looprail knows, an extra `[harnesses.<name>]` of the file, or a backend looprail calls itself over HTTP or on local weights; `command` gives the harness's arguments in place of the provider's own. `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent for a run, and `--set <step> model=...` on a step that names one fails. A step starts its named agent on the first llm row that starts, in order, or only on the row `llm=<index>` pins: right after `session/new` it sets the row's `config` options through `session/set_config_option`, and a model or an option the harness does not offer moves on to the next row. A session the run keeps for the agent's `lifetime` takes each later prompt, an `on_fail` retry and a person's retry included, so each prompt names the fields of its own step. `failover = "agent"` closes that session and starts a new one, which then stays. Each step whose agent is written inline gets a session of its own, closed when it ends. An HTTP provider with no `command` (`openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`) is reached through its chat completions API at `endpoint` or its default (`ollama` at `http://127.0.0.1:11434/v1` with no key, `openai` at `https://api.openai.com/v1` with `OPENAI_API_KEY`, `openrouter` at `https://openrouter.ai/api/v1` with `OPENROUTER_API_KEY`, `commandcode` at `https://api.commandcode.ai/provider` with `COMMAND_CODE_API_KEY`), sending the key named by `auth_env` or the default as a bearer token; an unset key fails the session's start with the variable's name. Its session has no tools and no `config`: each prompt adds to a conversation held in looprail, the reply must end with the step's JSON object, and closing the session drops the conversation. `goinfer` with no `command` loads the GGUF file its `model` names into looprail's own process, with no harness and no network: the session is the conversation in memory, which unloads with it, and each reply to a step's prompt is held to the JSON object of the step's outputs. Its one `config` option is `max_tokens`, how many tokens a reply may hold (2048 unset). The live session is also where a failure's summary and fix, and a person's `feedback` and `ask` on a failed gate, are prompted (see [Failure](failure.md)); an inline agent's session is gone by then.
+### LLM rows
+
+A row sets `provider`, `command` or both.
+
+- A provider is:
+  - an ACP harness looprail knows,
+  - a `[harnesses.<name>]` of the file, or
+  - a backend looprail calls itself, over HTTP or on local weights.
+- `command` replaces the provider's own harness and arguments.
+
+### Sessions
+
+- **Start.** The first llm row that starts, in order.
+- **Config.** Right after `session/new`, the row's `config` options are set through `session/set_config_option`.
+- **Next row.** A model or option the harness does not offer moves on to the next row.
+- **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
+- **Failover.** `failover = "agent"` closes the session and starts a new one, which stays.
+- **Inline.** An inline agent's session closes when its step ends.
+- **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](failure.md). An inline session is gone by then.
+
+### Pinning an agent for a run
+
+- `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent.
+- `llm=<index>` starts only that row.
+- `--set <step> model=...` fails on a step that names an agent.
+
+### HTTP providers
+
+With no `command`, these are called through their chat completions API:
+
+| Provider | Default endpoint | Default key variable |
+|---|---|---|
+| `ollama` | `http://127.0.0.1:11434/v1` | none |
+| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
+| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
+| `commandcode` | `https://api.commandcode.ai/provider` | `COMMAND_CODE_API_KEY` |
+| `openai-compatible` | none: set `endpoint` | none |
+
+- `endpoint` and `auth_env` replace the defaults.
+- The key is sent as a bearer token. An unset key fails the session's start, naming the variable.
+- No tools and no `config`.
+- looprail holds the conversation. Closing the session drops it.
+- The reply must end with the step's JSON object.
+
+### Local models
+
+`goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
+
+- No harness and no network.
+- The conversation lives in memory and unloads with the session.
+- Each reply is held to the JSON object of the step's outputs.
+- One `config` option: `max_tokens`, the most tokens in a reply. Default 2048.
 
 ### Named agent fields
 
@@ -40,8 +109,8 @@ Written as `[agents.<name>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `lifetime` | string | yes | [0.1.0](proposals/0001.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. Must be one of `step`, `item` or `run`. |
-| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0001.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run. Must not be empty. |
+| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. Must be one of `step`, `item` or `run`. |
+| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run. Must not be empty. |
 
 ### LLM fields
 
@@ -49,12 +118,12 @@ Written as `[[agents.<name>.llm]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `provider` | string |  | [0.1.0](proposals/0001.md) | Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both. |
-| `model` | string |  | [0.1.0](proposals/0001.md) | The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`. |
-| `endpoint` | string |  | [0.1.0](proposals/0001.md) | The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none. Must start with `http://` or `https://`. |
-| `auth_env` | string |  | [0.1.0](proposals/0001.md) | The name of the environment variable that holds the API key. The file never holds the key. Capital letters, digits and `_`, not starting with a digit. |
-| `command` | list of strings |  | [0.1.0](proposals/0001.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
-| `config` | table of `<option>` to any value |  | [0.1.0](proposals/0001.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
+| `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both. |
+| `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`. |
+| `endpoint` | string |  | [0.1.0](proposals/0016.md) | The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none. Must start with `http://` or `https://`. |
+| `auth_env` | string |  | [0.1.0](proposals/0016.md) | The name of the environment variable that holds the API key. The file never holds the key. Capital letters, digits and `_`, not starting with a digit. |
+| `command` | list of strings |  | [0.1.0](proposals/0016.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
+| `config` | table of `<option>` to any value |  | [0.1.0](proposals/0016.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
 
 ### Harness fields
 
@@ -62,7 +131,7 @@ Written as `[harnesses.<name>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `command` | list of strings | yes | [0.1.0](proposals/0001.md) | The harness and its arguments. `command[0]` is found on `PATH`. Must not be empty. Each entry: must not be empty. |
+| `command` | list of strings | yes | [0.1.0](proposals/0016.md) | The harness and its arguments. `command[0]` is found on `PATH`. Must not be empty. Each entry: must not be empty. |
 
 <a id="example-named-agents"></a>**A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.** (`named-agents`) Loads.
 
@@ -226,8 +295,16 @@ brief = "code.md"
 
 ## Briefs
 
-`brief` is a path relative to the looprail file. The brief is read when the file loads, and its references are checked like any other template's. A brief that is missing, or holds a reference that does not resolve, fails the file.
+- `brief` is a path relative to the looprail file.
+- It is read at load, and its references are checked like any template's.
+- A missing brief, or an unresolved reference in one, fails the file.
 
-A brief counts as part of the looprail for `--continue`: the checkpoint records the hash of every brief the looprail and the looprails it runs read, by absolute path, along with the hashes of those files and the static inputs. When any of them differs, the run refuses to continue, naming each, as in `the brief <path> changed since the checkpoint`. A checkpoint saved before looprail hashed briefs is refused with `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
+For `--continue`, a brief is part of the looprail:
+
+- The checkpoint holds a hash of every brief read, by absolute path, of every looprail file and of the static inputs.
+- A changed hash refuses the run, naming each: `the brief <path> changed since the checkpoint`.
+- A checkpoint from before briefs were hashed is refused: `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
 
 The load rules are in [Rules for named agents](rules/agents.md) and [Rules for briefs](rules/briefs.md).
+
+What this page sets out was brought in by [LRP-0016](proposals/0016.md).
