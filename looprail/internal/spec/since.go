@@ -224,7 +224,7 @@ func Places() []string {
 
 // since checks every field and kind a file uses against the
 // spec_version it declares. An unversioned file is not checked.
-func (v *validator) since(keys []toml.Key) {
+func (v *validator) since() {
 	if v.f.SpecVersion == "" {
 		return
 	}
@@ -242,14 +242,8 @@ func (v *validator) since(keys []toml.Key) {
 			v.add(field, ruleSpecSince, what, need, declared)
 		}
 	}
-	reported := map[string]bool{}
-	for _, k := range keys {
-		for _, u := range keyPlaces(k) {
-			if !reported[u.field] {
-				reported[u.field] = true
-				check(u.field, "", u.place)
-			}
-		}
+	for _, u := range v.f.fields {
+		check(u.field, "", u.place)
 	}
 	for _, s := range v.f.Steps {
 		if _, ok := KindFields[s.Kind]; ok {

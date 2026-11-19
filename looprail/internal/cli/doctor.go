@@ -15,6 +15,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
 )
 
 const doctorWait = 2 * time.Minute
@@ -152,10 +153,17 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	r.Nix = nixToolReports()
 	r.Exit = doctorExit(r)
 	r.OK = r.Exit == 0
+	var warnings []string
+	if f != nil {
+		warnings = deprecationWarnings(f)
+	} else {
+		warnings = projectWarnings(".")
+	}
 	if *asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		enc.Encode(r)
+		printWarnings(stderr, warnings)
 		return r.Exit
 	}
 	if f != nil {
@@ -164,7 +172,26 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		printHarnesses(stdout, r)
 	}
 	printNixTools(stdout, r.Nix)
+	printWarnings(stdout, warnings)
 	return r.Exit
+}
+
+// projectWarnings warns of the deprecated fields the project's looprails
+// set, each warning naming its file. A looprail that does not load gives
+// none: list and validate report it.
+func projectWarnings(dir string) []string {
+	paths, _ := catalog.Files(catalog.LooprailsDir(dir))
+	var out []string
+	for _, path := range paths {
+		f, errs := catalog.LoadAll(path, dir)
+		if errs != nil {
+			continue
+		}
+		for _, w := range deprecationWarnings(f) {
+			out = append(out, path+": "+w)
+		}
+	}
+	return out
 }
 
 func providerNote(p string) string {

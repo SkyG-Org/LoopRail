@@ -301,6 +301,8 @@ type File struct {
 	namedModels map[string]bool
 	// metadata is set when the file has a [metadata] table.
 	metadata bool
+	// fields holds each field the file sets.
+	fields []placeUse
 }
 
 func (f *File) nameField() string {
@@ -472,8 +474,9 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	}
 	errs = append(errs, undecoded(md)...)
 	errs = append(errs, f.build(&raw, ord)...)
+	f.fields = fieldUses(md.Keys())
 	if len(errs) == 0 {
-		errs = validate(f, md.Keys())
+		errs = validate(f)
 	}
 	if len(errs) > 0 {
 		return nil, errs
