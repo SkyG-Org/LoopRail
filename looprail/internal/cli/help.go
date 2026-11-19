@@ -23,7 +23,8 @@ var commandGroups = []commandGroup{
 	{"Run", []command{
 		{"run", "[looprail] [inputs-json]", "Run a looprail",
 			"The looprail is a file path or a bare name, such as checks, found in the project's or your home's looprails folder; when both have it, run asks which, and --std fails. Opens a terminal UI. With --std, events go to stdout and answers come from stdin, one JSON object per line, and the looprail comes from stdin when no file is given. With --web, serves the run on 127.0.0.1 (--addr picks the address or port) and opens it in the browser: render's page of the looprail, with each step's progress as it happens and a form for whatever the run asks. It needs no terminal, and exits when the run ends."},
-		{"runs", "", "List the project's runs", "Run looprail runs resume to continue one."},
+		{"runs", "", "List the project's runs, and at a terminal act on one",
+			"At a terminal, opens the runs, newest first: ↑/↓ (or k/j) move, enter opens a run and q, Esc or Ctrl-C quits. A run's page shows its file, project, state, steps, inputs, checkpoint and whether a looprail process is running it, with the actions (r)esume, (d)elete, (w)atch, (s)top and (c)ancel, picked by letter or with the arrows and enter. Resume continues the run as looprail runs resume does, once it is not live. Delete asks y/n and removes the run's folder, never a live run's. Watch follows a live run as status --watch does, or prints a finished run's status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint. Cancel goes back to the list. An action the run does not allow is dimmed, with a line saying why. Otherwise, or with --json, prints the runs table or JSON. Run looprail runs resume to continue one."},
 		{"runs resume", "[run]", "Continue a run from its checkpoint",
 			"Picks the run by name or prefix or, at a terminal, from the runs table."},
 		{"status", "[--watch | --web] [run folder | run id]", "Show a run's state, or follow it live",

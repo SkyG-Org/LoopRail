@@ -42,6 +42,8 @@ func pickRunOnScreen(runs []runInfo, project string, in, out *os.File) (runInfo,
 }
 
 type picker struct {
+	title  string
+	help   string
 	header string
 	blocks [][]string
 	color  bool
@@ -54,7 +56,7 @@ type picker struct {
 
 func newPicker(runs []runInfo, project string, color bool) picker {
 	header, blocks := runsTable(runs, project, color)
-	return picker{header: header, blocks: blocks, color: color}
+	return picker{title: "Continue which run?", help: "↑/↓ move · enter continue · q quit", header: header, blocks: blocks, color: color}
 }
 
 func (p picker) Init() tea.Cmd { return nil }
@@ -123,7 +125,7 @@ func (p picker) View() string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(p.paint(bold, "Continue which run?") + "\n")
+	b.WriteString(p.paint(bold, p.title) + "\n")
 	b.WriteString("  " + p.header + "\n")
 	room := p.height - pickerChrome
 	used := 0
@@ -143,6 +145,6 @@ func (p picker) View() string {
 		}
 		used += len(p.blocks[i])
 	}
-	b.WriteString(p.paint(dim, "↑/↓ move · enter continue · q quit"))
+	b.WriteString(p.paint(dim, p.help))
 	return b.String()
 }

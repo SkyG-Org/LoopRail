@@ -84,6 +84,10 @@ func Open(dir string, st State, cont bool) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := recordPID(lock); err != nil {
+		lock.Close()
+		return nil, err
+	}
 	r, err := open(dir, st, cont)
 	if err != nil {
 		lock.Close()
@@ -209,6 +213,7 @@ func (r *Record) Finish(exit int) error {
 	r.st.Finished, r.st.Exit = &now, &exit
 	r.keep(r.write())
 	r.keep(r.events.Close())
+	r.lock.Truncate(0)
 	r.lock.Close()
 	return r.err
 }
