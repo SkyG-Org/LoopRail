@@ -564,8 +564,8 @@ func TestInstallLeavesBrokenFile(t *testing.T) {
 // serves the scope it was installed for.
 func TestInstallRegistrationServes(t *testing.T) {
 	f := newInstallFixture(t)
-	writeProjectLooprail(t, f.project, "hello.toml", "name = \"hello\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
-	writeFile(t, filepath.Join(f.home, ".agents/looprails/home.toml"), "name = \"home\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	writeProjectLooprail(t, f.project, "hello.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"hello\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	writeFile(t, filepath.Join(f.home, ".agents/looprails/home.toml"), "[metadata]\nspec_version = \"0.1.0\"\nname = \"home\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
 	f.install(t)
 	f.install(t, "--global")
 	h := func(rel string) string { return filepath.Join(f.home, rel) }

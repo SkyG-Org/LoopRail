@@ -20,6 +20,8 @@ import (
 )
 
 const webChildLooprail = `
+[metadata]
+spec_version = "0.1.0"
 name = "web-child"
 
 [[step.probe]]
@@ -40,6 +42,8 @@ func writeWebLooprail(t *testing.T) string {
 	writeFile(t, child, webChildLooprail)
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "web"
 
 [inputs.static]
@@ -334,6 +338,8 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 func waitingRun(t *testing.T, ctx context.Context) (*webRun, map[string]any) {
 	t.Helper()
 	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
 name = "waits"
 
 [[step.first]]
