@@ -40,7 +40,7 @@ func TestResumeCommandSharedRunDir(t *testing.T) {
 
 func TestInterruptedTUIPrintsTheResumeCommand(t *testing.T) {
 	wf := filepath.Join(t.TempDir(), "wf.toml")
-	if err := os.WriteFile(wf, []byte("name = \"w\"\n\n[[step.first]]\nkind = \"shell\"\ndescription = \"Passes.\"\nrun = [\"true\"]\n\n[[step.wait]]\nkind = \"shell\"\ndescription = \"Waits.\"\nneeds = [\"first\"]\nrun = [\"sleep 30\"]\n"), 0o644); err != nil {
+	if err := os.WriteFile(wf, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"w\"\n\n[[step.first]]\nkind = \"shell\"\ndescription = \"Passes.\"\nrun = [\"true\"]\n\n[[step.wait]]\nkind = \"shell\"\ndescription = \"Waits.\"\nneeds = [\"first\"]\nrun = [\"sleep 30\"]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "run")
