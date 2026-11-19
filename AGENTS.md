@@ -53,6 +53,7 @@ Before finishing, also run `looprail-dev lint all`, `looprail-dev gen --check` a
 Update the matching doc in the same change:
 
 - looprail's line protocol → the types in `looprail/internal/front/std` and the field descriptions in `protocol.go`, which the generator writes into `PROTOCOL.md`. Its MCP tools → the handler inputs and `internal/front/mcpserver/catalog.go`, written into `MCP.md`. The looprail file format → `internal/spec` and the descriptions, page templates (`pages/`) and examples in `internal/docgen/specdoc`, written into the pages of `docs/spec/` and `looprail/looprail.schema.json`. `docs/spec/README.md` is the index, with a page per subject, one per step kind (`kinds/`) and one per rule group (`rules/`); a new kind needs its page template, a new rule group its line in `groupDescs`, or the generator fails naming it.
+- A change to the looprail file format → a proposal, an LRP, in `looprail/internal/spec/lrp/proposals/` (LRP-0000 sets out the process), and for a breaking change a migration guide in `looprail/internal/spec/lrp/migrations/`. The generator writes them into `docs/spec/proposals/`, `docs/spec/migrations/` and `docs/spec/CHANGELOG.md`, and fails on a breaking LRP with no guide.
 - Install and upgrade → `docs/looprail-install.md`, and `README.md` for the overview.
 - Loops → "How work runs" in this file, the looprails in `.agents/looprails/` with their briefs, and the repo's looprails in `README.md` ("In this repo").
 - Rules → this file.
