@@ -1,0 +1,443 @@
+// Package lrp holds the looprail spec proposals (LRPs) and the migration
+// guides of breaking versions, embedded so the binary can serve them.
+package lrp
+
+import (
+	"cmp"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+//go:embed proposals migrations
+var embedded embed.FS
+
+type Status string
+
+const (
+	Draft       Status = "draft"
+	Accepted    Status = "accepted"
+	Implemented Status = "implemented"
+	Rejected    Status = "rejected"
+	Superseded  Status = "superseded"
+)
+
+var Statuses = []Status{Draft, Accepted, Implemented, Rejected, Superseded}
+
+type Type string
+
+const (
+	Feature       Type = "feature"
+	Change        Type = "change"
+	Breaking      Type = "breaking"
+	Clarification Type = "clarification"
+)
+
+var Types = []Type{Feature, Change, Breaking, Clarification}
+
+// Proposal is one LRP. Since is the spec version that implemented it, and
+// Migration the version of the guide a breaking LRP needs.
+type Proposal struct {
+	Number     int
+	Title      string
+	Author     string
+	Status     Status
+	Type       Type
+	Since      string
+	Supersedes []int
+	Migration  string
+	File       string
+	Body       string
+}
+
+// Migration is the guide to move a file from one spec version to the next
+// breaking one. An empty From is an unversioned file.
+type Migration struct {
+	To   string
+	From string
+	LRPs []int
+	File string
+	Body string
+}
+
+// Release is a spec version and the LRPs it implemented.
+type Release struct {
+	Version   string
+	Proposals []Proposal
+}
+
+// ID is how a proposal is named, as LRP-0001.
+func ID(n int) string { return fmt.Sprintf("LRP-%04d", n) }
+
+// Set is the proposals and guides of one folder, which holds proposals/
+// and migrations/.
+type Set struct {
+	proposals  []Proposal
+	migrations []Migration
+}
+
+var embeddedSet = sync.OnceValues(func() (Set, error) { return Load(embedded) })
+
+// Embedded is the set built into the binary.
+func Embedded() (Set, error) { return embeddedSet() }
+
+// Proposals lists every proposal built into the binary, by number.
+func Proposals() ([]Proposal, error) {
+	s, err := embeddedSet()
+	return s.Proposals(), err
+}
+
+// Migrations lists every guide built into the binary, by the version it
+// goes to.
+func Migrations() ([]Migration, error) {
+	s, err := embeddedSet()
+	return s.Migrations(), err
+}
+
+// MigrationsBetween is the guides a file at from needs, in order, to reach
+// to. An empty from is an unversioned file.
+func MigrationsBetween(from, to string) ([]Migration, error) {
+	s, err := embeddedSet()
+	if err != nil {
+		return nil, err
+	}
+	return s.MigrationsBetween(from, to)
+}
+
+// Changelog is the implemented LRPs grouped by the version that
+// implemented them, the newest version first.
+func Changelog() ([]Release, error) {
+	s, err := embeddedSet()
+	return s.Changelog(), err
+}
+
+// Check fails on a proposal or a guide that breaks the rules of LRP-0000.
+func Check() error {
+	s, err := embeddedSet()
+	if err != nil {
+		return err
+	}
+	return s.Check()
+}
+
+func (s Set) Proposals() []Proposal { return slices.Clone(s.proposals) }
+
+func (s Set) Migrations() []Migration { return slices.Clone(s.migrations) }
+
+func (s Set) MigrationsBetween(from, to string) ([]Migration, error) {
+	hi, err := parseVersion(to)
+	if err != nil {
+		return nil, fmt.Errorf("lrp: to: %w", err)
+	}
+	var lo version
+	if from != "" {
+		if lo, err = parseVersion(from); err != nil {
+			return nil, fmt.Errorf("lrp: from: %w", err)
+		}
+	}
+	var out []Migration
+	for _, m := range s.migrations {
+		v, err := parseVersion(m.To)
+		if err != nil {
+			return nil, fmt.Errorf("lrp: %s: %w", m.File, err)
+		}
+		if (from == "" || v.compare(lo) > 0) && v.compare(hi) <= 0 {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (s Set) Changelog() []Release {
+	var out []Release
+	for _, p := range s.proposals {
+		if p.Status != Implemented || p.Since == "" {
+			continue
+		}
+		i := slices.IndexFunc(out, func(r Release) bool { return r.Version == p.Since })
+		if i < 0 {
+			out = append(out, Release{Version: p.Since})
+			i = len(out) - 1
+		}
+		out[i].Proposals = append(out[i].Proposals, p)
+	}
+	slices.SortFunc(out, func(a, b Release) int { return compareVersions(b.Version, a.Version) })
+	return out
+}
+
+func (s Set) Check() error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf("lrp: "+format, args...)) }
+	byNumber := map[int]Proposal{}
+	for _, p := range s.proposals {
+		if other, ok := byNumber[p.Number]; ok {
+			fail("%s and %s are both %s", other.File, p.File, ID(p.Number))
+		}
+		byNumber[p.Number] = p
+	}
+	guides := map[string]Migration{}
+	for _, m := range s.migrations {
+		if other, ok := guides[m.To]; ok {
+			fail("%s and %s are both the guide to %s", other.File, m.File, m.To)
+		}
+		guides[m.To] = m
+	}
+	for _, p := range s.proposals {
+		name := ID(p.Number) + " (" + p.File + ")"
+		if !slices.Contains(Statuses, p.Status) {
+			fail("%s: unknown status %q; use one of %s", name, p.Status, joined(Statuses))
+		}
+		if !slices.Contains(Types, p.Type) {
+			fail("%s: unknown type %q; use one of %s", name, p.Type, joined(Types))
+		}
+		if p.Status == Implemented && p.Since == "" {
+			fail("%s is implemented but has no since; set since to the spec version that implemented it", name)
+		}
+		if p.Since != "" {
+			if _, err := parseVersion(p.Since); err != nil {
+				fail("%s: since: %v", name, err)
+			}
+		}
+		for _, n := range p.Supersedes {
+			if _, ok := byNumber[n]; !ok {
+				fail("%s supersedes %s, which does not exist", name, ID(n))
+			}
+		}
+		if p.Type != Breaking {
+			continue
+		}
+		switch _, ok := guides[p.Migration]; {
+		case p.Migration == "":
+			fail("%s is breaking but names no migration guide; set migration and add migrations/<version>.md", name)
+		case !ok:
+			fail("%s is breaking, and its migration guide migrations/%s.md does not exist", name, p.Migration)
+		}
+	}
+	for _, m := range s.migrations {
+		if _, err := parseVersion(m.To); err != nil {
+			fail("%s: to: %v", m.File, err)
+		}
+		if m.From != "" {
+			if _, err := parseVersion(m.From); err != nil {
+				fail("%s: from: %v", m.File, err)
+			}
+		}
+		if len(m.LRPs) == 0 {
+			fail("%s names no LRP; set lrp to the breaking proposals it covers", m.File)
+		}
+		for _, n := range m.LRPs {
+			if _, ok := byNumber[n]; !ok {
+				fail("%s names %s, which does not exist", m.File, ID(n))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func joined[T ~string](items []T) string {
+	var out []string
+	for _, s := range items {
+		out = append(out, string(s))
+	}
+	return strings.Join(out, ", ")
+}
+
+// Load reads the proposals and guides of fsys. It fails on a file it
+// cannot read; Check fails on one that breaks the rules.
+func Load(fsys fs.FS) (Set, error) {
+	var s Set
+	errP := eachFile(fsys, "proposals", func(file string, meta map[string]string, body string) error {
+		p, err := proposal(file, meta, body)
+		s.proposals = append(s.proposals, p)
+		return err
+	})
+	errM := eachFile(fsys, "migrations", func(file string, meta map[string]string, body string) error {
+		m, err := migration(file, meta, body)
+		s.migrations = append(s.migrations, m)
+		return err
+	})
+	slices.SortStableFunc(s.proposals, func(a, b Proposal) int { return cmp.Compare(a.Number, b.Number) })
+	slices.SortStableFunc(s.migrations, func(a, b Migration) int { return compareVersions(a.To, b.To) })
+	return s, errors.Join(errP, errM)
+}
+
+func eachFile(fsys fs.FS, dir string, f func(file string, meta map[string]string, body string) error) error {
+	files, err := fs.Glob(fsys, dir+"/*.md")
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, file := range files {
+		if path.Base(file) == "README.md" {
+			continue
+		}
+		data, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return err
+		}
+		meta, body, err := frontMatter(string(data))
+		if err == nil {
+			err = f(file, meta, body)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("lrp: %s: %w", file, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// frontMatter splits a file into the key: value lines between its two ---
+// lines and the body after them.
+func frontMatter(text string) (map[string]string, string, error) {
+	rest, ok := strings.CutPrefix(text, "---\n")
+	if !ok {
+		return nil, "", errors.New("does not start with front matter, a --- line")
+	}
+	head, body, ok := strings.Cut(rest, "\n---\n")
+	if !ok {
+		return nil, "", errors.New("its front matter has no closing --- line")
+	}
+	meta := map[string]string{}
+	for line := range strings.SplitSeq(head, "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			return nil, "", fmt.Errorf("front matter line %q is not key: value", line)
+		}
+		key = strings.TrimSpace(key)
+		if _, dup := meta[key]; dup {
+			return nil, "", fmt.Errorf("front matter sets %s twice", key)
+		}
+		meta[key] = strings.Trim(strings.TrimSpace(value), `"`)
+	}
+	return meta, strings.TrimLeft(body, "\n"), nil
+}
+
+func fields(meta map[string]string, allowed ...string) error {
+	for _, k := range slices.Sorted(maps.Keys(meta)) {
+		if !slices.Contains(allowed, k) {
+			return fmt.Errorf("unknown front matter key %s; the keys are %s", k, strings.Join(allowed, ", "))
+		}
+	}
+	return nil
+}
+
+var proposalKeys = []string{"lrp", "title", "author", "status", "type", "since", "supersedes", "migration"}
+
+func proposal(file string, meta map[string]string, body string) (Proposal, error) {
+	p := Proposal{
+		Title:     meta["title"],
+		Author:    meta["author"],
+		Status:    Status(meta["status"]),
+		Type:      Type(meta["type"]),
+		Since:     meta["since"],
+		Migration: meta["migration"],
+		File:      file,
+		Body:      body,
+	}
+	if err := fields(meta, proposalKeys...); err != nil {
+		return p, err
+	}
+	for _, k := range []string{"lrp", "title", "author", "status", "type"} {
+		if meta[k] == "" {
+			return p, fmt.Errorf("front matter has no %s", k)
+		}
+	}
+	n, err := number(meta["lrp"])
+	if err != nil {
+		return p, fmt.Errorf("lrp: %w", err)
+	}
+	p.Number = n
+	if want := fmt.Sprintf("%04d-", n); !strings.HasPrefix(path.Base(file), want) {
+		return p, fmt.Errorf("is %s, so its name must start with %s", ID(n), want)
+	}
+	if p.Supersedes, err = numbers(meta["supersedes"]); err != nil {
+		return p, fmt.Errorf("supersedes: %w", err)
+	}
+	return p, nil
+}
+
+var migrationKeys = []string{"to", "from", "lrp"}
+
+func migration(file string, meta map[string]string, body string) (Migration, error) {
+	m := Migration{To: meta["to"], From: meta["from"], File: file, Body: body}
+	if err := fields(meta, migrationKeys...); err != nil {
+		return m, err
+	}
+	if m.To == "" {
+		return m, errors.New("front matter has no to")
+	}
+	if want := m.To + ".md"; path.Base(file) != want {
+		return m, fmt.Errorf("goes to %s, so it must be named %s", m.To, want)
+	}
+	var err error
+	if m.LRPs, err = numbers(meta["lrp"]); err != nil {
+		return m, fmt.Errorf("lrp: %w", err)
+	}
+	return m, nil
+}
+
+func number(s string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "LRP-"))
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%q is not an LRP number, such as 1 or 0001", s)
+	}
+	return n, nil
+}
+
+func numbers(s string) ([]int, error) {
+	var out []int
+	for part := range strings.SplitSeq(s, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		n, err := number(part)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+type version [3]int
+
+func parseVersion(s string) (version, error) {
+	var v version
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return v, fmt.Errorf("%q is not MAJOR.MINOR.PATCH, such as 0.1.0", s)
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || p != strconv.Itoa(n) {
+			return v, fmt.Errorf("%q is not MAJOR.MINOR.PATCH, such as 0.1.0", s)
+		}
+		v[i] = n
+	}
+	return v, nil
+}
+
+func (v version) compare(o version) int { return slices.Compare(v[:], o[:]) }
+
+// compareVersions orders versions that may not parse after those that do,
+// so sorting never fails; Check reports them.
+func compareVersions(a, b string) int {
+	va, errA := parseVersion(a)
+	vb, errB := parseVersion(b)
+	switch {
+	case errA != nil && errB != nil:
+		return strings.Compare(a, b)
+	case errA != nil:
+		return 1
+	case errB != nil:
+		return -1
+	}
+	return va.compare(vb)
+}

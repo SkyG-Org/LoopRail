@@ -2,11 +2,15 @@ A looprail is a file that `looprail` runs: named steps, each a shell command, a 
 
 These pages are the format of a looprail file. They are generated from the code: the field tables come from the structs a file decodes into, the lists of kinds and types from the code's own lists, and every example was loaded by the real loader when the pages were made. `looprail spec --json` prints the same format as a JSON Schema, [`looprail.schema.json`](../../looprail/looprail.schema.json), for editors and validators. A file the schema accepts can still fail to load: see [What the schema can't check](#what-the-schema-cant-check). Every check the loader makes is a [load rule](#load-rules), shown with an example that breaks it.
 
-To change the format, change the code, then the descriptions, page templates and examples in `internal/docgen/specdoc`, and run `{% .Generator %}` from `looprail/`. Never edit a page by hand: the generator writes every page and removes one it no longer writes, and the tests fail on a page that differs. A new load check also needs a rule and an example that breaks it: see [Load rules](#load-rules).
+To change the format, write its [proposal](#proposals-and-migrations), change the code, then the descriptions, page templates and examples in `internal/docgen/specdoc`, and run `{% .Generator %}` from `looprail/`. Never edit a page by hand: the generator writes every page and removes one it no longer writes, and the tests fail on a page that differs. A new load check also needs a rule and an example that breaks it: see [Load rules](#load-rules).
 
 ## A first looprail
 
 {% examples "start" %}
+
+## Proposals and migrations
+
+Every change to the format is a numbered proposal, an LRP, listed in [Proposals](#proposals) with its status. A breaking version has a migration guide, which says how to move a file to it by hand, as [Migrating to 0.1.0](#migrating-to-010). The [Changelog](#changelog) lists the LRPs each version of the spec implemented. `looprail spec proposals/0001` prints one proposal, and `looprail spec migrations/0.1.0` one guide.
 
 ## Pages
 
