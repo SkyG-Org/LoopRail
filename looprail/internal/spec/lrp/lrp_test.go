@@ -1,0 +1,161 @@
+package lrp
+
+import (
+	"io/fs"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func TestTheEmbeddedSetPassesItsChecks(t *testing.T) {
+	if err := Check(); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := Proposals()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) < 2 || ps[0].Number != 0 || ps[1].Number != 1 || ps[1].Type != Breaking || ps[1].Migration != "0.1.0" {
+		t.Errorf("proposals: %+v", ps)
+	}
+}
+
+func TestMigrationsBetween(t *testing.T) {
+	ms, err := MigrationsBetween("", "0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) != 1 || ms[0].To != "0.1.0" || ms[0].From != "" || !strings.Contains(ms[0].Body, "spec_version") {
+		t.Errorf(`MigrationsBetween("", "0.1.0") = %+v`, ms)
+	}
+	if ms, err := MigrationsBetween("0.1.0", "0.1.0"); err != nil || len(ms) != 0 {
+		t.Errorf(`MigrationsBetween("0.1.0", "0.1.0") = %+v, %v`, ms, err)
+	}
+	if _, err := MigrationsBetween("", "0.1"); err == nil {
+		t.Error("a short version should fail")
+	}
+}
+
+func TestMigrationsBetweenKeepsVersionOrder(t *testing.T) {
+	files := valid()
+	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "breaking", "1.0.0", "1.0.0"))
+	files["proposals/0003-three.md"] = file(proposalFile("3", "implemented", "breaking", "10.0.0", "10.0.0"))
+	files["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1.0", "2"))
+	files["migrations/10.0.0.md"] = file(guideFile("10.0.0", "1.0.0", "3"))
+	s := load(t, files)
+	if err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		from, to string
+		want     []string
+	}{
+		{"", "10.0.0", []string{"0.1.0", "1.0.0", "10.0.0"}},
+		{"0.3.5", "10.0.0", []string{"1.0.0", "10.0.0"}},
+		{"0.1.0", "1.0.0", []string{"1.0.0"}},
+		{"1.0.0", "1.2.0", nil},
+	} {
+		ms, err := s.MigrationsBetween(tt.from, tt.to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, m := range ms {
+			got = append(got, m.To)
+		}
+		if strings.Join(got, " ") != strings.Join(tt.want, " ") {
+			t.Errorf("%q to %q: %v, want %v", tt.from, tt.to, got, tt.want)
+		}
+	}
+}
+
+func TestChangelog(t *testing.T) {
+	files := valid()
+	files["proposals/0001-one.md"] = file(proposalFile("1", "implemented", "breaking", "0.1.0", "0.1.0"))
+	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "feature", "0.2.0", ""))
+	files["proposals/0003-three.md"] = file(proposalFile("3", "implemented", "clarification", "0.1.0", ""))
+	files["proposals/0004-four.md"] = file(proposalFile("4", "accepted", "feature", "", ""))
+	rs := load(t, files).Changelog()
+	if len(rs) != 2 || rs[0].Version != "0.2.0" || len(rs[0].Proposals) != 1 || rs[1].Version != "0.1.0" || len(rs[1].Proposals) != 2 || rs[1].Proposals[1].Number != 3 {
+		t.Errorf("changelog: %+v", rs)
+	}
+}
+
+func TestCheckFails(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		edit func(fstest.MapFS)
+		want string
+	}{
+		{"a duplicate number", func(f fstest.MapFS) {
+			f["proposals/0001-again.md"] = file(proposalFile("1", "draft", "feature", "", ""))
+		}, "are both LRP-0001"},
+		{"an unknown status", func(f fstest.MapFS) { f["proposals/0002-x.md"] = file(proposalFile("2", "done", "feature", "", "")) }, `LRP-0002 (proposals/0002-x.md): unknown status "done"`},
+		{"an unknown type", func(f fstest.MapFS) { f["proposals/0002-x.md"] = file(proposalFile("2", "draft", "tweak", "", "")) }, `unknown type "tweak"`},
+		{"an implemented LRP without since", func(f fstest.MapFS) {
+			f["proposals/0002-x.md"] = file(proposalFile("2", "implemented", "feature", "", ""))
+		}, "LRP-0002 (proposals/0002-x.md) is implemented but has no since"},
+		{"a breaking LRP without its guide", func(f fstest.MapFS) { delete(f, "migrations/0.1.0.md") }, "LRP-0001 (proposals/0001-one.md) is breaking, and its migration guide migrations/0.1.0.md does not exist"},
+		{"a breaking LRP naming no guide", func(f fstest.MapFS) { f["proposals/0002-x.md"] = file(proposalFile("2", "draft", "breaking", "", "")) }, "LRP-0002 (proposals/0002-x.md) is breaking but names no migration guide"},
+		{"a guide naming no LRP", func(f fstest.MapFS) { f["migrations/0.1.0.md"] = file(guideFile("0.1.0", "", "1, 9")) }, "migrations/0.1.0.md names LRP-0009, which does not exist"},
+		{"a bad since", func(f fstest.MapFS) {
+			f["proposals/0002-x.md"] = file(proposalFile("2", "implemented", "feature", "v0.2", ""))
+		}, `since: "v0.2" is not MAJOR.MINOR.PATCH`},
+	} {
+		files := valid()
+		tt.edit(files)
+		err := load(t, files).Check()
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: want %q, got %v", tt.name, tt.want, err)
+		}
+	}
+}
+
+func TestLoadFails(t *testing.T) {
+	for _, tt := range []struct {
+		name, file, text, want string
+	}{
+		{"no front matter", "proposals/0002-x.md", "## Motivation\n", "does not start with front matter"},
+		{"no closing line", "proposals/0002-x.md", "---\nlrp: 2\n", "no closing --- line"},
+		{"an unknown key", "proposals/0002-x.md", strings.Replace(proposalFile("2", "draft", "feature", "", ""), "since:", "version:", 1), "unknown front matter key version"},
+		{"a missing title", "proposals/0002-x.md", strings.Replace(proposalFile("2", "draft", "feature", "", ""), "title: Two", "title:", 1), "front matter has no title"},
+		{"a name that does not match", "proposals/0003-x.md", proposalFile("2", "draft", "feature", "", ""), "its name must start with 0002-"},
+		{"a guide named for another version", "migrations/0.2.0.md", guideFile("0.3.0", "0.1.0", "1"), "it must be named 0.3.0.md"},
+	} {
+		files := valid()
+		files[tt.file] = file(tt.text)
+		_, err := Load(files)
+		if err == nil || !strings.Contains(err.Error(), tt.file+": ") || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: want %q, got %v", tt.name, tt.want, err)
+		}
+	}
+}
+
+func valid() fstest.MapFS {
+	return fstest.MapFS{
+		"proposals/0000-process.md": file(proposalFile("0", "accepted", "clarification", "", "")),
+		"proposals/0001-one.md":     file(proposalFile("1", "accepted", "breaking", "", "0.1.0")),
+		"migrations/0.1.0.md":       file(guideFile("0.1.0", "", "1")),
+		"migrations/README.md":      file("# Migration guides\n"),
+	}
+}
+
+func load(t *testing.T, files fs.FS) Set {
+	t.Helper()
+	s, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func file(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
+
+func proposalFile(n, status, typ, since, migration string) string {
+	return "---\nlrp: " + n + "\ntitle: Two\nauthor: A. Writer\nstatus: " + status + "\ntype: " + typ +
+		"\nsince: " + since + "\nsupersedes:\nmigration: " + migration + "\n---\n\n## Motivation\n\nBecause.\n"
+}
+
+func guideFile(to, from, lrps string) string {
+	return "---\nto: " + to + "\nfrom: " + from + "\nlrp: " + lrps + "\n---\n\n## Steps\n\n1. Do it.\n"
+}

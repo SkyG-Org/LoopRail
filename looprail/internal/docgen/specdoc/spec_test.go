@@ -20,6 +20,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 )
 
@@ -406,9 +407,81 @@ func TestPagesShowEverythingOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := m.pages(changed(t, tt.page, tt.edit), examples); err == nil || !strings.Contains(err.Error(), tt.want) {
+		if _, err := m.pages(changed(t, tt.page, tt.edit), examples, embeddedLRPs(t)); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: want %q, got %v", tt.name, tt.want, err)
 		}
+	}
+}
+
+func embeddedLRPs(t *testing.T) lrp.Set {
+	t.Helper()
+	s, err := lrp.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestProposalsArePages(t *testing.T) {
+	pages, err := Pages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Page{}
+	for _, p := range pages {
+		byName[p.Name] = p
+	}
+	for name, want := range map[string]string{
+		"proposals":        "| [LRP-0001](0001.md) |",
+		"proposals/0001":   "## Motivation (LRP-0001)",
+		"migrations/0.1.0": "## Steps (to 0.1.0)",
+		"changelog":        "# Changelog",
+	} {
+		p, ok := byName[name]
+		if !ok {
+			t.Errorf("no page %s", name)
+			continue
+		}
+		if !strings.Contains(string(p.Text), want) {
+			t.Errorf("the page %s does not hold %q:\n%s", name, want, p.Text)
+		}
+	}
+	if got := byName["migrations/0.1.0"].Path; got != "migrations/0.1.0.md" {
+		t.Errorf("the guide to 0.1.0 is written to %s", got)
+	}
+	if got := byName["changelog"].Path; got != "CHANGELOG.md" {
+		t.Errorf("the changelog is written to %s", got)
+	}
+}
+
+func TestABreakingProposalNeedsItsGuide(t *testing.T) {
+	files := fstest.MapFS{}
+	dir := filepath.Join("..", "..", "spec", "lrp")
+	for _, pattern := range []string{"proposals/*.md", "migrations/*.md"} {
+		matches, err := fs.Glob(os.DirFS(dir), pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range matches {
+			data, err := os.ReadFile(filepath.Join(dir, f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[f] = &fstest.MapFile{Data: data}
+		}
+	}
+	delete(files, "migrations/0.1.0.md")
+	set, err := lrp.Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := newModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "LRP-0001 (proposals/0001-spec-versioning.md) is breaking, and its migration guide migrations/0.1.0.md does not exist"
+	if _, err := m.pages(templates, examples, set); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("want %q, got %v", want, err)
 	}
 }
 
@@ -437,6 +510,8 @@ func TestPageNames(t *testing.T) {
 	for in, want := range map[string]string{
 		"": IndexName, "README.md": IndexName, "kinds/api": "kinds/api", "kinds/api.md": "kinds/api",
 		"rules/README.md": "rules", "rules/": "rules", "rules/steps.md": "rules/steps",
+		"CHANGELOG.md": "changelog", "proposals/README.md": "proposals", "proposals/0001.md": "proposals/0001",
+		"migrations/0.1.0.md": "migrations/0.1.0", "migrations/0.1.0": "migrations/0.1.0",
 	} {
 		if got := PageName(in); got != want {
 			t.Errorf("PageName(%q) = %q, want %q", in, got, want)

@@ -19,7 +19,7 @@ generated = [
   { packages = ["./internal/docgen/guidedoc"] },
 ]
 format = [
-  { packages = ["./internal/docgen/specdoc", "./internal/spec/rules", "./internal/spec", "./internal/spec/tmpl"] },
+  { packages = ["./internal/docgen/specdoc", "./internal/spec/rules", "./internal/spec", "./internal/spec/tmpl", "./internal/spec/lrp"] },
 ]
 std = [{ packages = ["./internal/front/std"] }]
 mcp = [{ packages = ["./internal/front/mcpserver"] }]
