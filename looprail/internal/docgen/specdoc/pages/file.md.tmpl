@@ -20,6 +20,8 @@ A looprail reads one spec version, {% .SpecVersion %}. It loads a file of the sa
 
 Every field and every kind has the version it entered the format in, which the field tables show as Since, linked to the proposal that brought it in. A file may use only what exists at the `spec_version` it declares: one that sets a field, or uses a kind, of a higher version fails with [`spec-since`](#spec-since), naming the field and both versions. A file without `spec_version` is not checked.
 
+Within a major, a field or a kind may be deprecated, and is removed only in the next major. The field tables mark a deprecated field with the version and the proposal that deprecated it, and what to use instead. A file that sets one still loads; `looprail validate` and `looprail doctor` print a warning for it, and exit as they would without it.
+
 ## Config
 
 The `[config]` table holds settings for the whole file. A file without it loads with every setting off, and a key the table does not have fails, naming it.

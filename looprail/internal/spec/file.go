@@ -298,6 +298,8 @@ type File struct {
 	// namedModels the decision models its steps name.
 	named       map[string]bool
 	namedModels map[string]bool
+	// fields holds each field the file sets.
+	fields []placeUse
 }
 
 // inheritedNames are the named agents and decision models a looprail passes to
@@ -460,8 +462,9 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	}
 	errs = append(errs, undecoded(md)...)
 	errs = append(errs, f.build(&raw, ord)...)
+	f.fields = fieldUses(md.Keys())
 	if len(errs) == 0 {
-		errs = validate(f, md.Keys())
+		errs = validate(f)
 	}
 	if len(errs) > 0 {
 		return nil, errs

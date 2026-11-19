@@ -58,13 +58,43 @@ func validateCmd(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	warn := stdout
 	if *asJSON {
 		stdout.Write(v.JSON())
+		warn = stderr
 	} else {
 		io.WriteString(stdout, v.Text())
 	}
 	if !v.Valid {
 		return 2
 	}
+	printWarnings(warn, deprecationWarnings(f))
 	return 0
+}
+
+// deprecationWarnings warns of each deprecated field a looprail sets, and
+// each one the looprails it runs set, naming those files.
+func deprecationWarnings(f *spec.File) []string {
+	var out []string
+	seen := map[string]bool{}
+	var walk func(f *spec.File, prefix string)
+	walk = func(f *spec.File, prefix string) {
+		for _, d := range f.Deprecations() {
+			out = append(out, prefix+d.String())
+		}
+		for _, s := range f.Steps {
+			if s.Child != nil && !seen[s.Child.Path] {
+				seen[s.Child.Path] = true
+				walk(s.Child, s.Child.Path+": ")
+			}
+		}
+	}
+	walk(f, "")
+	return out
+}
+
+func printWarnings(w io.Writer, warnings []string) {
+	for _, line := range warnings {
+		fmt.Fprintf(w, "warning: %s\n", line)
+	}
 }

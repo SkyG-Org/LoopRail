@@ -318,6 +318,7 @@ If the shell cannot be entered, `run` prints one of these on stderr and exits 2 
 
 - `--set` (steps and `@agent`) is checked against the file, and its errors are listed too.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks ([the load rules](docs/spec/rules/README.md)).
+- A valid file that sets a deprecated field gets a warning line for it, such as `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`, and still exits 0. A warning for a file a looprail step runs starts with that file's path. With `--json` the warnings go to stderr.
 
 `list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`. `--global` shows only the global ones. A file that does not load is listed with its errors, and the command still exits 0. A name that more than one file has is marked as a clash. `--json` gives each input in the shape of a `--std` inputs field.
 
@@ -328,6 +329,8 @@ If the shell cannot be entered, `run` prints one of these on stderr and exits 2 
 With no looprail it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`. A harness that is not installed is not a failure. One that is installed and does not start is.
 
 It also says whether `nix` and `nix-shell`, the tools of [`enable_nix`](#the-nix-dev-shell), are on `PATH`. A missing tool never fails `doctor`.
+
+It warns of each deprecated field the looprail and the files it runs set, or with no looprail, the project's looprails in `.agents/looprails`, as `validate` does. A warning never fails `doctor`, and with `--json` the warnings go to stderr.
 
 `--json` prints the same checks as one object, including the models a step could switch to. Its `harnesses` list the built-in providers, then each harness the file names. Its `nix` list has one entry per tool, with `tool`, `found` and, when found, `path`. Fields may be added later, but none is renamed or removed, and an empty array is `[]`, never `null`.
 

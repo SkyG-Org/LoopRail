@@ -176,6 +176,9 @@ func (r *renderer) table(name string) (string, error) {
 		if len(row.Rules) > 0 {
 			desc += " " + strings.Join(row.Rules, " ")
 		}
+		if d, ok := spec.DeprecatedTable[row.Place]; ok {
+			desc = r.deprecated(d) + " " + desc
+		}
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n", row.Key, cell(typ), req, r.since(row.Place), cell(desc))
 	}
 	return b.String(), nil
@@ -190,6 +193,16 @@ func (r *renderer) since(place string) string {
 		return s.Version
 	}
 	return fmt.Sprintf("[%s](#%s)", s.Version, slug(proposalTitle(p)))
+}
+
+// deprecated says when a field was deprecated, by which LRP, and what to
+// use instead.
+func (r *renderer) deprecated(d spec.Deprecated) string {
+	s := fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major.", d.Version, proposalLink(r.lrps, d.LRP))
+	if d.Use != "" {
+		s += " Use " + d.Use + " instead."
+	}
+	return s
 }
 
 func (r *renderer) section(name string) (string, error) {
