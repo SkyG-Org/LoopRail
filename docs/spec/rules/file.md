@@ -15,16 +15,16 @@ enable_flakes = true
 
 <a id="json-encode"></a>**`json-encode`**: A JSON file cannot be turned into TOML. No example: every JSON value looprail accepts has a TOML form.
 
-<a id="json-null"></a>**`json-null`**: A JSON file holds `null`. This file fails with `description: null is not allowed`:
+<a id="json-null"></a>**`json-null`**: A JSON file holds `null`. This file fails with `metadata.description: null is not allowed`:
 
 ```json
-{"name": "x", "description": null, "step": {"a": {"kind": "shell", "run": ["true"]}}}
+{"metadata": {"spec_version": "0.1.0", "name": "x", "description": null}, "step": {"a": {"kind": "shell", "run": ["true"]}}}
 ```
 
 <a id="json-number"></a>**`json-number`**: A JSON number is too large to hold. This file fails with `step.a.accept_exit[0]: 1e999 is too large to hold`:
 
 ```json
-{"name": "x", "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "accept_exit": [1e999]}}}
+{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "accept_exit": [1e999]}}}
 ```
 
 <a id="json-object"></a>**`json-object`**: A JSON file is not one JSON object. This file fails with `the file is not a JSON object: it is an array`:
@@ -36,19 +36,19 @@ enable_flakes = true
 <a id="json-shape"></a>**`json-shape`**: A JSON file has text after its object, or an `inputs` that is not an object. This file fails with `<the JSON decoder's error>`:
 
 ```json
-{"name": "x", "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}} {}
+{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}} {}
 ```
 
 <a id="json-step"></a>**`json-step`**: A JSON file's `step` is not an object of step name to step. This file fails with `step: must be an object of step name to step`:
 
 ```json
-{"name": "x", "step": [{"kind": "shell", "run": ["true"]}]}
+{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": [{"kind": "shell", "run": ["true"]}]}
 ```
 
 <a id="json-step-entry"></a>**`json-step-entry`**: A step in a JSON file is not an object, or a list holding one object. This file fails with `step.a: must be an object, or a list holding one object`:
 
 ```json
-{"name": "x", "step": {"a": "shell"}}
+{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": "shell"}}
 ```
 
 <a id="metadata-and-root"></a>**`metadata-and-root`**: The file sets `name` or `description` both at the top level and in `[metadata]`. This file fails with `name: is set both here and in [metadata]; set it only in [metadata]`:
@@ -100,6 +100,8 @@ run = ["true"]
 <a id="no-steps"></a>**`no-steps`**: The file has no step. This file fails with `step: the file has no steps`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 ```
 
@@ -161,9 +163,11 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="toml-syntax"></a>**`toml-syntax`**: The file is not valid TOML. This file fails with `line 7: expected a comma (',') or array terminator (']'), but got end of file`:
+<a id="toml-syntax"></a>**`toml-syntax`**: The file is not valid TOML. This file fails with `line 9: expected a comma (',') or array terminator (']'), but got end of file`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 
 [[step.a]]
@@ -172,9 +176,11 @@ description = "Runs a."
 run = ["true"
 ```
 
-<a id="toml-type"></a>**`toml-type`**: The TOML decoder rejects the file for a reason other than its syntax, most often a value of the wrong type for its field, such as a string where a list goes. This file fails with `step.a.run: line 7: is a string, but must be a list`:
+<a id="toml-type"></a>**`toml-type`**: The TOML decoder rejects the file for a reason other than its syntax, most often a value of the wrong type for its field, such as a string where a list goes. This file fails with `step.a.run: line 9: is a string, but must be a list`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 
 [[step.a]]
@@ -183,7 +189,7 @@ description = "Runs a."
 run = "true"
 ```
 
-Adding this to the end of the [base file](README.md#base-file) fails with `config.enable_nix: line 10: is a string, but must be true or false`:
+Adding this to the end of the [base file](README.md#base-file) fails with `config.enable_nix: line 12: is a string, but must be true or false`:
 
 ```toml
 [config]
@@ -192,14 +198,14 @@ enable_nix = "yes"
 
 <a id="unknown-field"></a>**`unknown-field`**: The file sets a field the format does not have. The example [`unknown-field`](../file.md#example-unknown-field) fails with `step.hello.nedes: unknown field`.
 
-<a id="whole-number"></a>**`whole-number`**: A field that takes a whole number holds a fraction, such as `max_loops = 2.5`, an infinity or NaN, or a value that is not a number. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.max_loops: line 9: 2.5 is not a whole number`:
+<a id="whole-number"></a>**`whole-number`**: A field that takes a whole number holds a fraction, such as `max_loops = 2.5`, an infinity or NaN, or a value that is not a number. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.max_loops: line 11: 2.5 is not a whole number`:
 
 ```toml
 on_fail = "a"
 max_loops = 2.5
 ```
 
-<a id="whole-number-range"></a>**`whole-number-range`**: A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.max_loops: line 9: 1e+300 is not a whole number`:
+<a id="whole-number-range"></a>**`whole-number-range`**: A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.max_loops: line 11: 1e+300 is not a whole number`:
 
 ```toml
 on_fail = "a"

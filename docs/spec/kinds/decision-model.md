@@ -76,6 +76,8 @@ Written as `[step.<name>.questions.<question>]`.
 <a id="example-decision-model"></a>**A decision-model step that gives each open issue a category, for an agent to report on.** (`decision-model`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 

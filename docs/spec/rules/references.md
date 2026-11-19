@@ -7,6 +7,8 @@ What a reference may name, and where it may appear. Every rule is in the [index 
 <a id="env-ref-form"></a>**`env-ref-form`**: An env reference is not `env.<NAME>`, with a variable's name. This file fails with `step.a.url: {{ env.TOKEN.x }}: write a variable as env.<NAME>: letters, digits and _, not starting with a digit`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "api"
@@ -19,6 +21,8 @@ url = "https://example.com/{{ env.TOKEN.x }}"
 <a id="input-ref-form"></a>**`input-ref-form`**: An input reference is not `inputs.<name>`. This file fails with `step.a.run[0]: {{ inputs }}: write an input as inputs.<name>`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -29,6 +33,8 @@ run = ["echo {{ inputs }}"]
 <a id="namespace"></a>**`namespace`**: A reference starts with something other than `inputs`, `steps`, `each` or `env`. This file fails with `step.a.run[0]: {{ vars.HOME }}: "vars" is not a namespace; use inputs, steps, each or env`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -39,6 +45,8 @@ run = ["echo {{ vars.HOME }}"]
 <a id="no-such-input"></a>**`no-such-input`**: A reference names an input the file does not declare. This file fails with `step.a.run[0]: {{ inputs.title }}: no input is named "title"`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "shell"

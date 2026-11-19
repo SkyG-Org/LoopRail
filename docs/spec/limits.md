@@ -32,6 +32,8 @@ Written as `[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-mo
 <a id="example-limits"></a>**Limits by key.** (`limits`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "limits"
 
 [limits.shell]
@@ -52,6 +54,8 @@ run = ["true"]
 <a id="example-limits-provider"></a>**A decision-model limit must name a provider.** (`limits-provider`) Fails to load, breaking [`provider`](rules/limits.md#provider):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "limits"
 
 [limits.decision-model.gpt]
