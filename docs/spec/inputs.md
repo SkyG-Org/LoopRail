@@ -10,8 +10,8 @@ Written as `[inputs]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `static` | table of `<name>` to [static input](#static-input-fields) |  | [0.1.0](proposals/0001.md) | The inputs a caller passes, in the order the file writes them, which is the order a person is asked for them. |
-| `derived` | table of `<name>` to string |  | [0.1.0](proposals/0001.md) | Inputs worked out from the static ones before any step runs: a template that may reference only static inputs, rendered as plain text. A derived input is a string, and may not share a name with a static one. |
+| `static` | table of `<name>` to [static input](#static-input-fields) |  | [0.1.0](proposals/0004.md) | The inputs a caller passes, in the order the file writes them, which is the order a person is asked for them. |
+| `derived` | table of `<name>` to string |  | [0.1.0](proposals/0004.md) | Inputs worked out from the static ones before any step runs: a template that may reference only static inputs, rendered as plain text. A derived input is a string, and may not share a name with a static one. |
 
 ### Static input fields
 
@@ -19,15 +19,15 @@ Written as `inputs.static.<name>`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.1.0](proposals/0001.md) | The input's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int` or `float`. |
-| `description` | string | yes | [0.1.0](proposals/0001.md) | One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it. Must not be blank. |
-| `default` | string, number, or true or false |  | [0.1.0](proposals/0001.md) | The value used when the caller gives none. It must check out against the declaration. An input without one is required. |
-| `values` | list of strings |  | [0.1.0](proposals/0001.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | [0.1.0](proposals/0001.md) | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | [0.1.0](proposals/0001.md) | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | [0.1.0](proposals/0001.md) | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | [0.1.0](proposals/0001.md) | A number's upper bound. Not below `min`. |
-| `items` | - | not allowed | [0.1.0](proposals/0001.md) | Inputs cannot be lists, so they have no items. Setting it fails with `only a list has items`. |
+| `type` | string | yes | [0.1.0](proposals/0004.md) | The input's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int` or `float`. |
+| `description` | string | yes | [0.1.0](proposals/0004.md) | One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it. Must not be blank. |
+| `default` | string, number, or true or false |  | [0.1.0](proposals/0005.md) | The value used when the caller gives none. It must check out against the declaration. An input without one is required. |
+| `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
+| `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
+| `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
+| `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
+| `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
+| `items` | - | not allowed | [0.1.0](proposals/0004.md) | Inputs cannot be lists, so they have no items. Setting it fails with `only a list has items`. |
 
 <a id="example-input-types"></a>**Each input type, with its bounds. An input with a default is optional.** (`input-types`) Loads.
 
@@ -113,3 +113,5 @@ inputs.derived.when: {{ steps.a.status }}: a derived input may only reference a 
 ```
 
 The load rules are in [Rules for inputs](rules/inputs.md) and [Rules for types](rules/types.md).
+
+What this page sets out was brought in by [LRP-0004](proposals/0004.md).

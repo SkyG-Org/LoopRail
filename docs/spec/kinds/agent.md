@@ -117,3 +117,5 @@ Fix it.
 ```
 step.code.env.PATH: PATH is reserved; a step's env may not set PATH, PWD, or a variable starting with LOOPRAIL_, which looprail uses itself
 ```
+
+What this page sets out was brought in by [LRP-0007](../proposals/0007.md).

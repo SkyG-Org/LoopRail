@@ -32,3 +32,5 @@ accept_exit = []
 ```
 step.a.accept_exit: is empty; a gate that accepts no exit code can never pass
 ```
+
+What this page sets out was brought in by [LRP-0010](../proposals/0010.md).

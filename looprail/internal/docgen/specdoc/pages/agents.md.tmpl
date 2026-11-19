@@ -31,3 +31,5 @@ An llm row names a `provider`, a `command` or both. A provider is an ACP harness
 A brief counts as part of the looprail for `--continue`: the checkpoint records the hash of every brief the looprail and the looprails it runs read, by absolute path, along with the hashes of those files and the static inputs. When any of them differs, the run refuses to continue, naming each, as in `the brief <path> changed since the checkpoint`. A checkpoint saved before looprail hashed briefs is refused with `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
 
 {% rulesOf "agents" "briefs" %}
+
+{% lrps 16 %}

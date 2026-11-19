@@ -17,9 +17,9 @@ Written as `[limits]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0001.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
-| `shell` | [limit](#limit-fields) |  | [0.1.0](proposals/0001.md) | Caps shell and shell-gate steps. |
-| `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0001.md) | Caps decision-model steps by the provider of the first `llm` row of their decision model. Each key must be `jev`. |
+| `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
+| `shell` | [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps shell and shell-gate steps. |
+| `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps decision-model steps by the provider of the first `llm` row of their decision model. Each key must be `jev`. |
 
 ### Limit fields
 
@@ -27,7 +27,7 @@ Written as `[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-mo
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `max_parallel` | whole number | yes | [0.1.0](proposals/0001.md) | How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api. At least 1. |
+| `max_parallel` | whole number | yes | [0.1.0](proposals/0023.md) | How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api. At least 1. |
 
 <a id="example-limits"></a>**Limits by key.** (`limits`) Loads.
 
@@ -72,3 +72,5 @@ limits.decision-model.gpt: "gpt" is not a provider; use one of jev
 ```
 
 The load rules are in [Rules for limits](rules/limits.md).
+
+What this page sets out was brought in by [LRP-0023](proposals/0023.md).

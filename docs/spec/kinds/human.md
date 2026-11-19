@@ -35,3 +35,5 @@ needs = ["approve"]
 when = "{{ steps.approve.outputs.answer == 'ship' }}"
 run = ["echo shipping"]
 ```
+
+What this page sets out was brought in by [LRP-0012](../proposals/0012.md).

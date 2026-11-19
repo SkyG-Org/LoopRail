@@ -518,7 +518,7 @@ func TestASinceNeedsAnImplementedOrAcceptedLRP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "the since of step.when names LRP-0001, which is draft; name an implemented or accepted LRP"
+	want := "the since of metadata.name names LRP-0001, which is draft; name an implemented or accepted LRP"
 	if err := checkSince(spec.SinceTable, slices.Sorted(maps.Keys(fields)), set); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("want %q, got %v", want, err)
 	}
@@ -777,7 +777,7 @@ func TestFieldTablesMarkADeprecatedField(t *testing.T) {
 	if i < 0 {
 		t.Fatal("no steps.md page")
 	}
-	want := "| `when` | string |  | [0.1.0](proposals/0001.md) | **Deprecated** since 0.1.0 by [LRP-0001](proposals/0001.md), and removed in the next major. Use `needs` instead. Not for "
+	want := "| `when` | string |  | [0.1.0](proposals/0019.md) | **Deprecated** since 0.1.0 by [LRP-0001](proposals/0001.md), and removed in the next major. Use `needs` instead. Not for "
 	if !bytes.Contains(pages[i].Text, []byte(want)) {
 		t.Errorf("steps.md has no row %q", want)
 	}

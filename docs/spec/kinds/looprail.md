@@ -27,8 +27,8 @@ Written as `[[step.<name>.override]]`, after its `[[step.<name>]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0001.md) | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
-| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0001.md) | The agent that replaces theirs. A later override that matches wins. |
+| `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0015.md) | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
+| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces theirs. A later override that matches wins. |
 
 <a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches.** (`looprail-step`) Loads.
 
@@ -173,3 +173,5 @@ step.change.when: a looprail step has no when
 ```
 
 The load rules are in [Rules for looprail steps](../rules/looprail-steps.md).
+
+What this page sets out was brought in by [LRP-0015](../proposals/0015.md).
