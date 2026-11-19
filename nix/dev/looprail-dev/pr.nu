@@ -14,22 +14,7 @@ export def "main pr open" [
   issue: int # the issue the pull request closes
   title: string # the pull request's title
 ] {
-  let top = root
-  let branch = ^git -C $top branch --show-current | str trim
-  if $branch in ["" "main"] {
-    error make --unspanned { msg: $"($top) is not on a work branch." }
-  }
-  if (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
-    error make --unspanned { msg: $"($branch) has no commit beyond origin/main, so there is nothing for a pull request." }
-  }
-  push-branch $top
-  let existing = ^gh pr view $branch --json url,state | complete
-  let url = if $existing.exit_code == 0 and ($existing.stdout | from json | get state) == "OPEN" {
-    $existing.stdout | from json | get url
-  } else {
-    ^gh pr create --draft --base main --head $branch --title $title --body $"Closes #($issue)" | str trim | lines | last
-  }
-  { url: $url } | to json --raw
+  { url: (open-draft-pr (root) $title $"Closes #($issue)") } | to json --raw
 }
 
 # Push the branch, mark its pull request ready and merge it with a merge commit.

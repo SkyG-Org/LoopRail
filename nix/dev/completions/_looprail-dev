@@ -37,6 +37,13 @@ _looprail_dev_use() {
       'open:push the branch and open a draft pull request'
       'merge:push the branch and merge its pull request'
     ) ;;
+    ci) subcommands=(
+      "check:check main's latest CI run and name a fix when it is red"
+      'diagnose:write the coder task from the latest failed CI run'
+      'pr-open:push the fix branch and open a draft pull request'
+      'run:run the CI workflow on a branch and report whether it passed'
+      'verdict:pass only when the CI run had no problems'
+    ) ;;
     wave) subcommands=(
       'plan:plan the first wave with an open ticket'
       'done:exit 1 when the next wave should run'
@@ -82,6 +89,14 @@ _looprail_dev_use() {
           _arguments '1:issue:' '2:title:' ;;
         'pr merge')
           _arguments '1:url:' ;;
+        'ci check')
+          _arguments '--interval=[how often to look at a run still going]:interval:' '--timeout=[how long to wait for it]:timeout:' '1:branch:' '2:root:_files -/' ;;
+        'ci diagnose' | 'ci pr-open')
+          _arguments '1:branch:' '2:worktree:_files -/' ;;
+        'ci run')
+          _arguments '--interval=[how often to look at the run]:interval:' '--timeout=[how long to wait for it]:timeout:' '1:branch:' ;;
+        'ci verdict')
+          _arguments '1:problems:' ;;
         'wave plan')
           _arguments '1:waves:' '2:root:_files -/' ;;
         'wave done')
@@ -119,6 +134,7 @@ _looprail_dev() {
     'branch:the local main and commits on the current branch'
     'ticket:GitHub issues as work for single-ticket'
     "pr:the branch's pull request"
+    "ci:main's CI and the branch that fixes it"
     'wave:tickets run in waves'
     'scope:a task scoped into waves of parallel tasks'
     'release:releasing looprail from main'
@@ -146,7 +162,7 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel)' ;;
-        diff | task | review | worktree | merge | branch | ticket | pr | wave | scope | release)
+        diff | task | review | worktree | merge | branch | ticket | pr | ci | wave | scope | release)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac
