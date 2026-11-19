@@ -6,8 +6,8 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 
 | LRP | Title | Status | Type | Since | `page` |
 |---|---|---|---|---|---|
-| [LRP-0000](0000.md) | Spec proposals | accepted | clarification |  | `proposals/0000` |
-| [LRP-0001](0001.md) | Spec versioning | accepted | breaking |  | `proposals/0001` |
+| [LRP-0000](0000.md) | Spec proposals | implemented | clarification | 0.1.0 | `proposals/0000` |
+| [LRP-0001](0001.md) | Spec versioning | implemented | breaking | 0.1.0 | `proposals/0001` |
 
 ## Migration guides
 

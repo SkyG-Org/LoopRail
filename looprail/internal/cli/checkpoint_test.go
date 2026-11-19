@@ -198,13 +198,21 @@ func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 }
 
 func TestContinueRefusalNamesBothSpecVersions(t *testing.T) {
-	versioned := strings.Replace(checkpointLooprail, `name = "ck"`, "[metadata]\nname = \"ck\"\nspec_version = \"0.0.1\"", 1)
-	sp := stopMidway(t, versioned)
-	b, err := os.ReadFile(sp.wf)
+	sp := stopMidway(t, checkpointLooprail)
+	path := filepath.Join(sp.dir, rundir.CheckpointFile)
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sp.wf, []byte(strings.Replace(string(b), `"0.0.1"`, `"0.1.0"`, 1)), 0o644); err != nil {
+	var ck map[string]any
+	if err := json.Unmarshal(b, &ck); err != nil {
+		t.Fatal(err)
+	}
+	ck["spec_version"], ck["hash"] = "0.0.1", "older"
+	if b, err = json.Marshal(ck); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, sp.inputs)

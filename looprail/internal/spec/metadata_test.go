@@ -26,18 +26,19 @@ func TestMetadataLoads(t *testing.T) {
 	}
 }
 
-func TestRootNameStillLoads(t *testing.T) {
-	f, err := parse(t, "name = \"old\"\ndescription = \"An old file.\"\n"+metaStep)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.Name != "old" || f.Description != "An old file." || f.SpecVersion != "" {
-		t.Errorf("name %q, description %q, spec version %q", f.Name, f.Description, f.SpecVersion)
-	}
-
-	f, err = Parse([]byte(`{"name": "old", "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}}`), Source{JSON: true})
-	if err != nil || f.Name != "old" || f.SpecVersion != "" {
-		t.Errorf("JSON: %+v, %v", f, err)
+func TestUnversionedFileFailsWithOneError(t *testing.T) {
+	const want = `this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = "0.1.0". See migration 0.1.0`
+	for form, load := range map[string]func() (*File, error){
+		"toml": func() (*File, error) { return parse(t, "name = \"old\"\ndescription = \"An old file.\"\n"+metaStep) },
+		"json": func() (*File, error) {
+			return Parse([]byte(`{"name": "old", "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}}`), Source{JSON: true})
+		},
+	} {
+		_, err := load()
+		var errs Errors
+		if !errors.As(err, &errs) || len(errs) != 1 || errs[0].Rule != "spec-unversioned" || errs[0].Msg != want {
+			t.Errorf("%s: %v", form, err)
+		}
 	}
 }
 
@@ -62,9 +63,9 @@ func TestMetadataRules(t *testing.T) {
 		{"blank name", meta(`spec_version = "0.1.0"`, `name = " "`) + metaStep, "metadata.name", "name-required", "is required"},
 		{"unknown key", meta(`spec_version = "0.1.0"`, name, `owner = "me"`) + metaStep, "metadata.owner", "metadata-unknown-key", `"owner" is not a metadata key; use spec_version, name or description`},
 		{"unknown table", meta(`spec_version = "0.1.0"`, name, "[metadata.owner]", `who = "me"`) + metaStep, "metadata.owner", "metadata-unknown-key", `"owner" is not a metadata key`},
-		{"name at both", "name = \"x\"\n" + meta(`spec_version = "0.1.0"`, name) + metaStep, "name", "metadata-and-root", "is set both here and in [metadata]; set it only in [metadata]"},
-		{"description at both", "description = \"d\"\n" + meta(`spec_version = "0.1.0"`, name) + metaStep, "description", "metadata-and-root", "is set both here and in [metadata]"},
-		{"no name anywhere", metaStep, "name", "name-required", "is required"},
+		{"name at the top too", "name = \"x\"\n" + meta(`spec_version = "0.1.0"`, name) + metaStep, "name", "unknown-field", "unknown field"},
+		{"no metadata and no name", "description = \"d\"\n" + metaStep, "metadata", "metadata-required", "is required"},
+		{"no metadata at all", metaStep, "metadata", "metadata-required", "is required"},
 	} {
 		_, err := parse(t, tt.text)
 		var errs Errors
@@ -89,7 +90,8 @@ func TestMetadataRulesJSON(t *testing.T) {
 		{"bad format", `{"metadata": {"spec_version": "0.1", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-version-format"},
 		{"too new", `{"metadata": {"spec_version": "0.2.0", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-too-new"},
 		{"newer major", `{"metadata": {"spec_version": "1.0.0", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-major"},
-		{"name at both", `{"name": "x", "metadata": {"spec_version": "0.1.0", "name": "x"}, ` + step + `}`, "name", "metadata-and-root"},
+		{"unversioned", `{"name": "x", ` + step + `}`, "", "spec-unversioned"},
+		{"no metadata", `{` + step + `}`, "metadata", "metadata-required"},
 		{"unknown key", `{"metadata": {"spec_version": "0.1.0", "name": "x", "owner": "me"}, ` + step + `}`, "metadata.owner", "metadata-unknown-key"},
 	} {
 		_, err := Parse([]byte(tt.text), Source{JSON: true})
@@ -118,7 +120,7 @@ func TestNestedLooprailsCheckTheirOwnVersion(t *testing.T) {
 	for _, tt := range []struct {
 		name, child, version, want string
 	}{
-		{name: "unversioned child", child: "name = \"child\"\n" + metaStep},
+		{name: "unversioned child", child: "name = \"child\"\n" + metaStep, want: "this file follows the unversioned spec from before 0.1.0"},
 		{name: "same version", child: "[metadata]\nspec_version = \"0.1.0\"\nname = \"child\"\n" + metaStep, version: "0.1.0"},
 		{name: "too new", child: "[metadata]\nspec_version = \"0.2.0\"\nname = \"child\"\n" + metaStep, want: "metadata.spec_version: this file needs spec 0.2.0"},
 		{name: "bad format", child: "[metadata]\nspec_version = \"0.1\"\nname = \"child\"\n" + metaStep, want: `metadata.spec_version: "0.1" is not MAJOR.MINOR.PATCH`},

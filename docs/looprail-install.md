@@ -176,5 +176,5 @@ name = "code"
 description = "Builds the change."
 ```
 
-- A file may not set both forms.
-- A file without `[metadata]` still loads but is deprecated.
+- A file without `[metadata]` no longer loads. One with a root `name` fails with the single error `spec-unversioned`, which points to the 0.1.0 migration guide (`looprail spec migrations/0.1.0`, or `get_looprail_migration` over MCP).
+- A root `name` or `description` next to `[metadata]` is an unknown field.

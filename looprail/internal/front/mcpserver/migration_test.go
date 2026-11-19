@@ -136,6 +136,23 @@ func TestValidateNamesTheMigrationOfAnUnversionedFile(t *testing.T) {
 	}
 }
 
+func TestValidateReportsAnUnversionedFileWithOneError(t *testing.T) {
+	project := t.TempDir()
+	writeLooprail(t, project, "old.toml", unversionedText)
+	h := startAliases(t, project, t.TempDir(), false)
+
+	got, _ := h.call("validate_looprail", map[string]any{"file": ".agents/looprails/old.toml"})
+	if !strings.Contains(got, "spec-unversioned") || !strings.Contains(got, "See migration 0.1.0") {
+		t.Errorf("validate_looprail does not report spec-unversioned:\n%s", got)
+	}
+	if strings.Contains(got, "unknown field") {
+		t.Errorf("validate_looprail reports more than spec-unversioned:\n%s", got)
+	}
+	if !strings.Contains(lastSection(got), "get_looprail_migration") {
+		t.Errorf("validate_looprail does not point to get_looprail_migration:\n%s", got)
+	}
+}
+
 func TestResourcesListTheMigrationsAndProposals(t *testing.T) {
 	h := startAliases(t, t.TempDir(), t.TempDir(), false)
 	res, err := h.sess.ListResources(context.Background(), nil)

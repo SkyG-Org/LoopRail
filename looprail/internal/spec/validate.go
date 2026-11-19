@@ -30,7 +30,7 @@ func validate(f *File, keys []toml.Key) Errors {
 	v := &validator{f: f, byName: map[string]*Step{}}
 	v.since(keys)
 	if strings.TrimSpace(f.Name) == "" {
-		v.add(v.f.nameField(), ruleNameRequired)
+		v.add("metadata.name", ruleNameRequired)
 	}
 	if len(f.Steps) == 0 {
 		v.add("step", ruleNoSteps)
