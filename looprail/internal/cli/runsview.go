@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -101,7 +102,11 @@ func refreshSoon() tea.Cmd {
 type runsView struct {
 	project  string
 	color    bool
+	all      []runInfo
 	runs     []runInfo
+	filter   int
+	sortBy   int
+	desc     bool
 	list     picker
 	open     bool
 	detail   runDetail
@@ -115,28 +120,91 @@ type runsView struct {
 	chosen   runDetail
 }
 
+var runFilters = []struct {
+	name string
+	keep func(runInfo) bool
+}{
+	{"all", func(runInfo) bool { return true }},
+	{"unfinished", func(r runInfo) bool { return r.State == "unfinished" }},
+	{"passed", func(r runInfo) bool { return r.State == "passed" }},
+	{"failed", func(r runInfo) bool { return strings.HasPrefix(r.State, "failed") }},
+	{"resumable", func(r runInfo) bool { return r.Resumable }},
+}
+
+// runSorts are the keys the list sorts by, each with the way it starts:
+// newest first for started, and A to Z for the others.
+var runSorts = []struct {
+	name string
+	desc bool
+	less func(a, b runInfo) bool
+}{
+	{"started", true, func(a, b runInfo) bool { return a.Started.Before(b.Started) }},
+	{"looprail", false, func(a, b runInfo) bool { return a.Looprail < b.Looprail }},
+	{"state", false, func(a, b runInfo) bool { return a.State < b.State }},
+	{"run", false, func(a, b runInfo) bool { return a.Run < b.Run }},
+}
+
+const runsHelp = "↑/↓ move · / search · n/N next · f filter · s/S sort · u update · enter open · q quit"
+
 func newRunsView(project string, runs []runInfo, color bool, stop func(dir string) error) runsView {
-	m := runsView{project: project, color: color, stop: stop}
+	m := runsView{project: project, color: color, stop: stop, desc: runSorts[0].desc}
 	m.setRuns(runs)
 	return m
 }
 
 func (m *runsView) setRuns(runs []runInfo) {
-	sel, height := 0, m.list.height
+	m.all = runs
+	m.show()
+}
+
+// show lays out the runs the filter keeps, in the sort's order, keeping the
+// search, and the selected run where it is still shown.
+func (m *runsView) show() {
+	var shown []runInfo
+	for _, r := range m.all {
+		if runFilters[m.filter].keep(r) {
+			shown = append(shown, r)
+		}
+	}
+	less := runSorts[m.sortBy].less
+	sort.SliceStable(shown, func(i, j int) bool {
+		if m.desc {
+			return less(shown[j], shown[i])
+		}
+		return less(shown[i], shown[j])
+	})
+	sel, old := 0, m.list
 	if len(m.runs) > 0 {
-		name := m.runs[m.list.sel].Run
-		sel = min(m.list.sel, max(len(runs)-1, 0))
-		for i, r := range runs {
+		name := m.runs[old.sel].Run
+		sel = min(old.sel, max(len(shown)-1, 0))
+		for i, r := range shown {
 			if r.Run == name {
 				sel = i
 			}
 		}
 	}
-	m.runs = runs
-	m.list = newPicker(runs, m.project, m.color)
-	m.list.title, m.list.help = "Runs", "↑/↓ move · enter open · q quit"
-	m.list.sel, m.list.height = sel, height
+	m.runs = shown
+	m.list = newPicker(shown, m.project, m.color)
+	m.list.title, m.list.help = m.title(), runsHelp
+	m.list.sel, m.list.height, m.list.find = sel, old.height, old.find
+	m.list.find.typing, m.list.find.note = false, ""
 	m.list.scroll()
+}
+
+// title is the list's title: how many runs it shows, its filter and its sort.
+func (m runsView) title() string {
+	t := fmt.Sprintf("Runs (%d)", len(m.all))
+	if len(m.runs) != len(m.all) {
+		t = fmt.Sprintf("Runs (%d of %d)", len(m.runs), len(m.all))
+	}
+	if m.filter != 0 {
+		t += " · state: " + runFilters[m.filter].name
+	}
+	arrow := "↑"
+	if m.desc {
+		arrow = "↓"
+	}
+	return t + " · sort: " + runSorts[m.sortBy].name + " " + arrow
 }
 
 func (m *runsView) reload() {
@@ -177,19 +245,42 @@ func (m runsView) quit() (tea.Model, tea.Cmd) {
 }
 
 func (m runsView) listKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "q", "esc":
-		return m.quit()
-	case "enter":
+	m.note = ""
+	if !m.list.find.typing {
+		switch msg.String() {
+		case "q", "esc":
+			return m.quit()
+		case "enter":
+			if len(m.runs) == 0 {
+				return m, nil
+			}
+			return m.openRun(m.runs[m.list.sel]), nil
+		case "f":
+			m.filter = (m.filter + 1) % len(runFilters)
+			m.show()
+			return m, nil
+		case "s":
+			m.sortBy = (m.sortBy + 1) % len(runSorts)
+			m.desc = runSorts[m.sortBy].desc
+			m.show()
+			return m, nil
+		case "S":
+			m.desc = !m.desc
+			m.show()
+			return m, nil
+		case "u":
+			m.reload()
+			if m.note == "" {
+				m.note = "updated"
+			}
+			return m, nil
+		}
 		if len(m.runs) == 0 {
 			return m, nil
 		}
-		return m.openRun(m.runs[m.list.sel]), nil
 	}
-	if len(m.runs) > 0 {
-		l, _ := m.list.Update(msg)
-		m.list = l.(picker)
-	}
+	l, _ := m.list.Update(msg)
+	m.list = l.(picker)
 	return m, nil
 }
 
@@ -296,7 +387,7 @@ func (m runsView) refreshed() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.reload()
-	for _, r := range m.runs {
+	for _, r := range m.all {
 		if r.Run != m.detail.info.Run {
 			continue
 		}
@@ -330,8 +421,10 @@ func (m runsView) View() string {
 		return ""
 	case m.open:
 		return m.detailView()
+	case len(m.all) == 0:
+		return m.paint(bold, "Runs") + noteText(m.note) + "\nNo runs under " + rundir.RunsDir(m.project) + "\n" + m.paint(dim, "u update · q quit")
 	case len(m.runs) == 0:
-		return m.paint(bold, "Runs") + noteText(m.note) + "\nNo runs under " + rundir.RunsDir(m.project) + "\n" + m.paint(dim, "q quit")
+		return m.paint(bold, m.title()) + noteText(m.note) + "\nNo run is " + runFilters[m.filter].name + ".\n" + m.paint(dim, "f filter · u update · q quit")
 	}
 	l := m.list
 	l.title += noteText(m.note)

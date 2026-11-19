@@ -150,7 +150,8 @@ func writeRuns(w io.Writer, runs []runInfo, project string, color bool) {
 }
 
 // runsTable lays the runs out as a table: the header line, and each run's
-// lines. A run's inputs run down its INPUTS cell, one per line. Cells are
+// lines. A run's inputs run down its INPUTS cell, one per line, each value cut
+// to inputCut runes. Cells are
 // padded before they are colored, so the escape codes never throw the
 // columns off.
 func runsTable(runs []runInfo, project string, color bool) (string, [][]string) {
@@ -162,7 +163,8 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 		return code + s + reset
 	}
 	type cell struct{ text, code string }
-	header := []cell{{"RUN", bold}, {"LOOPRAIL", bold}, {"FILE", bold}, {"INPUTS", bold}, {"STARTED", bold}, {"STATE", bold}, {"STEPS", bold}, {"CHECKPOINT", bold}}
+	header := []cell{{"RUN", bold}, {"STARTED", bold}, {"LOOPRAIL", bold}, {"STATE", bold}, {"STEPS", bold}, {"CHECKPOINT", bold}, {"FILE", bold}, {"INPUTS", bold}}
+	inputs := len(header) - 1
 	rows := [][][]cell{{header}}
 	for _, r := range runs {
 		cp := cell{"-", dim}
@@ -170,13 +172,13 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 			cp = cell{"yes", green}
 		}
 		var block [][]cell
-		for i, l := range inputLines(r.Inputs) {
+		for i, l := range tableInputs(r.Inputs) {
 			if i > 0 {
-				block = append(block, []cell{{}, {}, {}, {l, ""}, {}, {}, {}, {}})
+				block = append(block, []cell{{}, {}, {}, {}, {}, {}, {}, {l, ""}})
 				continue
 			}
-			block = append(block, []cell{{r.Run, cyan + bold}, {r.Looprail, ""}, {dash(relTo(abs, r.File)), dim},
-				{l, ""}, {r.Started.Local().Format("01-02 15:04"), dim}, {r.State, stateColor(r.State)}, {r.Steps, ""}, cp})
+			block = append(block, []cell{{r.Run, cyan + bold}, {r.Started.Local().Format("2006-01-02 15:04"), dim},
+				{r.Looprail, ""}, {r.State, stateColor(r.State)}, {r.Steps, ""}, cp, {dash(relTo(abs, r.File)), dim}, {l, ""}})
 		}
 		rows = append(rows, block)
 	}
@@ -192,17 +194,15 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 		var b strings.Builder
 		for i, c := range row {
 			text := c.text
-			if i == len(row)-1 {
-				b.WriteString(paint(c.code, text))
-				break
-			}
-			if body && i == 3 && strings.Contains(text, "=") && color {
+			if body && i == inputs && strings.Contains(text, "=") && color {
 				k, v, _ := strings.Cut(text, "=")
 				b.WriteString(blue + k + reset + "=" + v)
 			} else {
 				b.WriteString(paint(c.code, text))
 			}
-			b.WriteString(strings.Repeat(" ", width[i]-len([]rune(text))+2))
+			if i < len(row)-1 {
+				b.WriteString(strings.Repeat(" ", width[i]-len([]rune(text))+2))
+			}
 		}
 		return strings.TrimRight(b.String(), " ")
 	}
@@ -371,18 +371,29 @@ func dash(s string) string {
 	return s
 }
 
-// inputLines is a run's inputs as key=value lines, sorted by key, with a
-// line longer than inputWidth wrapped onto the next.
-func inputLines(in map[string]any) []string {
-	const inputWidth = 60
+type inputPair struct{ key, value string }
+
+// inputPairs is a run's inputs sorted by key, each value on one line.
+func inputPairs(in map[string]any) []inputPair {
 	keys := make([]string, 0, len(in))
 	for k := range in {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	out := make([]inputPair, len(keys))
+	for i, k := range keys {
+		out[i] = inputPair{k, strings.Join(strings.Fields(fmt.Sprint(in[k])), " ")}
+	}
+	return out
+}
+
+// inputLines is a run's inputs as key=value lines, with a line longer than
+// inputWidth wrapped onto the next.
+func inputLines(in map[string]any) []string {
+	const inputWidth = 60
 	var out []string
-	for _, k := range keys {
-		line := []rune(strings.Join(strings.Fields(fmt.Sprintf("%s=%v", k, in[k])), " "))
+	for _, kv := range inputPairs(in) {
+		line := []rune(kv.key + "=" + kv.value)
 		for len(line) > inputWidth {
 			out = append(out, string(line[:inputWidth]))
 			line = line[inputWidth:]
@@ -393,6 +404,35 @@ func inputLines(in map[string]any) []string {
 		return []string{"-"}
 	}
 	return out
+}
+
+const inputCut = 100
+
+// tableInputs is a run's inputs as key=value lines, one per input, with a
+// value longer than inputCut runes cut to fit, ending in "…".
+func tableInputs(in map[string]any) []string {
+	var out []string
+	for _, kv := range inputPairs(in) {
+		v := []rune(kv.value)
+		if len(v) > inputCut {
+			v = append(v[:inputCut-1], '…')
+		}
+		out = append(out, kv.key+"="+string(v))
+	}
+	if len(out) == 0 {
+		return []string{"-"}
+	}
+	return out
+}
+
+// runText is what a search of the runs looks in: the run's id, looprail,
+// file, state and full input values.
+func runText(r runInfo) string {
+	parts := []string{r.Run, r.Looprail, r.File, r.State}
+	for _, kv := range inputPairs(r.Inputs) {
+		parts = append(parts, kv.value)
+	}
+	return strings.Join(parts, "\n")
 }
 
 // relTo shortens a file under base to a path relative to it.
