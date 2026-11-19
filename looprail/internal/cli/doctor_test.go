@@ -23,6 +23,8 @@ func TestDoctor(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	good := agentVector(t, "-models", "small,big")
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [inputs.static]
@@ -36,6 +38,8 @@ brief = "brief.md"
 `, good))
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "d"
 
 [inputs.static]
@@ -70,6 +74,8 @@ func TestDoctorFails(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "d"
 
 [[step.code]]
@@ -119,7 +125,7 @@ provider = "jev"
 		t.Errorf("exit %d", code)
 	}
 
-	os.WriteFile(wf, []byte("name = \"d\"\n[[step.x]]\nkind = \"agent\"\ndescription = \"Runs x.\"\n"), 0o644)
+	os.WriteFile(wf, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"d\"\n[[step.x]]\nkind = \"agent\"\ndescription = \"Runs x.\"\n"), 0o644)
 	if code, _, errOut := doctor(t, wf); code != 2 || !strings.Contains(errOut, "step.x.agent: an agent step needs agent") {
 		t.Errorf("invalid file: exit %d, %s", code, errOut)
 	}
@@ -136,6 +142,8 @@ func TestDoctorClaudeAgentACP(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "d"
 
 [[step.code]]

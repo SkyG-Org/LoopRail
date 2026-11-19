@@ -1,3 +1,5 @@
+[metadata]
+spec_version = "0.1.0"
 name = "worktree"
 description = "Makes the worktree and branch for a change from an up-to-date origin/main, or keeps the one an earlier run made."
 

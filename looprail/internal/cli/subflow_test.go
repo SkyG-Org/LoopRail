@@ -52,6 +52,8 @@ func writeChild(t *testing.T, dir, text string) string {
 func TestLooprailStepForEachWithOverride(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "change"
 
 [inputs.static]
@@ -74,6 +76,8 @@ needs = ["code"]
 run = ["echo {{ inputs.slug }}={{ steps.code.outputs.message }} >> %s/results"]
 `, agentVector(t, "-models", "m1", "-reply", `{"message":"first"}`), work))
 	wf := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.intake]]
@@ -127,6 +131,8 @@ run = ["true"]
 func TestLooprailStepSharesLimitsAcrossTheRun(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [inputs.static]
@@ -141,6 +147,8 @@ description = "Runs one."
 run = ["mkdir %[1]s/lock || exit 9; sleep 0.2; rmdir %[1]s/lock; echo {{ inputs.item }} >> %[1]s/done"]
 `, work))
 	wf := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "parent"
 
 [[step.list]]
@@ -170,6 +178,8 @@ needs = ["list"]
 func TestLooprailStepContinuesOnItsOwnRecord(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.steps]]
@@ -181,6 +191,8 @@ run = [
 ]
 `, work))
 	sp := stopped{wf: writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "parent"
 
 [[step.first]]
@@ -213,6 +225,8 @@ needs = ["first"]
 func TestLooprailStepChildIsValidatedFirst(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), `
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.x]]
@@ -222,6 +236,8 @@ run = ["true"]
 needs = ["nothing"]
 `)
 	wf := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "parent"
 
 [[step.first]]

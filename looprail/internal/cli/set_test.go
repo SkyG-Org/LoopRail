@@ -50,6 +50,8 @@ func TestRunSetReachesTheHarness(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "s"
 
 [[step.code]]
@@ -146,6 +148,8 @@ func TestRunSetEnvOverridesTheFile(t *testing.T) {
 	envFile := filepath.Join(t.TempDir(), "env")
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "s"
 
 [[step.code]]
@@ -178,6 +182,8 @@ func TestDoctorSetEnv(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "s"
 
 [[step.code]]
@@ -215,6 +221,8 @@ func TestContinueWithOtherEnvValues(t *testing.T) {
 	first, second := filepath.Join(envDir, "first"), filepath.Join(envDir, "second")
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "ck"
 
 [inputs.static]
@@ -320,6 +328,8 @@ func TestRunSetIdleLimit(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	agent := agentVector(t, "-air", "-before", acptest.Script("spawn:b1:shell:sleep 600"), "-reply", "I'll wait for the background notification.")
 	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "s"
 
 [[step.code]]

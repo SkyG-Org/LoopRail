@@ -7,6 +7,8 @@ Where a reference may sit in a shell command. Every rule is in the [index of loa
 <a id="shell-backslash"></a>**`shell-backslash`**: A reference in a shell command comes right after a `\`. This file fails with `step.a.run[0]: {{ inputs.title }} follows a backslash, which would undo its quoting`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [inputs.static]
 title = { type = "string", description = "The title." }
