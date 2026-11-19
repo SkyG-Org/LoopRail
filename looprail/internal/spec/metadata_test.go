@@ -1,0 +1,141 @@
+package spec
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+const metaStep = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
+
+func TestMetadataLoads(t *testing.T) {
+	toml := "[metadata]\nspec_version = \"0.1.0\"\nname = \"hello\"\ndescription = \"Says hello.\"\n" + metaStep
+	json := `{"metadata": {"spec_version": "0.1.0", "name": "hello", "description": "Says hello."}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}}`
+	for form, load := range map[string]func() (*File, error){
+		"toml": func() (*File, error) { return parse(t, toml) },
+		"json": func() (*File, error) { return Parse([]byte(json), Source{JSON: true}) },
+	} {
+		f, err := load()
+		if err != nil {
+			t.Errorf("%s: %v", form, err)
+			continue
+		}
+		if f.Name != "hello" || f.Description != "Says hello." || f.SpecVersion != "0.1.0" {
+			t.Errorf("%s: name %q, description %q, spec version %q", form, f.Name, f.Description, f.SpecVersion)
+		}
+	}
+}
+
+func TestRootNameStillLoads(t *testing.T) {
+	f, err := parse(t, "name = \"old\"\ndescription = \"An old file.\"\n"+metaStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Name != "old" || f.Description != "An old file." || f.SpecVersion != "" {
+		t.Errorf("name %q, description %q, spec version %q", f.Name, f.Description, f.SpecVersion)
+	}
+
+	f, err = Parse([]byte(`{"name": "old", "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}}`), Source{JSON: true})
+	if err != nil || f.Name != "old" || f.SpecVersion != "" {
+		t.Errorf("JSON: %+v, %v", f, err)
+	}
+}
+
+func TestMetadataRules(t *testing.T) {
+	meta := func(lines ...string) string {
+		return "[metadata]\n" + strings.Join(lines, "\n") + "\n"
+	}
+	const name = `name = "x"`
+	for _, tt := range []struct {
+		name, text, field, rule, msg string
+	}{
+		{"missing spec_version", meta(name) + metaStep, "metadata.spec_version", "spec-version-required", `is required; add spec_version = "0.1.0"`},
+		{"blank spec_version", meta(name, `spec_version = ""`) + metaStep, "metadata.spec_version", "spec-version-required", `is required; add spec_version = "0.1.0"`},
+		{"v prefix", meta(name, `spec_version = "v0.1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"v0.1" is not MAJOR.MINOR.PATCH, such as "0.1.0"`},
+		{"two parts", meta(name, `spec_version = "0.1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"0.1" is not MAJOR.MINOR.PATCH, such as "0.1.0"`},
+		{"pre-release", meta(name, `spec_version = "0.1.0-rc1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"0.1.0-rc1" is not MAJOR.MINOR.PATCH`},
+		{"newer minor", meta(name, `spec_version = "0.2.0"`) + metaStep, "metadata.spec_version", "spec-too-new", "this file needs spec 0.2.0; this looprail supports up to 0.1.0, so upgrade looprail"},
+		{"newer patch", meta(name, `spec_version = "0.1.1"`) + metaStep, "metadata.spec_version", "spec-too-new", "this file needs spec 0.1.1; this looprail supports up to 0.1.0, so upgrade looprail"},
+		{"newer major", meta(name, `spec_version = "1.0.0"`) + metaStep, "metadata.spec_version", "spec-major", "this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail"},
+		{"too new hides the rest", meta(name, `spec_version = "0.2.0"`, `owner = "me"`), "metadata.spec_version", "spec-too-new", "this file needs spec 0.2.0"},
+		{"missing name", meta(`spec_version = "0.1.0"`) + metaStep, "metadata.name", "name-required", "is required"},
+		{"blank name", meta(`spec_version = "0.1.0"`, `name = " "`) + metaStep, "metadata.name", "name-required", "is required"},
+		{"unknown key", meta(`spec_version = "0.1.0"`, name, `owner = "me"`) + metaStep, "metadata.owner", "metadata-unknown-key", `"owner" is not a metadata key; use spec_version, name or description`},
+		{"unknown table", meta(`spec_version = "0.1.0"`, name, "[metadata.owner]", `who = "me"`) + metaStep, "metadata.owner", "metadata-unknown-key", `"owner" is not a metadata key`},
+		{"name at both", "name = \"x\"\n" + meta(`spec_version = "0.1.0"`, name) + metaStep, "name", "metadata-and-root", "is set both here and in [metadata]; set it only in [metadata]"},
+		{"description at both", "description = \"d\"\n" + meta(`spec_version = "0.1.0"`, name) + metaStep, "description", "metadata-and-root", "is set both here and in [metadata]"},
+		{"no name anywhere", metaStep, "name", "name-required", "is required"},
+	} {
+		_, err := parse(t, tt.text)
+		var errs Errors
+		if !errors.As(err, &errs) || len(errs) != 1 {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		e := errs[0]
+		if e.Field != tt.field || e.Rule != tt.rule || !strings.Contains(e.Msg, tt.msg) {
+			t.Errorf("%s: %+v", tt.name, e)
+		}
+	}
+}
+
+func TestMetadataRulesJSON(t *testing.T) {
+	const step = `"step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}`
+	for _, tt := range []struct {
+		name, text, field, rule string
+	}{
+		{"missing spec_version", `{"metadata": {"name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-version-required"},
+		{"empty metadata", `{"metadata": {}, ` + step + `}`, "metadata.spec_version", "spec-version-required"},
+		{"bad format", `{"metadata": {"spec_version": "0.1", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-version-format"},
+		{"too new", `{"metadata": {"spec_version": "0.2.0", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-too-new"},
+		{"newer major", `{"metadata": {"spec_version": "1.0.0", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-major"},
+		{"name at both", `{"name": "x", "metadata": {"spec_version": "0.1.0", "name": "x"}, ` + step + `}`, "name", "metadata-and-root"},
+		{"unknown key", `{"metadata": {"spec_version": "0.1.0", "name": "x", "owner": "me"}, ` + step + `}`, "metadata.owner", "metadata-unknown-key"},
+	} {
+		_, err := Parse([]byte(tt.text), Source{JSON: true})
+		var errs Errors
+		if !errors.As(err, &errs) {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		if !hasError(errs, tt.field, tt.rule) {
+			t.Errorf("%s: %v, want %s from %s", tt.name, errs, tt.field, tt.rule)
+		}
+	}
+}
+
+func hasError(errs Errors, field, rule string) bool {
+	for _, e := range errs {
+		if e.Field == field && e.Rule == rule {
+			return true
+		}
+	}
+	return false
+}
+
+func TestNestedLooprailsCheckTheirOwnVersion(t *testing.T) {
+	const parent = "[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n"
+	for _, tt := range []struct {
+		name, child, version, want string
+	}{
+		{name: "unversioned child", child: "name = \"child\"\n" + metaStep},
+		{name: "same version", child: "[metadata]\nspec_version = \"0.1.0\"\nname = \"child\"\n" + metaStep, version: "0.1.0"},
+		{name: "too new", child: "[metadata]\nspec_version = \"0.2.0\"\nname = \"child\"\n" + metaStep, want: "metadata.spec_version: this file needs spec 0.2.0"},
+		{name: "bad format", child: "[metadata]\nspec_version = \"0.1\"\nname = \"child\"\n" + metaStep, want: `metadata.spec_version: "0.1" is not MAJOR.MINOR.PATCH`},
+	} {
+		dir := writeFiles(t, map[string]string{"parent.toml": parent, "child.toml": tt.child})
+		f, err := loadWithRuns(t, dir, "parent.toml")
+		if tt.want == "" {
+			if err != nil {
+				t.Errorf("%s: %v", tt.name, err)
+			} else if got := f.Step("c").Child.SpecVersion; got != tt.version {
+				t.Errorf("%s: child spec version %q, want %q", tt.name, got, tt.version)
+			}
+			continue
+		}
+		var errs Errors
+		if !errors.As(err, &errs) || len(errs) != 1 || errs[0].Rule != "looprail-invalid" || !strings.Contains(errs[0].Msg, tt.want) {
+			t.Errorf("%s: %v, want %q", tt.name, err, tt.want)
+		}
+	}
+}
