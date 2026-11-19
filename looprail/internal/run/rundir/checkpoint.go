@@ -21,16 +21,42 @@ const CheckpointFile = "checkpoint.json"
 
 // Checkpoint is checkpoint.json: what a run finished, and what it ran.
 type Checkpoint struct {
-	Looprail string `json:"loop"`
-	Hash     string `json:"hash"`
+	Looprail    string `json:"loop"`
+	Hash        string `json:"hash"`
+	SpecVersion string `json:"spec_version,omitempty"`
 	// Files holds the hash of every looprail file the run references, by
-	// the path it is referenced with.
-	Files map[string]string `json:"files,omitempty"`
+	// the path it is referenced with, and SpecVersions the spec_version of
+	// each that has one. A missing version means the file is unversioned.
+	Files        map[string]string `json:"files,omitempty"`
+	SpecVersions map[string]string `json:"spec_versions,omitempty"`
 	// Briefs is always written, so a nil map means an older build saved it.
 	Briefs map[string]string `json:"briefs"`
 	Inputs map[string]any    `json:"inputs"`
 	Saved  time.Time         `json:"saved"`
 	engine.Checkpoint
+}
+
+// Head is what a run of f with these inputs records in its checkpoint
+// besides its progress.
+func Head(f *spec.File, inputs map[string]any) Checkpoint {
+	versions := map[string]string{}
+	childVersions(f, versions)
+	return Checkpoint{
+		Looprail: f.Name, Hash: f.Hash, SpecVersion: f.SpecVersion,
+		Files: f.Files(), SpecVersions: versions, Briefs: f.Briefs(), Inputs: inputs,
+	}
+}
+
+func childVersions(f *spec.File, out map[string]string) {
+	for _, s := range f.Steps {
+		if s.Child == nil {
+			continue
+		}
+		if s.Child.SpecVersion != "" {
+			out[s.Looprail] = s.Child.SpecVersion
+		}
+		childVersions(s.Child, out)
+	}
 }
 
 // ReadCheckpoint reads the checkpoint in a run folder. It returns an error
@@ -88,24 +114,24 @@ func (c *Checkpoint) Finished() []string {
 }
 
 // Mismatch says why a run cannot continue from the checkpoint: the
-// looprail file, a referenced looprail file, a brief or the inputs differ.
-// It is empty when they all match.
-func (c *Checkpoint) Mismatch(hash string, files, briefs map[string]string, inputs map[string]any) string {
+// looprail file, a referenced looprail file, a brief or the inputs differ
+// from now, the Head of this run. It is empty when they all match.
+func (c *Checkpoint) Mismatch(now Checkpoint) string {
 	var why []string
-	if c.Hash != hash {
-		why = append(why, "the looprail file changed since the checkpoint")
+	if c.Hash != now.Hash {
+		why = append(why, mainChanged(c.SpecVersion, now.SpecVersion))
 	}
-	for _, path := range slices.Sorted(maps.Keys(files)) {
-		h := files[path]
-		if c.Files[path] != h {
-			why = append(why, fmt.Sprintf("the referenced looprail %s changed since the checkpoint", path))
+	for _, path := range slices.Sorted(maps.Keys(now.Files)) {
+		if c.Files[path] != now.Files[path] {
+			why = append(why, fmt.Sprintf("the referenced looprail %s%s since the checkpoint", path, changed(c.SpecVersions[path], now.SpecVersions[path])))
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(c.Files)) {
-		if _, ok := files[path]; !ok {
+		if _, ok := now.Files[path]; !ok {
 			why = append(why, fmt.Sprintf("the looprail no longer references %s", path))
 		}
 	}
+	briefs := now.Briefs
 	if c.Briefs == nil && len(briefs) > 0 {
 		why = append(why, "the checkpoint was saved by an older looprail that did not record briefs, so use --fresh")
 		briefs = nil
@@ -124,11 +150,32 @@ func (c *Checkpoint) Mismatch(hash string, files, briefs map[string]string, inpu
 		}
 	}
 	a, _ := json.Marshal(c.Inputs)
-	b, _ := json.Marshal(inputs)
+	b, _ := json.Marshal(now.Inputs)
 	if !bytes.Equal(a, b) {
 		why = append(why, fmt.Sprintf("the inputs differ from the checkpoint's: it has %s, this run has %s", a, b))
 	}
 	return strings.Join(why, "; ")
+}
+
+func mainChanged(was, is string) string {
+	if was == is {
+		return "the looprail file changed since the checkpoint"
+	}
+	return "the looprail" + changed(was, is) + " since the checkpoint"
+}
+
+// changed says how a file's spec version moved, a missing one being
+// unversioned.
+func changed(was, is string) string {
+	switch {
+	case was == is:
+		return " changed"
+	case was == "":
+		return " changed from unversioned to spec " + is
+	case is == "":
+		return " changed from spec " + was + " to unversioned"
+	}
+	return " changed from spec " + was + " to " + is
 }
 
 // CheckpointWriter replaces checkpoint.json atomically each time the engine

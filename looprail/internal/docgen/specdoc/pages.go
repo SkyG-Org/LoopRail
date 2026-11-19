@@ -84,7 +84,7 @@ func defs(records []pageDef) []pageDef {
 		p.Path = pagePath(p.Name)
 		out = append(out, pageDef{Page: p, kind: kind, group: group})
 	}
-	add(Page{Name: IndexName, Title: "looprail files", Summary: "What a looprail is, a first looprail, and every page of the spec."}, "", nil)
+	add(Page{Name: IndexName, Title: "Spec " + spec.Version, Summary: "What a looprail is, a first looprail, and every page of the spec."}, "", nil)
 	for _, p := range subjects {
 		add(p, "", nil)
 	}

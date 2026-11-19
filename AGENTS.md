@@ -21,7 +21,7 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 
 ## Versioning
 
-Versions look like `YYYY.MM.DD-HHMMSS-<commit-sha>`. `nix/packages/version.nix` builds the string from the commit date and short rev (with `-dirty` for uncommitted trees) and passes it to the binary with `-X main.version`. Don't hardcode a version anywhere. `looprail version` prints it, and a plain `go build` reports `dev`.
+Versions look like `YYYY.MM.DD-HHMMSS-<commit-sha>`. `nix/packages/version.nix` builds the string from the commit date and short rev (with `-dirty` for uncommitted trees) and passes it to the binary with `-X main.version`. Don't hardcode a version anywhere. `looprail version` prints it, followed by the spec version, and a plain `go build` reports `dev`.
 
 ## Checks before you finish
 

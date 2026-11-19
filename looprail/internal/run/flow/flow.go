@@ -188,9 +188,10 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Observer:  observers{rec, cfg.Front},
 		RunDir:    cfg.Dir,
 		Output:    cfg.Output,
-		Checkpoints: &rundir.CheckpointWriter{Dir: cfg.Dir, Head: rundir.Checkpoint{
-			Looprail: f.Name, Hash: f.Hash, Files: f.Files(), Briefs: f.Briefs(), Inputs: cfg.Static,
-		}},
+		Checkpoints: &rundir.CheckpointWriter{
+			Dir:  cfg.Dir,
+			Head: rundir.Head(f, cfg.Static),
+		},
 	}
 	if resume != nil {
 		e.Resume = &resume.Checkpoint
@@ -231,7 +232,7 @@ func decide(ctx context.Context, cfg Config) (*rundir.Checkpoint, error) {
 	if !cont {
 		return nil, nil
 	}
-	if why := cp.Mismatch(cfg.File.Hash, cfg.File.Files(), cfg.File.Briefs(), cfg.Static); why != "" {
+	if why := cp.Mismatch(rundir.Head(cfg.File, cfg.Static)); why != "" {
 		refused := &SetupError{Err: fmt.Errorf("cannot continue from the checkpoint in %s: %s", cfg.Dir, why)}
 		if cfg.Force {
 			fmt.Fprintf(cfg.Output, "looprail: continuing anyway (--force): %s\n", why)

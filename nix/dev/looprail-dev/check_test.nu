@@ -360,6 +360,8 @@ def "test release docs pushes main and publishing needs every binary of the HEAD
   assert error { release-version-of $"2026.11.16-205420-($short)-dirty" $commit }
   assert error { release-version-of "dev" $commit }
   assert error { release-version-of "2026.11.16-205420-0000000" $commit }
+  assert equal (binary-version $"2026.11.16-205420-($short) \(spec 0.1.0\)\n") $"2026.11.16-205420-($short)"
+  assert equal (binary-version "dev (spec 0.1.0)") "dev"
   let dir = dist-dir $top
   mkdir $dir
   "linux amd64" | save ($dir | path join looprail-linux-amd64)

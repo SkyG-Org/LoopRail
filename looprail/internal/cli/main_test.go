@@ -411,7 +411,7 @@ func TestCLIErrors(t *testing.T) {
 		code int
 		out  string
 	}{
-		{args: []string{"version"}, code: 0, out: "dev\n"},
+		{args: []string{"version"}, code: 0, out: "dev (spec " + spec.Version + ")\n"},
 		{args: []string{}, code: 2},
 		{args: []string{"frobnicate"}, code: 2},
 		{args: []string{"run", "wf.toml"}, code: 2},
