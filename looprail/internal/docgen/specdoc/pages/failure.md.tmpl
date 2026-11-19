@@ -1,23 +1,92 @@
-A step fails when a command exits non-zero (its error then ends with the last 80 lines of the command's output, at most about 8 KB, and the path of its log), an agent's JSON does not match its outputs, a gate rejects, or a reference has no value. Then:
+A step fails when:
 
-1. **on_fail.** While `max_loops` allows (with no cap when it is unset), the run goes back to the `on_fail` step: that step and everything downstream of it go back to pending, and any of them still running is cancelled. `steps.<name>.loops` counts the runs. A step that failed on a usage limit does not loop; it goes to its failover.
-2. **failover.** When `on_fail` does not apply, `failover = "human"` asks `Step <name> failed: <error>. Continue, or stop?`. The question also carries the failure itself (the error, the end of a failed command's output and the path of its `run-<i>.log`) and the actions the person may choose, `retry`, `skip` and `stop`, plus `feedback` (while retries are left) and `ask` when a failed gate's `on_fail` target, or the gate itself, names an agent whose session is still live. `retry` runs the step again in the same loop, with the answer's text as the person's feedback: an agent or agent-gate step gets its prompt with the error, the summary when the failure or the step's `summary` output has one, and `A person reviewed the failure and says: <feedback>` after it, and any other step runs again as it is. If it fails again the person is asked again, with the new error. A step allows `max_retries` retries per loop, 3 when it is unset, and then offers only `skip` and `stop`. `steps.<name>.loops` does not count them, and each retry's units keep their files in a `retry-<n>` folder of the loop's. `stop`, as an action or as plain text, ends the run with exit 1. Only an explicit `skip` action passes the step, which keeps its outputs, its entries and its error, with `accepted` still false on a gate. An answer that names no offered action is refused with a line on the run's output, and the question is asked again. `failover = "agent"` hands the same brief and the failure to a new session of the same agent, and if that fails too the run stops.
-   - **Feedback.** `feedback` prompts that live session with the error and `A person reviewed the failure and says: <text>`, then runs the gate again and spends a retry.
-   - **Ask.** `ask` prompts the same session with the error and the question, or asks why it failed when the text is empty. It asks the person again with the answer in `failure.reply`, spends no retry and may be repeated. Neither `feedback` nor `ask` starts a new session.
-   - **Fix.** A `retry` with feedback on a step that is not an agent step first prompts the live session of its upstream agent, in place, to fix what failed, limited to `DefaultFixWait`, 30 minutes. With no live session the step runs again as it is. An ask or feedback also has 30 minutes. A failure or timeout of any of them is reported as `failure.session_error`.
-   - **Failure summary.** Before asking, looprail fills the question's `summary`. A usage limit gets a fixed sentence, with no prompt. Otherwise a failed agent or agent-gate step prompts its own session before it closes, and any other step prompts, in place, the live session of its nearest upstream agent step, asking for at most four sentences on what failed and the likely cause; no new session is started. It is saved as `failure-summary.md` in the step's folder and limited to 10 seconds: a prompt that fails or takes longer leaves the summary `could not generate summary`. With no live session, as after an inline agent or with no agent upstream, there is no summary. It is not asked for when `on_fail` or `failover = "agent"` handles the failure, for a gate rejection sent ahead, or when an agent turn ran past `idle_limit`. A retry passes it to the agent step it runs again.
+- a command exits non-zero,
+- an agent's JSON does not match its outputs,
+- a gate rejects, or
+- a reference has no value.
+
+A failed command's error ends with the last 80 lines of its output (about 8 KB at most) and its log's path.
+
+`on_fail` handles a failure first, then `failover`.
+
+## Going back with on_fail
+
+- The run goes back to the `on_fail` step while `max_loops` allows. Unset, there is no cap.
+- That step and everything downstream go back to pending. Any still running is cancelled.
+- `steps.<name>.loops` counts the runs.
+- A usage-limit failure does not loop. It goes to failover.
+
+## Handing over with failover
+
+- `failover = "agent"`: a new session of the same agent gets the brief and the failure. If it fails too, the run stops.
+- `failover = "human"`: a person is asked `Step <name> failed: <error>. Continue, or stop?`.
+
+### What the person sees
+
+- The error, the end of a failed command's output and the path of its `run-<i>.log`.
+- A `summary`, if any: see [The failure summary](#the-failure-summary).
+- The actions `retry`, `skip` and `stop`.
+- `feedback` (while retries are left) and `ask`, when a failed gate's `on_fail` target, or the gate itself, names an agent with a live session.
+
+### The actions
+
+- **`retry`** runs the step again in the same loop, with the answer's text as feedback.
+  - An agent or agent-gate step is prompted again with the error, the summary if there is one (the failure's, or the step's `summary` output) and `A person reviewed the failure and says: <feedback>`.
+  - Any other step runs again as it is, after a [fix](#fixing-a-step-that-is-not-an-agent) if there is feedback.
+  - A second failure asks again, with the new error.
+- **`skip`** passes the step, keeping its outputs, entries and error. A gate's `accepted` stays false. Only an explicit `skip` does this.
+- **`stop`**, as an action or plain text, ends the run with exit 1.
+- **`feedback`** prompts the live session with the error and `A person reviewed the failure and says: <text>`, then runs the gate again. Costs a retry.
+- **`ask`** prompts the live session with the error and the question, or asks why it failed when the text is empty. The person is asked again with the answer in `failure.reply`. Costs no retry and may be repeated.
+- **Anything else** is refused with a line on the run's output, and the question is asked again.
+
+Neither `feedback` nor `ask` starts a new session.
+
+### Retries
+
+- `max_retries` per loop, 3 by default. After that only `skip` and `stop` are offered.
+- `steps.<name>.loops` does not count them.
+- Each retry's files go in a `retry-<n>` folder of the loop's.
+
+### Fixing a step that is not an agent
+
+- A `retry` with feedback first prompts the upstream agent's live session, in place, to fix what failed.
+- With no live session, the step just runs again.
+- Time limit: `DefaultFixWait`, 30 minutes. `ask` and `feedback` have 30 minutes too.
+- A failure or timeout of any of the three shows as `failure.session_error`.
+
+### The failure summary
+
+looprail fills the question's `summary` before asking.
+
+- **Who writes it.**
+  - Usage limit: a fixed sentence, no prompt.
+  - Agent or agent-gate step: its own session, before it closes.
+  - Any other step: the live session of its nearest upstream agent step, in place.
+- **What.** At most four sentences on what failed and the likely cause. No new session.
+- **Where.** `failure-summary.md` in the step's folder. A retry passes it to the agent step it reruns.
+- **Time limit.** 10 seconds. Failing or slower, the summary is `could not generate summary`.
+- **None** with no live session: after an inline agent, or with no agent upstream.
+- **Not asked for** when:
+  - `on_fail` or `failover = "agent"` handles the failure,
+  - a gate's rejection is sent ahead, or
+  - an agent turn ran past `idle_limit`.
 
 ## Sending a rejection ahead
 
-A gate without `for_each` may name a step downstream of it in `on_fail`, to send its rejection ahead to the steps that act on it, and is then run again. When such a gate rejects:
+A gate without `for_each` may name a downstream step in `on_fail`. Its rejection goes ahead to the steps that act on it, then the gate runs again. When it rejects:
 
-- It settles as passed, with `accepted = false`, its outputs, and the verdict as its error, and the steps after it run, reading its outputs.
-- Once the `on_fail` step settles, the run returns to the gate: it and everything downstream of it go back to pending, and it runs again. Give the `on_fail` step `needs` that make it settle last, because a step downstream of the gate still running then is cancelled.
-- Such a gate must set `max_loops`, or the file fails to load. Past the cap the run goes on with the gate rejected, so a step with `when = "{{ steps.<gate>.accepted == false }}"` after the `on_fail` step runs only then. With `max_loops = 3` the gate runs at most four times.
-- A gate that crashes rather than rejects goes to its failover.
+- **It settles as passed**, with `accepted = false`, its outputs, and the verdict as its error. Later steps run and read its outputs.
+- **The run returns to the gate** once the `on_fail` step settles. The gate and everything downstream go back to pending.
+- **Make the `on_fail` step settle last**, through its `needs`. A downstream step still running then is cancelled.
+- **`max_loops` is required**, or the file fails to load. `max_loops = 3` runs the gate at most four times.
+- **Past the cap** the run goes on with the gate rejected. A step after the `on_fail` step with `when = "{{ steps.<gate>.accepted == false }}"` runs only then.
+- **A crash**, as opposed to a rejection, goes to failover.
 
 A human step answered `stop` ends the run at once, with no failover.
 
 {% examples "failure" %}
 
 {% rulesOf "loops" %}
+
+{% lrps 22 %}

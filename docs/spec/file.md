@@ -2,7 +2,11 @@
 
 # The file
 
-A looprail is TOML, or JSON for a file named `.json` or a document on stdin that starts with `{`. The whole file, every brief it reads and every looprail it runs are checked before anything is asked or run. A file that is not valid exits 2, and each error names its field. A field that takes a whole number also takes one written as a float, such as `2.0` in TOML or JSON, since a JSON Schema counts it as an integer; `2.5` fails, naming the field.
+A looprail is TOML. It is JSON when the file is named `.json`, or when stdin starts with `{`.
+
+- **Checked first.** The file, its briefs and every looprail it runs are checked before anything is asked or run.
+- **Errors.** An invalid file exits 2, and each error names its field.
+- **Whole numbers.** A whole-number field also takes a float such as `2.0`, which a JSON Schema counts as an integer. `2.5` fails, naming the field.
 
 ### Top level fields
 
@@ -11,17 +15,21 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `metadata` | [metadata](#metadata-fields) | yes | [0.1.0](proposals/0001.md) | The file's spec version, name and description. See [Metadata](#metadata). |
-| `inputs` | [inputs](inputs.md#inputs-fields) |  | [0.1.0](proposals/0001.md) | The inputs the looprail takes. |
-| `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | [0.1.0](proposals/0001.md) | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
-| `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | [0.1.0](proposals/0001.md) | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
-| `decision-models` | table of `<name>` to [decision model](kinds/decision-model.md#decision-model-fields) |  | [0.1.0](proposals/0001.md) | Decision models, by name, which decision-model steps use with `decision-model = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](kinds/decision-model.md#decision-models). A name must not be empty or hold `"`, `{` or `}`. |
-| `step` | table of `<name>` to [step](steps.md#step-fields) | yes | [0.1.0](proposals/0001.md) | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
-| `limits` | [limits](limits.md#limits-fields) |  | [0.1.0](proposals/0001.md) | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
-| `config` | [config](#config-fields) |  | [0.1.0](proposals/0001.md) | Settings for the whole file. See [Config](#config). |
+| `inputs` | [inputs](inputs.md#inputs-fields) |  | [0.1.0](proposals/0004.md) | The inputs the looprail takes. |
+| `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | [0.1.0](proposals/0016.md) | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
+| `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | [0.1.0](proposals/0016.md) | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
+| `decision-models` | table of `<name>` to [decision model](kinds/decision-model.md#decision-model-fields) |  | [0.1.0](proposals/0011.md) | Decision models, by name, which decision-model steps use with `decision-model = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](kinds/decision-model.md#decision-models). A name must not be empty or hold `"`, `{` or `}`. |
+| `step` | table of `<name>` to [step](steps.md#step-fields) | yes | [0.1.0](proposals/0006.md) | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
+| `limits` | [limits](limits.md#limits-fields) |  | [0.1.0](proposals/0023.md) | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
+| `config` | [config](#config-fields) |  | [0.1.0](proposals/0003.md) | Settings for the whole file. See [Config](#config). |
 
 ## Metadata
 
-The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. Every file has one, and must set `spec_version` and `name` in it; a `name` or `description` at the top level is an unknown field. A file with a top-level `name` and no `[metadata]` follows the unversioned spec from before 0.1.0, and fails with one error that points to [Migrating to 0.1.0](migrations/0.1.0.md).
+`[metadata]` holds the file's spec version, name and description.
+
+- Required, with `spec_version` and `name` set.
+- A top-level `name` or `description` is an unknown field.
+- A file with a top-level `name` and no `[metadata]` follows the unversioned spec from before 0.1.0. It fails with one error pointing to [Migrating to 0.1.0](migrations/0.1.0.md).
 
 ### Metadata fields
 
@@ -49,19 +57,36 @@ run = ["echo hello"]
 
 ### Versions
 
-`spec_version` is `MAJOR.MINOR.PATCH`, with no leading `v`, no pre-release and no part left out. Each part means what it means in semantic versioning:
+`spec_version` is `MAJOR.MINOR.PATCH`: no leading `v`, no pre-release, no part left out. As in semantic versioning:
 
 - **Patch.** A fix to the spec's text or a check that changes no valid file.
 - **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
 - **Major.** A change that makes some valid file fail, or mean something else.
 
-A looprail reads one spec version, 0.1.0. It loads a file of the same major whose version is no higher than its own, so a looprail that reads 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1. A file of a higher version, or of a newer major, needs a newer looprail. A file of an older major needs migrating first. Each looprail a `looprail` step runs is checked against its own `spec_version`.
+**What loads.** This looprail reads spec 0.1.0.
 
-Every field and every kind has the version it entered the format in, which the field tables show as Since, linked to the proposal that brought it in. A file may use only what exists at the `spec_version` it declares: one that sets a field, or uses a kind, of a higher version fails with [`spec-since`](rules/file.md#spec-since), naming the field and both versions. A file without `spec_version` is not checked.
+- It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
+- A higher version or a newer major needs a newer looprail.
+- An older major needs migrating first.
+- Each looprail a `looprail` step runs is checked against its own `spec_version`.
+
+**Since.** Every field and kind has the version it entered the format in.
+
+- The field tables show it as Since, linked to its proposal.
+- A file may use only what exists at its `spec_version`. Anything newer fails with [`spec-since`](rules/file.md#spec-since), naming the field and both versions.
+- A file without `spec_version` is not checked.
+
+**Deprecation.** A field or kind may be deprecated within a major, and removed only in the next.
+
+- The field tables mark it with the version and proposal that deprecated it, and what to use instead.
+- A file that sets one still loads. `looprail validate` and `looprail doctor` print a warning, and exit as they would without it.
 
 ## Config
 
-The `[config]` table holds settings for the whole file. A file without it loads with every setting off, and a key the table does not have fails, naming it.
+`[config]` holds settings for the whole file.
+
+- Without it, every setting is off.
+- An unknown key fails, naming it.
 
 ### Config fields
 
@@ -69,7 +94,7 @@ Written as `[config]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `enable_nix` | true or false |  | [0.1.0](proposals/0001.md) | Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
+| `enable_nix` | true or false |  | [0.1.0](proposals/0003.md) | Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
 
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 
@@ -89,36 +114,55 @@ run = ["true"]
 
 ### The Nix dev shell
 
-With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in, so every step, agent and child run has that shell's tools.
+With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in. Every step, agent and child run has that shell's tools.
 
-- **When it enters.** `looprail run` enters the shell before any step, when no Nix shell is active. So do the runs `runs resume` and the MCP server start, since both go through `run`; `runs resume` works from the run's project directory. Only the file given to `run` counts: `enable_nix` in the file of a `looprail` step has no effect.
-- **Which shell.** `run` looks for `flake.nix` and then `shell.nix`, in the directory it was invoked from and nowhere else. Parent directories are not searched, and neither the looprail file's folder nor `--dir` changes where it looks. A `flake.nix` runs the command through `nix develop <dir> -c`, and otherwise a `shell.nix` runs it through `nix-shell <dir>/shell.nix --run`. A directory with a `flake.nix` needs `nix`, even when `nix-shell` is installed and a `shell.nix` sits beside it.
-- **No nesting.** When `IN_NIX_SHELL` is set, to any value, the run carries on where it is, and looks for neither the shell files nor the tools. The entered shell sets it, so the run enters only once.
-- **What it costs.** `run` replaces itself with the same command inside the shell, so its process, streams and exit code stay the run's. Nix evaluates the shell, and builds it if it is not built yet, once before the first step. No step pays for it again.
+- **When it enters.**
+  - `looprail run` enters before any step, when no Nix shell is active.
+  - So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory.
+  - Only the file given to `run` counts. `enable_nix` in a `looprail` step's file has no effect.
+- **Which shell.**
+  - `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from.
+  - Not in parent directories, the looprail file's folder or `--dir`.
+  - `flake.nix`: `nix develop <dir> -c`.
+  - `shell.nix`: `nix-shell <dir>/shell.nix --run`.
+  - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
+- **No nesting.**
+  - With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools.
+  - The entered shell sets it, so the run enters only once.
+- **Cost.**
+  - `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
+  - Nix evaluates the shell once before the first step, building it if needed.
 
-When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step, where `<dir>` is the absolute path of the directory:
+When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step. `<dir>` is the directory's absolute path.
 
-- `Missing Nix installation but enable_nix is on`: the tool the shell file needs is not on `PATH`, `nix` for a `flake.nix` or `nix-shell` for a `shell.nix`.
-- `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix`: the directory has no shell file.
-- `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>`: looking for a shell file failed, as on a symlink loop.
-- `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell`: the looprail came from stdin or a pipe, and entering the shell runs the command again.
-- `looprail: entering the Nix shell: <reason>`: the shell's command could not be started.
+| Message | Cause |
+|---|---|
+| `Missing Nix installation but enable_nix is on` | The needed tool is not on `PATH`: `nix` for a `flake.nix`, `nix-shell` for a `shell.nix`. |
+| `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix` | No shell file. |
+| `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>` | Looking for a shell file failed, as on a symlink loop. |
+| `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The looprail came from stdin or a pipe, and entering the shell runs the command again. |
+| `looprail: entering the Nix shell: <reason>` | The shell's command could not start. |
 
 `looprail doctor` shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
 
 ## JSON
 
-A JSON looprail holds the same fields. `step` is an object of step name to step, and a step may also be a list holding one object, as TOML decodes `[[step.<name>]]`, so the JSON of a decoded TOML file loads:
+A JSON looprail holds the same fields.
+
+- `step` is an object of step name to step.
+- A step may also be a list holding one object, as TOML decodes `[[step.<name>]]`. So the JSON of a decoded TOML file loads:
 
 ```json
 {"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
 ```
 
-JSON is turned into the same TOML document before it is decoded, so both give the same errors with the same field names. `null` is not allowed anywhere.
+- JSON becomes the same TOML document before decoding, so both give the same errors and field names.
+- `null` is not allowed anywhere.
 
 ## Errors
 
-Every load error names its field, by its path in the file: `step.code.outputs.message.max_length`, `inputs.static.issue.min`, `step.fix.run[0]`, `step.code.override[1].agent`. The loader lists every error it finds, not just the first.
+- Every load error names its field by its path: `step.code.outputs.message.max_length`, `inputs.static.issue.min`, `step.fix.run[0]`, `step.code.override[1].agent`.
+- The loader lists every error, not just the first.
 
 <a id="example-unknown-field"></a>**A field the format does not have fails, naming it.** (`unknown-field`) Fails to load, breaking [`unknown-field`](rules/file.md#unknown-field):
 
@@ -156,3 +200,5 @@ step."needs work".run: is empty; a shell step needs at least one command
 ```
 
 The load rules are in [Rules for the file](rules/file.md).
+
+What this page sets out was brought in by [LRP-0002](proposals/0002.md), [LRP-0001](proposals/0001.md) and [LRP-0003](proposals/0003.md).

@@ -227,9 +227,6 @@ var fields = map[string]field{
 	"step.accept": {
 		Desc: "The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate.",
 	},
-	"step.allow_commands": {
-		Desc: "Says the agent-gate runs commands, such as `git diff` or the tests. For now no gate is limited in its tool calls, so this changes nothing; it is kept for when gates are read-only again.",
-	},
 	"step.idle_limit": {
 		Desc:   "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does. `--set <step> idle_limit=10m` changes it for a run.",
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,
@@ -287,7 +284,7 @@ var fields = map[string]field{
 	},
 	"step.override": {
 		Def:  "override",
-		Desc: "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
+		Desc: "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the `for_each` items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. Overrides need `for_each`: without it there is no item, and an override never applies. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
 	},
 
 	"agent.name": {
@@ -440,14 +437,14 @@ var fields = map[string]field{
 
 	"override.match": {
 		Required: true, Key: "field",
-		Desc:   "The item fields the override applies to: every key must equal the item's field of that name.",
+		Desc:   "The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. The item comes from the list `for_each` goes over in this file, not from the looprail the step runs, so a field may be one only `match` reads. An item missing the field, or that is not an object, does not match.",
 		Schema: map[string]any{"minProperties": 1},
 		Elem:   anyScalar,
 		Rules:  []string{"Each value is a string, a number, or true or false."},
 	},
 	"override.agent": {
 		Required: true, Def: "agent",
-		Desc: "The agent that replaces theirs. A later override that matches wins.",
+		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins.",
 	},
 }
 

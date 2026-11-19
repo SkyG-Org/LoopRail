@@ -8,7 +8,28 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 |---|---|---|---|---|---|
 | [LRP-0000](0000.md) | Spec proposals | implemented | clarification | 0.1.0 | `proposals/0000` |
 | [LRP-0001](0001.md) | Spec versioning | implemented | breaking | 0.1.0 | `proposals/0001` |
-| [LRP-0002](0002.md) | Idle sessions hold no slot | implemented | change | 0.1.0 | `proposals/0002` |
+| [LRP-0002](0002.md) | The file format | implemented | feature | 0.1.0 | `proposals/0002` |
+| [LRP-0003](0003.md) | Config | implemented | feature | 0.1.0 | `proposals/0003` |
+| [LRP-0004](0004.md) | Inputs | implemented | feature | 0.1.0 | `proposals/0004` |
+| [LRP-0005](0005.md) | Types | implemented | feature | 0.1.0 | `proposals/0005` |
+| [LRP-0006](0006.md) | Steps | implemented | feature | 0.1.0 | `proposals/0006` |
+| [LRP-0007](0007.md) | Agent steps | implemented | feature | 0.1.0 | `proposals/0007` |
+| [LRP-0008](0008.md) | Shell steps | implemented | feature | 0.1.0 | `proposals/0008` |
+| [LRP-0009](0009.md) | Agent-gate steps | implemented | feature | 0.1.0 | `proposals/0009` |
+| [LRP-0010](0010.md) | Shell-gate steps | implemented | feature | 0.1.0 | `proposals/0010` |
+| [LRP-0011](0011.md) | Decision-model steps | implemented | feature | 0.1.0 | `proposals/0011` |
+| [LRP-0012](0012.md) | Human steps | implemented | feature | 0.1.0 | `proposals/0012` |
+| [LRP-0013](0013.md) | API steps | implemented | feature | 0.1.0 | `proposals/0013` |
+| [LRP-0014](0014.md) | MCP steps | implemented | feature | 0.1.0 | `proposals/0014` |
+| [LRP-0015](0015.md) | Looprail steps | implemented | feature | 0.1.0 | `proposals/0015` |
+| [LRP-0016](0016.md) | Agents | implemented | feature | 0.1.0 | `proposals/0016` |
+| [LRP-0017](0017.md) | Outputs | implemented | feature | 0.1.0 | `proposals/0017` |
+| [LRP-0018](0018.md) | Templates and references | implemented | feature | 0.1.0 | `proposals/0018` |
+| [LRP-0019](0019.md) | Conditional steps | implemented | feature | 0.1.0 | `proposals/0019` |
+| [LRP-0020](0020.md) | For each | implemented | feature | 0.1.0 | `proposals/0020` |
+| [LRP-0021](0021.md) | Shell quoting | implemented | feature | 0.1.0 | `proposals/0021` |
+| [LRP-0022](0022.md) | Failure | implemented | feature | 0.1.0 | `proposals/0022` |
+| [LRP-0023](0023.md) | Limits | implemented | feature | 0.1.0 | `proposals/0023` |
 
 ## Migration guides
 

@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
@@ -26,9 +24,9 @@ type validator struct {
 	upstream map[string]map[string]bool
 }
 
-func validate(f *File, keys []toml.Key) Errors {
+func validate(f *File) Errors {
 	v := &validator{f: f, byName: map[string]*Step{}}
-	v.since(keys)
+	v.since()
 	if strings.TrimSpace(f.Name) == "" {
 		v.add("metadata.name", ruleNameRequired)
 	}
@@ -119,7 +117,7 @@ var KindFields = map[string][]string{
 // outputs and the fields every kind may set.
 var KindOptional = map[string][]string{
 	KindAgent:     {"env", "idle_limit"},
-	KindAgentGate: {"env", "allow_commands", "idle_limit"},
+	KindAgentGate: {"env", "idle_limit"},
 	KindAPI:       {"method", "headers", "body"},
 	KindMCP:       {"url", "headers", "command", "env", "arguments"},
 	KindLooprail:  {"override"},
@@ -160,7 +158,6 @@ func setFields(s *Step) []string {
 		{"env", s.Env != nil},
 		{"brief", s.Brief != ""},
 		{"accept", s.Accept != ""},
-		{"allow_commands", s.AllowCommands != nil},
 		{"idle_limit", s.IdleLimit != ""},
 		{"decision-model", s.DecisionModel != nil},
 		{"provider", s.OldProvider != nil},

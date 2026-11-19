@@ -72,6 +72,7 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"providers": providerList,
 		"ruleIndex": r.ruleIndex,
 		"rulesOf":   rulesOf,
+		"lrps":      r.proposalsOf,
 		"pages":     r.pageList,
 	}
 	r.data = map[string]any{
@@ -176,6 +177,9 @@ func (r *renderer) table(name string) (string, error) {
 		if len(row.Rules) > 0 {
 			desc += " " + strings.Join(row.Rules, " ")
 		}
+		if d, ok := spec.DeprecatedTable[row.Place]; ok {
+			desc = r.deprecated(d) + " " + desc
+		}
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n", row.Key, cell(typ), req, r.since(row.Place), cell(desc))
 	}
 	return b.String(), nil
@@ -190,6 +194,16 @@ func (r *renderer) since(place string) string {
 		return s.Version
 	}
 	return fmt.Sprintf("[%s](#%s)", s.Version, slug(proposalTitle(p)))
+}
+
+// deprecated says when a field was deprecated, by which LRP, and what to
+// use instead.
+func (r *renderer) deprecated(d spec.Deprecated) string {
+	s := fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major.", d.Version, proposalLink(r.lrps, d.LRP))
+	if d.Use != "" {
+		s += " Use " + d.Use + " instead."
+	}
+	return s
 }
 
 func (r *renderer) section(name string) (string, error) {
@@ -309,6 +323,18 @@ func rulesOf(ids ...string) (string, error) {
 		links = append(links, fmt.Sprintf("[%s](#%s)", groupTitle(rules.Groups[i]), groupAnchor(rules.Groups[i])))
 	}
 	return "The load rules are in " + joinWords(links, "and") + ".", nil
+}
+
+// proposalsOf links the LRPs that brought in what a page sets out.
+func (r *renderer) proposalsOf(numbers ...int) (string, error) {
+	var links []string
+	for _, n := range numbers {
+		if _, ok := r.lrps[n]; !ok {
+			return "", fmt.Errorf("no LRP is numbered %d", n)
+		}
+		links = append(links, proposalLink(r.lrps, n))
+	}
+	return "What this page sets out was brought in by " + joinWords(links, "and") + ".", nil
 }
 
 func joinWords(items []string, conj string) string {

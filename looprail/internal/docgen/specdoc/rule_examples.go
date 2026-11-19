@@ -13,6 +13,7 @@ const (
 	exBase  = exTop + exShell
 	exChild = exSpec + "name = \"child\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 	exRun   = "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n"
+	exEach  = "\n[[step.plan]]\nkind = \"shell\"\ndescription = \"Runs plan.\"\nrun = [\"true\"]\n\n[step.plan.outputs]\nchanges = { type = \"list\", description = \"The changes.\", items = { hard = { type = \"bool\" } } }\n" + exRun + "needs = [\"plan\"]\nfor_each = \"{{ steps.plan.outputs.changes }}\"\n"
 	exCode  = "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"brief.md\"\n"
 	exNamed = exCode + "agent = { name = \"coder\" }\n"
 	exCoder = "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\nmodel = \"opus\"\n"
@@ -74,7 +75,7 @@ var agentRuleExamples = []example{
 	{Name: "agent-model-with-name", Rule: "agent-model-with-name", TOML: exTop + exCode + "agent = { name = \"coder\", model = \"sonnet\" }\n" + exCoder, Files: exBrief, Err: "step.code.agent.model: a named agent's model is in its llm", SchemaRejects: true},
 	{Name: "lifetime-cwd-env", Rule: "lifetime-cwd-env", TOML: exTop + exNamed + "\n[[step.docs]]\nkind = \"agent\"\ndescription = \"Writes the docs.\"\nbrief = \"brief.md\"\nagent = { name = \"coder\" }\ncwd = \"docs\"\n" + exItem, Files: exBrief, Err: `step.docs.cwd: steps "code" and "docs" share the session of agent "coder", but their cwd differ`},
 	{Name: "agents-redefine", Rule: "agents-redefine", TOML: exTop + exNamed + exRun + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": exSpec + "name = \"child\"\n" + exNamed + exCoder}, Err: `step.c.looprail: child.toml defines agent "coder" with a different llm or lifetime`},
-	{Name: "override-reusable-inline", Rule: "override-reusable-inline", TOML: exTop + exRun + "\n[[step.c.override]]\nmatch = { hard = true }\nagent = { command = [\"codex-acp\"] }\n" + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": exSpec + "name = \"child\"\n" + exNamed}, Err: `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step`},
+	{Name: "override-reusable-inline", Rule: "override-reusable-inline", TOML: exTop + exEach + "\n[[step.c.override]]\nmatch = { hard = true }\nagent = { command = [\"codex-acp\"] }\n" + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": exSpec + "name = \"child\"\n" + exNamed}, Err: `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step`},
 }
 
 // ruleOnlyExamples break the rules no example in a section shows. The
@@ -121,8 +122,8 @@ var ruleOnlyExamples = []example{
 	{Name: "question-type", Rule: "question-type", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"triage\" }\nstate = \"s\"\n\n[step.a.questions.q]\ntype = \"rank\"\n" + exTriage, Err: `"rank" is not a question type`, SchemaRejects: true},
 	{Name: "looprail-kind-needs", Rule: "kind-needs", TOML: exBase + "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\n", Err: "step.c.looprail: a looprail step needs looprail", SchemaRejects: true},
 	{Name: "override-match-required", Rule: "override-match-required", TOML: exBase + exRun + "\n[[step.c.override]]\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].match: is required", SchemaRejects: true},
-	{Name: "override-match-value", Rule: "override-match-value", TOML: exBase + exRun + "\n[[step.c.override]]\nmatch = { labels = [\"hard\"] }\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "must be a string, a number or true or false", SchemaRejects: true},
-	{Name: "override-agent-required", Rule: "override-agent-required", TOML: exBase + exRun + "\n[[step.c.override]]\nmatch = { hard = true }\n", Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].agent: is required", SchemaRejects: true},
+	{Name: "override-match-value", Rule: "override-match-value", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = { hard = [true] }\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "must be a string, a number or true or false", SchemaRejects: true},
+	{Name: "override-agent-required", Rule: "override-agent-required", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = { hard = true }\n", Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].agent: is required", SchemaRejects: true},
 	{Name: "no-such-step", Rule: "no-such-step", TOML: exBase + "needs = [\"build\"]\n", Err: `step.a.needs[0]: no step is named "build"`},
 	{Name: "needs-self", Rule: "needs-self", TOML: exBase + "needs = [\"a\"]\n", Err: "a step cannot need itself"},
 	{Name: "needs-twice", Rule: "needs-twice", TOML: exBase + "\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\", \"a\"]\nrun = [\"true\"]\n", Err: `"a" is listed twice`},
@@ -157,7 +158,7 @@ var ruleOnlyExamples = []example{
 	{Name: "limit-low", Rule: "limit-low", TOML: exBase + "\n[limits.shell]\nmax_parallel = 0\n", Err: "limits.shell.max_parallel: 0 is below 1", SchemaRejects: true},
 	{Name: "looprail-invalid", Rule: "looprail-invalid", TOML: exBase + exRun, Files: map[string]string{"child.toml": exSpec + "name = \"child\"\n"}, Err: "step.c.looprail: child.toml is not valid:\nstep: the file has no steps"},
 	{Name: "looprail-nested", Rule: "looprail-nested", TOML: exBase + "\n[[step.m]]\nkind = \"looprail\"\ndescription = \"Runs the middle.\"\nlooprail = \"middle.toml\"\n", Files: map[string]string{"middle.toml": exSpec + "name = \"middle\"\n" + exRun, "child.toml": exSpec + "name = \"child\"\n"}, Err: "step.m.looprail: middle.toml:\nstep.c.looprail: child.toml is not valid"},
-	{Name: "looprail-override-no-agent", Rule: "looprail-override-no-agent", TOML: exBase + exRun + "\n[[step.c.override]]\nmatch = { hard = true }\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "child.toml has no agent or agent-gate step for an override to replace"},
+	{Name: "looprail-override-no-agent", Rule: "looprail-override-no-agent", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = { hard = true }\nagent = { command = [\"claude-agent-acp\"] }\n", Files: map[string]string{"child.toml": exChild}, Err: "child.toml has no agent or agent-gate step for an override to replace"},
 	{Name: "template-unclosed", Rule: "template-unclosed", TOML: exTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.title\"]\n", Err: "has no closing }}"},
 	{Name: "template-expression", Rule: "template-expression", TOML: exBase + "\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\"]\nrun = [\"echo {{ steps.a.loops == 1 }}\"]\n", Err: "must hold one reference, not an expression"},
 	{Name: "when-form", Rule: "when-form", TOML: exBase + "\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\"]\nwhen = \"steps.a.accepted\"\nrun = [\"true\"]\n", Err: "step.b.when: must be one {{ }} expression"},

@@ -1,10 +1,22 @@
 Inputs, outputs and the fields of a list's items declare a type. Inputs have the types {% list .InputTypes %}; outputs and item fields also have `list`.
 
 {% types %}
-Every static input, every step and every declared output has a `description`: one sentence on what it means, does or holds, for the person who did not write the looprail. One left out, or blank, fails at load, naming the field, as `inputs.static.slug.description`, `step.code.description` or `step.code.outputs.message.description`. An item field may have one too, but does not need it.
+## Descriptions
 
-A bound applies to its type only: a `min_length` on an `int` fails, naming the field. `min` may not exceed `max`, nor `min_length` `max_length`, and an `int`'s bounds are whole numbers. An empty `values` or `items` fails too.
+- Every static input, step and declared output needs a `description`.
+- One sentence on what it means, does or holds, for someone who did not write the looprail.
+- Missing or blank, it fails at load, naming the field: `inputs.static.slug.description`, `step.code.description` or `step.code.outputs.message.description`.
+- Optional on an item field.
+
+## Bounds
+
+- A bound applies to its own type only. `min_length` on an `int` fails, naming the field.
+- `min` may not exceed `max`, nor `min_length` `max_length`.
+- An `int`'s bounds are whole numbers.
+- An empty `values` or `items` fails.
 
 The fields of a declaration are in the [static input fields](#static-input-fields), [output fields](#output-fields) and [item field fields](#item-field-fields) tables.
 
 {% rulesOf "types" %}
+
+{% lrps 5 %}

@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
 const (
 	// RunLock is held by the looprail run that writes the record, from Open
-	// to Finish.
+	// to Finish, and holds that process's PID so Stop can reach it.
 	RunLock = "run.lock"
 	// ServerLock is held by an MCP server while a run's child lives, so
 	// another server does not take the run for an interrupted one.
@@ -55,4 +57,33 @@ func Dead(dir string, st State) bool {
 // checkpoint to continue from.
 func Interrupted(dir string, st State) bool {
 	return Dead(dir, st) && HasCheckpoint(dir)
+}
+
+func recordPID(lock *os.File) error {
+	if err := lock.Truncate(0); err != nil {
+		return err
+	}
+	_, err := lock.WriteAt([]byte(strconv.Itoa(os.Getpid())), 0)
+	return err
+}
+
+// Stop asks the process running the run in dir to stop, as Ctrl-C would, so
+// the run keeps its checkpoint. It sends SIGINT only while that process
+// holds RunLock, so a PID left behind is never signalled.
+func Stop(dir string) error {
+	if !held(dir, RunLock) {
+		return fmt.Errorf("no looprail process is running the run in %s", dir)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, RunLock))
+	if err != nil {
+		return err
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		return fmt.Errorf("the process running the run in %s recorded no PID to stop", dir)
+	}
+	if err := syscall.Kill(pid, syscall.SIGINT); err != nil {
+		return fmt.Errorf("stopping process %d: %w", pid, err)
+	}
+	return nil
 }

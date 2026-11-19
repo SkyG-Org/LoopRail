@@ -5,7 +5,7 @@
 An agent that judges and changes nothing. Its prompt tells it to change no file; nothing enforces it for now, so it may make any tool call. Its JSON also holds `verdict`, its own output, and it passes, with `accepted` set, when the verdict equals the step's `accept`. Any other verdict rejects it.
 
 - **Needs:** `kind`, `description`, `agent`, `brief` and `accept`.
-- **May set:** `env`, `allow_commands` and `idle_limit`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `env` and `idle_limit`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** `verdict`, a string, besides those it declares.
@@ -13,29 +13,48 @@ An agent that judges and changes nothing. Its prompt tells it to change no file;
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-An agent-gate prompts its agent as an [`agent`](agent.md) step does, waits on its background tasks the same way, and sets `{{ steps.<name>.accepted }}`. It is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's. A gate that rejects fails like any step, unless its `on_fail` names a step downstream of it: then it sends its rejection ahead (see [Sending a rejection ahead](../failure.md#sending-a-rejection-ahead)).
+An agent-gate asks an agent to accept or reject.
 
-<a id="example-allow-commands-agent"></a>**Only an agent-gate step has `allow_commands`: an agent step may run commands anyway.** (`allow-commands-agent`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
+- It prompts its agent, and waits on background tasks, as an [`agent`](agent.md) step does.
+- It sets `{{ steps.<name>.accepted }}`.
+- It is asked to change nothing. looprail does not enforce this yet, and allows its tool calls as an agent step's.
+- A gate that rejects fails like any step.
+- Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
+
+<a id="example-agent-gate-review"></a>**A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.** (`agent-gate-review`) Loads.
 
 ```toml
 [metadata]
 spec_version = "0.1.0"
-name = "kinds"
+name = "review"
 
-[[step.a]]
+[[step.code]]
 kind = "agent"
-description = "Runs a."
+description = "Makes the change."
 agent = { command = ["claude-agent-acp"] }
-brief = "brief.md"
-allow_commands = true
+brief = "code.md"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["code"]
+agent = { command = ["claude-agent-acp"] }
+brief = "review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 3
 ```
 
-`brief.md`:
+`code.md`:
 
 ```markdown
 Fix it.
 ```
 
+`review.md`:
+
+```markdown
+Review the change, and accept it or reject it.
 ```
-step.a.allow_commands: an agent step has no allow_commands
-```
+
+What this page sets out was brought in by [LRP-0009](../proposals/0009.md).

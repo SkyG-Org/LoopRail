@@ -2,16 +2,25 @@
 
 # Shell quoting
 
-Each entry of `run` runs through `sh -c`. A reference in it becomes one single-quoted word, so no value can change how the command parses. Write the reference bare: `echo {{ inputs.title }}`.
+Each entry of `run` runs through `sh -c`. A reference becomes one single-quoted word, so no value can change how the shell reads the command. Write it bare: `echo {{ inputs.title }}`.
 
-- It may be glued to plain text outside quotes, as in `--title={{ x }}`, `pre-{{ x }}` or `{{ x }}/sub`, and the quoted value stays part of that one word.
-- A list must stand alone as a word. It becomes one quoted word per element, or, when the command's own text has a flag word just before it (`-x` or `--name`, with only blanks between), the flag repeated before each element. An empty list drops the flag. The flag is found in the command's text, never in values substituted before it.
-- The file fails to load, naming the command (`step.<name>.run[<n>]`), when a reference sits inside the command's own quotes (`'...{{ x }}...'` or `"...{{ x }}..."`), in a here-document, or right after a `\` or a `$`.
-- It fails the same way when a reference comes anywhere after the command opens a context where the shell quotes afresh: `$(`, a backtick, `${`, `$((`, `((`, `$[`, `$'` or `$"`. Set a variable earlier in the command instead, as in `X={{ x }}; echo "$(f "$X")"`, or use a pipe.
-- It fails when a reference comes anywhere after a `#` comment, a `#` that starts a word outside quotes, because the shell ignores quotes inside it. A `#` inside a word or inside quotes is not a comment. Put comments after the last reference.
-- It fails when a reference comes after a backslash-newline, which the shell deletes before it reads the command. Keep a command with references on one line.
+## What works
 
-The check errs on the side of a load error, so it rejects some safe forms too, such as any reference after a here-document.
+- **Next to plain text**, outside quotes: `--title={{ x }}`, `pre-{{ x }}` or `{{ x }}/sub`. The value stays part of that one word.
+- **Lists.** A list must stand alone as a word. It becomes one quoted word per element.
+- **Lists after a flag.** With a flag word just before the list (`-x` or `--name`, only blanks between), the flag is repeated before each element. An empty list drops the flag. The flag is read from the command's text, never from values filled in before it.
+
+## What fails to load
+
+Each fails the file, naming the command as `step.<name>.run[<n>]`. A reference:
+
+- **Inside the command's quotes:** `'...{{ x }}...'` or `"...{{ x }}..."`.
+- **In a here-document**, or right after a `\` or a `$`.
+- **Anywhere after the shell starts quoting afresh:** `$(`, a backtick, `${`, `$((`, `((`, `$[`, `$'` or `$"`. Set a variable first, as in `X={{ x }}; echo "$(f "$X")"`, or use a pipe.
+- **Anywhere after a comment**, a `#` that starts a word outside quotes. The shell ignores quotes inside it. A `#` inside a word or quotes is not a comment. Put comments after the last reference.
+- **After a backslash-newline**, which the shell deletes before reading the command. Keep a command with references on one line.
+
+The check prefers a load error to a risk, so it rejects some safe forms too, such as any reference after a here-document.
 
 <a id="example-shell-glued"></a>**A reference is one quoted word, which may be glued to plain text outside quotes. A list after a flag repeats the flag.** (`shell-glued`) Loads.
 
@@ -178,3 +187,5 @@ step.a.run[0]: {{ inputs.title }} comes after a backslash-newline, which the she
 ```
 
 The load rules are in [Rules for shell quoting](rules/shell.md).
+
+What this page sets out was brought in by [LRP-0021](proposals/0021.md).

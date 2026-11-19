@@ -2,13 +2,34 @@
 
 # Limits
 
-Each step that takes a slot counts against one key: `shell` for shell and shell-gate steps, `agent.<command[0]>` for agent and agent-gate steps with an inline harness, and `decision-model.<provider>` for decision-model steps, with the provider of the first `llm` row of the step's decision model. Human and looprail steps take none. A key nobody sets has no cap.
+A limit caps how many steps run at once. Each step that takes a slot counts against one key.
 
-- A step that names an agent has no `command`, so it counts against the harness of its agent's pinned `llm` row, or of its first row. An `llm` row over HTTP has no key, so the step takes no slot.
-- A step that names an agent takes its slot when it starts and gives it back when it settles, as any step does. Its session stays live between steps for as long as its lifetime (`step`, `item` or `run`) says, but holds no slot while idle.
+| Step | Key |
+|---|---|
+| shell, shell-gate | `shell` |
+| agent, agent-gate with an inline harness | `agent.<command[0]>` |
+| decision-model | `decision-model.<provider>`, from the first `llm` row of its decision model |
+| human, looprail | none |
+
+An unset key has no cap.
+
+## Named agents and slots
+
+- A step that names an agent counts against the harness of the agent's pinned `llm` row, or its first row.
+- An HTTP `llm` row has no key, so the step takes no slot.
+- A step that names an agent takes its slot when it starts and gives it back when it settles, as any step does.
+- Its session stays live between steps for as long as its lifetime (`step`, `item` or `run`) says, but holds no slot while idle.
 - A step that resumes a live session waits for a free slot like any other step, then gets the same session, with its conversation. One step at a time uses a session.
 
-With looprail steps, the limits are resolved per key before anything runs: a key this file sets wins, a key it leaves unset takes the largest value any looprail it runs sets, and `--limit key=N` wins over both. There is one pool of slots per key for the whole run.
+## Limits across looprail steps
+
+Limits are worked out per key before anything runs:
+
+1. `--limit key=N` wins.
+2. Then a key this file sets.
+3. Then the largest value any looprail it runs sets.
+
+The whole run has one pool of slots per key.
 
 ### Limits fields
 
@@ -16,9 +37,9 @@ Written as `[limits]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0001.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
-| `shell` | [limit](#limit-fields) |  | [0.1.0](proposals/0001.md) | Caps shell and shell-gate steps. |
-| `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0001.md) | Caps decision-model steps by the provider of the first `llm` row of their decision model. Each key must be `jev`. |
+| `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
+| `shell` | [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps shell and shell-gate steps. |
+| `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps decision-model steps by the provider of the first `llm` row of their decision model. Each key must be `jev`. |
 
 ### Limit fields
 
@@ -26,7 +47,7 @@ Written as `[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-mo
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `max_parallel` | whole number | yes | [0.1.0](proposals/0001.md) | How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api. At least 1. |
+| `max_parallel` | whole number | yes | [0.1.0](proposals/0023.md) | How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api. At least 1. |
 
 <a id="example-limits"></a>**Limits by key.** (`limits`) Loads.
 
@@ -71,3 +92,5 @@ limits.decision-model.gpt: "gpt" is not a provider; use one of jev
 ```
 
 The load rules are in [Rules for limits](rules/limits.md).
+
+What this page sets out was brought in by [LRP-0023](proposals/0023.md).

@@ -2,15 +2,42 @@
 
 # Spec 0.1.0
 
-A looprail is a file that `looprail` runs: named steps, each a shell command, a gate, an agent, a decision model, a question for a person, an HTTP request, an MCP tool call or another looprail, which run in the order their `needs` give and pass typed outputs to the steps after them. It is TOML, or JSON.
+A looprail is a file that `looprail` runs, in TOML or JSON.
 
-This is spec 0.1.0, which `looprail version` prints next to the binary's version. A looprail binary loads any file of its own major whose `spec_version` is no higher than its own version: see [Versions](file.md#versions).
+- It holds named steps: a shell command, a gate, an agent, a decision model, a question for a person, an HTTP request, an MCP tool call or another looprail.
+- Steps run in the order their `needs` give.
+- Each passes typed outputs to later steps.
 
-These pages are the format of a looprail file. They are generated from the code: the field tables come from the structs a file decodes into, the lists of kinds and types from the code's own lists, and every example was loaded by the real loader when the pages were made. `looprail spec --json` prints the same format as a JSON Schema, [`looprail.schema.json`](../../looprail/looprail.schema.json), for editors and validators. The file is committed as `looprail.schema.json`; its `$id` is the per-major name `looprail-<major>.schema.json` (`looprail-0.schema.json` now), an identifier that the spec version's major picks, not the committed file's name. A file the schema accepts can still fail to load: see [What the schema can't check](rules/README.md#what-the-schema-cant-check). Every check the loader makes is a [load rule](rules/README.md), shown with an example that breaks it.
+This is spec 0.1.0, which `looprail version` prints. A binary loads files of its own major with a `spec_version` no higher than its own: see [Versions](file.md#versions).
 
-To change the format, write its [proposal](#proposals-and-migrations), change the code, then the descriptions, page templates and examples in `internal/docgen/specdoc`, and run `go run ./cmd/looprail-gen` from `looprail/`. Never edit a page by hand: the generator writes every page and removes one it no longer writes, and the tests fail on a page that differs. A new load check also needs a rule and an example that breaks it: see [Load rules](rules/README.md).
+## About these pages
+
+These pages are generated from the code:
+
+- Field tables come from the structs a file decodes into.
+- Kinds and types come from the code's own lists.
+- Every example was loaded by the real loader.
+- Every loader check is a [load rule](rules/README.md), with an example that breaks it.
+
+## The JSON Schema
+
+- `looprail spec --json` prints the format as a JSON Schema, for editors and validators.
+- It is committed as [`looprail.schema.json`](../../looprail/looprail.schema.json).
+- Its `$id` is `looprail-<major>.schema.json`, now `looprail-0.schema.json`. The spec's major picks it, not the file's name.
+- A file the schema accepts can still fail to load: see [What the schema can't check](rules/README.md#what-the-schema-cant-check).
+
+## Changing the format
+
+1. Write the [proposal](#proposals-and-migrations).
+2. Change the code.
+3. Change the descriptions, page templates and examples in `internal/docgen/specdoc`.
+4. Run `go run ./cmd/looprail-gen` from `looprail/`.
+
+- Never edit a page by hand. The generator writes every page and removes those it no longer writes. Tests fail on a page that differs.
+- A new load check needs a rule and an example that breaks it: see [Load rules](rules/README.md).
 
 ## A first looprail
+
 
 <a id="example-smallest"></a>**The smallest looprail: one shell step.** (`smallest`) Loads.
 
@@ -110,11 +137,19 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 
 ## Proposals and migrations
 
-Every change to the format is a numbered proposal, an LRP, listed in [Proposals](proposals/README.md) with its status. A breaking version has a migration guide, which says how to move a file to it by hand, as [Migrating to 0.1.0](migrations/0.1.0.md). The [Changelog](CHANGELOG.md) lists the LRPs each version of the spec implemented. `looprail spec proposals/0001` prints one proposal, and `looprail spec migrations/0.1.0` one guide.
+- **Proposals.** Every format change is a numbered proposal, an LRP. [Proposals](proposals/README.md) lists them with their status.
+- **Migration guides.** A breaking version has one, as [Migrating to 0.1.0](migrations/0.1.0.md).
+- **The 0.1.0 record.** [LRP-0002](proposals/0002.md) to [LRP-0023](proposals/0023.md) record 0.1.0, one part each. Every field and kind links its LRP, and every page ends with the LRPs behind it.
+- **Changelog.** The [Changelog](CHANGELOG.md) lists the LRPs each spec version implemented.
+- **Printing.** `looprail spec proposals/0001` prints a proposal, `looprail spec migrations/0.1.0` a guide.
 
 ## Pages
 
-`looprail spec` prints this index, `looprail spec <page>` one page, as `looprail spec kinds/api`, and `looprail spec --all` every page as one document. Over MCP, `get_looprail_file_spec` returns this index, and with `page` one page; this index is the resource `looprail://spec`, and each page the resource in its row.
+| To read | Command | Over MCP |
+|---|---|---|
+| This index | `looprail spec` | `get_looprail_file_spec`, or the resource `looprail://spec` |
+| One page | `looprail spec <page>`, as `looprail spec kinds/api` | `get_looprail_file_spec` with `page`, or the resource in the page's row |
+| All pages as one document | `looprail spec --all` | |
 
 | Page | `page` | Resource | What it holds |
 |---|---|---|---|
@@ -156,6 +191,27 @@ Every change to the format is a numbered proposal, an LRP, listed in [Proposals]
 | [Proposals](proposals/README.md) | `proposals` | `looprail://spec/proposals` | Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions. |
 | [LRP-0000: Spec proposals](proposals/0000.md) | `proposals/0000` | `looprail://spec/proposals/0000` | An implemented clarification proposal, since 0.1.0. |
 | [LRP-0001: Spec versioning](proposals/0001.md) | `proposals/0001` | `looprail://spec/proposals/0001` | An implemented breaking proposal, since 0.1.0. |
-| [LRP-0002: Idle sessions hold no slot](proposals/0002.md) | `proposals/0002` | `looprail://spec/proposals/0002` | An implemented change proposal, since 0.1.0. |
+| [LRP-0002: The file format](proposals/0002.md) | `proposals/0002` | `looprail://spec/proposals/0002` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0003: Config](proposals/0003.md) | `proposals/0003` | `looprail://spec/proposals/0003` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0004: Inputs](proposals/0004.md) | `proposals/0004` | `looprail://spec/proposals/0004` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0005: Types](proposals/0005.md) | `proposals/0005` | `looprail://spec/proposals/0005` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0006: Steps](proposals/0006.md) | `proposals/0006` | `looprail://spec/proposals/0006` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0007: Agent steps](proposals/0007.md) | `proposals/0007` | `looprail://spec/proposals/0007` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0008: Shell steps](proposals/0008.md) | `proposals/0008` | `looprail://spec/proposals/0008` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0009: Agent-gate steps](proposals/0009.md) | `proposals/0009` | `looprail://spec/proposals/0009` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0010: Shell-gate steps](proposals/0010.md) | `proposals/0010` | `looprail://spec/proposals/0010` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0011: Decision-model steps](proposals/0011.md) | `proposals/0011` | `looprail://spec/proposals/0011` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0012: Human steps](proposals/0012.md) | `proposals/0012` | `looprail://spec/proposals/0012` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0013: API steps](proposals/0013.md) | `proposals/0013` | `looprail://spec/proposals/0013` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0014: MCP steps](proposals/0014.md) | `proposals/0014` | `looprail://spec/proposals/0014` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0015: Looprail steps](proposals/0015.md) | `proposals/0015` | `looprail://spec/proposals/0015` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0016: Agents](proposals/0016.md) | `proposals/0016` | `looprail://spec/proposals/0016` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0017: Outputs](proposals/0017.md) | `proposals/0017` | `looprail://spec/proposals/0017` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0018: Templates and references](proposals/0018.md) | `proposals/0018` | `looprail://spec/proposals/0018` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0019: Conditional steps](proposals/0019.md) | `proposals/0019` | `looprail://spec/proposals/0019` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0020: For each](proposals/0020.md) | `proposals/0020` | `looprail://spec/proposals/0020` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0021: Shell quoting](proposals/0021.md) | `proposals/0021` | `looprail://spec/proposals/0021` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0022: Failure](proposals/0022.md) | `proposals/0022` | `looprail://spec/proposals/0022` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0023: Limits](proposals/0023.md) | `proposals/0023` | `looprail://spec/proposals/0023` | An implemented feature proposal, since 0.1.0. |
 | [Migrating to 0.1.0](migrations/0.1.0.md) | `migrations/0.1.0` | `looprail://spec/migrations/0.1.0` | How to move an unversioned file to 0.1.0, by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
