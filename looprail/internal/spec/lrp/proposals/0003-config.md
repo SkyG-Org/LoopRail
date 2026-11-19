@@ -1,7 +1,7 @@
 ---
 lrp: 3
 title: Config
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

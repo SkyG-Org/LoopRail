@@ -1,7 +1,7 @@
 ---
 lrp: 16
 title: Agents
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

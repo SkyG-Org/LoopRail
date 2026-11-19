@@ -1,7 +1,7 @@
 ---
 lrp: 10
 title: Shell-gate steps
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

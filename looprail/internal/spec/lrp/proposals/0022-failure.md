@@ -1,7 +1,7 @@
 ---
 lrp: 22
 title: Failure
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

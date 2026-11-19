@@ -1,7 +1,7 @@
 ---
 lrp: 23
 title: Limits
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

@@ -117,7 +117,7 @@ var KindFields = map[string][]string{
 // outputs and the fields every kind may set.
 var KindOptional = map[string][]string{
 	KindAgent:     {"env", "idle_limit"},
-	KindAgentGate: {"env", "allow_commands", "idle_limit"},
+	KindAgentGate: {"env", "idle_limit"},
 	KindAPI:       {"method", "headers", "body"},
 	KindMCP:       {"url", "headers", "command", "env", "arguments"},
 	KindLooprail:  {"override"},
@@ -158,7 +158,6 @@ func setFields(s *Step) []string {
 		{"env", s.Env != nil},
 		{"brief", s.Brief != ""},
 		{"accept", s.Accept != ""},
-		{"allow_commands", s.AllowCommands != nil},
 		{"idle_limit", s.IdleLimit != ""},
 		{"decision-model", s.DecisionModel != nil},
 		{"provider", s.OldProvider != nil},
