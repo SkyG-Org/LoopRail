@@ -1787,10 +1787,6 @@
       },
       "type": "object"
     },
-    "description": {
-      "description": "One sentence on what the looprail does, in a file without `[metadata]`. Use `metadata.description` instead; a file may not set both.",
-      "type": "string"
-    },
     "harnesses": {
       "additionalProperties": {
         "$ref": "#/$defs/harness"
@@ -1877,11 +1873,6 @@
       ],
       "type": "object"
     },
-    "name": {
-      "description": "The looprail's name, in a file without `[metadata]`. Use `metadata.name` instead; a file may not set both.",
-      "pattern": "\\S",
-      "type": "string"
-    },
     "step": {
       "additionalProperties": {
         "anyOf": [
@@ -1907,6 +1898,7 @@
     }
   },
   "required": [
+    "metadata",
     "step"
   ],
   "title": "looprail",

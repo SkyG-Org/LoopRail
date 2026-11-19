@@ -164,9 +164,9 @@ func (h *handlers) validate(_ context.Context, _ *mcp.CallToolRequest, in valida
 	if in.File == "" {
 		return nil, nil, errors.New("validate_looprail needs the looprail file")
 	}
-	f, v := catalog.Load(h.abs(in.File), h.o.Dir)
+	_, v := catalog.Load(h.abs(in.File), h.o.Dir)
 	s := v.Text()
-	if next := migrationNext(in.File, f, v); next != "" {
+	if next := migrationNext(in.File, v); next != "" {
 		s += "\n" + next
 	}
 	return text(s, string(v.JSON())), nil, nil

@@ -204,14 +204,15 @@ func TestContinueRefusalNamesBothSpecVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	older := strings.Replace(string(b), `"spec_version": "0.1.0"`, `"spec_version": "0.0.1"`, 1)
-	if older == string(b) {
-		t.Fatalf("the checkpoint holds no spec_version 0.1.0: %s", b)
-	}
-	if err := os.WriteFile(path, []byte(older), 0o644); err != nil {
+	var ck map[string]any
+	if err := json.Unmarshal(b, &ck); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sp.wf, []byte(checkpointLooprail+"# changed\n"), 0o644); err != nil {
+	ck["spec_version"], ck["hash"] = "0.0.1", "older"
+	if b, err = json.Marshal(ck); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, sp.inputs)

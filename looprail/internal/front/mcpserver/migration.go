@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -216,14 +217,9 @@ func migrationIndex() (string, error) {
 }
 
 // migrationNext is the Next of validate_looprail for a file of another
-// major, an unversioned one, or one that loads with no spec_version, and
-// empty for any other file.
-func migrationNext(file string, f *spec.File, v catalog.Validation) string {
-	needs := f != nil && f.SpecVersion == ""
-	for _, e := range v.Errors {
-		needs = needs || e.Rule == "spec-major" || e.Rule == "spec-unversioned"
-	}
-	if !needs {
+// major or an unversioned one, and empty for any other file.
+func migrationNext(file string, v catalog.Validation) string {
+	if !slices.ContainsFunc(v.Errors, func(e catalog.LoadError) bool { return e.Rule == "spec-major" || e.Rule == "spec-unversioned" }) {
 		return ""
 	}
 	return fmt.Sprintf("## Next\nCall get_looprail_migration %s for the guides that move the file to spec %s, change it as they say, then call validate_looprail again.\n", call(map[string]any{"file": file}), spec.Version)

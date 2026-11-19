@@ -26,7 +26,7 @@ func KindPlace(kind string) string { return "kind:" + kind }
 // spec_version may use nothing whose version is higher. The generator fails
 // on a field or kind with no entry here.
 var SinceTable = sinceAll(Since{Version: "0.1.0", LRP: 1},
-	"metadata", "name", "description", "inputs", "step", "agents", "harnesses", "decision-models", "limits", "config",
+	"metadata", "inputs", "step", "agents", "harnesses", "decision-models", "limits", "config",
 	"metadata.spec_version", "metadata.name", "metadata.description",
 	"config.enable_nix",
 	"inputs.static", "inputs.derived",
@@ -223,11 +223,8 @@ func Places() []string {
 }
 
 // since checks every field and kind a file uses against the
-// spec_version it declares. An unversioned file is not checked.
+// spec_version it declares.
 func (v *validator) since() {
-	if v.f.SpecVersion == "" {
-		return
-	}
 	declared, err := ParseVersion(v.f.SpecVersion)
 	if err != nil {
 		return

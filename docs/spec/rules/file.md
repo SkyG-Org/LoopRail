@@ -51,13 +51,9 @@ enable_flakes = true
 {"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": "shell"}}
 ```
 
-<a id="metadata-and-root"></a>**`metadata-and-root`**: The file sets `name` or `description` both at the top level and in `[metadata]`. This file fails with `name: is set both here and in [metadata]; set it only in [metadata]`:
+<a id="metadata-required"></a>**`metadata-required`**: The file has no `[metadata]` table. This file fails with `metadata: is required`:
 
 ```toml
-name = "x"
-[metadata]
-spec_version = "0.1.0"
-name = "x"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
@@ -77,16 +73,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="name-required"></a>**`name-required`**: The file has no `name`, in `[metadata]` or at the top level, or a blank one. This file fails with `name: is required`:
-
-```toml
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
-```
-
-This file fails with `metadata.name: is required`:
+<a id="name-required"></a>**`name-required`**: `[metadata]` has no `name`, or a blank one. This file fails with `metadata.name: is required`:
 
 ```toml
 [metadata]
@@ -125,6 +112,16 @@ run = ["true"]
 [metadata]
 name = "x"
 spec_version = "0.2.0"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="spec-unversioned"></a>**`spec-unversioned`**: The file sets `name` at the top level and has no `[metadata]`: it follows the unversioned spec from before 0.1.0. This file fails with `this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = "0.1.0". See migration 0.1.0`:
+
+```toml
+name = "x"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
