@@ -1,0 +1,151 @@
+# Command line
+
+This page covers every `looprail` command: its arguments, what it prints and its exit code. What a run looks like is in [Running a looprail](running.md).
+
+## Commands
+
+```
+looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent key=V,...]... [looprail]
+looprail validate [--json] [--set step|@agent key=V,...]... looprail
+looprail render [--v2] [--raw | --out file] [looprail|folder]
+looprail list [--json] [--dir path] [--global]
+looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
+looprail runs [--json] [--dir path]
+looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
+looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
+looprail install [--json] [--dir path] [--global]
+looprail statusline
+looprail hook post-tool-use
+looprail spec [<page> | --all | --json]
+looprail version
+```
+
+`looprail help <command>`, or `--help`, lists a command's flags.
+
+| Command | Described in |
+| ------- | ------------ |
+| `run`, `mcp` | [Running a looprail](running.md) |
+| `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
+| `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
+| the rest | this page |
+
+## Arguments of run
+
+Flags and the two arguments can come in any order.
+
+- An argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin.
+- A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
+- `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
+- A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory.
+- If both folders have the name, `run` asks which, and `--std` fails at once.
+
+## Exit codes
+
+| Exit | `run`                                                             | `validate`                                 | `doctor`                              |
+| ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
+| 0    | Every step passed or was skipped.                                 | The file and every file it runs are valid. | Every harness and model checked out.  |
+| 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
+| 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid.   | The invocation or the file was wrong. |
+
+| Exit | `mcp`                     | `install`                                | `spec`                                         |
+| ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
+| 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       |
+| 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
+| 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
+
+Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
+
+## validate
+
+`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.
+
+- `--set`, for steps and `@agent`, is checked against the file, and its errors are listed too.
+- `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
+- A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`.
+- A warning for a file a looprail step runs starts with that file's path.
+- With `--json` the warnings go to stderr.
+
+## list
+
+`list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`.
+
+- `--global` shows only the global ones.
+- A file that does not load is listed with its errors. The command still exits 0.
+- A name more than one file has is marked as a clash.
+- `--json` gives each input in the shape of a `--std` inputs field.
+
+## doctor
+
+`doctor` checks that the harnesses and models a looprail names can start. It runs no step, and exits 1 when a line fails.
+
+- With a looprail, it validates the file and applies any `--set`. Then it starts each harness and model the file names, and checks the model is offered.
+- With none, it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`.
+- A harness that is not installed is not a failure. One that is installed and does not start is.
+- It says whether `nix` and `nix-shell` are on `PATH`. A missing tool never fails `doctor`. They are the tools of [`enable_nix`](spec/file.md#the-nix-dev-shell).
+- It warns of deprecated fields as `validate` does. With no looprail, it reads the project's `.agents/looprails`. A warning never fails `doctor`.
+
+`--json` prints the same checks as one object, including the models a step could switch to.
+
+- `harnesses` lists the built-in providers, then each harness the file names.
+- `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
+- Fields may be added later. None is renamed or removed.
+- An empty array is `[]`, never `null`.
+- The warnings go to stderr.
+
+## render
+
+`render` draws a looprail, and every looprail it runs, as one HTML page that needs no network. Use it to read a looprail without running it.
+
+| Flags          | What it does                                                         |
+| -------------- | -------------------------------------------------------------------- |
+| none           | Writes `looprail-<name>-*.html` to the temp dir, prints its path and opens it. |
+| `--raw`        | Prints the page to stdout. Writes and opens nothing.                 |
+| `--out <file>` | Writes the page to the file. Opens nothing.                          |
+| `--v2`         | Draws the new design, described below. It works with `--raw`, `--out`, a file or a folder. Without it the page is the one above, which `run --web` also serves. |
+
+- The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
+- The page has an Overview and a Graph. Without JavaScript it shows every step's card.
+- Picking a step shows what it reads and writes, its `needs`, `when`, `for_each` and `on_fail`, and its brief with `{{ }}` references as written.
+- The address names the step, so you can link to it.
+- `--raw` and `--out` together are exit 2.
+- A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written.
+
+Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a picker (`--v2`: a chooser).
+
+- Subfolders are left out. The page is named after the folder.
+- A file that does not load is listed with its errors, which also go to stderr.
+- It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
+- With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
+
+`render --v2` draws the same looprails in an autumn palette, with a Line and a Graph view.
+
+- **Shapes.** Each kind of step has a look of its own: an agent is a box with a cap and an eye, a `shell-gate` is a shield, an `agent-gate` wears a shield badge, and the inputs are a door. Clicking the door opens it to list the inputs' names, and the graph makes room for it.
+- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail.
+  - Steps that each need only one step, and that the next step joins again, run as lanes side by side.
+  - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
+  - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
+- **Chooser.** On a folder's page, the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
+- **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
+
+## spec
+
+`spec` prints the looprail file format. The MCP tool `get_looprail_file_spec` serves the same pages.
+
+| Call          | Prints                                                         |
+| ------------- | -------------------------------------------------------------- |
+| `spec`        | The index, which says what a looprail is and names every page. |
+| `spec <page>` | That page, such as `kinds/api`.                                |
+| `spec --all`  | Every page as one document.                                    |
+| `spec --json` | The format as a JSON Schema.                                   |
+
+The error for a page that does not exist names the pages.
+
+## version
+
+`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.1.0)`.
+
+- The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time.
+- A Nix build of a tree with uncommitted changes ends in `-dirty`.
+- A plain `go build` prints `dev` in place of the version.
+- Static and live HTML pages show the version at the top right.

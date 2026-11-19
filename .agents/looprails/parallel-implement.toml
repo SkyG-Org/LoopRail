@@ -1,0 +1,140 @@
+[metadata]
+spec_version = "0.1.0"
+name = "parallel-implement"
+description = "Implements a list of tasks at once, each in its own worktree with a coder picked by its category, then merges them in order into one branch, with an agent resolving the conflicts."
+
+# Run inside nix develop, from the main checkout:
+#   looprail run .agents/looprails/parallel-implement.toml '{"branch": "feature/json-flags", "tasks": "[{\"task\": \"Add --json to validate\", \"category\": \"easy\"}, {\"task\": \"Add --json to run\", \"category\": \"hard\"}]"}'
+# tasks is a JSON list of {"task", "category": "easy" or "hard", "id"?}, up to
+# 50. branch's worktree, <worktrees_root>/<branch as one folder name>, is made
+# from origin/main, or kept when it exists, as for a later wave of
+# wave-implement. Each task gets the branch <branch>--<id> (its place in the
+# list, from 1, without an id) from branch, in a worktree of its own, and
+# implement.toml runs on every task at once, with the hard or the easy coder
+# in place of implement's own. Then merge commits each task's worktree and
+# merges its branch into branch, in the list's order, with a merge commit. A
+# merge that conflicts stops there and goes to the merge-resolve agent; merged
+# then sends the run back to merge, which commits the resolution and goes on
+# with the next task. Once every task is merged, their worktrees and branches
+# are removed. Nothing is pushed.
+
+[inputs.static]
+tasks = { type = "string", description = "The tasks, as a JSON list of {\"task\", \"category\": \"easy\" or \"hard\", \"id\"?}, in the order they merge.", min_length = 2 }
+branch = { type = "string", description = "The branch every task merges into, made from origin/main when it does not exist.", min_length = 1 }
+worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+
+# One coder per task, each holding its slot while its checks run. Each harness
+# the agents' llm rows name gets the same cap. A looprail that runs this one
+# sets its own, which wins.
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[limits.shell]
+max_parallel = 4
+
+# claude-agent-acp only offers the aliases opus and sonnet: implement's code
+# step pins them to Opus 5.5 and Sonnet 5.5, and resolve pins opus in its env.
+[agents.hard-coder]
+lifetime = "item"
+llm = [
+  { provider = "claude", model = "opus", config = { effort = "high" } },
+  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
+  { provider = "grok", model = "grok-4.7", config = { reasoning_effort = "high" } },
+]
+
+[agents.easy-coder]
+lifetime = "item"
+llm = [
+  { provider = "claude", model = "sonnet", config = { effort = "high" } },
+  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "high" } },
+  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+]
+
+[agents.merge-resolve]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "opus", config = { effort = "high" } },
+  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
+  { provider = "grok", model = "grok-4.7", config = { reasoning_effort = "high" } },
+]
+
+[[step.plan]]
+kind = "shell"
+description = "Checks the tasks, makes the branch's worktree, and names a branch and worktree from it for each task."
+run = ["looprail-dev parallel plan {{ inputs.tasks }} {{ inputs.branch }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
+
+[step.plan.outputs]
+worktree = { type = "string", description = "The branch's worktree, relative to the main checkout.", min_length = 1 }
+items = { type = "list", description = "The tasks in the order they merge, each with its id, title, task, category, branch, base, worktrees root and worktree.", items = { id = { type = "string" }, title = { type = "string" }, task = { type = "string" }, category = { type = "string" }, branch = { type = "string" }, base = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" } } }
+
+[[step.setup]]
+kind = "looprail"
+description = "Makes each task's worktree and branch from the branch."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.items }}"
+looprail = ".agents/looprails/worktree.toml"
+
+[[step.implement]]
+kind = "looprail"
+description = "Implements every task at once, each in its worktree, until its checks and tests pass."
+needs = ["setup"]
+for_each = "{{ steps.plan.outputs.items }}"
+looprail = ".agents/looprails/implement.toml"
+
+[[step.implement.override]]
+match = { category = "hard" }
+agent = { name = "hard-coder" }
+
+[[step.implement.override]]
+match = { category = "easy" }
+agent = { name = "easy-coder" }
+
+[[step.merge]]
+kind = "shell"
+description = "Commits each task's worktree and merges its branch into the branch in order, stopping at a conflict."
+needs = ["implement"]
+cwd = "{{ steps.plan.outputs.worktree }}"
+run = ["looprail-dev parallel merge > $LOOPRAIL_OUTPUTS"]
+
+[step.merge.outputs]
+conflicted = { type = "bool", description = "Whether a task's merge conflicted and is left open." }
+task = { type = "string", description = "The id and title of the task whose merge conflicted, empty when none did." }
+files = { type = "list", description = "The conflicted files, empty when no merge conflicted." }
+
+[[step.resolve]]
+kind = "agent"
+description = "The merge-resolve agent resolves the open merge's conflicts, keeping both sides' intent, and checks the result."
+needs = ["merge"]
+when = "{{ steps.merge.outputs.conflicted }}"
+cwd = "{{ steps.plan.outputs.worktree }}"
+agent = { name = "merge-resolve" }
+env = { ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5" }
+brief = "briefs/merge-resolve.md"
+
+[step.resolve.outputs]
+summary = { type = "string", description = "How the conflicts were resolved and why.", min_length = 1 }
+
+# The cap is above the most tasks plan takes, so a past-the-cap ask can only
+# mean a merge that does not move on.
+[[step.merged]]
+kind = "shell-gate"
+description = "Passes once every task is merged, and otherwise sends the run back to merge."
+needs = ["resolve"]
+cwd = "{{ steps.plan.outputs.worktree }}"
+run = ["looprail-dev parallel merged"]
+accept_exit = [0]
+on_fail = "merge"
+max_loops = 60
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes each merged task's worktree and branch."
+needs = ["merged"]
+cwd = "{{ steps.plan.outputs.worktree }}"
+run = ["looprail-dev parallel cleanup"]

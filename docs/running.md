@@ -1,0 +1,163 @@
+# Running a looprail
+
+This page covers a run as you see it: the ways to start one, what each shows, how to answer it, and what you can change for one run. Each command's arguments and exit codes are in [Command line](cli.md). What a run leaves on disk is in [The run folder](run-folder.md).
+
+## Ways to run one
+
+Every mode runs the same file through the same code. The difference is who answers its questions.
+
+| Mode     | Command                        | Who answers                       | Use it for                                                        |
+| -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
+| Terminal | `looprail run tidy.toml`       | You, under a live list of steps.  | Running a looprail by hand and watching it.                       |
+| Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the graph in view, or with no terminal.      |
+| Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
+| Agent    | `looprail mcp`                 | The agent, through the MCP tools. | An agent that starts, watches, answers, cancels and resumes runs. |
+
+- With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
+- With `looprail mcp`, the agent calls the tools in [MCP.md](../looprail/MCP.md). A run it started stops on its own soon after the server dies.
+- To find errors before a run, use [`validate`](cli.md#validate) or [`doctor`](cli.md#doctor). No step runs.
+
+## In a terminal
+
+`run` without `--std` or `--web` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
+
+- It first asks for each static input that is missing or wrong.
+- If the run folder holds a checkpoint and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
+- During the run you see the step list, a pane following the running step, and any question at the bottom.
+- The title line shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. The counts come from their tool calls, not git.
+- Ctrl-C stops the run. If a checkpoint was kept, it prints the command that continues it.
+
+## In a browser
+
+`run --web` runs the looprail from a page in your browser. It takes `run`'s flags and arguments and needs no terminal. `--web` with `--std` is exit 2.
+
+- It serves on a free port of `127.0.0.1`, and prints the address on stderr.
+- `--addr` picks another port or address, for this machine only: `8080`, `:8080`, `localhost:8080` or `[::1]:8080`.
+- An address other machines could reach, such as `0.0.0.0:8080` or a LAN address, is exit 2.
+- It opens the page as [`render`](cli.md#render) does. If nothing opens it, it says so and keeps serving.
+- The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.
+- Commands' output goes to stderr, as with `--std`.
+
+| On the page | What it is |
+| ----------- | ---------- |
+| Questions | At the top of every view: missing inputs, questions from steps, and whether to continue from a checkpoint. Several can be open at once. |
+| Graph | The opening view, with Follow live on: the steps, a searchable list, and each step's live output, files, tokens and attempts. |
+| Overview | Open questions first, then the work grouped by top looprail step and by state. |
+| Failure modal | The error, the `summary`, and a button per choice. Click a failed box, or Answer the failure, to open it. |
+| Keys | On desktop: the arrow keys or `j` and `k` move between steps, `Esc` goes back to the graph, and `/` filters. |
+
+- A step keeps its first attempt and its latest four.
+- A step's Files lists stop at 200 entries and say how many they left out.
+- A link such as `#step-w.ci` opens a step.
+- A reloaded page gets the whole state, then live changes.
+- When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
+- Ctrl-C stops the run and keeps its checkpoint.
+
+## From an agent
+
+`looprail mcp` is the MCP server. [Installing looprail](looprail-install.md#let-an-agent-run-looprails) registers it with a harness.
+
+- `start_looprail` answers with a run id at once, without waiting for the run.
+- Each looprail is also its own tool, [`looprail_<name>`](../looprail/MCP.md#looprail-tools).
+- A client that declares them gets two [optional layers](../looprail/MCP.md#optional-layers): runs as tasks, and two HTML apps.
+
+## Answering a failure
+
+When a step fails and neither `on_fail` nor `failover = "agent"` handles it, the run asks a person. The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
+
+- The question appears as `question` on `--std`, as the page's request, and in `get_looprail_status`.
+- It holds the error, the end of a failed command's output, its log path, a `summary` and your choices.
+
+| Answer     | Send                                                    | In the terminal or on the page |
+| ---------- | ------------------------------------------------------- | ------------------------------ |
+| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry Step. They send no text. |
+| `skip`     | `{"action": "skip"}`                                    | Its button.                    |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Its button.                    |
+| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. |
+| `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. |
+
+- The page's buttons each post `{"id", "action"}`.
+- The agent's answer to an `ask` comes back in the next question's `reply`.
+- If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
+- A fix's prompt and reply go in `fix-<n>/`, and an upstream agent's summary prompt and reply in `summary-<n>/`.
+
+## Changing a step for one run
+
+`--set` changes a step for one run without editing the file. Repeat the flag as needed.
+
+| Form                                                                                                     | Changes                                                               |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `--set <step> model=<model>,command=<command>,idle_limit=<limit>`                                        | An agent step's harness, model or [`idle_limit`](spec/kinds/agent.md) |
+| `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
+| `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
+
+Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set @coder llm=1`.
+
+- `*` is every agent step. A step named on its own wins over `*`.
+- A command with a space in an argument is a JSON array: `command=["my agent","--flag"]`.
+- `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
+- `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
+- A step that names a named agent takes no `model` or `command` of its own.
+- `looprail validate --set ...` checks the sets without running anything.
+- The checkpoint does not record the `--set`s, so a continue may pass different ones.
+- looprail writes no `env.*` value into the run folder.
+
+## Limits across runs
+
+All runs in your home share a limit per step kind, whoever started them. A looprail's own [`[limits]`](spec/limits.md), or `--limit`, also cap its run.
+
+| Kinds                   | At once    |
+| ----------------------- | ---------- |
+| `agent`, `agent-gate`   | 30         |
+| `shell`, `shell-gate`   | 10 per CPU |
+| `mcp`                   | 50         |
+| `api`, `decision-model` | 50         |
+
+- A step whose kind is full waits for a slot and says so on stderr.
+- No run is refused for the number of runs.
+- `--kind-limit kind=N`, repeatable, sets a kind's limit, for `run` and `mcp`.
+- Slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
+
+## Agent steps during a run
+
+How an agent step is written is in [Agents](spec/agents.md). This section is what looprail does around the harness while it runs.
+
+- If the harness does not offer `agent.model`, the step asks a person which model to use.
+- looprail allows every tool call the harness asks about.
+- The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`.
+- Shell steps' output goes to the run folder and, with `--std` or `--web`, to stderr. It never goes to stdout.
+- A looprail step's steps are named `<looprail step>[<item>]/<step>` on stdout. Answer such a question by that name or by its id.
+
+### Usage limits
+
+A usage or rate limit fails the step with the outcome `limited`. `on_fail` does not loop on it, and the step goes to its failover. A turn is `limited` when:
+
+- the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`, or
+- its message starts with `API Error: 429` or `API Error: 529`, or
+- its last line starts like a limit notice, such as `You've hit your limit`.
+
+The last case applies to an error with no `errorKind`, and to a turn with any stop reason except `refusal`, `end_turn` included. claude-agent-acp sends a 529 with the kind `server_error`. An error that only mentions a 429, a quota or a rate limit further in is still a crash.
+
+### Background tasks
+
+What a step does while a background task runs is in [`agent` steps](spec/kinds/agent.md#background-tasks). On the wire:
+
+- looprail declares the AIR `asyncTasks` capability, as `_meta.jetbrains.air` in the client capabilities.
+- A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background.
+- While the step waits, the step event's `waiting` says why.
+- The step's `idle_limit` is 1h by default, and may be `unlimited`.
+- looprail does not declare `backgroundSubagents`. So a background subagent still holds `session/prompt` open until it settles.
+
+### Limiting agents from outside
+
+Two variables in looprail's own environment limit agent steps. A step's `env` can't set them. A program that starts runs can.
+
+| Variable | Holds |
+| -------- | ----- |
+| `LOOPRAIL_MODELS` | A comma-separated list of the only models agent steps may use. Unset, every model is allowed. |
+| `LOOPRAIL_MCP_SERVERS` | A JSON array of stdio MCP servers every agent session gets, each `{"name", "command", "args", "env"}`. |
+
+- A step on a model that is not listed fails before its harness starts.
+- A step that names no model gets the first on the list.
+- A model a person picks must be on the list too.
+- A server's `env` names variables of looprail's environment to pass on, so their values stay out of the array.

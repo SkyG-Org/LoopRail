@@ -23,9 +23,10 @@ description = "Takes tickets in waves, runs single-ticket on every ticket of a w
 waves = { type = "string", description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.", min_length = 1 }
 worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
 
-# Two agents per ticket at once: a ticket's coder session stays live, holding
-# its slot, while its reviewer or another agent of the ticket runs. Each
-# harness the agents' llm rows name gets the same cap.
+# Up to 8 agents work at once. A ticket's coder session stays live while its
+# reviewer runs but holds no slot while idle, so a wave of any size only waits
+# for slots, never deadlocks. Each harness the agents' llm rows name gets the
+# same cap.
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 

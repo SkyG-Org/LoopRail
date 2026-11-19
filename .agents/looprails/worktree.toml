@@ -1,24 +1,25 @@
 [metadata]
 spec_version = "0.1.0"
 name = "worktree"
-description = "Makes the worktree and branch for a change from an up-to-date origin/main, or keeps the one an earlier run made."
+description = "Makes the worktree and branch for a change from an up-to-date origin/main, or from base, or keeps the one an earlier run made."
 
 # Run from the main checkout, inside nix develop:
 #   looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/live-trace"}'
 # The worktree is made at <worktrees_root>/<branch>, with every run of
 # characters a folder name should not hold turned into a dash:
 # .worktrees/feature-123-live-trace here. The branch does not track
-# origin/main. A folder there that is not a worktree on branch fails the run
+# its base. A folder there that is not a worktree on branch fails the run
 # rather than being reused.
 
 [inputs.static]
 branch = { type = "string", description = "The branch to make, as <type>/<issue>/<slug>.", min_length = 1 }
 worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+base = { type = "string", description = "The commit or branch to start the branch from, after main is fetched.", min_length = 1, default = "origin/main" }
 
 [[step.setup]]
 kind = "shell"
-description = "Fetches main, then makes the worktree and branch from origin/main."
-run = ["looprail-dev worktree add {{ inputs.branch }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
+description = "Fetches main, then makes the worktree and branch from base."
+run = ["looprail-dev worktree add {{ inputs.branch }} {{ inputs.worktrees_root }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"]
 
 [step.setup.outputs]
 worktree = { type = "string", description = "The worktree's folder, relative to the main checkout." }

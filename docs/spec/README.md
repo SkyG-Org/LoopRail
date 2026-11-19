@@ -166,7 +166,8 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [`api` steps](kinds/api.md) | `kinds/api` | `looprail://spec/kinds/api` | Sends one HTTP request to `url`, with `method`, `headers` and `body`. |
 | [`mcp` steps](kinds/mcp.md) | `kinds/mcp` | `looprail://spec/kinds/mcp` | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. |
 | [`looprail` steps](kinds/looprail.md) | `kinds/looprail` | `looprail://spec/kinds/looprail` | Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. |
-| [Agents](agents.md) | `agents` | `looprail://spec/agents` | Inline agents, named agents, llm rows, harnesses and briefs. |
+| [Agents](agents.md) | `agents` | `looprail://spec/agents` | Inline agents, named agents, llm rows and harnesses. |
+| [Briefs](briefs.md) | `briefs` | `looprail://spec/briefs` | The file an agent step's prompt comes from, and how a changed brief stops a run from continuing. |
 | [Outputs](outputs.md) | `outputs` | `looprail://spec/outputs` | What a step sets for later steps to read, and how each kind sets it. |
 | [References](references.md) | `references` | `looprail://spec/references` | References in templates, `when` and `for_each`. |
 | [Shell quoting](shell-quoting.md) | `shell-quoting` | `looprail://spec/shell-quoting` | How a reference becomes one word of a shell command, and the forms that fail. |

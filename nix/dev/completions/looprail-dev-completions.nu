@@ -3,7 +3,7 @@ def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel] }
 
-def "nu-complete looprail-dev check" [] { [all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
+def "nu-complete looprail-dev check" [] { [all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev check" [
@@ -46,6 +46,7 @@ export extern "looprail-dev review" []
 export extern "looprail-dev review findings" [
   --clear
   --exit-code
+  --json
 ]
 export extern "looprail-dev review followup" [
   issue: int
@@ -56,6 +57,7 @@ export extern "looprail-dev worktree" []
 export extern "looprail-dev worktree add" [
   branch: string
   root?: path
+  --base: string
 ]
 export extern "looprail-dev worktree remove" [
   path: path
@@ -73,6 +75,7 @@ export extern "looprail-dev branch commit" [
   --issue: int
   --push
 ]
+export extern "looprail-dev branch land" []
 export extern "looprail-dev ticket" []
 export extern "looprail-dev ticket read" [
   issue: int
@@ -121,6 +124,27 @@ export extern "looprail-dev wave done" [
 export extern "looprail-dev wave report" [
   waves: string
 ]
+export extern "looprail-dev wave start" [
+  base?: string
+  root?: path
+]
+export extern "looprail-dev wave next" [
+  worktree: path
+  root?: path
+]
+export extern "looprail-dev wave finish" [
+  worktree: path
+  wave: int
+]
+export extern "looprail-dev parallel" []
+export extern "looprail-dev parallel plan" [
+  tasks: string
+  branch: string
+  root?: path
+]
+export extern "looprail-dev parallel merge" []
+export extern "looprail-dev parallel merged" []
+export extern "looprail-dev parallel cleanup" []
 export extern "looprail-dev scope" []
 export extern "looprail-dev scope read" [
   task?: string

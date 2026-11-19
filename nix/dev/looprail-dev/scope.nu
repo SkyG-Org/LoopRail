@@ -58,6 +58,10 @@ def task-problems [task: any, where: string] {
   if $type not-in ($types | columns) {
     $problems ++= [$"($where) has the type \"($type)\"; use one of ($types | columns | str join ', ')"]
   }
+  let category = text-of ($task | get --optional category)
+  if $category not-in [easy hard] {
+    $problems ++= [$"($where) has the category \"($category)\"; use easy or hard"]
+  }
   let files = $task | get --optional files
   if not (is-list $files) or ($files | is-empty) or ($files | any {|f| text-of $f | is-empty }) {
     $problems ++= [$"($where) must name the files it touches, as a non-empty list of paths"]
@@ -87,8 +91,8 @@ def wave-problems [wave: any, n: int] {
 
 # Everything wrong with a plan, empty when it is valid: a title and a
 # summary, waves numbered from 1 in order, each with a title, a goal and
-# tasks, each task with an id, a title, a body, a type and the files it
-# touches, and no file in two tasks of one wave.
+# tasks, each task with an id, a title, a body, a type, a category (easy
+# or hard) and the files it touches, and no file in two tasks of one wave.
 export def plan-problems [plan: any] {
   if ($plan | describe) !~ '^record' { return ["the plan is not a JSON object"] }
   mut problems = []
@@ -126,7 +130,7 @@ export def plan-markdown [plan: record, source: string] {
   let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
   let waves = $plan.waves | each {|w|
     let tasks = $w.tasks | each {|t|
-      [$"### ($t.id) ($t.title)" $"Type: ($t.type). Files: ($t.files | each {|f| $'`($f)`' } | str join ', ')" $t.body] | str join "\n\n"
+      [$"### ($t.id) ($t.title)" $"Type: ($t.type). Category: ($t.category). Files: ($t.files | each {|f| $'`($f)`' } | str join ', ')" $t.body] | str join "\n\n"
     }
     [$"## Wave ($w.number): ($w.title)" $w.goal ...$tasks] | str join "\n\n"
   }

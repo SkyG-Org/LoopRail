@@ -1,10 +1,10 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check lint test gen run demo diff task review worktree merge branch ticket pr ci wave scope release"
+    opts="check lint test gen run demo diff task review worktree merge branch ticket pr ci wave parallel scope release"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="list all conflicts go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
+      check) opts="list all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
@@ -14,11 +14,12 @@ _looprail_dev() {
       review) opts="findings followup" ;;
       worktree) opts="add remove" ;;
       merge) opts="main broken commit" ;;
-      branch) opts="update-main commit" ;;
+      branch) opts="update-main commit land" ;;
       ticket) opts="read" ;;
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
-      wave) opts="plan done report" ;;
+      wave) opts="plan done report start next finish" ;;
+      parallel) opts="plan merge merged cleanup" ;;
       scope) opts="read print issues" ;;
       release) opts="check docs version build publish" ;;
     esac
@@ -31,7 +32,8 @@ _looprail_dev() {
       gen\ *) opts="spec pages all --check" ;;
       "task init") opts="--feedback" ;;
       "diff compute") opts="--fetch" ;;
-      "review findings") opts="--clear --exit-code" ;;
+      "review findings") opts="--clear --exit-code --json" ;;
+      "worktree add") opts="--base" ;;
       "merge broken") opts="true false" ;;
       "branch commit") opts="--issue --push" ;;
       "scope read") opts="--issue" ;;

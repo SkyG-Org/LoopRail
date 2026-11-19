@@ -13,9 +13,9 @@ An unset key has no cap.
 
 - A step that names an agent counts against the harness of the agent's pinned `llm` row, or its first row.
 - An HTTP `llm` row has no key, so the step takes no slot.
-- A session takes its slot when it starts and holds it while live, even idle between steps.
-- The slot is released when the session's lifetime (`step`, `item` or `run`) or the run ends.
-- Steps sharing a session take no further slot.
+- A step that names an agent takes its slot when it starts and gives it back when it settles, as any step does.
+- Its session stays live between steps for as long as its lifetime (`step`, `item` or `run`) says, but holds no slot while idle.
+- A step that resumes a live session waits for a free slot like any other step, then gets the same session, with its conversation. One step at a time uses a session.
 
 ## Limits across looprail steps
 
