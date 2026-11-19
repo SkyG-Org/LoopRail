@@ -13,7 +13,13 @@ Runs `run`, each command through `sh -c`. It fails at the first command that exi
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-Each entry of `run` runs through `sh -c` in the step's `cwd`, in order, with stdin closed, under the [shell quoting rules](../shell-quoting.md). Its output goes to the step's `run-<i>.log` in the run folder. The commands write the step's outputs to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object, and `$LOOPRAIL_CURRENT_RUN_DIR` holds the run folder's path: see [Outputs](../outputs.md).
+A shell step runs commands.
+
+- **Running.** Each entry of `run` goes through `sh -c` in the step's `cwd`, in order, with stdin closed.
+- **References** follow the [shell quoting rules](../shell-quoting.md).
+- **Log.** Output goes to the step's `run-<i>.log` in the run folder.
+- **Outputs.** Written to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object: see [Outputs](../outputs.md).
+- **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds its path.
 
 <a id="example-env-shell"></a>**Only agent and agent-gate steps have `env`.** (`env-shell`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
 

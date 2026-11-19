@@ -2,7 +2,13 @@
 
 # References
 
-A template is text holding references in `{{ }}`, each holding one reference, never an expression. They may appear in `run`, `brief` (the brief's text), `ask`, `cwd`, `state`, `for_each`, the request fields of an api or mcp step (`url`, `headers`, `body`, `command`, `arguments`), a derived input, and `when`, which holds an expression.
+A template is text with references in `{{ }}`. Each `{{ }}` holds one reference, never an expression. They may appear in:
+
+- `run`, `ask`, `cwd`, `state` and `for_each`,
+- a brief's text,
+- an api or mcp step's request fields: `url`, `headers`, `body`, `command` and `arguments`,
+- a derived input,
+- `when`, which holds an expression.
 
 | Reference | Is |
 |---|---|
@@ -15,13 +21,14 @@ A template is text holding references in `{{ }}`, each holding one reference, ne
 | `{{ each }}` and `{{ each.<field> }}` | The item of a for_each step, and one of its fields. |
 | `{{ env.<NAME> }}` | A variable of the environment looprail runs in, only in the request fields of an api or mcp step, and hidden from all the step writes. See [Secrets](kinds/api.md#secrets). |
 
-- A name is letters, digits, `_` and `-`, starting with a letter or `_`. Any other name is written in double quotes: `{{ steps."needs work".status }}`. Errors quote it the same way: `step."needs work".kind`.
-- A reference to a step must go through `needs`, directly or through other steps, so a step cannot reference itself.
-- A for_each step has no single outputs: `steps.<name>.outputs.<output>` on one fails at load. Iterate its entries with another `for_each`.
-- `each` is valid only in a step with `for_each`.
-- Every reference is checked at load: its step, its output and, where the type is known, its type.
-- In a shell command a reference becomes one quoted word, under the [shell quoting rules](shell-quoting.md). Everywhere else it is plain text, and a list or an object is written as JSON.
-- A reference to something that has no value, such as an output of a skipped step, fails the step when it is substituted.
+- **Names.** Letters, digits, `_` and `-`, starting with a letter or `_`. Any other name goes in double quotes: `{{ steps."needs work".status }}`. Errors quote it the same way: `step."needs work".kind`.
+- **Through `needs`.** A referenced step must be in `needs`, directly or through other steps. So a step cannot reference itself.
+- **for_each steps** have no single outputs: `steps.<name>.outputs.<output>` fails at load. Go over the entries with another `for_each`.
+- **`each`** is valid only in a step with `for_each`.
+- **Checked at load:** the step, the output and, where known, the type.
+- **In a shell command** a reference becomes one quoted word: see [shell quoting](shell-quoting.md).
+- **Elsewhere** it is plain text. A list or object is written as JSON.
+- **No value.** A reference with no value, such as an output of a skipped step, fails the step that uses it.
 
 <a id="example-unreachable"></a>**A step can reference only the steps it needs, directly or through others.** (`unreachable`) Fails to load, breaking [`unreachable`](rules/references.md#unreachable):
 
@@ -73,12 +80,20 @@ step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has
 
 ## when
 
-`when` is one `{{ }}` holding an expression, true or false. It may hold references, `'strings'` or `"strings"` (with no escapes, so a string cannot hold its own quote), numbers, `true` and `false`, `==` and `!=`, `!`, `&&`, `||` and parentheses. `||` binds loosest, then `&&`, then `!`, then `==` and `!=`, which do not chain: `!a == b` is `!(a == b)`.
+`when` is one `{{ }}` holding a true-or-false expression. It may hold:
 
-- Numbers compare by value, and values of different types are never equal. The file fails to load when it compares two types that are known and differ, or uses a known non-boolean with `!`, `&&` or `||`.
-- Comparing an enum (an enum input or output, a `choice` question, or a step's `status`) with a string that is not one of its values fails at load.
-- A reference with no value equals nothing, so `==` is false and `!=` true.
-- On a for_each step `when` is evaluated per item. Items where it is false are skipped, and a step whose items were all skipped, or whose list was empty, is skipped.
+- references,
+- `'strings'` or `"strings"`, with no escapes, so a string cannot hold its own quote,
+- numbers, `true` and `false`,
+- `==`, `!=`, `!`, `&&`, `||` and parentheses.
+
+`||` binds loosest, then `&&`, then `!`, then `==` and `!=`. `==` and `!=` do not chain: `!a == b` is `!(a == b)`.
+
+- **Comparing.** Numbers compare by value. Values of different types are never equal.
+- **Types.** Comparing two known, different types fails at load. So does a known non-boolean with `!`, `&&` or `||`.
+- **Enums.** Comparing an enum with a string that is not one of its values fails at load. Enums are an enum input or output, a `choice` question and a step's `status`.
+- **No value.** A reference with no value equals nothing: `==` is false, `!=` true.
+- **With for_each,** `when` is checked per item. Items where it is false are skipped. A step with every item skipped, or an empty list, is skipped.
 
 <a id="example-when"></a>**`when` compares references with literals, and combines them with `&&`, `||` and `!`.** (`when`) Loads.
 
@@ -148,11 +163,18 @@ step.report.when: == compares a number with a string
 
 ## for_each
 
-`for_each` is one reference to a list: an output of type `list`, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, each taking its own slot of the [limits](limits.md), in item order. `{{ each }}` is the item, and `{{ each.<field> }}` one of its fields.
+`for_each` is one reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`.
 
-The step's own `steps.<name>.outputs` is then the list of its entries: each item's fields, plus the outputs the step set for it. An item that is not an object becomes the entry `{"item": <value>}`.
+- **Running.** Once per item, all at the same time, each taking its own slot of the [limits](limits.md), in item order.
+- **The item.** `{{ each }}`, with `{{ each.<field> }}` for one field.
+- **Entries.** The step's `steps.<name>.outputs` is the list of its entries: each item's fields plus the outputs the step set for it.
+- **Non-objects.** An item that is not an object becomes the entry `{"item": <value>}`.
 
-`each.<field>` is checked at load when the items' shape is known: the `items` of a `list` output or, for a for_each step's entries, its source's item fields plus its own outputs. A field the shape does not name fails, naming the fields it has, and a field's type is what `when` checks against. When the shape is not known, because a list on the way has no `items`, a named field is still typed and any other field is accepted at load. An item that lacks it has no value at run time.
+`each.<field>` is checked at load when the items' shape is known.
+
+- **The shape** is the `items` of a `list` output. For a for_each step's entries, it is the source's item fields plus the step's own outputs.
+- **Known shape.** A field it does not name fails, naming the fields it has. `when` checks against the field's type.
+- **Unknown shape,** when a list on the way has no `items`. A named field is still typed, and any other field is accepted at load. An item without the field has no value at run time.
 
 <a id="example-for-each-field"></a>**When the items declare their fields, `each.<field>` is checked at load.** (`for-each-field`) Fails to load, breaking [`no-such-item-field`](rules/for-each.md#no-such-item-field):
 

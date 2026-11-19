@@ -13,7 +13,12 @@ Runs `run` like a shell step, and passes, with `accepted` set, when every comman
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-A shell-gate runs its commands as a [`shell`](shell.md) step does, and sets `{{ steps.<name>.accepted }}`. A gate that rejects fails like any step, unless its `on_fail` names a step downstream of it: then it sends its rejection ahead (see [Sending a rejection ahead](../failure.md#sending-a-rejection-ahead)).
+A shell-gate accepts or rejects by its commands' exit codes.
+
+- It runs its commands as a [`shell`](shell.md) step does.
+- It sets `{{ steps.<name>.accepted }}`.
+- A gate that rejects fails like any step.
+- Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
 
 <a id="example-empty-accept-exit"></a>**An empty list is rejected where the step could never work with one.** (`empty-accept-exit`) Fails to load, breaking [`accept-exit-empty`](../rules/steps.md#accept-exit-empty):
 

@@ -13,14 +13,17 @@ Calls `tool` on an MCP server, reached at `url` or started with `command`, with 
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-An mcp step calls one tool on an MCP server, and needs no agent, so a looprail that runs on a schedule can call a service by itself.
+An mcp step calls one tool on an MCP server. It needs no agent, so a scheduled looprail can call a service by itself.
 
-- It reaches its server at `url`, over streamable HTTP with `headers` on every request, or starts it with `command` and talks to it over stdio, with `env` merged over its environment.
-- It calls `tool` with `arguments`, a table sent as a JSON object. In `arguments`, each string is a template, and a string that is one reference alone takes the referenced value with its type, as in an [`api`](api.md) step's `body`.
-- A result marked as an error fails the step. Its output is `text`, the result's text content, plus the outputs it declares, picked by name from the result's structured content, or from `text` when there is none and it is a JSON object.
-- The exchange, and what a started server writes to stderr, are in `mcp.log`.
-
-Its request fields may reference the environment looprail runs in, as `{{ env.<NAME> }}`, which is hidden from all the step writes: see [Secrets](api.md#secrets).
+- **Server.** One of:
+  - `url`: streamable HTTP, with `headers` on every request.
+  - `command`: started by the step and spoken to over stdio, with `env` merged over its environment.
+- **Call.** `tool` with `arguments`, a table sent as a JSON object.
+- **Templates in `arguments`.** Each string is a template. A string that is one reference alone keeps the value's type, as in an [`api`](api.md) step's `body`.
+- **Failure.** A result marked as an error fails the step.
+- **Outputs.** `text`, the result's text content. Declared outputs are picked by name from the result's structured content, or from `text` when there is none and `text` is a JSON object.
+- **Log.** `mcp.log` holds the exchange, and what a started server writes to stderr.
+- **Secrets.** Request fields may hold `{{ env.<NAME> }}`, hidden from everything the step writes: see [Secrets](api.md#secrets).
 
 <a id="example-mcp"></a>**Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.** (`mcp`) Loads.
 

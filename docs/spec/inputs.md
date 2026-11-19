@@ -2,7 +2,22 @@
 
 # Inputs
 
-Static inputs are what a caller passes: `run`'s inputs JSON, the `inputs` event in `--std` mode, the questions the terminal UI asks, or the form `--web` serves. Each is checked against its declaration, and a missing input takes its `default`; one with no default is required. An input the file does not declare is an error. Derived inputs are worked out from the static ones before any step runs. A step reads either as `{{ inputs.<name> }}`: see [References](references.md).
+A step reads an input as `{{ inputs.<name> }}`: see [References](references.md).
+
+**Static inputs** come from the caller:
+
+- `run`'s inputs JSON,
+- the `inputs` event in `--std` mode,
+- the terminal UI's questions, or
+- the `--web` form.
+
+Each is checked against its declaration.
+
+- A missing input takes its `default`.
+- With no default, it is required.
+- An undeclared input is an error.
+
+**Derived inputs** are worked out from the static ones before any step runs.
 
 ### Inputs fields
 

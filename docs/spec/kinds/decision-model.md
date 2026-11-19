@@ -17,11 +17,21 @@ A decision-model step names a decision model, `decision-model = { name = "<name>
 
 ## Decision models
 
-A decision model is a `[decision-models.<name>]` table with one field, `llm`: the models it may call, in order, each written `[[decision-models.<name>.llm]]`. The `[decision-models.<name>]` header may be left out above its rows. A row names a `provider`, and a `model`, which is `jev-latest` when left out. The providers are:
+A decision model is a `[decision-models.<name>]` table with one field, `llm`.
+
+- `llm` lists the models it may call, in order, each `[[decision-models.<name>.llm]]`.
+- The `[decision-models.<name>]` header may be left out above its rows.
+- A row names a `provider` and a `model`, `jev-latest` by default.
+
+The providers are:
 
 - `jev`: Not built yet: a step that reaches it fails with "not implemented".
 
-A step of a looprail this one runs may name the decision model too, and a looprail that defines the name again must give it the same rows. A decision model may not share its name with a named agent, and a step of the file or of a looprail it runs must name it. A looprail step's `override` replaces agents, not decision models.
+- A step of a looprail this one runs may name the decision model too.
+- A looprail that defines the name again must give it the same rows.
+- It may not share its name with a named agent.
+- A step of the file, or of a looprail it runs, must name it.
+- A looprail step's `override` replaces agents, not decision models.
 
 ### Step decision model fields
 
@@ -51,7 +61,7 @@ Written as `[[decision-models.<name>.llm]]`.
 
 ## Questions
 
-Each question is written `[step.<name>.questions.<question>]`. What it sets depends on its type:
+Each question is written `[step.<name>.questions.<question>]`. Its outputs depend on its type:
 
 | Type | Outputs |
 |---|---|
@@ -59,7 +69,12 @@ Each question is written `[step.<name>.questions.<question>]`. What it sets depe
 | `choice` | `<question>`, an enum of its criteria keys, and `<question>_confidence`, a float from 0 to 1 |
 | `score` | `<question>`, a float from 0 to the index of its last level, and `<question>_confidence`, a float from 0 to 1 |
 
-With `probabilities = true`, a `choice` or a `score` also sets `<question>_probabilities`, a list with one item per answer. A choice's items are `{value, probability}`, and a score's `{level, probability}`, with `level` an int. A question may not be named like an output another question sets.
+With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, a list with one item per answer.
+
+- A choice's items are `{value, probability}`.
+- A score's items are `{level, probability}`, with `level` an int.
+
+A question may not be named like an output another question sets.
 
 ### Question fields
 

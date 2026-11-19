@@ -13,7 +13,13 @@ An agent that judges and changes nothing. Its prompt tells it to change no file;
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-An agent-gate prompts its agent as an [`agent`](agent.md) step does, waits on its background tasks the same way, and sets `{{ steps.<name>.accepted }}`. It is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's. A gate that rejects fails like any step, unless its `on_fail` names a step downstream of it: then it sends its rejection ahead (see [Sending a rejection ahead](../failure.md#sending-a-rejection-ahead)).
+An agent-gate asks an agent to accept or reject.
+
+- It prompts its agent, and waits on background tasks, as an [`agent`](agent.md) step does.
+- It sets `{{ steps.<name>.accepted }}`.
+- It is asked to change nothing. looprail does not enforce this yet, and allows its tool calls as an agent step's.
+- A gate that rejects fails like any step.
+- Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
 
 <a id="example-agent-gate-review"></a>**A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.** (`agent-gate-review`) Loads.
 
