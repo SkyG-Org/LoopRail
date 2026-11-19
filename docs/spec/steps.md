@@ -68,6 +68,8 @@ Every kind must set `description`, and may set `needs`, `when`, `cwd`, `failover
 <a id="example-wrong-kind-field"></a>**A step may not set another kind's fields.** (`wrong-kind-field`) Fails to load, breaking [`kind-has-no`](rules/steps.md#kind-has-no):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -84,6 +86,8 @@ step.a.ask: a shell step has no ask
 <a id="example-missing-kind-field"></a>**A step must set its kind's fields.** (`missing-kind-field`) Fails to load, breaking [`kind-needs`](rules/steps.md#kind-needs):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
