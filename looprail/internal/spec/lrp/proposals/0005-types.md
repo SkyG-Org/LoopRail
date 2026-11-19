@@ -26,9 +26,25 @@ The full text is [Types](#types) and [Rules for types](#rules-for-types).
 
 ```toml
 [step.review.outputs]
-verdict_note = { type = "string", description = "Why, in a sentence.", min_length = 1, max_length = 200 }
-severity = { type = "enum", description = "How bad the worst finding is.", values = ["low", "high"] }
-findings = { type = "list", description = "One item per problem.", items = { title = { type = "string" }, line = { type = "int", min = 1 } } }
+verdict_note = { 
+    type = "string", 
+    description = "Why, in a sentence.",
+    min_length = 1,
+    max_length = 200
+}
+severity = {
+    type = "enum",
+    description = "How bad the worst finding is.",
+    values = ["low", "high"]
+}
+findings = {
+    type = "list",
+    description = "One item per problem.",
+    items = {
+        title = { type = "string" },
+        line = { type = "int", min = 1 }
+    }
+}
 ```
 
 ## Compatibility

@@ -32,7 +32,11 @@ description = "Files the issue."
 command = ["github-mcp-server", "stdio"]
 env = { GITHUB_TOOLSETS = "issues" }
 tool = "create_issue"
-arguments = { owner = "acme", repo = "app", title = "{{ inputs.title }}" }
+arguments = {
+  owner = "acme",
+  repo = "app",
+  title = "{{ inputs.title }}"
+}
 ```
 
 ## Compatibility
