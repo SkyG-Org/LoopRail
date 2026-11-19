@@ -149,3 +149,32 @@ agent = { command = ["claude-agent-acp"], model = "sonnet" }
 - `looprail doctor` names an override `step.<name>.override[<i>]`, not `run[<i>].override[<i>]`.
 - A looprail step sets no `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, as a `[[run]]` block couldn't.
 - Put the step where it falls in the pipeline: with every node under `step`, the file's tables stay in order.
+
+## Upgrading to `[metadata]`
+
+The root `name` and `description` move into a `[metadata]` table, next to a new required `spec_version`.
+
+| Before | After |
+|---|---|
+| `name = "code"` at the root | `name = "code"` in `[metadata]` |
+| `description = "..."` at the root | `description = "..."` in `[metadata]` |
+| | `spec_version = "0.1.0"` in `[metadata]`, required |
+
+Before:
+
+```toml
+name = "code"
+description = "Builds the change."
+```
+
+After:
+
+```toml
+[metadata]
+spec_version = "0.1.0"
+name = "code"
+description = "Builds the change."
+```
+
+- A file may not set both forms.
+- A file without `[metadata]` still loads but is deprecated.

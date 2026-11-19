@@ -58,6 +58,8 @@ An agent step runs a harness: the agent program looprail starts, such as Claude 
 A complete looprail is one TOML file. This one formats a folder, then has an agent check the result. The agent's prompt is its brief, `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "tidy"
 description = "Formats a folder, then has an agent check the result."
 

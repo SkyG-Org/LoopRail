@@ -16,7 +16,7 @@ The `[metadata]` table says what the file is: the spec version it is written to,
 - **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
 - **Major.** A change that makes some valid file fail, or mean something else.
 
-A looprail reads one spec version, {% .SpecVersion %}. It loads a file of the same major whose version is no higher than its own, so a looprail that reads 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1. A file of a higher version, or of a newer major, needs a newer looprail. A file of an older major needs migrating first, and the error names the migration. Each looprail a `looprail` step runs is checked against its own `spec_version`.
+A looprail reads one spec version, {% .SpecVersion %}. It loads a file of the same major whose version is no higher than its own, so a looprail that reads 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1. A file of a higher version, or of a newer major, needs a newer looprail. A file of an older major needs migrating first. Each looprail a `looprail` step runs is checked against its own `spec_version`.
 
 ## Config
 
