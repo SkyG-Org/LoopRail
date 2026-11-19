@@ -271,8 +271,7 @@ type Derived struct {
 type File struct {
 	Name        string
 	Description string
-	// SpecVersion is the file's [metadata] spec_version, empty for a file
-	// that names itself at the top level.
+	// SpecVersion is the file's [metadata] spec_version.
 	SpecVersion string
 	Static      []Input
 	Derived     []Derived
@@ -299,17 +298,8 @@ type File struct {
 	// namedModels the decision models its steps name.
 	named       map[string]bool
 	namedModels map[string]bool
-	// metadata is set when the file has a [metadata] table.
-	metadata bool
 	// fields holds each field the file sets.
 	fields []placeUse
-}
-
-func (f *File) nameField() string {
-	if f.metadata {
-		return "metadata.name"
-	}
-	return "name"
 }
 
 // inheritedNames are the named agents and decision models a looprail passes to
@@ -358,10 +348,8 @@ type rawMetadata struct {
 }
 
 type rawFile struct {
-	Metadata    rawMetadata `toml:"metadata"`
-	Name        string      `toml:"name"`
-	Description string      `toml:"description"`
-	Inputs      struct {
+	Metadata rawMetadata `toml:"metadata"`
+	Inputs   struct {
 		Static  map[string]*Decl  `toml:"static"`
 		Derived map[string]string `toml:"derived"`
 	} `toml:"inputs"`
@@ -484,31 +472,23 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	return f, nil
 }
 
-// readMetadata takes the name, description and spec version from [metadata],
-// or the name and description from the top level of a file without it. It
-// returns false when the file's spec version is one this looprail cannot
-// read, so that nothing else about the file is reported.
+// readMetadata takes the name, description and spec version from
+// [metadata]. It returns false when the file has no [metadata] or is of a
+// spec this looprail cannot read, so that nothing else about it is reported.
 func (f *File) readMetadata(md toml.MetaData, raw *rawFile) (Errors, bool) {
 	if !md.IsDefined("metadata") {
-		f.Name, f.Description = raw.Name, raw.Description
-		return nil, true
+		if md.IsDefined("name") {
+			return Errors{at("", ruleUnversioned)}, false
+		}
+		return Errors{at("metadata", ruleMetaRequired)}, false
 	}
 	m := raw.Metadata
-	f.metadata = true
 	f.Name, f.Description, f.SpecVersion = m.Name, m.Description, m.SpecVersion
-	var errs Errors
-	for _, key := range []string{"name", "description"} {
-		if md.IsDefined(key) {
-			errs = append(errs, at(key, ruleMetadataRoot))
-		}
+	fe, ok := checkVersion(m.SpecVersion)
+	if fe == nil {
+		return nil, true
 	}
-	if fe, ok := checkVersion(m.SpecVersion); fe != nil {
-		if !ok {
-			return Errors{*fe}, false
-		}
-		errs = append(errs, *fe)
-	}
-	return errs, true
+	return Errors{*fe}, ok
 }
 
 const specVersionField = "metadata.spec_version"

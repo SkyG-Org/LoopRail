@@ -65,9 +65,6 @@ func TestSinceLoadsAtTheDeclaredVersion(t *testing.T) {
 	if _, err := parse(t, versioned("0.1.3", body)); err != nil {
 		t.Errorf("0.1.3: %v", err)
 	}
-	if _, err := parse(t, "name = \"x\"\n"+body); err != nil {
-		t.Errorf("an unversioned file is not gated: %v", err)
-	}
 	json := `{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "when": "{{ true }}"}}}`
 	_, err := Parse([]byte(json), Source{JSON: true})
 	var errs Errors

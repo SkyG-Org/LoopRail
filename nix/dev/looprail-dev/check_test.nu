@@ -11,6 +11,7 @@ use branch.nu *
 use ticket.nu *
 use wave.nu *
 use release.nu *
+use ci.nu *
 
 const looprail_dev = path self | path dirname
 
@@ -402,6 +403,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "diff compute" "task init" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit"
     "branch update-main" "branch commit" "ticket read" "pr open" "pr merge"
+    "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
     "wave plan" "wave done" "wave report"
     "release check" "release docs" "release version" "release build" "release publish"
   ]
@@ -426,6 +428,103 @@ def "test every command is nested under its use and no flat name is left" [] {
   assert not ($ticket.exit_code == 0) "looprail-dev ticket <issue> still runs"
 }
 
+# A gh on PATH that answers from the files in DIR and records every call in
+# DIR/calls: run list from list-<branch>.json, run view from view-<id>.json or
+# log.txt, and workflow run by copying dispatch-<branch>.json over the list.
+def fake-gh [dir: path] {
+  let script = '#!/bin/sh
+echo "$*" >> "$FAKE_GH/calls"
+arg() { echo "$*" | sed "s/.*$1 \\([^ ]*\\).*/\\1/" | tr / -; }
+case "$1 $2" in
+  "run list") cat "$FAKE_GH/list-$(arg --branch "$@").json" 2>/dev/null || echo "[]" ;;
+  "run view") case "$*" in *--log-failed*) cat "$FAKE_GH/log.txt" ;; *) cat "$FAKE_GH/view-$3.json" ;; esac ;;
+  "workflow run") b=$(arg --ref "$@"); cp "$FAKE_GH/dispatch-$b.json" "$FAKE_GH/list-$b.json" ;;
+  *) echo "unexpected gh $*" >&2; exit 3 ;;
+esac
+'
+  $script | save --force ($dir | path join gh)
+  ^chmod +x ($dir | path join gh)
+  "" | save --force ($dir | path join calls)
+}
+
+def with-gh [dir: path, body: closure] {
+  with-env { PATH: ($env.PATH | prepend $dir), FAKE_GH: $dir } { do $body }
+}
+
+def gh-run [id: int, sha: string, conclusion: string, --status: string = "completed", --jobs: list = []] {
+  { databaseId: $id, headSha: $sha, status: $status, conclusion: $conclusion, event: "workflow_dispatch", url: $"https://ci/($id)", createdAt: "2026-11-19T10:00:00Z", jobs: $jobs }
+}
+
+def "test ci check names a fix only for a red run and diagnose prefers the failure of the branch" [] {
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  [(gh-run 3 "1111111aaaa" "cancelled") (gh-run 2 "abcdef1234" "failure")] | to json | save ($dir | path join list-main.json)
+  let red = with-gh $dir { main ci check main .w } | from json
+  assert equal $red.fix [{ branch: "fix/ci/abcdef1", worktrees_root: ".w", worktree: ".w/fix-ci-abcdef1" }]
+  [(gh-run 4 "2222222bbbb" "success")] | to json | save --force ($dir | path join list-main.json)
+  assert equal (with-gh $dir { main ci check } | from json) { fix: [] }
+  [(gh-run 2 "abcdef1234" "failure") (gh-run 4 "2222222bbbb" "success")] | to json | save --force ($dir | path join list-main.json)
+  let jobs = [
+    { name: "lint", status: "completed", conclusion: "success", steps: [] }
+    { name: "tests (-race)", status: "completed", conclusion: "failure", steps: [{ name: "Unit tests", conclusion: "failure" } { name: "Race tests", conclusion: "skipped" }] }
+  ]
+  gh-run 2 "abcdef1234" "failure" --jobs $jobs | to json | save ($dir | path join view-2.json)
+  "tests (-race)\tUnit tests\t2026-11-19T10:01:02.1234567Z --- FAIL: TestRace\n" | save ($dir | path join log.txt)
+  let first = with-gh $dir { main ci diagnose fix/ci/abcdef1 .w/fix-ci-abcdef1 } | from json
+  assert equal [$first.branch $first.worktree] ["fix/ci/abcdef1" ".w/fix-ci-abcdef1"]
+  assert str contains $first.task "https://ci/2"
+  assert str contains $first.task "- tests (-race) (failure): failed at `Unit tests`"
+  assert str contains $first.task "### tests (-race)\n\n```\n--- FAIL: TestRace\n```"
+  assert not ($first.task | str contains "- lint")
+  [(gh-run 6 "3333333cccc" "failure")] | to json | save ($dir | path join list-fix-ci-abcdef1.json)
+  gh-run 6 "3333333cccc" "failure" | to json | save ($dir | path join view-6.json)
+  let again = with-gh $dir { main ci diagnose fix/ci/abcdef1 .w/fix-ci-abcdef1 } | from json
+  assert str contains $again.task "https://ci/6"
+  assert str contains $again.task "failed before any job ran"
+  rm --recursive --force $dir
+}
+
+def "test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top switch -q -c fix/ci/abcdef1
+  "fixed\n" | save --force ($top | path join file.txt)
+  ^git -C $top commit -q -am fix
+  ^git -C $top push -q origin fix/ci/abcdef1:refs/heads/fix/ci/abcdef1
+  let sha = ^git -C $top rev-parse HEAD | str trim
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  let passed = [{ name: "checks", status: "completed", conclusion: "success" }]
+  [(gh-run 7 $sha "success" --status "queued")] | to json | save ($dir | path join dispatch-fix-ci-abcdef1.json)
+  gh-run 7 $sha "success" --jobs $passed | to json | save ($dir | path join view-7.json)
+  let green = with-gh $dir { cd $top; main ci run fix/ci/abcdef1 --interval 0sec } | from json
+  assert equal $green { run: "https://ci/7", problems: "" }
+  assert ("workflow run main-checks.yml --ref fix/ci/abcdef1" in (open --raw ($dir | path join calls) | lines))
+  main ci verdict $green.problems | ignore
+  "" | save --force ($dir | path join calls)
+  with-gh $dir { cd $top; main ci run fix/ci/abcdef1 --interval 0sec } | ignore
+  assert not (open --raw ($dir | path join calls) | str contains "workflow run") "a green run of the head is taken, not dispatched again"
+  gh-run 7 $sha "success" --jobs ($passed | append { name: "build", status: "completed", conclusion: "skipped" }) | to json | save --force ($dir | path join view-7.json)
+  assert error { with-gh $dir { cd $top; main ci run fix/ci/abcdef1 --interval 0sec } }
+  [(gh-run 8 "0000000dddd" "success")] | to json | save --force ($dir | path join list-fix-ci-abcdef1.json)
+  [(gh-run 9 $sha "failure")] | to json | save --force ($dir | path join dispatch-fix-ci-abcdef1.json)
+  gh-run 9 $sha "failure" --jobs ($passed | append { name: "tests", status: "completed", conclusion: "failure" }) | to json | save ($dir | path join view-9.json)
+  let red = with-gh $dir { cd $top; main ci run fix/ci/abcdef1 --interval 0sec } | from json
+  assert equal $red { run: "https://ci/9", problems: "tests concluded failure." }
+  assert error { main ci verdict $red.problems }
+  assert equal (run-problems (gh-run 9 $sha "timed_out") $sha) ["https://ci/9 concluded timed_out."]
+  assert error { run-problems (gh-run 9 $sha "success" --jobs $passed) "other" }
+  assert error { run-problems (gh-run 9 $sha "cancelled" --jobs $passed) $sha }
+  "more\n" | save --force ($top | path join file.txt)
+  ^git -C $top commit -q -am more
+  "" | save --force ($dir | path join calls)
+  assert error { with-gh $dir { cd $top; main ci run fix/ci/abcdef1 --interval 0sec } }
+  assert equal (open --raw ($dir | path join calls)) "" "an unpushed commit fails before CI is asked"
+  rm --recursive --force $top $origin $dir
+}
+
 def main [] {
   let tests = [
     { name: "check list names every registered check", run: { test check list names every registered check } }
@@ -447,6 +546,8 @@ def main [] {
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
+    { name: "ci check names a fix only for a red run and diagnose prefers the failure of the branch", run: { test ci check names a fix only for a red run and diagnose prefers the failure of the branch } }
+    { name: "ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict", run: { test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

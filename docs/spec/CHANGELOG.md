@@ -4,4 +4,7 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
-No LRP is implemented yet.
+## Version 0.1.0
+
+- [LRP-0000: Spec proposals](proposals/0000.md), clarification.
+- [LRP-0001: Spec versioning](proposals/0001.md), breaking, with the guide [Migrating to 0.1.0](migrations/0.1.0.md).
