@@ -25,14 +25,16 @@ The [step fields](../steps.md#step-fields) table describes each field.
 
 Written as `[[step.<name>.override]]`, after its `[[step.<name>]]`.
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `match` | table of `<field>` to any value | yes | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
-| `agent` | [agent](../agents.md#agent-fields) | yes | The agent that replaces theirs. A later override that matches wins. |
+| Field | Type | Required | Since | Description |
+|---|---|---|---|---|
+| `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0001.md) | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
+| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0001.md) | The agent that replaces theirs. A later override that matches wins. |
 
 <a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches.** (`looprail-step`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.plan]]
@@ -64,6 +66,8 @@ run = ["echo {{ steps.changes.status }}"]
 `looprails/change.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "change"
 
 [inputs.static]
@@ -86,6 +90,8 @@ Fix issue {{ inputs.issue }}, {{ inputs.slug }}.
 <a id="example-looprail-override-step"></a>**An override can only replace an agent.** (`looprail-override-step`) Fails to load, breaking [`override-step`](../rules/looprail-steps.md#override-step):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.change]]
@@ -101,6 +107,8 @@ kind = "shell"
 `change.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "change"
 
 [[step.a]]
@@ -116,6 +124,8 @@ step.change.override.kind: an override can only replace an agent; it cannot add,
 <a id="example-looprail-self"></a>**A looprail may not run itself.** (`looprail-self`) Fails to load, breaking [`looprail-self`](../rules/looprail-steps.md#looprail-self):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "loop"
 
 [[step.again]]
@@ -131,6 +141,8 @@ step.again.looprail: looprail.toml runs itself
 <a id="example-looprail-has-no"></a>**A looprail step has none of the fields of the other kinds, and no `when`, `cwd`, `failover`, `on_fail` or `max_loops`.** (`looprail-has-no`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.change]]
@@ -146,6 +158,8 @@ go = { type = "bool", description = "Whether to run it." }
 `change.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "change"
 
 [[step.a]]

@@ -12,8 +12,8 @@ import (
 func TestLivePageShowsAbsolutePaths(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"child.toml":  "name = \"child\"\n[[step.s]]\nkind = \"shell\"\ndescription = \"Runs s.\"\nrun = [\"true\"]\n",
-		"parent.toml": "name = \"parent\"\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n",
+		"child.toml":  "[metadata]\nspec_version = \"0.1.0\"\nname = \"child\"\n[[step.s]]\nkind = \"shell\"\ndescription = \"Runs s.\"\nrun = [\"true\"]\n",
+		"parent.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n",
 	}
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {

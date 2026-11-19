@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 )
 
@@ -18,6 +19,7 @@ type renderer struct {
 	examples []example
 	errs     map[string]string
 	byRule   map[string][]example
+	lrps     map[int]lrp.Proposal
 	tables   map[string]int
 	sections map[string]int
 	funcs    template.FuncMap
@@ -26,7 +28,7 @@ type renderer struct {
 	list []Page
 }
 
-func (m *model) renderer(exs []example) (*renderer, error) {
+func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 	if err := described("kind", spec.Kinds, kindDescs); err != nil {
 		return nil, err
 	}
@@ -56,7 +58,10 @@ func (m *model) renderer(exs []example) (*renderer, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &renderer{m: m, examples: exs, errs: errs, byRule: byRule, tables: map[string]int{}, sections: map[string]int{}}
+	r := &renderer{m: m, examples: exs, errs: errs, byRule: byRule, lrps: map[int]lrp.Proposal{}, tables: map[string]int{}, sections: map[string]int{}}
+	for _, p := range set.Proposals() {
+		r.lrps[p.Number] = p
+	}
 	r.funcs = template.FuncMap{
 		"table":     r.table,
 		"examples":  r.section,
@@ -155,7 +160,7 @@ func (r *renderer) table(name string) (string, error) {
 	if len(intro) > 0 {
 		b.WriteString(strings.Join(intro, " ") + "\n\n")
 	}
-	b.WriteString("| Field | Type | Required | Description |\n|---|---|---|---|\n")
+	b.WriteString("| Field | Type | Required | Since | Description |\n|---|---|---|---|---|\n")
 	for _, row := range t.Rows {
 		req, typ, desc := "", row.Type, row.Desc
 		if row.Required {
@@ -171,9 +176,20 @@ func (r *renderer) table(name string) (string, error) {
 		if len(row.Rules) > 0 {
 			desc += " " + strings.Join(row.Rules, " ")
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", row.Key, cell(typ), req, cell(desc))
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n", row.Key, cell(typ), req, r.since(row.Place), cell(desc))
 	}
 	return b.String(), nil
+}
+
+// since is the spec version a field entered the format in, linked to the
+// LRP that brought it in.
+func (r *renderer) since(place string) string {
+	s := spec.SinceTable[place]
+	p, ok := r.lrps[s.LRP]
+	if !ok {
+		return s.Version
+	}
+	return fmt.Sprintf("[%s](#%s)", s.Version, slug(proposalTitle(p)))
 }
 
 func (r *renderer) section(name string) (string, error) {
