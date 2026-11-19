@@ -7,6 +7,8 @@ Reading a step's brief. Every rule is in the [index of load rules](README.md).
 <a id="brief-read"></a>**`brief-read`**: A brief cannot be read. This file fails with `step.a.brief: open briefs/missing.md: <the system's error>`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "agent"

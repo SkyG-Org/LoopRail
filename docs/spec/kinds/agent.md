@@ -20,6 +20,8 @@ An agent or agent-gate step's last message must end with a JSON object holding i
 <a id="example-agent-env"></a>**An agent step's `env` is merged over the environment the harness gets.** (`agent-env`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -39,6 +41,8 @@ Fix it.
 <a id="example-agent-idle-limit"></a>**An agent step that may wait on its background tasks for up to 3 hours with no update, and a review that may wait without limit.** (`agent-idle-limit`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -67,6 +71,8 @@ Fix it.
 <a id="example-idle-limit"></a>**`idle_limit` is a duration with its unit, or `unlimited`.** (`idle-limit`) Fails to load, breaking [`idle-limit`](../rules/steps.md#idle-limit):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -90,6 +96,8 @@ step.code.idle_limit: "90" is not a duration such as 30m or 2h, or unlimited
 <a id="example-env-reserved"></a>**A step's `env` may not set a variable looprail uses itself.** (`env-reserved`) Fails to load, breaking [`env-reserved`](../rules/steps.md#env-reserved):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
