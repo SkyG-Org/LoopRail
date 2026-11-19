@@ -6,7 +6,7 @@ A looprail is a file that `looprail` runs: named steps, each a shell command, a 
 
 These pages are the format of a looprail file. They are generated from the code: the field tables come from the structs a file decodes into, the lists of kinds and types from the code's own lists, and every example was loaded by the real loader when the pages were made. `looprail spec --json` prints the same format as a JSON Schema, [`looprail.schema.json`](../../looprail/looprail.schema.json), for editors and validators. A file the schema accepts can still fail to load: see [What the schema can't check](rules/README.md#what-the-schema-cant-check). Every check the loader makes is a [load rule](rules/README.md), shown with an example that breaks it.
 
-To change the format, change the code, then the descriptions, page templates and examples in `internal/docgen/specdoc`, and run `go run ./cmd/looprail-gen` from `looprail/`. Never edit a page by hand: the generator writes every page and removes one it no longer writes, and the tests fail on a page that differs. A new load check also needs a rule and an example that breaks it: see [Load rules](rules/README.md).
+To change the format, write its [proposal](#proposals-and-migrations), change the code, then the descriptions, page templates and examples in `internal/docgen/specdoc`, and run `go run ./cmd/looprail-gen` from `looprail/`. Never edit a page by hand: the generator writes every page and removes one it no longer writes, and the tests fail on a page that differs. A new load check also needs a rule and an example that breaks it: see [Load rules](rules/README.md).
 
 ## A first looprail
 
@@ -102,6 +102,10 @@ Fix this finding: {{ each.title }}
 Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 ```
 
+## Proposals and migrations
+
+Every change to the format is a numbered proposal, an LRP, listed in [Proposals](proposals/README.md) with its status. A breaking version has a migration guide, which says how to move a file to it by hand, as [Migrating to 0.1.0](migrations/0.1.0.md). The [Changelog](CHANGELOG.md) lists the LRPs each version of the spec implemented. `looprail spec proposals/0001` prints one proposal, and `looprail spec migrations/0.1.0` one guide.
+
 ## Pages
 
 `looprail spec` prints this index, `looprail spec <page>` one page, as `looprail spec kinds/api`, and `looprail spec --all` every page as one document. Over MCP, `get_looprail_file_spec` returns this index, and with `page` one page; this index is the resource `looprail://spec`, and each page the resource in its row.
@@ -143,3 +147,8 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [Rules for looprail steps](rules/looprail-steps.md) | `rules/looprail-steps` | `looprail://spec/rules/looprail-steps` | Looprail steps, the files they run, and their overrides. |
 | [Rules for limits](rules/limits.md) | `rules/limits` | `looprail://spec/rules/limits` | The `[limits]` table. |
 | [Rules for briefs](rules/briefs.md) | `rules/briefs` | `looprail://spec/rules/briefs` | Reading a step's brief. |
+| [Proposals](proposals/README.md) | `proposals` | `looprail://spec/proposals` | Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions. |
+| [LRP-0000: Spec proposals](proposals/0000.md) | `proposals/0000` | `looprail://spec/proposals/0000` | An accepted clarification proposal. |
+| [LRP-0001: Spec versioning](proposals/0001.md) | `proposals/0001` | `looprail://spec/proposals/0001` | An accepted breaking proposal. |
+| [Migrating to 0.1.0](migrations/0.1.0.md) | `migrations/0.1.0` | `looprail://spec/migrations/0.1.0` | How to move an unversioned file to 0.1.0, by hand. |
+| [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
