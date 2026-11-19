@@ -16,8 +16,9 @@ The [step fields](../steps.md#step-fields) table describes each field.
 `needs` and references use its name like any step's, and its own steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`.
 
 - `looprail` is relative to the directory looprail was started in, not to the file that names it. The looprail's briefs are relative to the looprail itself.
-- With `for_each`, the looprail runs once per item, the items at the same time. An item's fields named as the looprail's static inputs are its inputs, and other fields are left out, so an item may carry fields for `match` alone. An item that is not an object is the field `item`. Without `for_each`, the looprail gets this run's inputs of the same names. Its inputs are checked like the caller's, and a missing or wrong one fails that item.
-- An override, written `[[step.<name>.override]]` after the step, whose `match` holds for the item replaces the `agent` of every agent and agent-gate step of the looprail, for that item, and a later override that matches wins. An override on a looprail with no agent step fails at load.
+- With `for_each`, the looprail runs once per item, the items at the same time. An item's fields named as the looprail's static inputs are its inputs, and other fields are left out, so an item may carry fields, such as `hard` below, that only an override's `match` reads. An item that is not an object is the field `item`. Without `for_each`, the looprail gets this run's inputs of the same names. Its inputs are checked like the caller's, and a missing or wrong one fails that item.
+- An override, written `[[step.<name>.override]]` after the step, works on the items of `for_each`. Its `match` is tested against the current item's fields, which come from the list `for_each` goes over in this file, never from the looprail it runs. Each key must equal the item's field of that name: numbers by value, strings and booleans exactly. An item missing the field does not match, and an item that is not an object has no fields, so no override matches it. Without `for_each` there is no item, so an override never applies.
+- When an override matches, its `agent` replaces the agent of every agent and agent-gate step of the looprail for that item, and a `--set` on one of those steps still applies over it. When several match, the last one wins. An override on a looprail with no agent step fails at load.
 - A looprail that fails fails its item. A looprail step takes no slot of the [limits](../limits.md), but the looprail's steps share this run's slots.
 - A looprail step sets no `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, and declares no outputs.
 
@@ -27,10 +28,10 @@ Written as `[[step.<name>.override]]`, after its `[[step.<name>]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0015.md) | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
-| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces theirs. A later override that matches wins. |
+| `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0015.md) | The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. The item comes from the list `for_each` goes over in this file, not from the looprail the step runs, so a field may be one only `match` reads. An item missing the field, or that is not an object, does not match. Must not be empty. Each value is a string, a number, or true or false. |
+| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins. |
 
-<a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches.** (`looprail-step`) Loads.
+<a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches. `hard` is a field of the plan's items that only `match` reads, not an input of change.toml, so issue 1 runs with the override's agent and issue 2 with change.toml's own.** (`looprail-step`) Loads.
 
 ```toml
 [metadata]
@@ -40,7 +41,7 @@ name = "batch"
 [[step.plan]]
 kind = "shell"
 description = "Runs plan."
-run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}]}' > $LOOPRAIL_OUTPUTS"]
+run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\"issue\": 2, \"slug\": \"b\", \"hard\": false}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
 changes = { type = "list", description = "The changes.", items = { issue = { type = "int" }, slug = { type = "string" }, hard = { type = "bool" } } }
@@ -87,7 +88,7 @@ brief = "code.md"
 Fix issue {{ inputs.issue }}, {{ inputs.slug }}.
 ```
 
-<a id="example-looprail-override-step"></a>**An override can only replace an agent.** (`looprail-override-step`) Fails to load, breaking [`override-step`](../rules/looprail-steps.md#override-step):
+<a id="example-looprail-override-step"></a>**An override can only replace an agent. The step has no `for_each`, so its `match` could never hold anyway; the error is about `kind`.** (`looprail-override-step`) Fails to load, breaking [`override-step`](../rules/looprail-steps.md#override-step):
 
 ```toml
 [metadata]
