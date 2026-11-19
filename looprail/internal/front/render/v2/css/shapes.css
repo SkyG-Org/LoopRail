@@ -1,0 +1,70 @@
+/* The steps as the graph and LooprailKit draw them: a solid shape in its
+   kind's fill, with dark ink on it, and the tracks between them. */
+svg.flow { display: block; margin: 0 auto; max-width: none; overflow: visible }
+.js svg.flow { flex: none; margin: auto }
+.node text { font: 13px var(--sans); pointer-events: none }
+.node a { text-decoration: none }
+.node .nname { font: 700 13px var(--mono); fill: var(--fg) }
+.node .nkind { font-size: 11px; font-weight: 500; fill: var(--k) }
+.node .nnote { font-size: 11px; fill: var(--muted) }
+.node:not(.nest) > a > .nname, .node:not(.nest) > .nkind, .node:not(.nest) > .nnote { fill: var(--ink) }
+.node .ic { stroke: var(--k); stroke-width: 1.4 }
+.node:not(.nest) > .ic { stroke: var(--ink) }
+svg.flow .elabel { font: 500 11px var(--sans); fill: var(--fail); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; transition: opacity .15s }
+
+.node { cursor: pointer; outline: none; transition: opacity .15s }
+.node > .box { fill: var(--kf); stroke: var(--kf); stroke-width: 1.5; transition: stroke-width .12s, fill .12s, stroke .12s }
+.node.nest > .box { fill: color-mix(in srgb, var(--kf) 16%, var(--panel)); stroke-width: 2.5; stroke-dasharray: 3 7; stroke-linecap: round }
+.node.k-shell-gate > .box, .node.k-agent-gate > .box { stroke: color-mix(in srgb, var(--kf) 55%, var(--ink)); stroke-width: 3; stroke-linejoin: round }
+.node:hover > .box { stroke: var(--fg); stroke-width: 2.5 }
+.node:focus-visible > .box { stroke: var(--accent); stroke-width: 3 }
+.node.sel > .box { stroke: var(--fg); stroke-width: 2.5 }
+.node.nest.sel > .box { fill: color-mix(in srgb, var(--kf) 30%, var(--panel)); stroke-dasharray: none }
+.node.hl > .box { stroke: var(--accent); stroke-width: 3.5 }
+.node.dim { opacity: .3 }
+.node.dim .node.dim { opacity: 1 }
+
+.cap { fill: var(--f-cap) }
+.eye { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite }
+.node:nth-child(odd) > .eye { animation-delay: -2.3s }
+.node:nth-child(3n) > .eye { animation-delay: -4s }
+.eye .white { fill: var(--f-eye) }
+.eye .pupil { fill: var(--f-pupil); transition: transform .2s }
+.node:hover > .eye .pupil { transform: translate(-2px, 1.5px) }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1) } 96% { transform: scaleY(.1) } }
+.shield .plate { fill: var(--f-eye); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round }
+.shield .tick { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+
+/* An inputs step is a door; open, it shows the names of the inputs inside. */
+.door-panel { fill: var(--ink); opacity: .16 }
+.door-knob { fill: var(--f-knob); stroke: var(--ink); stroke-width: 1.2 }
+.door-step { fill: var(--wheel) }
+.node.door-open > .box { fill: var(--f-doorway) }
+.node.door-open > a, .node.door-open > .nkind, .node.door-open > .ic, .node.door-open > .door-panel, .node.door-open > .door-knob { display: none }
+.door-inside { animation: fade .2s ease-out }
+.door-leaf { fill: var(--kf); stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round }
+.node .door-name { font: 600 11px var(--mono); fill: #fff3dc }
+.node .door-name.none { font-style: italic; font-weight: 400; opacity: .8 }
+
+.e { fill: none; stroke: var(--edge); stroke-width: 2.4; stroke-linecap: round; transition: opacity .15s, stroke .15s }
+.e.fail { stroke: var(--fail); stroke-dasharray: 5 4; animation: drift 1.8s linear infinite }
+.e.hot { stroke: var(--accent); stroke-width: 3.6 }
+.e.hot:not(.fail) { stroke-dasharray: 11 7; animation: drift .7s linear infinite }
+.e.fail.hot { stroke: var(--fail) }
+.e.dim { opacity: .15 }
+@keyframes drift { to { stroke-dashoffset: -18 } }
+.arrow { fill: var(--edge) } .arrow.fail { fill: var(--fail) } .arrow.hot { fill: var(--accent) }
+
+.js .node.nest:not(.expanded) > .sub { display: none }
+.toggle { cursor: pointer; outline: none }
+.toggle .tbox { fill: var(--card); stroke: color-mix(in srgb, var(--kf) 60%, var(--line)); stroke-width: 1.2 }
+.toggle:hover .tbox { stroke: var(--k); fill: color-mix(in srgb, var(--kf) 20%, var(--card)) }
+.toggle:focus-visible .tbox { stroke: var(--accent); stroke-width: 2.4 }
+.toggle rect:not(.tbox) { fill: var(--k) }
+.toggle path { fill: none; stroke: var(--k); stroke-width: 1.6; stroke-linecap: round }
+.node.nest.expanded > .toggle .ic-open, .node.nest:not(.expanded) > .toggle .ic-close { display: none }
+
+/* LooprailKit.mini, a small picture of a kind for lists and chips. */
+.mini { flex: none; display: block }
+.mini .ic { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+.mini.k-looprail .ic { stroke: var(--k) }
