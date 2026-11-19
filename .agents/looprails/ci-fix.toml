@@ -1,0 +1,118 @@
+[metadata]
+spec_version = "0.1.0"
+name = "ci-fix"
+description = "Fixes main's CI when its latest run is red: the code loop fixes it on a branch, a draft pull request opens, the workflow runs on the branch, a red run sends the fix back to the code loop, and the pull request merges with a merge commit once it is green."
+
+# Run inside nix develop, from the main checkout, with gh logged in:
+#   looprail run .agents/looprails/ci-fix.toml
+# CI is .github/workflows/main-checks.yml. Its latest run on main that was not
+# cancelled is checked, waiting for one still going. When it is green, every
+# step after check is skipped and the run passes at once. Otherwise the branch
+# is fix/ci/<short sha of main's broken commit>, and the worktree
+# <worktrees_root>/<that branch as one folder name>. diagnose reads the latest
+# failing run on the branch, falling back to main's while the branch has no
+# run of its own yet, and writes the coder's task from its failing jobs and
+# logs. watch dispatches the workflow on the branch, or takes a run of the
+# same commit still going or green, and waits for it; the commit must be the
+# one the branch is at both here and on origin. green passes only when every
+# job of that run ran and passed. A red run sends the run back to diagnose,
+# which reads that run the next time, at most 20 times. Only a red run loops:
+# when watch cannot tell, as when gh fails, the wait times out or the run's
+# jobs were skipped, it fails the run, which can be resumed once the cause is
+# fixed. No person is asked: once the workflow is green,
+# the pull request is marked ready and merged with a merge commit, which
+# deletes the branch on origin, and the worktree is then removed.
+
+[inputs.static]
+worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+
+[[step.check]]
+kind = "shell"
+description = "Checks main's latest CI run, and names the branch and worktree for a fix when it is red."
+run = ["looprail-dev ci check main {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
+
+[step.check.outputs]
+fix = { type = "list", description = "One item when main's latest CI run is red, with the branch, the worktrees root and the worktree; empty when it is green.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" } } }
+
+[[step.setup]]
+kind = "looprail"
+description = "Makes the worktree and branch from an up-to-date origin/main."
+needs = ["check"]
+for_each = "{{ steps.check.outputs.fix }}"
+looprail = ".agents/looprails/worktree.toml"
+
+[[step.diagnose]]
+kind = "shell"
+description = "Reads the latest failing run on the branch, or main's while the branch has none yet, and writes the coder's task from its failing jobs and logs."
+needs = ["setup"]
+for_each = "{{ steps.check.outputs.fix }}"
+run = ["looprail-dev ci diagnose {{ each.branch }} {{ each.worktree }} > $LOOPRAIL_OUTPUTS"]
+
+[step.diagnose.outputs]
+branch = { type = "string", description = "The branch, carried through for the steps after this one." }
+worktree = { type = "string", description = "The worktree, carried through for the steps after this one." }
+task = { type = "string", description = "What the coder must fix, from the failing run's jobs and logs.", min_length = 1 }
+
+[[step.code]]
+kind = "looprail"
+description = "The code loop fixes the task until the checks and the review pass."
+needs = ["diagnose"]
+for_each = "{{ steps.diagnose.outputs }}"
+looprail = ".agents/looprails/code.toml"
+
+[[step.commit]]
+kind = "shell"
+description = "Commits what the code loop changed and pushes the branch."
+needs = ["code"]
+for_each = "{{ steps.diagnose.outputs }}"
+cwd = "{{ each.worktree }}"
+run = ["looprail-dev branch commit 'Fix CI on main' --push"]
+
+[[step.pr]]
+kind = "shell"
+description = "Opens a draft pull request for the fix, or keeps the one the branch already has."
+needs = ["commit"]
+for_each = "{{ steps.diagnose.outputs }}"
+cwd = "{{ each.worktree }}"
+run = ["looprail-dev ci pr-open {{ each.branch }} {{ each.worktree }} > $LOOPRAIL_OUTPUTS"]
+
+[step.pr.outputs]
+branch = { type = "string", description = "The branch, carried through for the steps after this one." }
+worktree = { type = "string", description = "The worktree, carried through for the steps after this one." }
+url = { type = "string", description = "The pull request's URL.", min_length = 1 }
+
+[[step.watch]]
+kind = "shell"
+description = "Manually runs the workflow on the branch and waits for it, failing the run when it cannot tell whether the branch is green."
+needs = ["pr"]
+for_each = "{{ steps.pr.outputs }}"
+run = ["looprail-dev ci run {{ each.branch }} > $LOOPRAIL_OUTPUTS"]
+
+[step.watch.outputs]
+run = { type = "string", description = "The workflow run's URL.", min_length = 1 }
+problems = { type = "string", description = "The run's failing jobs, empty when every job ran and passed." }
+
+[[step.green]]
+kind = "shell-gate"
+description = "Passes when the workflow run was green, and otherwise sends the fix back to diagnose."
+needs = ["watch"]
+for_each = "{{ steps.watch.outputs }}"
+run = ["looprail-dev ci verdict {{ each.problems }}"]
+accept_exit = [0]
+on_fail = "diagnose"
+max_loops = 20
+
+[[step.merge]]
+kind = "shell"
+description = "Marks the pull request ready and merges it with a merge commit, deleting the branch on origin."
+needs = ["green"]
+for_each = "{{ steps.pr.outputs }}"
+cwd = "{{ each.worktree }}"
+run = ["looprail-dev pr merge {{ each.url }}"]
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes the worktree and its branch."
+needs = ["merge"]
+for_each = "{{ steps.pr.outputs }}"
+run = ["looprail-dev worktree remove {{ each.worktree }}"]

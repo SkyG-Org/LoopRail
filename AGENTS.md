@@ -8,6 +8,7 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 - **A bigger ask** becomes a GitHub ticket first (use the `github-issues` skill), then runs through `single-ticket`, which takes it to a merged pull request.
 - **An ask too big for one ticket** runs through `plan-waves` first: a planner scopes it, from its text or from an issue, into tasks and waves of tasks that touch no file in common, and prints the plan. With `create_issue`, it files a parent issue with a sub-issue per wave and per task, and gives back the `waves` string for `wave-tickets`.
 - **Several tickets** run through `wave-tickets`: independent tickets in one wave, and a later wave for tickets that build on earlier ones.
+- **Main's CI gone red** runs `ci-fix`, which does nothing while main's latest CI run is green, and otherwise fixes it on a branch and merges the fix once CI passes on it.
 - **Merging main into a branch** runs `merge-main`, **docs out of date** run `docs-sync`, and **a release**, when the human asks for one, runs `release`.
 - **An agent already running as a step of a looprail** does that step's work itself, in the checkout it was given. It never starts another looprail and never files a ticket to hand its task on.
 
@@ -66,7 +67,7 @@ Never edit the pages of `docs/spec/`, `PROTOCOL.md`, `MCP.md`'s generated tables
 
 - Work where "How work runs" puts you: in an isolated worktree on the work branch by default, and in the main checkout on `main` only when the human explicitly asks for that. Every ask is routed by its scope, never by the files it touches: a Markdown-only change gets no exception. Never edit any checkout or worktree but the one you were given. If the system running you reviews changes itself, return them for review and commit nothing unless asked.
 - Commit to the work branch and push it routinely, always with the full refspec: `git push -u origin <branch>:refs/heads/<branch>`. A branch that tracks main can otherwise push to main, even when you name the branch.
-- Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge. Asking for a release is asking for `release`'s docs commit and push to `main`. Starting `single-ticket` or `wave-tickets` is asking for the merge of their pull requests.
+- Unless the human asks, don't commit or push to `main`, don't rewrite history and don't merge. Asking for a release is asking for `release`'s docs commit and push to `main`. Starting `single-ticket`, `wave-tickets` or `ci-fix` is asking for the merge of their pull requests.
 - Merge pull requests with a normal merge commit (`gh pr merge <pr> --merge`), never squash or rebase.
 - Once `gh pr view` shows the pull request is MERGED, update the local main, then remove the worktree and its branch from outside the worktree: `git worktree remove <path>` and `git branch -d <branch>`. Never do this before the merge. If `-d` refuses, investigate and tell the human rather than forcing with `-D`.
 - Never commit build output (`result`, the `looprail` binary, `.direnv/`).
