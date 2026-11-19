@@ -67,3 +67,5 @@ tool = "slack_post"
 ```
 step.post: an mcp step sets both url and command; set one
 ```
+
+What this page sets out was brought in by [LRP-0014](../proposals/0014.md).

@@ -8,3 +8,25 @@ The LRPs each version of the spec implemented, the newest version first. [Propos
 
 - [LRP-0000: Spec proposals](proposals/0000.md), clarification.
 - [LRP-0001: Spec versioning](proposals/0001.md), breaking, with the guide [Migrating to 0.1.0](migrations/0.1.0.md).
+- [LRP-0002: The file format](proposals/0002.md), feature.
+- [LRP-0003: Config](proposals/0003.md), feature.
+- [LRP-0004: Inputs](proposals/0004.md), feature.
+- [LRP-0005: Types](proposals/0005.md), feature.
+- [LRP-0006: Steps](proposals/0006.md), feature.
+- [LRP-0007: Agent steps](proposals/0007.md), feature.
+- [LRP-0008: Shell steps](proposals/0008.md), feature.
+- [LRP-0009: Agent-gate steps](proposals/0009.md), feature.
+- [LRP-0010: Shell-gate steps](proposals/0010.md), feature.
+- [LRP-0011: Decision-model steps](proposals/0011.md), feature.
+- [LRP-0012: Human steps](proposals/0012.md), feature.
+- [LRP-0013: API steps](proposals/0013.md), feature.
+- [LRP-0014: MCP steps](proposals/0014.md), feature.
+- [LRP-0015: Looprail steps](proposals/0015.md), feature.
+- [LRP-0016: Agents](proposals/0016.md), feature.
+- [LRP-0017: Outputs](proposals/0017.md), feature.
+- [LRP-0018: Templates and references](proposals/0018.md), feature.
+- [LRP-0019: Conditional steps](proposals/0019.md), feature.
+- [LRP-0020: For each](proposals/0020.md), feature.
+- [LRP-0021: Shell quoting](proposals/0021.md), feature.
+- [LRP-0022: Failure](proposals/0022.md), feature.
+- [LRP-0023: Limits](proposals/0023.md), feature.

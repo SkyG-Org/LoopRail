@@ -39,3 +39,5 @@ Fix it.
 ```
 step.a.allow_commands: an agent step has no allow_commands
 ```
+
+What this page sets out was brought in by [LRP-0009](../proposals/0009.md).

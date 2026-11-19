@@ -11,13 +11,13 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `metadata` | [metadata](#metadata-fields) | yes | [0.1.0](proposals/0001.md) | The file's spec version, name and description. See [Metadata](#metadata). |
-| `inputs` | [inputs](inputs.md#inputs-fields) |  | [0.1.0](proposals/0001.md) | The inputs the looprail takes. |
-| `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | [0.1.0](proposals/0001.md) | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
-| `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | [0.1.0](proposals/0001.md) | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
-| `decision-models` | table of `<name>` to [decision model](kinds/decision-model.md#decision-model-fields) |  | [0.1.0](proposals/0001.md) | Decision models, by name, which decision-model steps use with `decision-model = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](kinds/decision-model.md#decision-models). A name must not be empty or hold `"`, `{` or `}`. |
-| `step` | table of `<name>` to [step](steps.md#step-fields) | yes | [0.1.0](proposals/0001.md) | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
-| `limits` | [limits](limits.md#limits-fields) |  | [0.1.0](proposals/0001.md) | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
-| `config` | [config](#config-fields) |  | [0.1.0](proposals/0001.md) | Settings for the whole file. See [Config](#config). |
+| `inputs` | [inputs](inputs.md#inputs-fields) |  | [0.1.0](proposals/0004.md) | The inputs the looprail takes. |
+| `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | [0.1.0](proposals/0016.md) | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
+| `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | [0.1.0](proposals/0016.md) | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
+| `decision-models` | table of `<name>` to [decision model](kinds/decision-model.md#decision-model-fields) |  | [0.1.0](proposals/0011.md) | Decision models, by name, which decision-model steps use with `decision-model = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](kinds/decision-model.md#decision-models). A name must not be empty or hold `"`, `{` or `}`. |
+| `step` | table of `<name>` to [step](steps.md#step-fields) | yes | [0.1.0](proposals/0006.md) | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
+| `limits` | [limits](limits.md#limits-fields) |  | [0.1.0](proposals/0023.md) | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
+| `config` | [config](#config-fields) |  | [0.1.0](proposals/0003.md) | Settings for the whole file. See [Config](#config). |
 
 ## Metadata
 
@@ -71,7 +71,7 @@ Written as `[config]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `enable_nix` | true or false |  | [0.1.0](proposals/0001.md) | Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
+| `enable_nix` | true or false |  | [0.1.0](proposals/0003.md) | Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
 
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 
@@ -158,3 +158,5 @@ step."needs work".run: is empty; a shell step needs at least one command
 ```
 
 The load rules are in [Rules for the file](rules/file.md).
+
+What this page sets out was brought in by [LRP-0002](proposals/0002.md), [LRP-0001](proposals/0001.md) and [LRP-0003](proposals/0003.md).

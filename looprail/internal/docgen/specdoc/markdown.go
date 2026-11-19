@@ -72,6 +72,7 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"providers": providerList,
 		"ruleIndex": r.ruleIndex,
 		"rulesOf":   rulesOf,
+		"lrps":      r.proposalsOf,
 		"pages":     r.pageList,
 	}
 	r.data = map[string]any{
@@ -322,6 +323,18 @@ func rulesOf(ids ...string) (string, error) {
 		links = append(links, fmt.Sprintf("[%s](#%s)", groupTitle(rules.Groups[i]), groupAnchor(rules.Groups[i])))
 	}
 	return "The load rules are in " + joinWords(links, "and") + ".", nil
+}
+
+// proposalsOf links the LRPs that brought in what a page sets out.
+func (r *renderer) proposalsOf(numbers ...int) (string, error) {
+	var links []string
+	for _, n := range numbers {
+		if _, ok := r.lrps[n]; !ok {
+			return "", fmt.Errorf("no LRP is numbered %d", n)
+		}
+		links = append(links, proposalLink(r.lrps, n))
+	}
+	return "What this page sets out was brought in by " + joinWords(links, "and") + ".", nil
 }
 
 func joinWords(items []string, conj string) string {

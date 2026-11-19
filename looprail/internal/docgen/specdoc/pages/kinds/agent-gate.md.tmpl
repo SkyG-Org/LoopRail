@@ -1,3 +1,5 @@
 An agent-gate prompts its agent as an [`agent`](#agent-steps) step does, waits on its background tasks the same way, and sets `{{ steps.<name>.accepted }}`. It is asked to change nothing; for now looprail does not enforce it, and allows its tool calls as an agent step's. A gate that rejects fails like any step, unless its `on_fail` names a step downstream of it: then it sends its rejection ahead (see [Sending a rejection ahead](#sending-a-rejection-ahead)).
 
 {% examples "agent-gate" %}
+
+{% lrps 9 %}

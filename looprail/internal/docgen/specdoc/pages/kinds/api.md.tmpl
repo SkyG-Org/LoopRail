@@ -12,3 +12,5 @@ A secret, such as a token, is never written in the file: the step references a v
 The value of every variable a step references is hidden from all the step writes: its log, its live lines, its error and its outputs, and so the checkpoint, the `--std` events and `looprail status`. Each place it appears becomes `[env.<NAME>]`, as written, JSON-escaped or URL-escaped. An answer that echoes the token holds `[env.<NAME>]` in its place. A shell step that needs the variable reads it as `$NAME`, as from any environment.
 
 {% examples "api" %}
+
+{% lrps 13 %}

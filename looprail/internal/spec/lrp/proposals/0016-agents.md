@@ -1,0 +1,49 @@
+---
+lrp: 16
+title: Agents
+author: LoopRail maintainers
+status: implemented
+type: feature
+since: 0.1.0
+supersedes:
+migration:
+---
+
+## Motivation
+
+Agent and agent-gate steps need to say which agent they prompt and with what. One step may want a fresh harness of its own; several may want to share one session, so the reviewer remembers the code it read, and fall back to another model when the first will not start. The prompt itself is long text that belongs in a file of its own, checked like any template.
+
+## Specification
+
+- A step's `agent` is a table that sets `name`, for a named agent, or an inline harness by `provider`, `command` or both, with an optional `model`. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file's `[harnesses.<provider>]` or a built-in harness (`claude`, `codex`, `grok`, `goose`, `pi`), and `command` wins. `model` is a name the harness offers through the session's model option, not an API model id.
+- `[harnesses.<name>]` holds `command`, a non-empty argv, and adds a harness a provider may name, or replaces a built-in one in this file.
+- `[agents.<name>]` is a named agent with two required fields: `lifetime`, `step`, `item` or `run`, how long its session lives; and `llm`, a non-empty list of `[[agents.<name>.llm]]` rows, the models it may run on, in order. A row sets `provider`, `command` or both, and may set `model`, `endpoint`, `auth_env` and `config`. A provider is an ACP harness, or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). A session starts on the first row that starts, and stays on it.
+- A step that names an agent sets neither `provider`, `command`, `model` nor `lifetime`. Every named agent must be named by a step, here or in a looprail this one runs, and a looprail that defines the name again must define it the same.
+- `brief` is the path of the step's prompt, relative to the looprail file. It is read at load, its references are checked, and its text, rendered as plain text, is the prompt. Its hash is part of the checkpoint, and a changed brief refuses `--continue`.
+
+The full text is [Agents](#agents), [Rules for named agents](#rules-for-named-agents) and [Rules for briefs](#rules-for-briefs).
+
+## Examples
+
+```toml
+[agents.coder]
+lifetime = "run"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+config = { effort = "high" }
+
+[[agents.coder.llm]]
+provider = "codex"
+
+[[step.code]]
+kind = "agent"
+description = "An agent fixes the issue."
+agent = { name = "coder" }
+brief = "briefs/code.md"
+```
+
+## Compatibility
+
+This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the `[metadata]` table of [LRP-0001](#lrp-0001-spec-versioning) is new.

@@ -110,7 +110,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 
 ## Proposals and migrations
 
-Every change to the format is a numbered proposal, an LRP, listed in [Proposals](proposals/README.md) with its status. A breaking version has a migration guide, which says how to move a file to it by hand, as [Migrating to 0.1.0](migrations/0.1.0.md). The [Changelog](CHANGELOG.md) lists the LRPs each version of the spec implemented. `looprail spec proposals/0001` prints one proposal, and `looprail spec migrations/0.1.0` one guide.
+Every change to the format is a numbered proposal, an LRP, listed in [Proposals](proposals/README.md) with its status. A breaking version has a migration guide, which says how to move a file to it by hand, as [Migrating to 0.1.0](migrations/0.1.0.md). [LRP-0002](proposals/0002.md) to [LRP-0023](proposals/0023.md) record the format as 0.1.0 set it out, one part of it each: every field and kind links the LRP that brought it in, and every page ends with the LRPs behind it. The [Changelog](CHANGELOG.md) lists the LRPs each version of the spec implemented. `looprail spec proposals/0001` prints one proposal, and `looprail spec migrations/0.1.0` one guide.
 
 ## Pages
 
@@ -156,5 +156,27 @@ Every change to the format is a numbered proposal, an LRP, listed in [Proposals]
 | [Proposals](proposals/README.md) | `proposals` | `looprail://spec/proposals` | Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions. |
 | [LRP-0000: Spec proposals](proposals/0000.md) | `proposals/0000` | `looprail://spec/proposals/0000` | An implemented clarification proposal, since 0.1.0. |
 | [LRP-0001: Spec versioning](proposals/0001.md) | `proposals/0001` | `looprail://spec/proposals/0001` | An implemented breaking proposal, since 0.1.0. |
+| [LRP-0002: The file format](proposals/0002.md) | `proposals/0002` | `looprail://spec/proposals/0002` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0003: Config](proposals/0003.md) | `proposals/0003` | `looprail://spec/proposals/0003` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0004: Inputs](proposals/0004.md) | `proposals/0004` | `looprail://spec/proposals/0004` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0005: Types](proposals/0005.md) | `proposals/0005` | `looprail://spec/proposals/0005` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0006: Steps](proposals/0006.md) | `proposals/0006` | `looprail://spec/proposals/0006` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0007: Agent steps](proposals/0007.md) | `proposals/0007` | `looprail://spec/proposals/0007` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0008: Shell steps](proposals/0008.md) | `proposals/0008` | `looprail://spec/proposals/0008` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0009: Agent-gate steps](proposals/0009.md) | `proposals/0009` | `looprail://spec/proposals/0009` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0010: Shell-gate steps](proposals/0010.md) | `proposals/0010` | `looprail://spec/proposals/0010` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0011: Decision-model steps](proposals/0011.md) | `proposals/0011` | `looprail://spec/proposals/0011` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0012: Human steps](proposals/0012.md) | `proposals/0012` | `looprail://spec/proposals/0012` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0013: API steps](proposals/0013.md) | `proposals/0013` | `looprail://spec/proposals/0013` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0014: MCP steps](proposals/0014.md) | `proposals/0014` | `looprail://spec/proposals/0014` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0015: Looprail steps](proposals/0015.md) | `proposals/0015` | `looprail://spec/proposals/0015` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0016: Agents](proposals/0016.md) | `proposals/0016` | `looprail://spec/proposals/0016` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0017: Outputs](proposals/0017.md) | `proposals/0017` | `looprail://spec/proposals/0017` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0018: Templates and references](proposals/0018.md) | `proposals/0018` | `looprail://spec/proposals/0018` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0019: Conditional steps](proposals/0019.md) | `proposals/0019` | `looprail://spec/proposals/0019` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0020: For each](proposals/0020.md) | `proposals/0020` | `looprail://spec/proposals/0020` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0021: Shell quoting](proposals/0021.md) | `proposals/0021` | `looprail://spec/proposals/0021` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0022: Failure](proposals/0022.md) | `proposals/0022` | `looprail://spec/proposals/0022` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0023: Limits](proposals/0023.md) | `proposals/0023` | `looprail://spec/proposals/0023` | An implemented feature proposal, since 0.1.0. |
 | [Migrating to 0.1.0](migrations/0.1.0.md) | `migrations/0.1.0` | `looprail://spec/migrations/0.1.0` | How to move an unversioned file to 0.1.0, by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

@@ -216,3 +216,5 @@ run = ["echo {{ each.path }}"]
 ```
 
 The load rules are in [Rules for templates](rules/templates.md), [Rules for references](rules/references.md), [Rules for `when`](rules/when.md) and [Rules for `for_each`](rules/for-each.md).
+
+What this page sets out was brought in by [LRP-0018](proposals/0018.md), [LRP-0019](proposals/0019.md) and [LRP-0020](proposals/0020.md).

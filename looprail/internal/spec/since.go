@@ -21,41 +21,50 @@ type Since struct {
 func KindPlace(kind string) string { return "kind:" + kind }
 
 // SinceTable holds, for every field and kind, the spec version it entered
-// the format in. A field is keyed by its place, its table and its TOML key,
-// as in step.kind or agent.model, and a kind by KindPlace. A file with a
-// spec_version may use nothing whose version is higher. The generator fails
-// on a field or kind with no entry here.
-var SinceTable = sinceAll(Since{Version: "0.1.0", LRP: 1},
-	"metadata", "inputs", "step", "agents", "harnesses", "decision-models", "limits", "config",
-	"metadata.spec_version", "metadata.name", "metadata.description",
-	"config.enable_nix",
-	"inputs.static", "inputs.derived",
-	"limits.agent", "limits.shell", "limits.decision-model", "limit.max_parallel",
-	"step.kind", "step.description", "step.needs", "step.when", "step.cwd", "step.failover", "step.on_fail",
-	"step.max_loops", "step.max_retries", "step.for_each", "step.run", "step.accept_exit", "step.agent", "step.env",
-	"step.brief", "step.accept", "step.allow_commands", "step.idle_limit", "step.decision-model", "step.provider",
-	"step.state", "step.questions", "step.ask", "step.choices", "step.method", "step.url", "step.headers", "step.body",
-	"step.command", "step.tool", "step.arguments", "step.outputs", "step.looprail", "step.override",
-	"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
-	"named-agent.lifetime", "named-agent.llm",
-	"llm.provider", "llm.model", "llm.endpoint", "llm.auth_env", "llm.command", "llm.config",
-	"harness.command",
-	"step-decision-model.name",
-	"decision-model.llm", "decision-llm.provider", "decision-llm.model",
-	"question.type", "question.instructions", "question.criteria", "question.levels", "question.probabilities",
-	"decl.default", "decl.values", "decl.min_length", "decl.max_length", "decl.min", "decl.max", "decl.items",
-	"input.type", "input.description", "input.items",
-	"output.type", "output.description", "output.default",
-	"item.type", "item.description", "item.default",
-	"override.match", "override.agent",
-	KindPlace(KindShell), KindPlace(KindShellGate), KindPlace(KindAgent), KindPlace(KindAgentGate),
-	KindPlace(KindDecisionModel), KindPlace(KindHuman), KindPlace(KindAPI), KindPlace(KindMCP), KindPlace(KindLooprail),
-)
+// the format in and the LRP that brought it in. A field is keyed by its
+// place, its table and its TOML key, as in step.kind or agent.model, and a
+// kind by KindPlace. A file with a spec_version may use nothing whose
+// version is higher. The generator fails on a field or kind with no entry
+// here.
+var SinceTable = sinceByLRP("0.1.0", map[int][]string{
+	1:  {"metadata", "metadata.spec_version", "metadata.name", "metadata.description"},
+	3:  {"config", "config.enable_nix"},
+	4:  {"inputs", "inputs.static", "inputs.derived", "input.type", "input.description", "input.items"},
+	5:  {"decl.default", "decl.values", "decl.min_length", "decl.max_length", "decl.min", "decl.max", "decl.items", "item.type", "item.description", "item.default"},
+	6:  {"step", "step.kind", "step.description", "step.needs", "step.cwd", "step.env", "step.provider"},
+	7:  {KindPlace(KindAgent), "step.idle_limit"},
+	8:  {KindPlace(KindShell), "step.run"},
+	9:  {KindPlace(KindAgentGate), "step.accept", "step.allow_commands"},
+	10: {KindPlace(KindShellGate), "step.accept_exit"},
+	11: {
+		KindPlace(KindDecisionModel), "decision-models", "step.decision-model", "step.state", "step.questions",
+		"step-decision-model.name", "decision-model.llm", "decision-llm.provider", "decision-llm.model",
+		"question.type", "question.instructions", "question.criteria", "question.levels", "question.probabilities",
+	},
+	12: {KindPlace(KindHuman), "step.ask", "step.choices"},
+	13: {KindPlace(KindAPI), "step.method", "step.url", "step.headers", "step.body"},
+	14: {KindPlace(KindMCP), "step.command", "step.tool", "step.arguments"},
+	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent"},
+	16: {
+		"agents", "harnesses", "step.agent", "step.brief",
+		"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
+		"named-agent.lifetime", "named-agent.llm",
+		"llm.provider", "llm.model", "llm.endpoint", "llm.auth_env", "llm.command", "llm.config",
+		"harness.command",
+	},
+	17: {"step.outputs", "output.type", "output.description", "output.default"},
+	19: {"step.when"},
+	20: {"step.for_each"},
+	22: {"step.on_fail", "step.failover", "step.max_loops", "step.max_retries"},
+	23: {"limits", "limits.agent", "limits.shell", "limits.decision-model", "limit.max_parallel"},
+})
 
-func sinceAll(s Since, places ...string) map[string]Since {
-	out := make(map[string]Since, len(places))
-	for _, p := range places {
-		out[p] = s
+func sinceByLRP(version string, byLRP map[int][]string) map[string]Since {
+	out := map[string]Since{}
+	for n, places := range byLRP {
+		for _, p := range places {
+			out[p] = Since{Version: version, LRP: n}
+		}
 	}
 	return out
 }

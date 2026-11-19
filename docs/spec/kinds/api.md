@@ -70,3 +70,5 @@ run = ["echo {{ env.NOTES_TOKEN }}"]
 ```
 step.show.run[0]: {{ env.NOTES_TOKEN }}: env may only be referenced in the url, headers, body, command or arguments of an api or mcp step, where its value is hidden from what the step writes
 ```
+
+What this page sets out was brought in by [LRP-0013](../proposals/0013.md).

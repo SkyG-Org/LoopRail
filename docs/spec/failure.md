@@ -130,3 +130,5 @@ step.build.max_loops: has no on_fail to cap
 ```
 
 The load rules are in [Rules for needs and loops](rules/loops.md).
+
+What this page sets out was brought in by [LRP-0022](proposals/0022.md).

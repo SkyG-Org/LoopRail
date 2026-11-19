@@ -178,3 +178,5 @@ step.a.run[0]: {{ inputs.title }} comes after a backslash-newline, which the she
 ```
 
 The load rules are in [Rules for shell quoting](rules/shell.md).
+
+What this page sets out was brought in by [LRP-0021](proposals/0021.md).
