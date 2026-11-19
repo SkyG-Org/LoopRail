@@ -1066,7 +1066,7 @@ max_loops = 3
 	},
 	{
 		Name: "looprail-step", Section: "looprail",
-		Title: "A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches.",
+		Title: "A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches. `hard` is a field of the plan's items that only `match` reads, not an input of change.toml, so issue 1 runs with the override's agent and issue 2 with change.toml's own.",
 		TOML: `
 [metadata]
 spec_version = "0.1.0"
@@ -1075,7 +1075,7 @@ name = "batch"
 [[step.plan]]
 kind = "shell"
 description = "Runs plan."
-run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}]}' > $LOOPRAIL_OUTPUTS"]
+run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\"issue\": 2, \"slug\": \"b\", \"hard\": false}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
 changes = { type = "list", description = "The changes.", items = { issue = { type = "int" }, slug = { type = "string" }, hard = { type = "bool" } } }
@@ -1117,7 +1117,7 @@ brief = "code.md"
 	},
 	{
 		Name: "looprail-override-step", Section: "looprail", Rule: "override-step",
-		Title: "An override can only replace an agent.",
+		Title: "An override can only replace an agent. The step has no `for_each`, so its `match` could never hold anyway; the error is about `kind`.",
 		TOML: `
 [metadata]
 spec_version = "0.1.0"

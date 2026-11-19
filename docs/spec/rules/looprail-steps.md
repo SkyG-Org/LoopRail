@@ -152,10 +152,18 @@ step: the file has no steps
 <a id="looprail-override-no-agent"></a>**`looprail-override-no-agent`**: A looprail step has overrides, but its looprail has no agent or agent-gate step. Adding this to the end of the [base file](README.md#base-file), with the files below, fails with `step.c.override: child.toml has no agent or agent-gate step for an override to replace`:
 
 ```toml
+[[step.plan]]
+kind = "shell"
+description = "Runs plan."
+run = ["true"]
+[step.plan.outputs]
+changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
 looprail = "child.toml"
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
 match = { hard = true }
 agent = { command = ["claude-agent-acp"] }
@@ -181,10 +189,18 @@ run = ["true"]
 <a id="override-agent-required"></a>**`override-agent-required`**: An override has no `agent`. Adding this to the end of the [base file](README.md#base-file), with the files below, fails with `step.c.override[0].agent: is required`:
 
 ```toml
+[[step.plan]]
+kind = "shell"
+description = "Runs plan."
+run = ["true"]
+[step.plan.outputs]
+changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
 looprail = "child.toml"
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
 match = { hard = true }
 ```
@@ -226,15 +242,23 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="override-match-value"></a>**`override-match-value`**: An override's `match` holds a value that is not a string, a number or a boolean. Adding this to the end of the [base file](README.md#base-file), with the files below, fails with `step.c.override[0].match.labels: must be a string, a number or true or false`:
+<a id="override-match-value"></a>**`override-match-value`**: An override's `match` holds a value that is not a string, a number or a boolean. Adding this to the end of the [base file](README.md#base-file), with the files below, fails with `step.c.override[0].match.hard: must be a string, a number or true or false`:
 
 ```toml
+[[step.plan]]
+kind = "shell"
+description = "Runs plan."
+run = ["true"]
+[step.plan.outputs]
+changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
 looprail = "child.toml"
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
-match = { labels = ["hard"] }
+match = { hard = [true] }
 agent = { command = ["claude-agent-acp"] }
 ```
 
@@ -257,10 +281,18 @@ run = ["true"]
 [metadata]
 spec_version = "0.1.0"
 name = "x"
+[[step.plan]]
+kind = "shell"
+description = "Runs plan."
+run = ["true"]
+[step.plan.outputs]
+changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
 looprail = "child.toml"
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
 match = { hard = true }
 agent = { command = ["codex-acp"] }

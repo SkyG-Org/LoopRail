@@ -758,7 +758,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent that replaces theirs. A later override that matches wins."
+          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins."
         },
         "match": {
           "additionalProperties": {
@@ -768,7 +768,7 @@
               "boolean"
             ]
           },
-          "description": "The item fields the override applies to: every key must equal the item's field of that name.",
+          "description": "The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. The item comes from the list `for_each` goes over in this file, not from the looprail the step runs, so a field may be one only `match` reads. An item missing the field, or that is not an object, does not match.",
           "minProperties": 1,
           "type": "object"
         }
@@ -1651,7 +1651,7 @@
           "type": "object"
         },
         "override": {
-          "description": "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
+          "description": "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the `for_each` items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. Overrides need `for_each`: without it there is no item, and an override never applies. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
           "items": {
             "$ref": "#/$defs/override"
           },
