@@ -119,6 +119,22 @@ export def push-branch [top: path] {
   print --stderr $"Pushed ($branch)."
 }
 
+# Pushes the branch and opens a draft pull request for it into main, or keeps
+# the open one it already has. Returns the pull request's URL. A branch with
+# no commit beyond origin/main fails, since GitHub opens no pull request for it.
+export def open-draft-pr [top: path, title: string, body: string] {
+  let branch = work-branch $top
+  if (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
+    error make --unspanned { msg: $"($branch) has no commit beyond origin/main, so there is nothing for a pull request." }
+  }
+  push-branch $top
+  let existing = ^gh pr view $branch --json url,state | complete
+  if $existing.exit_code == 0 and ($existing.stdout | from json | get state) == "OPEN" {
+    return ($existing.stdout | from json | get url)
+  }
+  ^gh pr create --draft --base main --head $branch --title $title --body $body | str trim | lines | last
+}
+
 # Fetches main and brings the local main up to origin/main, fast-forward only.
 export def update-main [] {
   let top = root

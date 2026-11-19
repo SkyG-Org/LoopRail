@@ -86,6 +86,29 @@ export extern "looprail-dev pr open" [
 export extern "looprail-dev pr merge" [
   url: string
 ]
+export extern "looprail-dev ci" []
+export extern "looprail-dev ci check" [
+  branch?: string
+  root?: path
+  --interval: duration
+  --timeout: duration
+]
+export extern "looprail-dev ci diagnose" [
+  branch: string
+  worktree: path
+]
+export extern "looprail-dev ci pr-open" [
+  branch: string
+  worktree: path
+]
+export extern "looprail-dev ci run" [
+  branch: string
+  --interval: duration
+  --timeout: duration
+]
+export extern "looprail-dev ci verdict" [
+  problems: string
+]
 export extern "looprail-dev wave" []
 export extern "looprail-dev wave plan" [
   waves: string

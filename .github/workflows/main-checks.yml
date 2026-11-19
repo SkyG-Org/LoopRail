@@ -1,7 +1,8 @@
 name: main-checks
 
-# Runs only on main. A new commit on main cancels the run still going for the
-# older one. workflow_dispatch re-runs by hand, and its jobs run only on main.
+# Runs on every push to main. A new commit on a branch cancels the run still
+# going for the older one. workflow_dispatch runs it by hand on any branch:
+# ci-fix dispatches it on its fix branch and merges only once every job passed.
 on:
   push:
     branches: [main]
@@ -24,7 +25,6 @@ concurrency:
 jobs:
   checks:
     name: checks (every looprail-dev check, security included)
-    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 45
     steps:
@@ -37,7 +37,6 @@ jobs:
 
   lint:
     name: lint and generated files
-    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 30
     steps:
@@ -53,7 +52,6 @@ jobs:
 
   test:
     name: tests (-race)
-    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 60
     steps:
@@ -67,7 +65,6 @@ jobs:
 
   build:
     name: nix build
-    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 30
     steps:
