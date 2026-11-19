@@ -1,0 +1,74 @@
+# The repo's looprails
+
+This page covers the looprails in `.agents/looprails/`, which do the work on this repo. When to run which is in [AGENTS.md](../AGENTS.md#how-work-runs).
+
+## Running them
+
+- Run them from the main checkout, inside `nix develop`.
+- Their shell steps call only `looprail-dev`. [Development](development.md#environment) says when to re-enter the shell.
+- Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
+- The coder agent keeps one session per ticket, with `lifetime = "item"`. The other agents get one per step.
+
+```
+looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/named-agents"}'
+looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/feature-123-named-agents"}'
+looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
+looprail run .agents/looprails/plan-waves.toml '{"issue": 123, "create_issue": true}'
+looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
+looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/feature-123-named-agents"}'
+looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
+looprail run .agents/looprails/release.toml
+```
+
+## What each does
+
+| File                 | What it does                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `checks.toml`        | Runs every `looprail-dev check` at once. A failed check leaves `.tmp/checks/<name>.failure`.                     |
+| `implement.toml`     | An Opus coder does `task` in `worktree`. Check failures go back to it at most 20 times, then a person is asked.  |
+| `review.toml`        | A Sonnet review against main. An audit sorts findings into `must_fix`, `optional_fix` and `ignore`.              |
+| `code.toml`          | `implement.toml`, then `review.toml`. Must_fix findings go back once, then a person is asked.                    |
+| `worktree.toml`      | Makes `<worktrees_root>/<branch as one folder name>` on a new branch from an up-to-date origin/main, tracking nothing. |
+| `merge-main.toml`    | Merges origin/main into a clean checkout's branch and commits. Conflicts and broken checks go to `code.toml`. Never pushes. |
+| `docs-sync.toml`     | Agents update the docs a change made stale, then `looprail-dev gen` runs.                                        |
+| `single-ticket.toml` | Takes one issue to a merged pull request: it commits, pushes and merges, then removes its worktree and branch.   |
+| `wave-tickets.toml`  | Runs `single-ticket.toml` on each wave's open tickets at once, one wave after another.                           |
+| `plan-waves.toml`    | A Fable planner splits `task` or `issue` into tasks and waves. With `create_issue`, it files them.               |
+| `release.toml`       | On a clean main with gh logged in, builds and publishes the GitHub release `looprail-<version>`.                 |
+| `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
+
+
+## Details
+
+| File | Detail |
+| ---- | ------ |
+| `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. |
+| `review.toml` | Writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`. Posts nothing to GitHub. |
+| `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
+| `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `.tmp/waves/report.md`. |
+| `plan-waves.toml` | Prints its plan to `.tmp/scope/plan.md`. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. Gives back the `waves` string `wave-tickets.toml` takes. |
+| `release.toml` | Fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main. |
+
+`single-ticket.toml`:
+
+1. Runs `code.toml` and opens a draft pull request.
+2. Runs `docs-sync.toml` and `merge-main.toml`.
+3. Merges with a merge commit, which closes the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice.
+4. Puts what the reviews left into one follow-up issue.
+
+`ci-fix.toml` does nothing when main's CI is green. Otherwise it:
+
+1. Runs `code.toml` on `fix/ci/<short sha>`, with the failing jobs and logs as the task.
+2. Opens a draft pull request and dispatches `main-checks` on the branch.
+3. Sends a red run back to the coder at most 20 times. A run it cannot judge, such as gh failing or a timeout, stops the loop instead.
+4. Merges with a merge commit once every job passed on the branch's pushed commit, then removes the worktree and branch.
+
+## The checks looprail
+
+`checks.toml` runs every check at once. Its optional input `worktree` is the checkout to check, `.` by default. [Repository checks](checks.md) lists the checks themselves.
+
+1. `looprail-dev check list` prints `{"checks":[{"name":"go-format"}, ...]}`.
+2. `looprail-dev check {{ each.name }}` runs once per name, with `for_each`.
+3. `looprail-dev check list --failed` outputs `failures`: each failed check's name and failure file, empty when all passed.
+
+The looprail's gate accepts exit 1, so one failure does not stop the others. Any other exit asks a person.
