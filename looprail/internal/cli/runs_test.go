@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 )
@@ -29,8 +30,16 @@ func writeRun(t *testing.T, project, name, state string, checkpoint bool) {
 	}
 }
 
+// projectRuns makes the project's own runs folder the one listRuns reads, in
+// place of the shared folder TestMain sets.
+func projectRuns(t *testing.T, project string) {
+	t.Helper()
+	t.Setenv(rundir.RunDirEnv, filepath.Join(project, ".looprail", "runs"))
+}
+
 func TestRunsListsNewestFirst(t *testing.T) {
 	p := t.TempDir()
+	projectRuns(t, p)
 	writeRun(t, p, "x-old", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[{"name":"a","status":"passed"}]}`, false)
 	writeRun(t, p, "x-new", `{"loop":"x","file":"x.toml","started":"2026-11-09T10:00:00Z","exit":1,"steps":[{"name":"a","status":"passed"},{"name":"b","status":"failed"}]}`, true)
 	var out, errb bytes.Buffer
@@ -134,5 +143,27 @@ func TestRunsTableColorKeepsColumnsAligned(t *testing.T) {
 	}
 	if strings.Contains(plain.String(), "\x1b") || !strings.Contains(colored.String(), "\x1b[32m") {
 		t.Error("color on or off is wrong")
+	}
+	if !strings.Contains(colored.String(), blue+"a"+reset+"=1") || !strings.Contains(colored.String(), blue+"b"+reset+"=two") {
+		t.Errorf("input keys are not colored:\n%q", colored.String())
+	}
+}
+
+func TestRunsTableColumnOrder(t *testing.T) {
+	started := time.Date(2025, 3, 4, 5, 6, 0, 0, time.Local)
+	runs := []runInfo{{Run: "x-1", Looprail: "x", File: "x.toml", Started: started, State: "passed", Steps: "1/1",
+		Resumable: true, Inputs: map[string]any{"a": 1, "b": "two"}}}
+	header, blocks := runsTable(runs, ".", false)
+	if got := strings.Fields(header); strings.Join(got, " ") != "RUN STARTED LOOPRAIL STATE STEPS CHECKPOINT FILE INPUTS" {
+		t.Errorf("header: %q", header)
+	}
+	if len(blocks) != 1 || len(blocks[0]) != 2 {
+		t.Fatalf("blocks: %q", blocks)
+	}
+	if got := strings.Join(strings.Fields(blocks[0][0]), " "); got != "x-1 2025-03-04 05:06 x passed 1/1 yes x.toml a=1" {
+		t.Errorf("first line: %q", blocks[0][0])
+	}
+	if col := strings.Index(header, "INPUTS"); strings.Index(blocks[0][0], "a=1") != col || strings.Index(blocks[0][1], "b=two") != col {
+		t.Errorf("inputs are not under INPUTS:\n%s\n%s", header, strings.Join(blocks[0], "\n"))
 	}
 }
