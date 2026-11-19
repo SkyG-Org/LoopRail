@@ -9,6 +9,8 @@ A step's name, kind and description, and the fields each kind needs, may set and
 <a id="api-method"></a>**`api-method`**: An api step's `method` is not one of the methods. This file fails with `step.a.method: "get" is not a method; use one of GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "api"
@@ -20,6 +22,8 @@ method = "get"
 <a id="choice-criteria"></a>**`choice-criteria`**: A `choice` question has no criteria. This file fails with `step.a.questions.next.criteria: a choice needs criteria`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -35,6 +39,8 @@ provider = "jev"
 <a id="choices"></a>**`choices`**: A human step's `choices` is an empty list, or holds a blank or repeated choice. This file fails with `step.a.choices: is empty`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "human"
@@ -46,6 +52,8 @@ choices = []
 <a id="command-empty-arg"></a>**`command-empty-arg`**: An entry of an agent's or an llm row's `command` is empty. This file, with the files below, fails with `step.a.agent.command[1]: is empty`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "agent"
@@ -63,6 +71,8 @@ Do it.
 <a id="command-required"></a>**`command-required`**: An inline agent's or an llm row's `command` is an empty list. This file, with the files below, fails with `step.a.agent.command: is empty; name the harness and its arguments`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "agent"
@@ -80,6 +90,8 @@ Do it.
 <a id="criteria-not-choice"></a>**`criteria-not-choice`**: A question that is not a `choice` sets `criteria`. This file fails with `step.a.questions.ok.criteria: only a choice has criteria`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -98,6 +110,8 @@ provider = "jev"
 <a id="env-name"></a>**`env-name`**: A name in a step's `env` is not letters, digits and `_`, or starts with a digit. This file, with the files below, fails with `step.a.env.1A: a variable's name is letters, digits and _, not starting with a digit`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "agent"
@@ -116,6 +130,8 @@ Do it.
 <a id="env-nul"></a>**`env-nul`**: A value in a step's `env` holds a NUL character. This file, with the files below, fails with `step.a.env.A: holds a NUL character, which no variable can hold`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "agent"
@@ -146,6 +162,8 @@ failover = "nobody"
 <a id="kind"></a>**`kind`**: A step's `kind` is not one of the kinds. This file fails with `step.a.kind: "bash" is not a kind; use one of agent, shell, agent-gate, shell-gate, decision-model, human, api, mcp, looprail`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "bash"
@@ -166,6 +184,8 @@ description = "Runs the child."
 <a id="levels-not-score"></a>**`levels-not-score`**: A question that is not a `score` sets `levels`. This file fails with `step.d.questions.ok.levels: only a score has levels`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -182,6 +202,8 @@ provider = "jev"
 <a id="mcp-command"></a>**`mcp-command`**: An mcp step's `command` is an empty list, or holds an empty entry. This file fails with `step.a.command[1]: is empty`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "mcp"
@@ -193,6 +215,8 @@ tool = "post"
 <a id="mcp-env"></a>**`mcp-env`**: An mcp step sets `env` with `url`: env goes to a server it starts with `command`. This file fails with `step.a.env: env goes with command; a server reached at url gets headers instead`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "mcp"
@@ -205,6 +229,8 @@ tool = "post"
 <a id="mcp-headers"></a>**`mcp-headers`**: An mcp step sets `headers` with `command`: headers go to a server it reaches at `url`. This file fails with `step.a.headers: headers go with url; a server started with command gets env instead`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "mcp"
@@ -219,6 +245,8 @@ tool = "post"
 <a id="probabilities-yes-no"></a>**`probabilities-yes-no`**: A `yes-no` question sets `probabilities`. This file fails with `step.d.questions.ok.probabilities: a yes-no question has no probabilities; only a choice or a score does`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -235,6 +263,8 @@ provider = "jev"
 <a id="question-output-name"></a>**`question-output-name`**: A question is named like an output another question sets, such as `category_confidence` beside `category`. This file fails with `step.d.questions.category_confidence: "category_confidence" is an output question "category" sets`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -253,6 +283,8 @@ type = "yes-no"
 <a id="question-type"></a>**`question-type`**: A question's `type` is not one of the question types. This file fails with `step.a.questions.q.type: "rank" is not a question type; use choice, yes-no, score`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -268,6 +300,8 @@ provider = "jev"
 <a id="questions-empty"></a>**`questions-empty`**: A decision-model step's `questions` names no questions. This file fails with `step.a.questions: names no questions`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -284,6 +318,8 @@ provider = "jev"
 <a id="score-levels"></a>**`score-levels`**: A `score` question has no `levels`, too few or too many. This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 0`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -299,6 +335,8 @@ type = "score"
 This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 1`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -315,6 +353,8 @@ levels = ["low"]
 <a id="step-name"></a>**`step-name`**: A step name is empty or holds `"`, `{` or `}`. This file fails with `step."a{": a step name must not be empty or hold ", { or }`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step."a{"]]
 kind = "shell"
