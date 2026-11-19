@@ -44,13 +44,23 @@ Each breaking version has a migration guide, `looprail/internal/spec/lrp/migrati
 
 1. A proposal's pull request adds its file with the status `draft`, or `accepted` once the maintainers agree to it. It may merge before any code changes.
 2. The pull request that implements it sets the status `implemented` and `since` to the new spec version, and bumps `spec.Version`: the MINOR version for a feature or a change, the MAJOR version for a breaking LRP, and the PATCH version for a clarification. A breaking LRP adds its migration guide in the same pull request.
+   - A new or changed field or kind needs an entry in `spec.SinceTable`, keyed by its place (`KindPlace(kind)` for a kind).
+   - The entry names the LRP and the spec version. Once the LRP is implemented, the version must match the LRP's `since`.
+   - The implementing pull request adds these entries along with the `spec.Version` bump.
 3. An LRP that will not be built is `rejected`. One that a later LRP replaces is `superseded`, and the later one names it in `supersedes`.
 
 An LRP's number never changes and its file is never removed.
 
 ### What the generator checks
 
-The generator writes each LRP and guide into the spec's pages, with an index of the LRPs and a changelog of the implemented ones by version. It fails on two LRPs with one number, an unknown status or type, an implemented LRP with no `since`, a breaking LRP with no migration guide, and a guide that names an LRP that does not exist. The generator adds the LRP's number to each heading of its body, and a guide's version to each of its headings, so their anchors stay unique across the spec.
+The generator writes each LRP and guide into the spec's pages, with an index of the LRPs and a changelog of the implemented ones by version. It fails on two LRPs with one number, an unknown status or type, an implemented LRP with no `since`, a breaking LRP with no migration guide, and a guide that names an LRP that does not exist. It also fails on:
+
+- a field or kind with no `since` entry;
+- a `since` that names an LRP that is missing, or is neither implemented nor accepted;
+- a `since` whose version differs from the LRP's `since`;
+- a `spec.Version` lower than the highest `since`.
+
+The generator adds the LRP's number to each heading of its body, and a guide's version to each of its headings, so their anchors stay unique across the spec.
 
 ## Examples
 

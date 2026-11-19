@@ -1,0 +1,259 @@
+package spec
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+)
+
+// Since is when a field or a kind entered the format: the spec version, and
+// the LRP that brought it in.
+type Since struct {
+	Version string
+	LRP     int
+}
+
+// KindPlace is the key of a step kind in SinceTable, as in kind:shell.
+func KindPlace(kind string) string { return "kind:" + kind }
+
+// SinceTable holds, for every field and kind, the spec version it entered
+// the format in. A field is keyed by its place, its table and its TOML key,
+// as in step.kind or agent.model, and a kind by KindPlace. A file with a
+// spec_version may use nothing whose version is higher. The generator fails
+// on a field or kind with no entry here.
+var SinceTable = sinceAll(Since{Version: "0.1.0", LRP: 1},
+	"metadata", "name", "description", "inputs", "step", "agents", "harnesses", "decision-models", "limits", "config",
+	"metadata.spec_version", "metadata.name", "metadata.description",
+	"config.enable_nix",
+	"inputs.static", "inputs.derived",
+	"limits.agent", "limits.shell", "limits.decision-model", "limit.max_parallel",
+	"step.kind", "step.description", "step.needs", "step.when", "step.cwd", "step.failover", "step.on_fail",
+	"step.max_loops", "step.max_retries", "step.for_each", "step.run", "step.accept_exit", "step.agent", "step.env",
+	"step.brief", "step.accept", "step.allow_commands", "step.idle_limit", "step.decision-model", "step.provider",
+	"step.state", "step.questions", "step.ask", "step.choices", "step.method", "step.url", "step.headers", "step.body",
+	"step.command", "step.tool", "step.arguments", "step.outputs", "step.looprail", "step.override",
+	"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
+	"named-agent.lifetime", "named-agent.llm",
+	"llm.provider", "llm.model", "llm.endpoint", "llm.auth_env", "llm.command", "llm.config",
+	"harness.command",
+	"step-decision-model.name",
+	"decision-model.llm", "decision-llm.provider", "decision-llm.model",
+	"question.type", "question.instructions", "question.criteria", "question.levels", "question.probabilities",
+	"decl.default", "decl.values", "decl.min_length", "decl.max_length", "decl.min", "decl.max", "decl.items",
+	"input.type", "input.description", "input.items",
+	"output.type", "output.description", "output.default",
+	"item.type", "item.description", "item.default",
+	"override.match", "override.agent",
+	KindPlace(KindShell), KindPlace(KindShellGate), KindPlace(KindAgent), KindPlace(KindAgentGate),
+	KindPlace(KindDecisionModel), KindPlace(KindHuman), KindPlace(KindAPI), KindPlace(KindMCP), KindPlace(KindLooprail),
+)
+
+func sinceAll(s Since, places ...string) map[string]Since {
+	out := make(map[string]Since, len(places))
+	for _, p := range places {
+		out[p] = s
+	}
+	return out
+}
+
+// placeTables names the table the fields of a place's value are keyed
+// under, for a shape found in more than one place; a top-level table is
+// keyed under its own place. The generator checks that Places names every
+// place as its descriptions do.
+var placeTables = map[string]string{
+	"step":                  "step",
+	"agents":                "named-agent",
+	"harnesses":             "harness",
+	"decision-models":       "decision-model",
+	"inputs.static":         "input",
+	"limits.agent":          "limit",
+	"limits.shell":          "limit",
+	"limits.decision-model": "limit",
+	"step.agent":            "agent",
+	"step.decision-model":   "step-decision-model",
+	"step.questions":        "question",
+	"step.outputs":          "output",
+	"step.override":         "override",
+	"named-agent.llm":       "llm",
+	"decision-model.llm":    "decision-llm",
+	"decl.items":            "item",
+	"override.agent":        "agent",
+}
+
+// placeBases are the tables that share the fields of a base table, except
+// those SinceTable keys under the table itself.
+var placeBases = map[string]string{"input": "decl", "output": "decl", "item": "decl"}
+
+func placeIn(table, key string) string {
+	place := key
+	if table != "" {
+		place = table + "." + key
+	}
+	if _, ok := SinceTable[place]; !ok && placeBases[table] != "" {
+		return placeBases[table] + "." + key
+	}
+	return place
+}
+
+// subTable is the table the fields of a place's value are keyed under, or
+// "" when they are not fields of the format.
+func subTable(table, place string) string {
+	if t, ok := placeTables[place]; ok {
+		return t
+	}
+	if table == "" {
+		return place
+	}
+	return ""
+}
+
+// fieldOf finds the field of a struct, or of what a pointer, a list or a
+// map holds, whose TOML key is key. A map's own key is passed over first.
+func fieldOf(t reflect.Type, key string) (reflect.StructField, bool) {
+	t = structOf(t)
+	if t.Kind() != reflect.Struct {
+		return reflect.StructField{}, false
+	}
+	for i := range t.NumField() {
+		if sf := t.Field(i); tomlTag(sf) == key {
+			return sf, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+func structOf(t reflect.Type) reflect.Type {
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+		t = t.Elem()
+	}
+	return t
+}
+
+func tomlTag(sf reflect.StructField) string {
+	tag, _, _ := strings.Cut(sf.Tag.Get("toml"), ",")
+	if tag == "-" || !sf.IsExported() {
+		return ""
+	}
+	return tag
+}
+
+// placeUse is one field a file sets: where it is, as step.code.agent.model,
+// and its place, as agent.model.
+type placeUse struct {
+	field string
+	place string
+}
+
+// keyPlaces lists the fields a key of the file passes through, from the
+// top level down. It stops at a key that is no field, such as a variable of
+// env, or a field the format does not have, which unknown-field reports.
+func keyPlaces(k toml.Key) []placeUse {
+	var out []placeUse
+	t, table := Schema(), ""
+	for i := 0; i < len(k); i++ {
+		sf, ok := fieldOf(t, k[i])
+		if !ok {
+			break
+		}
+		place := placeIn(table, k[i])
+		out = append(out, placeUse{field: fieldName(k[:i+1]), place: place})
+		t = sf.Type
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if t.Kind() == reflect.Map {
+			t = t.Elem()
+			i++
+		}
+		if table = subTable(table, place); table == "" {
+			break
+		}
+	}
+	return out
+}
+
+func fieldName(k toml.Key) string {
+	parts := make([]string, len(k))
+	for i, p := range k {
+		parts[i] = tmpl.QuoteName(p)
+	}
+	return strings.Join(parts, ".")
+}
+
+// Places lists every place of the format a file may set a field at, sorted.
+func Places() []string {
+	seen := map[string]bool{}
+	var walk func(t reflect.Type, table string)
+	walk = func(t reflect.Type, table string) {
+		t = structOf(t)
+		for i := range t.NumField() {
+			sf := t.Field(i)
+			key := tomlTag(sf)
+			if key == "" {
+				continue
+			}
+			place := placeIn(table, key)
+			if seen[place] {
+				continue
+			}
+			seen[place] = true
+			ft := sf.Type
+			for ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Map {
+				ft = ft.Elem()
+			}
+			if sub := subTable(table, place); sub != "" && structOf(ft).Kind() == reflect.Struct {
+				walk(ft, sub)
+			}
+		}
+	}
+	walk(Schema(), "")
+	out := make([]string, 0, len(seen))
+	for p := range seen {
+		out = append(out, p)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// since checks every field and kind a file uses against the
+// spec_version it declares. An unversioned file is not checked.
+func (v *validator) since(keys []toml.Key) {
+	if v.f.SpecVersion == "" {
+		return
+	}
+	declared, err := ParseVersion(v.f.SpecVersion)
+	if err != nil {
+		return
+	}
+	check := func(field, what, place string) {
+		s, ok := SinceTable[place]
+		if !ok {
+			return
+		}
+		need, err := ParseVersion(s.Version)
+		if err == nil && need.Compare(declared) > 0 {
+			v.add(field, ruleSpecSince, what, need, declared)
+		}
+	}
+	reported := map[string]bool{}
+	for _, k := range keys {
+		for _, u := range keyPlaces(k) {
+			if !reported[u.field] {
+				reported[u.field] = true
+				check(u.field, "", u.place)
+			}
+		}
+	}
+	for _, s := range v.f.Steps {
+		if _, ok := KindFields[s.Kind]; ok {
+			check(s.Field+".kind", "the kind "+s.Kind+" ", KindPlace(s.Kind))
+		}
+	}
+}
