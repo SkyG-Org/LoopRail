@@ -10,13 +10,13 @@ import (
 )
 
 const (
-	dmTop   = "name = \"x\"\n"
+	dmTop   = "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n"
 	dmStep  = "\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Decides.\"\nstate = \"s\"\n"
 	dmUses  = dmStep + "decision-model = { name = \"triage\" }\n"
 	dmYesNo = "\n[step.d.questions.ok]\ntype = \"yes-no\"\n"
 	dmRow   = "\n[[decision-models.triage.llm]]\nprovider = \"jev\"\n"
 	dmFile  = dmUses + dmYesNo + dmRow
-	dmChild = "name = \"c\"\n" + dmUses + dmYesNo
+	dmChild = "[metadata]\nspec_version = \"0.1.0\"\nname = \"c\"\n" + dmUses + dmYesNo
 	dmRun   = "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n"
 	dmAgent = "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"b.md\"\nagent = { name = \"triage\" }\n\n[agents.triage]\nlifetime = \"step\"\n\n[[agents.triage.llm]]\nprovider = \"claude\"\n"
 )
@@ -51,7 +51,7 @@ func TestDecisionModelRules(t *testing.T) {
 		{name: "3 row with an unknown provider", text: dmTop + dmUses + dmYesNo + "\n[[decision-models.triage.llm]]\nprovider = \"gpt\"\n", rule: "decision-models-llm-provider", field: "decision-models.triage.llm[0].provider", msg: `"gpt" is not a provider`},
 		{name: "4 shares a name with an agent", text: dmTop + dmFile + dmAgent, rule: "decision-models-agent-name", field: "decision-models.triage", msg: `share the name "triage"`},
 		{name: "5 unused", text: dmTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n" + dmRow, rule: "decision-models-unused", field: "decision-models.triage", msg: `no step names the decision model "triage"`},
-		{name: "5 unused by the file and what it runs", text: dmTop + dmRun + dmRow, files: map[string]string{"c.toml": "name = \"c\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"}, rule: "decision-models-unused", field: "decision-models.triage", msg: "no step names"},
+		{name: "5 unused by the file and what it runs", text: dmTop + dmRun + dmRow, files: map[string]string{"c.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"c\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"}, rule: "decision-models-unused", field: "decision-models.triage", msg: "no step names"},
 		{name: "6 child redefines it", text: dmTop + dmRun + dmRow, files: map[string]string{"c.toml": dmChild + dmRow + "model = \"other\"\n"}, rule: "decision-models-redefine", field: "step.c.looprail", msg: `c.toml defines decision model "triage" with different llm rows`},
 		{name: "7 score with no levels", text: dmTop + dmUses + dmRow + dmQuestion("q", "type = \"score\""), rule: "score-levels", field: "step.d.questions.q.levels", msg: "needs 2 to 10 levels"},
 		{name: "7 score with one level", text: dmTop + dmUses + dmRow + dmQuestion("q", "type = \"score\"\nlevels = [\"a\"]"), rule: "score-levels", field: "step.d.questions.q.levels", msg: "has 1"},
@@ -92,7 +92,7 @@ func TestDecisionModelRules(t *testing.T) {
 
 func TestDecisionModelSharesNameWithInheritedAgent(t *testing.T) {
 	parentAgent := dmTop + dmRun + "\n[agents.triage]\nlifetime = \"step\"\n\n[[agents.triage.llm]]\nprovider = \"claude\"\n"
-	childAgent := "name = \"c\"\n" + dmAgent
+	childAgent := "[metadata]\nspec_version = \"0.1.0\"\nname = \"c\"\n" + dmAgent
 	for name, tt := range map[string]struct{ text, child string }{
 		"the parent's agent":          {parentAgent, dmChild + dmRow},
 		"the parent's decision model": {dmTop + dmUses + dmYesNo + dmRow + dmRun, childAgent},
