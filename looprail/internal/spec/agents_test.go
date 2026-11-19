@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	agentsTop  = "name = \"x\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"b.md\"\n"
+	agentsTop  = "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"b.md\"\n"
 	agentsUses = agentsTop + "agent = { name = \"coder\" }\n"
 )
 
@@ -61,9 +61,9 @@ func TestNamedAgentRules(t *testing.T) {
 		{name: "endpoint on an extra harness", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\nendpoint = \"http://h/v1\"\n") + "\n[harnesses.ollama]\ncommand = [\"ollama-acp\"]\n", rule: "llm-endpoint"},
 		{name: "unknown provider with command", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"acme\"\ncommand = [\"acme-acp\"]\n")},
 		{name: "extra harness provider", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"amp\"\n") + "\n[harnesses.amp]\ncommand = [\"amp-acp\"]\n"},
-		{name: "child names the parent's agent", text: "name = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1)}},
-		{name: "child defines it the same", text: "name = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1) + agentsBox(`"item"`, claudeRow)}},
-		{name: "override with a name", text: "name = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { name = \"coder\" }\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsTop, `name = "x"`, `name = "c"`, 1) + "agent = { command = [\"a\"] }\n"}},
+		{name: "child names the parent's agent", text: "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1)}},
+		{name: "child defines it the same", text: "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1) + agentsBox(`"item"`, claudeRow)}},
+		{name: "override with a name", text: "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { name = \"coder\" }\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsTop, `name = "x"`, `name = "c"`, 1) + "agent = { command = [\"a\"] }\n"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.files == nil {

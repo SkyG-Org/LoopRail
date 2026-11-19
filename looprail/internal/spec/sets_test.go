@@ -55,7 +55,9 @@ func setsFixture(t *testing.T) *File {
 	t.Helper()
 	dir := writeFiles(t, map[string]string{
 		"brief.md": "do it",
-		"parent.toml": `name = "p"
+		"parent.toml": `[metadata]
+spec_version = "0.1.0"
+name = "p"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
@@ -77,7 +79,9 @@ looprail = "child.toml"
 match = { label = "needs-evidence" }
 agent = { command = ["codex-acp"], model = "gpt-5.5" }
 `,
-		"child.toml": `name = "c"
+		"child.toml": `[metadata]
+spec_version = "0.1.0"
+name = "c"
 [[step.fix]]
 kind = "agent"
 description = "Runs fix."
@@ -188,7 +192,7 @@ func TestApplySetsErrors(t *testing.T) {
 			t.Errorf("%s: a failed --set changed the file", tt.step)
 		}
 	}
-	f, err := parse(t, "name = \"x\"\n"+shellStep)
+	f, err := parse(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n"+shellStep)
 	if err != nil {
 		t.Fatal(err)
 	}
