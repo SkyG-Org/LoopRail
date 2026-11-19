@@ -15,15 +15,18 @@ const categories = [
 #
 # Prints nothing when the last review found none. --clear removes the file
 # before a review starts. --exit-code exits 1 when there are findings, for a gate.
+# --json prints only {"open": <whether there are findings>}, for a step's outputs.
 export def "main review findings" [
   --clear # remove the findings of an earlier review
   --exit-code # exit 1 when there are findings
+  --json # print only whether there are findings, as JSON
 ] {
   let file = findings-file (root)
   if $clear {
     rm --force $file
     return
   }
+  if $json { return ({ open: ($file | path exists) } | to json --raw) }
   if not ($file | path exists) { return }
   print (open --raw $file)
   if $exit_code { exit 1 }

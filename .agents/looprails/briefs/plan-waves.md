@@ -9,7 +9,7 @@ If `.tmp/scope/plan.failure` exists, your last plan was rejected: it holds what 
 Read the task, then read the code it touches (AGENTS.md, the packages, the docs and the looprails it reaches) until you know which files each part of the work changes. Then split the work into tasks and waves, and write `.tmp/scope/plan.json`.
 
 - A **task** is one thing to do: the work of one agent in its own worktree and pull request, done alone from its text, with a clear end. Name every file it creates or changes. Keep a task to what one pull request should hold: a task too big to review is two tasks, a task too small to stand alone joins its neighbour.
-- A **wave** is a set of tasks that can be worked on at the same time. Waves run one after another: a wave starts once every task of the wave before it is merged into main, so a task may build on any task of an earlier wave, and on none of its own wave.
+- A **wave** is a set of tasks that can be worked on at the same time. Waves run one after another: a wave starts once every task of the wave before it is merged, into main or into the one branch the plan is implemented on, so a task may build on any task of an earlier wave, and on none of its own wave.
 - Minimise merge conflicts: two tasks of one wave never touch the same file. Put the groundwork that many tasks need (a type, an interface, a package, a shared helper, a generated file's source) in an earlier wave, so the tasks that use it fan out in the next one. Generated files that every change regenerates (`docs/spec/`, `looprail.schema.json`, `PROTOCOL.md`, `MCP.md`) belong to the task that changes their source; name the source, not the generated file.
 - Maximise delivery speed: as few waves as the dependencies allow, and as many tasks per wave as can run without sharing a file. Do not split work that has to land together, and do not add a wave to separate tasks that touch different files.
 
@@ -32,6 +32,7 @@ Read the task, then read the code it touches (AGENTS.md, the packages, the docs 
           "title": "one line, what to do",
           "body": "what to do and why, where (the files and functions), the steps, and the acceptance criteria someone can check without reading the diff",
           "type": "feature",
+          "category": "hard",
           "files": ["looprail/internal/cli/validate.go", "README.md"]
         }
       ]
@@ -42,6 +43,7 @@ Read the task, then read the code it touches (AGENTS.md, the packages, the docs 
 
 - `number` counts the waves from 1 in order, and `id` is `<wave>.<task>`.
 - `type` is `feature`, `bug` or `chore`, and becomes the task's issue label and type.
+- `category` is `easy` or `hard`, and picks the coder that works on the task when the plan is implemented: `hard` for work that needs design judgement, touches a contract or spans several packages, `easy` for a contained change with an obvious shape. When in doubt, `hard`.
 - `files` is every file the task creates or changes, as paths from the repo root. It is what keeps the tasks of a wave apart, so make it complete.
 - `body` is Markdown, written for an agent that has only the issue: use `## Summary`, `## Where`, `## Proposal` and `## Acceptance criteria`.
 
