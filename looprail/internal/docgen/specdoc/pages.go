@@ -44,7 +44,7 @@ type pageDef struct {
 }
 
 var subjects = []Page{
-	{Name: "file", Title: "The file", Summary: "The top level of a looprail file, its `[config]` table, its JSON form, and how errors name fields."},
+	{Name: "file", Title: "The file", Summary: "The top level of a looprail file, its `[metadata]` table and spec versions, its `[config]` table, its JSON form, and how errors name fields."},
 	{Name: "inputs", Title: "Inputs", Summary: "The static inputs a caller passes, and the derived inputs worked out from them."},
 	{Name: "types", Title: "Types", Summary: "The types of inputs, outputs and list items, their bounds and their descriptions."},
 	{Name: "steps", Title: "Steps", Summary: "The fields every step shares, `needs`, and the kinds at a glance."},

@@ -27,7 +27,7 @@ type validator struct {
 func validate(f *File) Errors {
 	v := &validator{f: f, byName: map[string]*Step{}}
 	if strings.TrimSpace(f.Name) == "" {
-		v.add("name", ruleNameRequired)
+		v.add(v.f.nameField(), ruleNameRequired)
 	}
 	if len(f.Steps) == 0 {
 		v.add("step", ruleNoSteps)
