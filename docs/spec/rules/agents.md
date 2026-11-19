@@ -7,6 +7,8 @@ Named agents, their llm rows, harnesses, and the agent a step names. Every rule 
 <a id="agent-lifetime-on-step"></a>**`agent-lifetime-on-step`**: A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. This file, with the files below, fails with `step.code.agent.lifetime: lifetime belongs on [agents.<name>], not on a step's agent`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -29,6 +31,8 @@ Do it.
 <a id="agent-model-with-name"></a>**`agent-model-with-name`**: A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. This file, with the files below, fails with `step.code.agent.model: a named agent's model is in its llm; --set @<agent> model=<model> changes it for a run`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -51,6 +55,8 @@ Do it.
 <a id="agent-name-missing"></a>**`agent-name-missing`**: `agent.name` names no named agent of the file or of a looprail that runs it. This file, with the files below, fails with `step.code.agent.name: no named agent is named "coder"`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -68,6 +74,8 @@ Do it.
 <a id="agent-name-or-command"></a>**`agent-name-or-command`**: A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. This file, with the files below, fails with `step.code.agent: set name, or provider or command, not both`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -90,6 +98,8 @@ Do it.
 <a id="agent-provider"></a>**`agent-provider`**: An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "agent"
@@ -107,6 +117,8 @@ Do it.
 <a id="agents-lifetime-required"></a>**`agents-lifetime-required`**: A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`. This file, with the files below, fails with `agents.coder.lifetime: "forever" is not a lifetime; use step, item or run`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -128,6 +140,8 @@ Do it.
 <a id="agents-llm-empty"></a>**`agents-llm-empty`**: A named agent has no `llm`, or an empty one. This file, with the files below, fails with `agents.coder.llm: is required; list at least one llm`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -147,6 +161,8 @@ Do it.
 <a id="agents-name"></a>**`agents-name`**: A named agent's name is empty or holds `"`, `{` or `}`. This file, with the files below, fails with `agents."a{": a named agent's name must not be empty or hold ", { or }`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -192,6 +208,8 @@ command = ["amp-acp"]
 <a id="lifetime-cwd-env"></a>**`lifetime-cwd-env`**: Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ. This file, with the files below, fails with `step.docs.cwd: steps "code" and "docs" share the session of agent "coder", but their cwd differ; a session runs in one cwd and env`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -219,6 +237,8 @@ Do it.
 <a id="llm-auth-env"></a>**`llm-auth-env`**: An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit. This file, with the files below, fails with `agents.coder.llm[0].auth_env: "sk-or-123" is not a variable name; auth_env names the variable that holds the key, never the key`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -241,6 +261,8 @@ Do it.
 <a id="llm-config-value"></a>**`llm-config-value`**: A value of an llm row's `config` is not a string, a number or a boolean. This file, with the files below, fails with `agents.coder.llm[0].config.effort: must be a string, a number or true or false`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -263,6 +285,8 @@ Do it.
 <a id="llm-endpoint"></a>**`llm-endpoint`**: An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. This file, with the files below, fails with `agents.coder.llm[0].endpoint: openai-compatible needs an endpoint, the base URL of the server`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -285,6 +309,8 @@ Do it.
 This file, with the files below, fails with `agents.coder.llm[0].endpoint: an ACP harness takes no endpoint; only openrouter, openai, openai-compatible, ollama, commandcode do`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -307,6 +333,8 @@ Do it.
 This file, with the files below, fails with `agents.coder.llm[0].endpoint: "127.0.0.1:11434" is not an http:// or https:// URL`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -329,6 +357,8 @@ Do it.
 <a id="llm-harness"></a>**`llm-harness`**: An llm row sets neither `provider` nor `command`. This file, with the files below, fails with `agents.coder.llm[0]: an llm needs provider, command or both`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -350,6 +380,8 @@ Do it.
 <a id="llm-provider"></a>**`llm-provider`**: An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`. This file, with the files below, fails with `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, openrouter, openai, openai-compatible, ollama, goinfer, commandcode, a [harnesses.<name>] of the file, or set command`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"

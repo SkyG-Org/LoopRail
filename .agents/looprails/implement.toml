@@ -1,3 +1,5 @@
+[metadata]
+spec_version = "0.1.0"
 name = "implement"
 description = "Implements a task in a checkout, lints it, runs every check and then the tests, sends failures back to the coder up to 20 times, and gives the change back as a diff."
 

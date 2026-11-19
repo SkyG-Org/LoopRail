@@ -23,6 +23,7 @@ var (
 	ruleSpecFormat    = rules.New(rules.File, "spec-version-format", "`spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`.", "%q is not MAJOR.MINOR.PATCH, such as %q")
 	ruleSpecTooNew    = rules.New(rules.File, "spec-too-new", "`spec_version` has the major this looprail reads, but is higher than the version it supports.", "this file needs spec %s; this looprail supports up to %s, so upgrade looprail")
 	ruleSpecMajor     = rules.New(rules.File, "spec-major", "`spec_version` has a major other than the one this looprail reads.", "this file is spec %s; this looprail reads %d.x%s")
+	ruleSpecSince     = rules.New(rules.File, "spec-since", "A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`.", "%sneeds spec_version %s; this file declares %s")
 	ruleOverrideStep  = rules.New(rules.Looprails, "override-step", "An override sets anything but `match` and `agent`.", "an override can only replace an agent; it cannot add, remove or reorder a step")
 	ruleStepTwice     = rules.New(rules.File, "step-twice", "Two `[[step.<name>]]` tables share a name.", "two steps share the name %q")
 	ruleJSONObject    = rules.New(rules.File, "json-object", "A JSON file is not one JSON object.", "the file is not a JSON object: %v")

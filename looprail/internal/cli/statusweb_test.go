@@ -26,6 +26,8 @@ func writeStatusLooprail(t *testing.T, code int) string {
 	writeFile(t, child, webChildLooprail)
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "status-web"
 
 [[step.checks]]
@@ -251,6 +253,8 @@ func TestStatusWebEndsOnADeadRun(t *testing.T) {
 	writeDeadRun(t, dir)
 	wf := filepath.Join(project, "wf.toml")
 	writeFile(t, wf, `
+[metadata]
+spec_version = "0.1.0"
 name = "wf"
 
 [[step.build]]

@@ -17,37 +17,39 @@ A shell step's commands write the outputs to the file named by `$LOOPRAIL_OUTPUT
 
 Written as `[step.<name>.outputs]`, one key per output.
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `type` | string | yes | The output's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none. Must not be blank. |
-| `default` | - | not allowed | Outputs have no default. Setting it fails with `an output has no default`. |
-| `values` | list of strings |  | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | A number's upper bound. Not below `min`. |
-| `items` | table of `<field>` to [item field](#item-field-fields) |  | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
+| Field | Type | Required | Since | Description |
+|---|---|---|---|---|
+| `type` | string | yes | [0.1.0](proposals/0001.md) | The output's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
+| `description` | string | yes | [0.1.0](proposals/0001.md) | One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none. Must not be blank. |
+| `default` | - | not allowed | [0.1.0](proposals/0001.md) | Outputs have no default. Setting it fails with `an output has no default`. |
+| `values` | list of strings |  | [0.1.0](proposals/0001.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
+| `min_length` | whole number |  | [0.1.0](proposals/0001.md) | A string's least length, in characters. At least 0. |
+| `max_length` | whole number |  | [0.1.0](proposals/0001.md) | A string's greatest length, in characters. Not below `min_length`. |
+| `min` | number |  | [0.1.0](proposals/0001.md) | A number's lower bound. An int's bounds are whole numbers. |
+| `max` | number |  | [0.1.0](proposals/0001.md) | A number's upper bound. Not below `min`. |
+| `items` | table of `<field>` to [item field](#item-field-fields) |  | [0.1.0](proposals/0001.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
 
 ### Item field fields
 
 Written as `items = { <field> = { ... } }`, on a `list`.
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `type` | string | yes | The field's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string |  | What the field holds. Unlike an input's or an output's, it may be left out. |
-| `default` | - | not allowed | Item fields have no default. Setting it fails with `an item field has no default`. |
-| `values` | list of strings |  | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | A number's upper bound. Not below `min`. |
-| `items` | table of `<field>` to [item field](#item-field-fields) |  | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
+| Field | Type | Required | Since | Description |
+|---|---|---|---|---|
+| `type` | string | yes | [0.1.0](proposals/0001.md) | The field's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
+| `description` | string |  | [0.1.0](proposals/0001.md) | What the field holds. Unlike an input's or an output's, it may be left out. |
+| `default` | - | not allowed | [0.1.0](proposals/0001.md) | Item fields have no default. Setting it fails with `an item field has no default`. |
+| `values` | list of strings |  | [0.1.0](proposals/0001.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
+| `min_length` | whole number |  | [0.1.0](proposals/0001.md) | A string's least length, in characters. At least 0. |
+| `max_length` | whole number |  | [0.1.0](proposals/0001.md) | A string's greatest length, in characters. Not below `min_length`. |
+| `min` | number |  | [0.1.0](proposals/0001.md) | A number's lower bound. An int's bounds are whole numbers. |
+| `max` | number |  | [0.1.0](proposals/0001.md) | A number's upper bound. Not below `min`. |
+| `items` | table of `<field>` to [item field](#item-field-fields) |  | [0.1.0](proposals/0001.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
 
 <a id="example-shell-outputs"></a>**A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.pr]]
@@ -75,6 +77,8 @@ files = { type = "list", description = "The paths of the changed files." }
 <a id="example-output-default"></a>**An output has no default.** (`output-default`) Fails to load, breaking [`output-default`](rules/types.md#output-default):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.a]]
@@ -93,6 +97,8 @@ step.a.outputs.n.default: an output has no default
 <a id="example-description-required"></a>**A declared output says what it holds, as every static input and step says what it is for.** (`description-required`) Fails to load, breaking [`description-required`](rules/steps.md#description-required):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.count]]
@@ -111,6 +117,8 @@ step.count.outputs.n.description: is required
 <a id="example-human-outputs"></a>**A human step's output is `answer`, which its kind sets, so it declares none.** (`human-outputs`) Fails to load, breaking [`kind-has-no`](rules/steps.md#kind-has-no):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.ask]]
@@ -129,6 +137,8 @@ step.ask.outputs: a human step has no outputs
 <a id="example-verdict-declared"></a>**An agent-gate's `verdict` is its own output, and may not be declared.** (`verdict-declared`) Fails to load, breaking [`verdict-declared`](rules/types.md#verdict-declared):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.review]]

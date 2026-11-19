@@ -18,6 +18,8 @@ Each entry of `run` runs through `sh -c` in the step's `cwd`, in order, with std
 <a id="example-env-shell"></a>**Only agent and agent-gate steps have `env`.** (`env-shell`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
