@@ -25,6 +25,8 @@ Its request fields may reference the environment looprail runs in, as `{{ env.<N
 <a id="example-mcp"></a>**Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.** (`mcp`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "post"
 
 [[step.post]]
@@ -50,6 +52,8 @@ arguments = { owner = "SkyG-Org", repo = "LoopRail", state = "OPEN" }
 <a id="example-mcp-server"></a>**An mcp step reaches its server at `url` or starts it with `command`, never both.** (`mcp-server`) Fails to load, breaking [`mcp-server`](../rules/steps.md#mcp-server):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "post"
 
 [[step.post]]

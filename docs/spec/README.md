@@ -13,6 +13,8 @@ To change the format, write its [proposal](#proposals-and-migrations), change th
 <a id="example-smallest"></a>**The smallest looprail: one shell step.** (`smallest`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "hello"
 
 [[step.hello]]
@@ -24,6 +26,8 @@ run = ["echo hello"]
 <a id="example-change"></a>**Inputs, a derived input, an agent, a review gate that sends its findings ahead, and a person at the end.** (`change`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "change"
 description = "One change, coded, reviewed and fixed."
 

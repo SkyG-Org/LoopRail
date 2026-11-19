@@ -25,6 +25,8 @@ A human step answered `stop` ends the run at once, with no failover.
 <a id="example-failover-agent"></a>**Only an agent or agent-gate step can fail over to an agent.** (`failover-agent`) Fails to load, breaking [`failover-agent`](rules/steps.md#failover-agent):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -41,6 +43,8 @@ step.a.failover: only an agent or agent-gate step can fail over to an agent
 <a id="example-loop-back"></a>**A failure sends the run back to the step itself or one upstream of it, `max_loops` times at most.** (`loop-back`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.build]]
@@ -60,6 +64,8 @@ max_loops = 2
 <a id="example-ahead-no-max-loops"></a>**A gate that sends its rejection ahead must set `max_loops`.** (`ahead-no-max-loops`) Fails to load, breaking [`ahead-max-loops`](rules/loops.md#ahead-max-loops):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.check]]
@@ -83,6 +89,8 @@ step.check.max_loops: must be set, because on_fail sends this gate's rejection a
 <a id="example-ahead-not-gate"></a>**Only a gate without for_each may send its failure ahead.** (`ahead-not-gate`) Fails to load, breaking [`on-fail-ahead`](rules/loops.md#on-fail-ahead):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.build]]
@@ -106,6 +114,8 @@ step.build.on_fail: "fix" is downstream of this step; only a gate without for_ea
 <a id="example-max-loops-alone"></a>**`max_loops` needs an `on_fail` to cap.** (`max-loops-alone`) Fails to load, breaking [`max-loops-alone`](rules/loops.md#max-loops-alone):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.build]]

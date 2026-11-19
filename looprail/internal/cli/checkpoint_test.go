@@ -13,6 +13,8 @@ import (
 )
 
 const checkpointLooprail = `
+[metadata]
+spec_version = "0.1.0"
 name = "ck"
 
 [inputs.static]
@@ -116,6 +118,8 @@ func TestContinueSkipsFinishedCommands(t *testing.T) {
 
 func TestContinueForEachAtFirstUnfinishedItem(t *testing.T) {
 	sp := stopMidway(t, `
+[metadata]
+spec_version = "0.1.0"
 name = "each"
 
 [inputs.static]

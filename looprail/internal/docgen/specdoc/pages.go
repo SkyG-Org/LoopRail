@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 
@@ -199,7 +200,10 @@ func (m *model) pages(tmpl fs.FS, exs []example, set lrp.Set) ([]Page, error) {
 	if err := set.Check(); err != nil {
 		return nil, fmt.Errorf("spec: %w", err)
 	}
-	r, err := m.renderer(exs)
+	if err := checkSince(spec.SinceTable, slices.Sorted(maps.Keys(m.fields)), set); err != nil {
+		return nil, err
+	}
+	r, err := m.renderer(exs, set)
 	if err != nil {
 		return nil, err
 	}

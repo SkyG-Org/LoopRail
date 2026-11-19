@@ -50,7 +50,7 @@ func runLooprail(t *testing.T, text string, inputs map[string]any) runResult {
 	for k := range inputs {
 		decls += k + " = { type = \"string\", description = \"The " + k + ".\" }\n"
 	}
-	f, err := spec.Parse([]byte("name = \"t\"\n[inputs.static]\n"+decls+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n[inputs.static]\n"+decls+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,9 @@ func (a answerWith) Ask(context.Context, engine.Question) (engine.Answer, error)
 }
 
 func TestAHumanChoiceOfStopInAnyCaseStopsTheRun(t *testing.T) {
-	f, err := spec.Parse([]byte(`name = "t"
+	f, err := spec.Parse([]byte(`[metadata]
+spec_version = "0.1.0"
+name = "t"
 
 [[step.approve]]
 kind = "human"
