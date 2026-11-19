@@ -1,6 +1,6 @@
 # Running and writing looprails
 
-A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
+A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index starts with the spec version this looprail reads, as `This is spec 0.1.0`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
 
 ## Find a looprail
 
@@ -155,6 +155,8 @@ A looprail's `[limits.<key>] max_parallel` caps how many of its own units hold t
 Put a project's looprails in `.agents/looprails/<name>.toml`, and your own in `~/.agents/looprails/`. A small one:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "release"
 description = "Tag a release after the tests pass and a person agrees."
 
@@ -179,6 +181,7 @@ needs = ["approve"]
 run = ["git tag v{{ inputs.version }}"]
 ```
 
+- `[metadata]` declares the spec the file is written for in `spec_version`, with its `name` and `description`. When `validate_looprail` reports a file of another spec major, an unversioned file (a top-level `name` and no `[metadata]`) or no `spec_version`, call `get_looprail_migration` with `file` for the guides that move it to the spec this looprail reads, change the file as they say, and validate it again.
 - Each step is `[[step.<name>]]` with a `kind`: `shell`, `shell-gate`, `agent`, `agent-gate`, `decision-model`, `human`, `api`, `mcp` or `looprail`, which runs another looprail file.
 - `needs` orders the steps; steps with nothing between them run at the same time.
 - Every static input, step and declared output has a `description`, one sentence on what it is for; a file that leaves one out does not load.

@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-const checkMain = `name = "job"
+const checkMain = `[metadata]
+spec_version = "0.1.0"
+name = "job"
 description = "Checks a thing."
 
 [[step.look]]
@@ -48,7 +50,7 @@ func TestCheckListsStepsAndEveryFileARunReads(t *testing.T) {
 	writeFiles(t, dir, map[string]string{
 		"looprail.toml":   checkMain,
 		"briefs/look.md":  "Look at it.\n",
-		"sub.toml":        "name = \"sub\"\n\n[[step.inner]]\nkind = \"agent\"\ndescription = \"Inner.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"briefs/inner.md\"\n",
+		"sub.toml":        "[metadata]\nspec_version = \"0.1.0\"\nname = \"sub\"\n\n[[step.inner]]\nkind = \"agent\"\ndescription = \"Inner.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"briefs/inner.md\"\n",
 		"briefs/inner.md": "Inner.\n",
 	})
 	c, err := Check(filepath.Join(dir, "looprail.toml"), dir)
@@ -75,7 +77,7 @@ func TestCheckRefusesAMissingBriefOrRunFile(t *testing.T) {
 	if _, err := Check(filepath.Join(dir, "looprail.toml"), dir); err == nil || !strings.Contains(err.Error(), "sub.toml") {
 		t.Fatalf("a missing run file: err = %v", err)
 	}
-	writeFiles(t, dir, map[string]string{"sub.toml": "name = \"sub\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"A.\"\nrun = [\"true\"]\n"})
+	writeFiles(t, dir, map[string]string{"sub.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"sub\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"A.\"\nrun = [\"true\"]\n"})
 	os.Remove(filepath.Join(dir, "briefs/look.md"))
 	if _, err := Check(filepath.Join(dir, "looprail.toml"), dir); err == nil || !strings.Contains(err.Error(), "brief") {
 		t.Fatalf("a missing brief: err = %v", err)

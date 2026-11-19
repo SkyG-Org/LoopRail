@@ -35,7 +35,7 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 	t.Helper()
 	h := &progressHarness{t: t, dir: t.TempDir()}
 	h.file = filepath.Join(h.dir, "wf.toml")
-	if err := os.WriteFile(h.file, []byte("name = \"wf\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(h.file, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"wf\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	script := fmt.Sprintf(`printf '%%s\n' '{"event":"step","step":"a","status":"running","model":"sonnet"}' '{"event":"step","step":"b","status":"pending"}'

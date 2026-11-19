@@ -11,6 +11,8 @@ import (
 func TestDescribeListsTheStaticInputs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wf.toml")
 	os.WriteFile(path, []byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "demo"
 description = "Does a thing."
 
@@ -47,7 +49,7 @@ run = ["echo {{ inputs.slug }}"]
 
 func TestDescribeRefusesAnInvalidFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wf.toml")
-	os.WriteFile(path, []byte("name = \"x\"\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
+	os.WriteFile(path, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
 	if _, err := Describe(path); err == nil || !strings.Contains(err.Error(), "kind") {
 		t.Fatalf("err = %v", err)
 	}
@@ -85,5 +87,24 @@ func TestSearchPrefixIsOnThePage(t *testing.T) {
 	}
 	if page := Page(Doc{}); !strings.Contains(page, "<body>\n") {
 		t.Error("a page with no search prefix has an attribute for one")
+	}
+}
+
+func TestMigrationsAreTheSpecPages(t *testing.T) {
+	all, err := Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 || all[0].To != "0.1.0" || all[0].From != "" {
+		t.Fatalf("migrations %+v", all)
+	}
+	for _, m := range all {
+		page, err := SpecPageText(m.Page)
+		if err != nil || string(page) != string(m.Text) {
+			t.Errorf("%s is not the page %s: %v", m.To, m.Page, err)
+		}
+	}
+	if SpecVersion == "" {
+		t.Error("no spec version")
 	}
 }

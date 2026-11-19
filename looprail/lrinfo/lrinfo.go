@@ -12,6 +12,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
 )
 
 // The variables looprail reads to limit a run: the only models its agent steps
@@ -26,7 +27,43 @@ const (
 // same URIs as looprail mcp.
 const SpecURI = specdoc.ResourceURI
 
+// SpecVersion is the spec version this looprail reads.
+const SpecVersion = spec.Version
+
 var pages = sync.OnceValues(specdoc.Pages)
+
+// Migration is the guide that moves a file to a breaking spec version. From
+// is the version it moves from, empty for an unversioned file, Page the
+// spec page that holds it and Text that page, byte for byte what `looprail
+// spec <page>` prints.
+type Migration struct {
+	From string
+	To   string
+	LRPs []int
+	Page string
+	Text []byte
+}
+
+// Migrations lists every guide, by the version it goes to.
+func Migrations() ([]Migration, error) {
+	all, err := lrp.Migrations()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Migration, 0, len(all))
+	for _, m := range all {
+		page := MigrationPage(m.To)
+		text, err := SpecPageText(page)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Migration{From: m.From, To: m.To, LRPs: m.LRPs, Page: page, Text: text})
+	}
+	return out, nil
+}
+
+// MigrationPage is the spec page of the guide to version to.
+func MigrationPage(to string) string { return "migrations/" + to }
 
 // SpecPage is one page of the looprail file format. Name is what `looprail
 // spec <name>` takes, and Path where the page is in docs/spec of the repo.
