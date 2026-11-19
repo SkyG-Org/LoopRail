@@ -11,7 +11,7 @@ migration:
 
 ## Motivation
 
-A looprail that runs on a schedule needs to post to Slack or call a service by itself, with no agent and no shell script that builds JSON by hand, and without writing its token into the file.
+A looprail may sometimes need to post to interact with external services, with no agent and no shell script that builds JSON by hand, and without writing its token into the file.
 
 ## Specification
 
@@ -31,8 +31,13 @@ description = "Posts the summary to Slack."
 needs = ["code"]
 method = "POST"
 url = "https://slack.com/api/chat.postMessage"
-headers = { Authorization = "Bearer {{ env.SLACK_TOKEN }}" }
-body = { channel = "#dev", text = "{{ steps.code.outputs.summary }}" }
+headers = {
+  Authorization = "Bearer {{ env.SLACK_TOKEN }}"
+}
+body = {
+  channel = "#dev",
+  text = "{{ steps.code.outputs.summary }}"
+}
 ```
 
 ## Compatibility

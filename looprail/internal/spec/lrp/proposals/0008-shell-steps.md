@@ -27,10 +27,16 @@ The full text is [`shell` steps](#shell-steps).
 [[step.branch]]
 kind = "shell"
 description = "Makes the branch and says its name."
-run = ["git switch -c {{ inputs.branch }}", "echo name={{ inputs.branch }} >> \"$LOOPRAIL_OUTPUTS\""]
+run = [
+  "git switch -c {{ inputs.branch }}",
+  "echo name={{ inputs.branch }} >> \"$LOOPRAIL_OUTPUTS\""
+]
 
 [step.branch.outputs]
-name = { type = "string", description = "The branch it made." }
+name = {
+  type = "string",
+  description = "The branch it made."
+}
 ```
 
 ## Compatibility
