@@ -10,11 +10,13 @@ A looprail is a file that lists the steps of a job. `looprail` is the program th
 | [MCP.md](looprail/MCP.md)           | The MCP server: tools, arguments, states and resources            |
 | [PROTOCOL.md](looprail/PROTOCOL.md) | The `--std` line protocol: events, replies and fields             |
 
-MCP (Model Context Protocol) is how an agent calls outside tools. All three references are generated from the code. With this guide they form one page you can send, `docs/looprail.html`.
+- MCP (Model Context Protocol) is how an agent calls outside tools.
+- All three references are generated from the code.
+- `docs/looprail.html` holds them and this guide on one page you can send.
 
 ## Summary
 
-A skill is a file of instructions that an agent reads and tries to follow. On a long task, the model picks the order and which checks count, and it can quietly skip one. looprail moves that structure into a file that a program runs.
+A skill is a file of instructions an agent tries to follow. On a long task the model picks the order and the checks, and can quietly skip one. looprail puts that structure in a file a program runs.
 
 - **The file decides the order:** what runs first, which command must pass, what a gate (a step that passes or rejects the work) accepts, how many times a fix may loop, and when to ask a person.
 - **Agents do the judgment:** writing the code, reviewing it, and deciding what a finding means.
@@ -89,7 +91,11 @@ An agent can also pick its harness by name ([the agents page of the spec](docs/s
 
 The `[config]` table holds settings for the whole file, all off by default. Its one key is `enable_nix`, which runs the looprail inside [the Nix dev shell](#the-nix-dev-shell).
 
-**When a step fails**, the run asks a person, unless `on_fail` or `failover = "agent"` (a new agent session with the failure in its brief) handles it. The question holds the error, the end of a failed command's output, its log path and your choices. It appears as `question` on `--std`, as the page's request, and in `get_looprail_status`. [Failure](docs/spec/failure.md) has the full rules.
+**When a step fails**, the run asks a person. [Failure](docs/spec/failure.md) has the full rules.
+
+- **Unless** `on_fail` or `failover = "agent"` handles it. The latter starts a new agent session with the failure in its brief.
+- **The question** holds the error, the end of a failed command's output, its log path and your choices.
+- **It appears** as `question` on `--std`, as the page's request, and in `get_looprail_status`.
 
 | Answer     | Send                                                                             | What happens                                                  |
 | ---------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -104,7 +110,11 @@ The `[config]` table holds settings for the whole file, all off by default. Its 
 - **Feedback on a retry.** An agent step gets it in its prompt. Any other step first has the live session of the nearest agent step it `needs` fix the problem, and the prompt and reply go in `fix-<n>/`. With no feedback or no live session, the step just runs again.
 - **`feedback` and `ask`** appear only when a failed gate's agent still has a live session: the named agent of its `on_fail` target, or its own. Neither starts a new session.
 - **Time limit.** A fix, an ask and feedback each have 30 minutes. If one fails or times out, `session_error` says so and you are asked again. The step does not run again.
-- **Summary.** The question's `summary` field explains the failure in at most four sentences, written by a live agent session within 10 seconds. A usage limit gets a fixed sentence instead. If the prompt fails or runs out of time, the field reads `could not generate summary`. With no live session there is no summary. It is saved as `failure-summary.md`, and an upstream agent's prompt and reply go in `summary-<n>/`.
+- **Summary.** The question's `summary` explains the failure in at most four sentences.
+  - A live agent session writes it, within 10 seconds. Failing that, it reads `could not generate summary`.
+  - A usage limit gets a fixed sentence instead.
+  - No live session, no summary.
+  - It is saved as `failure-summary.md`. An upstream agent's prompt and reply go in `summary-<n>/`.
 
 ## Ways to run one
 
@@ -118,11 +128,11 @@ Every mode runs the same file through the same code. The difference is who answe
 | Agent    | `looprail mcp`                                          | The agent, through the MCP tools. | An agent that starts, watches, answers, cancels and resumes runs. |
 | Check    | `looprail validate`, `looprail doctor`, `looprail list` | Nobody. No step runs.             | Finding errors before a run.                                      |
 
-With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. `doctor` also starts each harness and model the file names.
+- **`--std`:** events are JSON lines on stdout, replies JSON lines on stdin.
+- **`doctor`** also starts each harness and model the file names.
+- **`looprail mcp`:** `start_looprail` answers with a run id at once, without waiting for the run. Each looprail is also its own tool, `looprail_<name>` ([MCP.md](looprail/MCP.md#looprail-tools)).
 
-With `looprail mcp`, `start_looprail` answers with a run id without waiting for the run to finish. Each looprail is also a tool of its own, `looprail_<name>` ([MCP.md](looprail/MCP.md#looprail-tools)).
-
-`looprail mcp` has two [optional layers](looprail/MCP.md#optional-layers), only for a client that declares them in its capabilities. Any other client sees the same tools and text resources.
+`looprail mcp` has two [optional layers](looprail/MCP.md#optional-layers), for clients that declare them in their capabilities. Other clients see the same tools and text resources.
 
 - **Tasks** (`capabilities.tasks` or the extension `io.modelcontextprotocol/tasks`): each run is a task whose `taskId` is its `run_id`.
 - **Apps** (the extension `io.modelcontextprotocol/ui`): two HTML apps, `ui://looprail/runs` (the looprails and runs) and `ui://looprail/run` (one live run).
@@ -148,8 +158,9 @@ looprail version
 
 `looprail help <command>` (or `--help`) lists a command's flags. Flags and the two `run` arguments can come in any order.
 
-- An argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin. A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
-- A name such as `looprail run checks` (no folder, no `.toml` or `.json` ending, and no such file in the working directory) runs the looprail with that file name or `name` from the project's `.agents/looprails` or the home's. If both have one, `run` asks which, and `--std` fails at once.
+- **Inputs.** An argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin.
+- **Stdin.** A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
+- **By name.** `looprail run checks` runs the looprail with that file name or `name` from the project's `.agents/looprails` or the home's. This applies to a name with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have one, `run` asks which, and `--std` fails at once.
 
 | Exit | `run`                                                             | `validate`                                 | `doctor`                              | Other                                                                |
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------- |
@@ -157,9 +168,14 @@ looprail version
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |                                                                      |
 | 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid.   | The invocation or the file was wrong. | The invocation was wrong, or a folder that exists could not be read. |
 
-`mcp` exits 0 when stdin ends, 1 when the session fails, and 2 when the invocation is wrong. A run it started stops on its own soon after the server dies ([MCP.md](looprail/MCP.md)).
+| Exit | `mcp`                    | `install`                                  | `spec`                                         |
+| ---- | ------------------------ | ------------------------------------------ | ---------------------------------------------- |
+| 0    | Stdin ended.             | Every file was written or already right.   | Printed.                                       |
+| 1    | The session failed.      | A file could not be merged.                | It could not print.                            |
+| 2    | The invocation was wrong. | The invocation was wrong.                  | No such page (the error names the pages), or the invocation was wrong. |
 
-`install` exits 0 when every file was written or already right, 1 when a file could not be merged, and 2 when the invocation is wrong. It writes for Grok and pi only when it finds them ([the install guide](docs/looprail-install.md#let-an-agent-run-looprails)).
+- A run `mcp` started stops on its own soon after the server dies ([MCP.md](looprail/MCP.md)).
+- `install` writes for Grok and pi only when it finds them ([the install guide](docs/looprail-install.md#let-an-agent-run-looprails)).
 
 `spec` prints the looprail file format:
 
@@ -170,13 +186,30 @@ looprail version
 | `spec --all` | Every page as one document. |
 | `spec --json` | The format as a JSON Schema. |
 
-It exits 0 on success, 2 for a page that does not exist (the error names the pages) or a wrong invocation, and 1 when it cannot print. The MCP tool `get_looprail_file_spec` serves the same pages.
+The MCP tool `get_looprail_file_spec` serves the same pages.
 
-**Limits.** All runs in your home share a limit per step kind, whichever terminal, server or program started them. At most 30 agent steps (`agent`, `agent-gate`), 10 shell steps per CPU (`shell`, `shell-gate`), 50 `mcp` steps and 50 API calls (`api`, `decision-model`) run at once. A step whose kind is full waits for a free slot and says so on stderr. No run is refused for how many runs there are.
+**Limits.** All runs in your home share a limit per step kind, whoever started them.
 
-`--kind-limit kind=N` (repeatable) sets a kind's limit, for `run` and for `mcp`. A looprail's own `[limits]` (or `--limit`) also cap its run. The slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
+| Kinds                   | At once       |
+| ----------------------- | ------------- |
+| `agent`, `agent-gate`   | 30            |
+| `shell`, `shell-gate`   | 10 per CPU    |
+| `mcp`                   | 50            |
+| `api`, `decision-model` | 50            |
 
-**`render`** draws a looprail, and every looprail it runs, as one HTML page that needs no network. Use it to read a looprail without running it. The page has an Overview and a Graph, and picking a step shows what it reads and writes, its `needs`, `when`, `for_each` and `on_fail`, and its whole brief with `{{ }}` references as written. The address names the step, so you can link to it. Without JavaScript the page shows every step's card.
+- A step whose kind is full waits for a slot and says so on stderr.
+- No run is refused for the number of runs.
+- `--kind-limit kind=N` (repeatable) sets a kind's limit, for `run` and `mcp`.
+- A looprail's own `[limits]`, or `--limit`, also cap its run.
+- Slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
+
+**`render`** draws a looprail, and every looprail it runs, as one HTML page that needs no network.
+
+- Use it to read a looprail without running it.
+- The page has an Overview and a Graph.
+- Picking a step shows what it reads and writes, its `needs`, `when`, `for_each` and `on_fail`, and its brief with `{{ }}` references as written.
+- The address names the step, so you can link to it.
+- Without JavaScript the page shows every step's card.
 
 | Flags          | What it does                                                                                                                                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -184,28 +217,34 @@ It exits 0 on success, 2 for a page that does not exist (the error names the pag
 | `--raw`        | Prints the page to stdout. Writes and opens nothing.                                                                                                                                                                           |
 | `--out <file>` | Writes the page to the file. Opens nothing.                                                                                                                                                                                    |
 
-- `--raw` and `--out` together are exit 2. A file that does not load prints validate's errors on stderr and exits 2, before anything is written.
-- Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a picker, but not those of its subfolders. The page is named after the folder.
-- A file in the folder that does not load is listed with its errors, which also go to stderr. The exit is 0 when at least one looprail rendered, and 2 when none did or the folder holds no looprail file.
-- With no argument, `render` draws the `.agents/looprails` folder of the current directory, and exits 2 when there is none.
+- **Both flags** together are exit 2.
+- **A file that does not load** prints validate's errors on stderr and exits 2, before anything is written.
+- **A folder.** `render` draws its `.toml` and `.json` files on one page, with an index and a picker. Subfolders are left out. The page is named after the folder.
+  - A file that does not load is listed with its errors, which also go to stderr.
+  - Exit 0 when at least one looprail rendered. Exit 2 when none did, or the folder holds no looprail file.
+- **No argument.** `render` draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
 `looprail version` prints `YYYY.MM.DD-HHMMSS-<short commit>` and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.1.0)`. A plain `go build` prints `dev` in place of the first.
 
 ## A run
 
-`run` without `--std` or `--web` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
+`run` without `--std` or `--web` is the terminal UI.
 
-It first asks for each static input that is missing or wrong. If the run folder holds a checkpoint and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
+- **Needs** a terminal on stdin and stdout, and a looprail file. Otherwise exit 2.
+- **First** it asks for each static input that is missing or wrong.
+- **Checkpoint.** If the run folder holds one and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
+- **During the run** you see the step list, a pane following the running step, and any question at the bottom.
+- **The title line** shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. The counts come from their tool calls, not git.
+- **Ctrl-C** stops the run. If a checkpoint was kept, it prints the command that continues it.
 
-While the run goes, you see the step list, a pane following the running step, and any question at the bottom. The title line shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. Those counts come from their tool calls, not git.
+`runs` lists the run folders in the runs folder (`LOOPRAIL_RUN_DIR`, below), newest first.
 
-Ctrl-C stops the run and, when a checkpoint was kept, prints the command that continues it.
-
-`runs` lists the run folders in the runs folder (`LOOPRAIL_RUN_DIR`, below), newest first. `runs resume` continues one that has a checkpoint. Name the run or a prefix of it. With no name, at a terminal, it asks you to pick.
+- `runs resume` continues one that has a checkpoint.
+- Name the run or a prefix of it. With no name, at a terminal, it asks you to pick.
 
 ### In a browser
 
-`run --web` runs the looprail from a page in your browser. It takes the same flags and arguments as `run` and needs no terminal. `--web` with `--std` is exit 2.
+`run --web` runs the looprail from a page in your browser. It takes `run`'s flags and arguments and needs no terminal. `--web` with `--std` is exit 2.
 
 - **Address.** It serves on a free port of `127.0.0.1`. `--addr` picks another port or address, for this machine only (`127.0.0.1`, `localhost` or `::1`): `8080`, `:8080`, `localhost:8080` or `[::1]:8080`. Any address other machines could reach, such as `0.0.0.0:8080` or a LAN address, is exit 2.
 - **Opening.** It prints the address on stderr and opens it as `render` does, with `$BROWSER`, else `xdg-open` or `open`. If none opens it, it says so and keeps serving.
@@ -220,15 +259,32 @@ The page offers:
 - **A failure modal** with the error, the `summary`, and a button per choice, each posting `{"id", "action"}`. Click a failed box, or Answer the failure, to open it.
 - **Keys** on desktop: the arrow keys or `j` and `k` move between steps, `Esc` goes back to the graph, and `/` filters.
 
-A step keeps its first attempt and its latest four. Its Files lists stop at 200 entries and say how many they left out. Links such as `#step-w.ci` open a step.
+- **Attempts.** A step keeps its first attempt and its latest four.
+- **Files.** A step's Files lists stop at 200 entries and say how many they left out.
+- **Links** such as `#step-w.ci` open a step.
+- **Reload.** A reloaded page gets the whole state, then live changes.
+- **The end.** looprail waits up to five seconds for open pages to get the last event, then exits with the run's exit code.
+- **Ctrl-C** stops the run and keeps its checkpoint.
 
-A page you reload gets the whole state, then live changes. When the run ends, looprail waits up to five seconds for open pages to get the last event, then exits with the run's exit code. Ctrl-C stops the run and keeps its checkpoint.
+`status --web <run folder | run id>` serves the same page for a run started elsewhere, such as through `looprail mcp`.
 
-`status --web <run folder | run id>` serves the same page for a run started elsewhere, such as through `looprail mcp`, with `--addr` as above. It reads the run folders about once a second, so it shows every step change but not live lines. It never answers: answer where the run was started. It exits as `status --watch` does, and Ctrl-C stops following, never the run. `--web` with `--json` or `--watch` is exit 2.
+- `--addr` works as above.
+- It reads the run folders about once a second. So it shows every step change, but not live lines.
+- It never answers. Answer where the run was started.
+- It exits as `status --watch` does. Ctrl-C stops following, never the run.
+- `--web` with `--json` or `--watch` is exit 2.
 
 ## Checkpoints
 
-`checkpoint.json` records the looprail's hash and `spec_version`, the hashes and spec versions of the files it runs, the hashes of the briefs it reads, the static inputs, and what finished in each step. When a file moved to another spec version, `--continue` names both, as in `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
+`checkpoint.json` records:
+
+- the looprail's hash and `spec_version`,
+- the hashes and spec versions of the files it runs,
+- the hashes of the briefs it reads,
+- the static inputs,
+- what finished in each step.
+
+When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
 
 - `--continue` skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session.
 - `--force`, with `--continue`, continues even when the looprail, a brief or the inputs differ, and prints what differed. Without `--force`, a difference is exit 2, before any step.
@@ -261,13 +317,21 @@ The checkpoint does not record the `--set`s, so a continue may pass different on
 
 ## Shell and agent steps
 
-**Shell steps.** Each `run` entry runs through `sh -c`, with stdin closed. Its output goes to the run folder and, with `--std` or `--web`, to stderr, never to stdout. `$LOOPRAIL_OUTPUTS` names the step's outputs file and `$LOOPRAIL_CURRENT_RUN_DIR` the run folder ([Outputs](docs/spec/outputs.md)).
+**Shell steps.**
 
-**Agent steps.** A step writes its harness inline, `agent = { command = [...], model = "..." }`, or names an agent, `agent = { name = "coder" }`. A named agent is an `[agents.<name>]` table with a `lifetime` (`step`, `item` or `run`: how long its session lives) and an `llm` list of models to try. [The agents page](docs/spec/agents.md#named-agents) has every field, [its rules page](docs/spec/rules/agents.md) every load rule, and [`testdata/code-loop`](looprail/internal/cli/testdata/code-loop/code-loop.toml) an example.
+- Each `run` entry runs through `sh -c`, with stdin closed.
+- Output goes to the run folder and, with `--std` or `--web`, to stderr. Never to stdout.
+- `$LOOPRAIL_OUTPUTS` names the step's outputs file, and `$LOOPRAIL_CURRENT_RUN_DIR` the run folder ([Outputs](docs/spec/outputs.md)).
 
-`agent.provider` resolves to the file's `[harnesses.<name>]` first, then a built-in harness. A `command` set as well wins. The step's agent limit is `agent.<command[0]>`, so `provider = "grok"` counts against `agent.grok`.
+**Agent steps.**
 
-If the harness does not offer `agent.model`, the step asks a person which model to use. looprail allows every tool call the harness asks about.
+- **Inline:** `agent = { command = [...], model = "..." }`.
+- **Named:** `agent = { name = "coder" }`. A named agent is an `[agents.<name>]` table with a `lifetime` (`step`, `item` or `run`: how long its session lives) and an `llm` list of models to try.
+- **Provider.** `agent.provider` resolves to the file's `[harnesses.<name>]` first, then a built-in harness. A `command` set as well wins.
+- **Limit.** `agent.<command[0]>`, so `provider = "grok"` counts against `agent.grok`.
+- **Model not offered.** The step asks a person which model to use.
+- **Tool calls.** looprail allows every one the harness asks about.
+- **More:** [the agents page](docs/spec/agents.md#named-agents) has every field, [its rules page](docs/spec/rules/agents.md) every load rule, and [`testdata/code-loop`](looprail/internal/cli/testdata/code-loop/code-loop.toml) an example.
 
 **Usage limits.** A usage or rate limit fails the step with the outcome `limited`. `on_fail` does not loop on it, and the step goes to its failover. A turn is `limited` when:
 
@@ -277,16 +341,31 @@ If the harness does not offer `agent.model`, the step asks a person which model 
 
 An error that only mentions a 429, a quota or a rate limit further in is still a crash.
 
-**Background tasks.** looprail declares the AIR `asyncTasks` capability (`_meta.jetbrains.air` in the client capabilities). A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background. The step keeps going until those tasks end, and takes the JSON from the agent's last message. While it waits, the step event's `waiting` says why. A wait that passes the step's `idle_limit` (1h by default, or `unlimited`) with no update fails the step, which goes to its failover. looprail does not declare `backgroundSubagents`, so a background subagent still holds `session/prompt` open until it settles.
+**Background tasks.**
 
-**Environment and files.** The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`. Each run of an agent step writes `prompt.md`, `reply.md`, `usage.json` and `harness.log` into its folder under `steps/<step>/<loop>/`, plus `tasks.jsonl` if its harness reported background tasks.
+- looprail declares the AIR `asyncTasks` capability (`_meta.jetbrains.air` in the client capabilities).
+- A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background.
+- The step keeps going until those tasks end, then takes the JSON from the agent's last message.
+- While it waits, the step event's `waiting` says why.
+- A wait past the step's `idle_limit` (1h by default, or `unlimited`) with no update fails the step, which goes to its failover.
+- looprail does not declare `backgroundSubagents`. So a background subagent still holds `session/prompt` open until it settles.
 
-Two variables in looprail's own environment limit agent steps. A step's `env` can't set them. A program that starts runs can set both.
+**Environment and files.**
 
-- `LOOPRAIL_MODELS` is a comma-separated list of the only models agent steps may use. A step on another model fails before its harness starts, and a step that names no model gets the first. A model a person picks must be on the list too. Unset, every model is allowed.
-- `LOOPRAIL_MCP_SERVERS` is a JSON array of stdio MCP servers every agent session gets, each `{"name", "command", "args", "env"}`. `env` names variables of looprail's environment to pass on, so their values stay out of the array.
+- The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`.
+- Each run of an agent step writes `prompt.md`, `reply.md`, `usage.json` and `harness.log` into `steps/<step>/<loop>/`.
+- It also writes `tasks.jsonl` if its harness reported background tasks.
 
-A looprail step's looprail gets its own run folder. On stdout its steps are named `<looprail step>[<item>]/<step>`. Answer such a question by that name or by its id.
+Two variables in looprail's own environment limit agent steps. A step's `env` can't set them. A program that starts runs can.
+
+- **`LOOPRAIL_MODELS`:** a comma-separated list of the only models agent steps may use.
+  - A step on another model fails before its harness starts.
+  - A step that names no model gets the first.
+  - A model a person picks must be on the list too.
+  - Unset, every model is allowed.
+- **`LOOPRAIL_MCP_SERVERS`:** a JSON array of stdio MCP servers every agent session gets, each `{"name", "command", "args", "env"}`. `env` names variables of looprail's environment to pass on, so their values stay out of the array.
+
+**Looprail steps.** The looprail gets its own run folder. On stdout its steps are named `<looprail step>[<item>]/<step>`. Answer such a question by that name or by its id.
 
 ### The Nix dev shell
 
@@ -295,7 +374,7 @@ A looprail step's looprail gets its own run folder. On stdout its steps are name
 enable_nix = true
 ```
 
-With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in, so every step has that shell's tools. Nix sets the shell up once, before the first step. [The file page of the spec](docs/spec/file.md#the-nix-dev-shell) has the details.
+With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in, so every step has that shell's tools. Nix sets the shell up once, before the first step. [Details](docs/spec/file.md#the-nix-dev-shell).
 
 - `run`, `runs resume` and runs the MCP server starts all enter it. Only the file given to `run` counts, not the file of a `looprail` step.
 - `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from. Neither the looprail file's folder nor `--dir` changes that.
@@ -304,43 +383,64 @@ With `enable_nix` on, the whole run happens inside the Nix dev shell of the dire
 
 If the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step. `<dir>` is the directory's absolute path.
 
-- `Missing Nix installation but enable_nix is on`: the tool the shell file needs is not on `PATH`, `nix` for a `flake.nix` or `nix-shell` for a `shell.nix`.
-- `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix`: the directory has no shell file.
-- `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>`: looking for a shell file failed, as on a symlink loop.
-- `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell`: the looprail came from stdin or a pipe.
-- `looprail: entering the Nix shell: <reason>`: the shell's command could not be started.
+| Message | Cause |
+| ------- | ----- |
+| `Missing Nix installation but enable_nix is on` | The needed tool is not on `PATH`: `nix` for a `flake.nix`, `nix-shell` for a `shell.nix`. |
+| `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix` | No shell file. |
+| `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>` | Looking for a shell file failed, as on a symlink loop. |
+| `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The looprail came from stdin or a pipe. |
+| `looprail: entering the Nix shell: <reason>` | The shell's command could not start. |
 
 [`looprail doctor`](#doctor) shows whether `nix` and `nix-shell` are on `PATH`.
 
 ## validate and list
 
-`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs. It exits 0 when the file is valid, 2 otherwise.
+`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs. Exit 0 when valid, 2 otherwise.
 
-- `--set` (steps and `@agent`) is checked against the file, and its errors are listed too.
-- `--json` prints each error with `field`, `message` and the `rule` it breaks ([the load rules](docs/spec/rules/README.md)).
-- A valid file that sets a deprecated field gets a warning line for it, such as `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`, and still exits 0. A warning for a file a looprail step runs starts with that file's path. With `--json` the warnings go to stderr.
+- **`--set`** (steps and `@agent`) is checked against the file, and its errors are listed too.
+- **`--json`** prints each error with `field`, `message` and the `rule` it breaks ([the load rules](docs/spec/rules/README.md)).
+- **Deprecated fields.** A valid file that sets one gets a warning line, such as `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`, and still exits 0.
+  - A warning for a file a looprail step runs starts with that file's path.
+  - With `--json` the warnings go to stderr.
 
-`list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`. `--global` shows only the global ones. A file that does not load is listed with its errors, and the command still exits 0. A name that more than one file has is marked as a clash. `--json` gives each input in the shape of a `--std` inputs field.
+`list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`.
+
+- `--global` shows only the global ones.
+- A file that does not load is listed with its errors. The command still exits 0.
+- A name more than one file has is marked as a clash.
+- `--json` gives each input in the shape of a `--std` inputs field.
 
 ## doctor
 
-`doctor <looprail>` validates the file, applies any `--set`, then starts each harness and model the file names and checks the model is offered. It runs no step, and exits 1 when a line fails.
+`doctor <looprail>` runs no step. It exits 1 when a line fails.
 
-With no looprail it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`. A harness that is not installed is not a failure. One that is installed and does not start is.
+- **With a looprail** it validates the file, applies any `--set`, then starts each harness and model the file names and checks the model is offered.
+- **With none** it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`.
+- **Not installed** is not a failure. Installed and not starting is.
+- **Nix.** It says whether `nix` and `nix-shell`, the tools of [`enable_nix`](#the-nix-dev-shell), are on `PATH`. A missing tool never fails `doctor`.
+- **Deprecated fields.** It warns of each, as `validate` does: in the looprail and the files it runs, or with no looprail, in the project's `.agents/looprails`. A warning never fails `doctor`. With `--json` the warnings go to stderr.
 
-It also says whether `nix` and `nix-shell`, the tools of [`enable_nix`](#the-nix-dev-shell), are on `PATH`. A missing tool never fails `doctor`.
+`--json` prints the same checks as one object, including the models a step could switch to.
 
-It warns of each deprecated field the looprail and the files it runs set, or with no looprail, the project's looprails in `.agents/looprails`, as `validate` does. A warning never fails `doctor`, and with `--json` the warnings go to stderr.
-
-`--json` prints the same checks as one object, including the models a step could switch to. Its `harnesses` list the built-in providers, then each harness the file names. Its `nix` list has one entry per tool, with `tool`, `found` and, when found, `path`. Fields may be added later, but none is renamed or removed, and an empty array is `[]`, never `null`.
+- `harnesses` lists the built-in providers, then each harness the file names.
+- `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
+- Fields may be added later. None is renamed or removed.
+- An empty array is `[]`, never `null`.
 
 ## Run folder
 
-`LOOPRAIL_RUN_DIR` names the runs folder. Unset or empty, it is `.tmp/agents/looprail/runs`. A relative value is relative to the working directory. Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`, and the hash also covers the working directory.
+`LOOPRAIL_RUN_DIR` names the runs folder.
 
-`run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use`, `mcp` and the pi extension all look for runs there.
+- Unset or empty, it is `.tmp/agents/looprail/runs`.
+- A relative value is relative to the working directory.
+- Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory.
+- `run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use`, `mcp` and the pi extension all look for runs there.
 
-Set it to an absolute path and every project shares the folder. `runs` and `statusline` then show all their runs, and `runs resume` and `status --web` find a run's project from its `state.json`. An `mcp` server lists only its own project's interrupted runs, and a global one (`--global`) lists them all.
+Set it to an absolute path and every project shares the folder.
+
+- `runs` and `statusline` then show all their runs.
+- `runs resume` and `status --web` find a run's project from its `state.json`.
+- An `mcp` server lists only its own project's interrupted runs. A global one (`--global`) lists them all.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -350,21 +450,39 @@ Set it to an absolute path and every project shares the folder. `runs` and `stat
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
 | `previous/<started>/`  | The record of an earlier run in the same folder.                                                                    |
 
-`status --dir <folder>` prints the step list from `state.json`, with no running process needed. You can also name the run by its id, as `looprail runs` lists it. `--json` prints the record and the checkpoint.
+**`status --dir <folder>`** prints the step list from `state.json`. No running process is needed.
 
-`status --watch` follows a run from any terminal, for a harness such as Zed that shows no progress. It updates about once a second, and away from a terminal it prints one line per change. You answer questions in the harness. It exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. Ctrl-C stops watching (exit 130), never the run.
+- You can also name the run by its id, as `looprail runs` lists it.
+- `--json` prints the record and the checkpoint.
 
-`statusline` and `hook post-tool-use` show runs in Claude Code without involving the model ([what they print](docs/looprail-install.md#claude-code)). Both read Claude Code's JSON on stdin and only the run folders, never the MCP server. On any error they print nothing and exit 0, so they never break the prompt. `hook post-tool-use` prints `{"systemMessage": ...}`.
+**`status --watch`** follows a run from any terminal, for a harness such as Zed that shows no progress.
 
-`looprail run` holds `run.lock` while it writes the record, and `looprail mcp` holds `mcp.lock` while a run's child process lives. A record with no exit code and neither lock held belongs to a process that died. `status --watch` then says so, prints the command that continues the run, and exits 1. `looprail mcp` lists the run as `interrupted`.
+- It updates about once a second. Away from a terminal it prints one line per change.
+- You answer questions in the harness.
+- Exit 0 when the run passed, 1 when it failed, 2 for a wrong invocation or a folder it cannot read.
+- Ctrl-C stops watching (exit 130), never the run.
+
+**`statusline` and `hook post-tool-use`** show runs in Claude Code without involving the model ([what they print](docs/looprail-install.md#claude-code)).
+
+- Both read Claude Code's JSON on stdin and only the run folders, never the MCP server.
+- On any error they print nothing and exit 0, so they never break the prompt.
+- `hook post-tool-use` prints `{"systemMessage": ...}`.
+
+**Dead runs.**
+
+- `looprail run` holds `run.lock` while it writes the record. `looprail mcp` holds `mcp.lock` while a run's child process lives.
+- A record with no exit code and neither lock held belongs to a process that died.
+- `status --watch` then says so, prints the command that continues the run, and exits 1.
+- `looprail mcp` lists the run as `interrupted`.
 
 ## In this repo
 
-[AGENTS.md](AGENTS.md) says how work on this repo runs. Inside `nix develop`, `looprail-dev check <name>` or `looprail-dev check all` run the read-only checks. [Repository checks](docs/checks.md) lists them and the opt-in pre-commit setup.
-
-The repo's looprails live in `.agents/looprails/`. Run them from the main checkout, inside `nix develop`. Their shell steps call only `looprail-dev`, the build from when the shell was entered. After a change to `nix/dev/looprail-dev/`, re-enter `nix develop` (or `direnv reload`), or a loop runs the old command.
-
-Nothing commits or pushes unless the table says so, and only `ci-fix.toml` waits on GitHub CI. The coder agent keeps one session per ticket (`lifetime = "item"`). The other agents get one per step (`lifetime = "step"`).
+- **Rules.** [AGENTS.md](AGENTS.md) says how work on this repo runs.
+- **Checks.** Inside `nix develop`, `looprail-dev check <name>` or `looprail-dev check all` run the read-only checks. [Repository checks](docs/checks.md) lists them and the opt-in pre-commit setup.
+- **Looprails** live in `.agents/looprails/`. Run them from the main checkout, inside `nix develop`.
+- **`looprail-dev`.** Their shell steps call only `looprail-dev`, the build from when the shell was entered. After a change to `nix/dev/looprail-dev/`, re-enter `nix develop` (or `direnv reload`), or a loop runs the old command.
+- **Git.** Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
+- **Sessions.** The coder agent keeps one session per ticket (`lifetime = "item"`). The other agents get one per step (`lifetime = "step"`).
 
 | File                 | What it does                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -384,10 +502,19 @@ Nothing commits or pushes unless the table says so, and only `ci-fix.toml` waits
 - `implement.toml` takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those.
 - `review.toml` writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`, and posts nothing to GitHub.
 - `docs-sync.toml`'s `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag.
-- `single-ticket.toml` runs `code.toml`, opens a draft pull request, and runs `docs-sync.toml` and `merge-main.toml`. It merges with a merge commit, which closes the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice. What the reviews left goes into one follow-up issue.
+- `single-ticket.toml`:
+  - runs `code.toml`, opens a draft pull request, then runs `docs-sync.toml` and `merge-main.toml`,
+  - merges with a merge commit, which closes the issue, and deletes the branch on origin,
+  - sends a refused merge back to merge-main at most twice,
+  - puts what the reviews left into one follow-up issue.
 - `wave-tickets.toml` starts a wave once every earlier ticket is closed, and reports in `.tmp/waves/report.md`.
 - `plan-waves.toml` prints its plan to `.tmp/scope/plan.md`. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. It gives back the `waves` string `wave-tickets.toml` takes.
-- `ci-fix.toml` does nothing when main's CI is green. Otherwise it runs `code.toml` on `fix/ci/<short sha>` with the failing jobs and logs as the task, opens a draft pull request, and dispatches `main-checks` on the branch. A red run goes back to the coder at most 20 times; a run it cannot judge, such as gh failing or a timeout, stops the loop instead. It merges with a merge commit only once every job passed on the branch's pushed commit, then removes the worktree and branch.
+- `ci-fix.toml` does nothing when main's CI is green. Otherwise it:
+  - runs `code.toml` on `fix/ci/<short sha>`, with the failing jobs and logs as the task,
+  - opens a draft pull request and dispatches `main-checks` on the branch,
+  - sends a red run back to the coder at most 20 times,
+  - stops the loop on a run it cannot judge, such as gh failing or a timeout,
+  - merges with a merge commit once every job passed on the branch's pushed commit, then removes the worktree and branch.
 - `release.toml` fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main.
 
 ```

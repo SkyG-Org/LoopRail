@@ -1,11 +1,32 @@
-`needs` and references use its name like any step's, and its own steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`.
+A looprail step runs another looprail file.
 
-- `looprail` is relative to the directory looprail was started in, not to the file that names it. The looprail's briefs are relative to the looprail itself.
-- With `for_each`, the looprail runs once per item, the items at the same time. An item's fields named as the looprail's static inputs are its inputs, and other fields are left out, so an item may carry fields, such as `hard` below, that only an override's `match` reads. An item that is not an object is the field `item`. Without `for_each`, the looprail gets this run's inputs of the same names. Its inputs are checked like the caller's, and a missing or wrong one fails that item.
-- An override, written `[[step.<name>.override]]` after the step, works on the items of `for_each`. Its `match` is tested against the current item's fields, which come from the list `for_each` goes over in this file, never from the looprail it runs. Each key must equal the item's field of that name: numbers by value, strings and booleans exactly. An item missing the field does not match, and an item that is not an object has no fields, so no override matches it. Without `for_each` there is no item, so an override never applies.
-- When an override matches, its `agent` replaces the agent of every agent and agent-gate step of the looprail for that item, and a `--set` on one of those steps still applies over it. When several match, the last one wins. An override on a looprail with no agent step fails at load.
-- A looprail that fails fails its item. A looprail step takes no slot of the [limits](#limits), but the looprail's steps share this run's slots.
-- A looprail step sets no {% orList .Denied %}, and declares no outputs.
+- **Name.** `needs` and references use it like any step's.
+- **Its steps** show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`.
+- **Paths.** `looprail` is relative to the directory looprail was started in, not to the file that names it. The looprail's briefs are relative to the looprail itself.
+- **Failure.** A looprail that fails fails its item.
+- **Limits.** The step takes no slot of the [limits](#limits). The looprail's steps share this run's slots.
+- **Not allowed:** {% orList .Denied %}, and outputs.
+
+## Inputs of the looprail
+
+- **Without `for_each`**, it gets this run's inputs of the same names.
+- **With `for_each`**, it runs once per item, all at the same time.
+  - Item fields named like the looprail's static inputs are its inputs.
+  - Other fields are left out. So an item may carry fields, such as `hard` below, that only an override's `match` reads.
+  - An item that is not an object is the field `item`.
+- Inputs are checked like the caller's. A missing or wrong one fails that item.
+
+## Overrides
+
+An override swaps the agent for some `for_each` items. Write it as `[[step.<name>.override]]` after the step.
+
+- **`match` reads** the current item's fields. They come from the list `for_each` goes over in this file, never from the looprail it runs.
+- **Matching.** Each key must equal the item's field of that name: numbers by value, strings and booleans exactly.
+- **No match** for an item missing the field, or one that is not an object.
+- **Without `for_each`** there is no item, so no override applies.
+- **Effect.** Its `agent` replaces the agent of every agent and agent-gate step of the looprail, for that item. A `--set` on one of those steps still applies over it.
+- **Several matches.** The last wins.
+- **No agent step** in the looprail fails at load.
 
 {% table "override" %}
 {% examples "looprail" %}

@@ -1,4 +1,9 @@
-A shell-gate runs its commands as a [`shell`](#shell-steps) step does, and sets `{{ steps.<name>.accepted }}`. A gate that rejects fails like any step, unless its `on_fail` names a step downstream of it: then it sends its rejection ahead (see [Sending a rejection ahead](#sending-a-rejection-ahead)).
+A shell-gate accepts or rejects by its commands' exit codes.
+
+- It runs its commands as a [`shell`](#shell-steps) step does.
+- It sets `{{ steps.<name>.accepted }}`.
+- A gate that rejects fails like any step.
+- Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](#sending-a-rejection-ahead).
 
 {% examples "shell-gate" %}
 

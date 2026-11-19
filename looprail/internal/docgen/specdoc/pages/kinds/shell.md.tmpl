@@ -1,4 +1,10 @@
-Each entry of `run` runs through `sh -c` in the step's `cwd`, in order, with stdin closed, under the [shell quoting rules](#shell-quoting). Its output goes to the step's `run-<i>.log` in the run folder. The commands write the step's outputs to the file named by `${% .OutputsEnv %}`, as `KEY=value` lines or one JSON object, and `${% .CurrentRunDirEnv %}` holds the run folder's path: see [Outputs](#outputs).
+A shell step runs commands.
+
+- **Running.** Each entry of `run` goes through `sh -c` in the step's `cwd`, in order, with stdin closed.
+- **References** follow the [shell quoting rules](#shell-quoting).
+- **Log.** Output goes to the step's `run-<i>.log` in the run folder.
+- **Outputs.** Written to the file named by `${% .OutputsEnv %}`, as `KEY=value` lines or one JSON object: see [Outputs](#outputs).
+- **Run folder.** `${% .CurrentRunDirEnv %}` holds its path.
 
 {% examples "shell" %}
 

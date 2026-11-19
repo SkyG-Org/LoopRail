@@ -1,6 +1,20 @@
-The agent is written inline on the step or named, as [Agents](#agents) describes. The prompt is the rendered brief, then a note listing the fields the final JSON must hold; a failover adds the failure. A turn that ends for any reason but the end of the turn fails the step.
+An agent step prompts an agent and reads its outputs from the reply.
 
-An agent or agent-gate step's last message must end with a JSON object holding its outputs. A harness that reports its background tasks through the AIR `asyncTasks` extension, as claude-agent-acp does, can end its turn while a command or a monitor it started in the background still runs, and carry on in a turn of its own once the task ends. The step then goes on until no task and no such turn is live, and the last message is the last one the agent wrote. While it waits, the step's `waiting` says for what, as in "2 background tasks: looprail-dev test affected, sleep 60", and its folder's `tasks.jsonl` records each task update. A wait that goes the step's `idle_limit` with no update fails the step, naming the tasks. A last message without the JSON when nothing is live fails the step as before, and with a harness that reports no background tasks, the error says so.
+- **Agent.** Inline or named: see [Agents](#agents).
+- **Prompt.** The brief with its references filled in, then a note listing the fields the final JSON must hold. A failover adds the failure.
+- **Reply.** The last message of an agent or agent-gate step must end with a JSON object holding its outputs.
+- **Cut short.** A turn that ends for any reason but the end of the turn fails the step.
+
+## Background tasks
+
+Some harnesses, such as claude-agent-acp, report background tasks through the AIR `asyncTasks` extension.
+
+- The harness can end its turn while a background command or monitor still runs, and carry on in a new turn once it ends.
+- The step goes on until no task and no such turn is live. The last message is the last one the agent wrote.
+- Meanwhile the step's `waiting` says what for, as in "2 background tasks: looprail-dev test affected, sleep 60".
+- `tasks.jsonl` in the step's folder records each task update.
+- A wait of `idle_limit` with no update fails the step, naming the tasks.
+- A last message without the JSON, with nothing live, fails the step. If the harness reports no background tasks, the error says so.
 
 {% examples "agent" %}
 

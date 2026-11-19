@@ -13,18 +13,29 @@ Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-An api step sends one HTTP request, and needs no agent, so a looprail that runs on a schedule can post to Slack or call a service by itself.
+An api step sends one HTTP request. It needs no agent, so a scheduled looprail can post to Slack or call a service by itself.
 
-- It requests `url` with `method` (`GET` when unset), `headers` and `body`. A string `body` is sent as written; a table, or any other value, is sent as JSON. A status outside 2xx fails the step, and the error holds the start of the answer.
-- Its outputs are `status_code`, an int, and `body`, the answer as text, plus the outputs it declares, picked by name from the JSON object the answer holds; the object's other fields are left out.
-- The full exchange is in `api.log` in the step's folder of the run folder.
-- In `body`, each string is a template. A string that is one reference alone takes the referenced value with its type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
+- **Request.** `url` with `method` (`GET` when unset), `headers` and `body`.
+- **Body.** A string is sent as written. A table, or any other value, is sent as JSON.
+- **Templates in `body`.** Each string is a template. A string that is one reference alone keeps the value's type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
+- **Failure.** A status outside 2xx fails the step. The error holds the start of the answer.
+- **Outputs.** `status_code`, an int, and `body`, the answer as text. Declared outputs are picked by name from the answer's JSON object, and its other fields are left out.
+- **Log.** `api.log`, in the step's folder of the run folder, holds the full exchange.
 
 ## Secrets
 
-A secret, such as a token, is never written in the file: the step references a variable of the environment looprail runs in, as `{{ env.<NAME> }}`. Only the request fields of an api or [`mcp`](mcp.md) step may hold one: `url`, `headers`, `body`, `command` and `arguments`. Anywhere else it fails at load, because those other fields end up in a prompt, a question or a shell command. A variable that is not set fails the step before it sends anything, naming the variable.
+A secret, such as a token, is never written in the file. Reference an environment variable instead: `{{ env.<NAME> }}`.
 
-The value of every variable a step references is hidden from all the step writes: its log, its live lines, its error and its outputs, and so the checkpoint, the `--std` events and `looprail status`. Each place it appears becomes `[env.<NAME>]`, as written, JSON-escaped or URL-escaped. An answer that echoes the token holds `[env.<NAME>]` in its place. A shell step that needs the variable reads it as `$NAME`, as from any environment.
+- **Where.** Only in the request fields of an api or [`mcp`](mcp.md) step: `url`, `headers`, `body`, `command` and `arguments`.
+- **Elsewhere** it fails at load, because other fields end up in a prompt, a question or a shell command.
+- **Unset.** The step fails before it sends anything, naming the variable.
+- **Shell steps** read the variable as `$NAME`.
+
+The value is hidden from everything the step writes:
+
+- Its log, live lines, error and outputs, and so the checkpoint, the `--std` events and `looprail status`.
+- Each copy becomes `[env.<NAME>]`, whether plain, JSON-escaped or URL-escaped.
+- An answer that echoes the token holds `[env.<NAME>]` in its place.
 
 <a id="example-api"></a>**An api step posts JSON with a token from looprail's environment, and reads an output from the JSON answer.** (`api`) Loads.
 

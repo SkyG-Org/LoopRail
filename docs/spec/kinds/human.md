@@ -13,7 +13,11 @@ Asks a person `ask`, offering `choices` when it has them. The reply is the outpu
 
 The [step fields](../steps.md#step-fields) table describes each field.
 
-The terminal UI, the `--web` page, a `question` event in `--std` mode or an MCP client asks the person. A front end shows `choices` as buttons, and an answer that names one with `action` sets `answer` to it; a person may still answer with text. The reply `stop`, in any case, ends the run at once, with no failover.
+A human step asks a person a question.
+
+- **Asked by** the terminal UI, the `--web` page, a `question` event in `--std` mode or an MCP client.
+- **Choices.** A front end shows `choices` as buttons. An answer naming one with `action` sets `answer` to it. Text answers still work.
+- **Stop.** The reply `stop`, in any letter case, ends the run at once, with no failover.
 
 <a id="example-human"></a>**A human step that offers two answers, and a step that runs only on one of them.** (`human`) Loads.
 

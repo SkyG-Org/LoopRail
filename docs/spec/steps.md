@@ -2,9 +2,13 @@
 
 # Steps
 
-A step is a table in the array `step.<name>`. Write each step as `[[step.<name>]]`, and its sub-tables after it, named after the step: `[step.<name>.outputs]` and `[step.<name>.questions.<question>]`. A second `[[step.<name>]]` with the same name fails with "two steps share the name".
+A step is a table in the array `step.<name>`.
 
-A step runs once every step in its `needs` has passed or been skipped. Steps that are ready run at the same time, up to the [limits](limits.md). The order of the file is only the order the steps are listed in.
+- **Writing.** `[[step.<name>]]`, then its sub-tables: `[step.<name>.outputs]` and `[step.<name>.questions.<question>]`.
+- **Names.** A second `[[step.<name>]]` fails with "two steps share the name".
+- **When.** A step runs once every step in its `needs` has passed or been skipped.
+- **In parallel.** Ready steps run at the same time, up to the [limits](limits.md).
+- **File order** is only the order steps are listed in.
 
 ### Step fields
 
@@ -48,7 +52,7 @@ Written as `[[step.<name>]]`. One step. Which fields it needs and may set depend
 
 ## Kinds
 
-Each kind has a page of its own, with the fields it needs and may set, the outputs it sets and its examples.
+Each kind has a page with its fields, the outputs it sets and its examples.
 
 | Kind | Fields it needs | Its optional fields | May declare outputs | Fails over to an agent | What it does |
 |---|---|---|---|---|---|
@@ -62,7 +66,10 @@ Each kind has a page of its own, with the fields it needs and may set, the outpu
 | [`mcp`](kinds/mcp.md) | `tool` | `url`, `headers`, `command`, `env` and `arguments` | yes | no | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. |
 | [`looprail`](kinds/looprail.md) | `looprail` | `override` | no | no | Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. |
 
-Every kind must set `description`, and may set `needs`, `when`, `cwd`, `failover`, `on_fail`, `max_loops`, `max_retries` and `for_each`, except `looprail`, which may not set `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`. A step that sets a field its kind does not have fails, naming the field, and so does one that leaves out a field its kind needs. These lists may not be empty: `run`, `accept_exit`, `agent.command` and `questions`, as well as an enum's `values` and a list's `items`.
+- Every kind must set `description`.
+- Every kind may set `needs`, `when`, `cwd`, `failover`, `on_fail`, `max_loops`, `max_retries` and `for_each`, except `looprail`, which may not set `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`.
+- A field the kind does not have fails, naming it. So does a missing field the kind needs.
+- These may not be empty: `run`, `accept_exit`, `agent.command`, `questions`, an enum's `values` and a list's `items`.
 
 <a id="example-wrong-kind-field"></a>**A step may not set another kind's fields.** (`wrong-kind-field`) Fails to load, breaking [`kind-has-no`](rules/steps.md#kind-has-no):
 
