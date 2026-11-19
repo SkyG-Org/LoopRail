@@ -67,6 +67,8 @@ func TestSharedRunResumesFromAnotherDir(t *testing.T) {
 	shared, project, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv(rundir.RunDirEnv, shared)
 	writeFile(t, filepath.Join(project, "x.toml"), `
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 
 [[step.check]]
