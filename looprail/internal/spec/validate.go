@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
@@ -24,8 +26,9 @@ type validator struct {
 	upstream map[string]map[string]bool
 }
 
-func validate(f *File) Errors {
+func validate(f *File, keys []toml.Key) Errors {
 	v := &validator{f: f, byName: map[string]*Step{}}
+	v.since(keys)
 	if strings.TrimSpace(f.Name) == "" {
 		v.add(v.f.nameField(), ruleNameRequired)
 	}

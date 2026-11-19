@@ -18,6 +18,8 @@ The `[metadata]` table says what the file is: the spec version it is written to,
 
 A looprail reads one spec version, {% .SpecVersion %}. It loads a file of the same major whose version is no higher than its own, so a looprail that reads 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1. A file of a higher version, or of a newer major, needs a newer looprail. A file of an older major needs migrating first. Each looprail a `looprail` step runs is checked against its own `spec_version`.
 
+Every field and every kind has the version it entered the format in, which the field tables show as Since, linked to the proposal that brought it in. A file may use only what exists at the `spec_version` it declares: one that sets a field, or uses a kind, of a higher version fails with [`spec-since`](#spec-since), naming the field and both versions. A file without `spec_version` is not checked.
+
 ## Config
 
 The `[config]` table holds settings for the whole file. A file without it loads with every setting off, and a key the table does not have fails, naming it.

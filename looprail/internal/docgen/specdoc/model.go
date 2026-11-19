@@ -15,7 +15,9 @@ import (
 )
 
 type row struct {
-	Key      string
+	Key string
+	// Place is the field's key in fields and spec.SinceTable.
+	Place    string
 	Type     string
 	Required bool
 	Desc     string
@@ -126,7 +128,7 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 		if f.Desc == "" {
 			m.fail("the field %s has an empty description in fields.go", path)
 		}
-		r := row{Key: key, Required: f.Required, Desc: f.Desc, Not: f.Not}
+		r := row{Key: key, Place: path, Required: f.Required, Desc: f.Desc, Not: f.Not}
 		if f.Not != "" {
 			tab.Rows = append(tab.Rows, r)
 			continue

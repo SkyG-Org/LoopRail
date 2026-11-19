@@ -22,6 +22,7 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 | [`name-required`](file.md#name-required) | [the file](file.md) | The file has no `name`, in `[metadata]` or at the top level, or a blank one. | yes |
 | [`no-steps`](file.md#no-steps) | [the file](file.md) | The file has no step. | yes |
 | [`spec-major`](file.md#spec-major) | [the file](file.md) | `spec_version` has a major other than the one this looprail reads. | yes |
+| [`spec-since`](file.md#spec-since) | [the file](file.md) | A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. | not known: no example |
 | [`spec-too-new`](file.md#spec-too-new) | [the file](file.md) | `spec_version` has the major this looprail reads, but is higher than the version it supports. | no |
 | [`spec-version-format`](file.md#spec-version-format) | [the file](file.md) | `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. | yes |
 | [`spec-version-required`](file.md#spec-version-required) | [the file](file.md) | `[metadata]` has no `spec_version`, or a blank one. | yes |
