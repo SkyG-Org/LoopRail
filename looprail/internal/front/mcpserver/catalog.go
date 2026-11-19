@@ -101,12 +101,18 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.guide)
 			}},
+		{"Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, or from unversioned when it has no [metadata], in order; it reads only that, so it works on a file that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource " + SpecURI + "/migrations/<version>. The answer ends with the call to make next.",
+			`{"file":".agents/looprails/release.toml"}`, migrationIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.migration)
+			}},
 	}
 }
 
 var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
 	"get_looprail_status", "provide_looprail_input", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
+	"get_looprail_migration",
 }
 
 const guideDesc = "How to run, write, update, stop and resume a looprail."
