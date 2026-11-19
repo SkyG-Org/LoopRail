@@ -117,7 +117,7 @@ looprail = "child.toml"
 		t.Run(size, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 			defer cancel()
-			args := []string{"--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", "--user-data-dir=" + filepath.Join(dir, "profile-"+size), "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom"}
+			args := []string{"--headless", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--user-data-dir=" + filepath.Join(dir, "profile-"+size), "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom"}
 			if dest := os.Getenv("LOOPRAIL_SCREENSHOTS"); dest != "" {
 				args = append(args, "--screenshot="+filepath.Join(dest, "looprail-"+size+".png"))
 			}

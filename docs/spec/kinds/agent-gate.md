@@ -18,6 +18,8 @@ An agent-gate prompts its agent as an [`agent`](agent.md) step does, waits on it
 <a id="example-allow-commands-agent"></a>**Only an agent-gate step has `allow_commands`: an agent step may run commands anyway.** (`allow-commands-agent`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
