@@ -271,6 +271,9 @@ type Derived struct {
 type File struct {
 	Name        string
 	Description string
+	// SpecVersion is the file's [metadata] spec_version, empty for a file
+	// that names itself at the top level.
+	SpecVersion string
 	Static      []Input
 	Derived     []Derived
 	// Steps holds the steps in file order.
@@ -296,6 +299,15 @@ type File struct {
 	// namedModels the decision models its steps name.
 	named       map[string]bool
 	namedModels map[string]bool
+	// metadata is set when the file has a [metadata] table.
+	metadata bool
+}
+
+func (f *File) nameField() string {
+	if f.metadata {
+		return "metadata.name"
+	}
+	return "name"
 }
 
 // inheritedNames are the named agents and decision models a looprail passes to
@@ -337,9 +349,16 @@ type Config struct {
 	EnableNix bool `toml:"enable_nix"`
 }
 
-type rawFile struct {
+type rawMetadata struct {
+	SpecVersion string `toml:"spec_version"`
 	Name        string `toml:"name"`
 	Description string `toml:"description"`
+}
+
+type rawFile struct {
+	Metadata    rawMetadata `toml:"metadata"`
+	Name        string      `toml:"name"`
+	Description string      `toml:"description"`
 	Inputs      struct {
 		Static  map[string]*Decl  `toml:"static"`
 		Derived map[string]string `toml:"derived"`
@@ -436,10 +455,7 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	if !src.JSON {
 		ord = tomlOrder(md)
 	}
-	errs := undecoded(md)
 	f := &File{
-		Name:        raw.Name,
-		Description: raw.Description,
 		Path:        src.Path,
 		Dir:         src.Dir,
 		Hash:        hex.EncodeToString(sum[:]),
@@ -450,6 +466,11 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 		named:       map[string]bool{},
 		namedModels: map[string]bool{},
 	}
+	errs, ok := f.readMetadata(md, &raw)
+	if !ok {
+		return nil, errs
+	}
+	errs = append(errs, undecoded(md)...)
 	errs = append(errs, f.build(&raw, ord)...)
 	if len(errs) == 0 {
 		errs = validate(f)
@@ -458,6 +479,61 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 		return nil, errs
 	}
 	return f, nil
+}
+
+// readMetadata takes the name, description and spec version from [metadata],
+// or the name and description from the top level of a file without it. It
+// returns false when the file's spec version is one this looprail cannot
+// read, so that nothing else about the file is reported.
+func (f *File) readMetadata(md toml.MetaData, raw *rawFile) (Errors, bool) {
+	if !md.IsDefined("metadata") {
+		f.Name, f.Description = raw.Name, raw.Description
+		return nil, true
+	}
+	m := raw.Metadata
+	f.metadata = true
+	f.Name, f.Description, f.SpecVersion = m.Name, m.Description, m.SpecVersion
+	var errs Errors
+	for _, key := range []string{"name", "description"} {
+		if md.IsDefined(key) {
+			errs = append(errs, at(key, ruleMetadataRoot))
+		}
+	}
+	if fe, ok := checkVersion(m.SpecVersion); fe != nil {
+		if !ok {
+			return Errors{*fe}, false
+		}
+		errs = append(errs, *fe)
+	}
+	return errs, true
+}
+
+const specVersionField = "metadata.spec_version"
+
+// checkVersion returns the error of a spec version this looprail does not
+// load, and false when the file is of a spec it cannot read at all.
+func checkVersion(s string) (*FieldError, bool) {
+	if strings.TrimSpace(s) == "" {
+		fe := at(specVersionField, ruleSpecRequired, Version)
+		return &fe, true
+	}
+	v, err := ParseVersion(s)
+	if err != nil {
+		fe := atErr(specVersionField, "", err)
+		return &fe, true
+	}
+	switch {
+	case v.Major > current.Major:
+		fe := at(specVersionField, ruleSpecMajor, v, current.Major, ", so upgrade looprail")
+		return &fe, false
+	case v.Major < current.Major:
+		fe := at(specVersionField, ruleSpecMajor, v, current.Major, fmt.Sprintf(". See migration %d.0.0 (get_looprail_migration)", current.Major))
+		return &fe, false
+	case !Supports(v):
+		fe := at(specVersionField, ruleSpecTooNew, v, Version)
+		return &fe, false
+	}
+	return nil, true
 }
 
 var typeErr = regexp.MustCompile(`^toml: (?:line (\d+) )?\(last key ("(?:[^"\\]|\\.)*")\): (.*)$`)
@@ -511,6 +587,10 @@ func undecoded(md toml.MetaData) Errors {
 			k = k[:4]
 			rule = ruleDecisionModelOnlyName
 			args = []any{stepDecisionModelField(k[3])}
+		case len(k) >= 2 && k[0] == "metadata":
+			k = k[:2]
+			rule = ruleMetadataKey
+			args = []any{k[1]}
 		case len(k) >= 2 && k[0] == "config":
 			k = k[:2]
 			rule = ruleConfigKey
