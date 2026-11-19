@@ -81,7 +81,7 @@ func (e *events) statuses(step string) []string {
 
 func load(t *testing.T, text string) *spec.File {
 	t.Helper()
-	f, err := spec.Parse([]byte("name = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +537,7 @@ func TestAgentFailover(t *testing.T) {
 	if err := writeFile(dir+"/b.md", "do it"); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("name = \"t\"\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

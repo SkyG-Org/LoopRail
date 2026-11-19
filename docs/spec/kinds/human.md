@@ -18,6 +18,8 @@ The terminal UI, the `--web` page, a `question` event in `--std` mode or an MCP 
 <a id="example-human"></a>**A human step that offers two answers, and a step that runs only on one of them.** (`human`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "ship"
 
 [[step.approve]]

@@ -8,6 +8,8 @@ import (
 
 func TestRunAsksForAModelTheHarnessOffers(t *testing.T) {
 	wf := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "pick"
 
 [[step.code]]
@@ -38,6 +40,8 @@ message = { type = "string", description = "The message." }
 
 func TestRunRefusesWhenNoModelIsPicked(t *testing.T) {
 	wf := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
 name = "pick"
 
 [[step.code]]

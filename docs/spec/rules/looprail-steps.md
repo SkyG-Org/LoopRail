@@ -7,6 +7,8 @@ Looprail steps, the files they run, and their overrides. Every rule is in the [i
 <a id="agents-redefine"></a>**`agents-redefine`**: A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`. This file, with the files below, fails with `step.c.looprail: child.toml defines agent "coder" with a different llm or lifetime`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -32,6 +34,8 @@ Do it.
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.code]]
@@ -51,6 +55,8 @@ model = "opus"
 <a id="decision-models-redefine"></a>**`decision-models-redefine`**: A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows. This file, with the files below, fails with `step.c.looprail: child.toml defines decision model "triage" with different llm rows`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.c]]
 kind = "looprail"
@@ -63,6 +69,8 @@ provider = "jev"
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.d]]
@@ -91,6 +99,8 @@ looprail = "child.toml"
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 ```
 
@@ -113,12 +123,16 @@ looprail = "middle.toml"
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 ```
 
 `middle.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "middle"
 
 [[step.c]]
@@ -150,6 +164,8 @@ agent = { command = ["claude-agent-acp"] }
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.a]]
@@ -176,6 +192,8 @@ match = { hard = true }
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.a]]
@@ -198,6 +216,8 @@ agent = { command = ["claude-agent-acp"] }
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.a]]
@@ -221,6 +241,8 @@ agent = { command = ["claude-agent-acp"] }
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.a]]
@@ -232,6 +254,8 @@ run = ["true"]
 <a id="override-reusable-inline"></a>**`override-reusable-inline`**: An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. This file, with the files below, fails with `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step; replace it with agent = { name = "<agent>" }`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.c]]
 kind = "looprail"
@@ -255,6 +279,8 @@ Do it.
 `child.toml`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "child"
 
 [[step.code]]
