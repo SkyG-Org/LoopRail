@@ -361,7 +361,7 @@ Set it to an absolute path and every project shares the folder. `runs` and `stat
 
 The repo's looprails live in `.agents/looprails/`. Run them from the main checkout, inside `nix develop`. Their shell steps call only `looprail-dev`, the build from when the shell was entered. After a change to `nix/dev/looprail-dev/`, re-enter `nix develop` (or `direnv reload`), or a loop runs the old command.
 
-Nothing commits or pushes unless the table says so, and nothing waits on GitHub CI. The coder agent keeps one session per ticket (`lifetime = "item"`). The other agents get one per step (`lifetime = "step"`).
+Nothing commits or pushes unless the table says so, and only `ci-fix.toml` waits on GitHub CI. The coder agent keeps one session per ticket (`lifetime = "item"`). The other agents get one per step (`lifetime = "step"`).
 
 | File                 | What it does                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -376,6 +376,7 @@ Nothing commits or pushes unless the table says so, and nothing waits on GitHub 
 | `wave-tickets.toml`  | Runs `single-ticket.toml` on each wave's open tickets at once, one wave after another.                           |
 | `plan-waves.toml`    | A Fable planner splits `task` or `issue` into tasks and waves. With `create_issue`, it files them.               |
 | `release.toml`       | On a clean main with gh logged in, builds and publishes the GitHub release `looprail-<version>`.                 |
+| `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
 
 - `implement.toml` takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those.
 - `review.toml` writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`, and posts nothing to GitHub.
@@ -383,6 +384,7 @@ Nothing commits or pushes unless the table says so, and nothing waits on GitHub 
 - `single-ticket.toml` runs `code.toml`, opens a draft pull request, and runs `docs-sync.toml` and `merge-main.toml`. It merges with a merge commit, which closes the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice. What the reviews left goes into one follow-up issue.
 - `wave-tickets.toml` starts a wave once every earlier ticket is closed, and reports in `.tmp/waves/report.md`.
 - `plan-waves.toml` prints its plan to `.tmp/scope/plan.md`. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. It gives back the `waves` string `wave-tickets.toml` takes.
+- `ci-fix.toml` does nothing when main's CI is green. Otherwise it runs `code.toml` on `fix/ci/<short sha>` with the failing jobs and logs as the task, opens a draft pull request, and dispatches `main-checks` on the branch. A red run goes back to the coder at most 20 times; a run it cannot judge, such as gh failing or a timeout, stops the loop instead. It merges with a merge commit only once every job passed on the branch's pushed commit, then removes the worktree and branch.
 - `release.toml` fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main.
 
 ```
