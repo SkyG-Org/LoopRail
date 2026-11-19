@@ -1727,6 +1727,33 @@
   "$id": "https://raw.githubusercontent.com/SkyG-Org/LoopRail/main/looprail/looprail.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "metadata"
+        ]
+      },
+      "then": {
+        "properties": {
+          "description": false,
+          "name": false
+        }
+      }
+    }
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "metadata"
+      ]
+    },
+    {
+      "required": [
+        "name"
+      ]
+    }
+  ],
   "description": "A looprail file, as TOML decodes it or as JSON writes it.",
   "properties": {
     "agents": {
@@ -1761,7 +1788,7 @@
       "type": "object"
     },
     "description": {
-      "description": "One sentence on what the looprail does. `looprail list` shows it.",
+      "description": "One sentence on what the looprail does, in a file without `[metadata]`. Use `metadata.description` instead; a file may not set both.",
       "type": "string"
     },
     "harnesses": {
@@ -1825,8 +1852,33 @@
       },
       "type": "object"
     },
+    "metadata": {
+      "additionalProperties": false,
+      "description": "What the file is: the spec version it is written to, its name and its description.",
+      "properties": {
+        "description": {
+          "description": "One sentence on what the looprail does. `looprail list` shows it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The looprail's name. A looprail read from stdin names its run folder with it.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "spec_version": {
+          "description": "The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions).",
+          "pattern": "^0\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spec_version",
+        "name"
+      ],
+      "type": "object"
+    },
     "name": {
-      "description": "The looprail's name. A looprail read from stdin names its run folder with it.",
+      "description": "The looprail's name, in a file without `[metadata]`. Use `metadata.name` instead; a file may not set both.",
       "pattern": "\\S",
       "type": "string"
     },
@@ -1855,7 +1907,6 @@
     }
   },
   "required": [
-    "name",
     "step"
   ],
   "title": "looprail",

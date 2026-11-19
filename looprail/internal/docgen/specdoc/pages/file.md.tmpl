@@ -1,6 +1,23 @@
 A looprail is TOML, or JSON for a file named `.json` or a document on stdin that starts with `{`. The whole file, every brief it reads and every looprail it runs are checked before anything is asked or run. A file that is not valid exits 2, and each error names its field. A field that takes a whole number also takes one written as a float, such as `2.0` in TOML or JSON, since a JSON Schema counts it as an integer; `2.5` fails, naming the field.
 
 {% table "" %}
+## Metadata
+
+The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. A file with `[metadata]` must set `spec_version` and `name` there, and may not also set `name` or `description` at the top level. A file without it still loads from its top-level `name` and `description`, with no spec version; that form is going away.
+
+{% table "metadata" %}
+{% examples "metadata" %}
+
+### Versions
+
+`spec_version` is `MAJOR.MINOR.PATCH`, with no leading `v`, no pre-release and no part left out. Each part means what it means in semantic versioning:
+
+- **Patch.** A fix to the spec's text or a check that changes no valid file.
+- **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
+- **Major.** A change that makes some valid file fail, or mean something else.
+
+A looprail reads one spec version, {% .SpecVersion %}. It loads a file of the same major whose version is no higher than its own, so a looprail that reads 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1. A file of a higher version, or of a newer major, needs a newer looprail. A file of an older major needs migrating first, and the error names the migration. Each looprail a `looprail` step runs is checked against its own `spec_version`.
+
 ## Config
 
 The `[config]` table holds settings for the whole file. A file without it loads with every setting off, and a key the table does not have fails, naming it.
@@ -32,7 +49,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 A JSON looprail holds the same fields. `step` is an object of step name to step, and a step may also be a list holding one object, as TOML decodes `[[step.<name>]]`, so the JSON of a decoded TOML file loads:
 
 ```json
-{"name": "hello", "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
+{"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
 ```
 
 JSON is turned into the same TOML document before it is decoded, so both give the same errors with the same field names. `null` is not allowed anywhere.

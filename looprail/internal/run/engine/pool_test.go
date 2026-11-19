@@ -179,7 +179,14 @@ func TestTheRunClosesEveryPooledSession(t *testing.T) {
 	text := named("item") + coderStep("a", "") + "\n[agents.fixer]\nlifetime = \"run\"\n\n[[agents.fixer.llm]]\nprovider = \"codex\"\n" +
 		"\n[[step.b]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { name = \"fixer\" }\nbrief = \"b.md\"\n"
 	p := newPoolRun(t, text)
-	p.runner.fn["a"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("broken")} }
+	p.runner.fn["a"] = func(context.Context, *Task, int) Result {
+		waitfor.WaitFor(t, "step b to start its session", func() bool {
+			p.runner.mu.Lock()
+			defer p.runner.mu.Unlock()
+			return len(p.runner.sessions) == 2
+		})
+		return Result{Err: errors.New("broken")}
+	}
 	p.run()
 	if len(p.runner.sessions) != 2 {
 		t.Fatalf("%d sessions started, want 2", len(p.runner.sessions))

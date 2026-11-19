@@ -51,9 +51,46 @@ enable_flakes = true
 {"name": "x", "step": {"a": "shell"}}
 ```
 
-<a id="name-required"></a>**`name-required`**: The file has no `name`, or a blank one. This file fails with `name: is required`:
+<a id="metadata-and-root"></a>**`metadata-and-root`**: The file sets `name` or `description` both at the top level and in `[metadata]`. This file fails with `name: is set both here and in [metadata]; set it only in [metadata]`:
 
 ```toml
+name = "x"
+[metadata]
+spec_version = "0.1.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="metadata-unknown-key"></a>**`metadata-unknown-key`**: `[metadata]` sets a key the table does not have. This file fails with `metadata.version: "version" is not a metadata key; use spec_version, name or description`:
+
+```toml
+[metadata]
+spec_version = "0.1.0"
+name = "x"
+version = "1"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="name-required"></a>**`name-required`**: The file has no `name`, in `[metadata]` or at the top level, or a blank one. This file fails with `name: is required`:
+
+```toml
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+This file fails with `metadata.name: is required`:
+
+```toml
+[metadata]
+spec_version = "0.1.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
@@ -64,6 +101,53 @@ run = ["true"]
 
 ```toml
 name = "x"
+```
+
+<a id="spec-major"></a>**`spec-major`**: `spec_version` has a major other than the one this looprail reads. This file fails with `metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail`:
+
+```toml
+[metadata]
+name = "x"
+spec_version = "1.0.0"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.2.0; this looprail supports up to 0.1.0, so upgrade looprail`:
+
+```toml
+[metadata]
+name = "x"
+spec_version = "0.2.0"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.1.0"`:
+
+```toml
+[metadata]
+name = "x"
+spec_version = "v0.1"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.1.0"`:
+
+```toml
+[metadata]
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
 ```
 
 <a id="step-twice"></a>**`step-twice`**: Two `[[step.<name>]]` tables share a name. Adding this to the end of the [base file](README.md#base-file) fails with `step.a: two steps share the name "a"`:

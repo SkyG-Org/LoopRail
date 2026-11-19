@@ -10,8 +10,9 @@ A looprail file, as TOML decodes it or as JSON writes it.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `name` | string | yes | The looprail's name. A looprail read from stdin names its run folder with it. Must not be blank. |
-| `description` | string |  | One sentence on what the looprail does. `looprail list` shows it. |
+| `metadata` | [metadata](#metadata-fields) |  | The file's spec version, name and description. See [Metadata](#metadata). |
+| `name` | string |  | The looprail's name, in a file without `[metadata]`. Use `metadata.name` instead; a file may not set both. Must not be blank. Required when the file has no `[metadata]`. |
+| `description` | string |  | One sentence on what the looprail does, in a file without `[metadata]`. Use `metadata.description` instead; a file may not set both. |
 | `inputs` | [inputs](inputs.md#inputs-fields) |  | The inputs the looprail takes. |
 | `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
 | `harnesses` | table of `<name>` to [harness](agents.md#harness-fields) |  | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
@@ -19,6 +20,44 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `step` | table of `<name>` to [step](steps.md#step-fields) | yes | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
 | `limits` | [limits](limits.md#limits-fields) |  | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
 | `config` | [config](#config-fields) |  | Settings for the whole file. See [Config](#config). |
+
+## Metadata
+
+The `[metadata]` table says what the file is: the spec version it is written to, its name and its description. A file with `[metadata]` must set `spec_version` and `name` there, and may not also set `name` or `description` at the top level. A file without it still loads from its top-level `name` and `description`, with no spec version; that form is going away.
+
+### Metadata fields
+
+Written as `[metadata]`. What the file is: the spec version it is written to, its name and its description.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `spec_version` | string | yes | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.1.0: no leading `v`, no pre-release and no part left out. |
+| `name` | string | yes | The looprail's name. A looprail read from stdin names its run folder with it. Must not be blank. |
+| `description` | string |  | One sentence on what the looprail does. `looprail list` shows it. |
+
+<a id="example-metadata"></a>**A file that says which spec it is written to.** (`metadata`) Loads.
+
+```toml
+[metadata]
+spec_version = "0.1.0"
+name = "hello"
+description = "Prints a greeting."
+
+[[step.hello]]
+kind = "shell"
+description = "Prints a greeting."
+run = ["echo hello"]
+```
+
+### Versions
+
+`spec_version` is `MAJOR.MINOR.PATCH`, with no leading `v`, no pre-release and no part left out. Each part means what it means in semantic versioning:
+
+- **Patch.** A fix to the spec's text or a check that changes no valid file.
+- **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
+- **Major.** A change that makes some valid file fail, or mean something else.
+
+A looprail reads one spec version, 0.1.0. It loads a file of the same major whose version is no higher than its own, so a looprail that reads 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1. A file of a higher version, or of a newer major, needs a newer looprail. A file of an older major needs migrating first, and the error names the migration. Each looprail a `looprail` step runs is checked against its own `spec_version`.
 
 ## Config
 
@@ -35,6 +74,8 @@ Written as `[config]`.
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "config"
 
 [config]
@@ -70,7 +111,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 A JSON looprail holds the same fields. `step` is an object of step name to step, and a step may also be a list holding one object, as TOML decodes `[[step.<name>]]`, so the JSON of a decoded TOML file loads:
 
 ```json
-{"name": "hello", "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
+{"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
 ```
 
 JSON is turned into the same TOML document before it is decoded, so both give the same errors with the same field names. `null` is not allowed anywhere.
@@ -82,6 +123,8 @@ Every load error names its field, by its path in the file: `step.code.outputs.me
 <a id="example-unknown-field"></a>**A field the format does not have fails, naming it.** (`unknown-field`) Fails to load, breaking [`unknown-field`](rules/file.md#unknown-field):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "typo"
 
 [[step.hello]]
@@ -98,6 +141,8 @@ step.hello.nedes: unknown field
 <a id="example-quoted-name"></a>**A name that is not a plain name is quoted in errors and references.** (`quoted-name`) Fails to load, breaking [`run-empty`](rules/steps.md#run-empty):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "quoted"
 
 [[step."needs work"]]
