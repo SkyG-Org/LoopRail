@@ -87,6 +87,8 @@ ask = "Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}"
 		Name: "unknown-field", Section: "errors", Rule: "unknown-field",
 		Title: "A field the format does not have fails, naming it.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "typo"
 
 [[step.hello]]
@@ -102,6 +104,8 @@ nedes = ["other"]
 		Name: "quoted-name", Section: "errors", Rule: "run-empty",
 		Title: "A name that is not a plain name is quoted in errors and references.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "quoted"
 
 [[step."needs work"]]
@@ -1060,9 +1064,26 @@ go = { type = "bool", description = "Whether to run it." }
 		SchemaRejects: true,
 	},
 	{
+		Name: "metadata", Section: "metadata",
+		Title: "A file that says which spec it is written to.",
+		TOML: `
+[metadata]
+spec_version = "0.1.0"
+name = "hello"
+description = "Prints a greeting."
+
+[[step.hello]]
+kind = "shell"
+description = "Prints a greeting."
+run = ["echo hello"]
+`,
+	},
+	{
 		Name: "config", Section: "config",
 		Title: "Turning a setting on.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "config"
 
 [config]

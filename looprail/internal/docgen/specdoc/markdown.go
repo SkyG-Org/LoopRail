@@ -85,6 +85,7 @@ func (m *model) renderer(exs []example) (*renderer, error) {
 		"CurrentRunDirEnv": kinds.CurrentRunDirEnv,
 		"Common":           r.commonFields(),
 		"Denied":           spec.KindDenies[spec.KindLooprail],
+		"SpecVersion":      spec.Version,
 	}
 	return r, nil
 }
