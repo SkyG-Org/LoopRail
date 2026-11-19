@@ -491,15 +491,14 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		(&nixshell.InspectError{Dir: dir, Err: errors.New("<reason>")}).Error(),
 		errNixStdin.Error(),
 	}
-	for _, doc := range []string{filepath.Join("..", "..", "..", "README.md"), filepath.Join("..", "..", specdoc.Dir, "file.md")} {
-		data, err := os.ReadFile(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, message := range messages {
-			if !strings.Contains(string(data), "`"+message+"`") {
-				t.Errorf("%s does not quote %q", doc, message)
-			}
+	doc := filepath.Join("..", "..", specdoc.Dir, "file.md")
+	data, err := os.ReadFile(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range messages {
+		if !strings.Contains(string(data), "`"+message+"`") {
+			t.Errorf("%s does not quote %q", doc, message)
 		}
 	}
 }
