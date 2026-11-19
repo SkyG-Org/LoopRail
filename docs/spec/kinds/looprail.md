@@ -25,10 +25,10 @@ The [step fields](../steps.md#step-fields) table describes each field.
 
 Written as `[[step.<name>.override]]`, after its `[[step.<name>]]`.
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `match` | table of `<field>` to any value | yes | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
-| `agent` | [agent](../agents.md#agent-fields) | yes | The agent that replaces theirs. A later override that matches wins. |
+| Field | Type | Required | Since | Description |
+|---|---|---|---|---|
+| `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0001.md) | The item fields the override applies to: every key must equal the item's field of that name. Must not be empty. Each value is a string, a number, or true or false. |
+| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0001.md) | The agent that replaces theirs. A later override that matches wins. |
 
 <a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches.** (`looprail-step`) Loads.
 

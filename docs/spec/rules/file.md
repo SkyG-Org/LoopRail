@@ -117,6 +117,8 @@ description = "Runs a."
 run = ["true"]
 ```
 
+<a id="spec-since"></a>**`spec-since`**: A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. No example: every field and kind entered the format in 0.1.0, so no file this looprail loads can break it.
+
 <a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.2.0; this looprail supports up to 0.1.0, so upgrade looprail`:
 
 ```toml
