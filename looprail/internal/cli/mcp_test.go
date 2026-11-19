@@ -211,15 +211,15 @@ func readPID(t *testing.T, path string) int {
 }
 
 var toolNames = []string{
-	"cancel_looprail", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide", "get_looprail_status",
+	"cancel_looprail", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide", "get_looprail_migration", "get_looprail_status",
 	"list_looprails", "provide_looprail_input", "resume_looprail", "start_looprail", "validate_looprail",
 }
 
 func TestMCPToolsAndResources(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	good := writeProjectLooprail(t, project, "good.toml", "name = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
-	bad := writeProjectLooprail(t, project, "bad.toml", "name = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
+	good := writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"good\"\n\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	bad := writeProjectLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
 	h := startMCP(t, project)
 
 	if !strings.Contains(h.sess.InitializeResult().Instructions, "provide_looprail_input") {
