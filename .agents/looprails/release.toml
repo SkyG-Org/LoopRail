@@ -1,3 +1,5 @@
+[metadata]
+spec_version = "0.1.0"
 name = "release"
 description = "Releases looprail from main when it changed since the last looprail release: syncs and pushes the docs, writes the notes, builds the binaries and publishes a GitHub release."
 

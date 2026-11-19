@@ -16,6 +16,8 @@ The check errs on the side of a load error, so it rejects some safe forms too, s
 <a id="example-shell-glued"></a>**A reference is one quoted word, which may be glued to plain text outside quotes. A list after a flag repeats the flag.** (`shell-glued`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -42,6 +44,8 @@ run = [
 <a id="example-shell-in-quotes"></a>**A reference inside the command's own quotes fails: it is quoted for you.** (`shell-in-quotes`) Fails to load, breaking [`shell-in-quotes`](rules/shell.md#shell-in-quotes):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -60,6 +64,8 @@ step.a.run[0]: {{ inputs.title }} is inside quotes; a reference is quoted for yo
 <a id="example-shell-substitution"></a>**A reference after `$(`, a backtick, `${` and the like fails, because the shell quotes afresh inside them.** (`shell-substitution`) Fails to load, breaking [`shell-nested`](rules/shell.md#shell-nested):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -78,6 +84,8 @@ step.a.run[0]: {{ inputs.pr }} comes after a $(, ${, $((, backtick or similar, i
 <a id="example-shell-pipe"></a>**Use a pipe where a `"$(...)"` would hold a reference.** (`shell-pipe`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -92,6 +100,8 @@ run = ["gh pr view {{ inputs.pr }} --json state --jq .state | grep -qx MERGED"]
 <a id="example-shell-comment"></a>**A reference after a `#` comment fails.** (`shell-comment`) Fails to load, breaking [`shell-comment`](rules/shell.md#shell-comment):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -110,6 +120,8 @@ step.a.run[0]: {{ inputs.title }} comes after a # comment, inside which the shel
 <a id="example-shell-dollar"></a>**A reference right after a `$` or a `\` fails.** (`shell-dollar`) Fails to load, breaking [`shell-dollar`](rules/shell.md#shell-dollar):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -128,6 +140,8 @@ step.a.run[0]: {{ inputs.var }} follows a $, which would change its quoting
 <a id="example-shell-heredoc"></a>**A reference in or after a here-document fails.** (`shell-heredoc`) Fails to load, breaking [`shell-heredoc`](rules/shell.md#shell-heredoc):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -146,6 +160,8 @@ step.a.run[0]: {{ inputs.body }} is inside a here-document, where quoting does n
 <a id="example-shell-continued"></a>**A reference after a backslash-newline fails.** (`shell-continued`) Fails to load, breaking [`shell-continued`](rules/shell.md#shell-continued):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]

@@ -8,6 +8,8 @@ var sectionExamples = []example{
 		Name: "smallest", Section: "start",
 		Title: "The smallest looprail: one shell step.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "hello"
 
 [[step.hello]]
@@ -20,6 +22,8 @@ run = ["echo hello"]
 		Name: "change", Section: "start",
 		Title: "Inputs, a derived input, an agent, a review gate that sends its findings ahead, and a person at the end.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "change"
 description = "One change, coded, reviewed and fixed."
 
@@ -120,6 +124,8 @@ run = []
 		Name: "input-types", Section: "inputs",
 		Title: "Each input type, with its bounds. An input with a default is optional.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
@@ -142,6 +148,8 @@ run = ["echo {{ inputs.title }} {{ inputs.branch }} {{ inputs.draft }} {{ inputs
 		Name: "input-list", Section: "inputs", Rule: "type",
 		Title: "An input cannot be a list.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
@@ -159,6 +167,8 @@ run = ["echo {{ inputs.issues }}"]
 		Name: "bad-default", Section: "inputs", Rule: "default",
 		Title: "A default must check out against its declaration.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
@@ -175,6 +185,8 @@ run = ["echo {{ inputs.slug }}"]
 		Name: "derived-from-step", Section: "inputs", Rule: "derived-ref",
 		Title: "A derived input may reference only static inputs.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.derived]
@@ -191,6 +203,8 @@ run = ["true"]
 		Name: "wrong-kind-field", Section: "steps", Rule: "kind-has-no",
 		Title: "A step may not set another kind's fields.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -206,6 +220,8 @@ ask = "Go on?"
 		Name: "missing-kind-field", Section: "steps", Rule: "kind-needs",
 		Title: "A step must set its kind's fields.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -220,6 +236,8 @@ run = ["test -f done"]
 		Name: "empty-accept-exit", Section: "shell-gate", Rule: "accept-exit-empty",
 		Title: "An empty list is rejected where the step could never work with one.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -235,6 +253,8 @@ accept_exit = []
 		Name: "decision-model", Section: "decision-model",
 		Title: "A decision-model step that gives each open issue a category, for an agent to report on.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 
@@ -282,6 +302,8 @@ report = { type = "string", description = "The report, as Markdown.", min_length
 		Name: "human", Section: "human",
 		Title: "A human step that offers two answers, and a step that runs only on one of them.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "ship"
 
 [[step.approve]]
@@ -302,6 +324,8 @@ run = ["echo shipping"]
 		Name: "agent-env", Section: "agent",
 		Title: "An agent step's `env` is merged over the environment the harness gets.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -317,6 +341,8 @@ env = { ANTHROPIC_BASE_URL = "http://localhost:1985", ANTHROPIC_API_KEY = "" }
 		Name: "agent-idle-limit", Section: "agent",
 		Title: "An agent step that may wait on its background tasks for up to 3 hours with no update, and a review that may wait without limit.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -341,6 +367,8 @@ idle_limit = "unlimited"
 		Name: "idle-limit", Section: "agent", Rule: "idle-limit",
 		Title: "`idle_limit` is a duration with its unit, or `unlimited`.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -358,6 +386,8 @@ idle_limit = "90"
 		Name: "env-reserved", Section: "agent", Rule: "env-reserved",
 		Title: "A step's `env` may not set a variable looprail uses itself.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.code]]
@@ -375,6 +405,8 @@ env = { PATH = "/opt/bin" }
 		Name: "env-shell", Section: "shell", Rule: "kind-has-no",
 		Title: "Only agent and agent-gate steps have `env`.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -390,6 +422,8 @@ env = { DEBUG = "1" }
 		Name: "allow-commands-agent", Section: "agent-gate", Rule: "kind-has-no",
 		Title: "Only an agent-gate step has `allow_commands`: an agent step may run commands anyway.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -407,6 +441,8 @@ allow_commands = true
 		Name: "failover-agent", Section: "failure", Rule: "failover-agent",
 		Title: "Only an agent or agent-gate step can fail over to an agent.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "kinds"
 
 [[step.a]]
@@ -422,6 +458,8 @@ failover = "agent"
 		Name: "api", Section: "api",
 		Title: "An api step posts JSON with a token from looprail's environment, and reads an output from the JSON answer.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "notify"
 
 [inputs.static]
@@ -449,6 +487,8 @@ run = ["echo {{ steps.post.outputs.id }} {{ steps.post.outputs.status_code }}"]
 		Name: "mcp", Section: "mcp",
 		Title: "Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "post"
 
 [[step.post]]
@@ -475,6 +515,8 @@ arguments = { owner = "SkyG-Org", repo = "LoopRail", state = "OPEN" }
 		Name: "env-ref-place", Section: "api", Rule: "env-ref-place",
 		Title: "`env` may not be referenced outside an api or mcp step's request; a shell command reads the variable as `$NAME`.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "leak"
 
 [[step.show]]
@@ -488,6 +530,8 @@ run = ["echo {{ env.NOTES_TOKEN }}"]
 		Name: "mcp-server", Section: "mcp", Rule: "mcp-server",
 		Title: "An mcp step reaches its server at `url` or starts it with `command`, never both.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "post"
 
 [[step.post]]
@@ -503,6 +547,8 @@ tool = "slack_post"
 		Name: "shell-outputs", Section: "outputs",
 		Title: "A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.pr]]
@@ -531,6 +577,8 @@ files = { type = "list", description = "The paths of the changed files." }
 		Name: "output-default", Section: "outputs", Rule: "output-default",
 		Title: "An output has no default.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.a]]
@@ -548,6 +596,8 @@ n = { type = "int", description = "The n.", default = 0 }
 		Name: "description-required", Section: "outputs", Rule: "description-required",
 		Title: "A declared output says what it holds, as every static input and step says what it is for.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.count]]
@@ -565,6 +615,8 @@ n = { type = "int" }
 		Name: "human-outputs", Section: "outputs", Rule: "kind-has-no",
 		Title: "A human step's output is `answer`, which its kind sets, so it declares none.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.ask]]
@@ -582,6 +634,8 @@ answer = { type = "string", description = "The answer." }
 		Name: "verdict-declared", Section: "outputs", Rule: "verdict-declared",
 		Title: "An agent-gate's `verdict` is its own output, and may not be declared.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "outputs"
 
 [[step.review]]
@@ -601,6 +655,8 @@ verdict = { type = "string", description = "The verdict." }
 		Name: "unreachable", Section: "references", Rule: "unreachable",
 		Title: "A step can reference only the steps it needs, directly or through others.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "refs"
 
 [[step.a]]
@@ -622,6 +678,8 @@ run = ["echo {{ steps.a.outputs.n }}"]
 		Name: "no-such-output", Section: "references", Rule: "no-such-output",
 		Title: "A reference to an output the step does not have fails, listing the ones it has.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "refs"
 
 [[step.a]]
@@ -641,6 +699,8 @@ run = ["echo {{ steps.a.outputs.name }}"]
 		Name: "when", Section: "when",
 		Title: "`when` compares references with literals, and combines them with `&&`, `||` and `!`.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
@@ -664,6 +724,8 @@ run = ["echo done"]
 		Name: "when-enum", Section: "when", Rule: "when-enum-value",
 		Title: "Comparing an enum with a string that is not one of its values fails at load.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
@@ -681,6 +743,8 @@ run = ["echo done"]
 		Name: "when-types", Section: "when", Rule: "when-compare-types",
 		Title: "Comparing two known types that differ fails at load.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
@@ -698,6 +762,8 @@ run = ["echo done"]
 		Name: "for-each-field", Section: "for_each", Rule: "no-such-item-field",
 		Title: "When the items declare their fields, `each.<field>` is checked at load.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "each"
 
 [[step.list]]
@@ -721,6 +787,8 @@ run = ["gofmt -l {{ each.name }}"]
 		Name: "for-each-entries", Section: "for_each",
 		Title: "A for_each step's `outputs` are its entries: each item's fields plus the outputs the step set for it.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "each"
 
 [[step.list]]
@@ -754,6 +822,8 @@ run = ["echo {{ each.path }}"]
 		Name: "shell-glued", Section: "shell-quoting",
 		Title: "A reference is one quoted word, which may be glued to plain text outside quotes. A list after a flag repeats the flag.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -781,6 +851,8 @@ run = [
 		Name: "shell-in-quotes", Section: "shell-quoting", Rule: "shell-in-quotes",
 		Title: "A reference inside the command's own quotes fails: it is quoted for you.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -797,6 +869,8 @@ run = ["echo \"title: {{ inputs.title }}\""]
 		Name: "shell-substitution", Section: "shell-quoting", Rule: "shell-nested",
 		Title: "A reference after `$(`, a backtick, `${` and the like fails, because the shell quotes afresh inside them.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -813,6 +887,8 @@ run = ["test \"$(gh pr view {{ inputs.pr }} --json state --jq .state)\" = MERGED
 		Name: "shell-pipe", Section: "shell-quoting",
 		Title: "Use a pipe where a `\"$(...)\"` would hold a reference.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -828,6 +904,8 @@ run = ["gh pr view {{ inputs.pr }} --json state --jq .state | grep -qx MERGED"]
 		Name: "shell-comment", Section: "shell-quoting", Rule: "shell-comment",
 		Title: "A reference after a `#` comment fails.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -844,6 +922,8 @@ run = ["true # it's {{ inputs.title }}"]
 		Name: "shell-dollar", Section: "shell-quoting", Rule: "shell-dollar",
 		Title: "A reference right after a `$` or a `\\` fails.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -860,6 +940,8 @@ run = ["echo ${{ inputs.var }}"]
 		Name: "shell-heredoc", Section: "shell-quoting", Rule: "shell-heredoc",
 		Title: "A reference in or after a here-document fails.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -876,6 +958,8 @@ run = ["cat <<EOF > out.txt\n{{ inputs.body }}\nEOF"]
 		Name: "shell-continued", Section: "shell-quoting", Rule: "shell-continued",
 		Title: "A reference after a backslash-newline fails.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
@@ -892,6 +976,8 @@ run = ["gh issue create \\\n  --title {{ inputs.title }}"]
 		Name: "loop-back", Section: "failure",
 		Title: "A failure sends the run back to the step itself or one upstream of it, `max_loops` times at most.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.build]]
@@ -912,6 +998,8 @@ max_loops = 2
 		Name: "ahead-no-max-loops", Section: "failure", Rule: "ahead-max-loops",
 		Title: "A gate that sends its rejection ahead must set `max_loops`.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.check]]
@@ -933,6 +1021,8 @@ run = ["make fix"]
 		Name: "ahead-not-gate", Section: "failure", Rule: "on-fail-ahead",
 		Title: "Only a gate without for_each may send its failure ahead.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.build]]
@@ -954,6 +1044,8 @@ run = ["make fix"]
 		Name: "max-loops-alone", Section: "failure", Rule: "max-loops-alone",
 		Title: "`max_loops` needs an `on_fail` to cap.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "failure"
 
 [[step.build]]
@@ -969,6 +1061,8 @@ max_loops = 3
 		Name: "looprail-step", Section: "looprail",
 		Title: "A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.plan]]
@@ -997,7 +1091,9 @@ needs = ["changes"]
 run = ["echo {{ steps.changes.status }}"]
 `,
 		Files: map[string]string{
-			"looprails/change.toml": `name = "change"
+			"looprails/change.toml": `[metadata]
+spec_version = "0.1.0"
+name = "change"
 
 [inputs.static]
 issue = { type = "int", description = "The issue." }
@@ -1016,6 +1112,8 @@ brief = "code.md"
 		Name: "looprail-override-step", Section: "looprail", Rule: "override-step",
 		Title: "An override can only replace an agent.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.change]]
@@ -1027,7 +1125,7 @@ looprail = "change.toml"
 match = { hard = true }
 kind = "shell"
 `,
-		Files:         map[string]string{"change.toml": "name = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
+		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
 		Err:           "step.change.override.kind: an override can only replace an agent; it cannot add, remove or reorder a step",
 		SchemaRejects: true,
 	},
@@ -1035,6 +1133,8 @@ kind = "shell"
 		Name: "looprail-self", Section: "looprail", Rule: "looprail-self",
 		Title: "A looprail may not run itself.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "loop"
 
 [[step.again]]
@@ -1048,6 +1148,8 @@ looprail = "looprail.toml"
 		Name: "looprail-has-no", Section: "looprail", Rule: "kind-has-no",
 		Title: "A looprail step has none of the fields of the other kinds, and no `when`, `cwd`, `failover`, `on_fail` or `max_loops`.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "batch"
 
 [[step.change]]
@@ -1059,7 +1161,7 @@ when = "{{ inputs.go }}"
 [inputs.static]
 go = { type = "bool", description = "Whether to run it." }
 `,
-		Files:         map[string]string{"change.toml": "name = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
+		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
 		Err:           "step.change.when: a looprail step has no when",
 		SchemaRejects: true,
 	},
@@ -1099,6 +1201,8 @@ run = ["true"]
 		Name: "limits", Section: "limits",
 		Title: "Limits by key.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "limits"
 
 [limits.shell]
@@ -1120,6 +1224,8 @@ run = ["true"]
 		Name: "limits-provider", Section: "limits", Rule: "provider",
 		Title: "A decision-model limit must name a provider.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "limits"
 
 [limits.decision-model.gpt]
@@ -1137,6 +1243,8 @@ run = ["true"]
 		Name: "named-agents", Section: "agents",
 		Title: "A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "code-loop"
 
 [agents.coder]
@@ -1189,6 +1297,8 @@ max_loops = 2
 		Name: "harnesses", Section: "agents",
 		Title: "An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "triage"
 
 [harnesses.amp]
@@ -1226,6 +1336,8 @@ accept = "ok"
 		Name: "nested-agents", Section: "agents",
 		Title: "A looprail step whose looprail names the coder of the file that runs it: with `lifetime = \"item\"`, each item has one coder session, shared with the steps it runs.",
 		TOML: `
+[metadata]
+spec_version = "0.1.0"
 name = "tickets"
 
 [agents.coder]
@@ -1254,7 +1366,7 @@ for_each = "{{ steps.list.outputs.tickets }}"
 looprail = "implement.toml"
 `,
 		Files: map[string]string{
-			"implement.toml": "name = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = { name = \"coder\" }\nbrief = \"code.md\"\n",
+			"implement.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = { name = \"coder\" }\nbrief = \"code.md\"\n",
 			"code.md":        "Implement the ticket.\n",
 		},
 	},

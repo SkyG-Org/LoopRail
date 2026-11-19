@@ -172,6 +172,8 @@ Each group of rules has a page, and each rule is shown there with its examples. 
 <a id="base-file"></a>Most examples on the rule pages add to this file, which loads:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "shell"
