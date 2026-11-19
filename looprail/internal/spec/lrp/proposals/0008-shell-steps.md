@@ -1,7 +1,7 @@
 ---
 lrp: 8
 title: Shell steps
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

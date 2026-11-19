@@ -1,7 +1,7 @@
 ---
 lrp: 19
 title: Conditional steps
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

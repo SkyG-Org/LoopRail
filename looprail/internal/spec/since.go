@@ -34,7 +34,7 @@ var SinceTable = sinceByLRP("0.1.0", map[int][]string{
 	6:  {"step", "step.kind", "step.description", "step.needs", "step.cwd", "step.env", "step.provider"},
 	7:  {KindPlace(KindAgent), "step.idle_limit"},
 	8:  {KindPlace(KindShell), "step.run"},
-	9:  {KindPlace(KindAgentGate), "step.accept", "step.allow_commands"},
+	9:  {KindPlace(KindAgentGate), "step.accept"},
 	10: {KindPlace(KindShellGate), "step.accept_exit"},
 	11: {
 		KindPlace(KindDecisionModel), "decision-models", "step.decision-model", "step.state", "step.questions",

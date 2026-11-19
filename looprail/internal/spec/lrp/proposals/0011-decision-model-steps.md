@@ -1,7 +1,7 @@
 ---
 lrp: 11
 title: Decision-model steps
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0

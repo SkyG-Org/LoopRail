@@ -903,7 +903,6 @@
                 "const": ""
               },
               "accept_exit": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "const": ""
@@ -959,7 +958,6 @@
               },
               "accept_exit": false,
               "agent": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "const": ""
@@ -1077,7 +1075,6 @@
                 "const": ""
               },
               "agent": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "const": ""
@@ -1142,7 +1139,6 @@
               },
               "accept_exit": false,
               "agent": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "const": ""
@@ -1208,7 +1204,6 @@
               },
               "accept_exit": false,
               "agent": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "minLength": 1
@@ -1273,7 +1268,6 @@
               },
               "accept_exit": false,
               "agent": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "const": ""
@@ -1333,7 +1327,6 @@
               },
               "accept_exit": false,
               "agent": false,
-              "allow_commands": false,
               "ask": {
                 "const": ""
               },
@@ -1391,7 +1384,6 @@
               },
               "accept_exit": false,
               "agent": false,
-              "allow_commands": false,
               "arguments": false,
               "ask": {
                 "const": ""
@@ -1481,10 +1473,6 @@
         "agent": {
           "$ref": "#/$defs/agent",
           "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."
-        },
-        "allow_commands": {
-          "description": "Says the agent-gate runs commands, such as `git diff` or the tests. For now no gate is limited in its tool calls, so this changes nothing; it is kept for when gates are read-only again.",
-          "type": "boolean"
         },
         "arguments": {
           "additionalProperties": {},

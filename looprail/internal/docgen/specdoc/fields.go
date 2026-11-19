@@ -227,9 +227,6 @@ var fields = map[string]field{
 	"step.accept": {
 		Desc: "The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate.",
 	},
-	"step.allow_commands": {
-		Desc: "Says the agent-gate runs commands, such as `git diff` or the tests. For now no gate is limited in its tool calls, so this changes nothing; it is kept for when gates are read-only again.",
-	},
 	"step.idle_limit": {
 		Desc:   "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does. `--set <step> idle_limit=10m` changes it for a run.",
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,

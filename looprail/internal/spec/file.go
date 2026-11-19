@@ -199,7 +199,6 @@ type Step struct {
 	Env           map[string]string    `toml:"env"`
 	Brief         string               `toml:"brief"`
 	Accept        string               `toml:"accept"`
-	AllowCommands *bool                `toml:"allow_commands"`
 	IdleLimit     string               `toml:"idle_limit"`
 	DecisionModel *StepDecisionModel   `toml:"decision-model"`
 	State         string               `toml:"state"`

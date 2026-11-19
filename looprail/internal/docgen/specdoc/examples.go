@@ -419,23 +419,30 @@ env = { DEBUG = "1" }
 		SchemaRejects: true,
 	},
 	{
-		Name: "allow-commands-agent", Section: "agent-gate", Rule: "kind-has-no",
-		Title: "Only an agent-gate step has `allow_commands`: an agent step may run commands anyway.",
+		Name: "agent-gate-review", Section: "agent-gate",
+		Title: "A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.",
 		TOML: `
 [metadata]
 spec_version = "0.1.0"
-name = "kinds"
+name = "review"
 
-[[step.a]]
+[[step.code]]
 kind = "agent"
-description = "Runs a."
+description = "Makes the change."
 agent = { command = ["claude-agent-acp"] }
-brief = "brief.md"
-allow_commands = true
+brief = "code.md"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["code"]
+agent = { command = ["claude-agent-acp"] }
+brief = "review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 3
 `,
-		Files:         map[string]string{"brief.md": "Fix it.\n"},
-		Err:           "step.a.allow_commands: an agent step has no allow_commands",
-		SchemaRejects: true,
+		Files: map[string]string{"code.md": "Fix it.\n", "review.md": "Review the change, and accept it or reject it.\n"},
 	},
 	{
 		Name: "failover-agent", Section: "failure", Rule: "failover-agent",

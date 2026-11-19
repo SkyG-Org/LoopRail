@@ -1,7 +1,7 @@
 ---
 lrp: 2
 title: The file format
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: feature
 since: 0.1.0
@@ -40,7 +40,16 @@ run = ["echo hello"]
 ```
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "description": "Prints a greeting.", "run": ["echo hello"]}}}
+{
+  "metadata": { "spec_version": "0.1.0", "name": "hello" },
+  "step": {
+    "hello": {
+      "kind": "shell",
+      "description": "Prints a greeting.",
+      "run": ["echo hello"]
+    }
+  }
+}
 ```
 
 ## Compatibility

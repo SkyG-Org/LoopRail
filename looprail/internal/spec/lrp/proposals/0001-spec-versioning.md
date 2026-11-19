@@ -1,7 +1,7 @@
 ---
 lrp: 1
 title: Spec versioning
-author: LoopRail maintainers
+author: Ariel Sosnovsky
 status: implemented
 type: breaking
 since: 0.1.0
@@ -19,11 +19,11 @@ A looprail file has no version marker. Once files are in use, any change to the 
 
 A file declares its spec version in a `[metadata]` table, which also holds what used to sit at the top level:
 
-| Field | Holds |
-|---|---|
-| `spec_version` | The spec version the file is written for. Required. |
-| `name` | The looprail's name, moved from the top level. Required. |
-| `description` | One sentence on what it does, moved from the top level. |
+| Field          | Holds                                                    |
+| -------------- | -------------------------------------------------------- |
+| `spec_version` | The spec version the file is written for. Required.      |
+| `name`         | The looprail's name, moved from the top level. Required. |
+| `description`  | One sentence on what it does, moved from the top level.  |
 
 A key the table does not have fails, naming it, like a key of `[config]`. A file that sets `name` or `description` both at the top level and in `[metadata]` fails. Once this LRP is implemented, a file with no `[metadata]` table is unversioned and fails to load.
 
