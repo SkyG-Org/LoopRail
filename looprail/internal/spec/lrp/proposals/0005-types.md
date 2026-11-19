@@ -26,8 +26,8 @@ The full text is [Types](#types) and [Rules for types](#rules-for-types).
 
 ```toml
 [step.review.outputs]
-verdict_note = { 
-    type = "string", 
+verdict_note = {
+    type = "string",
     description = "Why, in a sentence.",
     min_length = 1,
     max_length = 200

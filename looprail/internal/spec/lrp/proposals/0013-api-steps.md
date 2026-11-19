@@ -11,7 +11,7 @@ migration:
 
 ## Motivation
 
-A looprail may sometimes need to post to interact with external services, with no agent and no shell script that builds JSON by hand, and without writing its token into the file.
+A looprail may sometimes need to interact with external services, with no agent and no shell script that builds JSON by hand, and without writing its token into the file.
 
 ## Specification
 
