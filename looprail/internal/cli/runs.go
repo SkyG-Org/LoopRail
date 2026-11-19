@@ -103,6 +103,9 @@ func runsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		fmt.Fprintf(stdout, "No runs under %s\n", rundir.RunsDir(*dir))
 		return 0
 	}
+	if in, out, ok := terminals(stdin, stdout); ok {
+		return browseRuns(ctx, *dir, runs, in, out, stderr)
+	}
 	writeRuns(stdout, runs, *dir, useColor(stdout))
 	return 0
 }
