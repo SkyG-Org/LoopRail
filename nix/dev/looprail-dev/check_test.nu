@@ -81,6 +81,22 @@ def "test a staged export holds only the index" [] {
   rm --recursive --force $top
 }
 
+def "test a long Markdown file fails the docs check unless it is let off" [] {
+  let top = repo
+  let long = 1..301 | each {|n| $"line ($n)" } | str join "\n"
+  mkdir ($top | path join docs spec rules) ($top | path join looprail)
+  $long | save ($top | path join docs guide.md)
+  $long | save ($top | path join docs spec rules steps.md)
+  $long | save ($top | path join looprail PROTOCOL.md)
+  1..300 | each {|n| $"line ($n)" } | str join "\n" | save ($top | path join README.md)
+  assert equal (long-docs $top false) [{ file: "docs/guide.md", lines: 301 }]
+  assert equal (run-checks $top [docs]) [docs]
+  assert equal (long-docs $top true) [{ file: "docs/guide.md", lines: 301 }]
+  rm ($top | path join docs guide.md)
+  assert equal (run-checks $top [docs]) []
+  rm --recursive --force $top
+}
+
 def "test every check is a hook and completes" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let names = registry | columns
@@ -531,6 +547,7 @@ def main [] {
     { name: "check list names every registered check", run: { test check list names every registered check } }
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
+    { name: "a long Markdown file fails the docs check unless it is let off", run: { test a long Markdown file fails the docs check unless it is let off } }
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }

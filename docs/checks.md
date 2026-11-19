@@ -1,5 +1,7 @@
 # Repository checks
 
+This page covers the repo's read-only checks, the tests that call outside tools, and the pre-commit setup. The test modes are in [Development](development.md#tests).
+
 Enter `nix develop`, then run:
 
 - `looprail-dev check <name>` for one check.
@@ -11,11 +13,10 @@ Checks change nothing. To fix what they find (review the result yourself):
 - `looprail-dev gen` regenerates the generated docs and schema.
 - `go mod tidy`, from `looprail/`, fixes dependency files.
 
-ACP (Agent Client Protocol) is how looprail talks to a harness, the agent program it starts, such as Claude Code or Codex.
-
 | Name          | What runs                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>`                     |
+| `docs`        | Fails on a tracked Markdown file over 300 lines that is not on the check's list of files let off                   |
 | `go-format`   | `gofmt -l`                                                                                                         |
 | `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                             |
 | `vet`         | `go vet ./...`                                                                                                     |
@@ -31,11 +32,11 @@ ACP (Agent Client Protocol) is how looprail talks to a harness, the agent progra
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
-- **Packages and filters.** The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time.
-  - A change that moves a Go package updates that file. No need to re-enter `nix develop`.
-  - The `tooling` check fails when a path it lists is missing.
-- **Go checks** run with `-count=1` and a five-minute timeout per package.
-- **`acp`** calls no paid model and needs no credentials.
+- The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time.
+- A change that moves a Go package updates that file. No need to re-enter `nix develop`.
+- The `tooling` check fails when a path it lists is missing.
+- Go checks run with `-count=1` and a five-minute timeout per package.
+- `acp` calls no paid model and needs no credentials.
 
 These checks catch regressions. They do not:
 
@@ -45,11 +46,7 @@ These checks catch regressions. They do not:
 
 Keep the rules in the testing skill.
 
-Before you finish, also run:
-
-- `looprail-dev lint all`.
-- `looprail-dev gen --check`. It fails when generating changes a tracked file, or adds, removes or rewrites an untracked one.
-- `looprail-dev test affected`, which can include external integration tests.
+`looprail-dev test affected`, which you also run before you finish, can include external integration tests.
 
 ## Harness contract tests
 
@@ -122,19 +119,13 @@ Nothing calls api.openai.com or OpenRouter.
 - The jobs need no API keys.
 - A failed job opens the issue `Contract test failed: <tool>` with the end of its log, or comments on it if it is already open.
 
-## The checks looprail
+## Failure files
 
-`.agents/looprails/checks.toml` runs every check at once, inside `nix develop`. Its optional input `worktree` is the checkout to check, `.` by default.
-
-1. `looprail-dev check list` prints `{"checks":[{"name":"go-format"}, ...]}`.
-2. `looprail-dev check {{ each.name }}` runs once per name, with `for_each`.
-3. `looprail-dev check list --failed` outputs `failures`: each failed check's name and failure file, empty when all passed.
-
-- **A failed check** exits 1 and writes its output to `.tmp/checks/<name>.failure`, also with `--staged`.
-- **A passing check** removes that file.
-- **`.tmp/`** is ignored by Git. Two runs of the same check in one checkout share the file.
-- **The gate** (a step that passes or rejects) accepts exit 1, so one failure does not stop the others. Any other exit asks a person.
-- **`check all`** runs the checks one after another and exits 1 if any failed.
+- A failed `looprail-dev check <name>` exits 1 and writes its output to `.tmp/checks/<name>.failure`, also with `--staged`.
+- A passing check removes that file.
+- `.tmp/` is ignored by Git. Two runs of the same check in one checkout share the file.
+- `check all` runs the checks one after another and exits 1 if any failed.
+- [The checks looprail](repo-looprails.md#the-checks-looprail) runs them all at once.
 
 ## Pre-commit setup
 

@@ -397,10 +397,10 @@ func TestPagesShowEverythingOnce(t *testing.T) {
 		{"a table twice", "types.md.tmpl", add(`{% table "override" %}`), "the pages show the table override 2 times"},
 		{"a missing section", "shell-quoting.md.tmpl", remove(`{% examples "shell-quoting" %}`), `in the section "shell-quoting", which the pages show 0 times`},
 		{"a missing rule index", "rules.md.tmpl", remove(`{% ruleIndex %}`), "the pages show the rule index 0 times"},
-		{"a broken anchor", "agents.md.tmpl", func(s string) string { return strings.Replace(s, "## Briefs", "## Brief files", 1) }, "the link #briefs on steps.md goes to no heading"},
+		{"a broken anchor", "agents.md.tmpl", func(s string) string { return strings.Replace(s, "## Named agents", "## Agents with names", 1) }, "the link #named-agents on "},
 		{"a link to no page", "index.md.tmpl", add("[x](nope.md)\n"), "the link nope.md on README.md goes to no page"},
 		{"a link to no heading of a page", "index.md.tmpl", add("[x](kinds/api.md#nope)\n"), "the link kinds/api.md#nope on README.md goes to no heading"},
-		{"an anchor two pages share", "limits.md.tmpl", add("\n## Briefs\n"), "agents.md and limits.md both have the id #briefs"},
+		{"an anchor two pages share", "limits.md.tmpl", add("\n## Briefs\n"), "briefs.md and limits.md both have the id #briefs"},
 		{"a kind with no page", "kinds/api.md.tmpl", func(string) string { return "" }, "the kind api has no page; add pages/kinds/api.md.tmpl"},
 		{"a template with no page", "kinds/bash.md.tmpl", add("Runs bash."), "pages/kinds/bash.md.tmpl is the template of no page"},
 	} {
