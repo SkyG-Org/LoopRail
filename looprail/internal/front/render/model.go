@@ -61,6 +61,10 @@ type doc struct {
 	Live    bool
 	LiveCSS template.CSS
 	LiveJS  template.JS
+	// ThemeJS applies a V2 page's saved theme before it paints.
+	ThemeJS template.JS
+
+	design Design
 }
 
 type folder struct {
@@ -219,6 +223,8 @@ type builder struct {
 	base  string
 	// live gives each card its Path.
 	live bool
+	// shapes gives each box the shape of its kind, as the V2 page draws it.
+	shapes bool
 }
 
 type unit struct {
@@ -237,9 +243,20 @@ func newBuilder(base string) *builder {
 	return b
 }
 
-func newDoc(f *spec.File) *doc {
+func newDoc(f *spec.File, d Design) *doc {
 	b := newBuilder(".")
-	return &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: f.Name, Views: []*view{b.view(f, overviewID, "step-")}}
+	b.shapes = d == V2
+	out := d.doc(f.Name)
+	out.Views = []*view{b.view(f, overviewID, "step-")}
+	return out
+}
+
+// doc is an empty page in the design, with its styles and scripts.
+func (d Design) doc(title string) *doc {
+	if d == V2 {
+		return &doc{CSS: template.CSS(v2.CSS), JS: template.JS(v2.JS), ThemeJS: template.JS(v2.ThemeJS), Title: title, design: V2}
+	}
+	return &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: title}
 }
 
 func newLiveDoc(f *spec.File, base string) *doc {
@@ -259,8 +276,9 @@ type Entry struct {
 	Errors string
 }
 
-func newFolderDoc(path, base string, entries []Entry) *doc {
+func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
 	b := newBuilder(base)
+	b.shapes = design == V2
 	ids := make([]string, len(entries))
 	for i, e := range entries {
 		if e.File == nil {
@@ -272,7 +290,8 @@ func newFolderDoc(path, base string, entries []Entry) *doc {
 			b.views[abs] = ids[i]
 		}
 	}
-	d := &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: path, Folder: &folder{Path: path}}
+	d := design.doc(path)
+	d.Folder = &folder{Path: path}
 	byID := map[string]*view{}
 	for i, e := range entries {
 		en := &entry{Path: e.Path, Errors: e.Errors}
@@ -388,7 +407,7 @@ func (b *builder) looprail(f *spec.File, prefix, path string, crumbs []link) *un
 		u.cards = append(u.cards, children[i].cards...)
 	}
 	sc.wire(cards, children)
-	u.Flow, u.Items = picture(f, b.inputsCard(sc, crumbs, prefix), cards, children)
+	u.Flow, u.Items = picture(f, b.inputsCard(sc, crumbs, prefix), cards, children, b.shapes)
 	return u
 }
 
@@ -467,7 +486,7 @@ func withInputs(steps []*spec.Step) []*spec.Step {
 	return out
 }
 
-func picture(f *spec.File, inputs *card, cards []*card, children []*unit) (*flow, []*item) {
+func picture(f *spec.File, inputs *card, cards []*card, children []*unit, shapes bool) (*flow, []*item) {
 	steps := f.Steps
 	nodes := make([]*gnode, 0, len(cards)+1)
 	owner := make(map[*gnode]int, len(cards)+1)
@@ -486,6 +505,11 @@ func picture(f *spec.File, inputs *card, cards []*card, children []*unit) (*flow
 		}
 		nodes = append(nodes, n)
 		owner[n] = i
+	}
+	if shapes {
+		for _, n := range nodes {
+			n.shape()
+		}
 	}
 	fl := layout(steps, nodes)
 	var items []*item

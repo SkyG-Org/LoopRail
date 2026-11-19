@@ -4,7 +4,7 @@ _looprail_dev() {
     opts="check lint test gen run demo diff task review worktree merge branch ticket pr ci wave parallel scope release"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="list all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security --staged" ;;
+      check) opts="list all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;

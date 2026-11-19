@@ -79,6 +79,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: web
+        name: The render page's scripts, markup and browser behaviour
+        entry: nix develop --command looprail-dev check web --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: tooling
         name: Check runner regression tests
         entry: nix develop --command looprail-dev check tooling --staged
