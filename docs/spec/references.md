@@ -26,6 +26,8 @@ A template is text holding references in `{{ }}`, each holding one reference, ne
 <a id="example-unreachable"></a>**A step can reference only the steps it needs, directly or through others.** (`unreachable`) Fails to load, breaking [`unreachable`](rules/references.md#unreachable):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "refs"
 
 [[step.a]]
@@ -49,6 +51,8 @@ step.b.run[0]: {{ steps.a.outputs.n }}: step "a" is not reachable through needs,
 <a id="example-no-such-output"></a>**A reference to an output the step does not have fails, listing the ones it has.** (`no-such-output`) Fails to load, breaking [`no-such-output`](rules/references.md#no-such-output):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "refs"
 
 [[step.a]]
@@ -79,6 +83,8 @@ step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has
 <a id="example-when"></a>**`when` compares references with literals, and combines them with `&&`, `||` and `!`.** (`when`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
@@ -101,6 +107,8 @@ run = ["echo done"]
 <a id="example-when-enum"></a>**Comparing an enum with a string that is not one of its values fails at load.** (`when-enum`) Fails to load, breaking [`when-enum-value`](rules/when.md#when-enum-value):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
@@ -120,6 +128,8 @@ step.report.when: "quick" is not one of the values of inputs.mode (fast, full)
 <a id="example-when-types"></a>**Comparing two known types that differ fails at load.** (`when-types`) Fails to load, breaking [`when-compare-types`](rules/when.md#when-compare-types):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
@@ -147,6 +157,8 @@ The step's own `steps.<name>.outputs` is then the list of its entries: each item
 <a id="example-for-each-field"></a>**When the items declare their fields, `each.<field>` is checked at load.** (`for-each-field`) Fails to load, breaking [`no-such-item-field`](rules/for-each.md#no-such-item-field):
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "each"
 
 [[step.list]]
@@ -172,6 +184,8 @@ step.lint.run[0]: {{ each.name }}: the items have no field "name" (they have pat
 <a id="example-for-each-entries"></a>**A for_each step's `outputs` are its entries: each item's fields plus the outputs the step set for it.** (`for-each-entries`) Loads.
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "each"
 
 [[step.list]]

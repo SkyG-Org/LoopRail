@@ -60,6 +60,8 @@ run = ["echo {{ steps.a.loops == 1 }}"]
 <a id="template-unclosed"></a>**`template-unclosed`**: A `{{` has no closing `}}`. This file fails with `step.a.run[0]: {{ at position 6 has no closing }}`:
 
 ```toml
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [[step.a]]
 kind = "shell"
