@@ -55,7 +55,9 @@ func TestChildRunsShowTheirOutputsAndInputs(t *testing.T) {
 		}
 		return path
 	}
-	write("child.toml", `name = "child"
+	write("child.toml", `[metadata]
+spec_version = "0.1.0"
+name = "child"
 [inputs.static]
 ticket = { type = "int", description = "The ticket." }
 [[step.probe]]
@@ -65,7 +67,9 @@ run = ["printf '{\"verdict\":\"fine %s\"}' {{ inputs.ticket }} > \"$LOOPRAIL_OUT
 [step.probe.outputs]
 verdict = { type = "string", description = "What it found." }
 `)
-	parent := write("parent.toml", `name = "parent"
+	parent := write("parent.toml", `[metadata]
+spec_version = "0.1.0"
+name = "parent"
 [[step.list]]
 kind = "shell"
 description = "Lists the tickets."
@@ -149,7 +153,9 @@ func TestNestedLooprailsShareTheItemsSessions(t *testing.T) {
 		return path
 	}
 	write("brief.md", "Do it.\n")
-	write("code-loop.toml", `name = "code-loop"
+	write("code-loop.toml", `[metadata]
+spec_version = "0.1.0"
+name = "code-loop"
 [agents.helper]
 lifetime = "item"
 [[agents.helper.llm]]
@@ -166,7 +172,9 @@ needs = ["code"]
 agent = { name = "helper" }
 brief = "brief.md"
 `)
-	write("ticket.toml", `name = "ticket"
+	write("ticket.toml", `[metadata]
+spec_version = "0.1.0"
+name = "ticket"
 [inputs.static]
 ticket = { type = "int", description = "The ticket." }
 [[step.plan]]
@@ -180,7 +188,9 @@ description = "Runs the code loop."
 needs = ["plan"]
 looprail = "code-loop.toml"
 `)
-	parent := write("parent.toml", `name = "parent"
+	parent := write("parent.toml", `[metadata]
+spec_version = "0.1.0"
+name = "parent"
 [agents.coder]
 lifetime = "item"
 [[agents.coder.llm]]

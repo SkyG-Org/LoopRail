@@ -81,7 +81,7 @@ func liveHarness(t *testing.T, text string, answers ...Answer) (*harness, *liveF
 	if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("do it"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("name = \"t\"\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

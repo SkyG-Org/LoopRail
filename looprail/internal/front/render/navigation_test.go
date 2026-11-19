@@ -25,7 +25,9 @@ func TestResponsiveRunNavigation(t *testing.T) {
 	leaf := filepath.Join(dir, "leaf.toml")
 	// The leaf's needs fan out, skip columns and loop back both ways, so
 	// navigation.js checks page.js's layout of each kind of edge against Go's.
-	if err := os.WriteFile(leaf, []byte(`name = "nested-ticket"
+	if err := os.WriteFile(leaf, []byte(`[metadata]
+spec_version = "0.1.0"
+name = "nested-ticket"
 [inputs.static]
 ticket = { type = "string", description = "The ticket.", default = "1" }
 [[step.ci]]
@@ -64,7 +66,9 @@ run = ["true"]
 		t.Fatal(err)
 	}
 	child := filepath.Join(dir, "child.toml")
-	if err := os.WriteFile(child, []byte(`name = "ticket"
+	if err := os.WriteFile(child, []byte(`[metadata]
+spec_version = "0.1.0"
+name = "ticket"
 [inputs.static]
 title = { type = "string", description = "The ticket's title.", default = "" }
 [[step.ci]]
@@ -79,7 +83,9 @@ looprail = "leaf.toml"
 		t.Fatal(err)
 	}
 	parent := filepath.Join(dir, "parent.toml")
-	if err := os.WriteFile(parent, []byte(`name = "wave-tickets"
+	if err := os.WriteFile(parent, []byte(`[metadata]
+spec_version = "0.1.0"
+name = "wave-tickets"
 [[step.w]]
 kind = "looprail"
 description = "Runs the nested looprail."

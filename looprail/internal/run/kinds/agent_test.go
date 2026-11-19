@@ -90,7 +90,7 @@ func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, fl
 	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix issue {{ inputs.issue }}.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("name = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
