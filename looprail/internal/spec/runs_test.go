@@ -32,7 +32,9 @@ const shellStep = "\n[[step.s]]\nkind = \"shell\"\ndescription = \"Runs s.\"\nru
 
 func TestLimitsResolvePerKeyAcrossRuns(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"parent.toml": `name = "p"
+		"parent.toml": `[metadata]
+spec_version = "0.1.0"
+name = "p"
 [limits.agent.claude-agent-acp]
 max_parallel = 2
 
@@ -46,13 +48,17 @@ kind = "looprail"
 description = "Runs two."
 looprail = "b.toml"
 `,
-		"a.toml": `name = "a"
+		"a.toml": `[metadata]
+spec_version = "0.1.0"
+name = "a"
 [limits.agent.claude-agent-acp]
 max_parallel = 5
 [limits.shell]
 max_parallel = 2
 ` + shellStep,
-		"b.toml": `name = "b"
+		"b.toml": `[metadata]
+spec_version = "0.1.0"
+name = "b"
 [limits.shell]
 max_parallel = 4
 [[step.run]]
@@ -60,7 +66,9 @@ kind = "looprail"
 description = "Runs run."
 looprail = "c.toml"
 ` + shellStep,
-		"c.toml": `name = "c"
+		"c.toml": `[metadata]
+spec_version = "0.1.0"
+name = "c"
 [limits.decision-model.jev]
 max_parallel = 3
 [limits.shell]
@@ -83,10 +91,12 @@ max_parallel = 9
 
 func TestLoadRunsErrors(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"loop.toml":    "name = \"loop\"\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"loop2.toml\"\n",
-		"loop2.toml":   "name = \"loop2\"\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"loop.toml\"\n",
-		"noagent.toml": "name = \"n\"\n" + shellStep,
-		"over.toml": `name = "o"
+		"loop.toml":    "[metadata]\nspec_version = \"0.1.0\"\nname = \"loop\"\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"loop2.toml\"\n",
+		"loop2.toml":   "[metadata]\nspec_version = \"0.1.0\"\nname = \"loop2\"\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"loop.toml\"\n",
+		"noagent.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"n\"\n" + shellStep,
+		"over.toml": `[metadata]
+spec_version = "0.1.0"
+name = "o"
 [[step.run]]
 kind = "looprail"
 description = "Runs run."
@@ -95,7 +105,7 @@ looprail = "noagent.toml"
 match = { label = "x" }
 agent = { command = ["codex-acp"] }
 `,
-		"missing.toml": "name = \"m\"\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"nowhere.toml\"\n",
+		"missing.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"m\"\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"nowhere.toml\"\n",
 	})
 	for name, want := range map[string]string{
 		"loop.toml":    "loop.toml runs itself",
@@ -112,7 +122,9 @@ agent = { command = ["codex-acp"] }
 func TestWithOverrides(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"brief.md": "do it",
-		"parent.toml": `name = "p"
+		"parent.toml": `[metadata]
+spec_version = "0.1.0"
+name = "p"
 [[step.run]]
 kind = "looprail"
 description = "Runs run."
@@ -121,7 +133,9 @@ looprail = "child.toml"
 match = { label = "needs-evidence" }
 agent = { command = ["codex-acp"], model = "gpt-5.5" }
 `,
-		"child.toml": `name = "c"
+		"child.toml": `[metadata]
+spec_version = "0.1.0"
+name = "c"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
@@ -156,7 +170,9 @@ brief = "brief.md"
 
 func TestPassedInputs(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"parent.toml": `name = "p"
+		"parent.toml": `[metadata]
+spec_version = "0.1.0"
+name = "p"
 [inputs.static]
 tag = { type = "string", description = "The tag." }
 other = { type = "string", description = "Not the child's." }
@@ -181,7 +197,9 @@ looprail = "child.toml"
 for_each = "{{ steps.list.outputs.items }}"
 needs = ["list"]
 `,
-		"child.toml": `name = "c"
+		"child.toml": `[metadata]
+spec_version = "0.1.0"
+name = "c"
 [inputs.static]
 tag = { type = "string", description = "The tag." }
 branch = { type = "string", description = "The branch." }

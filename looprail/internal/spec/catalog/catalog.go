@@ -339,14 +339,14 @@ func describe(in spec.Input) string {
 	return d
 }
 
-// nameOf is the name field of a looprail file that does not load, or its
-// file name when the field cannot be read.
+// nameOf is the name of a looprail file that does not load, from [metadata]
+// or the top level, or its file name when neither can be read.
 func nameOf(path string) string {
 	var f struct {
+		Name     string `toml:"name" json:"name"`
 		Metadata struct {
 			Name string `toml:"name" json:"name"`
 		} `toml:"metadata" json:"metadata"`
-		Name string `toml:"name" json:"name"`
 	}
 	if data, err := os.ReadFile(path); err == nil {
 		if strings.EqualFold(filepath.Ext(path), ".json") {

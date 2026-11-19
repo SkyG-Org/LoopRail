@@ -9,6 +9,8 @@ import (
 )
 
 const requestTOML = `
+[metadata]
+spec_version = "0.1.0"
 name = "post"
 
 [inputs.static]

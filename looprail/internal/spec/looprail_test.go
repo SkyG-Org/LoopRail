@@ -14,6 +14,8 @@ import (
 )
 
 const changeTOML = `
+[metadata]
+spec_version = "0.1.0"
 name = "demo-change"
 description = "One change, from issue to merge."
 
@@ -185,6 +187,8 @@ run = [
 `
 
 const batchTOML = `
+[metadata]
+spec_version = "0.1.0"
 name = "demo-batch"
 
 [limits.agent.claude-agent-acp]
@@ -344,12 +348,12 @@ func TestJSONMatchesTOML(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "step.fix.max_loops") {
 		t.Errorf("JSON type error %v", err)
 	}
-	_, err = Parse([]byte(`{"name":"x","step":{"a":{"kind":"shell","description":"Runs a.","run":["true"],"bogus":1}}}`), Source{JSON: true})
+	_, err = Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"],"bogus":1}}}`), Source{JSON: true})
 	if err == nil || !strings.Contains(err.Error(), "step.a.bogus: unknown field") {
 		t.Errorf("JSON unknown field %v", err)
 	}
-	_, err = Parse([]byte(`{"name":null}`), Source{JSON: true})
-	if err == nil || !strings.Contains(err.Error(), "name: null") {
+	_, err = Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":null}}`), Source{JSON: true})
+	if err == nil || !strings.Contains(err.Error(), "metadata.name: null") {
 		t.Errorf("JSON null %v", err)
 	}
 }
@@ -371,7 +375,7 @@ func TestJSONStepAsTOMLDecodesIt(t *testing.T) {
 		t.Error("the step code is missing")
 	}
 	for _, step := range []string{`[]`, `[{"kind":"shell","description":"Runs a.","run":["true"]},{"kind":"shell","description":"Runs a.","run":["true"]}]`, `"shell"`} {
-		_, err := Parse([]byte(`{"name":"x","step":{"a":`+step+`}}`), Source{JSON: true})
+		_, err := Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"step":{"a":`+step+`}}`), Source{JSON: true})
 		if err == nil || !strings.Contains(err.Error(), "step.a: must be an object, or a list holding one object") {
 			t.Errorf("%s: %v", step, err)
 		}
@@ -386,7 +390,7 @@ func TestEmptyListsJSON(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Parse([]byte(`{"name":"x","step":{"a":`+tt.step+`}}`), Source{JSON: true})
+			_, err := Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"step":{"a":`+tt.step+`}}`), Source{JSON: true})
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("want %q, got %v", tt.want, err)
 			}
@@ -397,7 +401,7 @@ func TestEmptyListsJSON(t *testing.T) {
 func TestWholeFloats(t *testing.T) {
 	const shell = `"kind":"shell","description":"Runs a.","run":["true"]`
 	doc := func(step, extra string) []byte {
-		return []byte(`{"name":"x","inputs":{"static":{"s":{"type":"string","description":"A string.","min_length":1.0,"max_length":3.0}}},"step":{"a":{` + step + `}}` + extra + `}`)
+		return []byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"inputs":{"static":{"s":{"type":"string","description":"A string.","min_length":1.0,"max_length":3.0}}},"step":{"a":{` + step + `}}` + extra + `}`)
 	}
 	f, err := Parse(doc(shell+`,"on_fail":"a","max_loops":2.0`, `,"limits":{"shell":{"max_parallel":4.0}}`), Source{JSON: true})
 	if err != nil {
@@ -424,7 +428,7 @@ func TestWholeFloats(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"nan", "inf", "-inf"} {
-		_, err := Parse([]byte("name = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\non_fail = \"a\"\nmax_loops = "+v+"\n"), Source{})
+		_, err := Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\non_fail = \"a\"\nmax_loops = "+v+"\n"), Source{})
 		if err == nil || !strings.Contains(err.Error(), "step.a.max_loops: ") || !strings.Contains(err.Error(), "is not a whole number") {
 			t.Errorf("max_loops = %s: got %v", v, err)
 		}
@@ -433,13 +437,15 @@ func TestWholeFloats(t *testing.T) {
 			t.Errorf("max_loops = %s: rules %v, want whole-number", v, errs)
 		}
 	}
-	z, err := Parse([]byte("name = \"x\"\n[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\naccept_exit = [-0.0]\n"), Source{})
+	z, err := Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\naccept_exit = [-0.0]\n"), Source{})
 	if err != nil || !slices.Equal(z.Step("a").AcceptExit, []Int{0}) {
 		t.Errorf("accept_exit = [-0.0]: %v %v", z, err)
 	}
 }
 
 const base = `
+[metadata]
+spec_version = "0.1.0"
 name = "t"
 
 [inputs.static]
@@ -485,7 +491,7 @@ func TestValidation(t *testing.T) {
 		{name: "blank step description", replace: [2]string{`description = "Runs one."`, `description = " "`}, field: "step.one.description", msg: "is required"},
 		{name: "input without description", replace: [2]string{`description = "The n.", `, ""}, field: "inputs.static.n.description", msg: "is required"},
 		{name: "output without description", replace: [2]string{`description = "The word." `, ""}, field: "step.one.outputs.word.description", msg: "is required"},
-		{name: "missing name", replace: [2]string{`name = "t"`, ""}, field: "name", msg: "is required"},
+		{name: "missing name", replace: [2]string{`name = "t"`, ""}, field: "metadata.name", msg: "is required"},
 		{name: "field of another kind", extra: "\n[step.one.agent]\ncommand=[\"x\"]\n", field: "step.one.agent", msg: "a shell step has no agent"},
 		{name: "unknown field", replace: [2]string{`kind = "shell"`, "kind = \"shell\"\nbogus = 1"}, field: "step.one.bogus", msg: "unknown field"},
 		{name: "bad kind", replace: [2]string{`kind = "shell"`, `kind = "shel"`}, field: "step.one.kind", msg: `"shel" is not a kind`},
@@ -567,11 +573,11 @@ func TestValidation(t *testing.T) {
 		{name: "override reorders", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nneeds = [\"x\"]\n", field: "step.run.override.needs", msg: "cannot add, remove or reorder a step"},
 		{name: "override without agent", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\n", field: "step.run.override[0].agent", msg: "is required"},
 		{name: "override without match", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nagent = { command = [\"x\"] }\n", field: "step.run.override[0].match", msg: "is required"},
-		{name: "a top-level run", replace: [2]string{`name = "t"`, "name = \"t\"\nrun = \"w.toml\""}, field: "run", msg: "unknown field"},
+		{name: "a top-level run", replace: [2]string{"[metadata]", "run = \"w.toml\"\n\n[metadata]"}, field: "run", msg: "unknown field"},
 		{name: "looprail step with when", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nwhen = \"{{ inputs.n == 1 }}\"\n", field: "step.run.when", msg: "a looprail step has no when"},
 		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { type = \"string\", description = \"The x.\" }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
 		{name: "step name with brace", extra: step(`"a{b"`, `run = ["true"]`), field: `step."a{b"`, msg: "must not be empty"},
-		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 43: 2.5 is not a whole number"},
+		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 45: 2.5 is not a whole number"},
 		{name: "accept_exit not whole", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0, 1.5]", true), field: "step.two.accept_exit", msg: "1.5 is not a whole number"},
 		{name: "max_parallel not whole", extra: "[limits.shell]\nmax_parallel = 2.5\n", field: "limits.shell.max_parallel", msg: "2.5 is not a whole number"},
 		{name: "min_length not whole", extra: step("two", "run = [\"true\"]\noutputs = { x = { type = \"string\", min_length = 0.5 } }"), field: "step.two.outputs.x.min_length", msg: "0.5 is not a whole number"},
@@ -787,7 +793,7 @@ func TestLimits(t *testing.T) {
 
 func TestConfig(t *testing.T) {
 	file := func(extra string) string {
-		return "name = \"x\"\n" + extra + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
+		return extra + "\n[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 	}
 	for _, tt := range []struct {
 		name, extra string
@@ -808,7 +814,7 @@ func TestConfig(t *testing.T) {
 		}
 	}
 
-	f, err := Parse([]byte(`{"name":"x","config":{"enable_nix":true},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`), Source{JSON: true})
+	f, err := Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"config":{"enable_nix":true},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`), Source{JSON: true})
 	if err != nil || !f.Config.EnableNix {
 		t.Errorf("JSON config: %+v, %v", f, err)
 	}
@@ -836,7 +842,7 @@ func TestConfig(t *testing.T) {
 
 func TestAgentProvider(t *testing.T) {
 	file := func(agent, extra string) string {
-		return "name = \"x\"\n" + extra + `
+		return "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n" + extra + `
 [limits.agent.grok]
 max_parallel = 3
 
