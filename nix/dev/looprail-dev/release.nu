@@ -101,16 +101,21 @@ export def release-version-of [version: string, commit: string] {
   $version
 }
 
+# The binary's version in what `looprail version` prints: its first word, before the spec version.
+export def binary-version [printed: string] {
+  $printed | str trim | split row " " | first
+}
+
 # Build looprail with Nix at HEAD and read its version.
 #
-# The version is what the built binary's `looprail version` prints, as
+# The version is the binary's version that `looprail version` prints, as
 # nix/packages/version.nix makes it. Prints {"version", "targets"}:
 # the targets as {"os", "arch"} items for release build.
 export def "main release version" [] {
   let top = root
   let out = ^nix build --no-link --print-out-paths $"($top)#looprail" | lines | last
   let commit = ^git -C $top rev-parse HEAD | str trim
-  let version = release-version-of (^$"($out)/bin/looprail" version | str trim) $commit
+  let version = release-version-of (binary-version (^$"($out)/bin/looprail" version)) $commit
   print --stderr $"looprail ($version)"
   { version: $version, targets: $release_targets } | to json --raw
 }

@@ -189,7 +189,7 @@ It exits 0 on success, 2 for a page that does not exist (the error names the pag
 - A file in the folder that does not load is listed with its errors, which also go to stderr. The exit is 0 when at least one looprail rendered, and 2 when none did or the folder holds no looprail file.
 - With no argument, `render` draws the `.agents/looprails` folder of the current directory, and exits 2 when there is none.
 
-`looprail version` prints `YYYY.MM.DD-HHMMSS-<short commit>`. A plain `go build` prints `dev`.
+`looprail version` prints `YYYY.MM.DD-HHMMSS-<short commit>` and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.1.0)`. A plain `go build` prints `dev` in place of the first.
 
 ## A run
 
@@ -228,7 +228,7 @@ A page you reload gets the whole state, then live changes. When the run ends, lo
 
 ## Checkpoints
 
-`checkpoint.json` records the looprail's hash, the hashes of the files and briefs it runs, the static inputs, and what finished in each step.
+`checkpoint.json` records the looprail's hash and `spec_version`, the hashes and spec versions of the files it runs, the hashes of the briefs it reads, the static inputs, and what finished in each step. When a file moved to another spec version, `--continue` names both, as in `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
 
 - `--continue` skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session.
 - `--force`, with `--continue`, continues even when the looprail, a brief or the inputs differ, and prints what differed. Without `--force`, a difference is exit 2, before any step.

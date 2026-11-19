@@ -21,7 +21,7 @@ Put it on `PATH`, with whatever your shell steps run and the harnesses your loop
 ## Check it
 
 ```
-looprail version   # YYYY.MM.DD-HHMMSS-<short commit>
+looprail version   # YYYY.MM.DD-HHMMSS-<short commit> (spec <spec version>)
 looprail doctor    # which of claude, codex, grok, goose and pi are installed, and the models they offer
 looprail spec      # the index of the looprail file format; looprail spec <page> for one page
 ```

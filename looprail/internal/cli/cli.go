@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"io"
 )
 
@@ -47,7 +48,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "spec":
 		return specCmd(args[1:], stdout, stderr)
 	case "version":
-		fmt.Fprintln(stdout, version)
+		fmt.Fprintf(stdout, "%s (spec %s)\n", version, spec.Version)
 		return 0
 	case "help":
 		return helpCmd(ctx, args[1:], stdout, stderr)
