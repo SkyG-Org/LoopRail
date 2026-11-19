@@ -93,6 +93,8 @@ func floatp(f float64) *float64 { return &f }
 
 func TestCollectAsksAgainNamingTheBound(t *testing.T) {
 	f, err := spec.Parse([]byte(`
+[metadata]
+spec_version = "0.1.0"
 name = "x"
 [inputs.static]
 title = { type = "string", description = "The title.", min_length = 1, max_length = 5 }

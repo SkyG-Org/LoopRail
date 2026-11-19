@@ -13,7 +13,9 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
-const forEachLooprail = `name = "checks"
+const forEachLooprail = `[metadata]
+spec_version = "0.1.0"
+name = "checks"
 [[step.list]]
 kind = "shell"
 description = "Lists the checks."
