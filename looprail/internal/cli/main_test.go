@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -303,9 +304,9 @@ func TestStdRun(t *testing.T) {
 	if !strings.Contains(s.stderr.String(), "noise-on-stderr") {
 		t.Errorf("command output did not reach stderr: %s", s.stderr)
 	}
-	log, _ := os.ReadFile(filepath.Join(dir, "steps", "write", "1", "run-1.log"))
-	if !strings.Contains(string(log), "noise-on-stderr") {
-		t.Errorf("command log %q", log)
+	if recs, err := logs.Tail(dir, math.MaxInt, logs.NoNested(), logs.OnlyProducer("write~1")); err != nil || countRecords(recs, logs.KindCall, "write", -1, "") == 0 ||
+		countRecords(recs, logs.KindCall, "write", -1, "") != countRecords(recs, logs.KindResult, "write", -1, "exit 0") || countRecords(recs, logs.KindOutput, "write", -1, "") != 0 {
+		t.Errorf("write's log: %v %+v", err, recs)
 	}
 	if recs := runRecords(t, dir); countRecords(recs, logs.KindAnswer, "approve", -1, "continue") != 1 {
 		t.Errorf("the run's log has no answer:\n%+v", recs)
