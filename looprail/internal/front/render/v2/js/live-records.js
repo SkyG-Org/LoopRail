@@ -239,12 +239,13 @@ window.looprailRecords = (function () {
     return s ? s.kind : v ? v.kind : null;
   }
 
-  // raw is the value of item i of the step view name, as JSON.
-  function raw(name, i) {
-    var v = L.step(name);
-    if (!v) return null;
-    if (v.labels && given(v.labels[i])) return v.labels[i];
-    var it = (v.items || []).filter(function (x) { return x.index === i; })[0];
+  // raw is the value of item i of the step view name, as JSON: in the run
+  // loop of the step when it keeps it, else in its current run.
+  function raw(name, i, loop) {
+    var v = L.step(name), r = given(loop) ? M.runs(v).filter(function (x) { return x.n === loop; })[0] : null, src = r ? M.record(v, r.sel) : v;
+    if (!src) return null;
+    if (src.labels && given(src.labels[i])) return src.labels[i];
+    var it = (src.items || []).filter(function (x) { return x.index === i; })[0];
     return it && given(it.label) ? it.label : null;
   }
 
@@ -282,7 +283,7 @@ window.looprailRecords = (function () {
         if (m && Object.prototype.hasOwnProperty.call(run, m[1])) inputs[m[1]] = run[m[1]];
       });
     }
-    var each = given(p.item) ? raw(p.name, p.item) : null;
+    var each = given(p.item) ? raw(p.name, p.item, loop) : null;
     if (given(each)) { try { inputs.each = JSON.parse(each); } catch (e) { inputs.each = each; } }
     var st = steps.get(k + '~' + loop), parts = crumbs(k, '');
     return {
