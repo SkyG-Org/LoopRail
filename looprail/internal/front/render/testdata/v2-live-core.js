@@ -94,7 +94,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const answered = await live.answer('r1', { action: 'approve' });
  check(answered.status === 200 && answered.body.ok, 'answer resolved to ' + JSON.stringify(answered));
  check(JSON.stringify(posted()) === '[{"action":"approve","id":"r1"}]', 'the page posted ' + JSON.stringify(posted()));
- check(live.answerAt('review', 1) === false, 'answerAt says a request was taken with no taker');
+ check(live.answerAt('lint', 1) === false, 'answerAt says a request nothing asks about was taken');
  let taken = null;
  const taker = e => { taken = e.detail; e.preventDefault(); };
  document.addEventListener('looprail-answer', taker);

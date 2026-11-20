@@ -3,8 +3,9 @@
 // it ran; the stop the run is at is marked, and kept in view while Follow
 // live is on; a stop says the loop or retry it is on, how a looprail step's
 // steps or a for_each step's items stand, or how many executions it stands
-// for; and a stop that asks or failed has an Answer button. A gate that sent
-// the run back gets is-back. line.js draws the track from these classes.
+// for; and a stop the run asks about, a question or a failure, has an Answer
+// button. A gate that sent the run back gets is-back. line.js draws the
+// track from these classes.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, root = document.querySelector('.railhost .line');
@@ -58,9 +59,10 @@ document.addEventListener('DOMContentLoaded', function () {
     return parts.join(', ');
   }
 
-  // answerable is whether a stop has an Answer button: it asks, or it
-  // failed while the run goes on.
-  function answerable(st) { return st === 'asking' || st === 'failed' && !L.over(); }
+  // answerable is whether a stop has an Answer button: an open request, a
+  // question or a failure, names it. A step that failed while the run goes
+  // on by itself, as a gate that loops back, has none.
+  function answerable(path) { return !L.over() && !!request(path); }
 
   function paintItem(it) {
     var path = it.dataset.path, st = L.status(path), v = latest(path);
@@ -69,7 +71,7 @@ document.addEventListener('DOMContentLoaded', function () {
       (st === 'running' || st === 'asking' ? ' is-active' : '') + (back ? ' is-back' : '');
     var time = v && v.started ? L.elapsed(v.started, v.finished) : '';
     var note = (back ? ['sent the run back'] : []).concat(notes(path), inside(path) || []).join(' · ');
-    var sig = cls + '|' + time + '|' + note + '|' + answerable(st);
+    var can = answerable(path), sig = cls + '|' + time + '|' + note + '|' + can;
     if (it.dataset.live === sig) return false;
     it.dataset.live = sig;
     it.className = cls;
@@ -88,13 +90,13 @@ document.addEventListener('DOMContentLoaded', function () {
     if (note && !p) { p = el('p', 'rl-live'); l1.after(p); }
     if (p) { p.textContent = note; p.hidden = !note; }
     var acts = tx.querySelector(':scope > .rl-acts'), b = acts && acts.querySelector('.rl-answer');
-    if (answerable(st) && !b) {
+    if (can && !b) {
       if (!acts) { acts = el('div', 'rl-acts'); tx.append(acts); }
       b = el('button', 'btn rl-act rl-answer', 'Answer');
       b.type = 'button';
       b.dataset.act = 'answer';
       acts.prepend(b);
-    } else if (!answerable(st) && b) {
+    } else if (!can && b) {
       b.remove();
       if (!acts.firstChild) acts.remove();
     }
@@ -141,9 +143,8 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.rl-answer'), it = b && b.closest('[data-path]');
     if (!it) return;
-    var path = it.dataset.path, r = request(path), v = latest(path);
-    var failed = v && (v.items || []).filter(function (x) { return x.status === 'failed'; })[0];
-    L.answerAt(path, r && r.item != null ? r.item : failed ? failed.index : null);
+    var path = it.dataset.path, r = request(path);
+    L.answerAt(path, r && r.item != null ? r.item : null);
   });
   setInterval(function () {
     root.querySelectorAll('.rl-time[data-started]').forEach(function (t) { t.textContent = L.elapsed(t.dataset.started); });
