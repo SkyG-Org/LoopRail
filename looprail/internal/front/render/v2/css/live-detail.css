@@ -1,0 +1,82 @@
+/* What each step does in the run, from live-detail.js: the section .lv on
+   a card and under an open stop of the Line view, and what the inputs card
+   was given. Text keeps to --fg and --muted, and a state's colour marks
+   only a dot or an edge, so it reads in both themes. */
+.lv {
+  margin: .9rem 0 .2rem; padding: .7rem .8rem .8rem; min-width: 0; font-size: .9rem; color: var(--fg);
+  background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--st, var(--line)); border-radius: 4px;
+}
+.rl-det .lv { margin: 8px 0 }
+.lv h3.lv-title { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .5rem; font: 700 .75rem/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.lv h3.lv-title .lv-st { letter-spacing: normal; text-transform: none; font-size: .85rem }
+.lv h4 { margin: .8rem 0 .3rem; font: 650 .8rem var(--sans); color: var(--muted) }
+.lv-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; min-width: 0 }
+.lv-st { display: inline-flex; align-items: center; gap: .35rem; font-weight: 650; color: var(--fg); white-space: nowrap }
+.lv-st::before { content: ""; flex: none; width: .55rem; height: .55rem; border-radius: 50%; background: var(--st, var(--muted)) }
+.lv-st.st-running::before { animation: live-pulse 1.6s ease-in-out infinite }
+.lv-name { font: 600 .86rem var(--mono); overflow-wrap: anywhere; min-width: 0 }
+.lv-time { font-variant-numeric: tabular-nums; color: var(--fg) }
+.lv-note, .lv-sub, .lv-more { color: var(--muted) }
+.lv-model { color: var(--muted); overflow-wrap: anywhere }
+.lv-verdict { font-weight: 650; color: var(--fg) }
+.lv-sub { margin: .5rem 0 .2rem; font-size: .8rem; font-weight: 650 }
+.lv-more { margin: .3rem 0; font-size: .82rem }
+.lv pre { max-height: 20rem; overflow: auto; margin: .35rem 0 }
+.lv pre.lv-err { background: var(--card); color: var(--fg); border-left: 3px solid var(--fail) }
+
+/* The output: the page's monospace font, wrapped, in its own box. */
+.lv-feed {
+  max-height: 18rem; overflow: auto; padding: .45rem .6rem; font: .8rem/1.5 var(--mono); color: var(--fg);
+  background: var(--card); border: 1px solid var(--line); border-radius: 3px; overscroll-behavior: contain;
+}
+.lv-feed:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.lv-l { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0 }
+.lv-l + .lv-l, .lv-file + .lv-l, .lv-l + .lv-file { margin-top: .15rem }
+.lv-tag {
+  display: inline-block; margin-right: .45rem; padding: 0 .35rem; font: 650 .66rem/1.5 var(--sans);
+  letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; vertical-align: 1px;
+}
+.lv-thought { color: var(--muted); font-style: italic }
+.lv-command { color: var(--fg); font-weight: 600 }
+.lv-decision, .lv-asks { margin: .3rem 0; padding: .15rem 0 .15rem .5rem; border-left: 3px solid var(--accent); font-weight: 650 }
+.lv-decision .lv-tag { color: var(--accent); border-color: var(--accent) }
+.lv-asks { border-left-color: var(--st-asking) }
+.lv-tool.lv-failed { border-left: 3px solid var(--fail); padding-left: .45rem }
+.lv-file > summary { display: flex; align-items: center; cursor: pointer; overflow-wrap: anywhere }
+.lv-file > pre { max-height: 14rem; background: var(--panel) }
+
+.lv-vals, .lv-meta { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: .25rem .8rem; margin: .3rem 0 }
+.lv-vals dt, .lv-meta dt { font: 600 .8rem var(--mono); color: var(--muted); overflow-wrap: anywhere }
+.lv-vals dd, .lv-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.lv-vals dd > pre { margin: 0 }
+.lv-meta { margin-top: .7rem }
+
+.lv-files { list-style: none; margin: 0; padding: .35rem .55rem; max-height: 14rem; overflow: auto; font: .78rem/1.5 var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: 3px }
+.lv-files li { overflow-wrap: anywhere }
+.lv-files li.lv-more { font-family: var(--sans); margin: .2rem 0 0 }
+
+.lv-item { margin: .5rem 0; padding: .1rem 0 .1rem .6rem; border-left: 3px solid var(--st, var(--line)) }
+.lv-item .lv-feed { max-height: 10rem; margin-top: .3rem }
+
+.lv-att, .lv-exec { margin: .35rem 0; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--st, var(--line)); border-radius: 3px }
+.lv-att > summary, .lv-exec > summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; padding: .35rem .6rem; cursor: pointer; list-style: none;
+}
+.lv-att > summary::-webkit-details-marker, .lv-exec > summary::-webkit-details-marker { display: none }
+.lv-att > summary::before, .lv-exec > summary::before { content: "▸"; color: var(--muted) }
+.lv-att[open] > summary::before, .lv-exec[open] > summary::before { content: "▾" }
+.lv-att > :not(summary), .lv-exec > :not(summary) { margin-left: .6rem; margin-right: .6rem }
+.lv-att > :last-child, .lv-exec > :last-child { margin-bottom: .6rem }
+.lv-att > summary:focus-visible, .lv-exec > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.lv-feedback { margin: .4rem 0; padding: .3rem .5rem; border-left: 3px solid var(--st-asking); background: var(--panel) }
+
+.lv-ask { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: .5rem 0; padding: .4rem .6rem; background: var(--card); border-left: 3px solid var(--st-asking); border-radius: 3px }
+.lv-ask .lv-answer { margin-left: auto }
+
+/* What the run was given, under each input of an inputs card. */
+.lv-given { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; margin: .35rem 0 0; font-size: .84rem; color: var(--muted) }
+.lv-given .lv-sub { margin: 0; text-transform: uppercase; letter-spacing: .05em; font-size: .68rem }
+.lv-given .lv-run { font: .78rem var(--mono) }
+.lv-given code { color: var(--fg); overflow-wrap: anywhere; min-width: 0 }
+
+@media (prefers-reduced-motion: reduce) { .lv-st.st-running::before { animation: none } }

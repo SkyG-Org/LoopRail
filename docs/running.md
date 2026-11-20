@@ -19,7 +19,7 @@ Every mode runs the same file through the same code. The difference is who answe
 
 ## In a terminal
 
-`run` without `--std` or `--web` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
+`run` without `--std`, `--web` or `--web2` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
 
 - It first asks for each static input that is missing or wrong.
 - If the run folder holds a checkpoint and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
@@ -52,6 +52,17 @@ Every mode runs the same file through the same code. The difference is who answe
 - A reloaded page gets the whole state, then live changes.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - Ctrl-C stops the run and keeps its checkpoint.
+
+`run --web2` takes what `--web` takes and works as it does, on a page in the new design. [`render --v2`](cli.md#render) describes that design. `--web2` with `--web` or `--std` is exit 2.
+
+| On the `--web2` page | What it is |
+| -------------------- | ---------- |
+| Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
+| Line | The opening view: each stop's state, the stop the run is at, and the loop it is on. |
+| Graph | Each step's state on its shape, a box per `for_each` item, and the step list. |
+| Step detail | A step's live output, outputs, tokens, files and attempts. |
+| Failure modal | The error, the `summary`, and a button per choice. |
+| Theme | The light and dark switch, as on `render --v2`'s page. |
 
 ## From an agent
 
@@ -125,7 +136,7 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 - If the harness does not offer `agent.model`, the step asks a person which model to use.
 - looprail allows every tool call the harness asks about.
 - The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`.
-- Shell steps' output goes to the run folder and, with `--std` or `--web`, to stderr. It never goes to stdout.
+- Shell steps' output goes to the run folder and, with `--std`, `--web` or `--web2`, to stderr. It never goes to stdout.
 - A looprail step's steps are named `<looprail step>[<item>]/<step>` on stdout. Answer such a question by that name or by its id.
 
 ### Usage limits

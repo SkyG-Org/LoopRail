@@ -13,17 +13,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/web"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
-// statusWeb serves run --web's page for the run in dir, fed from its record
-// and the records of its looprail steps' runs, until the run ends. It never
-// answers what the run asks: the page shows a question as a line under its
-// step.
-func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer, h webHooks, poll time.Duration) int {
+// statusWeb serves run --web's page, drawn in design, for the run in dir,
+// fed from its record and the records of its looprail steps' runs, until the
+// run ends. It never answers what the run asks: the page shows a question as
+// a line under its step.
+func statusWeb(ctx context.Context, dir, project, addr string, design render.Design, stderr io.Writer, h webHooks, poll time.Duration) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -39,7 +40,7 @@ func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer,
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	return serveWeb(addr, "follow the run", stderr, h, func(w *web.Web) int {
+	return serveWeb(design, addr, "follow the run", stderr, h, func(w *web.Web) int {
 		if err := w.Begin(f, base); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
