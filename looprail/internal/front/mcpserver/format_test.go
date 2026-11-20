@@ -83,9 +83,10 @@ func TestStatusShowsAFailureWithItsChoicesAndReply(t *testing.T) {
 	var b strings.Builder
 	writeRequest(&b, "code-1", supervisor.Request{ID: "q1", Kind: supervisor.KindQuestion, Step: "gate",
 		Choices: []string{engine.ActionRetry, engine.ActionSkip, engine.ActionStop, engine.ActionFeedback, engine.ActionAsk},
-		Failure: &engine.Failure{Error: "rejected", Summary: "could not generate summary", Reply: "The fixture is missing.\n"}})
+		Failure: &engine.Failure{Error: "rejected", Summary: "could not generate summary", Reply: "The fixture is missing.\n", Log: "/runs/x/logs/0001/gate~1"}})
 	got := b.String()
 	for _, want := range []string{"step gate failed", "  Explanation: could not generate summary\n", "  The agent replied:\n    The fixture is missing.\n",
+		"  Log folder: /runs/x/logs/0001/gate~1\n",
 		"  Choices: retry, skip, stop, feedback, ask\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("status lacks %q:\n%s", want, got)

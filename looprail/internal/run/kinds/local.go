@@ -21,6 +21,7 @@ import (
 // loaded.
 type local struct {
 	s *localagent.Session
+	b *binding
 }
 
 func (l *local) Prompt(ctx context.Context, text string) (harness.Turn, error) {
@@ -29,6 +30,9 @@ func (l *local) Prompt(ctx context.Context, text string) (harness.Turn, error) {
 
 func (l *local) PromptOutputs(ctx context.Context, text string, schema []byte) (harness.Turn, error) {
 	r, err := l.s.Prompt(ctx, text, schema)
+	if err == nil {
+		l.b.message(r.Text)
+	}
 	return harness.Turn{Text: r.Text, Usage: harness.Usage{InputTokens: r.In, OutputTokens: r.Out, TotalTokens: r.In + r.Out}}, err
 }
 
@@ -77,7 +81,7 @@ func (a Agent) startLocal(u unit, row spec.LLM) (*live, error) {
 	if err != nil {
 		return nil, fmt.Errorf("goinfer: %w", err)
 	}
-	return &live{conversation: &local{s: localagent.New(m)}, b: b}, nil
+	return &live{conversation: &local{s: localagent.New(m), b: b}, b: b}, nil
 }
 
 // OutputSchema is the JSON schema of the object a step's agent ends with,

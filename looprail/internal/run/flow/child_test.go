@@ -4,13 +4,17 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -238,5 +242,93 @@ for_each = "{{ steps.list.outputs.items }}"
 	}
 	if agent.started != 4 || agent.closed.Load() != 4 {
 		t.Errorf("started %d sessions and closed %d, want 4 and 4", agent.started, agent.closed.Load())
+	}
+}
+
+// recordFront is a childFront that also hears every record.
+type recordFront struct {
+	childFront
+	recs []logs.Record
+}
+
+func (f *recordFront) Record(r logs.Record) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.recs = append(f.recs, r)
+}
+
+func TestARecordObserverHearsTheChildRunsWithTheirPrefix(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("child.toml", `[metadata]
+spec_version = "0.1.0"
+name = "child"
+[[step.probe]]
+kind = "shell"
+description = "Probes."
+run = ["true"]
+`)
+	parent := write("parent.toml", `[metadata]
+spec_version = "0.1.0"
+name = "parent"
+[[step.list]]
+kind = "shell"
+description = "Lists the tickets."
+run = ["printf '{\"items\":[1,2]}' > \"$LOOPRAIL_OUTPUTS\""]
+[step.list.outputs]
+items = { type = "list", description = "The tickets." }
+[[step.w]]
+kind = "looprail"
+description = "Runs the child on each ticket."
+looprail = "child.toml"
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+`)
+	f, err := spec.Load(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.LoadRuns(dir); err != nil {
+		t.Fatal(err)
+	}
+	front := &recordFront{childFront: childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}}
+	run := filepath.Join(dir, "run")
+	code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: run, Mode: Fresh, Front: front, Output: io.Discard})
+	if err != nil || code != 0 {
+		t.Fatalf("run: exit %d, %v", code, err)
+	}
+	for _, item := range []string{"0", "1"} {
+		child := filepath.Join(run, "steps", "w", "1", "items", item, "run", "logs", "0001", logs.RunProducer, "000001.jsonl")
+		if _, err := os.Stat(child); err != nil {
+			t.Errorf("the looprail step's run has no log of its own: %v", err)
+		}
+	}
+	written, err := logs.Tail(run, math.MaxInt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := func(r logs.Record) string { return fmt.Sprintf("%s %s %d %s", r.Step, r.Kind, r.Seq, r.Text) }
+	var heard, want []string
+	for _, r := range front.recs {
+		heard = append(heard, key(r))
+	}
+	for _, r := range written {
+		want = append(want, key(r))
+	}
+	slices.Sort(heard)
+	slices.Sort(want)
+	if !slices.Equal(heard, want) {
+		t.Errorf("heard\n%v\nwant\n%v", heard, want)
+	}
+	if !slices.ContainsFunc(heard, func(k string) bool {
+		return strings.HasPrefix(k, "w[1]/probe step ") && strings.HasSuffix(k, " passed")
+	}) {
+		t.Errorf("no prefixed record of w[1]/probe passing in %v", heard)
 	}
 }

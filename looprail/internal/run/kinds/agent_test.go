@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -155,13 +156,16 @@ func TestAgentOutputsMatch(t *testing.T) {
 		t.Error("no usage recorded")
 	}
 	unit := filepath.Join(r.runDir, "steps", "code", "1")
-	for _, name := range []string{"harness.log", "prompt.md", "reply.md", "usage.json"} {
+	for _, name := range []string{"prompt.md", "reply.md", "usage.json"} {
 		if _, err := os.Stat(filepath.Join(unit, name)); err != nil {
 			t.Error(err)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(unit, "harness.log")); !strings.Contains(string(b), "fake agent: started") {
-		t.Errorf("harness.log %q", b)
+	if _, err := os.Stat(filepath.Join(unit, "harness.log")); !os.IsNotExist(err) {
+		t.Errorf("harness.log: %v", err)
+	}
+	if recs := stepRecords(t, r.runDir, "code", logs.KindStderr); len(recs) == 0 || recs[0].Text != "fake agent: started" {
+		t.Errorf("stderr records %+v", recs)
 	}
 	if !strings.Contains(r.output, "fake agent: started") {
 		t.Errorf("the harness's stderr did not reach the output: %q", r.output)

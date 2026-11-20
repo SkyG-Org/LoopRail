@@ -9,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"math"
 )
 
 const checkpointLooprail = `
@@ -83,6 +86,33 @@ func readLog(t *testing.T, path string) string {
 	return string(b)
 }
 
+// runRecords are the records of the run folder dir's own log, every
+// session's, oldest first.
+func runRecords(t *testing.T, dir string) []logs.Record {
+	t.Helper()
+	recs, err := logs.Tail(dir, math.MaxInt, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recs
+}
+
+// countRecords counts recs of kind at step whose item is item, -1 for
+// none, and whose text is text, any for "".
+func countRecords(recs []logs.Record, kind, step string, item int, text string) int {
+	n := 0
+	for _, r := range recs {
+		got := -1
+		if r.Item != nil {
+			got = *r.Item
+		}
+		if r.Kind == kind && r.Step == step && got == item && (text == "" || r.Text == text) {
+			n++
+		}
+	}
+	return n
+}
+
 func TestContinueSkipsFinishedCommands(t *testing.T) {
 	sp := stopMidway(t, checkpointLooprail)
 	cp, err := rundir.ReadCheckpoint(sp.dir)
@@ -110,9 +140,12 @@ func TestContinueSkipsFinishedCommands(t *testing.T) {
 	if st.Steps[1].Outputs["x"] != "kept" || st.Steps[1].Loops != 1 {
 		t.Errorf("b %+v", st.Steps[1])
 	}
-	events := readLog(t, filepath.Join(sp.dir, "events.jsonl"))
-	if strings.Count(events, `"step":"a","status":"passed"`) != 2 {
-		t.Errorf("the continued record lost the first run's events:\n%s", events)
+	recs := runRecords(t, sp.dir)
+	if n := countRecords(recs, logs.KindStep, "a", -1, engine.Passed); n != 2 {
+		t.Errorf("the continued record has %d records of a passing, want 2:\n%+v", n, recs)
+	}
+	if _, err := os.Stat(filepath.Join(sp.dir, "logs", "0002", logs.RunProducer)); err != nil {
+		t.Errorf("the continue wrote no session 0002: %v", err)
 	}
 }
 

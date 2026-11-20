@@ -141,7 +141,7 @@ func TestASummaryThatTimesOutCouldNotBeGenerated(t *testing.T) {
 	if code := h.run(); code != 0 || h.fake.calls["after"] != 1 {
 		t.Fatalf("exit %d, calls %v", code, h.fake.calls)
 	}
-	if len(*asked) != 1 || *(*asked)[0].Failure != (Failure{Error: "exit 1", Summary: NoSummary}) || !strings.HasPrefix((*asked)[0].Ask, "Step ci failed: exit 1.") {
+	if len(*asked) != 1 || *(*asked)[0].Failure != (Failure{Error: "exit 1", Log: filepath.Join(h.runDir, "logs", "0001", "ci~1"), Summary: NoSummary}) || !strings.HasPrefix((*asked)[0].Ask, "Step ci failed: exit 1.") {
 		t.Fatalf("asked %+v", *asked)
 	}
 	if _, err := os.Stat(filepath.Join(h.runDir, "steps", "ci", "1", FailureSummaryFile)); !os.IsNotExist(err) {

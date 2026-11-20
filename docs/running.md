@@ -41,7 +41,7 @@ Every mode runs the same file through the same code. The difference is who answe
 | On the page | What it is |
 | ----------- | ---------- |
 | Questions | At the top of every view: missing inputs, questions from steps, and whether to continue from a checkpoint. Several can be open at once. |
-| Graph | The opening view, with Follow live on: the steps, a searchable list, and each step's live output, files, tokens and attempts. |
+| Graph | The opening view, with Follow live on: the steps, a searchable list, and each step's output from its log records, files, tokens and attempts. |
 | Overview | Open questions first, then the work grouped by top looprail step and by state. |
 | Failure modal | The error, the `summary`, and a button per choice. Click a failed box, or Answer the failure, to open it. |
 | Keys | On desktop: the arrow keys or `j` and `k` move between steps, `Esc` goes back to the graph, and `/` filters. |
@@ -49,7 +49,9 @@ Every mode runs the same file through the same code. The difference is who answe
 - A step keeps its first attempt and its latest four.
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
-- A reloaded page gets the whole state, then live changes.
+- A reloaded page gets the whole state, then live changes. That holds the run's last 10 log records, and each new one comes as a `record` event.
+- `GET <address>search` gives a page of the run's log records, newest first, read from the run folder's `logs/`. It takes `q` for the text, `step`, `source` and `kind`, `limit` (100 by default, up to 1000) and `before`, the `before` of the page above.
+- `GET <address>search/events` takes the same filter, and sends each new record it matches as a `record` event.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - Ctrl-C stops the run and keeps its checkpoint.
 
@@ -60,7 +62,7 @@ Every mode runs the same file through the same code. The difference is who answe
 | Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
 | Line | The opening view: each stop's state, the stop the run is at, and the loop it is on. |
 | Graph | Each step's state on its shape, a box per `for_each` item, and the step list. |
-| Step detail | A step's live output, outputs, tokens, files and attempts. |
+| Step detail | A step's output from its log records, outputs, tokens, files and attempts. |
 | Failure modal | The error, the `summary`, and a button per choice. |
 | Theme | The light and dark switch, as on `render --v2`'s page. |
 
@@ -77,7 +79,7 @@ Every mode runs the same file through the same code. The difference is who answe
 When a step fails and neither `on_fail` nor `failover = "agent"` handles it, the run asks a person. The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
 
 - The question appears as `question` on `--std`, as the page's request, and in `get_looprail_status`.
-- It holds the error, the end of a failed command's output, its log path, a `summary` and your choices.
+- It holds the error, the end of a failed command's output, the path of the failed step run's log folder (see [the logs](run-folder.md#the-logs)), a `summary` and your choices.
 
 | Answer     | Send                                                    | In the terminal or on the page |
 | ---------- | ------------------------------------------------------- | ------------------------------ |

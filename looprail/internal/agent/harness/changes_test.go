@@ -1,11 +1,14 @@
 package harness
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
 
 	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 )
 
 func TestLineDiff(t *testing.T) {
@@ -84,10 +87,12 @@ func TestToolEventLinesAndFiles(t *testing.T) {
 	var lines, files []string
 	for _, u := range updates {
 		e := c.toolEvent(u)
-		if l := e.line(); l != "" {
+		if l := e.tool.Line(); l != "" {
 			lines = append(lines, l)
 		}
-		files = append(files, e.files...)
+		for _, f := range e.files {
+			files = append(files, f.Text())
+		}
 	}
 	want := []string{"call: Edit /w/f", "done: Edit /w/f (+1 -0)", "call: tool call r", "done: Read /w/g", "call: Run make", "failed: Run make"}
 	if !reflect.DeepEqual(lines, want) {
@@ -95,6 +100,47 @@ func TestToolEventLinesAndFiles(t *testing.T) {
 	}
 	if len(files) != 2 || files[0] != "/w/f\na\nc\n" || files[1] != "/w/g\n"+strings.Repeat("x", fileExcerpt)+"\n…" {
 		t.Errorf("files %q", files)
+	}
+}
+
+func TestSessionUpdateReportsToolAndFileEvents(t *testing.T) {
+	var tools []ToolEvent
+	var files []FileEvent
+	c := &client{tasks: bgtask.New(), onTool: func(e ToolEvent) { tools = append(tools, e) }, onFile: func(f FileEvent) { files = append(files, f) }}
+	edit, read := acp.ToolKindEdit, acp.ToolKindRead
+	pending, inProgress, completed, failed := acp.ToolCallStatusPending, acp.ToolCallStatusInProgress, acp.ToolCallStatusCompleted, acp.ToolCallStatusFailed
+	updates := []acp.SessionUpdate{
+		{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: "e", Title: "Edit /w/f", Kind: edit, Status: pending,
+			Meta:    map[string]any{"claudeCode": map[string]any{"toolName": "Edit"}},
+			Content: []acp.ToolCallContent{acp.ToolDiffContent("/w/f", "a\nc\nd\n", "a\nb\n")}}},
+		{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "e", Status: &inProgress}},
+		{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "e", Status: &completed}},
+		{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: "r", Title: "Read /w/g", Kind: read, Status: pending,
+			Locations: []acp.ToolCallLocation{{Path: "/w/g"}}}},
+		{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "r", Status: &completed,
+			Content: []acp.ToolCallContent{acp.ToolContent(acp.TextBlock("text\n"))}}},
+		{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: "x", Title: "Run make", Kind: acp.ToolKindExecute, Status: pending}},
+		{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "x", Status: &failed}},
+	}
+	for _, u := range updates {
+		if err := c.SessionUpdate(context.Background(), acp.SessionNotification{Update: u}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantTools := []ToolEvent{
+		{ID: "e", Title: "Edit /w/f", Name: "Edit", State: ToolStarted},
+		{ID: "e", Title: "Edit /w/f", Name: "Edit", State: ToolEnded, Added: 2, Removed: 1},
+		{ID: "r", Title: "Read /w/g", Name: "read", State: ToolStarted},
+		{ID: "r", Title: "Read /w/g", Name: "read", State: ToolEnded},
+		{ID: "x", Title: "Run make", Name: "execute", State: ToolStarted},
+		{ID: "x", Title: "Run make", Name: "execute", State: ToolFailed},
+	}
+	if !reflect.DeepEqual(tools, wantTools) {
+		t.Errorf("tool events %+v, want %+v", tools, wantTools)
+	}
+	wantFiles := []FileEvent{{Path: "/w/f", Excerpt: "a\nc\nd\n", Access: FileEdited}, {Path: "/w/g", Excerpt: "text\n", Access: FileRead}}
+	if !reflect.DeepEqual(files, wantFiles) {
+		t.Errorf("file events %+v, want %+v", files, wantFiles)
 	}
 }
 
