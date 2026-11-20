@@ -5,7 +5,7 @@ use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use shared.nu [merge-base go-packages packages_file snapshot failure-dir sanitize-branch]
+use shared.nu [merge-base go-packages packages_file snapshot failure-dir sanitize-branch nix-files]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
@@ -154,6 +154,17 @@ def "test a snapshot holds untracked files and leaves the index alone" [] {
   assert equal (^git -C $top ls-tree --name-only $tree | lines) [file.txt new.txt]
   assert equal (^git -C $top diff --cached --name-only | str trim) $before
   rm --recursive --force $top
+}
+
+def "test nix-files finds the files of a worktree and skips the folders inside it" [] {
+  let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
+  let top = $dir | path join .worktrees feature-x
+  for f in [flake.nix nix/a.nix .worktrees/other/b.nix .direnv/c.nix vendor/d.nix nix/vendor/e.nix .tmp/f.nix result/g.nix] {
+    mkdir ($top | path join $f | path dirname)
+    "{ }\n" | save ($top | path join $f)
+  }
+  assert equal (nix-files $top) [flake.nix nix/a.nix]
+  rm --recursive --force $dir
 }
 
 def "test task init takes over the review findings as feedback" [] {
@@ -552,6 +563,7 @@ def main [] {
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
+    { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
     { name: "task init takes over the review findings as feedback", run: { test task init takes over the review findings as feedback } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
