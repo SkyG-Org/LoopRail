@@ -281,7 +281,12 @@ func TestV2PageInTheBrowser(t *testing.T) {
 	folder, file := fixture("folder.html", v2Folder(t)), fixture("file.html", v2File(t))
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+folder)
+			// The reload is a second browser on the same profile, not the
+			// page navigating itself: a navigation under
+			// --virtual-time-budget can hang Chromium on a loaded runner.
+			profile := filepath.Join(dir, "profile-"+size)
+			browse(t, browser, profile, size, "file://"+folder)
+			browse(t, browser, profile, size, "file://"+folder+"?phase=reload")
 			browse(t, browser, filepath.Join(dir, "profile-file-"+size), size, "file://"+file+"?page=file")
 		})
 	}
