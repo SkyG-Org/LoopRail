@@ -23,7 +23,8 @@ Set it to an absolute path and every project shares the folder.
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `state.json`           | The looprail, the folder it started in, its hash, the inputs, and every step's status. Replaced after every change. |
-| `events.jsonl`         | Every step event, question and answer, with its time.                                                               |
+| `logs/<session>/looprail/` | The run's own log: one JSONL record per step event, question and answer. A start writes session `0001`, each `--continue` the next. |
+| `logs/<session>/<step>~<loop>/` | The log of that run of the step, its retries and its failover, or `<step>~<loop>~<item>/` for a `for_each` item. |
 | `steps/<step>/<loop>/` | That run of the step: logs and outputs.                                                                             |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
 | `previous/<started>/`  | The record of an earlier run in the same folder.                                                                    |
@@ -53,7 +54,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 | `--continue` | Skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session. |
 | `--force`, with `--continue` | Continues even when the looprail, a brief or the inputs differ, and prints what differed. |
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. |
-| `--fresh` | Starts from the first step and moves the old record into `previous/`. |
+| `--fresh` | Starts from the first step and moves the old record, `logs/` included, into `previous/`. |
 
 - Without `--force`, a difference is exit 2, before any step.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.

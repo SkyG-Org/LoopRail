@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
@@ -142,6 +143,21 @@ func (p prefixed) Live(step string, item *int, kind engine.LiveKind, text string
 	if l, ok := p.f.(engine.LiveObserver); ok {
 		l.Live(p.prefix+step, item, kind, text)
 	}
+}
+
+// Record passes a record of the child's log on with the looprail step's
+// prefix on its step: the child run itself shows as the looprail step.
+func (p prefixed) Record(r logs.Record) {
+	ro, ok := p.f.(RecordObserver)
+	if !ok {
+		return
+	}
+	if r.Step == "" {
+		r.Step = strings.TrimSuffix(p.prefix, "/")
+	} else {
+		r.Step = p.prefix + r.Step
+	}
+	ro.Record(r)
 }
 
 func (p prefixed) Resume(context.Context, CheckpointInfo) (bool, error) {

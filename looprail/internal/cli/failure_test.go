@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
@@ -56,11 +58,38 @@ func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	events, _ := os.ReadFile(filepath.Join(dir, "events.jsonl"))
-	for _, want := range []string{`"choices":["retry","skip","stop"]`, `"failure":{"error":`, `"event":"answer","step":"ci","action":"skip"`} {
-		if !strings.Contains(string(events), want) {
-			t.Errorf("events.jsonl has no %s:\n%s", want, events)
+	if stray, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(stray) > 0 {
+		t.Errorf("the run wrote %v beside its state", stray)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "logs", "0001", logs.RunProducer, "000001.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(data)) {
+		var keys map[string]any
+		if err := json.Unmarshal([]byte(line), &keys); err != nil || len(keys) != 12 {
+			t.Errorf("a line of the run's log without its twelve keys: %s", line)
 		}
+	}
+	var q logs.QuestionData
+	var a logs.AnswerData
+	for _, r := range runRecords(t, dir) {
+		switch r.Kind {
+		case logs.KindQuestion:
+			if r.Step != "ci" || json.Unmarshal(r.Data, &q) != nil {
+				t.Errorf("question %+v", r)
+			}
+		case logs.KindAnswer:
+			if r.Step != "ci" || r.Source != logs.SourceHuman || json.Unmarshal(r.Data, &a) != nil {
+				t.Errorf("answer %+v", r)
+			}
+		}
+	}
+	if !reflect.DeepEqual(q.Choices, []string{"retry", "skip", "stop"}) || !strings.Contains(q.Failure, "exited 1") || q.ID == "" {
+		t.Errorf("question data %+v", q)
+	}
+	if a.ID != q.ID || a.Choice != "skip" {
+		t.Errorf("answer data %+v, question %q", a, q.ID)
 	}
 }
 

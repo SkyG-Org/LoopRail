@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
 func TestStdForEachQuestionsAnsweredByID(t *testing.T) {
@@ -49,14 +50,9 @@ ask = "Review {{ each }}?"
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	events, _ := os.ReadFile(filepath.Join(dir, "events.jsonl"))
-	for _, want := range []string{
-		`"event":"answer","step":"review","item":0,"text":"first"`,
-		`"event":"answer","step":"review","item":1,"text":"second"`,
-	} {
-		if !strings.Contains(string(events), want) {
-			t.Errorf("events.jsonl has no %s:\n%s", want, events)
-		}
+	recs := runRecords(t, dir)
+	if countRecords(recs, logs.KindAnswer, "review", 0, "first") != 1 || countRecords(recs, logs.KindAnswer, "review", 1, "second") != 1 {
+		t.Errorf("the run's log has not both answers:\n%+v", recs)
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
@@ -467,14 +468,9 @@ ask = "Review {{ each }}?"
 	}
 	h.provide(map[string]any{"run_id": st.ID, "id": ids[0], "text": "first"})
 	h.waitState(st.ID, supervisor.Passed)
-	events := readLog(t, filepath.Join(st.Dir, "events.jsonl"))
-	for _, want := range []string{
-		`"event":"answer","step":"review","item":0,"text":"first"`,
-		`"event":"answer","step":"review","item":1,"text":"second"`,
-	} {
-		if !strings.Contains(events, want) {
-			t.Errorf("events.jsonl has no %s:\n%s", want, events)
-		}
+	recs := runRecords(t, st.Dir)
+	if countRecords(recs, logs.KindAnswer, "review", 0, "first") != 1 || countRecords(recs, logs.KindAnswer, "review", 1, "second") != 1 {
+		t.Errorf("the run's log has not both answers:\n%+v", recs)
 	}
 }
 
@@ -506,7 +502,7 @@ func TestMCPRunsDoNotCollide(t *testing.T) {
 		st supervisor.Status
 	}{{h1, a}, {h2, b}, {h1, c}} {
 		st := run.h.waitState(run.st.ID, supervisor.Passed)
-		if !strings.Contains(readLog(t, filepath.Join(st.Dir, "events.jsonl")), `"text":"ok"`) {
+		if countRecords(runRecords(t, st.Dir), logs.KindAnswer, "approve", -1, "ok") != 1 {
 			t.Errorf("run %s's record has no answer", st.ID)
 		}
 	}
