@@ -1,0 +1,318 @@
+// live.js is the core of the live V2 page: it follows the run's events from
+// events, beside the page, holds the run's state, paints the run bar and
+// the run folder, and posts answers to answer. It paints no node, row,
+// request or card: the other live scripts do, through window.looprailLive,
+// which is defined as this file is read, so they can register at once.
+//
+//   run()                 The run view: state, loop, dir, checkpoint, exit,
+//                         verdict, resume, changes, inputs.
+//   step(name)            The step view an event named, as checks[1]/probe.
+//   executions(path)      The step views drawn at a page path, as
+//                         checks/probe, in the order they arrived.
+//   status(path)          asking when a request names the path, else the
+//                         first of running, failed, pending, passed, skipped
+//                         any execution is in, else null.
+//   requests()            The open requests, in the order they arrived.
+//   limits()              The limits in use.
+//   over()                Whether the run ended or looprail left.
+//   following()           Whether Follow live is on.
+//   onPaint(fn)           Registers fn(paths, all), called once per animation
+//                         frame after any change, with the set of paths that
+//                         changed, and all true after a snapshot or a run or
+//                         limits change. A request with no path changes no
+//                         path, so a painter of requests reads requests().
+//   answer(id, body)      Posts body with the id to answer as JSON, and
+//                         resolves to { status, body }. It never throws.
+//   answerAt(path, item)  Dispatches the cancellable looprail-answer on
+//                         document with { path, item }, for the script that
+//                         shows requests. Returns whether one took it.
+//   says(status)          The words the page shows for a status.
+//   elapsed(from, to)     The time the page shows between two times, to now
+//                         without to.
+//
+// After the painters ran it dispatches looprail-update on document.
+(function () {
+  'use strict';
+  var steps = new Map(), byPath = new Map(), open = new Map(), painters = [];
+  var run = { state: 'starting' }, limits = {}, over = false, follow = true;
+  var seen = false, connected = false, lost = false, lastEvent = 0, src = null;
+  var dirty = new Set(), all = false, queued = false;
+  var bar = null, pill = null, text = null, clock = null, freshness = null;
+
+  var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
+  var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
+  function says(status) { return label[status] || status; }
+
+  function elapsed(from, to) {
+    if (!from) return '';
+    var s = Math.max(0, Math.round(((to ? new Date(to) : new Date()).getTime() - new Date(from).getTime()) / 1000));
+    if (s < 60) return s + 's';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + 'm ' + (s % 60) + 's';
+    return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+  }
+
+  function count(n) {
+    if (n < 1000) return String(n);
+    if (n < 1e6) return (n / 1000).toFixed(1) + 'k';
+    return (n / 1e6).toFixed(2) + 'M';
+  }
+
+  function tokens(t) {
+    var parts = [];
+    if (t.in || t.out) parts.push(count(t.in) + ' in / ' + count(t.out) + ' out');
+    if (t.context) parts.push(count(t.context) + ' context');
+    return parts.join(', ');
+  }
+
+  function changes(c) {
+    if (!c) return '';
+    var edited = c.files_edited ? c.files_edited + (c.files_edited === 1 ? ' file edited, ' : ' files edited, ') : '';
+    return '+' + c.added + ' -' + c.removed + ', ' + edited + c.files_read + (c.files_read === 1 ? ' file read' : ' files read');
+  }
+
+  function executions(path) {
+    return Array.from(byPath.get(path) || []).map(function (n) { return steps.get(n); });
+  }
+
+  function status(path) {
+    var asking = false;
+    open.forEach(function (r) { if (r.path === path) asking = true; });
+    if (asking) return 'asking';
+    var states = executions(path).map(function (v) { return v.status; });
+    for (var i = 0; i < order.length; i++) if (states.indexOf(order[i]) >= 0) return order[i];
+    return null;
+  }
+
+  function queue() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(flush);
+  }
+
+  function touch(path) {
+    if (path) dirty.add(path);
+    queue();
+  }
+
+  function repaint() {
+    all = true;
+    queue();
+  }
+
+  function flush() {
+    queued = false;
+    if (!bar) return;
+    var paths = new Set(dirty), full = all;
+    dirty.clear();
+    all = false;
+    paintBar();
+    paintWhere();
+    painters.forEach(function (fn) {
+      try { fn(paths, full); } catch (e) { setTimeout(function () { throw e; }); }
+    });
+    document.dispatchEvent(new Event('looprail-update'));
+  }
+
+  function keep(v) {
+    var old = steps.get(v.name);
+    if (old && !v.recent) v.recent = old.recent;
+    if (old && old.tools && !v.tools) v.tools = old.tools;
+    steps.set(v.name, v);
+    if (!byPath.has(v.path)) byPath.set(v.path, new Set());
+    byPath.get(v.path).add(v.name);
+    touch(v.path);
+  }
+
+  // live joins a line to its step's recent lines: a thought or message
+  // arrives in chunks, which join the line before them.
+  function live(name, line) {
+    var v = steps.get(name);
+    if (!v || !line) return;
+    if (line.kind === 'tool' && line.text.indexOf('call: ') === 0) v.tools = (v.tools || 0) + 1;
+    var r = v.recent || (v.recent = []);
+    var last = r[r.length - 1];
+    var chunk = line.kind === 'thought' || line.kind === 'message';
+    if (chunk && last && last.kind === line.kind && last.item === line.item) last.text = (last.text + line.text).slice(-4000);
+    else r.push({ item: line.item, kind: line.kind, text: line.text });
+    if (r.length > 80) r.splice(0, r.length - 80);
+    touch(v.path);
+  }
+
+  function addRequest(r) {
+    var had = open.get(r.id);
+    open.set(r.id, r);
+    if (had && had.path) touch(had.path);
+    touch(r.path);
+  }
+
+  function closeRequest(id) {
+    var r = open.get(id);
+    open.delete(id);
+    touch(r && r.path);
+  }
+
+  function snapshot(m) {
+    steps.forEach(function (v) { dirty.add(v.path); });
+    open.forEach(function (r) { if (r.path) dirty.add(r.path); });
+    steps.clear();
+    byPath.clear();
+    open.clear();
+    run = m.run || { state: 'starting' };
+    limits = m.limits || {};
+    (m.steps || []).forEach(keep);
+    (m.requests || []).forEach(addRequest);
+    ended();
+    repaint();
+  }
+
+  function ended() {
+    if (run.state !== 'done') return;
+    over = true;
+    Array.from(open.keys()).forEach(closeRequest);
+    document.body.classList.add('over');
+    if (src) src.close();
+  }
+
+  function receive(m) {
+    switch (m.type) {
+      case 'snapshot': snapshot(m); break;
+      case 'step': if (m.step) keep(m.step); break;
+      case 'live': live(m.name, m.line); break;
+      case 'request': if (m.request) addRequest(m.request); break;
+      case 'closed': closeRequest(m.id); break;
+      case 'limits': limits = m.limits || {}; repaint(); break;
+      case 'run': run = m.run || run; ended(); repaint(); break;
+    }
+  }
+
+  function connect() {
+    src = new EventSource('events');
+    src.onmessage = function (e) {
+      var m;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      seen = connected = true;
+      lost = false;
+      lastEvent = Date.now();
+      receive(m);
+    };
+    src.onerror = function () {
+      if (over) return;
+      connected = false;
+      lost = src.readyState === EventSource.CLOSED;
+      queue();
+    };
+  }
+
+  function el(tag, cls, words) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (words !== undefined) e.textContent = words;
+    return e;
+  }
+
+  // runTime is how long the run has gone: from its first step's start to
+  // now, or to its last step's end once it is over.
+  function runTime() {
+    var from = Infinity, to = -Infinity;
+    steps.forEach(function (v) {
+      if (v.started) from = Math.min(from, new Date(v.started).getTime());
+      if (v.finished) to = Math.max(to, new Date(v.finished).getTime());
+    });
+    if (from === Infinity) return '';
+    return elapsed(from, over ? Math.max(from, to) : null);
+  }
+
+  function paintWhere() {
+    document.querySelectorAll('.rundir').forEach(function (e) { e.textContent = run.dir || ''; e.parentElement.hidden = !run.dir; });
+    document.querySelectorAll('.runcheckpoint').forEach(function (e) { e.textContent = run.checkpoint || ''; e.parentElement.hidden = !run.checkpoint; });
+  }
+
+  function paintBar() {
+    clock.textContent = runTime();
+    clock.hidden = !clock.textContent;
+    freshness.textContent = over ? 'Run ended' : connected ? 'Connected' : seen ? 'Disconnected · reconnecting' : 'Connecting';
+    freshness.dataset.connected = connected ? 'yes' : 'no';
+    if (!connected && !over) {
+      pill.className = 'runstate st-pending';
+      pill.textContent = seen ? 'reconnecting' : 'connecting';
+      text.textContent = lost ? 'Lost the run: looprail may have stopped. Reload to try again.' : seen ? 'Lost the connection to the run. Reconnecting.' : 'Connecting to the run.';
+      return;
+    }
+    var left = over && run.exit == null;
+    var state = left ? 'pending' : over ? (run.exit === 0 ? 'passed' : 'failed') : run.state === 'running' ? 'running' : 'pending';
+    pill.className = 'runstate st-' + state;
+    if (over) {
+      pill.textContent = left ? 'not followed' : 'run over';
+      text.textContent = left ? (run.verdict || 'looprail stopped following the run') + '.' : 'The run is over: exit ' + run.exit + ', ' + run.verdict + '.';
+      if (run.changes) text.append(' Changes: ' + changes(run.changes) + '.');
+      if (run.resume) text.append(' To continue it, run ', el('code', '', run.resume));
+      return;
+    }
+    pill.textContent = run.state;
+    var n = { running: 0, passed: 0, failed: 0, skipped: 0 }, t = null, parts = [];
+    steps.forEach(function (v) {
+      if (n[v.status] !== undefined) n[v.status]++;
+      if (v.tokens) t = { in: (t ? t.in : 0) + (v.tokens.in || 0), out: (t ? t.out : 0) + (v.tokens.out || 0), context: (t ? t.context : 0) + (v.tokens.context || 0) };
+    });
+    Object.keys(n).forEach(function (k) { if (n[k]) parts.push(n[k] + ' ' + k); });
+    if (t && tokens(t)) parts.push(tokens(t));
+    if (run.changes) parts.push(changes(run.changes));
+    Object.keys(limits).sort().forEach(function (k) {
+      var l = limits[k];
+      if (l.max) parts.push(k + ' ' + l.in_use + '/' + l.max + (l.waiting ? ', ' + l.waiting + ' waiting' : ''));
+    });
+    if (open.size) parts.push(open.size === 1 ? 'the run waits for an answer' : 'the run waits for ' + open.size + ' answers');
+    text.textContent = parts.length ? parts.join(' · ') : 'The run is starting.';
+  }
+
+  function answer(id, body) {
+    var sent = Object.assign({}, body, { id: id });
+    return Promise.resolve()
+      .then(function () { return fetch('answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) }); })
+      .then(function (res) {
+        return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
+      })
+      .catch(function (e) { return { status: 0, body: { error: 'Could not post the answer: ' + e } }; });
+  }
+
+  function answerAt(path, item) {
+    return !document.dispatchEvent(new CustomEvent('looprail-answer', { cancelable: true, detail: { path: path, item: item } }));
+  }
+
+  window.looprailLive = {
+    run: function () { return run; },
+    step: function (name) { return steps.get(name) || null; },
+    executions: executions,
+    status: status,
+    requests: function () { return Array.from(open.values()); },
+    limits: function () { return limits; },
+    over: function () { return over; },
+    following: function () { return follow; },
+    onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },
+    answer: answer,
+    answerAt: answerAt,
+    says: says,
+    elapsed: elapsed
+  };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var b = document.getElementById('runbar');
+    if (!b) return;
+    pill = b.querySelector('.runstate');
+    text = b.querySelector('.runtext');
+    clock = el('span', 'runclock');
+    clock.hidden = true;
+    freshness = el('span', 'freshness', 'Connecting');
+    var box = el('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    box.addEventListener('change', function () { follow = box.checked; if (follow) repaint(); else queue(); });
+    var followLabel = el('label', 'follow');
+    followLabel.append(box, ' Follow live');
+    b.append(clock, freshness, followLabel);
+    bar = b;
+    setInterval(function () { if (!over && bar) { clock.textContent = runTime(); clock.hidden = !clock.textContent; } }, 1000);
+    connect();
+  });
+})();

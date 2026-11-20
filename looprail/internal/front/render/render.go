@@ -8,10 +8,11 @@
 // each looprail's overview, graph and cards in the order the steps run.
 // With it, a step is picked from the outline or the graph, or stepped to
 // with the arrow keys, and its card fills the detail panel. Live renders the
-// same page for a run in progress, with a run bar, the requests the run
-// makes, and each step's state on its box, entry and card. A step with a
-// for_each is a nested box there, marked with a for-loop icon, that holds a
-// box for each item the run reaches; an item's box opens a card of its own.
+// same page for a run in progress, in either design, with a run bar, the
+// requests the run makes, and each step's state on its box, entry and card.
+// A step with a for_each is a nested box there, marked with a for-loop icon,
+// that holds a box for each item the run reaches; an item's box opens a card
+// of its own.
 //
 // The page comes in two designs drawn from the same model and layout:
 // Classic, which render and run --web have always drawn, and V2, whose
@@ -21,7 +22,9 @@
 // theme. Its scripts are split by job, so another page can reuse them:
 // kit.js draws the shapes, line.js the Line view, door.js the inputs door,
 // chooser.js the chooser, theme.js the theme button, markdown.js a brief,
-// and page.js routes between the views.
+// and page.js routes between the views. Its live page adds the scripts whose
+// names start with live: live.js follows the run and holds its state, and
+// the others paint that state on the views.
 package render
 
 import (
@@ -62,14 +65,18 @@ func (d Design) HTML(f *spec.File) ([]byte, error) {
 	return execute(newDoc(f, d))
 }
 
-// Live renders f as HTML does, for the page looprail run --web serves: each
-// step is marked with its path, and the page carries a second script that
-// follows the run's events from the address events beside the page, shows
-// what the run asks and posts the answers to answer. Every path on the page
-// is absolute: a looprail step's path is taken from base, as it was when the
-// files loaded.
+// Live renders f as Live does, in the Classic design.
 func Live(f *spec.File, base string) ([]byte, error) {
-	return execute(newLiveDoc(f, base))
+	return Classic.Live(f, base)
+}
+
+// Live renders f as HTML does, for a run's page: each step is marked with
+// its path, and the page carries a second script that follows the run's
+// events from the address events beside the page, shows what the run asks
+// and posts the answers to answer. Every path on the page is absolute: a
+// looprail step's path is taken from base, as it was when the files loaded.
+func (d Design) Live(f *spec.File, base string) ([]byte, error) {
+	return execute(newLiveDoc(f, base, d))
 }
 
 // Folder renders the files of the folder at path as one page, in the

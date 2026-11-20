@@ -1,0 +1,38 @@
+/* The live page: the state colours beside the palette of theme.css, each
+   light-dark(light, dark), the run bar, and the run folder and checkpoint
+   beside the title. .st-* sets --st to a state's colour. */
+:root {
+  --st-pending: light-dark(#8a7360, #a8927c); --st-running: light-dark(#2f8a3e, #7fd68c);
+  --st-asking: light-dark(#b8680a, #f7b955); --st-passed: light-dark(#5e6f52, #a9bf98);
+  --st-failed: light-dark(#d42a20, #ff7a66); --st-skipped: light-dark(#9a8c7e, #8f8274);
+}
+.st-pending { --st: var(--st-pending) } .st-running { --st: var(--st-running) } .st-asking { --st: var(--st-asking) }
+.st-passed { --st: var(--st-passed) } .st-failed { --st: var(--st-failed) } .st-skipped { --st: var(--st-skipped) }
+
+.runbar { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; font-size: .85rem; color: var(--muted) }
+.runbar .runtext { flex: 1 1 14rem; min-width: 0 }
+.runbar .runtext code { color: var(--fg); overflow-wrap: anywhere }
+body.over .runbar .runtext { color: var(--fg) }
+.runstate {
+  display: inline-flex; align-items: center; gap: .35rem; padding: .05rem .6rem; font-size: .78rem; font-weight: 650;
+  border-radius: 3px; white-space: nowrap; color: var(--st, var(--muted));
+  background: color-mix(in srgb, var(--st, var(--muted)) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--st, var(--muted)) 40%, transparent);
+}
+.runstate::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor }
+.runstate.st-running::before { animation: live-pulse 1.6s ease-in-out infinite }
+.runclock { font-variant-numeric: tabular-nums; color: var(--fg) }
+.freshness { font-size: .78rem }
+.freshness[data-connected="no"] { color: var(--st-asking) }
+.runbar .follow { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; cursor: pointer; color: var(--fg) }
+.runbar .follow input { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0 }
+
+.title h1 .runwhere { display: inline-flex; gap: .35rem; align-items: baseline }
+.runlabel { font: 600 .68rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+
+@keyframes live-pulse { 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .runstate.st-running::before { animation: none } }
+@media (max-width: 899px) {
+  .top .path.runwhere { display: flex }
+  .runbar { gap: .25rem .6rem }
+}

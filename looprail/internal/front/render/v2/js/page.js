@@ -208,7 +208,9 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     var id = cur.id, i = id ? v.order.get(id) : -1;
-    v.panel.replaceChildren(cardCopy(id ? v.cards[i] : v.overview));
+    var copy = cardCopy(id ? v.cards[i] : v.overview);
+    v.panel.replaceChildren(copy);
+    cardShown(copy);
     v.el.dataset.mode = mode;
     if (narrow.matches && panelOpen()) setPanel(false, false);
     $$('[data-mode]', nav).forEach(function (b) { b.setAttribute('aria-current', b.dataset.mode === mode ? 'page' : 'false'); });
@@ -363,7 +365,11 @@ document.addEventListener('DOMContentLoaded', function () {
     var copy = cardCopy(v.cards[v.order.get(id)]);
     $$('[id]', copy).forEach(function (e) { e.removeAttribute('id'); });
     box.replaceChildren(copy);
+    cardShown(copy);
   }
+
+  // cardShown tells the live page a copy of a card is showing, to paint it.
+  function cardShown(el) { document.dispatchEvent(new CustomEvent('looprail-card-shown', { detail: { el: el } })); }
 
   // pick selects box n in the graph, and Step view opens it; with a step's
   // detail open it opens the box's detail instead.

@@ -259,13 +259,18 @@ func (d Design) doc(title string) *doc {
 	return &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: title}
 }
 
-func newLiveDoc(f *spec.File, base string) *doc {
+func newLiveDoc(f *spec.File, base string, d Design) *doc {
 	b := newBuilder(base)
 	b.live = true
-	return &doc{
-		CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: f.Name, Views: []*view{b.view(f, overviewID, "step-")},
-		Live: true, LiveCSS: template.CSS(liveCSS), LiveJS: template.JS(liveJS),
+	b.shapes = d == V2
+	out := d.doc(f.Name)
+	out.Views = []*view{b.view(f, overviewID, "step-")}
+	out.Live = true
+	out.LiveCSS, out.LiveJS = template.CSS(liveCSS), template.JS(liveJS)
+	if d == V2 {
+		out.LiveCSS, out.LiveJS = template.CSS(v2.LiveCSS), template.JS(v2.LiveJS)
 	}
+	return out
 }
 
 // Entry is one file of a folder to render: the looprail, loaded with its
