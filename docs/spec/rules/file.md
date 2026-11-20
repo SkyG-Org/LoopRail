@@ -118,16 +118,6 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-unversioned"></a>**`spec-unversioned`**: The file sets `name` at the top level and has no `[metadata]`: it follows the unversioned spec from before 0.1.0. This file fails with `this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = "0.1.0". See migration 0.1.0`:
-
-```toml
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
-```
-
 <a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.1.0"`:
 
 ```toml

@@ -7,7 +7,6 @@ var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExample
 const (
 	exSpec  = "[metadata]\nspec_version = \"0.1.0\"\n"
 	exTop   = "\n" + exSpec + "name = \"x\"\n"
-	exRoot  = "\nname = \"x\"\n"
 	exNoVer = "\n[metadata]\nname = \"x\"\n"
 	exShell = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 	exBase  = exTop + exShell
@@ -87,7 +86,6 @@ var ruleOnlyExamples = []example{
 	{Name: "config-unknown-key", Rule: "config-unknown-key", TOML: exBase + "\n[config]\nenable_flakes = true\n", Err: `config.enable_flakes: "enable_flakes" is not a config key; use enable_nix`, SchemaRejects: true},
 	{Name: "config-enable-nix-type", Rule: "toml-type", TOML: exBase + "\n[config]\nenable_nix = \"yes\"\n", Err: "config.enable_nix: line 12: is a string, but must be true or false", SchemaRejects: true},
 	{Name: "metadata-required", Rule: "metadata-required", TOML: exShell, Err: "metadata: is required", SchemaRejects: true},
-	{Name: "spec-unversioned", Rule: "spec-unversioned", TOML: exRoot + exShell, Err: `this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = "0.1.0". See migration 0.1.0`, SchemaRejects: true},
 	{Name: "name-required", Rule: "name-required", TOML: "\n" + exSpec + exShell, Err: "metadata.name: is required", SchemaRejects: true},
 	{Name: "metadata-unknown-key", Rule: "metadata-unknown-key", TOML: exTop + "version = \"1\"\n" + exShell, Err: `metadata.version: "version" is not a metadata key; use spec_version, name or description`, SchemaRejects: true},
 	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.1.0"`, SchemaRejects: true},

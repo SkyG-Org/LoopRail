@@ -57,8 +57,8 @@ type Proposal struct {
 	Body       string
 }
 
-// Migration is the guide to move a file from one spec version to the next
-// breaking one. An empty From is an unversioned file.
+// Migration is the guide to move a file from one spec version, From, to the
+// next breaking one, To.
 type Migration struct {
 	To   string
 	From string
@@ -102,7 +102,7 @@ func Migrations() ([]Migration, error) {
 }
 
 // MigrationsBetween is the guides a file at from needs, in order, to reach
-// to. An empty from is an unversioned file.
+// to.
 func MigrationsBetween(from, to string) ([]Migration, error) {
 	s, err := embeddedSet()
 	if err != nil {
@@ -136,11 +136,9 @@ func (s Set) MigrationsBetween(from, to string) ([]Migration, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lrp: to: %w", err)
 	}
-	var lo version
-	if from != "" {
-		if lo, err = parseVersion(from); err != nil {
-			return nil, fmt.Errorf("lrp: from: %w", err)
-		}
+	lo, err := parseVersion(from)
+	if err != nil {
+		return nil, fmt.Errorf("lrp: from: %w", err)
 	}
 	var out []Migration
 	for _, m := range s.migrations {
@@ -148,7 +146,7 @@ func (s Set) MigrationsBetween(from, to string) ([]Migration, error) {
 		if err != nil {
 			return nil, fmt.Errorf("lrp: %s: %w", m.File, err)
 		}
-		if (from == "" || v.compare(lo) > 0) && v.compare(hi) <= 0 {
+		if v.compare(lo) > 0 && v.compare(hi) <= 0 {
 			out = append(out, m)
 		}
 	}
@@ -224,10 +222,8 @@ func (s Set) Check() error {
 		if _, err := parseVersion(m.To); err != nil {
 			fail("%s: to: %v", m.File, err)
 		}
-		if m.From != "" {
-			if _, err := parseVersion(m.From); err != nil {
-				fail("%s: from: %v", m.File, err)
-			}
+		if _, err := parseVersion(m.From); err != nil {
+			fail("%s: from: %v", m.File, err)
 		}
 		if len(m.LRPs) == 0 {
 			fail("%s names no LRP; set lrp to the breaking proposals it covers", m.File)
@@ -370,8 +366,10 @@ func migration(file string, meta map[string]string, body string) (Migration, err
 	if err := fields(meta, migrationKeys...); err != nil {
 		return m, err
 	}
-	if m.To == "" {
-		return m, errors.New("front matter has no to")
+	for _, k := range []string{"to", "from"} {
+		if meta[k] == "" {
+			return m, fmt.Errorf("front matter has no %s", k)
+		}
 	}
 	if want := m.To + ".md"; path.Base(file) != want {
 		return m, fmt.Errorf("goes to %s, so it must be named %s", m.To, want)

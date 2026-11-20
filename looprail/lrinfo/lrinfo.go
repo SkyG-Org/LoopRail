@@ -33,7 +33,7 @@ const SpecVersion = spec.Version
 var pages = sync.OnceValues(specdoc.Pages)
 
 // Migration is the guide that moves a file to a breaking spec version. From
-// is the version it moves from, empty for an unversioned file, Page the
+// is the version it moves from, Page the
 // spec page that holds it and Text that page, byte for byte what `looprail
 // spec <page>` prints.
 type Migration struct {

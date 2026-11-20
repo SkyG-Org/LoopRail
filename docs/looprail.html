@@ -959,8 +959,6 @@ mark {
 <li><a href="#install-get-the-binary">Get the binary</a></li>
 <li><a href="#install-check-it">Check it</a></li>
 <li><a href="#install-let-an-agent-run-looprails">Let an agent run looprails</a></li>
-<li><a href="#install-upgrading-from-run-blocks">Upgrading from [[run]] blocks</a></li>
-<li><a href="#install-upgrading-to-metadata">Upgrading to [metadata]</a></li>
 </ol>
 </li>
 <li><a href="#how-a-looprail-runs">How a looprail runs</a></li>
@@ -1138,7 +1136,6 @@ mark {
 <li><a href="#format-specification-lrp-0001">Specification (LRP-0001)</a></li>
 <li><a href="#format-examples-lrp-0001">Examples (LRP-0001)</a></li>
 <li><a href="#format-compatibility-lrp-0001">Compatibility (LRP-0001)</a></li>
-<li><a href="#format-migration-lrp-0001">Migration (LRP-0001)</a></li>
 </ol>
 </li>
 <li><a href="#format-lrp-0002-the-file-format">LRP-0002: The file format</a>
@@ -1317,14 +1314,6 @@ mark {
 <li><a href="#format-compatibility-lrp-0023">Compatibility (LRP-0023)</a></li>
 </ol>
 </li>
-<li><a href="#format-migrating-to-010">Migrating to 0.1.0</a>
-<ol class="sub">
-<li><a href="#format-what-changed-to-010">What changed (to 0.1.0)</a></li>
-<li><a href="#format-why-to-010">Why (to 0.1.0)</a></li>
-<li><a href="#format-before-and-after-to-010">Before and after (to 0.1.0)</a></li>
-<li><a href="#format-steps-to-010">Steps (to 0.1.0)</a></li>
-</ol>
-</li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
 <li><a href="#format-version-010">Version 0.1.0</a></li>
@@ -1395,7 +1384,7 @@ mark {
 </section>
 <section id="install" data-title="Install">
 <h2>Install</h2>
-<p>This page covers getting the <code>looprail</code> binary, wiring it into a harness so an agent can run looprails, and upgrading old files. Its commands are in <a href="#commands">Command line</a>.</p>
+<p>This page covers getting the <code>looprail</code> binary and wiring it into a harness so an agent can run looprails. Its commands are in <a href="#commands">Command line</a>.</p>
 <p>The binary stands alone: a machine that only runs looprails needs no systemd-nspawn, btrfs or Slack.</p>
 <h3 id="install-get-the-binary">Get the binary</h3>
 <div class="tablewrap"><table>
@@ -1519,50 +1508,6 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>Each run keeps its checkpoint, its record of what finished. <code>/looprail resume &lt;run&gt;</code> in a new pi session continues it.</li>
 <li>The server&#39;s tools are in the <a href="#mcp">MCP reference</a>.</li>
 </ul>
-<h3 id="install-upgrading-from-run-blocks">Upgrading from <code>[[run]]</code> blocks</h3>
-<p>A <code>[[run]]</code> block is now a step of kind <code>looprail</code>. A file that still has <code>[[run]]</code> fails to load with <code>unknown field</code>. There is no fallback, so convert each block:</p>
-<div class="tablewrap"><table>
-<thead>
-<tr><th><code>[[run]]</code> block</th><th>Looprail step</th></tr>
-</thead>
-<tbody>
-<tr><td><code>[[run]]</code></td><td><code>[[step.&lt;name&gt;]]</code> with <code>kind = &#34;looprail&#34;</code></td></tr>
-<tr><td><code>name = &#34;&lt;name&gt;&#34;</code></td><td>the <code>&lt;name&gt;</code> in <code>[[step.&lt;name&gt;]]</code></td></tr>
-<tr><td>no <code>name</code> (<code>run</code>, <code>run-1</code>, <code>run-2</code>, …)</td><td>pick a name, and use it in every <code>needs</code> and <code>steps.</code> reference that used the old one</td></tr>
-<tr><td></td><td><code>description</code>, required as on every step</td></tr>
-<tr><td><code>looprail</code>, <code>needs</code>, <code>for_each</code></td><td>unchanged</td></tr>
-<tr><td><code>[[run.override]]</code></td><td><code>[[step.&lt;name&gt;.override]]</code>, after its step</td></tr>
-</tbody>
-</table></div>
-<p>Before:</p>
-<pre><code class="language-toml">[[run]]
-name = &#34;code&#34;
-looprail = &#34;.agents/looprails/code.toml&#34;
-needs = [&#34;ticket&#34;]
-for_each = &#34;{{ steps.ticket.outputs.items }}&#34;
-
-[[run.override]]
-match = { type = &#34;bug&#34; }
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</code></pre>
-<p>After:</p>
-<pre><code class="language-toml">[[step.code]]
-kind = &#34;looprail&#34;
-description = &#34;Builds the change in the worktree.&#34;
-looprail = &#34;.agents/looprails/code.toml&#34;
-needs = [&#34;ticket&#34;]
-for_each = &#34;{{ steps.ticket.outputs.items }}&#34;
-
-[[step.code.override]]
-match = { type = &#34;bug&#34; }
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</code></pre>
-<ul>
-<li>A looprail step&#39;s own steps keep their names, <code>&lt;name&gt;/&lt;step&gt;</code> or <code>&lt;name&gt;[&lt;item&gt;]/&lt;step&gt;</code>.</li>
-<li><code>looprail doctor</code> names an override <code>step.&lt;name&gt;.override[&lt;i&gt;]</code>, not <code>run[&lt;i&gt;].override[&lt;i&gt;]</code>.</li>
-<li>A looprail step sets no <code>when</code>, <code>cwd</code>, <code>failover</code>, <code>on_fail</code>, <code>max_loops</code> or <code>max_retries</code>, as a <code>[[run]]</code> block couldn&#39;t.</li>
-<li>Put the step where it falls in the pipeline: with every node under <code>step</code>, the file&#39;s tables stay in order.</li>
-</ul>
-<h3 id="install-upgrading-to-metadata">Upgrading to <code>[metadata]</code></h3>
-<p>The root <code>name</code> and <code>description</code> moved into a <code>[metadata]</code> table, next to a required <code>spec_version</code>. <a href="#format-migrating-to-010">Migrating to 0.1.0</a> has the steps.</p>
 
 </section>
 <section id="how-a-looprail-runs" data-title="How a looprail runs">
@@ -2263,10 +2208,10 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <h2>Proposals and migrations</h2>
 <ul>
 <li><strong>Proposals.</strong> Every format change is a numbered proposal, an LRP. <a href="#format-proposals">Proposals</a> lists them with their status.</li>
-<li><strong>Migration guides.</strong> A breaking version has one, as <a href="#format-migrating-to-010">Migrating to 0.1.0</a>.</li>
+<li><strong>Migration guides.</strong> Each breaking version will have one, listed in <a href="#format-migration-guides">Migration guides</a>. 0.1.0 is the first version, so none has one yet.</li>
 <li><strong>The 0.1.0 record.</strong> <a href="#format-lrp-0002-the-file-format">LRP-0002</a> to <a href="#format-lrp-0023-limits">LRP-0023</a> record 0.1.0, one part each. Every field and kind links its LRP, and every page ends with the LRPs behind it.</li>
 <li><strong>Changelog.</strong> The <a href="#format-changelog">Changelog</a> lists the LRPs each spec version implemented.</li>
-<li><strong>Printing.</strong> <code>looprail spec proposals/0001</code> prints a proposal, <code>looprail spec migrations/0.1.0</code> a guide.</li>
+<li><strong>Printing.</strong> <code>looprail spec proposals/0001</code> prints a proposal, <code>looprail spec migrations/&lt;version&gt;</code> a guide.</li>
 </ul>
 
 </section>
@@ -2325,7 +2270,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-rules-for-briefs">Rules for briefs</a></td><td><code>rules/briefs</code></td><td><code>looprail://spec/rules/briefs</code></td><td>Reading a step&#39;s brief.</td></tr>
 <tr><td><a href="#format-proposals">Proposals</a></td><td><code>proposals</code></td><td><code>looprail://spec/proposals</code></td><td>Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions.</td></tr>
 <tr><td><a href="#format-lrp-0000-spec-proposals">LRP-0000: Spec proposals</a></td><td><code>proposals/0000</code></td><td><code>looprail://spec/proposals/0000</code></td><td>An implemented clarification proposal, since 0.1.0.</td></tr>
-<tr><td><a href="#format-lrp-0001-spec-versioning">LRP-0001: Spec versioning</a></td><td><code>proposals/0001</code></td><td><code>looprail://spec/proposals/0001</code></td><td>An implemented breaking proposal, since 0.1.0.</td></tr>
+<tr><td><a href="#format-lrp-0001-spec-versioning">LRP-0001: Spec versioning</a></td><td><code>proposals/0001</code></td><td><code>looprail://spec/proposals/0001</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0002-the-file-format">LRP-0002: The file format</a></td><td><code>proposals/0002</code></td><td><code>looprail://spec/proposals/0002</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0003-config">LRP-0003: Config</a></td><td><code>proposals/0003</code></td><td><code>looprail://spec/proposals/0003</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0004-inputs">LRP-0004: Inputs</a></td><td><code>proposals/0004</code></td><td><code>looprail://spec/proposals/0004</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
@@ -2348,7 +2293,6 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0021-shell-quoting">LRP-0021: Shell quoting</a></td><td><code>proposals/0021</code></td><td><code>looprail://spec/proposals/0021</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022: Failure</a></td><td><code>proposals/0022</code></td><td><code>looprail://spec/proposals/0022</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
-<tr><td><a href="#format-migrating-to-010">Migrating to 0.1.0</a></td><td><code>migrations/0.1.0</code></td><td><code>looprail://spec/migrations/0.1.0</code></td><td>How to move an unversioned file to 0.1.0, by hand.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
 </table></div>
@@ -2384,7 +2328,6 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <ul>
 <li>Required, with <code>spec_version</code> and <code>name</code> set.</li>
 <li>A top-level <code>name</code> or <code>description</code> is an unknown field.</li>
-<li>A file with a top-level <code>name</code> and no <code>[metadata]</code> follows the unversioned spec from before 0.1.0. It fails with one error pointing to <a href="#format-migrating-to-010">Migrating to 0.1.0</a>.</li>
 </ul>
 <h4 id="format-metadata-fields">Metadata fields</h4>
 <p>Written as <code>[metadata]</code>. What the file is: the spec version it is written to, its name and its description.</p>
@@ -2419,7 +2362,7 @@ run = [&#34;echo hello&#34;]</code></pre>
 <ul>
 <li>It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.</li>
 <li>A higher version or a newer major needs a newer looprail.</li>
-<li>An older major needs migrating first.</li>
+<li>An older major needs migrating first, with the <a href="#format-migration-guides">migration guides</a>.</li>
 <li>Each looprail a <code>looprail</code> step runs is checked against its own <code>spec_version</code>.</li>
 </ul>
 <p><strong>Since.</strong> Every field and kind has the version it entered the format in.</p>
@@ -4555,7 +4498,6 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td>[<code>spec-major</code>](#spec-major)</td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>spec_version</code> has a major other than the one this looprail reads.</td><td>yes</td></tr>
 <tr><td>[<code>spec-since</code>](#spec-since)</td><td><a href="#format-rules-for-the-file">the file</a></td><td>A file sets a field, or uses a kind, that entered the format in a spec version higher than its <code>spec_version</code>.</td><td>not known: no example</td></tr>
 <tr><td>[<code>spec-too-new</code>](#spec-too-new)</td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>spec_version</code> has the major this looprail reads, but is higher than the version it supports.</td><td>no</td></tr>
-<tr><td>[<code>spec-unversioned</code>](#spec-unversioned)</td><td><a href="#format-rules-for-the-file">the file</a></td><td>The file sets <code>name</code> at the top level and has no <code>[metadata]</code>: it follows the unversioned spec from before 0.1.0.</td><td>yes</td></tr>
 <tr><td>[<code>spec-version-format</code>](#spec-version-format)</td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>.</td><td>yes</td></tr>
 <tr><td>[<code>spec-version-required</code>](#spec-version-required)</td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>[metadata]</code> has no <code>spec_version</code>, or a blank one.</td><td>yes</td></tr>
 <tr><td>[<code>step-twice</code>](#step-twice)</td><td><a href="#format-rules-for-the-file">the file</a></td><td>Two <code>[[step.&lt;name&gt;]]</code> tables share a name.</td><td>yes</td></tr>
@@ -4777,12 +4719,6 @@ run = [&#34;true&#34;]</code></pre>
 <pre><code class="language-toml">[metadata]
 name = &#34;x&#34;
 spec_version = &#34;0.2.0&#34;
-[[step.a]]
-kind = &#34;shell&#34;
-description = &#34;Runs a.&#34;
-run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-unversioned"></a><strong><code>spec-unversioned</code></strong>: The file sets <code>name</code> at the top level and has no <code>[metadata]</code>: it follows the unversioned spec from before 0.1.0. This file fails with <code>this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = &#34;0.1.0&#34;. See migration 0.1.0</code>:</p>
-<pre><code class="language-toml">name = &#34;x&#34;
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
@@ -6096,7 +6032,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 </thead>
 <tbody>
 <tr><td><a href="#format-lrp-0000-spec-proposals">LRP-0000</a></td><td>Spec proposals</td><td>implemented</td><td>clarification</td><td>0.1.0</td><td><code>proposals/0000</code></td></tr>
-<tr><td><a href="#format-lrp-0001-spec-versioning">LRP-0001</a></td><td>Spec versioning</td><td>implemented</td><td>breaking</td><td>0.1.0</td><td><code>proposals/0001</code></td></tr>
+<tr><td><a href="#format-lrp-0001-spec-versioning">LRP-0001</a></td><td>Spec versioning</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0001</code></td></tr>
 <tr><td><a href="#format-lrp-0002-the-file-format">LRP-0002</a></td><td>The file format</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0002</code></td></tr>
 <tr><td><a href="#format-lrp-0003-config">LRP-0003</a></td><td>Config</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0003</code></td></tr>
 <tr><td><a href="#format-lrp-0004-inputs">LRP-0004</a></td><td>Inputs</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0004</code></td></tr>
@@ -6123,14 +6059,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
 <p>A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.</p>
-<div class="tablewrap"><table>
-<thead>
-<tr><th>Guide</th><th>From</th><th>To</th><th>LRPs</th><th><code>page</code></th></tr>
-</thead>
-<tbody>
-<tr><td><a href="#format-migrating-to-010">Migrating to 0.1.0</a></td><td>unversioned</td><td>0.1.0</td><td><a href="#format-lrp-0001-spec-versioning">LRP-0001</a></td><td><code>migrations/0.1.0</code></td></tr>
-</tbody>
-</table></div>
+<p>No version has a guide yet.</p>
 
 </section>
 <section id="format-lrp-0000-spec-proposals" data-title="LRP-0000: Spec proposals">
@@ -6176,7 +6105,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <li><strong>Compatibility</strong>: which files still load, and which fail or change meaning.</li>
 <li><strong>Migration</strong>, for a breaking LRP: what a file must change, in short. The full steps are in the migration guide.</li>
 </ul>
-<p>Each breaking version has a migration guide, <code>looprail/internal/spec/lrp/migrations/&lt;version&gt;.md</code>, whose front matter holds <code>to</code> (its version, which names the file), <code>from</code> (the version before it, empty for unversioned files) and <code>lrp</code> (the breaking LRPs it covers, separated by commas). It says what changed and why, shows files before and after in TOML and JSON, and lists the steps to move a file by hand. There is no command that rewrites a file.</p>
+<p>Each breaking version has a migration guide, <code>looprail/internal/spec/lrp/migrations/&lt;version&gt;.md</code>, whose front matter holds <code>to</code> (its version, which names the file), <code>from</code> (the version before it) and <code>lrp</code> (the breaking LRPs it covers, separated by commas). It says what changed and why, shows files before and after in TOML and JSON, and lists the steps to move a file by hand. There is no command that rewrites a file.</p>
 <h4 id="format-the-life-of-an-lrp-lrp-0000">The life of an LRP (LRP-0000)</h4>
 <ol>
 <li>A proposal&#39;s pull request adds its file with the status <code>draft</code>, or <code>accepted</code> once the maintainers agree to it. It may merge before any code changes.</li>
@@ -6222,45 +6151,36 @@ migration:
 <tr><td>LRP</td><td>0001</td></tr>
 <tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
 <tr><td>Status</td><td>implemented</td></tr>
-<tr><td>Type</td><td>breaking</td></tr>
+<tr><td>Type</td><td>feature</td></tr>
 <tr><td>Since</td><td>0.1.0</td></tr>
-<tr><td>Migration</td><td><a href="#format-migrating-to-010">Migrating to 0.1.0</a></td></tr>
 <tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0001-spec-versioning.md</code></td></tr>
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0001">Motivation (LRP-0001)</h3>
-<p>A looprail file has no version marker. Once files are in use, any change to the spec, its fields, step kinds or load rules, can break them silently, and a file cannot say which spec it was written for. A loader that reads a file written for a newer spec should say so, and an agent that meets an old file should be able to find what to change.</p>
+<p>A file that does not say which spec it was written for can be broken silently by any later change to the spec, its fields, step kinds or load rules. A loader that reads a file written for a newer spec should say so, and an agent that meets a file of an older major version should be able to find what to change.</p>
 <h3 id="format-specification-lrp-0001">Specification (LRP-0001)</h3>
 <h4 id="format-the-metadata-table-lrp-0001">The metadata table (LRP-0001)</h4>
-<p>A file declares its spec version in a <code>[metadata]</code> table, which also holds what used to sit at the top level:</p>
+<p>A file declares its spec version in a <code>[metadata]</code> table, which also holds what the file is:</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Field</th><th>Holds</th></tr>
 </thead>
 <tbody>
 <tr><td><code>spec_version</code></td><td>The spec version the file is written for. Required.</td></tr>
-<tr><td><code>name</code></td><td>The looprail&#39;s name, moved from the top level. Required.</td></tr>
-<tr><td><code>description</code></td><td>One sentence on what it does, moved from the top level.</td></tr>
+<tr><td><code>name</code></td><td>The looprail&#39;s name. Required.</td></tr>
+<tr><td><code>description</code></td><td>One sentence on what it does.</td></tr>
 </tbody>
 </table></div>
-<p>A key the table does not have fails, naming it, like a key of <code>[config]</code>. A file that sets <code>name</code> or <code>description</code> both at the top level and in <code>[metadata]</code> fails. Once this LRP is implemented, a file with no <code>[metadata]</code> table is unversioned and fails to load.</p>
+<p>A key the table does not have fails, naming it, like a key of <code>[config]</code>. A file with no <code>[metadata]</code> table fails to load, and <code>name</code> or <code>description</code> at the top level is an unknown field.</p>
 <h4 id="format-versions-lrp-0001">Versions (LRP-0001)</h4>
 <p><code>spec_version</code> is plain semver, <code>MAJOR.MINOR.PATCH</code>, with no <code>v</code>, no pre-release and no short form such as <code>0.1</code>. The first version is <code>0.1.0</code>. Each LRP that is implemented bumps the spec&#39;s version, as <a href="#format-lrp-0000-spec-proposals">LRP-0000</a> sets out: MINOR for a feature or a change, MAJOR for a break, PATCH for a clarification.</p>
 <p>A looprail built for spec X.Y.Z loads a file whose major version is X and whose version is no higher than X.Y.Z. So a looprail for 1.2.3 loads 1.0.1 and 1.2.0. It fails on 1.2.4 and 2.0.1, saying to upgrade looprail, and on 0.3.5, an older major version, pointing to the migration guide the file needs.</p>
 <h4 id="format-since-lrp-0001">Since (LRP-0001)</h4>
 <p>Every field and step kind records the spec version that added it, its <code>since</code>, and the LRP that did. A file may use only what exists at the version it declares: a file that declares 0.1.0 and sets a field added in 0.1.3 fails, naming the field and both versions. Everything in the spec when this LRP is implemented is since 0.1.0.</p>
 <h4 id="format-moving-a-file-over-lrp-0001">Moving a file over (LRP-0001)</h4>
-<p>There is no <code>looprail migrate</code>. A file moves to a new major version by hand, following the version&#39;s migration guide. The guides are pages of the spec, as <code>looprail spec migrations/0.1.0</code>, and the MCP tool <code>get_looprail_migration</code> returns the guides a file needs, from its declared version, or from no version, to the spec of the running looprail. <code>validate_looprail</code> points to the tool when a file is unversioned or of an older major version.</p>
+<p>There is no <code>looprail migrate</code>. A file moves to a new major version by hand, following the version&#39;s migration guide. The guides are pages of the spec, as <code>looprail spec migrations/&lt;version&gt;</code>, and the MCP tool <code>get_looprail_migration</code> returns the guides a file needs, from its declared version to the spec of the running looprail. <code>validate_looprail</code> points to the tool when a file is of an older major version.</p>
 <h3 id="format-examples-lrp-0001">Examples (LRP-0001)</h3>
-<p>Before, an unversioned file:</p>
-<pre><code class="language-toml">name = &#34;hello&#34;
-description = &#34;Says hello.&#34;
-
-[[step.greet]]
-kind = &#34;shell&#34;
-description = &#34;Greets.&#34;
-run = [&#34;echo&#34;, &#34;hello&#34;]</code></pre>
-<p>After, spec 0.1.0:</p>
+<p>A file at spec 0.1.0:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
 name = &#34;hello&#34;
@@ -6271,9 +6191,7 @@ kind = &#34;shell&#34;
 description = &#34;Greets.&#34;
 run = [&#34;echo&#34;, &#34;hello&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0001">Compatibility (LRP-0001)</h3>
-<p>Every existing file is unversioned, and fails to load once this LRP is implemented, until it gains a <code>[metadata]</code> table. While the spec moves over, the loader takes both forms; the release that implements this LRP takes only the new one.</p>
-<h3 id="format-migration-lrp-0001">Migration (LRP-0001)</h3>
-<p>Add a <code>[metadata]</code> table with <code>spec_version = &#34;0.1.0&#34;</code>, and move <code>name</code> and <code>description</code> into it. See <a href="#format-migrating-to-010">Migrating to 0.1.0</a>.</p>
+<p>0.1.0 is the first version of the spec, so there are no earlier files to move over.</p>
 
 </section>
 <section id="format-lrp-0002-the-file-format" data-title="LRP-0002: The file format">
@@ -6324,7 +6242,7 @@ run = [&#34;echo hello&#34;]</code></pre>
   }
 }</code></pre>
 <h3 id="format-compatibility-lrp-0002">Compatibility (LRP-0002)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0003-config" data-title="LRP-0003: Config">
@@ -6363,7 +6281,7 @@ kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0003">Compatibility (LRP-0003)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0004-inputs" data-title="LRP-0004: Inputs">
@@ -6408,7 +6326,7 @@ kind = &#34;shell&#34;
 description = &#34;Prints the branch.&#34;
 run = [&#34;echo {{ inputs.branch }}&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0004">Compatibility (LRP-0004)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0005-types" data-title="LRP-0005: Types">
@@ -6458,7 +6376,7 @@ findings = {
     }
 }</code></pre>
 <h3 id="format-compatibility-lrp-0005">Compatibility (LRP-0005)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0006-steps" data-title="LRP-0006: Steps">
@@ -6502,7 +6420,7 @@ needs = [&#34;build&#34;]
 cwd = &#34;looprail&#34;
 run = [&#34;go test ./...&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0006">Compatibility (LRP-0006)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0007-agent-steps" data-title="LRP-0007: Agent steps">
@@ -6541,7 +6459,7 @@ idle_limit = &#34;2h&#34;
 [step.code.outputs]
 summary = { type = &#34;string&#34;, description = &#34;What the agent changed.&#34;, min_length = 1 }</code></pre>
 <h3 id="format-compatibility-lrp-0007">Compatibility (LRP-0007)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0008-shell-steps" data-title="LRP-0008: Shell steps">
@@ -6583,7 +6501,7 @@ name = {
   description = &#34;The branch it made.&#34;
 }</code></pre>
 <h3 id="format-compatibility-lrp-0008">Compatibility (LRP-0008)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0009-agent-gate-steps" data-title="LRP-0009: Agent-gate steps">
@@ -6621,7 +6539,7 @@ accept = &#34;accept&#34;
 on_fail = &#34;code&#34;
 max_loops = 3</code></pre>
 <h3 id="format-compatibility-lrp-0009">Compatibility (LRP-0009)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0010-shell-gate-steps" data-title="LRP-0010: Shell-gate steps">
@@ -6655,7 +6573,7 @@ description = &#34;Passes when the tree has no changes.&#34;
 run = [&#34;git diff --quiet&#34;]
 accept_exit = [0]</code></pre>
 <h3 id="format-compatibility-lrp-0010">Compatibility (LRP-0010)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0011-decision-model-steps" data-title="LRP-0011: Decision-model steps">
@@ -6699,7 +6617,7 @@ state = &#34;{{ steps.code.outputs.summary }}&#34;
 type = &#34;score&#34;
 levels = [&#34;low&#34;, &#34;medium&#34;, &#34;high&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0011">Compatibility (LRP-0011)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0012-human-steps" data-title="LRP-0012: Human steps">
@@ -6734,7 +6652,7 @@ needs = [&#34;review&#34;]
 ask = &#34;Merge {{ inputs.branch }}?&#34;
 choices = [&#34;merge&#34;, &#34;wait&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0012">Compatibility (LRP-0012)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0013-api-steps" data-title="LRP-0013: API steps">
@@ -6777,7 +6695,7 @@ body = {
   text = &#34;{{ steps.code.outputs.summary }}&#34;
 }</code></pre>
 <h3 id="format-compatibility-lrp-0013">Compatibility (LRP-0013)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0014-mcp-steps" data-title="LRP-0014: MCP steps">
@@ -6819,7 +6737,7 @@ arguments = {
   title = &#34;{{ inputs.title }}&#34;
 }</code></pre>
 <h3 id="format-compatibility-lrp-0014">Compatibility (LRP-0014)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0015-looprail-steps" data-title="LRP-0015: Looprail steps">
@@ -6859,7 +6777,7 @@ looprail = &#34;looprails/change.toml&#34;
 match = { size = &#34;small&#34; }
 agent = { provider = &#34;claude&#34;, model = &#34;sonnet&#34; }</code></pre>
 <h3 id="format-compatibility-lrp-0015">Compatibility (LRP-0015)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0016-agents" data-title="LRP-0016: Agents">
@@ -6906,7 +6824,7 @@ description = &#34;An agent fixes the issue.&#34;
 agent = { name = &#34;coder&#34; }
 brief = &#34;briefs/code.md&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0016">Compatibility (LRP-0016)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0017-outputs" data-title="LRP-0017: Outputs">
@@ -6944,7 +6862,7 @@ run = [&#34;echo open=$(gh issue list --json number --jq length) &gt;&gt; \&#34;
 [step.count.outputs]
 open = { type = &#34;int&#34;, description = &#34;How many issues are open.&#34;, min = 0 }</code></pre>
 <h3 id="format-compatibility-lrp-0017">Compatibility (LRP-0017)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0018-templates-and-references" data-title="LRP-0018: Templates and references">
@@ -6980,7 +6898,7 @@ description = &#34;Asks a person whether to merge.&#34;
 needs = [&#34;code&#34;, &#34;review&#34;]
 ask = &#34;Merge {{ inputs.branch }} after {{ steps.review.loops }} reviews? {{ steps.code.outputs.summary }}&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0018">Compatibility (LRP-0018)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0019-conditional-steps" data-title="LRP-0019: Conditional steps">
@@ -7017,7 +6935,7 @@ needs = [&#34;review&#34;]
 when = &#34;{{ steps.review.accepted &amp;&amp; inputs.draft == false }}&#34;
 run = [&#34;gh pr merge --merge&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0019">Compatibility (LRP-0019)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0020-for-each" data-title="LRP-0020: For each">
@@ -7054,7 +6972,7 @@ for_each = &#34;{{ steps.review.outputs.findings }}&#34;
 agent = { provider = &#34;claude&#34;, model = &#34;opus&#34; }
 brief = &#34;briefs/fix.md&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0020">Compatibility (LRP-0020)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0021-shell-quoting" data-title="LRP-0021: Shell quoting">
@@ -7088,7 +7006,7 @@ kind = &#34;shell&#34;
 description = &#34;Opens the pull request.&#34;
 run = [&#34;X={{ inputs.title }}; gh pr create --title \&#34;$X\&#34; --label {{ inputs.labels }}&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0021">Compatibility (LRP-0021)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0022-failure" data-title="LRP-0022: Failure">
@@ -7129,7 +7047,7 @@ on_fail = &#34;code&#34;
 max_loops = 3
 max_retries = 1</code></pre>
 <h3 id="format-compatibility-lrp-0022">Compatibility (LRP-0022)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
 </section>
 <section id="format-lrp-0023-limits" data-title="LRP-0023: Limits">
@@ -7181,76 +7099,8 @@ provider = &#34;claude&#34;
 [limits.agent.claude-agent-acp]
 max_parallel = 4</code></pre>
 <h3 id="format-compatibility-lrp-0023">Compatibility (LRP-0023)</h3>
-<p>This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the <code>[metadata]</code> table of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a> is new.</p>
+<p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 <p>Before 0.1.0 was final, a named agent&#39;s session held its slot while idle. Every file that loaded still loads and means the same, but a run of it may now run more named-agent steps over its life, never more than <code>max_parallel</code> at once. A file that sized <code>max_parallel</code> at two per item to leave room for paused sessions may lower it.</p>
-
-</section>
-<section id="format-migrating-to-010" data-title="Migrating to 0.1.0">
-<h2>Migrating to 0.1.0</h2>
-<div class="tablewrap"><table>
-<thead>
-<tr><th>From</th><th>To</th><th>LRPs</th><th>Source</th></tr>
-</thead>
-<tbody>
-<tr><td>unversioned</td><td>0.1.0</td><td><a href="#format-lrp-0001-spec-versioning">LRP-0001</a></td><td><code>looprail/internal/spec/lrp/migrations/0.1.0.md</code></td></tr>
-</tbody>
-</table></div>
-<h3 id="format-what-changed-to-010">What changed (to 0.1.0)</h3>
-<p>Spec 0.1.0 is the first versioned spec, from <a href="#format-lrp-0001-spec-versioning">LRP-0001</a>. Every file now declares the spec it is written for in a new <code>[metadata]</code> table, and the top-level <code>name</code> and <code>description</code> move into that table. A file with no <code>[metadata]</code> table is unversioned and fails to load.</p>
-<h3 id="format-why-to-010">Why (to 0.1.0)</h3>
-<p>A file with no version cannot say which spec it was written for, so a change to the spec could break it silently. With <code>spec_version</code>, looprail says when a file needs a newer looprail, and the migration guides say what to change when the spec breaks.</p>
-<h3 id="format-before-and-after-to-010">Before and after (to 0.1.0)</h3>
-<p>An unversioned file in TOML:</p>
-<pre><code class="language-toml">name = &#34;review&#34;
-description = &#34;Reviews a change.&#34;
-
-[config]
-enable_nix = true
-
-[[step.review]]
-kind = &#34;shell&#34;
-description = &#34;Runs the checks.&#34;
-run = [&#34;make&#34;, &#34;check&#34;]</code></pre>
-<p>The same file at 0.1.0:</p>
-<pre><code class="language-toml">[metadata]
-spec_version = &#34;0.1.0&#34;
-name = &#34;review&#34;
-description = &#34;Reviews a change.&#34;
-
-[config]
-enable_nix = true
-
-[[step.review]]
-kind = &#34;shell&#34;
-description = &#34;Runs the checks.&#34;
-run = [&#34;make&#34;, &#34;check&#34;]</code></pre>
-<p>An unversioned file in JSON:</p>
-<pre><code class="language-json">{
-  &#34;name&#34;: &#34;review&#34;,
-  &#34;description&#34;: &#34;Reviews a change.&#34;,
-  &#34;step&#34;: {
-    &#34;review&#34;: {&#34;kind&#34;: &#34;shell&#34;, &#34;description&#34;: &#34;Runs the checks.&#34;, &#34;run&#34;: [&#34;make&#34;, &#34;check&#34;]}
-  }
-}</code></pre>
-<p>The same file at 0.1.0:</p>
-<pre><code class="language-json">{
-  &#34;metadata&#34;: {
-    &#34;spec_version&#34;: &#34;0.1.0&#34;,
-    &#34;name&#34;: &#34;review&#34;,
-    &#34;description&#34;: &#34;Reviews a change.&#34;
-  },
-  &#34;step&#34;: {
-    &#34;review&#34;: {&#34;kind&#34;: &#34;shell&#34;, &#34;description&#34;: &#34;Runs the checks.&#34;, &#34;run&#34;: [&#34;make&#34;, &#34;check&#34;]}
-  }
-}</code></pre>
-<h3 id="format-steps-to-010">Steps (to 0.1.0)</h3>
-<ol>
-<li>Add a <code>[metadata]</code> table at the top of the file, or a <code>metadata</code> object in JSON. In TOML it must come before the first <code>[[step.&lt;name&gt;]]</code>, or TOML puts the keys after it in that step.</li>
-<li>Move <code>name</code> from the top level into it, and <code>description</code> when the file has one. Leave neither at the top level, where each is an unknown field.</li>
-<li>Add <code>spec_version = &#34;0.1.0&#34;</code> to it.</li>
-<li>Do the same in every looprail the file runs with a <code>looprail</code> step: each file is checked on its own version.</li>
-<li>Run <code>looprail validate &lt;file&gt;</code> to check the file loads.</li>
-</ol>
 
 </section>
 <section id="format-changelog" data-title="Changelog">
@@ -7259,7 +7109,7 @@ run = [&#34;make&#34;, &#34;check&#34;]</code></pre>
 <h3 id="format-version-010">Version 0.1.0</h3>
 <ul>
 <li><a href="#format-lrp-0000-spec-proposals">LRP-0000: Spec proposals</a>, clarification.</li>
-<li><a href="#format-lrp-0001-spec-versioning">LRP-0001: Spec versioning</a>, breaking, with the guide <a href="#format-migrating-to-010">Migrating to 0.1.0</a>.</li>
+<li><a href="#format-lrp-0001-spec-versioning">LRP-0001: Spec versioning</a>, feature.</li>
 <li><a href="#format-lrp-0002-the-file-format">LRP-0002: The file format</a>, feature.</li>
 <li><a href="#format-lrp-0003-config">LRP-0003: Config</a>, feature.</li>
 <li><a href="#format-lrp-0004-inputs">LRP-0004: Inputs</a>, feature.</li>
@@ -7477,12 +7327,12 @@ run = [&#34;make&#34;, &#34;check&#34;]</code></pre>
 <article class="card" id="tool-get_looprail_migration" data-kind="MCP tool" data-name="get_looprail_migration">
 <header><h3>get_looprail_migration</h3><span class="badge mcp">MCP tool</span></header>
 <div class="body">
-<p>Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, or from unversioned when it has no [metadata], in order; it reads only that, so it works on a file that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource looprail://spec/migrations/&lt;version&gt;. The answer ends with the call to make next.</p>
+<p>Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, in order; it reads only that, so it works on a file that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource looprail://spec/migrations/&lt;version&gt;. The answer ends with the call to make next.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
-<tr><td><code>file</code></td><td>string</td><td>a looprail file, absolute or relative to the project folder: returns every guide from the spec_version it declares, or from unversioned when it has no [metadata], to the spec this looprail reads</td></tr>
-<tr><td><code>from</code></td><td>string</td><td>without file, the spec version to move from, such as 0.1.0, or unversioned for a file with no [metadata]</td></tr>
+<tr><td><code>file</code></td><td>string</td><td>a looprail file, absolute or relative to the project folder: returns every guide from the spec_version it declares to the spec this looprail reads</td></tr>
+<tr><td><code>from</code></td><td>string</td><td>without file, the spec version to move from, such as 0.1.0</td></tr>
 <tr><td><code>to</code></td><td>string</td><td>with from, the spec version to move to; the one this looprail reads when left out</td></tr>
 </tbody>
 </table></div>
@@ -7534,7 +7384,7 @@ run = [&#34;make&#34;, &#34;check&#34;]</code></pre>
 <tbody>
 <tr><td><code>looprail://spec</code></td><td>The index of the looprail file format, the same text as <code>looprail spec</code>: what a looprail is, a first looprail, and every page with its resource.</td></tr>
 <tr><td><code>looprail://spec/&lt;page&gt;</code></td><td>One page of the format, such as <code>looprail://spec/kinds/api</code>, the same text as <code>looprail spec &lt;page&gt;</code>. The server lists one resource per page.</td></tr>
-<tr><td><code>looprail://spec/migrations/&lt;version&gt;</code></td><td>The guide that moves a file to a breaking spec version, such as <code>looprail://spec/migrations/0.1.0</code>. <code>get_looprail_migration</code> returns the guides a file needs.</td></tr>
+<tr><td><code>looprail://spec/migrations/&lt;version&gt;</code></td><td>The guide that moves a file to a breaking spec version, such as <code>looprail://spec/migrations/1.0.0</code> once there is one. <code>get_looprail_migration</code> returns the guides a file needs.</td></tr>
 <tr><td><code>looprail://spec/proposals/&lt;NNNN&gt;</code></td><td>One spec proposal, an LRP, such as <code>looprail://spec/proposals/0001</code>.</td></tr>
 <tr><td><code>looprail://guide</code></td><td>How to find, run, watch, answer, stop, resume and write a looprail.</td></tr>
 </tbody>

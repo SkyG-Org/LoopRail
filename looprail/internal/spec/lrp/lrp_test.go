@@ -15,33 +15,29 @@ func TestTheEmbeddedSetPassesItsChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) < 2 || ps[0].Number != 0 || ps[1].Number != 1 || ps[1].Type != Breaking || ps[1].Migration != "0.1.0" {
+	if len(ps) < 2 || ps[0].Number != 0 || ps[1].Number != 1 {
 		t.Errorf("proposals: %+v", ps)
 	}
 }
 
 func TestMigrationsBetween(t *testing.T) {
-	ms, err := MigrationsBetween("", "0.1.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(ms) != 1 || ms[0].To != "0.1.0" || ms[0].From != "" || !strings.Contains(ms[0].Body, "spec_version") {
-		t.Errorf(`MigrationsBetween("", "0.1.0") = %+v`, ms)
-	}
 	if ms, err := MigrationsBetween("0.1.0", "0.1.0"); err != nil || len(ms) != 0 {
 		t.Errorf(`MigrationsBetween("0.1.0", "0.1.0") = %+v, %v`, ms, err)
 	}
-	if _, err := MigrationsBetween("", "0.1"); err == nil {
+	if _, err := MigrationsBetween("0.1.0", "0.1"); err == nil {
 		t.Error("a short version should fail")
+	}
+	if _, err := MigrationsBetween("", "0.1.0"); err == nil {
+		t.Error("a missing from should fail")
 	}
 }
 
 func TestMigrationsBetweenKeepsVersionOrder(t *testing.T) {
 	files := valid()
-	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "breaking", "1.0.0", "1.0.0"))
+	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "breaking", "2.0.0", "2.0.0"))
 	files["proposals/0003-three.md"] = file(proposalFile("3", "implemented", "breaking", "10.0.0", "10.0.0"))
-	files["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1.0", "2"))
-	files["migrations/10.0.0.md"] = file(guideFile("10.0.0", "1.0.0", "3"))
+	files["migrations/2.0.0.md"] = file(guideFile("2.0.0", "1.0.0", "2"))
+	files["migrations/10.0.0.md"] = file(guideFile("10.0.0", "2.0.0", "3"))
 	s := load(t, files)
 	if err := s.Check(); err != nil {
 		t.Fatal(err)
@@ -50,10 +46,10 @@ func TestMigrationsBetweenKeepsVersionOrder(t *testing.T) {
 		from, to string
 		want     []string
 	}{
-		{"", "10.0.0", []string{"0.1.0", "1.0.0", "10.0.0"}},
-		{"0.3.5", "10.0.0", []string{"1.0.0", "10.0.0"}},
-		{"0.1.0", "1.0.0", []string{"1.0.0"}},
-		{"1.0.0", "1.2.0", nil},
+		{"0.1.0", "10.0.0", []string{"1.0.0", "2.0.0", "10.0.0"}},
+		{"0.3.5", "2.0.0", []string{"1.0.0", "2.0.0"}},
+		{"1.0.0", "2.0.0", []string{"2.0.0"}},
+		{"2.0.0", "2.1.0", nil},
 	} {
 		ms, err := s.MigrationsBetween(tt.from, tt.to)
 		if err != nil {
@@ -71,7 +67,7 @@ func TestMigrationsBetweenKeepsVersionOrder(t *testing.T) {
 
 func TestChangelog(t *testing.T) {
 	files := valid()
-	files["proposals/0001-one.md"] = file(proposalFile("1", "implemented", "breaking", "0.1.0", "0.1.0"))
+	files["proposals/0001-one.md"] = file(proposalFile("1", "implemented", "feature", "0.1.0", ""))
 	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "feature", "0.2.0", ""))
 	files["proposals/0003-three.md"] = file(proposalFile("3", "implemented", "clarification", "0.1.0", ""))
 	files["proposals/0004-four.md"] = file(proposalFile("4", "accepted", "feature", "", ""))
@@ -95,9 +91,10 @@ func TestCheckFails(t *testing.T) {
 		{"an implemented LRP without since", func(f fstest.MapFS) {
 			f["proposals/0002-x.md"] = file(proposalFile("2", "implemented", "feature", "", ""))
 		}, "LRP-0002 (proposals/0002-x.md) is implemented but has no since"},
-		{"a breaking LRP without its guide", func(f fstest.MapFS) { delete(f, "migrations/0.1.0.md") }, "LRP-0001 (proposals/0001-one.md) is breaking, and its migration guide migrations/0.1.0.md does not exist"},
+		{"a breaking LRP without its guide", func(f fstest.MapFS) { delete(f, "migrations/1.0.0.md") }, "LRP-0001 (proposals/0001-one.md) is breaking, and its migration guide migrations/1.0.0.md does not exist"},
 		{"a breaking LRP naming no guide", func(f fstest.MapFS) { f["proposals/0002-x.md"] = file(proposalFile("2", "draft", "breaking", "", "")) }, "LRP-0002 (proposals/0002-x.md) is breaking but names no migration guide"},
-		{"a guide naming no LRP", func(f fstest.MapFS) { f["migrations/0.1.0.md"] = file(guideFile("0.1.0", "", "1, 9")) }, "migrations/0.1.0.md names LRP-0009, which does not exist"},
+		{"a guide naming no LRP", func(f fstest.MapFS) { f["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1.0", "1, 9")) }, "migrations/1.0.0.md names LRP-0009, which does not exist"},
+		{"a bad from", func(f fstest.MapFS) { f["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1", "1")) }, `migrations/1.0.0.md: from: "0.1" is not MAJOR.MINOR.PATCH`},
 		{"a bad since", func(f fstest.MapFS) {
 			f["proposals/0002-x.md"] = file(proposalFile("2", "implemented", "feature", "v0.2", ""))
 		}, `since: "v0.2" is not MAJOR.MINOR.PATCH`},
@@ -121,6 +118,7 @@ func TestLoadFails(t *testing.T) {
 		{"a missing title", "proposals/0002-x.md", strings.Replace(proposalFile("2", "draft", "feature", "", ""), "title: Two", "title:", 1), "front matter has no title"},
 		{"a name that does not match", "proposals/0003-x.md", proposalFile("2", "draft", "feature", "", ""), "its name must start with 0002-"},
 		{"a guide named for another version", "migrations/0.2.0.md", guideFile("0.3.0", "0.1.0", "1"), "it must be named 0.3.0.md"},
+		{"a guide with no from", "migrations/0.2.0.md", guideFile("0.2.0", "", "1"), "front matter has no from"},
 	} {
 		files := valid()
 		files[tt.file] = file(tt.text)
@@ -134,8 +132,8 @@ func TestLoadFails(t *testing.T) {
 func valid() fstest.MapFS {
 	return fstest.MapFS{
 		"proposals/0000-process.md": file(proposalFile("0", "accepted", "clarification", "", "")),
-		"proposals/0001-one.md":     file(proposalFile("1", "accepted", "breaking", "", "0.1.0")),
-		"migrations/0.1.0.md":       file(guideFile("0.1.0", "", "1")),
+		"proposals/0001-one.md":     file(proposalFile("1", "accepted", "breaking", "", "1.0.0")),
+		"migrations/1.0.0.md":       file(guideFile("1.0.0", "0.1.0", "1")),
 		"migrations/README.md":      file("# Migration guides\n"),
 	}
 }

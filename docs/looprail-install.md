@@ -2,7 +2,7 @@
 
 <img src="../assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
-This page covers getting the `looprail` binary, wiring it into a harness so an agent can run looprails, and upgrading old files. Its commands are in [Command line](cli.md).
+This page covers getting the `looprail` binary and wiring it into a harness so an agent can run looprails. Its commands are in [Command line](cli.md).
 
 The binary stands alone: a machine that only runs looprails needs no systemd-nspawn, btrfs or Slack.
 
@@ -137,54 +137,3 @@ In pi, the extension:
 - The MCP server is pi's child process. When pi exits, the server stops its runs.
 - Each run keeps its checkpoint, its record of what finished. `/looprail resume <run>` in a new pi session continues it.
 - The server's tools are in the [MCP reference](../looprail/MCP.md).
-
-## Upgrading from `[[run]]` blocks
-
-A `[[run]]` block is now a step of kind `looprail`. A file that still has `[[run]]` fails to load with `unknown field`. There is no fallback, so convert each block:
-
-| `[[run]]` block                        | Looprail step                                                                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------- |
-| `[[run]]`                              | `[[step.<name>]]` with `kind = "looprail"`                                            |
-| `name = "<name>"`                      | the `<name>` in `[[step.<name>]]`                                                     |
-| no `name` (`run`, `run-1`, `run-2`, …) | pick a name, and use it in every `needs` and `steps.` reference that used the old one |
-|                                        | `description`, required as on every step                                              |
-| `looprail`, `needs`, `for_each`        | unchanged                                                                             |
-| `[[run.override]]`                     | `[[step.<name>.override]]`, after its step                                            |
-
-Before:
-
-```toml
-[[run]]
-name = "code"
-looprail = ".agents/looprails/code.toml"
-needs = ["ticket"]
-for_each = "{{ steps.ticket.outputs.items }}"
-
-[[run.override]]
-match = { type = "bug" }
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
-```
-
-After:
-
-```toml
-[[step.code]]
-kind = "looprail"
-description = "Builds the change in the worktree."
-looprail = ".agents/looprails/code.toml"
-needs = ["ticket"]
-for_each = "{{ steps.ticket.outputs.items }}"
-
-[[step.code.override]]
-match = { type = "bug" }
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
-```
-
-- A looprail step's own steps keep their names, `<name>/<step>` or `<name>[<item>]/<step>`.
-- `looprail doctor` names an override `step.<name>.override[<i>]`, not `run[<i>].override[<i>]`.
-- A looprail step sets no `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, as a `[[run]]` block couldn't.
-- Put the step where it falls in the pipeline: with every node under `step`, the file's tables stay in order.
-
-## Upgrading to `[metadata]`
-
-The root `name` and `description` moved into a `[metadata]` table, next to a required `spec_version`. [Migrating to 0.1.0](spec/migrations/0.1.0.md) has the steps.

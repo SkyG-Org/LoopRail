@@ -45,7 +45,7 @@ Tools:
 - Every looprail of the project and of the home directory also has its own tool, looprail_<name>, whose arguments are the looprail's inputs: it starts a run of that file, or with run_id resumes a stopped run of it. The list changes as the looprail files do.
 - get_looprail_file_spec returns the looprail file format one page at a time: with no page the index, which says what a looprail is and names every page, and with page that page, such as kinds/api. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
 - get_looprail_guide returns the guide to running and writing looprails, the same text as the resource ` + GuideURI + `.
-- get_looprail_migration returns the migration guides a looprail file needs, from the spec_version it declares (or unversioned) to the spec this looprail reads; with from and to, the guides between two versions, and with nothing, their index. Each guide is the resource ` + SpecURI + `/migrations/<version>, and each proposal ` + SpecURI + `/proposals/<NNNN>. Call it when validate_looprail names it.
+- get_looprail_migration returns the migration guides a looprail file needs, from the spec_version it declares to the spec this looprail reads; with from and to, the guides between two versions, and with nothing, their index. Each guide is the resource ` + SpecURI + `/migrations/<version>, and each proposal ` + SpecURI + `/proposals/<NNNN>. Call it when validate_looprail names it.
 
 Read the guide before you write or change a looprail file, and validate the file after.`
 

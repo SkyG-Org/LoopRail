@@ -41,7 +41,6 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`spec-major`](file.md#spec-major) | [the file](file.md) | `spec_version` has a major other than the one this looprail reads. | yes |
 | [`spec-since`](file.md#spec-since) | [the file](file.md) | A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. | not known: no example |
 | [`spec-too-new`](file.md#spec-too-new) | [the file](file.md) | `spec_version` has the major this looprail reads, but is higher than the version it supports. | no |
-| [`spec-unversioned`](file.md#spec-unversioned) | [the file](file.md) | The file sets `name` at the top level and has no `[metadata]`: it follows the unversioned spec from before 0.1.0. | yes |
 | [`spec-version-format`](file.md#spec-version-format) | [the file](file.md) | `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. | yes |
 | [`spec-version-required`](file.md#spec-version-required) | [the file](file.md) | `[metadata]` has no `spec_version`, or a blank one. | yes |
 | [`step-twice`](file.md#step-twice) | [the file](file.md) | Two `[[step.<name>]]` tables share a name. | yes |

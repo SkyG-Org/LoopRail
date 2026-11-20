@@ -3,29 +3,29 @@ lrp: 1
 title: Spec versioning
 author: Ariel Sosnovsky
 status: implemented
-type: breaking
+type: feature
 since: 0.1.0
 supersedes:
-migration: 0.1.0
+migration:
 ---
 
 ## Motivation
 
-A looprail file has no version marker. Once files are in use, any change to the spec, its fields, step kinds or load rules, can break them silently, and a file cannot say which spec it was written for. A loader that reads a file written for a newer spec should say so, and an agent that meets an old file should be able to find what to change.
+A file that does not say which spec it was written for can be broken silently by any later change to the spec, its fields, step kinds or load rules. A loader that reads a file written for a newer spec should say so, and an agent that meets a file of an older major version should be able to find what to change.
 
 ## Specification
 
 ### The metadata table
 
-A file declares its spec version in a `[metadata]` table, which also holds what used to sit at the top level:
+A file declares its spec version in a `[metadata]` table, which also holds what the file is:
 
-| Field          | Holds                                                    |
-| -------------- | -------------------------------------------------------- |
-| `spec_version` | The spec version the file is written for. Required.      |
-| `name`         | The looprail's name, moved from the top level. Required. |
-| `description`  | One sentence on what it does, moved from the top level.  |
+| Field          | Holds                                                |
+| -------------- | ---------------------------------------------------- |
+| `spec_version` | The spec version the file is written for. Required.  |
+| `name`         | The looprail's name. Required.                       |
+| `description`  | One sentence on what it does.                        |
 
-A key the table does not have fails, naming it, like a key of `[config]`. A file that sets `name` or `description` both at the top level and in `[metadata]` fails. Once this LRP is implemented, a file with no `[metadata]` table is unversioned and fails to load.
+A key the table does not have fails, naming it, like a key of `[config]`. A file with no `[metadata]` table fails to load, and `name` or `description` at the top level is an unknown field.
 
 ### Versions
 
@@ -39,23 +39,11 @@ Every field and step kind records the spec version that added it, its `since`, a
 
 ### Moving a file over
 
-There is no `looprail migrate`. A file moves to a new major version by hand, following the version's migration guide. The guides are pages of the spec, as `looprail spec migrations/0.1.0`, and the MCP tool `get_looprail_migration` returns the guides a file needs, from its declared version, or from no version, to the spec of the running looprail. `validate_looprail` points to the tool when a file is unversioned or of an older major version.
+There is no `looprail migrate`. A file moves to a new major version by hand, following the version's migration guide. The guides are pages of the spec, as `looprail spec migrations/<version>`, and the MCP tool `get_looprail_migration` returns the guides a file needs, from its declared version to the spec of the running looprail. `validate_looprail` points to the tool when a file is of an older major version.
 
 ## Examples
 
-Before, an unversioned file:
-
-```toml
-name = "hello"
-description = "Says hello."
-
-[[step.greet]]
-kind = "shell"
-description = "Greets."
-run = ["echo", "hello"]
-```
-
-After, spec 0.1.0:
+A file at spec 0.1.0:
 
 ```toml
 [metadata]
@@ -71,8 +59,4 @@ run = ["echo", "hello"]
 
 ## Compatibility
 
-Every existing file is unversioned, and fails to load once this LRP is implemented, until it gains a `[metadata]` table. While the spec moves over, the loader takes both forms; the release that implements this LRP takes only the new one.
-
-## Migration
-
-Add a `[metadata]` table with `spec_version = "0.1.0"`, and move `name` and `description` into it. See [Migrating to 0.1.0](#migrating-to-010).
+0.1.0 is the first version of the spec, so there are no earlier files to move over.
