@@ -10,7 +10,7 @@ import (
 // fail, with a send-back as a divider and every kind of row; it fetches an
 // episode's rows through search when they are not on the page, follows the
 // run until the reader scrolls up, scopes to a node, jumps to failures and
-// send-backs, opens the node of a row on the Line, draws a second view
+// send-backs, opens the node of a row on the Line, draws a third view
 // through its registry, names the running episode in the phone's peek bar
 // and stays within its bounds with 300 items, as testdata/v2-live-trail.js
 // checks.
