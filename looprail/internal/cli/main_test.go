@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -302,13 +304,12 @@ func TestStdRun(t *testing.T) {
 	if !strings.Contains(s.stderr.String(), "noise-on-stderr") {
 		t.Errorf("command output did not reach stderr: %s", s.stderr)
 	}
-	log, _ := os.ReadFile(filepath.Join(dir, "steps", "write", "1", "run-1.log"))
-	if !strings.Contains(string(log), "noise-on-stderr") {
-		t.Errorf("command log %q", log)
+	if recs, err := logs.Tail(dir, math.MaxInt, logs.NoNested(), logs.OnlyProducer("write~1")); err != nil || countRecords(recs, logs.KindCall, "write", -1, "") == 0 ||
+		countRecords(recs, logs.KindCall, "write", -1, "") != countRecords(recs, logs.KindResult, "write", -1, "exit 0") || countRecords(recs, logs.KindOutput, "write", -1, "") != 0 {
+		t.Errorf("write's log: %v %+v", err, recs)
 	}
-	events, _ := os.ReadFile(filepath.Join(dir, "events.jsonl"))
-	if !strings.Contains(string(events), `"event":"answer","step":"approve","text":"continue"`) {
-		t.Errorf("events.jsonl has no answer:\n%s", events)
+	if recs := runRecords(t, dir); countRecords(recs, logs.KindAnswer, "approve", -1, "continue") != 1 {
+		t.Errorf("the run's log has no answer:\n%+v", recs)
 	}
 
 	var out, errOut bytes.Buffer

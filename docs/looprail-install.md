@@ -124,19 +124,20 @@ In pi, the extension:
 - tells the model when a run it started or resumed in this session ends, so it need not long-poll `get_looprail_status`
 - tells you and the model when a run asks a question. The model asks you in the chat, then answers with `provide_looprail_input`
 
-| Command                      | What it does                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| `/looprail`                  | Lists the project's runs (`looprail runs --json`), to pick one and act on it. |
-| `/looprail start [looprail]` | Picks a looprail and asks for its inputs.                                     |
-| `/looprail answer [run]`     | Opens a dialog to answer a question. No dialog opens by itself.               |
-| `/looprail resume <run>`     | Resumes a run.                                                                |
-| `/looprail cancel <run>`     | Cancels a run.                                                                |
-| `/looprail details <run>`    | Opens the step table and the end of the running step's `harness.log`.         |
+| Command                      | What it does                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/looprail`                  | Lists the project's runs (`looprail runs --json`), to pick one and act on it.                            |
+| `/looprail start [looprail]` | Picks a looprail and asks for its inputs.                                                                |
+| `/looprail answer [run]`     | Opens a dialog to answer a question. No dialog opens by itself.                                          |
+| `/looprail resume <run>`     | Resumes a run.                                                                                           |
+| `/looprail cancel <run>`     | Cancels a run.                                                                                           |
+| `/looprail details <run>`    | Opens the step table and the end of the running step's log: its `stderr`, `result` and `output` records. |
 
 - A pi command can't call an MCP tool. So `/looprail start`, `resume`, `cancel` and the answer dialog ask the model to make the call.
 - The MCP server is pi's child process. When pi exits, the server stops its runs.
 - Each run keeps its checkpoint, its record of what finished. `/looprail resume <run>` in a new pi session continues it.
 - The server's tools are in the [MCP reference](../looprail/MCP.md).
+- After upgrading looprail, run `looprail install` again: the pi extension reads the [logs](run-folder.md#the-logs) in their new layout.
 
 ## Upgrading from `[[run]]` blocks
 

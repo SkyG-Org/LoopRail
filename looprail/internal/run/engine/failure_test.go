@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 type answerFunc func(context.Context, Question) (Answer, error)
@@ -19,7 +22,7 @@ func (a answerFunc) Ask(ctx context.Context, q Question) (Answer, error) { retur
 func failing(t *testing.T, answers ...Answer) (*harness, int, []Question) {
 	h := newHarness(t, shell("ci", "")+shell("after", `needs = ["ci"]`))
 	h.fake.fn["ci"] = func(context.Context, *Task, int) Result {
-		return Result{Err: fmt.Errorf("item 0: %w", &CommandError{Msg: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/run-0.log"})}
+		return Result{Err: fmt.Errorf("item 0: %w", &CommandError{Msg: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/logs/0001/ci~1"})}
 	}
 	var asked []Question
 	h.att = answerFunc(func(_ context.Context, q Question) (Answer, error) {
@@ -38,15 +41,51 @@ func TestAFailureAsksWithItsErrorAndChoices(t *testing.T) {
 		t.Fatalf("asked %+v", asked)
 	}
 	q := asked[0]
-	want := &Failure{Error: "item 0: run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/run-0.log"}
+	want := &Failure{Error: "item 0: run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/logs/0001/ci~1"}
 	if !reflect.DeepEqual(q.Failure, want) {
 		t.Errorf("failure %+v, want %+v", q.Failure, want)
 	}
 	if !reflect.DeepEqual(q.Choices, []string{"retry", "skip", "stop"}) {
 		t.Errorf("choices %v", q.Choices)
 	}
-	if !strings.HasPrefix(q.Ask, "Step ci failed: item 0: run[0] (sh ci.sh) exited 1\nFAIL TestLogin") || !strings.HasSuffix(q.Ask, "log: /runs/ci/run-0.log. Continue, or stop?") {
+	if !strings.HasPrefix(q.Ask, "Step ci failed: item 0: run[0] (sh ci.sh) exited 1\nFAIL TestLogin") || !strings.HasSuffix(q.Ask, "log: /runs/ci/logs/0001/ci~1. Continue, or stop?") {
 		t.Errorf("ask %q", q.Ask)
+	}
+}
+
+func TestAnAgentFailureNamesItsLogFolder(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeFile(dir+"/b.md", "do it"); err != nil {
+		t.Fatal(err)
+	}
+	text := agentStep("ci", "") + shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+		agentStep("each", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{t: t, f: f, fake: newFake(), ev: &events{}}
+	h.fake.fn["src"] = func(context.Context, *Task, int) Result { return Result{Outputs: map[string]any{"l": []any{"x"}}} }
+	h.fake.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("the agent gave up")} }
+	h.fake.fn["each"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("the item failed")} }
+	var asked []Question
+	h.att = answerFunc(func(_ context.Context, q Question) (Answer, error) {
+		asked = append(asked, q)
+		return Answer{Action: ActionSkip}, nil
+	})
+	h.run()
+	session := filepath.Join(h.runDir, "logs", "0001")
+	want := map[string]*Failure{
+		"ci":   {Error: "the agent gave up", Log: filepath.Join(session, "ci~1")},
+		"each": {Error: "item 0: the item failed", Log: filepath.Join(session, "each~1~0")},
+	}
+	if len(asked) != len(want) {
+		t.Fatalf("asked %+v", asked)
+	}
+	for _, q := range asked {
+		if !reflect.DeepEqual(q.Failure, want[q.Step]) {
+			t.Errorf("%s failure %+v, want %+v", q.Step, q.Failure, want[q.Step])
+		}
 	}
 }
 

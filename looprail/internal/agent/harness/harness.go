@@ -64,10 +64,11 @@ type Spec struct {
 	OnThought func(string)
 	// OnMessage hears each chunk of what the agent says, as it streams.
 	OnMessage func(string)
-	// OnTool hears a line as each tool call starts and as it ends, and
-	// OnFile the path and start of each file a finished call wrote or read.
-	OnTool func(string)
-	OnFile func(string)
+	// OnTool hears each tool call as it starts and as it ends, and OnFile
+	// each file a finished call wrote or read. Their Line and Text are what
+	// a live view shows.
+	OnTool func(ToolEvent)
+	OnFile func(FileEvent)
 	// MCPServers are the stdio MCP servers the session gets.
 	MCPServers []MCPServer
 	// IdleLimit is how long the turn may wait for its background tasks with
@@ -614,8 +615,8 @@ type client struct {
 	onContext func(int)
 	onChange  func(Change)
 	onThought func(string)
-	onTool    func(string)
-	onFile    func(string)
+	onTool    func(ToolEvent)
+	onFile    func(FileEvent)
 	onMessage func(string)
 	onWaiting func(string)
 	onTask    func(bgtask.Update)
@@ -833,8 +834,8 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 	if te.counts() && c.onChange != nil {
 		c.onChange(te.change)
 	}
-	if l := te.line(); l != "" && c.onTool != nil {
-		c.onTool(l)
+	if te.tool.State != "" && c.onTool != nil {
+		c.onTool(te.tool)
 	}
 	for _, f := range te.files {
 		if c.onFile != nil {

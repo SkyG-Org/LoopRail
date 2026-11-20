@@ -544,6 +544,57 @@ func TestDetailFollowsTheLatestRunningUnit(t *testing.T) {
 	}
 }
 
+// held is how many lines a unit holds.
+func held(l *live) int {
+	n := len(l.says) + len(l.logs)
+	if l.partial != "" {
+		n++
+	}
+	return n
+}
+
+func TestARunningUnitHoldsAtMostTenLinesAndAnEndedOneNone(t *testing.T) {
+	tu := &TUI{title: "wf.toml", out: io.Discard, steps: []engine.StepState{
+		{Name: "code", Kind: "agent", Status: engine.Running}, {Name: "build", Kind: "shell", Status: engine.Running},
+	}}
+	check := func(when string) {
+		t.Helper()
+		for name, l := range tu.live {
+			if n := held(l); n > liveLines {
+				t.Fatalf("%s: %s holds %d lines", when, name, n)
+			}
+		}
+	}
+	tu.Live("build", nil, engine.LiveCommand, "make test")
+	for i := range 30 {
+		tu.Live("build", nil, engine.LiveLog, fmt.Sprintf("log %d", i))
+		tu.Live("code", nil, engine.LiveTool, fmt.Sprintf("call: read %d", i))
+		check("a command's logs and an agent's tools")
+	}
+	for i := range 30 {
+		tu.Live("code", nil, engine.LiveThought, fmt.Sprintf("thought %d\n", i))
+		tu.Live("code", nil, engine.LiveTool, fmt.Sprintf("call: edit %d", i))
+		tu.Live("code", nil, engine.LiveMessage, fmt.Sprintf("message %d", i))
+		check("an agent thinking, calling tools and saying")
+	}
+	if got := held(tu.live["code"]); got != liveLines {
+		t.Errorf("the agent holds %d lines, want %d", got, liveLines)
+	}
+	tu.Changed(engine.Event{Step: "code"}, []engine.StepState{
+		{Name: "code", Kind: "agent", Status: engine.Passed}, {Name: "build", Kind: "shell", Status: engine.Running},
+	})
+	if _, ok := tu.live["code"]; ok {
+		t.Error("an ended unit keeps its lines")
+	}
+	tu.Live("code", nil, engine.LiveMessage, "a late line\n")
+	if _, ok := tu.live["code"]; ok {
+		t.Error("a late line brings back an ended unit")
+	}
+	if got := held(tu.live["build"]); got != liveLines {
+		t.Errorf("the running command holds %d lines, want %d", got, liveLines)
+	}
+}
+
 func TestCutDropsTabsAndControlCharacters(t *testing.T) {
 	got := cut("ok  \texample/x\t(cached)\r")
 	if want := "ok   example/x (cached)"; got != want {

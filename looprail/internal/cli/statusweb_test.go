@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 )
 
@@ -123,7 +125,7 @@ func followAFinishedRun(t *testing.T, flag string) {
 			hold := make(chan struct{})
 			r := startStatusWeb(t, hold, flag, dir)
 			page := follow(t, r.url)
-			page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+			snap := page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 			close(hold)
 			if got := r.exit(t); got != tc.want {
 				t.Fatalf("exit %d, want %d; stderr:\n%s", got, tc.want, r.stderr.String())
@@ -132,10 +134,11 @@ func followAFinishedRun(t *testing.T, flag string) {
 			if tc.code != 0 {
 				build = engine.Failed
 			}
-			page.find(t, "build "+build, stepIs("build", build))
-			page.find(t, "checks passed", stepIs("checks", engine.Passed))
-			probe := page.find(t, "the looprail step's probe passed", stepIs("checks/probe", engine.Passed))["step"].(map[string]any)
-			if probe["path"] != "checks/probe" || probe["kind"] != "shell" {
+			steps := snapshotSteps(snap)
+			if steps["build"]["status"] != build || steps["checks"]["status"] != engine.Passed {
+				t.Errorf("the snapshot's steps %v", steps)
+			}
+			if probe := steps["checks/probe"]; probe["status"] != engine.Passed || probe["path"] != "checks/probe" || probe["kind"] != "shell" {
 				t.Errorf("the looprail step's step %v", probe)
 			}
 			done := page.find(t, "the run's end", runIsDone)["run"].(map[string]any)
@@ -144,6 +147,17 @@ func followAFinishedRun(t *testing.T, flag string) {
 			}
 		})
 	}
+}
+
+// snapshotSteps are the steps of a snapshot by name.
+func snapshotSteps(snap map[string]any) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	steps, _ := snap["steps"].([]any)
+	for _, s := range steps {
+		s := s.(map[string]any)
+		out[fmt.Sprint(s["name"])] = s
+	}
+	return out
 }
 
 // statusRecord is a record a test writes as a run in progress would.
@@ -209,12 +223,13 @@ func followARunToItsEnd(t *testing.T, flag string) {
 	page.find(t, "checks running", stepIs("checks", engine.Running))
 	child.set("probe", engine.Running, nil)
 	page.find(t, "checks/probe running", stepIs("checks/probe", engine.Running))
-	child.rec.Note(map[string]any{"event": "question", "step": "probe", "ask": "Go on?"})
+	asked := engine.Question{Step: "probe", Ask: "Go on?"}
+	id := child.rec.Question(asked)
 	page.find(t, "the question", liveIs("checks/probe", "asks: Go on?"))
 	if code, _ := (&webRun{t: t, url: r.url}).post(map[string]any{"id": "1", "text": "yes"}); code != http.StatusConflict {
 		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)
 	}
-	child.rec.Note(map[string]any{"event": "answer", "step": "probe", "text": "yes"})
+	child.rec.Answer(id, asked, engine.Answer{Text: "yes"})
 	page.find(t, "the answer", liveIs("checks/probe", "answered: yes"))
 	child.set("probe", engine.Passed, map[string]any{"verdict": "fine"})
 	probe := page.find(t, "checks/probe passed", stepIs("checks/probe", engine.Passed))["step"].(map[string]any)
@@ -327,5 +342,175 @@ func writeJSON(t *testing.T, path string, v any) {
 	}
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func recordTexts(recs []any) []string {
+	out := make([]string, len(recs))
+	for i, r := range recs {
+		out[i] = fmt.Sprint(r.(map[string]any)["text"])
+	}
+	return out
+}
+
+func commands(from, to int) []string {
+	var out []string
+	for i := from; i < to; i++ {
+		out = append(out, fmt.Sprintf("command %02d", i))
+	}
+	return out
+}
+
+func searchRecords(t *testing.T, page string) []any {
+	t.Helper()
+	resp, err := http.Get(page + "search?limit=1000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Records []any `json:"records"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("search: %s, %v", resp.Status, err)
+	}
+	return out.Records
+}
+
+func TestStatusWebServesAFinishedRunsWholeTrail(t *testing.T) {
+	parent, child, dir := openStatusRun(t)
+	build := parent.rec.Log().Step("build", 1, nil, nil)
+	probe := child.rec.Log().Step("probe", 1, nil, nil)
+	for i, text := range commands(0, 30) {
+		w := build
+		if i%2 == 1 {
+			w = probe
+		}
+		w.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: text})
+	}
+	if err := child.rec.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.rec.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	hold := make(chan struct{})
+	r := startStatusWeb(t, hold, "--web2", dir)
+	page := follow(t, r.url)
+	snap := page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	recs, _ := snap["records"].([]any)
+	if got := recordTexts(recs); !slices.Equal(got, commands(20, 30)) {
+		t.Errorf("the snapshot's records %v", got)
+	}
+	if len(recs) == 10 {
+		if s := recs[9].(map[string]any)["step"]; s != "checks/probe" {
+			t.Errorf("the last record's step %v, want checks/probe", s)
+		}
+		if s := recs[8].(map[string]any)["step"]; s != "build" {
+			t.Errorf("the record before it's step %v, want build", s)
+		}
+	}
+	found := recordTexts(searchRecords(t, r.url))
+	slices.Reverse(found)
+	if !slices.Equal(found, commands(0, 30)) {
+		t.Errorf("the search found %v", found)
+	}
+	recent := fmt.Sprint(snapshotSteps(snap)["checks/probe"]["recent"])
+	if !strings.Contains(recent, "command 29") || strings.Contains(recent, "command 28") {
+		t.Errorf("checks/probe's live lines %s", recent)
+	}
+	close(hold)
+	if got := r.exit(t); got != 0 {
+		t.Fatalf("exit %d, want 0; stderr:\n%s", got, r.stderr.String())
+	}
+}
+
+func recordIs(text string) func(map[string]any) bool {
+	return func(m map[string]any) bool {
+		r, _ := m["record"].(map[string]any)
+		return m["type"] == "record" && r["text"] == text
+	}
+}
+
+func TestStatusWebShowsRecordsAsTheyAreWritten(t *testing.T) {
+	parent, child, dir := openStatusRun(t)
+	r := startStatusWeb(t, nil, "--web", dir)
+	page := follow(t, r.url)
+	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+
+	probe := child.rec.Log().Step("probe", 1, nil, nil)
+	for _, c := range []struct {
+		entry logs.Entry
+		live  string
+	}{
+		{logs.Entry{Source: logs.SourceAgent, Kind: logs.KindCall, Text: "Read go.mod", Data: logs.AgentCallData{ID: "t1"}}, "call: Read go.mod"},
+		{logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: "done: Read go.mod", Data: logs.AgentResultData{ID: "t1"}}, "done: Read go.mod"},
+		{logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "go test ./..."}, "go test ./..."},
+		{logs.Entry{Source: logs.SourceHarness, Kind: logs.KindStderr, Text: "harness says hi"}, "harness says hi"},
+	} {
+		probe.Write(c.entry)
+		rec := page.find(t, "the record "+c.entry.Text, recordIs(c.entry.Text))["record"].(map[string]any)
+		if rec["step"] != "checks/probe" {
+			t.Errorf("record %v, want step checks/probe", rec)
+		}
+		page.find(t, "the live line "+c.live, liveIs("checks/probe", c.live))
+	}
+	probe.Message("All good.")
+	probe.Close()
+	page.find(t, "the message", liveIs("checks/probe", "All good."))
+	parent.rec.Log().Step("build", 1, nil, nil).Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindCall, Text: "GET https://example.com"})
+	page.find(t, "build's call", liveIs("build", "GET https://example.com"))
+}
+
+func TestStatusWebFollowsAContinuedRun(t *testing.T) {
+	parent, _, dir := openStatusRun(t)
+	first := parent.rec.Log().Step("build", 1, nil, nil)
+	for _, text := range commands(0, 3) {
+		first.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: text})
+	}
+	r := startStatusWeb(t, nil, "--web", dir)
+	page := follow(t, r.url)
+	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	first.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "command 03"})
+	page.find(t, "the first session's last record", recordIs("command 03"))
+
+	// A --continue opens the run folder's logs as their next session.
+	next, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Session() != 2 {
+		t.Fatalf("session %d, want 2", next.Session())
+	}
+	second := next.Step("build", 2, nil, nil)
+	for _, text := range commands(4, 7) {
+		second.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: text})
+	}
+	if err := next.Close(); err != nil {
+		t.Fatal(err)
+	}
+	page.find(t, "the second session's last record", recordIs("command 06"))
+	if err := parent.rec.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.exit(t); got != 0 {
+		t.Fatalf("exit %d, want 0; stderr:\n%s", got, r.stderr.String())
+	}
+	snap := page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	got, _ := snap["records"].([]any)
+	for _, m := range page.all() {
+		if m["type"] == "record" {
+			got = append(got, m["record"])
+		}
+	}
+	if texts := recordTexts(got); !slices.Equal(texts, commands(0, 7)) {
+		t.Errorf("the page's records %v", texts)
+	}
+	sessions := map[string]bool{}
+	for _, r := range got {
+		sessions[fmt.Sprint(r.(map[string]any)["session"])] = true
+	}
+	if len(sessions) != 2 {
+		t.Errorf("the records' sessions %v, want 1 and 2", sessions)
 	}
 }

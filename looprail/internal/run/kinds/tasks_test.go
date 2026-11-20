@@ -11,6 +11,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -43,20 +44,16 @@ func runBackgroundWith(t *testing.T, grace time.Duration, limit string, flags ..
 
 func readTasks(t *testing.T, r agentRun) []bgtask.Update {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(r.runDir, "steps", "code", "1", TasksFile))
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out []bgtask.Update
-	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-		var u struct {
-			At time.Time `json:"at"`
-			bgtask.Update
+	for _, rec := range stepRecords(t, r.runDir, "code", logs.KindTask) {
+		var u bgtask.Update
+		if err := json.Unmarshal(rec.Data, &u); err != nil || rec.Source != logs.SourceAgent || rec.Text == "" {
+			t.Fatalf("task record %+v: %v", rec, err)
 		}
-		if err := json.Unmarshal([]byte(line), &u); err != nil || u.At.IsZero() {
-			t.Fatalf("tasks.jsonl line %q: %v", line, err)
-		}
-		out = append(out, u.Update)
+		out = append(out, u)
+	}
+	if len(out) == 0 {
+		t.Fatal("no task records")
 	}
 	return out
 }
@@ -76,7 +73,7 @@ func TestAgentPassesWithTheJSONOfItsAutonomousTurn(t *testing.T) {
 	}
 	tasks := readTasks(t, r)
 	if len(tasks) != 4 || tasks[0].Description != "looprail-dev test affected" || tasks[3].ID != "autonomous-turn-1" || tasks[3].State != "completed" {
-		t.Errorf("tasks.jsonl %+v", tasks)
+		t.Errorf("tasks %+v", tasks)
 	}
 }
 
@@ -118,7 +115,7 @@ func TestAgentFailsAfterItsIdleLimit(t *testing.T) {
 		t.Errorf("output %s", r.output)
 	}
 	if tasks := readTasks(t, r); len(tasks) != 3 || tasks[2].Kind != bgtask.KindProgress {
-		t.Errorf("tasks.jsonl %+v", tasks)
+		t.Errorf("tasks %+v", tasks)
 	}
 }
 
@@ -139,8 +136,11 @@ func TestAgentWithoutJSONAndNothingLiveFails(t *testing.T) {
 			if got := strings.Contains(st.Error, "the harness reported no background tasks"); got != tt.suffix {
 				t.Errorf("error %q", st.Error)
 			}
-			if _, err := os.Stat(filepath.Join(r.runDir, "steps", "code", "1", TasksFile)); !os.IsNotExist(err) {
-				t.Errorf("%s with no task: %v", TasksFile, err)
+			if tasks := stepRecords(t, r.runDir, "code", logs.KindTask); len(tasks) != 0 {
+				t.Errorf("task records with no task: %+v", tasks)
+			}
+			if _, err := os.Stat(filepath.Join(r.runDir, "steps", "code", "1", "tasks.jsonl")); !os.IsNotExist(err) {
+				t.Errorf("tasks.jsonl: %v", err)
 			}
 		})
 	}

@@ -48,12 +48,17 @@ func liveName(step string, item *int) string {
 }
 
 // Live keeps what a running unit does, for the pane under the step list. It
-// makes TUI an engine.LiveObserver.
+// makes TUI an engine.LiveObserver. A line from a unit that already ended is
+// dropped.
 func (t *TUI) Live(step string, item *int, kind engine.LiveKind, text string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	name := liveName(step, item)
 	l := t.live[name]
+	if t.ended(step) {
+		delete(t.live, name)
+		return
+	}
 	if l == nil {
 		if t.live == nil {
 			t.live = map[string]*live{}
@@ -74,6 +79,7 @@ func (t *TUI) Live(step string, item *int, kind engine.LiveKind, text string) {
 		path, _, _ := strings.Cut(text, "\n")
 		l.logs = keep(append(l.logs, cut("file: "+path)))
 	}
+	l.trim()
 	t.seq++
 	l.seq = t.seq
 	if t.prog != nil && time.Since(t.liveAt) >= liveEvery {
@@ -105,6 +111,23 @@ func (l *live) add(line string) {
 	}
 }
 
+// trim holds the unit to the lines its pane shows, at most liveLines: what
+// the agent thought and said once it has, which hides the command's logs,
+// and the line still streaming among them.
+func (l *live) trim() {
+	if len(l.says) == 0 && l.partial == "" {
+		return
+	}
+	l.logs = nil
+	n := liveLines
+	if l.partial != "" {
+		n--
+	}
+	if len(l.says) > n {
+		l.says = l.says[len(l.says)-n:]
+	}
+}
+
 func keep(lines []string) []string {
 	if len(lines) > liveLines {
 		return lines[len(lines)-liveLines:]
@@ -127,6 +150,24 @@ func (t *TUI) running(l *live) bool {
 	for _, c := range t.children {
 		if c.Step == l.step {
 			return c.Status == engine.Running
+		}
+	}
+	return false
+}
+
+// ended says whether the step of a unit, or the child run's step, is known
+// and settled: not pending and not running. A step starts running before
+// its units write anything, so a line after that is late.
+func (t *TUI) ended(step string) bool {
+	settled := func(status string) bool { return status != engine.Pending && status != engine.Running }
+	for _, s := range t.steps {
+		if s.Name == step {
+			return settled(s.Status)
+		}
+	}
+	for _, c := range t.children {
+		if c.Step == step {
+			return settled(c.Status)
 		}
 	}
 	return false

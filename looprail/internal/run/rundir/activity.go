@@ -1,15 +1,15 @@
 package rundir
 
 import (
-	"bufio"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
 // Question is a question a run asked and nobody has answered yet.
@@ -19,66 +19,54 @@ type Question struct {
 	Ask  string `json:"ask"`
 }
 
-// Activity is what events.jsonl says about a run: when it last changed,
-// and the questions still open, oldest first.
+// Activity is what the run's own log says about a run: when it last
+// changed, and the questions its latest session asked that are still open,
+// oldest first.
 type Activity struct {
 	Last time.Time
 	Open []Question
 }
 
-// ReadActivity reads a run folder's events.jsonl. A folder without one has
-// no activity.
+// ReadActivity reads the looprail producer of the run folder's logs, not
+// those of its looprail steps. A folder without one has no activity. A
+// question of an earlier session can no longer be answered, so it is not
+// open.
 func ReadActivity(dir string) (Activity, error) {
 	var a Activity
-	f, err := os.Open(filepath.Join(dir, EventsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return a, nil
-	}
-	if err != nil {
+	page, err := logs.Search(dir, logs.Filter{}, "", 0, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
+	if err != nil || len(page.Records) == 0 {
 		return a, err
 	}
-	defer f.Close()
-	type line struct {
-		Time  time.Time `json:"time"`
-		Event string    `json:"event"`
-		Question
-	}
-	where := func(q Question) string {
-		if q.Item == nil {
-			return q.Step
-		}
-		return fmt.Sprintf("%s\x00%d", q.Step, *q.Item)
-	}
+	newest := page.Records[0]
+	a.Last = newest.At
 	var order []string
 	open := map[string]Question{}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	for sc.Scan() {
-		var l line
-		if json.Unmarshal(sc.Bytes(), &l) != nil {
+	for _, r := range slices.Backward(page.Records) {
+		if r.Session != newest.Session {
 			continue
 		}
-		if l.Time.After(a.Last) {
-			a.Last = l.Time
-		}
-		switch l.Event {
-		case "question":
-			k := where(l.Question)
-			if _, ok := open[k]; !ok {
-				order = append(order, k)
+		switch r.Kind {
+		case logs.KindQuestion:
+			var d logs.QuestionData
+			if json.Unmarshal(r.Data, &d) != nil {
+				continue
 			}
-			open[k] = l.Question
-		case "answer":
-			delete(open, where(l.Question))
+			order = append(order, d.ID)
+			open[d.ID] = Question{Step: r.Step, Item: r.Item, Ask: r.Text}
+		case logs.KindAnswer:
+			var d logs.AnswerData
+			if json.Unmarshal(r.Data, &d) == nil {
+				delete(open, d.ID)
+			}
 		}
 	}
-	for _, k := range order {
-		if q, ok := open[k]; ok {
+	for _, id := range order {
+		if q, ok := open[id]; ok {
 			a.Open = append(a.Open, q)
-			delete(open, k)
+			delete(open, id)
 		}
 	}
-	return a, sc.Err()
+	return a, nil
 }
 
 // dirName is the folder under a project or home that holds looprail's runs

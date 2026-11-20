@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -54,13 +53,6 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
 		return engine.Result{Err: err}
 	}
-	log, err := os.Create(filepath.Join(t.Dir, "harness.log"))
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	defer log.Close()
-	tasks := &taskLog{path: filepath.Join(t.Dir, TasksFile)}
-	defer tasks.close()
 	runDir, err := filepath.Abs(t.RunDir)
 	if err != nil {
 		return engine.Result{Err: err}
@@ -69,7 +61,9 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	u := unit{t: t, log: log, tasks: tasks, runDir: runDir, servers: servers}
+	hideSecrets(t.Log, t.Step, servers)
+	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers}
+	defer u.log.close()
 	s, own, err := a.session(ctx, u, failure)
 	if err != nil {
 		return engine.Result{Err: err}
@@ -90,8 +84,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 // unit is what one unit's session writes to and starts with.
 type unit struct {
 	t       *engine.Task
-	log     io.Writer
-	tasks   *taskLog
+	log     *agentLog
 	runDir  string
 	servers []harness.MCPServer
 }
@@ -511,7 +504,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		Grace:     a.grace,
 		OnTask: func(up bgtask.Update) {
 			if u := b.unit(); u != nil {
-				u.tasks.add(up)
+				u.log.task(up)
 			}
 		},
 		OnWaiting: func(what string) {
@@ -536,10 +529,20 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 				u.t.Changed(engine.Change{Added: c.Added, Removed: c.Removed, Edited: c.Edited, Read: c.Read, Commands: c.Commands})
 			}
 		},
-		OnThought: b.hear(func(t *engine.Task) func(string) { return t.Thought }),
-		OnMessage: b.hear(func(t *engine.Task) func(string) { return t.Message }),
-		OnTool:    b.hear(func(t *engine.Task) func(string) { return t.Tool }),
-		OnFile:    b.hear(func(t *engine.Task) func(string) { return t.FileText }),
+		OnThought: b.thought,
+		OnMessage: b.message,
+		OnTool: func(e harness.ToolEvent) {
+			if u := b.unit(); u != nil {
+				u.log.tool(e)
+				hear(u.t.Tool, e.Line())
+			}
+		},
+		OnFile: func(e harness.FileEvent) {
+			if u := b.unit(); u != nil {
+				u.log.file(e)
+				hear(u.t.FileText, e.Text())
+			}
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -577,13 +580,28 @@ func (b *binding) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (b *binding) hear(pick func(*engine.Task) func(string)) func(string) {
-	return func(text string) {
-		if u := b.unit(); u != nil {
-			if f := pick(u.t); f != nil {
-				f(text)
-			}
-		}
+// thought sends a chunk of the agent's thinking to the unit's log and
+// live view.
+func (b *binding) thought(text string) {
+	if u := b.unit(); u != nil {
+		u.log.thought(text)
+		hear(u.t.Thought, text)
+	}
+}
+
+// message sends a chunk of what the agent says to the unit's log and live
+// view.
+func (b *binding) message(text string) {
+	if u := b.unit(); u != nil {
+		u.log.message(text)
+		hear(u.t.Message, text)
+	}
+}
+
+// hear calls a live hook of the task, when it has one.
+func hear(f func(string), text string) {
+	if f != nil {
+		f(text)
 	}
 }
 
@@ -611,53 +629,6 @@ func askModel(ctx context.Context, t *engine.Task, bad *harness.ModelNotOfferedE
 		return "", errors.New("the person stopped the step")
 	}
 	return answer, nil
-}
-
-// TasksFile is the file in a step's folder that records each background
-// task update its harness sent, one JSON object per line.
-const TasksFile = "tasks.jsonl"
-
-// taskLog writes the task updates to TasksFile, which is made with the
-// first one.
-type taskLog struct {
-	path string
-
-	mu     sync.Mutex
-	f      *os.File
-	closed bool
-}
-
-type taskLine struct {
-	At time.Time `json:"at"`
-	bgtask.Update
-}
-
-func (l *taskLog) add(u bgtask.Update) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.closed {
-		return
-	}
-	if l.f == nil {
-		f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-		if err != nil {
-			l.closed = true
-			return
-		}
-		l.f = f
-	}
-	if b, err := json.Marshal(taskLine{At: time.Now().UTC(), Update: u}); err == nil {
-		l.f.Write(append(b, '\n'))
-	}
-}
-
-func (l *taskLog) close() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.closed = true
-	if l.f != nil {
-		l.f.Close()
-	}
 }
 
 // RetryPrompt is what a step a person answered with retry is told besides
