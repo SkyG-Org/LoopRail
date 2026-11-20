@@ -11,7 +11,8 @@
 // To write, Open the run folder once per session, which starts its next
 // session, and take a Writer for each producer from the Log: Run for the
 // run itself, Step for each step run. A Writer has one method per kind of
-// work: Write for a whole record, Thought and Message for text that
+// work: Write for a whole record, Start for one that opens a block, such
+// as a call its result closes, Thought and Message for text that
 // arrives a few words at a time, and Output for the whole output of a
 // failed call. Close the Log when the run ends.
 //
