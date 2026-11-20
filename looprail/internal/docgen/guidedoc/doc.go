@@ -114,7 +114,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "agent-steps-during-a-run"},
 	}},
 	{Label: "The run folder", Sub: []lrinfo.Nav{
-		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "checkpoints"},
+		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "checkpoints"},
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{

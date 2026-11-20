@@ -23,9 +23,8 @@ Set it to an absolute path and every project shares the folder.
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `state.json`           | The looprail, the folder it started in, its hash, the inputs, and every step's status. Replaced after every change. |
-| `logs/<session>/looprail/` | The run's own log: one JSONL record per step event, question and answer. A start writes session `0001`, each `--continue` the next. |
-| `logs/<session>/<step>~<loop>/` | The log of that run of the step, its retries and its failover, or `<step>~<loop>~<item>/` for a `for_each` item. |
-| `steps/<step>/<loop>/` | That run of the step: logs and outputs.                                                                             |
+| `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
+| `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
 | `previous/<started>/`  | The record of an earlier run in the same folder.                                                                    |
 
@@ -35,9 +34,57 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | ---- | ----- |
 | `prompt.md`, `reply.md` | What the agent was sent and what it answered. |
 | `usage.json` | The tokens it spent. |
-| `harness.log` | The harness's own output. |
-| `tasks.jsonl` | Each background task update, if the harness reported any. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
+
+## The logs
+
+Everything a run says while it works is a record in `logs/`: a line of JSON in a numbered file. No other file holds a log.
+
+```text
+logs/
+  0001/                        a session: a start of the run
+    looprail/000001.jsonl      the run itself: step events, questions, answers
+    code~0/000001.jsonl        a step run: <step>~<loop>
+    review~1~3/000001.jsonl    a for_each item: <step>~<loop>~<item>
+  0002/                        the next session, from --continue
+```
+
+- A step's retries and its failover write to the log of the same step run.
+- A looprail step's run has its own `logs/`, in its own run folder. The readers show its records with the parent's, with the step names prefixed, as in `checks[1]/probe`.
+- A file closes at 100,000 lines or 10 MiB, and the producer goes on in the next number.
+- `seq` orders the records of a run folder, across sessions, producers and files.
+
+Every record has these twelve keys. An empty value is `""`, `0` or `null`; no key is left out.
+
+| Key | Holds |
+| --- | ----- |
+| `v` | The format version, `1`. |
+| `seq` | The record's place in the run folder, rising. |
+| `at` | When it was written, in UTC. |
+| `session` | Which start of the run wrote it: 1, 2, … |
+| `source` | Who it comes from: `looprail`, `agent`, `harness`, `shell`, `api`, `mcp` or `human`. |
+| `kind` | What it is, from the next table. |
+| `step` | The step's name, `""` for the run itself. |
+| `loop` | Which loop of the step. |
+| `item` | The `for_each` item, or `null`. |
+| `block` | Ties together the records of one thought, message, call or failed output. |
+| `text` | The readable line: what a front end shows and search matches. |
+| `data` | The kind's extra fields, or `null`. |
+
+| Kind | Is |
+| ---- | -- |
+| `step` | A step event from looprail: its status, tokens and changes. |
+| `question`, `answer` | What looprail asked, and what a human answered. |
+| `thought`, `message` | A piece of an agent's thinking or message. |
+| `call`, `result` | A call starting, and ending: an agent's tool, a shell command, an api request or an mcp tool. |
+| `output` | A piece of the output of a failed call. |
+| `file` | A path an agent read or edited. |
+| `task` | An agent's background task update. |
+| `stderr` | A line of the harness's own output. |
+
+- The output of a call is kept only when the call failed. A call that passed leaves its `call` and `result` records.
+- A secret is hidden in every record, as in every other output.
+- A failed step's error ends with the path of the step run's log folder, such as `logs/0001/code~0` in the run folder.
 
 ## Checkpoints
 
@@ -51,7 +98,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 | Flag of `run` | What it does |
 | ------------- | ------------ |
-| `--continue` | Skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session. |
+| `--continue` | Skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. |
 | `--force`, with `--continue` | Continues even when the looprail, a brief or the inputs differ, and prints what differed. |
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. |
 | `--fresh` | Starts from the first step and moves the old record, `logs/` included, into `previous/`. |
@@ -86,14 +133,14 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 | ---- | ---- |
 | `status` | Prints the step list from `state.json`. |
 | `status --json` | Prints the record and the checkpoint. |
-| `status --watch` | Follows the run from any terminal, for a harness such as Zed that shows no progress. |
+| `status --watch` | Follows the run from any terminal, for a harness such as Zed that shows no progress. It prints the log records too. |
 | `status --web` | Serves [the browser page](running.md#in-a-browser) for a run started elsewhere, such as through `looprail mcp`. |
 | `status --web2` | Serves `run --web2`'s page, in the new design, the same way. |
 
 - `--watch` updates about once a second. Away from a terminal it prints one line per change.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` and `--web2` exit the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
-- `--web` and `--web2` read the run folders about once a second. So it shows every step change, but not live lines.
+- `--web` and `--web2` read the run folder about once a second: every step change, and the log records, read from `logs/`.
 - `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
 - Answer a question where the run was started.
 
