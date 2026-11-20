@@ -19,11 +19,33 @@
 //   loops(prefix, rec)  The gates under prefix that sent their run back.
 //   human(name, base)   The steps and items of name below base, in words.
 //   label(raw, i)       An item's name from its value as JSON.
+//   loop(rec)           The engine's loop of the run rec, as records name
+//                       it, or null for a step that never ran.
 //   on(key, dflt), flip(key, now), sel, filters   What the reader chose.
+//
+// The folding rules of a for_each step's items, shared by the rows of the
+// Line and the episodes of the trail, with no HTML:
+//
+//   group(it)           The group an item of item() folds by: notrun,
+//                       stopped, or its state.
+//   tally(items)        How many items each group has.
+//   layout(items, rail) { first, folds }: the items shown first, in order,
+//                       and the groups folded away, each { group, words,
+//                       items }.
+//   filtered(items)     Whether the rows have a filter.
+//   matches(it, typed)  Whether a filter's text keeps the item.
+//   quiet(rec, items, loops)  Whether a stop folds its rows: settled, with
+//                       none failed or asking and no loop back inside.
 window.looprailItems = (function () {
   'use strict';
   var L = window.looprailLive;
   var SETTLED = { passed: 1, failed: 1, skipped: 1 };
+  // A list longer than FOLD folds what passed or waits, and puts what
+  // asks, failed, was stopped or runs FIRST, in that order; a list longer
+  // than FILTER has a filter. A looprail step's list folds only what
+  // passed.
+  var FOLD = 8, FILTER = 12, FIRST = { asking: 0, failed: 1, stopped: 2, running: 3 };
+  var GROUPS = [['notrun', 'did not run'], ['pending', 'waiting'], ['passed', 'passed'], ['skipped', 'skipped']];
   var toggles = new Map(), sel = new Map(), filters = new Map();
 
   function given(x) { return x !== undefined && x !== null; }
@@ -173,11 +195,40 @@ window.looprailItems = (function () {
     return out.join(' › ');
   }
 
+  // loop is the run of runs(v) that rec is, by the engine's number for it.
+  function loop(rec) {
+    if (!rec) return null;
+    if (!rec.cur) return given(rec.src.loop) ? rec.src.loop : null;
+    var r = runs(rec.v);
+    return r.length ? r[r.length - 1].n : rec.v.loops || null;
+  }
+
+  function group(it) { return it.notRun ? 'notrun' : it.stopped ? 'stopped' : it.status; }
+  function tally(items) { var n = {}; items.forEach(function (it) { n[group(it)] = (n[group(it)] || 0) + 1; }); return n; }
+  function filtered(items) { return items.length > FILTER; }
+  function matches(it, typed) { return it.label.toLowerCase().indexOf(String(typed).toLowerCase()) >= 0; }
+
+  function layout(items, rail) {
+    if (items.length <= FOLD) return { first: items, folds: [] };
+    var folds = (rail ? [['passed', 'passed']] : GROUPS).map(function (g) {
+      return { group: g[0], words: g[1], items: items.filter(function (it) { return group(it) === g[0]; }) };
+    }).filter(function (g) { return g.items.length; });
+    var first = rail ? items.filter(function (it) { return group(it) !== 'passed'; })
+      : items.filter(function (it) { return group(it) in FIRST; }).sort(function (a, b) { return FIRST[group(a)] - FIRST[group(b)] || a.index - b.index; });
+    return { first: first, folds: folds };
+  }
+
+  function quiet(rec, items, loops) {
+    var n = tally(items);
+    return !!SETTLED[rec.status] && !(n.failed || n.asking || loops && loops.length);
+  }
+
   function on(key, dflt) { return toggles.has(key) ? toggles.get(key) : !!dflt; }
   function flip(key, now) { toggles.set(key, !now); }
 
   return {
     record: record, runs: runs, said: said, pick: pick, indices: indices, item: item, state: state, backs: backs, loops: loops,
-    human: human, label: label, settled: function (st) { return !!SETTLED[st]; }, on: on, flip: flip, sel: sel, filters: filters
+    human: human, label: label, loop: loop, settled: function (st) { return !!SETTLED[st]; }, on: on, flip: flip, sel: sel, filters: filters,
+    group: group, tally: tally, layout: layout, filtered: filtered, matches: matches, quiet: quiet
   };
 })();
