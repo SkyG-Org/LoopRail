@@ -2,7 +2,7 @@
 
 <img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
-A looprail is a file that lists the steps of a job. `looprail` is the program that runs it. This page says what that means and where each subject is documented.
+Looprails are what skills should have always been. A controlled workflow process that confines agents to what they do best, while providing gates that each agent has to abide by.
 
 ## Summary
 
@@ -11,6 +11,8 @@ A skill is a file of instructions an agent tries to follow. On a long task the m
 The file decides the order: what runs first, which command must pass, how many times a fix may loop, and when to ask a person. Agents do the judgment: writing the code, reviewing it, and deciding what a finding means.
 
 One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through MCP tools. A run records what finished, so an interrupted run continues where it stopped.
+
+The file spec is human and agent readable. You don't need a PHD to understand what is happening.
 
 ## How a looprail runs
 
