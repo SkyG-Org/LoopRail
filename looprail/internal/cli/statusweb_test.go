@@ -209,12 +209,13 @@ func followARunToItsEnd(t *testing.T, flag string) {
 	page.find(t, "checks running", stepIs("checks", engine.Running))
 	child.set("probe", engine.Running, nil)
 	page.find(t, "checks/probe running", stepIs("checks/probe", engine.Running))
-	child.rec.Note(map[string]any{"event": "question", "step": "probe", "ask": "Go on?"})
+	asked := engine.Question{Step: "probe", Ask: "Go on?"}
+	id := child.rec.Question(asked)
 	page.find(t, "the question", liveIs("checks/probe", "asks: Go on?"))
 	if code, _ := (&webRun{t: t, url: r.url}).post(map[string]any{"id": "1", "text": "yes"}); code != http.StatusConflict {
 		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)
 	}
-	child.rec.Note(map[string]any{"event": "answer", "step": "probe", "text": "yes"})
+	child.rec.Answer(id, asked, engine.Answer{Text: "yes"})
 	page.find(t, "the answer", liveIs("checks/probe", "answered: yes"))
 	child.set("probe", engine.Passed, map[string]any{"verdict": "fine"})
 	probe := page.find(t, "checks/probe passed", stepIs("checks/probe", engine.Passed))["step"].(map[string]any)

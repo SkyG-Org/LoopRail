@@ -138,6 +138,17 @@ func Open(dir string, observe func(Record), opts ...Option) (*Log, error) {
 	return l, nil
 }
 
+// Observe replaces the function Open was given to call with each record
+// after it is written, as Open says. Nil calls none.
+func (l *Log) Observe(observe func(Record)) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.observe = observe
+}
+
 // Session is the session this Log writes: 1, 2, …
 func (l *Log) Session() int {
 	if l == nil {

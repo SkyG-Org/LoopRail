@@ -98,8 +98,10 @@ type Run = {
 	dialog?: AbortController;
 	watcher?: fs.FSWatcher;
 	timer?: ReturnType<typeof setTimeout>;
-	// readAt is the mtime of the state.json refresh last read.
+	// readAt is the mtime of the state.json refresh last read, and logAt
+	// that of the newest file of the run's own log.
 	readAt?: number;
+	logAt?: number;
 };
 
 const ENDED = new Set(["passed", "failed", "cancelled", "interrupted"]);
@@ -171,10 +173,11 @@ export default function looprailExtension(pi: ExtensionAPI) {
 		r.timer = undefined;
 	}
 
-	// refresh reads the run's state.json and events.jsonl.
+	// refresh reads the run's state.json and its own log.
 	function refresh(r: Run) {
 		const file = path.join(r.dir, "state.json");
 		r.readAt = mtime(file);
+		r.logAt = mtime(runLogFiles(r.dir).at(-1) ?? "");
 		const st = readJSON(file);
 		if (!st) return;
 		r.looprail = st.loop || r.looprail;
@@ -207,7 +210,7 @@ export default function looprailExtension(pi: ExtensionAPI) {
 		r.started = s.started ? Date.parse(s.started) : r.started;
 		r.finished = s.finished ? Date.parse(s.finished) : r.finished;
 		for (const p of r.pending) if (p.kind === "question") r.asked.add(questionKey(p.step ?? "", p.item, p.ask ?? ""));
-		r.readAt = undefined;
+		r.readAt = r.logAt = undefined;
 		changed(r, before, true);
 	}
 
@@ -323,7 +326,7 @@ export default function looprailExtension(pi: ExtensionAPI) {
 				const changedAt = mtime(stateFile);
 				if (seen.get(dir) === changedAt) continue;
 				seen.set(dir, changedAt);
-				if (now - Math.max(changedAt, mtime(path.join(dir, "events.jsonl"))) > STALE_MS) continue;
+				if (now - Math.max(changedAt, mtime(runLogFiles(dir).at(-1) ?? "")) > STALE_MS) continue;
 				const st = readJSON(stateFile);
 				// The home folder holds a global server's runs of every project.
 				if (!st || typeof st.exit === "number" || (root !== runsDir() && !inProject(st.file))) continue;
@@ -344,8 +347,9 @@ export default function looprailExtension(pi: ExtensionAPI) {
 			if (ENDED.has(r.state)) continue;
 			if (!r.watcher) watch(r);
 			// A missed watch event, or a tool result older than the record, is
-			// put right here: state.json is the truth for the steps.
-			else if (mtime(path.join(r.dir, "state.json")) !== r.readAt) refresh(r);
+			// put right here: state.json is the truth for the steps. The log,
+			// under logs/, is not watched, so a question shows here.
+			else if (mtime(path.join(r.dir, "state.json")) !== r.readAt || mtime(runLogFiles(r.dir).at(-1) ?? "") !== r.logAt) refresh(r);
 		}
 		redraw();
 	}
@@ -884,27 +888,52 @@ function questionKey(step: string, item: number | undefined, ask: string): strin
 	return `${step}\u0000${item ?? ""}\u0000${ask}`;
 }
 
-// openQuestion is the last question in events.jsonl that no answer
-// followed.
-function openQuestion(dir: string): Question | undefined {
-	let text: string;
-	try {
-		text = fs.readFileSync(path.join(dir, "events.jsonl"), "utf8");
-	} catch {
-		return undefined;
-	}
-	const open = new Map<string, Question>();
-	for (const line of text.split("\n")) {
-		if (!line.includes('"question"') && !line.includes('"answer"')) continue;
-		let ev: { event?: string; step?: string; item?: number; ask?: string };
+// runLogFiles are the files of the run's own log in its newest session,
+// logs/<session>/looprail/<n>.jsonl, oldest first.
+function runLogFiles(dir: string): string[] {
+	const numbered = (d: string, ext: string) => {
 		try {
-			ev = JSON.parse(line);
+			return fs
+				.readdirSync(d)
+				.filter((n) => n.endsWith(ext) && /^\d+$/.test(n.slice(0, n.length - ext.length)))
+				.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+		} catch {
+			return [];
+		}
+	};
+	const session = numbered(path.join(dir, "logs"), "").at(-1);
+	if (!session) return [];
+	const producer = path.join(dir, "logs", session, "looprail");
+	return numbered(producer, ".jsonl").map((n) => path.join(producer, n));
+}
+
+// openQuestion is the last question of the run's newest session that no
+// answer names. A question of an earlier session can no longer be
+// answered.
+function openQuestion(dir: string): Question | undefined {
+	const open = new Map<string, Question>();
+	for (const file of runLogFiles(dir)) {
+		let text: string;
+		try {
+			text = fs.readFileSync(file, "utf8");
 		} catch {
 			continue;
 		}
-		const where = `${ev.step ?? ""}\u0000${ev.item ?? ""}`;
-		if (ev.event === "question") open.set(where, { key: questionKey(ev.step ?? "", ev.item, ev.ask ?? ""), step: ev.step ?? "", item: ev.item, ask: ev.ask ?? "" });
-		else if (ev.event === "answer") open.delete(where);
+		for (const line of text.split("\n")) {
+			if (!line.includes('"question"') && !line.includes('"answer"')) continue;
+			let rec: { kind?: string; step?: string; item?: number | null; text?: string; data?: { id?: string } | null };
+			try {
+				rec = JSON.parse(line);
+			} catch {
+				continue;
+			}
+			const id = rec.data?.id;
+			if (!id) continue;
+			const step = rec.step ?? "";
+			const item = rec.item ?? undefined;
+			if (rec.kind === "question") open.set(id, { key: questionKey(step, item, rec.text ?? ""), step, item, ask: rec.text ?? "" });
+			else if (rec.kind === "answer") open.delete(id);
+		}
 	}
 	return [...open.values()].at(-1);
 }

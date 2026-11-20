@@ -18,6 +18,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -76,6 +77,13 @@ type ChildObserver interface {
 // show under, as checks[1]/, and is empty for the run itself.
 type InputsObserver interface {
 	RunInputs(prefix string, inputs map[string]any)
+}
+
+// RecordObserver is a Front that hears every record of the run's log as it
+// is written, and those of its looprail steps' runs with their steps
+// prefixed, as the logs readers prefix them. Record must not block.
+type RecordObserver interface {
+	Record(logs.Record)
 }
 
 type Config struct {
@@ -159,6 +167,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err != nil {
 		return setup("run folder %s: %w", cfg.Dir, err)
 	}
+	if ro, ok := cfg.Front.(RecordObserver); ok {
+		rec.Log().Observe(ro.Record)
+	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
 	slots := cfg.Slots
 	if slots == nil {
@@ -187,6 +198,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Limits:    cfg.Limits,
 		Observer:  observers{rec, cfg.Front},
 		RunDir:    cfg.Dir,
+		Log:       rec.Log(),
 		Output:    cfg.Output,
 		Checkpoints: &rundir.CheckpointWriter{
 			Dir:  cfg.Dir,
@@ -317,23 +329,11 @@ type recorded struct {
 	rec *rundir.Record
 }
 
-type note struct {
-	Event string `json:"event"`
-	Step  string `json:"step"`
-	Item  *int   `json:"item,omitempty"`
-	Ask   string `json:"ask,omitempty"`
-	// Choices and Failure are a question's, Action an answer's.
-	Choices []string        `json:"choices,omitempty"`
-	Failure *engine.Failure `json:"failure,omitempty"`
-	Action  string          `json:"action,omitempty"`
-	Text    string          `json:"text,omitempty"`
-}
-
 func (r recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
-	r.rec.Note(note{Event: "question", Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure})
+	id := r.rec.Question(q)
 	answer, err := r.a.Ask(ctx, q)
 	if err == nil {
-		r.rec.Note(note{Event: "answer", Step: q.Step, Item: q.Item, Action: answer.Action, Text: answer.Text})
+		r.rec.Answer(id, q, answer)
 	}
 	return answer, err
 }

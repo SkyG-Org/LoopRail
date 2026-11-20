@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -306,9 +307,8 @@ func TestStdRun(t *testing.T) {
 	if !strings.Contains(string(log), "noise-on-stderr") {
 		t.Errorf("command log %q", log)
 	}
-	events, _ := os.ReadFile(filepath.Join(dir, "events.jsonl"))
-	if !strings.Contains(string(events), `"event":"answer","step":"approve","text":"continue"`) {
-		t.Errorf("events.jsonl has no answer:\n%s", events)
+	if recs := runRecords(t, dir); countRecords(recs, logs.KindAnswer, "approve", -1, "continue") != 1 {
+		t.Errorf("the run's log has no answer:\n%+v", recs)
 	}
 
 	var out, errOut bytes.Buffer
