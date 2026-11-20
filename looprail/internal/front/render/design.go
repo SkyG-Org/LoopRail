@@ -27,7 +27,9 @@ var v2Files embed.FS
 
 // v2Styles and v2Scripts are the order the page carries them in. Kit draws
 // the step shapes the other scripts use, and page.js comes last, so the
-// views it routes to are ready when it routes the first time.
+// views it routes to are ready when it routes the first time. A file whose
+// name starts with live is a live asset instead, carried by the live page
+// only: live.css and live.js first, then the rest by name.
 var (
 	v2Styles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css"}
 	v2Scripts = []string{"kit.js", "markdown.js", "theme.js", "door.js", "line.js", "chooser.js", "page.js"}
@@ -40,6 +42,8 @@ type assets struct {
 	// ThemeJS runs first, in the head, to apply the saved theme before the
 	// page paints.
 	ThemeJS string
+	LiveCSS string
+	LiveJS  string
 }
 
 var v2 = loadV2()
@@ -64,5 +68,25 @@ func loadV2() assets {
 		CSS:      join("css", v2Styles),
 		JS:       join("js", v2Scripts),
 		ThemeJS:  read("js/theme-head.js"),
+		LiveCSS:  join("css", liveNames("css", "live.css")),
+		LiveJS:   join("js", liveNames("js", "live.js")),
 	}
 }
+
+// liveNames are the live assets of v2/dir, first and then the others by
+// name.
+func liveNames(dir, first string) []string {
+	files, err := v2Files.ReadDir("v2/" + dir)
+	if err != nil {
+		panic(err)
+	}
+	names := []string{first}
+	for _, f := range files {
+		if name := f.Name(); isLive(name) && name != first {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func isLive(name string) bool { return strings.HasPrefix(name, "live") }
