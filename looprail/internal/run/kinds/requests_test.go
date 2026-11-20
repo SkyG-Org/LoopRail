@@ -6,14 +6,19 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
 const secret = "s3cr3t/t0ken+&x"
@@ -37,6 +42,85 @@ func noSecret(t *testing.T, r runResult) {
 				t.Errorf("%s holds the secret:\n%s", where, text)
 			}
 		}
+	}
+}
+
+// stepLog is the records the step wrote, by kind. It fails when the run
+// folder holds an api.log or an mcp.log.
+func stepLog(t *testing.T, r runResult, step string) map[string][]logs.Record {
+	t.Helper()
+	filepath.WalkDir(r.runDir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && (d.Name() == "api.log" || d.Name() == "mcp.log") {
+			t.Errorf("the run folder holds %s", path)
+		}
+		return nil
+	})
+	recs, err := logs.Tail(r.runDir, math.MaxInt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKind := map[string][]logs.Record{}
+	for _, rec := range recs {
+		if rec.Step == step {
+			byKind[rec.Kind] = append(byKind[rec.Kind], rec)
+		}
+	}
+	return byKind
+}
+
+// oneCall checks the step wrote one call record with the text want, from
+// source, and one result record, and returns the result's data.
+func oneCall(t *testing.T, recs map[string][]logs.Record, source, want string, data any) {
+	t.Helper()
+	calls, results := recs[logs.KindCall], recs[logs.KindResult]
+	if len(calls) != 1 || calls[0].Source != source || calls[0].Text != want {
+		t.Errorf("calls %+v, want one %q", calls, want)
+	}
+	if len(results) != 1 || results[0].Source != source {
+		t.Fatalf("results %+v", results)
+	}
+	if err := json.Unmarshal(results[0].Data, data); err != nil {
+		t.Errorf("result data %s: %v", results[0].Data, err)
+	}
+}
+
+// failedOutput is the text of the output records, which must share one
+// block.
+func failedOutput(t *testing.T, recs map[string][]logs.Record, source string) string {
+	t.Helper()
+	var b strings.Builder
+	for _, rec := range recs[logs.KindOutput] {
+		if rec.Source != source || rec.Block == "" || rec.Block != recs[logs.KindOutput][0].Block {
+			t.Errorf("output record %+v", rec)
+		}
+		b.WriteString(rec.Text)
+	}
+	return b.String()
+}
+
+// asked records the questions and stops the run.
+type asked struct {
+	mu sync.Mutex
+	qs []engine.Question
+}
+
+func (a *asked) Ask(_ context.Context, q engine.Question) (engine.Answer, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.qs = append(a.qs, q)
+	return engine.Answer{Action: "stop"}, nil
+}
+
+// namesTheLogFolder checks the one question names the step's log folder.
+func (a *asked) namesTheLogFolder(t *testing.T, r runResult, recs map[string][]logs.Record) {
+	t.Helper()
+	if len(a.qs) != 1 || a.qs[0].Failure == nil {
+		t.Fatalf("questions %+v", a.qs)
+	}
+	f := a.qs[0].Failure
+	want := filepath.Join(r.runDir, "logs", "0001", fmt.Sprintf("post~%d", recs[logs.KindCall][0].Loop))
+	if f.Log != want || strings.Contains(f.Error, "log:") {
+		t.Errorf("failure %+v, want the log %s", f, want)
 	}
 }
 
@@ -96,9 +180,11 @@ echo = { type = "string", description = "What the server saw." }
 	if _, ok := post.Outputs["extra"]; ok {
 		t.Errorf("an undeclared field became an output: %v", post.Outputs)
 	}
-	log, _ := os.ReadFile(filepath.Join(r.runDir, "steps", "post", "1", "api.log"))
-	if !strings.Contains(string(log), "> POST "+srv.URL+"/notes/[env.WF_TOKEN]") || !strings.Contains(string(log), "< 200 OK") {
-		t.Errorf("api.log holds %q", log)
+	recs := stepLog(t, r, "post")
+	var data logs.APIResultData
+	oneCall(t, recs, logs.SourceAPI, "POST "+srv.URL+"/notes/[env.WF_TOKEN]", &data)
+	if data.Status != 200 || recs[logs.KindResult][0].Text != "200" || len(recs[logs.KindOutput]) != 0 {
+		t.Errorf("result %+v, output %+v", recs[logs.KindResult], recs[logs.KindOutput])
 	}
 	noSecret(t, r)
 }
@@ -106,24 +192,38 @@ echo = { type = "string", description = "What the server saw." }
 func TestAPIStepFailsOnAStatusOutside2xx(t *testing.T) {
 	t.Setenv("WF_TOKEN", secret)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		io.WriteString(w, "token "+r.Header.Get("X-Token")+" is not allowed")
+		w.WriteHeader(http.StatusInternalServerError)
+		io.WriteString(w, "token "+r.Header.Get("X-Token")+" is not allowed\nsee the docs")
 	}))
 	defer srv.Close()
-	r := runLooprail(t, `
+	a := &asked{}
+	r := runLooprailAsking(t, `
 [[step.post]]
 kind = "api"
 description = "Posts."
 url = "{{ inputs.base }}"
 headers = { X-Token = "{{ env.WF_TOKEN }}" }
 body = "plain {{ env.WF_TOKEN }}"
-`, map[string]any{"base": srv.URL})
+`, map[string]any{"base": srv.URL}, a)
 	post := r.st.get("post")
 	if r.code == 0 || post.Status != "failed" {
 		t.Fatalf("exit %d: %+v %+v", r.code, post, r.st.get("list"))
 	}
-	if !strings.Contains(post.Error, "403 Forbidden: token [env.WF_TOKEN] is not allowed") {
+	if !strings.Contains(post.Error, "500 Internal Server Error: token [env.WF_TOKEN] is not allowed see the docs") {
 		t.Errorf("error %q", post.Error)
+	}
+	recs := stepLog(t, r, "post")
+	var data logs.APIResultData
+	oneCall(t, recs, logs.SourceAPI, "GET "+srv.URL, &data)
+	if data.Status != 500 {
+		t.Errorf("result %+v", recs[logs.KindResult])
+	}
+	if got := failedOutput(t, recs, logs.SourceAPI); got != "token [env.WF_TOKEN] is not allowed\nsee the docs" {
+		t.Errorf("output %q", got)
+	}
+	a.namesTheLogFolder(t, r, recs)
+	if !strings.HasPrefix(a.qs[0].Failure.Error, "GET "+srv.URL+" answered 500 Internal Server Error: ") {
+		t.Errorf("failure error %q", a.qs[0].Failure.Error)
 	}
 	noSecret(t, r)
 }
@@ -263,6 +363,12 @@ seen = { type = "string", description = "What the server saw." }
 	if text, _ := post.Outputs["text"].(string); !strings.Contains(text, `"seen":"Bearer [env.WF_TOKEN]"`) {
 		t.Errorf("text %q", text)
 	}
+	recs := stepLog(t, r, "post")
+	data := logs.MCPResultData{IsError: true}
+	oneCall(t, recs, logs.SourceMCP, "post on "+srv.URL, &data)
+	if data.IsError || recs[logs.KindResult][0].Text != "ok" || len(recs[logs.KindOutput]) != 0 {
+		t.Errorf("result %+v, output %+v", recs[logs.KindResult], recs[logs.KindOutput])
+	}
 	noSecret(t, r)
 }
 
@@ -271,7 +377,8 @@ func TestMCPStepFailsOnAToolError(t *testing.T) {
 	t.Setenv("MCP_STUB_SECRET", secret)
 	srv := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return stubServer() }, nil))
 	defer srv.Close()
-	r := runLooprail(t, `
+	a := &asked{}
+	r := runLooprailAsking(t, `
 [[step.post]]
 kind = "mcp"
 description = "Posts."
@@ -279,10 +386,23 @@ url = "{{ inputs.base }}"
 headers = { Authorization = "Bearer {{ env.WF_TOKEN }}" }
 tool = "post"
 arguments = { channel = "C1", text = "fail" }
-`, map[string]any{"base": srv.URL})
+`, map[string]any{"base": srv.URL}, a)
 	post := r.st.get("post")
 	if post.Status != "failed" || !strings.Contains(post.Error, "post answered with an error: no channel [env.WF_TOKEN]") {
 		t.Errorf("exit %d: %+v", r.code, post)
+	}
+	recs := stepLog(t, r, "post")
+	var data logs.MCPResultData
+	oneCall(t, recs, logs.SourceMCP, "post on "+srv.URL, &data)
+	if !data.IsError || recs[logs.KindResult][0].Text != "error" {
+		t.Errorf("result %+v", recs[logs.KindResult])
+	}
+	if got := failedOutput(t, recs, logs.SourceMCP); got != "no channel [env.WF_TOKEN]" {
+		t.Errorf("output %q", got)
+	}
+	a.namesTheLogFolder(t, r, recs)
+	if a.qs[0].Failure.Error != "post answered with an error: no channel [env.WF_TOKEN]" {
+		t.Errorf("failure error %q", a.qs[0].Failure.Error)
 	}
 	noSecret(t, r)
 }
@@ -293,6 +413,7 @@ func TestMCPStub(t *testing.T) {
 	if os.Getenv("MCP_STUB") != "1" {
 		t.Skip("run by TestMCPStepStartsAServer")
 	}
+	fmt.Fprintf(os.Stderr, "stub up with %s\nready", os.Getenv("MCP_STUB_SECRET"))
 	if err := stubServer().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		t.Fatal(err)
 	}
@@ -321,9 +442,18 @@ seen = { type = "string", description = "What the server saw." }
 	if post.Outputs["ts"] != "C2:yo:" || post.Outputs["seen"] != "[env.WF_TOKEN]" {
 		t.Errorf("outputs %v", post.Outputs)
 	}
-	log, _ := os.ReadFile(filepath.Join(r.runDir, "steps", "post", "1", "mcp.log"))
-	if !strings.Contains(string(log), "> post on "+os.Args[0]+" -test.run=^TestMCPStub$ -test.count=1 -- [env.WF_TOKEN]") {
-		t.Errorf("mcp.log holds %q", log)
+	recs := stepLog(t, r, "post")
+	var data logs.MCPResultData
+	oneCall(t, recs, logs.SourceMCP, "post on "+os.Args[0]+" -test.run=^TestMCPStub$ -test.count=1 -- [env.WF_TOKEN]", &data)
+	var stderr []string
+	for _, rec := range recs[logs.KindStderr] {
+		if rec.Source != logs.SourceMCP {
+			t.Errorf("stderr record %+v", rec)
+		}
+		stderr = append(stderr, rec.Text)
+	}
+	if strings.Join(stderr, "|") != "stub up with [env.WF_TOKEN]|ready" || !strings.Contains(r.output, "stub up with [env.WF_TOKEN]\n") || !strings.HasSuffix(r.output, "ready") {
+		t.Errorf("stderr records %q, output %q", stderr, r.output)
 	}
 	noSecret(t, r)
 }

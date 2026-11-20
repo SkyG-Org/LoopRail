@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
 func TestAFailedAgentStepIsSummarisedByItsOwnSession(t *testing.T) {
@@ -57,7 +58,8 @@ func TestAFailedShellStepIsSummarisedInTheLiveSessionOfTheAgentItNeeds(t *testin
 	if len(r.prompts) != 2 {
 		t.Fatalf("prompts %q", r.prompts)
 	}
-	for _, part := range []string{"Step ci of this looprail failed after you, as step code", "FAIL TestLogin", "change nothing", "at most four sentences"} {
+	logDir := filepath.Join(r.runDir, "logs", "0001", "ci~1")
+	for _, part := range []string{"Step ci of this looprail failed after you, as step code", "FAIL TestLogin", "change nothing", "at most four sentences", "log: " + logDir} {
 		if !strings.Contains(r.prompts[1], part) {
 			t.Errorf("the summary prompt lacks %q:\n%s", part, r.prompts[1])
 		}
@@ -124,8 +126,8 @@ func TestAFailedShellStepIsFixedBeforeItsRetry(t *testing.T) {
 			t.Errorf("the fix prompt lacks %q:\n%s", part, r.prompts[2])
 		}
 	}
-	if _, err := os.Stat(filepath.Join(ciDir, "retry-1", "run-0.log")); err != nil {
-		t.Errorf("the retry did not run: %v", err)
+	if calls := shellRecords(t, r.runDir, "ci~1"); countKind(calls, logs.KindCall) != 2 || countKind(calls, logs.KindOutput) != 2 {
+		t.Errorf("the retry did not run: %+v", calls)
 	}
 	if _, err := os.Stat(filepath.Join(ciDir, "fix-1", "prompt.md")); err != nil {
 		t.Errorf("the fix's prompt: %v", err)

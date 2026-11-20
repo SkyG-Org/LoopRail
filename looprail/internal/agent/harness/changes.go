@@ -22,20 +22,80 @@ type Change struct {
 // replaces only the fields it holds.
 type toolCall struct {
 	title     string
+	name      string
 	kind      acp.ToolKind
 	content   []acp.ToolCallContent
 	locations []acp.ToolCallLocation
 	rawInput  any
 }
 
-// toolEvent is what one session update says about a tool call: that it
-// started, or that it ended, with what it did and the start of each file
-// it wrote or read.
+// ToolState is where a tool call stands in a ToolEvent.
+type ToolState string
+
+const (
+	ToolStarted ToolState = "started"
+	ToolEnded   ToolState = "ended"
+	ToolFailed  ToolState = "failed"
+)
+
+// ToolEvent is what one session update says about a tool call: that it
+// started, or that it ended or failed. A call the agent announces already
+// finished gives only its end. Added and Removed are the lines the call's
+// diffs changed, set once it ended.
+type ToolEvent struct {
+	ID    string
+	Title string
+	// Name is the tool's name when the agent sends one, and its ACP kind
+	// otherwise.
+	Name           string
+	State          ToolState
+	Added, Removed int
+}
+
+// Line is how a live view shows the event: the call as it starts, and as
+// it ends with what it changed.
+func (e ToolEvent) Line() string {
+	switch e.State {
+	case ToolFailed:
+		return "failed: " + e.Title
+	case ToolEnded:
+		if e.Added > 0 || e.Removed > 0 {
+			return fmt.Sprintf("done: %s (+%d -%d)", e.Title, e.Added, e.Removed)
+		}
+		return "done: " + e.Title
+	case ToolStarted:
+		return "call: " + e.Title
+	}
+	return ""
+}
+
+// FileAccess is what a tool call did to a file.
+type FileAccess string
+
+const (
+	FileRead   FileAccess = "read"
+	FileEdited FileAccess = "edited"
+)
+
+// FileEvent is a file a finished tool call wrote or read: its path and the
+// start of the text it wrote, or of the text the read returned.
+type FileEvent struct {
+	Path    string
+	Excerpt string
+	Access  FileAccess
+}
+
+// Text is how a live view shows the file: the path on the first line, the
+// excerpt after it.
+func (f FileEvent) Text() string { return f.Path + "\n" + f.Excerpt }
+
+// toolEvent is what one session update says about a tool call, with what
+// it did once it ended and the start of each file it wrote or read. A zero
+// tool says the update was about no tool call.
 type toolEvent struct {
-	started, ended, failed bool
-	title                  string
-	change                 Change
-	files                  []string
+	tool   ToolEvent
+	change Change
+	files  []FileEvent
 }
 
 // fileExcerpt caps how much of a file a tool call wrote or read a live
@@ -58,13 +118,14 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 	var locations []acp.ToolCallLocation
 	var status *acp.ToolCallStatus
 	var rawInput any
+	var meta map[string]any
 	switch {
 	case u.ToolCall != nil:
 		tc := u.ToolCall
-		id, title, kind, content, locations, status, rawInput = tc.ToolCallId, &tc.Title, &tc.Kind, tc.Content, tc.Locations, &tc.Status, tc.RawInput
+		id, title, kind, content, locations, status, rawInput, meta = tc.ToolCallId, &tc.Title, &tc.Kind, tc.Content, tc.Locations, &tc.Status, tc.RawInput, tc.Meta
 	case u.ToolCallUpdate != nil:
 		tc := u.ToolCallUpdate
-		id, title, kind, content, locations, status, rawInput = tc.ToolCallId, tc.Title, tc.Kind, tc.Content, tc.Locations, tc.Status, tc.RawInput
+		id, title, kind, content, locations, status, rawInput, meta = tc.ToolCallId, tc.Title, tc.Kind, tc.Content, tc.Locations, tc.Status, tc.RawInput, tc.Meta
 	default:
 		return toolEvent{}
 	}
@@ -74,8 +135,9 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 		// The call already ended: a repeated end says nothing new.
 		return toolEvent{}
 	}
-	e := toolEvent{started: tc == nil}
-	if tc == nil {
+	fresh := tc == nil
+	e := toolEvent{tool: ToolEvent{ID: string(id), State: ToolStarted}}
+	if fresh {
 		tc = &toolCall{}
 		c.calls[id] = tc
 	}
@@ -84,6 +146,9 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 	}
 	if kind != nil && *kind != "" {
 		tc.kind = *kind
+	}
+	if name := toolName(meta); name != "" {
+		tc.name = name
 	}
 	if content != nil {
 		tc.content = content
@@ -94,42 +159,44 @@ func (c *client) toolEvent(u acp.SessionUpdate) toolEvent {
 	if rawInput != nil {
 		tc.rawInput = rawInput
 	}
-	e.title = tc.title
-	if e.title == "" {
-		e.title = "tool call " + string(id)
+	e.tool.Title, e.tool.Name = tc.title, tc.name
+	if e.tool.Title == "" {
+		e.tool.Title = "tool call " + string(id)
+	}
+	if e.tool.Name == "" {
+		e.tool.Name = string(tc.kind)
 	}
 	if !terminal {
+		if !fresh {
+			// A call that already started says nothing new until it ends.
+			return toolEvent{}
+		}
 		return e
 	}
 	delete(c.calls, id)
-	e.ended, e.failed = true, *status == acp.ToolCallStatusFailed
-	if e.failed {
+	if *status == acp.ToolCallStatusFailed {
+		e.tool.State = ToolFailed
 		e.change.Commands = tc.commands()
 	} else {
+		e.tool.State = ToolEnded
 		e.change, e.files = tc.change(), tc.files()
+		e.tool.Added, e.tool.Removed = e.change.Added, e.change.Removed
 	}
 	return e
 }
 
+// toolName is the tool's own name, from the metadata a harness such as
+// Claude Code's adapter sends with a call, when it sends one.
+func toolName(meta map[string]any) string {
+	cc, _ := meta["claudeCode"].(map[string]any)
+	name, _ := cc["toolName"].(string)
+	return name
+}
+
 // counts reports whether the call ended having changed or read files or run
 // a command.
-func (e toolEvent) counts() bool { return e.ended && !e.change.empty() }
-
-// line is how a live view shows the event: the call as it starts, and as
-// it ends with what it changed.
-func (e toolEvent) line() string {
-	switch {
-	case e.failed:
-		return "failed: " + e.title
-	case e.ended:
-		if e.change.Added > 0 || e.change.Removed > 0 {
-			return fmt.Sprintf("done: %s (+%d -%d)", e.title, e.change.Added, e.change.Removed)
-		}
-		return "done: " + e.title
-	case e.started:
-		return "call: " + e.title
-	}
-	return ""
+func (e toolEvent) counts() bool {
+	return e.tool.State != "" && e.tool.State != ToolStarted && !e.change.empty()
 }
 
 func (tc *toolCall) change() Change {
@@ -190,19 +257,19 @@ func (tc *toolCall) commands() []string {
 }
 
 // files is the path and start of each file the call wrote, and of the
-// text a read returned: "path" on the first line, the text after it.
-func (tc *toolCall) files() []string {
-	var out []string
+// text a read returned.
+func (tc *toolCall) files() []FileEvent {
+	var out []FileEvent
 	for _, ct := range tc.content {
 		switch {
 		case ct.Diff != nil:
-			out = append(out, ct.Diff.Path+"\n"+excerpt(ct.Diff.NewText))
+			out = append(out, FileEvent{Path: ct.Diff.Path, Excerpt: excerpt(ct.Diff.NewText), Access: FileEdited})
 		case ct.Content != nil && ct.Content.Content.Text != nil && tc.kind == acp.ToolKindRead:
 			path := tc.title
 			if len(tc.locations) > 0 && tc.locations[0].Path != "" {
 				path = tc.locations[0].Path
 			}
-			out = append(out, path+"\n"+excerpt(ct.Content.Content.Text.Text))
+			out = append(out, FileEvent{Path: path, Excerpt: excerpt(ct.Content.Content.Text.Text), Access: FileRead})
 		}
 	}
 	return out

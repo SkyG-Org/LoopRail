@@ -8,7 +8,7 @@ export def "main release" [] { help main release }
 # What looprail is built or documented from. A change anywhere else needs no release.
 export const release_paths = [looprail docs/looprail-install.md flake.nix flake.lock nix]
 
-export const release_targets = [[os arch]; [linux amd64] [linux arm64] [darwin arm64]]
+def release-targets [] { open ((root) | path join nix packages release-targets.json) }
 
 export def dist-dir [top: path] { $top | path join .tmp release dist }
 
@@ -117,7 +117,7 @@ export def "main release version" [] {
   let commit = ^git -C $top rev-parse HEAD | str trim
   let version = release-version-of (binary-version (^$"($out)/bin/looprail" version)) $commit
   print --stderr $"looprail ($version)"
-  { version: $version, targets: $release_targets } | to json --raw
+  { version: $version, targets: (release-targets) } | to json --raw
 }
 
 # Build the static looprail binary for OS and ARCH.
@@ -141,7 +141,7 @@ export def "main release build" [
 
 # Write DIR/SHA256SUMS for the target binaries, as sha256sum prints them. Returns the files to upload.
 export def write-sums [dir: path] {
-  let files = $release_targets | each {|t| $dir | path join (binary-name $t) }
+  let files = (release-targets) | each {|t| $dir | path join (binary-name $t) }
   let missing = $files | where {|f| not ($f | path exists) }
   if ($missing | is-not-empty) {
     error make --unspanned { msg: $"Not built: ($missing | str join ', ')" }

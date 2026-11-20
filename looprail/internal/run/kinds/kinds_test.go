@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -46,6 +49,13 @@ type runResult struct {
 
 func runLooprail(t *testing.T, text string, inputs map[string]any) runResult {
 	t.Helper()
+	return runLooprailAsking(t, text, inputs, nil)
+}
+
+// runLooprailAsking runs the looprail as runLooprail does, with att asked
+// about a failed step.
+func runLooprailAsking(t *testing.T, text string, inputs map[string]any, att engine.Attention) runResult {
+	t.Helper()
 	decls := ""
 	for k := range inputs {
 		decls += k + " = { type = \"string\", description = \"The " + k + ".\" }\n"
@@ -57,7 +67,7 @@ func runLooprail(t *testing.T, text string, inputs map[string]any) runResult {
 	st := &states{}
 	var out bytes.Buffer
 	runDir := t.TempDir()
-	e := &engine.Engine{File: f, Inputs: inputs, Runners: Runners(), Observer: st, RunDir: runDir, Output: &out}
+	e := &engine.Engine{File: f, Inputs: inputs, Runners: Runners(), Observer: st, Attention: att, RunDir: runDir, Output: &out}
 	code := e.Run(context.Background())
 	return runResult{code: code, st: st, output: out.String(), runDir: runDir}
 }
@@ -81,10 +91,20 @@ run = ["echo one > f", "echo two >> f", "cat f", "echo to-stderr >&2"]
 	if r.output != "one\ntwo\nto-stderr\n" {
 		t.Errorf("output %q", r.output)
 	}
-	log, _ := os.ReadFile(filepath.Join(r.runDir, "steps", "a", "1", "run-2.log"))
-	if string(log) != "$ cat f\none\ntwo\nexit 0\n" {
-		t.Errorf("log %q", log)
+	var got []string
+	for _, rec := range shellRecords(t, r.runDir, "a~1") {
+		got = append(got, rec.Kind+" "+rec.Text+" "+string(rec.Data))
 	}
+	want := []string{
+		`call echo one > f {"index":0}`, `result exit 0 {"index":0,"exit":0}`,
+		`call echo two >> f {"index":1}`, `result exit 0 {"index":1,"exit":0}`,
+		`call cat f {"index":2}`, `result exit 0 {"index":2,"exit":0}`,
+		`call echo to-stderr >&2 {"index":3}`, `result exit 0 {"index":3,"exit":0}`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("records %q", got)
+	}
+	noShellFiles(t, r.runDir)
 	if f := r.st.get("a").Files; f == nil || !slices.Equal(f.Commands, []string{"echo one > f", "echo two >> f", "cat f", "echo to-stderr >&2"}) {
 		t.Errorf("a's files %+v", f)
 	}
@@ -105,10 +125,11 @@ run = ["true", "exit 3", "touch ran"]
 	if _, err := os.Stat(filepath.Join(work, "ran")); err == nil {
 		t.Error("the third command ran")
 	}
-	log := filepath.Join(r.runDir, "steps", "a", "1", "run-1.log")
+	log := filepath.Join(r.runDir, "logs", "0001", "a~1")
 	if got := r.st.get("a").Error; got != "run[1] (exit 3) exited 3\nlog: "+log {
 		t.Errorf("error %q", got)
 	}
+	noShellFiles(t, r.runDir)
 }
 
 func TestAFailedCommandsErrorEndsWithItsOutput(t *testing.T) {
@@ -126,7 +147,7 @@ run = ["seq 1 200; echo boom >&2; exit 1"]
 	if len(lines) != 82 || lines[0] != "run[0] (seq 1 200; echo boom >&2; exit 1) exited 1" || lines[1] != "122" || lines[80] != "boom" {
 		t.Errorf("error %q", got)
 	}
-	if want := "log: " + filepath.Join(r.runDir, "steps", "a", "1", "run-0.log"); lines[81] != want {
+	if want := "log: " + filepath.Join(r.runDir, "logs", "0001", "a~1"); lines[81] != want {
 		t.Errorf("last line %q, want %q", lines[81], want)
 	}
 
@@ -135,6 +156,170 @@ run = ["seq 1 200; echo boom >&2; exit 1"]
 	if len(got) > 8<<10+200 || !strings.Contains(got, "\nend\nlog: ") || strings.Contains(got, "\nxxx") {
 		t.Errorf("a long line cut short at the start stays in: %d bytes, %q", len(got), got[:min(len(got), 200)])
 	}
+}
+
+// shellRecords is the records of the producer folder producer, as a~1,
+// in the run folder dir.
+func shellRecords(t *testing.T, dir, producer string) []logs.Record {
+	t.Helper()
+	recs, err := logs.Tail(dir, math.MaxInt, logs.NoNested(), logs.OnlyProducer(producer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recs
+}
+
+// countKind counts the records of kind in recs.
+func countKind(recs []logs.Record, kind string) int {
+	n := 0
+	for _, r := range recs {
+		if r.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// noShellFiles fails when a run-*.log or a command's output file is left
+// anywhere in the run folder dir.
+func noShellFiles(t *testing.T, dir string) {
+	t.Helper()
+	filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && (strings.HasPrefix(d.Name(), "run-") && strings.HasSuffix(d.Name(), ".log") || strings.HasPrefix(d.Name(), "output-")) {
+			t.Errorf("%s is left", path)
+		}
+		return nil
+	})
+}
+
+func TestShellKeepsTheWholeOutputOfAFailedCommand(t *testing.T) {
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo fine", "seq 1 5000; exit 2"]
+`, nil)
+	if r.code != 1 {
+		t.Fatalf("exit %d", r.code)
+	}
+	recs := shellRecords(t, r.runDir, "a~1")
+	var kinds []string
+	var text strings.Builder
+	block := ""
+	for _, rec := range recs {
+		if rec.Source != logs.SourceShell {
+			t.Errorf("record %+v is not from the shell", rec)
+		}
+		if len(kinds) == 0 || kinds[len(kinds)-1] != rec.Kind {
+			kinds = append(kinds, rec.Kind)
+		}
+		if rec.Kind != logs.KindOutput {
+			continue
+		}
+		if block == "" {
+			block = rec.Block
+		}
+		if rec.Block != block || string(rec.Data) != `{"index":1}` {
+			t.Errorf("output record %+v", rec)
+		}
+		text.WriteString(rec.Text)
+	}
+	if !slices.Equal(kinds, []string{"call", "result", "call", "result", "output"}) {
+		t.Errorf("kinds %q", kinds)
+	}
+	var want strings.Builder
+	for i := 1; i <= 5000; i++ {
+		fmt.Fprintf(&want, "%d\n", i)
+	}
+	if want.Len() <= tailBytes || text.String() != want.String() {
+		t.Errorf("the output records hold %d bytes, want %d", text.Len(), want.Len())
+	}
+	if res := recs[3]; res.Text != "exit 2" || string(res.Data) != `{"index":1,"exit":2}` {
+		t.Errorf("result %+v", res)
+	}
+	if got := r.st.get("a").Error; !strings.HasSuffix(got, "\n5000\nlog: "+filepath.Join(r.runDir, "logs", "0001", "a~1")) {
+		t.Errorf("error %q", got[max(0, len(got)-200):])
+	}
+	noShellFiles(t, r.runDir)
+}
+
+func TestShellKeepsTheOutputOfAKilledCommand(t *testing.T) {
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo dying; kill -9 $$"]
+`, nil)
+	if r.code != 1 {
+		t.Fatalf("exit %d", r.code)
+	}
+	var got []string
+	for _, rec := range shellRecords(t, r.runDir, "a~1") {
+		got = append(got, rec.Kind+" "+rec.Text+" "+string(rec.Data))
+	}
+	want := []string{`call echo dying; kill -9 $$ {"index":0}`, `result killed: signal: killed {"index":0,"exit":-1}`, `output dying` + "\n" + ` {"index":0}`}
+	if !slices.Equal(got, want) {
+		t.Errorf("records %q", got)
+	}
+	noShellFiles(t, r.runDir)
+}
+
+func TestShellGateKeepsTheOutputOfARejectedCommandOnly(t *testing.T) {
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell-gate"
+description = "Checks a."
+accept_exit = [0, 1]
+run = ["echo accepted; exit 1", "echo rejected; exit 3"]
+`, nil)
+	if r.code != 1 {
+		t.Fatalf("exit %d", r.code)
+	}
+	var out []string
+	for _, rec := range shellRecords(t, r.runDir, "a~1") {
+		if rec.Kind == logs.KindOutput {
+			out = append(out, rec.Text)
+		}
+	}
+	if !slices.Equal(out, []string{"rejected\n"}) {
+		t.Errorf("output records %q", out)
+	}
+}
+
+func TestShellLogOfAFailedForEachItemIsTheItemsFolder(t *testing.T) {
+	r := runLooprail(t, `
+[[step.list]]
+kind = "shell"
+description = "Lists."
+run = ["echo '{\"items\": [{\"name\": \"a\"}, {\"name\": \"b\"}]}' > \"$LOOPRAIL_OUTPUTS\""]
+
+[step.list.outputs]
+items = { type = "list", description = "The items.", items = { name = { type = "string" } } }
+
+[[step.each]]
+kind = "shell"
+description = "Runs each."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+run = ["echo item {{ each.name }}; test {{ each.name }} = a"]
+`, nil)
+	if r.code != 1 {
+		t.Fatalf("exit %d: %+v", r.code, r.st.get("each"))
+	}
+	dir := filepath.Join(r.runDir, "logs", "0001", "each~1~1")
+	if got := r.st.get("each").Error; !strings.HasSuffix(got, "log: "+dir) {
+		t.Errorf("error %q", got)
+	}
+	var out []string
+	for _, rec := range shellRecords(t, r.runDir, "each~1~1") {
+		if rec.Kind == logs.KindOutput {
+			out = append(out, rec.Text)
+		}
+	}
+	if !slices.Equal(out, []string{"item b\n"}) {
+		t.Errorf("output records %q", out)
+	}
+	noShellFiles(t, r.runDir)
 }
 
 func TestTailDropsALineCutShortHoweverTheOutputArrives(t *testing.T) {

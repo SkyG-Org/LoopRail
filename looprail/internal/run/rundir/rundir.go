@@ -1,6 +1,6 @@
 // Package rundir keeps the record of a run in its run folder: state.json
-// with every step's state, events.jsonl with every change, and each unit's
-// logs under steps/.
+// with every step's state, the run's own log under logs/ with every step
+// event, question and answer, and each unit's files under steps/.
 package rundir
 
 import (
@@ -17,13 +17,15 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 const (
-	StateFile  = "state.json"
-	EventsFile = "events.jsonl"
-	stepsDir   = "steps"
-	previous   = "previous"
+	StateFile = "state.json"
+	stepsDir  = "steps"
+	logsDir   = "logs"
+	previous  = "previous"
 )
 
 type State struct {
@@ -45,12 +47,14 @@ type State struct {
 
 // Record writes a run's record as it happens.
 type Record struct {
-	dir    string
-	lock   *os.File
-	mu     sync.Mutex
-	st     State
-	events *os.File
-	err    error
+	dir   string
+	lock  *os.File
+	mu    sync.Mutex
+	st    State
+	log   *logs.Log
+	run   *logs.Writer
+	asked int
+	err   error
 }
 
 // DefaultDir is the run folder for a looprail and its inputs, so the same
@@ -98,20 +102,18 @@ func Open(dir string, st State, cont bool) (*Record, error) {
 }
 
 func open(dir string, st State, cont bool) (*Record, error) {
-	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
 	if !cont {
-		flags |= os.O_TRUNC
 		if err := archive(dir); err != nil {
 			return nil, fmt.Errorf("keeping the previous record: %w", err)
 		}
 	}
-	events, err := os.OpenFile(filepath.Join(dir, EventsFile), flags, 0o644)
+	log, err := logs.Open(dir, nil)
 	if err != nil {
 		return nil, err
 	}
-	r := &Record{dir: dir, st: st, events: events}
+	r := &Record{dir: dir, st: st, log: log, run: log.Run(nil)}
 	if err := r.write(); err != nil {
-		events.Close()
+		log.Close()
 		return nil, err
 	}
 	return r, nil
@@ -133,7 +135,7 @@ func archive(dir string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	for _, name := range []string{StateFile, EventsFile, stepsDir, CheckpointFile} {
+	for _, name := range []string{StateFile, logsDir, stepsDir, CheckpointFile} {
 		if err := os.Rename(filepath.Join(dir, name), filepath.Join(dest, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -154,32 +156,67 @@ func (r *Record) Changed(ev engine.Event, steps []engine.StepState) {
 	if ev.Run != nil {
 		r.st.Changes = ev.Run
 	}
-	// The state goes first: a reader that sees the event line then also sees
-	// the steps it brought, such as their outputs.
+	// The state goes first: a reader that sees the step record then also
+	// sees the steps it brought, such as their outputs.
 	r.keep(r.write())
-	r.line(ev)
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStep, Step: ev.Step, Loop: ev.Loops, Item: ev.Item,
+		Text: ev.Status, Data: stepData(ev)})
 }
 
-// Note records an event that is not a step change, such as a question or
-// an answer.
-func (r *Record) Note(event any) {
+// stepData is the data of ev's step record.
+func stepData(ev engine.Event) logs.StepData {
+	d := logs.StepData{Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
+		Started: ev.Started, Finished: ev.Finished, Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output,
+		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback,
+		Changes: changes(ev.Changes), RunChanges: changes(ev.Run)}
+	if ev.Kind == spec.KindShellGate || ev.Kind == spec.KindAgentGate {
+		d.Accepted = &ev.Accepted
+	}
+	if ev.Tokens != nil {
+		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context}
+	}
+	return d
+}
+
+func changes(c *engine.Changes) *logs.Changes {
+	if c == nil {
+		return nil
+	}
+	return &logs.Changes{Added: c.Added, Removed: c.Removed, FilesEdited: c.FilesEdited, FilesRead: c.FilesRead}
+}
+
+// Question records q being asked, and returns the id its answer names:
+// the session and the question's number in it, as 2-1.
+func (r *Record) Question(q engine.Question) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.line(event)
+	r.asked++
+	id := fmt.Sprintf("%d-%d", r.log.Session(), r.asked)
+	data := logs.QuestionData{ID: id, Choices: q.Choices}
+	if q.Failure != nil {
+		data.Failure = q.Failure.Error
+	}
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: q.Step, Item: q.Item, Text: q.Ask, Data: data})
+	return id
 }
 
-func (r *Record) line(event any) {
-	b, err := json.Marshal(event)
-	if err != nil {
-		r.keep(err)
-		return
+// Answer records a's answer to the question q that Question gave id. Its
+// text is what the person said, or the action they took when they said
+// nothing.
+func (r *Record) Answer(id string, q engine.Question, a engine.Answer) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	text := a.Text
+	if text == "" {
+		text = a.Action
 	}
-	if len(b) > 2 && b[0] == '{' {
-		b = append([]byte(`{"time":"`+time.Now().UTC().Format(time.RFC3339Nano)+`",`), b[1:]...)
-	}
-	_, err = r.events.Write(append(b, '\n'))
-	r.keep(err)
+	r.run.Write(logs.Entry{Source: logs.SourceHuman, Kind: logs.KindAnswer, Step: q.Step, Item: q.Item, Text: text,
+		Data: logs.AnswerData{ID: id, Choice: a.Action}})
 }
+
+// Log is the run folder's log for this session, which the run's steps
+// write to as well. Finish closes it.
+func (r *Record) Log() *logs.Log { return r.log }
 
 func (r *Record) keep(err error) {
 	if err != nil && r.err == nil {
@@ -212,7 +249,8 @@ func (r *Record) Finish(exit int) error {
 	now := time.Now().UTC()
 	r.st.Finished, r.st.Exit = &now, &exit
 	r.keep(r.write())
-	r.keep(r.events.Close())
+	r.run.Close()
+	r.keep(r.log.Close())
 	r.lock.Truncate(0)
 	r.lock.Close()
 	return r.err
