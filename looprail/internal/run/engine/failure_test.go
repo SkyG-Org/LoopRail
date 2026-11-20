@@ -19,7 +19,7 @@ func (a answerFunc) Ask(ctx context.Context, q Question) (Answer, error) { retur
 func failing(t *testing.T, answers ...Answer) (*harness, int, []Question) {
 	h := newHarness(t, shell("ci", "")+shell("after", `needs = ["ci"]`))
 	h.fake.fn["ci"] = func(context.Context, *Task, int) Result {
-		return Result{Err: fmt.Errorf("item 0: %w", &CommandError{Msg: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/run-0.log"})}
+		return Result{Err: fmt.Errorf("item 0: %w", &CommandError{Msg: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/logs/0001/ci~1"})}
 	}
 	var asked []Question
 	h.att = answerFunc(func(_ context.Context, q Question) (Answer, error) {
@@ -38,14 +38,14 @@ func TestAFailureAsksWithItsErrorAndChoices(t *testing.T) {
 		t.Fatalf("asked %+v", asked)
 	}
 	q := asked[0]
-	want := &Failure{Error: "item 0: run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/run-0.log"}
+	want := &Failure{Error: "item 0: run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/logs/0001/ci~1"}
 	if !reflect.DeepEqual(q.Failure, want) {
 		t.Errorf("failure %+v, want %+v", q.Failure, want)
 	}
 	if !reflect.DeepEqual(q.Choices, []string{"retry", "skip", "stop"}) {
 		t.Errorf("choices %v", q.Choices)
 	}
-	if !strings.HasPrefix(q.Ask, "Step ci failed: item 0: run[0] (sh ci.sh) exited 1\nFAIL TestLogin") || !strings.HasSuffix(q.Ask, "log: /runs/ci/run-0.log. Continue, or stop?") {
+	if !strings.HasPrefix(q.Ask, "Step ci failed: item 0: run[0] (sh ci.sh) exited 1\nFAIL TestLogin") || !strings.HasSuffix(q.Ask, "log: /runs/ci/logs/0001/ci~1. Continue, or stop?") {
 		t.Errorf("ask %q", q.Ask)
 	}
 }

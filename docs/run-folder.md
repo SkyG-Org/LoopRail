@@ -39,6 +39,8 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | `tasks.jsonl` | Each background task update, if the harness reported any. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
 
+Each run of a shell step writes into its log folder a `call` record before each command and a `result` record after it. A command that fails also leaves its whole output there, as `output` records sharing one block: a failure's `log` names that folder.
+
 ## Checkpoints
 
 A checkpoint is the run's record of what finished. An interrupted run continues from it, and a run that passes removes it. `checkpoint.json` records:
