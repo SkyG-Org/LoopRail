@@ -1,6 +1,7 @@
-// Package web is the run --web front end: it serves the page render.Live
-// draws for the looprail, pushes the run's progress to it as server-sent
-// events, and takes the answers to what the run asks from it.
+// Package web is the run --web and --web2 front end: it serves the page a
+// render.Design's Live draws for the looprail, pushes the run's progress to
+// it as server-sent events, and takes the answers to what the run asks from
+// it.
 package web
 
 import (
@@ -36,8 +37,10 @@ const (
 
 // Web is the front end. Its zero value is not usable: make one with New.
 type Web struct {
-	token string
-	hosts []string
+	// design draws the page.
+	design render.Design
+	token  string
+	hosts  []string
 	// ready is called once the page is up, with its address.
 	ready func(url string)
 	url   string
@@ -61,11 +64,12 @@ type Web struct {
 }
 
 // New makes the front end for a server listening on addr, a loopback
-// host:port, whose pages live under /token/. ready, when not nil, is called
-// with the page's address once the looprail is loaded and the page is up.
-func New(addr, token string, ready func(url string)) *Web {
+// host:port, whose pages live under /token/ and are drawn in design. ready,
+// when not nil, is called with the page's address once the looprail is
+// loaded and the page is up.
+func New(design render.Design, addr, token string, ready func(url string)) *Web {
 	w := &Web{
-		token: token, ready: ready, url: "http://" + addr + "/" + token + "/", flushWait: 5 * time.Second,
+		design: design, token: token, ready: ready, url: "http://" + addr + "/" + token + "/", flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{},
 		finished: make(chan struct{}), run: runView{State: "starting"},
 	}
@@ -239,10 +243,11 @@ func stepPath(name string) string {
 	return itemIndex.ReplaceAllString(name, "")
 }
 
-// Begin renders the page for f, whose looprail steps are loaded from base,
-// and calls ready. The run calls it before it asks anything.
+// Begin renders the page for f in the front end's design, whose looprail
+// steps are loaded from base, and calls ready. The run calls it before it
+// asks anything.
 func (w *Web) Begin(f *spec.File, base string) error {
-	page, err := render.Live(f, base)
+	page, err := w.design.Live(f, base)
 	if err != nil {
 		return err
 	}
