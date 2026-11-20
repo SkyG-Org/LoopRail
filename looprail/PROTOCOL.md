@@ -200,7 +200,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 
 ```json
 {
-  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/ci/run-0.log. Continue, or stop?",
+  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/logs/0001/ci~1. Continue, or stop?",
   "choices": [
     "retry",
     "skip",
@@ -211,7 +211,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
   "event": "question",
   "failure": {
     "error": "run[0] (sh ci.sh) exited 1",
-    "log": "/w/.looprail/runs/x/ci/run-0.log",
+    "log": "/w/.looprail/runs/x/logs/0001/ci~1",
     "output": "FAIL TestLogin",
     "reply": "The login fixture is missing from testdata.",
     "summary": "TestLogin fails"
@@ -228,7 +228,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
-| `failure.log` | string | The absolute path of the failed command's full log, run-<i>.log. |
+| `failure.log` | string | The absolute path of the failed step run's log folder, logs/<session>/<step>~<loop>[~<item>]/, whose records hold the failed command's whole output, the records of a failed api or mcp call, or the failed agent's thoughts, messages and tool calls. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
 | `failure.reply` | string | What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any. |
 | `failure.session_error` | string | Why the last ask or feedback to the agent's live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |

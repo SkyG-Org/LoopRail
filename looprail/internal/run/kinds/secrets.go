@@ -14,15 +14,16 @@ import (
 	"sync"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
 
 // secrets are the values of the variables an api or mcp step references as
 // {{ env.<NAME> }}, taken from looprail's environment. Everything the step
-// writes, its log, its live lines, its error and its outputs, and so the
-// checkpoint and the events, goes through hide first, which replaces each
-// value with [env.<NAME>].
+// writes, its log records, its live lines, its error and its outputs, and
+// so the checkpoint and the events, goes through hide first, which
+// replaces each value with [env.<NAME>].
 type secrets struct {
 	values map[string]string
 	hide   *strings.Replacer
@@ -92,9 +93,14 @@ func (s *secrets) hideValue(v any) any {
 	return v
 }
 
-// result hides the values in what a runner returns.
+// result hides the values in what a runner returns. A CommandError keeps
+// its type, so the step's question still names its log.
 func (s *secrets) result(r engine.Result) engine.Result {
-	if r.Err != nil {
+	var ce *engine.CommandError
+	switch {
+	case errors.As(r.Err, &ce):
+		r.Err = &engine.CommandError{Msg: s.Hide(ce.Msg), Output: s.Hide(ce.Output), Log: ce.Log}
+	case r.Err != nil:
 		r.Err = errors.New(s.Hide(r.Err.Error()))
 	}
 	if r.Outputs != nil {
@@ -123,10 +129,12 @@ func (e envScope) Resolve(r tmpl.Ref) (any, bool, error) {
 }
 
 // hidingWriter writes whole lines to w with the values hidden, so a value
-// split across two writes is still found. Close writes what is left.
+// split across two writes is still found, and hands each line, without its
+// line end, to line when it is not nil. Close writes what is left.
 type hidingWriter struct {
 	s       *secrets
 	w       io.Writer
+	line    func(string)
 	mu      sync.Mutex
 	partial []byte
 }
@@ -139,12 +147,22 @@ func (h *hidingWriter) Write(p []byte) (int, error) {
 	if i < 0 {
 		return len(p), nil
 	}
-	line := h.s.Hide(string(h.partial[:i+1]))
+	text := h.s.Hide(string(h.partial[:i+1]))
 	h.partial = h.partial[i+1:]
-	if _, err := io.WriteString(h.w, line); err != nil {
+	h.lines(text)
+	if _, err := io.WriteString(h.w, text); err != nil {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+func (h *hidingWriter) lines(text string) {
+	if h.line == nil {
+		return
+	}
+	for l := range strings.Lines(text) {
+		h.line(strings.TrimRight(l, "\r\n"))
+	}
 }
 
 func (h *hidingWriter) Close() error {
@@ -153,8 +171,10 @@ func (h *hidingWriter) Close() error {
 	if len(h.partial) == 0 {
 		return nil
 	}
-	_, err := io.WriteString(h.w, h.s.Hide(string(h.partial)))
+	text := h.s.Hide(string(h.partial))
 	h.partial = nil
+	h.lines(text)
+	_, err := io.WriteString(h.w, text)
 	return err
 }
 
@@ -185,6 +205,25 @@ func jsonObject(text string) (map[string]any, error) {
 		return nil, errors.New("the declared outputs are read from a JSON object, and the response is not one")
 	}
 	return m, nil
+}
+
+// failed is err as the step's error once its call started: a CommandError
+// that names the step's log folder, with err's message as it was.
+func failed(t *engine.Task, err error) error {
+	dir := t.Log.Dir()
+	if err == nil || dir == "" {
+		return err
+	}
+	return &engine.CommandError{Msg: err.Error(), Log: dir}
+}
+
+// logOutput writes text, the body or result of a failed call, as output
+// records sharing one block.
+func logOutput(t *engine.Task, source, text string) {
+	if text == "" {
+		return
+	}
+	_ = t.Log.Output(logs.Entry{Source: source}, strings.NewReader(text))
 }
 
 func clip(s string, n int) string {

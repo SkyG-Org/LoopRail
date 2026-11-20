@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
@@ -270,7 +271,9 @@ type Failure struct {
 	Error string `json:"error"`
 	// Output is the end of the failed command's output.
 	Output string `json:"output,omitempty"`
-	// Log is the path of the failed command's full log.
+	// Log is the absolute path of the failed step run's log folder,
+	// logs/<session>/<step>~<loop>[~<item>]/, whose output records hold the
+	// failed command's whole output.
 	Log string `json:"log,omitempty"`
 	// Summary says in at most four sentences what failed and the likely
 	// cause, as the live session of an agent that saw the work wrote it,
@@ -315,8 +318,9 @@ type Attention interface {
 	Ask(context.Context, Question) (Answer, error)
 }
 
-// CommandError is a shell command that failed: its error, and the end of
-// its output with the log that holds all of it.
+// CommandError is a shell command that failed: its error, the end of its
+// output, and the step run's log folder, whose output records hold all of
+// it.
 type CommandError struct {
 	Msg    string
 	Output string
@@ -335,14 +339,41 @@ func (e *CommandError) Error() string {
 	return b.String()
 }
 
+// loggedError is the error of a failed unit, such as an agent step's, that
+// named no log folder of its own, with the step run's log folder beside
+// it. Its message is err's, unchanged.
+type loggedError struct {
+	err error
+	log string
+}
+
+func (e *loggedError) Error() string { return e.err.Error() }
+func (e *loggedError) Unwrap() error { return e.err }
+
+// withLog is err with dir as its log folder, unless err is nil, dir is
+// empty or a CommandError inside err already names one.
+func withLog(err error, dir string) error {
+	var ce *CommandError
+	if err == nil || dir == "" || (errors.As(err, &ce) && ce.Log != "") {
+		return err
+	}
+	return &loggedError{err: err, log: dir}
+}
+
 // FailureOf is what err says about a failed step, with the output tail and
-// log of a CommandError inside it as fields of their own.
+// log of a CommandError inside it as fields of their own. A failure with no
+// CommandError log, such as an agent step's, takes the log folder the
+// engine gave its error.
 func FailureOf(err error) *Failure {
 	f := &Failure{Error: err.Error()}
 	var ce *CommandError
 	if errors.As(err, &ce) {
 		f.Error = strings.Replace(f.Error, ce.Error(), ce.Msg, 1)
 		f.Output, f.Log = ce.Output, ce.Log
+	}
+	var le *loggedError
+	if f.Log == "" && errors.As(err, &le) {
+		f.Log = le.log
 	}
 	return f
 }
@@ -400,6 +431,11 @@ type Task struct {
 	// Pool and Within are the run's, for a looprail step to hand on.
 	Pool   *Pool
 	Within []Place
+	// Log writes the unit's records, into logs/<session>/<step>~<loop>/ of
+	// the run folder, or <step>~<loop>~<item>/ for a for_each item. A retry
+	// and a failover of the loop write there too. The engine closes it when
+	// the unit ends.
+	Log *logs.Writer
 }
 
 type Result struct {
@@ -467,6 +503,9 @@ type Engine struct {
 	Pool *Pool
 	// Within places a nested run under the looprail steps above it.
 	Within []Place
+	// Log is the run folder's log, which each unit's Task.Log writes to.
+	// Nil opens one in RunDir, closed when the run ends.
+	Log *logs.Log
 }
 
 type lockedWriter struct {

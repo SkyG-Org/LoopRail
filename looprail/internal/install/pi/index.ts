@@ -98,8 +98,10 @@ type Run = {
 	dialog?: AbortController;
 	watcher?: fs.FSWatcher;
 	timer?: ReturnType<typeof setTimeout>;
-	// readAt is the mtime of the state.json refresh last read.
+	// readAt is the mtime of the state.json refresh last read, and logAt
+	// that of the newest file of the run's own log.
 	readAt?: number;
+	logAt?: number;
 };
 
 const ENDED = new Set(["passed", "failed", "cancelled", "interrupted"]);
@@ -171,10 +173,11 @@ export default function looprailExtension(pi: ExtensionAPI) {
 		r.timer = undefined;
 	}
 
-	// refresh reads the run's state.json and events.jsonl.
+	// refresh reads the run's state.json and the questions in its own logs.
 	function refresh(r: Run) {
 		const file = path.join(r.dir, "state.json");
 		r.readAt = mtime(file);
+		r.logAt = logTime(r.dir);
 		const st = readJSON(file);
 		if (!st) return;
 		r.looprail = st.loop || r.looprail;
@@ -207,7 +210,7 @@ export default function looprailExtension(pi: ExtensionAPI) {
 		r.started = s.started ? Date.parse(s.started) : r.started;
 		r.finished = s.finished ? Date.parse(s.finished) : r.finished;
 		for (const p of r.pending) if (p.kind === "question") r.asked.add(questionKey(p.step ?? "", p.item, p.ask ?? ""));
-		r.readAt = undefined;
+		r.readAt = r.logAt = undefined;
 		changed(r, before, true);
 	}
 
@@ -323,7 +326,7 @@ export default function looprailExtension(pi: ExtensionAPI) {
 				const changedAt = mtime(stateFile);
 				if (seen.get(dir) === changedAt) continue;
 				seen.set(dir, changedAt);
-				if (now - Math.max(changedAt, mtime(path.join(dir, "events.jsonl"))) > STALE_MS) continue;
+				if (now - Math.max(changedAt, logTime(dir)) > STALE_MS) continue;
 				const st = readJSON(stateFile);
 				// The home folder holds a global server's runs of every project.
 				if (!st || typeof st.exit === "number" || (root !== runsDir() && !inProject(st.file))) continue;
@@ -344,8 +347,9 @@ export default function looprailExtension(pi: ExtensionAPI) {
 			if (ENDED.has(r.state)) continue;
 			if (!r.watcher) watch(r);
 			// A missed watch event, or a tool result older than the record, is
-			// put right here: state.json is the truth for the steps.
-			else if (mtime(path.join(r.dir, "state.json")) !== r.readAt) refresh(r);
+			// put right here: state.json is the truth for the steps. The log,
+			// under logs/, is not watched, so a question shows here.
+			else if (mtime(path.join(r.dir, "state.json")) !== r.readAt || logTime(r.dir) !== r.logAt) refresh(r);
 		}
 		redraw();
 	}
@@ -656,7 +660,7 @@ export default function looprailExtension(pi: ExtensionAPI) {
 						const lines = [runHeader(theme, r), ...stepLines(theme, r.steps, true)];
 						const running = r.steps.find((s) => s.status === "running") ?? r.steps.at(-1);
 						if (running) {
-							lines.push("", theme.fg("accent", `harness.log of ${running.name}:`));
+							lines.push("", theme.fg("accent", `Log of ${running.name}:`));
 							lines.push(...logTail(r.dir, running.name).map((l) => theme.fg("dim", l)));
 						}
 						lines.push("", theme.fg("muted", "Esc or q closes."));
@@ -884,60 +888,127 @@ function questionKey(step: string, item: number | undefined, ask: string): strin
 	return `${step}\u0000${item ?? ""}\u0000${ask}`;
 }
 
-// openQuestion is the last question in events.jsonl that no answer
-// followed.
-function openQuestion(dir: string): Question | undefined {
+// LOG_READ is how much of the end of a log file is read: a file can be
+// large, and what is wanted is at its end.
+const LOG_READ = 256 * 1024;
+
+// A LogRecord is the part of a line of the run's logs that the extension
+// reads. Every line of every file under logs/ holds the other keys too.
+type LogRecord = { seq?: number; kind?: string; step?: string; item?: number | null; text?: string; data?: { id?: string } | null };
+
+// numbered lists the entries of a folder whose names are numbers, as
+// sessions (0001) and log files (000001.jsonl) are, oldest first.
+function numbered(dir: string, suffix: string): string[] {
+	try {
+		return fs
+			.readdirSync(dir)
+			.filter((n) => n.endsWith(suffix) && /^\d+$/.test(n.slice(0, n.length - suffix.length)))
+			.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+	} catch {
+		return [];
+	}
+}
+
+// runLogFiles is the files of the run's own logs, logs/<session>/looprail/,
+// in session and file order: the last is the newest.
+function runLogFiles(dir: string): string[] {
+	const out: string[] = [];
+	for (const session of numbered(path.join(dir, "logs"), "")) {
+		const folder = path.join(dir, "logs", session, "looprail");
+		for (const f of numbered(folder, ".jsonl")) out.push(path.join(folder, f));
+	}
+	return out;
+}
+
+// logTime is when the run's own logs last changed, 0 when there are none.
+function logTime(dir: string): number {
+	return mtime(runLogFiles(dir).at(-1) ?? "");
+}
+
+// readRecords is the records at the end of a log file. A line that does not
+// parse is skipped, and so is the first line of a file read from its middle.
+function readRecords(file: string): LogRecord[] {
 	let text: string;
 	try {
-		text = fs.readFileSync(path.join(dir, "events.jsonl"), "utf8");
-	} catch {
-		return undefined;
-	}
-	const open = new Map<string, Question>();
-	for (const line of text.split("\n")) {
-		if (!line.includes('"question"') && !line.includes('"answer"')) continue;
-		let ev: { event?: string; step?: string; item?: number; ask?: string };
+		const fd = fs.openSync(file, "r");
 		try {
-			ev = JSON.parse(line);
+			const size = fs.fstatSync(fd).size;
+			const start = Math.max(0, size - LOG_READ);
+			const buf = Buffer.alloc(size - start);
+			fs.readSync(fd, buf, 0, buf.length, start);
+			text = buf.toString("utf8");
+			if (start > 0) text = text.slice(text.indexOf("\n") + 1);
+		} finally {
+			fs.closeSync(fd);
+		}
+	} catch {
+		return [];
+	}
+	const out: LogRecord[] = [];
+	for (const line of text.split("\n")) {
+		if (!line.trim()) continue;
+		try {
+			const rec = JSON.parse(line);
+			if (rec && typeof rec === "object") out.push(rec);
 		} catch {
 			continue;
 		}
-		const where = `${ev.step ?? ""}\u0000${ev.item ?? ""}`;
-		if (ev.event === "question") open.set(where, { key: questionKey(ev.step ?? "", ev.item, ev.ask ?? ""), step: ev.step ?? "", item: ev.item, ask: ev.ask ?? "" });
-		else if (ev.event === "answer") open.delete(where);
+	}
+	return out;
+}
+
+// openQuestion is the last question of the run's newest session that no
+// answer followed. An answer names its question by the id in its data, or
+// by its step and item when it has none. A question of an earlier session
+// can no longer be answered.
+function openQuestion(dir: string): Question | undefined {
+	const open = new Map<string, Question>();
+	let session = "";
+	for (const file of runLogFiles(dir)) {
+		const of = path.dirname(path.dirname(file));
+		if (of !== session) open.clear();
+		session = of;
+		for (const rec of readRecords(file)) {
+			if (rec.kind !== "question" && rec.kind !== "answer") continue;
+			const step = rec.step ?? "";
+			const item = typeof rec.item === "number" ? rec.item : undefined;
+			const where = rec.data?.id ? `id\u0000${rec.data.id}` : `${step}\u0000${item ?? ""}`;
+			if (rec.kind === "question") {
+				const ask = rec.text ?? "";
+				open.delete(where);
+				open.set(where, { key: questionKey(step, item, ask), step, item, ask });
+			} else open.delete(where);
+		}
 	}
 	return [...open.values()].at(-1);
 }
 
-// logTail is the end of the step's newest harness.log, under
-// steps/<step>/<loop>/.
+// logTail is the end of the step's records in the newest session: its
+// stderr, result and output records, as their text. The folders of the
+// step's runs are told apart by the record's step, not by their names.
 function logTail(dir: string, step: string): string[] {
-	const stepDir = path.join(dir, "steps", encodeURIComponent(step));
-	let newest = "";
-	let newestTime = 0;
-	const visit = (d: string, depth: number) => {
-		let entries: fs.Dirent[];
-		try {
-			entries = fs.readdirSync(d, { withFileTypes: true });
-		} catch {
-			return;
-		}
-		for (const e of entries) {
-			const p = path.join(d, e.name);
-			if (e.isDirectory() && depth < 3) visit(p, depth + 1);
-			else if (e.name === "harness.log") {
-				const t = mtime(p);
-				if (t > newestTime) [newest, newestTime] = [p, t];
-			}
-		}
-	};
-	visit(stepDir, 0);
-	if (!newest) return ["(no harness.log yet)"];
+	const logs = path.join(dir, "logs");
+	const session = numbered(logs, "").at(-1);
+	if (!session) return ["(no log records yet)"];
+	const root = path.join(logs, session);
+	const found: LogRecord[] = [];
+	let folders: string[];
 	try {
-		return fs.readFileSync(newest, "utf8").trimEnd().split("\n").slice(-LOG_TAIL);
+		folders = fs.readdirSync(root);
 	} catch {
-		return ["(harness.log could not be read)"];
+		return ["(the logs could not be read)"];
 	}
+	for (const name of folders) {
+		if (name === "looprail") continue;
+		const last = numbered(path.join(root, name), ".jsonl").at(-1);
+		if (!last) continue;
+		for (const rec of readRecords(path.join(root, name, last))) {
+			if (rec.step === step && (rec.kind === "stderr" || rec.kind === "result" || rec.kind === "output")) found.push(rec);
+		}
+	}
+	if (found.length === 0) return ["(no stderr, result or output records yet)"];
+	found.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+	return found.slice(-LOG_TAIL).map((r) => r.text ?? "");
 }
 
 function readJSON(file: string): any {

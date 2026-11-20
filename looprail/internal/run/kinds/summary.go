@@ -82,20 +82,21 @@ func (l *live) Fix(ctx context.Context, t *engine.Task, inv engine.Investigation
 	return l.ask(ctx, t, InvestigationPrompt(t.Step.Name, inv, runDir, cwd))
 }
 
-// ask sends prompt in the session, bound to t until the turn ends, and
-// keeps the prompt and the reply in t.Dir.
+// ask sends prompt in the session, bound to t until the turn ends, keeps
+// the prompt and the reply in t.Dir, and what the session does in t.Log,
+// the log of the agent step whose session it is.
 func (l *live) ask(ctx context.Context, t *engine.Task, prompt string) (string, error) {
 	if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
 		return "", err
 	}
-	log, err := os.Create(filepath.Join(t.Dir, "harness.log"))
+	servers, err := MCPServersFromEnv()
 	if err != nil {
 		return "", err
 	}
-	defer log.Close()
-	tasks := &taskLog{path: filepath.Join(t.Dir, TasksFile)}
-	defer tasks.close()
-	l.b.bind(&unit{t: t, log: log, tasks: tasks})
+	hideSecrets(t.Log, t.Step, servers)
+	log := newAgentLog(t.Log)
+	defer log.close()
+	l.b.bind(&unit{t: t, log: log})
 	defer l.b.bind(nil)
 	turn, err := l.Prompt(ctx, prompt)
 	u := turn.Usage
@@ -139,7 +140,7 @@ func InvestigationPrompt(agent string, inv engine.Investigation, runDir, cwd str
 		fmt.Fprintf(&b, "The end of its output:\n\n```\n%s\n```\n\n", strings.TrimRight(f.Output, "\n"))
 	}
 	if f.Log != "" {
-		fmt.Fprintf(&b, "Its full log: %s\n\n", f.Log)
+		fmt.Fprintf(&b, "The folder of its full log, whose output records hold its whole output: %s\n\n", f.Log)
 	}
 	if f.Summary != "" {
 		fmt.Fprintf(&b, "## A summary of the failure\n\n%s\n\n", strings.TrimRight(f.Summary, "\n"))
