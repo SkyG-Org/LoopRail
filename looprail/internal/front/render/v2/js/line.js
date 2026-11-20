@@ -425,7 +425,23 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   // fit draws the line again for its width: its rows anew when the width
   // changed by much, else only the track.
-  function fit() { if (body.clientWidth && Math.abs(body.clientWidth - W) > 40) render(null); else draw(); }
+  // fit lays the line out again for a new width, such as when the live
+  // page's trail panel shows or is dragged, and keeps open the stop the
+  // reader had open.
+  function fit() {
+    if (!body.clientWidth || Math.abs(body.clientWidth - W) <= 40) { draw(); return; }
+    var was = openId;
+    render(null);
+    var it = was && $$('.rl-item').filter(function (x) { return x.dataset.id === was; })[0];
+    if (!it) return;
+    var row = $(':scope > .rl-row', it);
+    row.insertAdjacentHTML('afterend', detail(step(was)));
+    row.classList.add('is-open');
+    row.setAttribute('aria-expanded', 'true');
+    openId = was;
+    draw();
+    drawn();
+  }
   window.addEventListener('resize', function () { if (root.offsetParent) { fit(); sheet.classList.toggle('is-wide', root.clientWidth >= 900); } });
   // The observer fits the line on the next frame, so redrawing never
   // resizes the body inside the observer's own callback.
