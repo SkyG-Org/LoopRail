@@ -16,12 +16,14 @@ description = "Implements a list of tasks at once, each in its own worktree with
 # merge that conflicts stops there and goes to the merge-resolve agent; merged
 # then sends the run back to merge, which commits the resolution and goes on
 # with the next task. Once every task is merged, their worktrees and branches
-# are removed. Nothing is pushed.
+# are removed. With push_remote, the branch is then pushed to origin; nothing
+# else is pushed.
 
 [inputs.static]
 tasks = { type = "string", description = "The tasks, as a JSON list of {\"task\", \"category\": \"easy\" or \"hard\", \"id\"?}, in the order they merge.", min_length = 2 }
 branch = { type = "string", description = "The branch every task merges into, made from origin/main when it does not exist.", min_length = 1 }
 worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+push_remote = { type = "bool", description = "Whether to push the branch to origin once every task is merged into it.", default = false }
 
 # One coder per task, each holding its slot while its checks run. Each harness
 # the agents' llm rows name gets the same cap. A looprail that runs this one
@@ -138,3 +140,11 @@ description = "Removes each merged task's worktree and branch."
 needs = ["merged"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel cleanup"]
+
+[[step.push]]
+kind = "shell"
+description = "Pushes the branch with every task merged, with push_remote."
+needs = ["cleanup"]
+when = "{{ inputs.push_remote }}"
+cwd = "{{ steps.plan.outputs.worktree }}"
+run = ["looprail-dev branch push"]

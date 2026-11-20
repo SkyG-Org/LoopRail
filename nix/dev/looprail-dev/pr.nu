@@ -9,12 +9,18 @@ export def "main pr" [] { help main pr }
 # The push names the full refspec, so it can only reach the branch. A pull
 # request the branch already has open is kept, and none is opened again. A
 # branch with no commit beyond origin/main fails, since GitHub opens no pull
-# request for it. Prints {"url": ...}.
+# request for it, unless --start commits an empty "Start work on #<issue>"
+# first, for a pull request opened before the work. Prints {"url": ...}.
 export def "main pr open" [
   issue: int # the issue the pull request closes
   title: string # the pull request's title
+  --start # commit an empty commit first when the branch has none beyond origin/main
 ] {
-  { url: (open-draft-pr (root) $title $"Closes #($issue)") } | to json --raw
+  let top = root
+  if $start and (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
+    ^git -C $top commit --quiet --allow-empty -m $"Start work on #($issue)"
+  }
+  { url: (open-draft-pr $top $title $"Closes #($issue)") } | to json --raw
 }
 
 # Push the branch, mark its pull request ready and merge it with a merge commit.

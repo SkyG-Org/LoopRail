@@ -31,6 +31,7 @@ _looprail_dev_use() {
     branch) subcommands=(
       'update-main:fast-forward the local main to origin/main'
       'commit:commit everything in the checkout'
+      'push:push the branch to its own name on origin'
       'land:merge the branch into main with a merge commit and push main'
     ) ;;
     ticket) subcommands=('read:read an open issue as the work for single-ticket') ;;
@@ -94,9 +95,9 @@ _looprail_dev_use() {
         'branch commit')
           _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
         'ticket read')
-          _arguments '1:issue:' '2:root:_files -/' ;;
+          _arguments '--wave[add the inputs wave-implement takes to the item]' '1:issue:' '2:root:_files -/' ;;
         'pr open')
-          _arguments '1:issue:' '2:title:' ;;
+          _arguments '--start[commit an empty commit first when the branch has none]' '1:issue:' '2:title:' ;;
         'pr merge')
           _arguments '1:url:' ;;
         'ci check')
@@ -114,9 +115,9 @@ _looprail_dev_use() {
         'wave report')
           _arguments '1:waves:' ;;
         'wave start')
-          _arguments '1:base:' '2:root:_files -/' ;;
+          _arguments '--branch=[the branch to work on]:branch:' '1:base:' '2:root:_files -/' ;;
         'wave next')
-          _arguments '1:worktree:_files -/' '2:root:_files -/' ;;
+          _arguments '1:worktree:_files -/' '2:root:_files -/' '3:push_remote:(true false)' ;;
         'wave finish')
           _arguments '1:worktree:_files -/' '2:wave:' ;;
         'parallel plan')

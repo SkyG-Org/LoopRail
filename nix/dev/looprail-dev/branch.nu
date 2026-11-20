@@ -1,7 +1,7 @@
 # The local main branch, commits on the current one, and landing it on main.
 use shared.nu *
 
-# Commands for the local main branch and commits on the current one.
+# Commands for the local main branch, and commits on the current one and landing it.
 export def "main branch" [] { help main branch }
 
 # Bring the local main branch up to origin/main, fast-forward only.
@@ -26,14 +26,20 @@ export def "main branch commit" [
   commit-all $message --issue=$issue --push=$push
 }
 
+# Push the current branch to its own name on origin, never to main.
+export def "main branch push" [] {
+  push-branch (root)
+}
+
 # Merge the current branch into main with a merge commit and push main.
 #
 # The branch must already hold origin/main, as merge-main leaves it, and have
 # nothing uncommitted. The merge commit is made without touching any checkout,
 # with origin/main and the branch as its parents and the branch's tree, and
 # pushed to main, which fails rather than overwrite main when it moved. The
-# local main is left alone: `worktree remove` brings it up. A branch with
-# nothing beyond origin/main lands nothing.
+# local main is left alone: `worktree remove` brings it up. A copy of the
+# branch on origin is then deleted. A branch with nothing beyond origin/main
+# lands nothing.
 export def "main branch land" [] {
   let top = root
   let branch = work-branch $top
@@ -51,4 +57,9 @@ export def "main branch land" [] {
   let commit = ^git -C $top commit-tree "HEAD^{tree}" -p origin/main -p HEAD -m $"Merge branch '($branch)'" | str trim
   git-locked -C $top push --quiet origin $"($commit):refs/heads/main" | ignore
   print $"Merged ($branch) into main and pushed it."
+  let ref = $"refs/heads/($branch)"
+  if (^git -C $top ls-remote --exit-code origin $ref | complete).exit_code == 0 {
+    git-locked -C $top push --quiet origin --delete $ref | ignore
+    print $"Deleted ($branch) on origin."
+  }
 }

@@ -110,22 +110,24 @@ def implement-state [worktree: string] {
 
 # Start wave-implement on the plan plan-waves wrote to .tmp/scope/plan.json.
 #
-# The branch is feature/<the plan's title as a slug>, and its worktree
-# ROOT/<the branch as one folder name>, made from BASE, after it is fetched, or
-# kept from an earlier run. The plan goes to the worktree's
+# The branch is --branch, or feature/<the plan's title as a slug> without it,
+# and its worktree ROOT/<the branch as one folder name>, made from BASE's
+# branch on origin (main or origin/main both name origin/main), after it is
+# fetched, or kept when it is there already. The plan goes to the worktree's
 # .tmp/wave-implement/plan.json, keeping which waves are merged when it is the
 # plan an earlier run saved there, and the task to .tmp/task/task.md for the
 # review. Prints {"branch", "worktree", "items": [{"worktree"}]}, one item for
 # the looprail steps that run on the branch.
 export def "main wave start" [
-  base: string = "origin/main" # the branch to start from
+  base: string = "main" # the branch on origin to start from
   root: string = ".worktrees" # the folder the worktrees live in
+  --branch: string = "" # the branch to work on; empty names it from the plan's title
 ] {
   let top = root
   let plan = load-plan $top
   let slug = $plan.title | str lowercase | str replace --all --regex '[^a-z0-9]+' '-' | str substring 0..39 | str trim --char '-'
-  let branch = $"feature/($slug)"
-  let worktree = add-worktree $branch $root $base
+  let branch = if ($branch | str trim | is-empty) { $"feature/($slug)" } else { $branch }
+  let worktree = add-worktree $branch $root $"origin/($base | str replace --regex '^origin/' '')"
   let dir = implement-dir $worktree
   mkdir $dir
   let file = $dir | path join plan.json
@@ -143,12 +145,13 @@ export def "main wave start" [
 # The first wave of the plan in WORKTREE that is not merged yet, as parallel-implement inputs.
 #
 # Prints {"wave": <n, 0 when every wave is merged>, "items": [{"tasks",
-# "branch", "worktrees_root"}]}: one item, holding the wave's tasks as the JSON
-# list parallel-implement takes, each with its id, its title and body as the
-# task, and its category, or none when every wave is merged.
+# "branch", "worktrees_root", "push_remote"}]}: one item, holding the wave's
+# tasks as the JSON list parallel-implement takes, each with its id, its title
+# and body as the task, and its category, or none when every wave is merged.
 export def "main wave next" [
   worktree: string # the worktree of the branch the waves merge into
   root: string = ".worktrees" # the folder the worktrees live in
+  push_remote: bool = false # whether parallel-implement pushes the branch after the wave
 ] {
   let state = implement-state $worktree
   let left = $state.plan.waves | where {|w| $w.number not-in $state.done }
@@ -157,7 +160,7 @@ export def "main wave next" [
   let tasks = $wave.tasks | each {|t| { id: $t.id, task: $"# ($t.title)\n\n($t.body)", category: $t.category } }
   let branch = ^git -C $worktree branch --show-current | str trim
   print --stderr $"Wave ($wave.number) of ($state.plan.waves | length): ($wave.title), ($tasks | length) tasks."
-  { wave: $wave.number, items: [{ tasks: ($tasks | to json --raw), branch: $branch, worktrees_root: $root }] } | to json --raw
+  { wave: $wave.number, items: [{ tasks: ($tasks | to json --raw), branch: $branch, worktrees_root: $root, push_remote: $push_remote }] } | to json --raw
 }
 
 # Record WAVE as merged, and exit 1 while a later wave is left to run.

@@ -15,6 +15,7 @@ looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprai
 looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
 looprail run .agents/looprails/plan-waves.toml '{"issue": 123, "create_issue": true}'
 looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command"}'
+looprail run .agents/looprails/single-ticket-wave.toml '{"issue": 123}'
 looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
 looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/feature-123-named-agents"}'
 looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
@@ -36,8 +37,9 @@ looprail run .agents/looprails/release.toml
 | `wave-tickets.toml`  | Runs `single-ticket.toml` on each wave's open tickets at once, one wave after another.                           |
 | `plan-waves.toml`    | A Fable planner splits `task` or `issue` into tasks and waves. With `create_issue`, it files them.               |
 | `release.toml`       | On a clean main with gh logged in, builds and publishes the GitHub release `looprail-<version>`.                 |
-| `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Pushes nothing.    |
+| `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Pushes it only with `push_remote`. |
 | `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews, then merges into main and pushes main. |
+| `single-ticket-wave.toml` | Takes one issue to a merged pull request through `wave-implement.toml`, pushing the branch as each wave lands. |
 | `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
 
 
@@ -72,14 +74,24 @@ looprail run .agents/looprails/release.toml
 2. Gives each task the branch `<branch>--<id>` from `branch`. It runs `implement.toml` with the Opus 5.5 coder for `hard` tasks and the Sonnet 5.5 coder for `easy` ones.
 3. Commits each task's worktree and merges its branch into `branch` in the list's order. A conflict goes to an Opus 5.5 merge-resolve agent.
 4. Removes the task worktrees and branches once all are merged.
+   With `push_remote`, it then pushes the branch.
 
 `wave-implement.toml`:
 
-1. Takes `task` as plain text, `base`, the branch to start from (origin/main by default), and `worktrees_root`.
+1. Takes `task` as plain text, `base`, the branch on origin to start from (origin/main by default), and `worktrees_root`. A looprail that runs it may also give `branch`, `push_remote` and `land`.
 2. Has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`.
-3. Merges each wave into `feature/<the plan's title>`, made from `base`, before the next wave starts from it.
+3. Merges each wave into `branch`, by default `feature/<the plan's title>`, made from `base`, before the next wave starts from it.
 4. Sends the review's must_fix findings to an Opus 5.5 fixer at most twice, then asks a person.
 5. Runs `merge-main.toml`, then merges the branch into main with a merge commit and pushes main, with no pull request. Then it removes the worktree and branch.
+   With `land` false, it stops after `merge-main.toml` and leaves the branch and worktree to the looprail that runs it.
+6. With `push_remote`, pushes the branch after each wave, after the fixer's commit and after `merge-main.toml`.
+
+`single-ticket-wave.toml`:
+
+1. Makes the issue's branch and worktree, as `single-ticket.toml` does, starts the branch with an empty commit, and opens the draft pull request that closes the issue.
+2. Runs `wave-implement.toml` on that branch with `push_remote` on and `land` off, so the pull request shows each wave as it lands.
+3. Runs `merge-main.toml` again, then merges the pull request with a merge commit, closing the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice.
+4. Puts what the review left into one follow-up issue, then removes the worktree and branch.
 
 ## The checks looprail
 
