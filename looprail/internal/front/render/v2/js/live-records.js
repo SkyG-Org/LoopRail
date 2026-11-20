@@ -398,14 +398,16 @@ window.looprailRecords = (function () {
   }
 
   // page asks for a page of the records f matches, newest first: the newest,
-  // or with at { before | after | around: id, limit }. It answers the
-  // records, the before and after cursors and the rows, oldest first. Who
-  // asks owns the page.
+  // or with at { before | after | around: id, limit }, and with count: 1
+  // how many match in the whole run. It answers the records, the before
+  // and after cursors, the rows, oldest first, and count and capped when
+  // asked. Who asks owns the page.
   function page(f, at) {
     return query(f, at).then(function (j) {
-      if (j.error) return { error: j.error, records: [], rows: [], before: '', after: '' };
-      var recs = j.records || [];
-      return { records: recs, rows: fold(recs.slice().reverse()), before: j.before || '', after: j.after || '' };
+      if (j.error) return { error: j.error, records: [], rows: [], before: '', after: '', count: 0, capped: false };
+      var recs = j.records || [], p = { records: recs, rows: fold(recs.slice().reverse()), before: j.before || '', after: j.after || '' };
+      if (given(j.count)) { p.count = j.count; p.capped = !!j.capped; }
+      return p;
     });
   }
 

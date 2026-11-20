@@ -18,8 +18,10 @@ Object.assign(window.EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
 
 // The fake search answers GET search from window.searchRecords, the run's
 // records oldest first, as the search contract says, and keeps each query
-// the page made, as URLSearchParams, in searches.
+// the page made, as URLSearchParams, in searches. It stops counting at
+// window.searchCap, as the server does at 10000.
 window.searchRecords = [];
+window.searchCap = 10000;
 const searches = [];
 const search = params => {
  const bad = error => ({ status: 400, body: { error } });
@@ -55,7 +57,7 @@ const search = params => {
   before: got.length && hits.some(h => h.i < oldest) ? got[got.length - 1].r.id : '',
   after: got.length && hits.some(h => h.i > newest) ? got[0].r.id : ''
  };
- if (params.get('count') === '1') Object.assign(body, { count: hits.length, capped: false });
+ if (params.get('count') === '1') Object.assign(body, { count: Math.min(hits.length, window.searchCap), capped: hits.length > window.searchCap });
  return { status: 200, body };
 };
 
