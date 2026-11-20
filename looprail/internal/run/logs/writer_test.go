@@ -392,6 +392,51 @@ func TestOutputFile(t *testing.T) {
 	}
 }
 
+func TestStartOpensABlockItsResultCloses(t *testing.T) {
+	dir := t.TempDir()
+	l := open(t, dir, nil)
+	w := l.Step("code", 0, nil, nil)
+	w.Message("looking")
+	block := w.Start(Entry{Source: SourceAgent, Kind: KindCall, Text: "Edit main.go", Data: AgentCallData{ID: "e-1", Name: "edit"}})
+	w.Write(Entry{Source: SourceAgent, Kind: KindResult, Block: block, Text: "done: Edit main.go (+2 -1)", Data: AgentResultData{ID: "e-1", Added: 2, Removed: 1}})
+	closeLog(t, l)
+	if got := w.Start(Entry{Kind: KindCall}); got != "" {
+		t.Errorf("a closed log gave the block %q", got)
+	}
+
+	recs := written(t, dir)
+	if len(recs) != 3 || recs[0].Kind != KindMessage {
+		t.Fatalf("records %+v", recs)
+	}
+	call, result := recs[1], recs[2]
+	if block != fmt.Sprint(call.Seq) || call.Block != block || result.Block != block {
+		t.Errorf("block %q, call %+v, result %+v", block, call, result)
+	}
+}
+
+func TestHideHidesWhatAWriterWritesFromThenOn(t *testing.T) {
+	const secret = "s3cr3t-v4lue"
+	dir := t.TempDir()
+	l := open(t, dir, nil)
+	w := l.Step("code", 0, nil, nil)
+	w.Stderr("before " + secret)
+	w.Hide(strings.NewReplacer(secret, "[env.TOKEN]").Replace)
+	w.Thought("the key is " + secret)
+	w.Write(Entry{Source: SourceAgent, Kind: KindFile, Text: secret, Data: map[string]any{"k": secret}})
+	w.Hide(nil)
+	w.Stderr("after " + secret)
+	closeLog(t, l)
+
+	var got []string
+	for _, r := range written(t, dir) {
+		got = append(got, r.Text+" "+string(r.Data))
+	}
+	want := []string{"before " + secret + " null", "the key is [env.TOKEN] null", `[env.TOKEN] {"k":"[env.TOKEN]"}`, "after " + secret + " null"}
+	if !slices.Equal(got, want) {
+		t.Errorf("records %q", got)
+	}
+}
+
 func TestSecretsAreHiddenEverywhere(t *testing.T) {
 	const secret = "s3cr3t-v4lue"
 	hide := strings.NewReplacer(secret, "[env.TOKEN]").Replace
@@ -429,13 +474,13 @@ func TestSecretsAreHiddenEverywhere(t *testing.T) {
 	}
 }
 
-func TestSetHideHidesWhatTheWriterWritesFromThen(t *testing.T) {
+func TestHideReplacesTheHideTheWriterWasTakenWith(t *testing.T) {
 	const secret = "s3cr3t-v4lue"
 	dir := t.TempDir()
 	l := open(t, dir, nil)
 	w := l.Step("call", 0, nil, nil)
 	w.Write(Entry{Source: SourceAPI, Kind: KindStep, Text: "before"})
-	w.SetHide(strings.NewReplacer(secret, "[env.TOKEN]").Replace)
+	w.Hide(strings.NewReplacer(secret, "[env.TOKEN]").Replace)
 	w.Write(Entry{Source: SourceAPI, Kind: KindCall, Text: "GET https://x/" + secret, Data: map[string]any{"h": secret}})
 	closeLog(t, l)
 	recs := written(t, dir)
@@ -454,7 +499,7 @@ func TestNilWritersDoNothing(t *testing.T) {
 	w.Thought("x")
 	w.Message("x")
 	w.Stderr("x")
-	w.SetHide(strings.ToUpper)
+	w.Hide(strings.ToUpper)
 	if w.Output(Entry{}, strings.NewReader("x")) != nil || w.OutputFile(Entry{}, "/nowhere") != nil || w.Dir() != "" {
 		t.Fatal("nil writer")
 	}

@@ -30,7 +30,7 @@ func (MCP) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	t.Log.SetHide(sec.Hide)
+	t.Log.Hide(sec.Hide)
 	return sec.result(callTool(ctx, t, sec))
 }
 

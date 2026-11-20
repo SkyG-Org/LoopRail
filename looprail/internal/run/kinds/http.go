@@ -10,7 +10,6 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/httpagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -66,7 +65,7 @@ func (c httpConversation) Prompt(ctx context.Context, text string) (harness.Turn
 		TotalTokens: u.InputTokens + u.OutputTokens + u.CachedRead,
 	}}
 	if err == nil {
-		c.b.hear(func(t *engine.Task) func(string) { return t.Message })(turn.Text)
+		c.b.message(turn.Text)
 	}
 	return out, err
 }
