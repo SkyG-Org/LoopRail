@@ -100,7 +100,8 @@ const (
 	KindFile = "file"
 	// KindTask is an agent's background task update: TaskData.
 	KindTask = "task"
-	// KindStderr is a line of the harness's own output, with no data.
+	// KindStderr is a line of the harness's own output, or of a started MCP
+	// server's stderr, with no data.
 	KindStderr = "stderr"
 )
 

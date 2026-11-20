@@ -342,6 +342,18 @@ func (w *Writer) Dir() string {
 	return w.p.dir
 }
 
+// SetHide replaces the hide function the writer was taken with, as Run
+// says, for every record it writes from then on. Call it before the writer
+// is shared, as a step does when it starts.
+func (w *Writer) SetHide(hide func(string) string) {
+	if w == nil {
+		return
+	}
+	w.log.mu.Lock()
+	defer w.log.mu.Unlock()
+	w.hide = hide
+}
+
 // Write writes one record. It ends the block a Thought or Message started.
 func (w *Writer) Write(e Entry) {
 	if w == nil {
