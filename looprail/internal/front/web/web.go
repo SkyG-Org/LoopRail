@@ -57,7 +57,10 @@ type Web struct {
 	asked    int
 	limits   map[string]limitView
 	// trail is the last lines any step wrote, thought or said, in order.
-	trail    []trailLine
+	trail []trailLine
+	// records is the last log records the run wrote. Older ones are read
+	// from the run folder's logs when a search asks for them.
+	records  ring
 	clients  map[*client]bool
 	pages    sync.WaitGroup
 	finished chan struct{}

@@ -49,7 +49,9 @@ Every mode runs the same file through the same code. The difference is who answe
 - A step keeps its first attempt and its latest four.
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
-- A reloaded page gets the whole state, then live changes.
+- A reloaded page gets the whole state, then live changes. That holds the run's last 10 log records, and each new one comes as a `record` event.
+- `GET <address>search` gives a page of the run's log records, newest first, read from the run folder's `logs/`. It takes `q` for the text, `step`, `source` and `kind`, `limit` (100 by default, up to 1000) and `before`, the `before` of the page above.
+- `GET <address>search/events` takes the same filter, and sends each new record it matches as a `record` event.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - Ctrl-C stops the run and keeps its checkpoint.
 
