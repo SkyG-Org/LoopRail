@@ -148,7 +148,8 @@ func TestParallelDemoLooprail(t *testing.T) {
 
 // TestForeachDemoLooprail loads the foreach demo with the region and zone
 // looprails it runs, checks the for_each shapes it is there to show, and runs
-// its plan and the probe that fails once, so it keeps working without the page.
+// its plan, the check and the probe that fail once, so it keeps working without
+// the page.
 func TestForeachDemoLooprail(t *testing.T) {
 	dir := filepath.Join("testdata", "demo")
 	top, err := spec.Load(filepath.Join(dir, "foreach.toml"))
@@ -169,7 +170,9 @@ func TestForeachDemoLooprail(t *testing.T) {
 		}
 		return s
 	}
-	forEach(top, "preflight", spec.KindShellGate, "{{ steps.plan.outputs.checks }}")
+	if s := forEach(top, "preflight", spec.KindShellGate, "{{ steps.plan.outputs.checks }}"); s != nil && s.OnFail != "plan" {
+		t.Errorf("preflight sends the run back to %q, want plan", s.OnFail)
+	}
 	forEach(top, "build", spec.KindShell, "{{ steps.plan.outputs.services }}")
 	forEach(top, "backport", spec.KindShell, "{{ steps.plan.outputs.hotfixes }}")
 	if s := forEach(top, "publish", spec.KindShell, "{{ steps.build.outputs }}"); s != nil && s.When == "" {
@@ -222,6 +225,18 @@ func TestForeachDemoLooprail(t *testing.T) {
 		}
 		if got, _, err := stage("probe", "eu-west", "b"); err != nil || !strings.Contains(got, "healthy on try 2") {
 			t.Errorf("second probe: %q, %v", got, err)
+		}
+	})
+	t.Run("the migrations check fails once, then passes, and the others pass at once", func(t *testing.T) {
+		t.Parallel()
+		if got, _, err := stage("check", "migrations"); err == nil || !strings.Contains(got, "on try 1") {
+			t.Errorf("first check: %q, %v", got, err)
+		}
+		if got, _, err := stage("check", "migrations"); err != nil || !strings.Contains(got, "migrations is fine") {
+			t.Errorf("second check: %q, %v", got, err)
+		}
+		if got, _, err := stage("check", "dns"); err != nil || !strings.Contains(got, "dns is fine") {
+			t.Errorf("dns check: %q, %v", got, err)
 		}
 	})
 	t.Run("another zone's probe passes at once", func(t *testing.T) {

@@ -7,6 +7,7 @@
 //   run()                 The run view: state, loop, dir, checkpoint, exit,
 //                         verdict, resume, changes, inputs.
 //   step(name)            The step view an event named, as checks[1]/probe.
+//   all()                 Every step view, in the order they arrived.
 //   executions(path)      The step views drawn at a page path, as
 //                         checks/probe, in the order they arrived.
 //   status(path)          asking when a request names the path, else the
@@ -27,6 +28,11 @@
 //                         document with { path, item }, for the script that
 //                         shows requests. Returns whether one took it.
 //   says(status)          The words the page shows for a status.
+//   again(v)              Whether the step view v ran before the run it is
+//                         on, as the server heard: a run it keeps, one it
+//                         no longer keeps, or one a send-back cut short. A
+//                         run the engine began that never started, as one
+//                         that waited for a slot or was skipped, is none.
 //   elapsed(from, to)     The time the page shows between two times, to now
 //                         without to.
 //
@@ -42,6 +48,7 @@
   var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
   function says(status) { return label[status] || status; }
+  function again(v) { return !!v && ((v.attempts || []).length > 0 || !!v.dropped || (v.cut || []).length > 0); }
 
   function elapsed(from, to) {
     if (!from) return '';
@@ -114,6 +121,9 @@
     document.dispatchEvent(new Event('looprail-update'));
   }
 
+  // keep takes a step view as the server sent it. Its item lines are the
+  // server's whole record of them: a view with none has none, as after a
+  // reset cut a loop short, so the page never keeps an earlier loop's.
   function keep(v) {
     var old = steps.get(v.name);
     if (old && !v.recent) v.recent = old.recent;
@@ -124,18 +134,27 @@
     touch(v.path);
   }
 
-  // live joins a line to its step's recent lines: a thought or message
+  // join adds a line to lines, keeping the last most: a thought or message
   // arrives in chunks, which join the line before them.
-  function live(name, line) {
-    var v = steps.get(name);
-    if (!v || !line) return;
-    if (line.kind === 'tool' && line.text.indexOf('call: ') === 0) v.tools = (v.tools || 0) + 1;
-    var r = v.recent || (v.recent = []);
+  function join(r, line, most) {
     var last = r[r.length - 1];
     var chunk = line.kind === 'thought' || line.kind === 'message';
     if (chunk && last && last.kind === line.kind && last.item === line.item) last.text = (last.text + line.text).slice(-4000);
     else r.push({ item: line.item, kind: line.kind, text: line.text });
-    if (r.length > 80) r.splice(0, r.length - 80);
+    if (r.length > most) r.splice(0, r.length - most);
+  }
+
+  // live joins a line to its step's recent lines and, for an item of a
+  // for_each step, to the item's own lines, as the server keeps them.
+  function live(name, line) {
+    var v = steps.get(name);
+    if (!v || !line) return;
+    if (line.kind === 'tool' && line.text.indexOf('call: ') === 0) v.tools = (v.tools || 0) + 1;
+    join(v.recent || (v.recent = []), line, 80);
+    if (line.item !== undefined && line.item !== null) {
+      var by = v.lines || (v.lines = {});
+      join(by[line.item] || (by[line.item] = []), line, 40);
+    }
     touch(v.path);
   }
 
@@ -283,6 +302,7 @@
   window.looprailLive = {
     run: function () { return run; },
     step: function (name) { return steps.get(name) || null; },
+    all: function () { return Array.from(steps.values()); },
     executions: executions,
     status: status,
     requests: function () { return Array.from(open.values()); },
@@ -293,6 +313,7 @@
     answer: answer,
     answerAt: answerAt,
     says: says,
+    again: again,
     elapsed: elapsed
   };
 

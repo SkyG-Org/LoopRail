@@ -2,8 +2,8 @@
 // stop gets its state, st-*, in its small shape and in a chip with the time
 // it ran; the stop the run is at is marked, and kept in view while Follow
 // live is on; a stop says the loop or retry it is on, how a looprail step's
-// steps or a for_each step's items stand, or how many executions it stands
-// for; and a stop the run asks about, a question or a failure, has an Answer
+// steps stand (a for_each step's rows, from live-rows.js, show its items),
+// or how many executions it stands for; and a stop the run asks about, a question or a failure, has an Answer
 // button. A gate that sent the run back gets is-back. line.js draws the
 // track from these classes.
 document.addEventListener('DOMContentLoaded', function () {
@@ -32,17 +32,20 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // notes are what a stop says of its run beyond its state: the loop or
-  // retry it is on, then its items or its executions.
-  function notes(path) {
+  // retry it is on, unless its switch of runs (live-runs.js) says it, then its items or its executions. A for_each step's
+  // rows (live-rows.js) count its items instead; elsewhere a count of
+  // items has a total only when the run reported its list.
+  function notes(path, rows) {
     var x = L.executions(path), v = x[x.length - 1], out = [];
     if (!v) return out;
     if (v.retry) out.push('retry ' + v.retry);
-    else if (v.loops > 1) out.push('run ' + v.loops);
+    else if (v.loops > 1 && L.again(v) && !(x.length === 1 && v.attempts && v.attempts.length)) out.push('run ' + v.loops);
     var items = v.items || [];
-    if (items.length) {
-      var n = tally(items.map(function (it) { return it.status; }));
-      out.push((n.passed || 0) + ' of ' + count(items.length, 'item') + ' passed' + (n.running ? ', ' + n.running + ' running' : '') + (n.failed ? ', ' + n.failed + ' failed' : ''));
-    } else if (x.length > 1) out.push(x.length + ' executions');
+    if (x.length > 1) out.push(x.length + ' executions');
+    else if (items.length && !rows) {
+      var n = tally(items.map(function (it) { return it.status; })), total = v.labels ? ' of ' + count(v.labels.length, 'item') : ' ' + (n.passed === 1 ? 'item' : 'items');
+      out.push((n.passed || 0) + total + ' passed' + (n.running ? ', ' + n.running + ' running' : '') + (n.failed ? ', ' + n.failed + ' failed' : ''));
+    }
     return out;
   }
 
@@ -70,7 +73,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var cls = it.className.replace(/\s*\b(st-[a-z]+|is-active|is-back)\b/g, '') + (st ? ' st-' + st : '') +
       (st === 'running' || st === 'asking' ? ' is-active' : '') + (back ? ' is-back' : '');
     var time = v && v.started ? L.elapsed(v.started, v.finished) : '';
-    var note = (back ? ['sent the run back'] : []).concat(notes(path), inside(path) || []).join(' · ');
+    var rows = it.hasAttribute('data-foreach');
+    var note = (back ? ['sent the run back'] : []).concat(notes(path, rows), rows ? [] : inside(path) || []).join(' · ');
     var can = answerable(path), sig = cls + '|' + time + '|' + note + '|' + can;
     if (it.dataset.live === sig) return false;
     it.dataset.live = sig;
