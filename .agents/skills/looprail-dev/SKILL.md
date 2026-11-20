@@ -21,6 +21,11 @@ looprail-dev merge commit
 looprail-dev worktree remove <path>
 looprail-dev branch update-main
 looprail-dev branch commit <message> [--issue <n>] [--push]
+looprail-dev branch push
+looprail-dev branch land
+looprail-dev ci check|diagnose|pr-open|run|verdict
+looprail-dev parallel plan|merge|merged|cleanup
+looprail-dev wave start|next|finish
 looprail-dev ticket read <issue> [root]
 looprail-dev pr open <issue> <title>
 looprail-dev pr merge <url>
@@ -56,6 +61,10 @@ looprail-dev <use> --help
 - `branch commit` stages everything and commits it, when anything changed; `--issue <n>` ends the message with ` (#<n>)`. `--push` then pushes the branch to its own name on origin (full refspec), also when nothing was committed, and refuses on main.
 - `ticket read`, `pr open` and `pr merge` are single-ticket's GitHub side, through `gh`. `ticket read` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr open` pushes the branch and opens a draft pull request that closes the issue, keeping one the branch already has open; a branch with no commit beyond origin/main fails. `pr merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged, then deletes the branch on origin (the local branch stays for `worktree remove`).
 - `wave plan`, `wave done` and `wave report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
+- `branch push` sends the branch to its own name on origin, never to main. `branch land` merges the branch into main with a merge commit and pushes main, with no pull request; wave-implement uses it.
+- `ci check`, `ci diagnose`, `ci pr-open`, `ci run` and `ci verdict` are what ci-fix calls. `ci diagnose` gives the fix branch `fix/ci/<short sha>` and its worktree, or no item when main's CI is green. `ci run` dispatches `main-checks` on the branch and waits; `ci verdict` fails while problems remain.
+- `parallel plan`, `parallel merge`, `parallel merged` and `parallel cleanup` are what parallel-implement calls. `plan` makes the branch's worktree from origin/main and one `<branch>--<id>` worktree per task. `merge` merges the task branches in list order and leaves a conflict open. `merged` exits 1 while a merge is open or a task branch is not merged. `cleanup` removes the task worktrees and branches once merged.
+- `wave start`, `wave next` and `wave finish` are what wave-implement calls. `start` saves the plan from `.tmp/scope/plan.json` and makes the work branch's worktree. `next` prints the first unmerged wave as parallel-implement inputs. `finish` records a wave as merged and exits 1 while a later wave remains.
 - `scope read`, `scope print` and `scope issues` run plan-waves.
   - `scope read` takes the task as text or an open issue with its comments, writes `.tmp/scope/task.md`, clears the earlier plan and prints `{"source", "title"}`.
   - `scope print` checks the planner's `.tmp/scope/plan.json` (waves numbered from 1, each task with its type and files, no file in two tasks of one wave), writes `.tmp/scope/plan.md` and prints `{"file", "waves", "tasks", "plan"}`. A bad plan fails and writes `.tmp/scope/plan.failure` for the planner.
