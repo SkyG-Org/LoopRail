@@ -11,7 +11,16 @@ def go-lint-steps [] {
 
 def nix-lint-steps [] {
   [
-    { name: "nixpkgs-fmt", run: { cd (root); ^nixpkgs-fmt ...(glob **/*.nix | where {|p| $p !~ '/(vendor|\.git|\.direnv|\.worktrees)/' }) } }
+    {
+      name: "nixpkgs-fmt"
+      run: {
+        cd (root)
+        let files = nix-files (root)
+        # With no file, nixpkgs-fmt formats stdin, so it never gets an empty
+        # list and its stdin is always empty.
+        if ($files | is-not-empty) { null | ^nixpkgs-fmt ...$files }
+      }
+    }
   ]
 }
 
