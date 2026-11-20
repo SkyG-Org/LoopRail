@@ -142,6 +142,7 @@ export def registry [] {
     mcp: {|c| go-tests $c mcp }
     acp: {|c| go-tests $c acp }
     shell: {|c| go-tests $c shell }
+    web: {|c| go-tests $c web }
     tooling: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore }
     security: {|c| security $c }
     nix-build: {|c|

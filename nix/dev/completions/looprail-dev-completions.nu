@@ -3,7 +3,7 @@ def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel] }
 
-def "nu-complete looprail-dev check" [] { [all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell tooling nix-build security] }
+def "nu-complete looprail-dev check" [] { [all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev check" [

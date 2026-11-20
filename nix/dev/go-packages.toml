@@ -25,6 +25,10 @@ std = [{ packages = ["./internal/front/std"] }]
 mcp = [{ packages = ["./internal/front/mcpserver"] }]
 acp = [{ skip = "^(TestClaude|TestACPContract)", packages = ["./internal/agent/harness"] }]
 shell = [{ run = "^TestShell", packages = ["./internal/run/kinds"] }]
+web = [
+  { run = "^(TestV2|TestClassicPageIsUnchanged)", packages = ["./internal/front/render"] },
+  { run = "^TestRenderV2", packages = ["./internal/cli"] },
+]
 
 # Repo files that a package's tests read, besides the package that owns them,
 # for looprail-dev test affected. A key ending in / covers everything below it.

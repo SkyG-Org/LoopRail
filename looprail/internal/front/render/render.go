@@ -12,6 +12,16 @@
 // makes, and each step's state on its box, entry and card. A step with a
 // for_each is a nested box there, marked with a for-loop icon, that holds a
 // box for each item the run reaches; an item's box opens a card of its own.
+//
+// The page comes in two designs drawn from the same model and layout:
+// Classic, which render and run --web have always drawn, and V2, whose
+// template, styles and scripts live in v2/. V2 gives each kind of step a
+// shape, opens a looprail on a Line view that draws it top to bottom, and
+// has a chooser to move between a folder's looprails and a light and dark
+// theme. Its scripts are split by job, so another page can reuse them:
+// kit.js draws the shapes, line.js the Line view, door.js the inputs door,
+// chooser.js the chooser, theme.js the theme button, markdown.js a brief,
+// and page.js routes between the views.
 package render
 
 import (
@@ -41,9 +51,15 @@ var liveJS string
 // Version is set once at startup by the executable.
 var Version = "dev"
 
-// HTML renders f, whose looprail steps must already be loaded.
+// HTML renders f, whose looprail steps must already be loaded, in the
+// Classic design.
 func HTML(f *spec.File) ([]byte, error) {
-	return execute(newDoc(f))
+	return Classic.HTML(f)
+}
+
+// HTML renders f, whose looprail steps must already be loaded.
+func (d Design) HTML(f *spec.File) ([]byte, error) {
+	return execute(newDoc(f, d))
 }
 
 // Live renders f as HTML does, for the page looprail run --web serves: each
@@ -56,15 +72,26 @@ func Live(f *spec.File, base string) ([]byte, error) {
 	return execute(newLiveDoc(f, base))
 }
 
+// Folder renders the files of the folder at path as one page, in the
+// Classic design. A run block's path is relative to base, as it was when the
+// files loaded.
+func Folder(path, base string, entries []Entry) ([]byte, error) {
+	return Classic.Folder(path, base, entries)
+}
+
 // Folder renders the files of the folder at path as one page. A run
 // block's path is relative to base, as it was when the files loaded.
-func Folder(path, base string, entries []Entry) ([]byte, error) {
-	return execute(newFolderDoc(path, base, entries))
+func (d Design) Folder(path, base string, entries []Entry) ([]byte, error) {
+	return execute(newFolderDoc(path, base, entries, d))
 }
 
 func execute(d *doc) ([]byte, error) {
 	d.Version = Version
-	t, err := template.New("page.html.tmpl").Parse(pageTemplate)
+	text := pageTemplate
+	if d.design == V2 {
+		text = v2.Template
+	}
+	t, err := template.New("page.html.tmpl").Parse(text)
 	if err != nil {
 		return nil, fmt.Errorf("render: page.html.tmpl: %w", err)
 	}
