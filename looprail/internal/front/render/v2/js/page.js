@@ -274,7 +274,8 @@ document.addEventListener('DOMContentLoaded', function () {
       var fail = e.classList.contains('fail');
       e.classList.toggle('hot', hot);
       e.classList.toggle('dim', !!on && !hot && !(on.has(e.dataset.from) && on.has(e.dataset.to)));
-      e.setAttribute('marker-end', 'url(#arrow' + (fail ? '-fail' : hot ? '-hot' : '') + ')');
+      // An edge the live page marks alive, into a step that runs, stays hot.
+      e.setAttribute('marker-end', 'url(#arrow' + (fail ? '-fail' : hot || e.classList.contains('alive') ? '-hot' : '') + ')');
     });
     $$('.chip', v.panel).forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.input === key ? 'true' : 'false');
@@ -372,13 +373,17 @@ document.addEventListener('DOMContentLoaded', function () {
   function cardShown(el) { document.dispatchEvent(new CustomEvent('looprail-card-shown', { detail: { el: el } })); }
 
   // pick selects box n in the graph, and Step view opens it; with a step's
-  // detail open it opens the box's detail instead.
+  // detail open it opens the box's detail instead. The box of an item of a
+  // for_each step picks its step. It first dispatches the cancellable
+  // looprail-pick, and a script that takes it shows what it picked itself.
   function pick(n) {
-    var v = cur.view, id = n.dataset.id;
+    var v = cur.view, item = n.dataset.item, id = item === undefined ? n.dataset.id : n.dataset.parent;
     if (!v || !v.order.has(id)) return;
     selectedID = cur.id = id;
     mark(v);
     v.stepButton();
+    var detail = { id: id, path: n.dataset.path || n.dataset.of || '', item: item === undefined ? null : +item, mode: mode };
+    if (!document.dispatchEvent(new CustomEvent('looprail-pick', { cancelable: true, detail: detail }))) return;
     if (mode === 'detail') go(id, true);
     else if (mode === 'graph') { sideCard(v, id); showDetails(true); }
   }
@@ -454,6 +459,9 @@ document.addEventListener('DOMContentLoaded', function () {
         var inner = relayout($(':scope > .fl', sub), K, maxW - 2 * K.runInset);
         r.w = max(r.w, inner.w + 2 * K.runInset);
         sub.setAttribute('transform', 'translate(' + trunc((r.w - inner.w) / 2) + ',' + r.h + ')');
+        // The live page frames the items of a shape that does not grow.
+        var frame = $(':scope > .frame', sub);
+        if (frame) { frame.setAttribute('x', -8); frame.setAttribute('y', -4); frame.setAttribute('width', inner.w + 16); frame.setAttribute('height', inner.h + 10); }
         r.h += inner.h + K.runInset;
       }
       return r;
@@ -585,7 +593,8 @@ document.addEventListener('DOMContentLoaded', function () {
       r.el.setAttribute('transform', 'translate(' + r.x + ',' + r.y + ')');
       var box = $(':scope > .box', r.el), t = toggleOf(r.el);
       if (box.tagName === 'rect') { box.setAttribute('width', r.w); box.setAttribute('height', r.h); }
-      if (t) t.setAttribute('transform', 'translate(' + (r.w - K.nodePadX - 20) + ',7)');
+      // A shape that does not grow keeps its toggle on it.
+      if (t) t.setAttribute('transform', 'translate(' + ((box.tagName === 'rect' ? r.w : +r.el.dataset.w) - K.nodePadX - 20) + ',7)');
     });
     $$(':scope > .e', fl).forEach(function (e, i) { e.setAttribute('d', ds[i]); });
     $$(':scope > .elabel', fl).forEach(function (t, i) { t.setAttribute('x', labels[i][0]); t.setAttribute('y', labels[i][1]); });
@@ -761,10 +770,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function query(v) { return v.filter.value.trim().toLowerCase(); }
 
+  // On the live page a step's state, as its entry words it, matches too.
   function walk(v, ul, q, all) {
     var any = false;
     Array.prototype.forEach.call(ul.children, function (li) {
-      var own = all || v.text.get(li.dataset.id).indexOf(q) >= 0;
+      var own = all || v.text.get(li.dataset.id).indexOf(q) >= 0 || (li.dataset.state || '').indexOf(q) >= 0;
       var sub = $(':scope > details > ul', li);
       var kids = sub ? walk(v, sub, q, own) : false;
       li.hidden = !(own || kids);
@@ -801,6 +811,8 @@ document.addEventListener('DOMContentLoaded', function () {
     e.preventDefault();
   });
 
+  // A state the live page painted can change what the filter matches.
+  document.addEventListener('looprail-update', function () { views.forEach(applyFilter); });
   document.addEventListener('click', function (e) { if (mode !== 'detail' && e.target.closest('a[href^="#step-"]')) listY = window.scrollY; }, true);
   window.addEventListener('hashchange', function () { route(true); });
   route(false);
