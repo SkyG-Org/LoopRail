@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,16 +52,17 @@ type statusWebRun struct {
 	cancel context.CancelFunc
 }
 
-// startStatusWeb runs status --web with args, with no browser. When hold is
-// set, the page waits to be fed until the test closes it, so a page can
-// connect before a finished run is replayed and the page ends.
-func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWebRun {
+// startStatusWeb runs status with flag, --web or --web2, and args, with no
+// browser. When hold is set, the page waits to be fed until the test closes
+// it, so a page can connect before a finished run is replayed and the page
+// ends.
+func startStatusWeb(t *testing.T, hold chan struct{}, flag string, args ...string) *statusWebRun {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &statusWebRun{code: make(chan int, 1), stderr: &lockedBuffer{}, cancel: cancel}
 	urls := make(chan string, 1)
 	go func() {
-		r.code <- statusWith(ctx, append([]string{"--web"}, args...), io.Discard, r.stderr, 5*time.Millisecond, webHooks{
+		r.code <- statusWith(ctx, append([]string{flag}, args...), io.Discard, r.stderr, 5*time.Millisecond, webHooks{
 			open: func(string) error { return errors.New("no browser here") },
 			serving: func(u string) {
 				urls <- u
@@ -101,6 +103,12 @@ func (r *statusWebRun) exit(t *testing.T) int {
 }
 
 func TestStatusWebFollowsAFinishedRun(t *testing.T) {
+	for _, flag := range []string{"--web", "--web2"} {
+		t.Run(flag, func(t *testing.T) { followAFinishedRun(t, flag) })
+	}
+}
+
+func followAFinishedRun(t *testing.T, flag string) {
 	for _, tc := range []struct {
 		name       string
 		code, want int
@@ -113,7 +121,7 @@ func TestStatusWebFollowsAFinishedRun(t *testing.T) {
 				t.Fatalf("run exit %d, want %d: %s", code, tc.want, stderr.String())
 			}
 			hold := make(chan struct{})
-			r := startStatusWeb(t, hold, dir)
+			r := startStatusWeb(t, hold, flag, dir)
 			page := follow(t, r.url)
 			page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 			close(hold)
@@ -186,8 +194,14 @@ func liveIs(name, text string) func(map[string]any) bool {
 }
 
 func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
+	for _, flag := range []string{"--web", "--web2"} {
+		t.Run(flag, func(t *testing.T) { followARunToItsEnd(t, flag) })
+	}
+}
+
+func followARunToItsEnd(t *testing.T, flag string) {
 	parent, child, dir := openStatusRun(t)
-	r := startStatusWeb(t, nil, dir)
+	r := startStatusWeb(t, nil, flag, dir)
 	page := follow(t, r.url)
 	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 
@@ -197,6 +211,9 @@ func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
 	page.find(t, "checks/probe running", stepIs("checks/probe", engine.Running))
 	child.rec.Note(map[string]any{"event": "question", "step": "probe", "ask": "Go on?"})
 	page.find(t, "the question", liveIs("checks/probe", "asks: Go on?"))
+	if code, _ := (&webRun{t: t, url: r.url}).post(map[string]any{"id": "1", "text": "yes"}); code != http.StatusConflict {
+		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)
+	}
 	child.rec.Note(map[string]any{"event": "answer", "step": "probe", "text": "yes"})
 	page.find(t, "the answer", liveIs("checks/probe", "answered: yes"))
 	child.set("probe", engine.Passed, map[string]any{"verdict": "fine"})
@@ -230,7 +247,7 @@ func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
 
 func TestStatusWebCtrlCLeavesTheRun(t *testing.T) {
 	_, _, dir := openStatusRun(t)
-	r := startStatusWeb(t, nil, dir)
+	r := startStatusWeb(t, nil, "--web", dir)
 	page := follow(t, r.url)
 	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 	r.cancel()
@@ -268,7 +285,7 @@ run = ["true"]
 	}
 	st.File, st.Project = "wf.toml", project
 	writeJSON(t, filepath.Join(dir, rundir.StateFile), st)
-	r := startStatusWeb(t, nil, "--project", t.TempDir(), dir)
+	r := startStatusWeb(t, nil, "--web", "--project", t.TempDir(), dir)
 	if got := r.exit(t); got != 1 {
 		t.Fatalf("exit %d, want 1; stderr:\n%s", got, r.stderr.String())
 	}
@@ -287,7 +304,11 @@ func TestStatusWebUsage(t *testing.T) {
 		{[]string{"status", "--web", "--json", "wf-abc"}, "usage"},
 		{[]string{"status", "--web", "--watch", "wf-abc"}, "usage"},
 		{[]string{"status", "--addr", "8080", "wf-abc"}, "usage"},
+		{[]string{"status", "--web2", "--web", "wf-abc"}, "usage: looprail status [--json | --watch | --web | --web2 [--addr address]]"},
+		{[]string{"status", "--web2", "--json", "wf-abc"}, "usage: looprail status [--json | --watch | --web | --web2 [--addr address]]"},
+		{[]string{"status", "--web2", "--watch", "wf-abc"}, "usage: looprail status [--json | --watch | --web | --web2 [--addr address]]"},
 		{[]string{"status", "--web", "--addr", "0.0.0.0:8080", "wf-abc"}, "is not a loopback address"},
+		{[]string{"status", "--web2", "--addr", "0.0.0.0:8080", "wf-abc"}, "is not a loopback address"},
 		{[]string{"status", "--web", "wf-abc"}, "from stdin"},
 	} {
 		var stderr bytes.Buffer

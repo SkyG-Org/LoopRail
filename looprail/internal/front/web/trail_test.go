@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 )
 
 func TestTrailKeepsTheLastLinesOfEveryStep(t *testing.T) {
-	w := New("127.0.0.1:1", "test", nil)
+	w := New(render.Classic, "127.0.0.1:1", "test", nil)
 	for i := range 12 {
 		w.Live(fmt.Sprintf("step%d", i%3), nil, engine.LiveLog, fmt.Sprintf("line %d", i))
 	}

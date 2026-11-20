@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/web"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 )
@@ -44,7 +45,11 @@ func webAddr(addr string) (string, error) {
 func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Writer, h webHooks) int {
 	var ran runFolder
 	var stopped bool
-	code := serveWeb(opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
+	design := render.Classic
+	if opts.web2 {
+		design = render.V2
+	}
+	code := serveWeb(design, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		code := runLooprail(ctx, opts, stdin, w, stderr, stderr, &ran)
 		stopped = ctx.Err() != nil && ran.dir != "" && rundir.HasCheckpoint(ran.dir)
 		if stopped {
@@ -58,9 +63,10 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 	return code
 }
 
-// serveWeb serves the page on addr while follow feeds it, and ends the page
-// with the exit code follow returns. what says what the page is for.
-func serveWeb(addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
+// serveWeb serves the page, drawn in design, on addr while follow feeds it,
+// and ends the page with the exit code follow returns. what says what the
+// page is for.
+func serveWeb(design render.Design, addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
 	addr, err := webAddr(addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -84,7 +90,7 @@ func serveWeb(addr, what string, stderr io.Writer, h webHooks, follow func(*web.
 	// opened is made once the page is up, and closed once the opener
 	// returns: $BROWSER may not return until the browser quits.
 	var opened chan struct{}
-	w := web.New(ln.Addr().String(), token, func(url string) {
+	w := web.New(design, ln.Addr().String(), token, func(url string) {
 		opened = make(chan struct{})
 		fmt.Fprintf(stderr, "looprail: following the run at %s\n", url)
 		if h.serving != nil {
