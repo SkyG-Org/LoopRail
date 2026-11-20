@@ -2,7 +2,8 @@
 // checks what live-line.js paints on the Line view: every state on a stop
 // of the main line and of a split lane, in words and in colour and with a
 // readable chip in both themes; the states kept when the line is redrawn;
-// a looprail step's progress and its items; the running stop marked and
+// a looprail step's progress and its items, with a total only once the run
+// reported the list; the running stop marked and
 // followed; a gate's hot return path and the second run it sent back; a
 // person's retry; and the Answer button.
 let linesDrawn = 0;
@@ -124,8 +125,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  all();
 
  // The items of a looprail step and its several executions.
+ // A count of items has a total only once the run reported the list.
  await send(step('docs', 'running', { items: [{ index: 0, status: 'passed' }, { index: 1, status: 'running' }, { index: 2, status: 'failed' }] }));
- check(note('docs').startsWith('1 of 3 items passed, 1 running, 1 failed'), 'the step with items says ' + JSON.stringify(note('docs')));
+ check(note('docs').startsWith('1 item passed, 1 running, 1 failed'), 'the step with items and no list says ' + JSON.stringify(note('docs')));
+ await send(step('docs', 'running', { labels: ['"a"', '"b"', '"c"', '"d"'], items: [{ index: 0, status: 'passed' }, { index: 1, status: 'running' }, { index: 2, status: 'failed' }] }));
+ check(note('docs').startsWith('1 of 4 items passed, 1 running, 1 failed'), 'the step with its list says ' + JSON.stringify(note('docs')));
  await send({ type: 'step', step: { name: 'docs[1]/post', path: 'docs/post', kind: 'mcp', status: 'running', loops: 1, started: at(1) } });
  click($('[data-act="in"]', stop('docs')));
  check(note('docs/post') === '2 executions', 'a stop of two executions says ' + JSON.stringify(note('docs/post')));
@@ -163,12 +167,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  // the stop it went back to is on its second run.
  check(!$('.rl-svg path.e.fail.hot'), 'a return path is hot before a gate failed');
  await send(step('join', 'failed', { loops: 2 }));
- await send(step('join', 'pending', { loops: 2, attempts: [{ kind: 'iteration', status: 'passed' }, { kind: 'retry', status: 'failed' }] }));
- await send(step('code', 'running', { loops: 2 }));
+ await send(step('join', 'pending', { loops: 2, attempts: [{ kind: 'iteration', loop: 1, status: 'passed' }, { kind: 'retry', loop: 2, status: 'failed' }] }));
+ await send(step('code', 'running', { loops: 2, cut: [1] }));
  check(stop('join').classList.contains('is-back') && note('join').startsWith('sent the run back'), 'join does not say it sent the run back: ' + note('join'));
  check($$('.rl-svg path.e.fail.hot').length === 1, 'the return path of join is not hot');
  check(note('code') === 'run 2', 'code says ' + JSON.stringify(note('code')));
- await send(step('join', 'running', { loops: 3, attempts: [{ kind: 'retry', status: 'failed' }] }));
+ await send(step('join', 'running', { loops: 3, attempts: [{ kind: 'retry', loop: 2, status: 'failed' }] }));
  check(!$('.rl-svg path.e.fail.hot'), 'the return path stays hot once the gate runs again');
 
  // A person's retry.

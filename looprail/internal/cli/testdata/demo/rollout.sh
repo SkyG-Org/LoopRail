@@ -1,8 +1,8 @@
 #!/bin/sh
 # rollout.sh STAGE ARGS...: one stage of the foreach demo's dummy rollout. Each
 # stage waits one to four seconds, prints what it did, and sets its outputs. It
-# deploys nothing. The probe of eu-west/b fails its first try on purpose, and
-# counts its tries in the run folder.
+# deploys nothing. The migrations check and the probe of eu-west/b fail their
+# first try on purpose, and count their tries in the run folder.
 stage=$1
 shift
 ms=$(( $(od -An -N2 -tu2 /dev/urandom) % 3001 + 1000 ))
@@ -25,6 +25,15 @@ case $stage in
       "hotfixes": []
     }' ;;
   check)
+    if [ "$1" = migrations ]; then
+      counter="$LOOPRAIL_CURRENT_RUN_DIR/check-migrations.tries"
+      tries=$(( $(cat "$counter" 2>/dev/null || echo 0) + 1 ))
+      echo "$tries" > "$counter"
+      if [ "$tries" = 1 ]; then
+        echo "preflight: migrations are behind on try $tries, so the run goes back to plan" >&2
+        exit 1
+      fi
+    fi
     echo "preflight: $1 is fine (waited ${ms}ms)" ;;
   build)
     echo "build: $1 built as registry.local/$1:2026.11 (waited ${ms}ms)"

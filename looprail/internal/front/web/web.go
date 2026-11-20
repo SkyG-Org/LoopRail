@@ -29,10 +29,12 @@ import (
 
 const (
 	recentEntries = 80
-	recentText    = 4000
-	trailLines    = 10
-	clientBuffer  = 1024
-	keepAlive     = 15 * time.Second
+	// itemEntries is how many lines each item of a for_each step keeps.
+	itemEntries  = 40
+	recentText   = 4000
+	trailLines   = 10
+	clientBuffer = 1024
+	keepAlive    = 15 * time.Second
 )
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -99,6 +101,9 @@ type runView struct {
 
 type attemptView struct {
 	Kind string `json:"kind"`
+	// Loop is the engine's run of the step the attempt was, as the step's
+	// Loops counts them; an item's attempts have none.
+	Loop int `json:"loop,omitempty"`
 	// Retry and Feedback say which retry of a person's the attempt was, and
 	// what they said.
 	Retry    int            `json:"retry,omitempty"`
@@ -111,12 +116,23 @@ type attemptView struct {
 	Error    string         `json:"error,omitempty"`
 	Outputs  map[string]any `json:"outputs,omitempty"`
 	Recent   []liveLine     `json:"recent,omitempty"`
+	// Outcome is a gate's, as rejected for one whose on_fail goes ahead.
+	Outcome string `json:"outcome,omitempty"`
+	// Labels and Lines are a for_each step's, as on stepView.
+	Labels []string           `json:"labels,omitempty"`
+	Lines  map[int][]liveLine `json:"lines,omitempty"`
+	Begun  map[int]time.Time  `json:"begun,omitempty"`
 }
 
 type stepView struct {
 	Attempts []attemptView `json:"attempts,omitempty"`
 	// Dropped is how many attempts after the first are no longer kept.
-	Dropped  int             `json:"dropped,omitempty"`
+	Dropped int `json:"dropped,omitempty"`
+	// Cut are the runs of the step, as Loops counts them, that the page
+	// heard start and that a send-back cut short, which no attempt keeps.
+	// A run the engine began that never started, as one that waited for a
+	// slot or was skipped, is in neither.
+	Cut      []int           `json:"cut,omitempty"`
 	Name     string          `json:"name"`
 	Path     string          `json:"path"`
 	Kind     string          `json:"kind,omitempty"`
@@ -139,11 +155,23 @@ type stepView struct {
 	Feedback string          `json:"feedback,omitempty"`
 	Items    []*itemView     `json:"items,omitempty"`
 	Recent   []liveLine      `json:"recent,omitempty"`
+	// Labels name the items of a for_each step's current loop by the values
+	// of each, as JSON, once the loop starts and its list is known. Lines
+	// are each item's own last lines, by index, so a long list keeps every
+	// item's stream where Recent keeps the step's last lines only.
+	Labels []string           `json:"labels,omitempty"`
+	Lines  map[int][]liveLine `json:"lines,omitempty"`
+	// Begun is when the page heard each item's first line: the engine
+	// reports no item's start, so an item that wrote nothing has none.
+	Begun map[int]time.Time `json:"begun,omitempty"`
 	// Tools counts the tool calls the step's agents started.
 	Tools int `json:"tools,omitempty"`
-	// labels name a for_each step's items by the values of each, by index.
-	each   []any
-	labels []string
+	// each is the list the labels were made from.
+	each []any
+	// again is when the page heard an item's first line after it settled:
+	// the start of its next try, which becomes its Begun once that try
+	// settles.
+	again map[int]time.Time
 }
 
 type itemView struct {
@@ -159,6 +187,12 @@ type itemView struct {
 	Model    string         `json:"model,omitempty"`
 	Output   string         `json:"output,omitempty"`
 	Tokens   *engine.Tokens `json:"tokens,omitempty"`
+	// Outputs are what the item wrote, as the engine keeps them; for a
+	// looprail step's item, what its run gave back.
+	Outputs map[string]any `json:"outputs,omitempty"`
+	// Ended is when the page heard the item settle, set only for an item
+	// whose start it heard, so the two time the item.
+	Ended *time.Time `json:"ended,omitempty"`
 }
 
 type liveLine struct {
@@ -302,25 +336,54 @@ func (w *Web) ChildChanged(ev engine.Event, st *engine.StepState) {
 	if ev.Kind != "" {
 		s.Kind = ev.Kind
 	}
+	if ev.Item == nil {
+		if s.Status == engine.Running && s.Started != nil && ev.Status == engine.Pending && ev.Started == nil {
+			s.Cut = append(s.Cut, s.Loops)
+		}
+		if kind := attemptKind(s.Status, s.Started, ev.Started); kind != "" {
+			s.Attempts = keepAttempt(s.Attempts, &s.Dropped, attemptView{Kind: kind, Loop: s.Loops, Status: s.Status, Started: s.Started, Finished: s.Finished, Output: s.Output, Error: s.Error,
+				Outputs: s.Outputs, Recent: slices.Clone(s.Recent), Items: s.Items, Retry: s.Retry, Feedback: s.Feedback, Outcome: s.Outcome, Labels: s.Labels, Lines: s.Lines, Begun: s.Begun})
+			s.Output, s.Input, s.Model = "", "", ""
+			s.Recent, s.Outputs, s.Items, s.Tokens, s.Labels, s.Lines, s.Begun, s.each, s.again = nil, nil, nil, nil, nil, nil, nil, nil, nil
+		}
+	}
 	// Every event of a loop shares its list's array, so only a new loop relabels.
+	// A new loop of an execution a reset cut short drops what that loop's
+	// items did, which no attempt keeps.
 	if st != nil && len(st.Each) > 0 && (len(s.each) != len(st.Each) || &s.each[0] != &st.Each[0]) {
+		if s.each != nil {
+			s.Items, s.Lines, s.Begun, s.again = nil, nil, nil, nil
+		}
 		s.label(st.Each)
 	}
 	if ev.Item != nil {
 		it := s.item(*ev.Item)
 		if kind := attemptKind(it.Status, it.Started, ev.Started); kind != "" {
-			it.Attempts = keepAttempt(it.Attempts, &it.Dropped, attemptView{Kind: kind, Status: it.Status, Started: it.Started, Finished: it.Finished, Output: it.Output, Error: it.Error})
-			it.Output = ""
+			it.Attempts = keepAttempt(it.Attempts, &it.Dropped, attemptView{Kind: kind, Status: it.Status, Started: it.Started, Finished: it.Finished, Output: it.Output, Error: it.Error, Outputs: it.Outputs})
+			it.Output, it.Outputs, it.Ended = "", nil, nil
+			// The new try is timed from its own first line, when the page
+			// heard one, and not from the first try's.
+			if t, ok := s.again[*ev.Item]; ok {
+				s.Begun[*ev.Item] = t
+			} else {
+				delete(s.Begun, *ev.Item)
+			}
+			delete(s.again, *ev.Item)
 		}
 		it.Status, it.Error, it.Outcome = ev.Status, ev.Error, ev.Outcome
 		it.Started, it.Finished = ev.Started, ev.Finished
 		it.Model, it.Output, it.Tokens = cmpStr(ev.Model, it.Model), cmpStr(ev.Output, it.Output), cmpTokens(ev.Tokens, it.Tokens)
-	} else {
-		if kind := attemptKind(s.Status, s.Started, ev.Started); kind != "" {
-			s.Attempts = keepAttempt(s.Attempts, &s.Dropped, attemptView{Kind: kind, Status: s.Status, Started: s.Started, Finished: s.Finished, Output: s.Output, Error: s.Error, Outputs: s.Outputs, Recent: slices.Clone(s.Recent), Items: s.Items, Retry: s.Retry, Feedback: s.Feedback})
-			s.Output, s.Input, s.Model = "", "", ""
-			s.Recent, s.Outputs, s.Items, s.Tokens = nil, nil, nil, nil
+		if begun, ok := s.Begun[*ev.Item]; ok && ev.Status != engine.Pending && ev.Status != engine.Running && it.Ended == nil {
+			now := time.Now().UTC()
+			if now.Before(begun) {
+				now = begun
+			}
+			it.Ended = &now
 		}
+		if st != nil && *ev.Item < len(st.Items) && st.Items[*ev.Item].Index == *ev.Item && st.Items[*ev.Item].Outputs != nil {
+			it.Outputs = st.Items[*ev.Item].Outputs
+		}
+	} else {
 		was, loops, retry := s.Status, s.Loops, s.Retry
 		s.Status, s.Loops, s.Accepted, s.Error, s.Outcome = ev.Status, ev.Loops, ev.Accepted, ev.Error, ev.Outcome
 		s.Retry, s.Feedback = ev.Retry, ev.Feedback
@@ -400,7 +463,8 @@ func keepAttempt(attempts []attemptView, dropped *int, a attemptView) []attemptV
 
 // attemptKind says whether an event starts a new execution after a settled
 // one: a retry after a failure, or a loop's next iteration after a pass. A
-// running step sent back to pending, as a reset does, is the same execution.
+// running step sent back to pending, as a reset does, is cut short: no
+// attempt keeps it, and its step's Cut names its run.
 func attemptKind(status string, old, next *time.Time) string {
 	if old == nil || next != nil && old.Equal(*next) {
 		return ""
@@ -445,27 +509,37 @@ func (s *stepView) item(i int) *itemView {
 		}
 	}
 	it := &itemView{Index: i, Status: engine.Pending}
-	if i < len(s.labels) {
-		it.Label = s.labels[i]
+	if i < len(s.Labels) {
+		it.Label = s.Labels[i]
 	}
 	s.Items = append(s.Items, it)
 	slices.SortFunc(s.Items, func(a, b *itemView) int { return a.Index - b.Index })
 	return it
 }
 
+// settled is whether item i of s has passed, failed or been skipped.
+func (s *stepView) settled(i int) bool {
+	for _, it := range s.Items {
+		if it.Index == i {
+			return it.Status == engine.Passed || it.Status == engine.Failed || it.Status == engine.Skipped
+		}
+	}
+	return false
+}
+
 // label names the items of s by the values in each, as JSON.
 func (s *stepView) label(each []any) {
-	s.each, s.labels = each, make([]string, len(each))
+	s.each, s.Labels = each, make([]string, len(each))
 	for i, v := range each {
 		b, err := json.Marshal(v)
 		if err != nil {
 			b = fmt.Append(nil, v)
 		}
-		s.labels[i] = string(b)
+		s.Labels[i] = string(b)
 	}
 	for _, it := range s.Items {
-		if it.Index < len(s.labels) {
-			it.Label = s.labels[it.Index]
+		if it.Index < len(s.Labels) {
+			it.Label = s.Labels[it.Index]
 		}
 	}
 }
@@ -484,16 +558,40 @@ func (w *Web) line(s *stepView, step string, item *int, kind engine.LiveKind, te
 		s.Tools++
 	}
 	chunk := kind == engine.LiveThought || kind == engine.LiveMessage
-	if n := len(s.Recent); chunk && n > 0 && s.Recent[n-1].Kind == string(kind) && sameItem(s.Recent[n-1].Item, item) {
-		s.Recent[n-1].Text = tail(s.Recent[n-1].Text + text)
-	} else {
-		s.Recent = append(s.Recent, liveLine{Item: item, Kind: string(kind), Text: tail(text)})
-		if len(s.Recent) > recentEntries {
-			s.Recent = slices.Delete(s.Recent, 0, len(s.Recent)-recentEntries)
+	s.Recent = keepLine(s.Recent, item, kind, text, chunk, recentEntries)
+	if item != nil {
+		if s.Lines == nil {
+			s.Lines = map[int][]liveLine{}
+		}
+		s.Lines[*item] = keepLine(s.Lines[*item], item, kind, text, chunk, itemEntries)
+		if _, ok := s.Begun[*item]; !ok && kind != liveDecision {
+			if s.Begun == nil {
+				s.Begun = map[int]time.Time{}
+			}
+			s.Begun[*item] = time.Now().UTC()
+		} else if _, ok := s.again[*item]; !ok && kind != liveDecision && s.settled(*item) {
+			if s.again == nil {
+				s.again = map[int]time.Time{}
+			}
+			s.again[*item] = time.Now().UTC()
 		}
 	}
 	w.keepTrail(step, item, kind, text, chunk)
 	w.broadcast(message{Type: "live", Name: step, Line: &liveLine{Item: item, Kind: string(kind), Text: text}})
+}
+
+// keepLine adds a live line to lines, joining a chunk to the line it goes
+// on, and keeps the last most.
+func keepLine(lines []liveLine, item *int, kind engine.LiveKind, text string, chunk bool, most int) []liveLine {
+	if n := len(lines); chunk && n > 0 && lines[n-1].Kind == string(kind) && sameItem(lines[n-1].Item, item) {
+		lines[n-1].Text = tail(lines[n-1].Text + text)
+		return lines
+	}
+	lines = append(lines, liveLine{Item: item, Kind: string(kind), Text: tail(text)})
+	if len(lines) > most {
+		lines = slices.Delete(lines, 0, len(lines)-most)
+	}
+	return lines
 }
 
 // keepTrail adds a live line to the run's trail, joining a chunk to the

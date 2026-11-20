@@ -1,0 +1,183 @@
+// live-model.js reads, for the rows of the Line view, what the run reports
+// of each for_each step's items and of every step's runs: an item's label,
+// state, time, last line and outputs; the runs a step kept; how often a
+// gate sent its run back; and the loops back inside an item's own run. It
+// invents nothing: an item exists once the run reported its step's list,
+// and a total is only a total the run produced. It also holds what the
+// reader opened, closed, filtered and chose on the rows, as
+// window.looprailItems.
+//
+//   record(v, sel)      The run of step view v shown: the current one, or
+//                       the earlier one kept at v.attempts[sel].
+//   runs(v)             The runs of v the page can show, oldest first.
+//   said(r)             A run of runs(v) in words, as run 2, retry 1.
+//   pick(cv, rec)       The run of a child's view cv that ran in rec.
+//   indices(rec, rail)  The items of the run rec, by index.
+//   item(rec, i, rail)  What the row of item i shows.
+//   state(rec, name)    The state of the run rec of the step name.
+//   backs(v, rec)       How often the gate of v sent its run back.
+//   loops(prefix, rec)  The gates under prefix that sent their run back.
+//   human(name, base)   The steps and items of name below base, in words.
+//   label(raw, i)       An item's name from its value as JSON.
+//   on(key, dflt), flip(key, now), sel, filters   What the reader chose.
+window.looprailItems = (function () {
+  'use strict';
+  var L = window.looprailLive;
+  var SETTLED = { passed: 1, failed: 1, skipped: 1 };
+  var toggles = new Map(), sel = new Map(), filters = new Map();
+
+  function given(x) { return x !== undefined && x !== null; }
+  function time(t) { return t ? Date.parse(t) : NaN; }
+
+  function record(v, at) {
+    if (!v) return null;
+    var a = given(at) && v.attempts && v.attempts[at], src = a || v;
+    return {
+      v: v, cur: !a, sel: a ? at : null, status: src.status, labels: src.labels || null, items: src.items || [], lines: src.lines || {},
+      begun: src.begun || {}, recent: src.recent || [], started: src.started, finished: src.finished, outputs: src.outputs,
+      error: src.error, output: src.output, outcome: src.outcome, retry: src.retry || 0, feedback: src.feedback, src: src
+    };
+  }
+
+  // runs lists { sel, n, retry, status } for each run of v kept, and the
+  // current one last. n is the engine's run of the step, which the server
+  // gives each kept run, and retry the person's retry within it. A step
+  // sent back and not yet started again waits for its next run, which the
+  // engine counts on when it starts it; a person's retry stays in its run.
+  function runs(v) {
+    var a = (v && v.attempts) || [];
+    if (!a.length) return [];
+    var last = a[a.length - 1], next = v.status === 'pending' && !v.started && !((v.retry || 0) > (last.retry || 0));
+    return a.map(function (x, i) { return { sel: i, n: x.loop, retry: x.retry || 0, status: x.status }; })
+      .concat([{ sel: null, n: next ? v.loops + 1 : v.loops, retry: next ? 0 : v.retry || 0, status: v.status }]);
+  }
+
+  function said(r) { return 'run ' + r.n + (r.retry ? ', retry ' + r.retry : ''); }
+
+  // pick is the current run of a child's view for the current run of its
+  // parent, else the latest kept run that started within the parent's.
+  function pick(cv, rec) {
+    if (!cv) return null;
+    if (!rec || rec.cur) return record(cv, null);
+    var from = time(rec.started), to = time(rec.finished), all = (cv.attempts || []).concat([cv]);
+    if (isNaN(from)) return null;
+    for (var i = all.length - 1; i >= 0; i--) {
+      var s = time(all[i].started);
+      if (s >= from - 1000 && (isNaN(to) || s <= to + 1000)) return record(cv, i < all.length - 1 ? i : null);
+    }
+    return null;
+  }
+
+  function label(raw, i) {
+    if (!given(raw)) return 'item ' + i;
+    var v;
+    try { v = JSON.parse(raw); } catch (e) { return raw; }
+    // An object is named by its short words, as eu-west/b for a region
+    // and a zone, leaving out a long one such as an image's name.
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      var words = Object.keys(v).map(function (k) { return v[k]; }).filter(function (x) { return typeof x === 'string' || typeof x === 'number'; }).map(String);
+      var short = words.filter(function (x) { return x.length <= 20; });
+      return short.length ? short.slice(0, 3).join('/') : words.length ? words[0] : raw;
+    }
+    return typeof v === 'string' ? v : raw;
+  }
+
+  function under(prefix) { return L.all().filter(function (v) { return v.name.indexOf(prefix) === 0; }); }
+
+  // asks is whether an open request names the step name, an item i of it,
+  // or a step of that item's run.
+  function asks(name, i) {
+    return L.requests().some(function (r) {
+      if (!r.step) return false;
+      if (!given(i)) return r.step === name || r.step.indexOf(name + '[') === 0 || r.step.indexOf(name + '/') === 0;
+      return r.step === name && r.item === i || r.step.indexOf(name + '[' + i + ']/') === 0;
+    });
+  }
+
+  function indices(rec, rail) {
+    if (rec.labels) return rec.labels.map(function (x, i) { return i; });
+    var seen = {};
+    rec.items.forEach(function (it) { seen[it.index] = 1; });
+    Object.keys(rec.lines).forEach(function (k) { seen[k] = 1; });
+    if (rail && rec.cur) {
+      var at = rec.v.name + '[';
+      under(at).forEach(function (v) { var m = /^(\d+)\]\//.exec(v.name.slice(at.length)); if (m) seen[m[1]] = 1; });
+    }
+    return Object.keys(seen).map(Number).sort(function (a, b) { return a - b; });
+  }
+
+  function firstLine(t) { return String(t || '').split('\n')[0]; }
+
+  function item(rec, i, rail) {
+    var it = rec.items.filter(function (x) { return x.index === i; })[0] || null, name = rec.v.name;
+    var kids = rail ? under(name + '[' + i + ']/').map(function (cv) { return pick(cv, rec); }).filter(Boolean) : [];
+    var st = it ? it.status : 'pending', from = rec.begun[i] || null, to = it && it.ended || null, lines = rec.lines[i] || [];
+    kids.forEach(function (k) { if (k.started && (!from || time(k.started) < time(from))) from = k.started; });
+    var ran = rail ? kids.some(function (k) { return k.started; }) : lines.length > 0;
+    if (!SETTLED[st]) st = ran && rec.cur && rec.status === 'running' ? 'running' : 'pending';
+    if (SETTLED[st] && !to) kids.forEach(function (k) { if (k.finished && (!to || time(k.finished) > time(to))) to = k.finished; });
+    if (rec.cur && asks(name, i)) st = 'asking';
+    var said = lines.filter(function (l) { return l.kind !== 'decision'; }).pop();
+    // An item the engine cancelled when another failed fails with the
+    // context's error: it was stopped, not wrong.
+    var stopped = st === 'failed' && /context canceled/.test(it && it.error || '');
+    return {
+      index: i, raw: rec.labels ? rec.labels[i] : it && it.label, label: label(rec.labels ? rec.labels[i] : it && it.label, i), status: st,
+      notRun: st === 'pending' && !!SETTLED[rec.status], from: from, to: SETTLED[st] ? to : null,
+      stopped: stopped, last: stopped ? 'stopped when another item failed' : it && it.error ? firstLine(it.error).replace(/^run\[\d+\] \(.*?\):? /, '') : said ? firstLine(said.text) : '', error: it && it.error, outcome: it && it.outcome,
+      outputs: it && it.outputs, lines: lines, retries: it && it.attempts ? it.attempts.length + (it.dropped || 0) : 0
+    };
+  }
+
+  function state(rec, name) {
+    if (!rec) return 'pending';
+    if (rec.cur && asks(name)) return 'asking';
+    return rec.status || 'pending';
+  }
+
+  // backs counts the runs of the gate of v that sent its run back: each
+  // kept run that failed, or was rejected by a gate whose on_fail goes
+  // ahead, and was not followed by a person's retry; within the run rec of
+  // a parent, when rec is an earlier one. more is set when runs are no
+  // longer kept, so the count is at least n.
+  function backs(v, rec) {
+    var a = (v && v.attempts) || [], n = 0, last = null, from = rec && !rec.cur ? time(rec.started) : NaN, to = rec && !rec.cur ? time(rec.finished) : NaN;
+    a.forEach(function (x, i) {
+      var next = a[i + 1] || v, s = time(x.started);
+      if (!isNaN(from) && !(s >= from - 1000 && (isNaN(to) || s <= to + 1000))) return;
+      if ((x.status === 'failed' || x.outcome === 'rejected') && !((next.retry || 0) > (x.retry || 0))) { n++; last = { sel: i, run: x }; }
+    });
+    return { n: n, more: !!(v && v.dropped), last: last };
+  }
+
+  function loops(prefix, rec) {
+    var line = window.looprailLine, out = [];
+    under(prefix).forEach(function (v) {
+      var s = line.stepAt(v.path);
+      if (!s || !s.onFail) return;
+      var b = backs(v, rec);
+      if (b.n) out.push({ v: v, step: s, to: line.step(s.onFail.to), n: b.n, more: b.more, max: s.onFail.loops });
+    });
+    return out;
+  }
+
+  function human(name, base) {
+    var parts = name.slice(base.length).split('/'), at = base, out = [];
+    parts.forEach(function (p) {
+      var m = /^(.*)\[(\d+)\]$/.exec(p);
+      if (!m) { out.push(p); at += p + '/'; return; }
+      var v = L.step(at + m[1]), i = +m[2];
+      out.push(m[1] + ' ' + label(v && v.labels ? v.labels[i] : null, i));
+      at += p + '/';
+    });
+    return out.join(' › ');
+  }
+
+  function on(key, dflt) { return toggles.has(key) ? toggles.get(key) : !!dflt; }
+  function flip(key, now) { toggles.set(key, !now); }
+
+  return {
+    record: record, runs: runs, said: said, pick: pick, indices: indices, item: item, state: state, backs: backs, loops: loops,
+    human: human, label: label, settled: function (st) { return !!SETTLED[st]; }, on: on, flip: flip, sel: sel, filters: filters
+  };
+})();
