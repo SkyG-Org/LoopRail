@@ -1,8 +1,8 @@
 // v2.js drives the V2 page in a headless browser and marks the body
 // data-test="passed" when every check holds. The page is the fixtures'
-// folder, or with ?page=file ship.toml alone. The folder's run ends by
-// reloading the page with ?phase=reload, to check that the theme it chose
-// survived.
+// folder, or with ?page=file ship.toml alone. The folder's run ends with the
+// dark theme chosen; the test then opens the folder again with ?phase=reload
+// in the same profile, to check that the choice survived.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 window.addEventListener('error', e => { document.body.dataset.failure = e.message + ' at ' + e.lineno; });
 const query = new URLSearchParams(location.search);
@@ -157,7 +157,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   click(toggle);
   check(document.documentElement.dataset.theme === 'light' && localStorage.getItem('looprail-theme') === 'light', 'the theme button did not switch back');
   click(toggle);
-  location.replace(location.pathname + '?phase=reload');
+  check(localStorage.getItem('looprail-theme') === 'dark', 'the theme button did not save dark again');
+  document.body.dataset.test = 'passed';
  } catch (e) {
   document.body.dataset.failure = e.message;
  }
