@@ -130,7 +130,7 @@ export def registry [] {
     }
     nix-format: {|c|
       cd $c.root
-      let files = glob **/*.nix | path relative-to $c.root | where {|p| $p !~ '(^|/)(\.git|\.direnv|\.worktrees|\.tmp|vendor|result)/' } | sort
+      let files = nix-files $c.root
       if ($files | is-not-empty) { logged $c.log nixpkgs-fmt --check ...$files | ignore }
     }
     vet: {|c| cd ($c.root | path join looprail); logged $c.log go vet ./... | ignore }
