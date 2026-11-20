@@ -2,6 +2,7 @@ package logs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,8 +110,8 @@ func TestSearchPagesNewestFirst(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("search %v", got)
 	}
-	if _, err := Search(dir, Filter{}, "nonsense!", 4); err == nil {
-		t.Error("a bad cursor gives no error")
+	if _, err := Search(dir, Filter{}, "nonsense!", 4); !errors.Is(err, ErrCursor) {
+		t.Errorf("a bad cursor gives %v", err)
 	}
 }
 

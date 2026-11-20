@@ -75,6 +75,9 @@ func (f Filter) Match(r Record) bool {
 	return f.Text == "" || strings.Contains(strings.ToLower(r.Text), strings.ToLower(f.Text))
 }
 
+// ErrCursor is what Search fails with when before is not a cursor it gave.
+var ErrCursor = errors.New("logs: bad cursor")
+
 // Page is one page of Search: its records, newest first, and the cursor
 // of the page after it, "" when there is none.
 type Page struct {
@@ -237,7 +240,7 @@ func decodeCursor(s string) (entry, error) {
 		err = json.Unmarshal(b, &c)
 	}
 	if err != nil {
-		return entry{}, fmt.Errorf("logs: bad cursor %q", s)
+		return entry{}, fmt.Errorf("%w %q", ErrCursor, s)
 	}
 	return entry{rec: Record{At: c.At, Seq: c.Seq}, folder: &runFolder{rel: c.Folder}}, nil
 }
