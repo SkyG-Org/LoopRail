@@ -26,7 +26,7 @@ type Checkpoint struct {
 	SpecVersion string `json:"spec_version,omitempty"`
 	// Files holds the hash of every looprail file the run references, by
 	// the path it is referenced with, and SpecVersions the spec_version of
-	// each that has one. A missing version means the file is unversioned.
+	// each that has one.
 	Files        map[string]string `json:"files,omitempty"`
 	SpecVersions map[string]string `json:"spec_versions,omitempty"`
 	// Briefs is always written, so a nil map means an older build saved it.
@@ -158,22 +158,16 @@ func (c *Checkpoint) Mismatch(now Checkpoint) string {
 }
 
 func mainChanged(was, is string) string {
-	if was == is {
+	if was == is || was == "" || is == "" {
 		return "the looprail file changed since the checkpoint"
 	}
 	return "the looprail" + changed(was, is) + " since the checkpoint"
 }
 
-// changed says how a file's spec version moved, a missing one being
-// unversioned.
+// changed says how a file's spec version moved, when both are known.
 func changed(was, is string) string {
-	switch {
-	case was == is:
+	if was == is || was == "" || is == "" {
 		return " changed"
-	case was == "":
-		return " changed from unversioned to spec " + is
-	case is == "":
-		return " changed from spec " + was + " to unversioned"
 	}
 	return " changed from spec " + was + " to " + is
 }

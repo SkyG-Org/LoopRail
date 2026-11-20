@@ -7,7 +7,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | LRP | Title | Status | Type | Since | `page` |
 |---|---|---|---|---|---|
 | [LRP-0000](0000.md) | Spec proposals | implemented | clarification | 0.1.0 | `proposals/0000` |
-| [LRP-0001](0001.md) | Spec versioning | implemented | breaking | 0.1.0 | `proposals/0001` |
+| [LRP-0001](0001.md) | Spec versioning | implemented | feature | 0.1.0 | `proposals/0001` |
 | [LRP-0002](0002.md) | The file format | implemented | feature | 0.1.0 | `proposals/0002` |
 | [LRP-0003](0003.md) | Config | implemented | feature | 0.1.0 | `proposals/0003` |
 | [LRP-0004](0004.md) | Inputs | implemented | feature | 0.1.0 | `proposals/0004` |
@@ -35,6 +35,4 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 
 A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.
 
-| Guide | From | To | LRPs | `page` |
-|---|---|---|---|---|
-| [Migrating to 0.1.0](../migrations/0.1.0.md) | unversioned | 0.1.0 | [LRP-0001](0001.md) | `migrations/0.1.0` |
+No version has a guide yet.

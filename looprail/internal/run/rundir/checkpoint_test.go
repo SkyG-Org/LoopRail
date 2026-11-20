@@ -45,10 +45,10 @@ func TestMismatchSpecVersions(t *testing.T) {
 			"the looprail file changed since the checkpoint"},
 		{"new version", Checkpoint{Hash: "x", SpecVersion: "0.2.0", Files: map[string]string{"a.toml": "1", "b.toml": "2"}, SpecVersions: map[string]string{"a.toml": "0.1.0"}},
 			"the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint"},
-		{"unversioned", Checkpoint{Hash: "x", Files: map[string]string{"a.toml": "1", "b.toml": "2"}, SpecVersions: map[string]string{"a.toml": "0.1.0"}},
-			"the looprail changed from spec 0.1.0 to unversioned since the checkpoint"},
+		{"no version", Checkpoint{Hash: "x", Files: map[string]string{"a.toml": "1", "b.toml": "2"}, SpecVersions: map[string]string{"a.toml": "0.1.0"}},
+			"the looprail file changed since the checkpoint"},
 		{"referenced", Checkpoint{Hash: "h", SpecVersion: "0.1.0", Files: map[string]string{"a.toml": "9", "b.toml": "8"}, SpecVersions: map[string]string{"a.toml": "0.2.0", "b.toml": "0.1.0"}},
-			"the referenced looprail a.toml changed from spec 0.1.0 to 0.2.0 since the checkpoint; the referenced looprail b.toml changed from unversioned to spec 0.1.0 since the checkpoint"},
+			"the referenced looprail a.toml changed from spec 0.1.0 to 0.2.0 since the checkpoint; the referenced looprail b.toml changed since the checkpoint"},
 	}
 	for _, tt := range tests {
 		tt.now.Briefs = map[string]string{}
@@ -69,7 +69,7 @@ func TestCheckpointWithoutSpecVersionsLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := Checkpoint{Hash: "x", SpecVersion: "0.1.0", Files: map[string]string{"a.toml": "2"}, SpecVersions: map[string]string{"a.toml": "0.1.0"}, Briefs: map[string]string{}, Inputs: map[string]any{}}
-	want := "the looprail changed from unversioned to spec 0.1.0 since the checkpoint; the referenced looprail a.toml changed from unversioned to spec 0.1.0 since the checkpoint"
+	want := "the looprail file changed since the checkpoint; the referenced looprail a.toml changed since the checkpoint"
 	if got := cp.Mismatch(now); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}

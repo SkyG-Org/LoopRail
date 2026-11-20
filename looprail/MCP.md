@@ -179,12 +179,12 @@ Return the guide to running, writing, updating, stopping and resuming looprails,
 
 ### `get_looprail_migration`
 
-Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, or from unversioned when it has no [metadata], in order; it reads only that, so it works on a file that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource looprail://spec/migrations/<version>. The answer ends with the call to make next.
+Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, in order; it reads only that, so it works on a file that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource looprail://spec/migrations/<version>. The answer ends with the call to make next.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
-| `file` | no | string | a looprail file, absolute or relative to the project folder: returns every guide from the spec_version it declares, or from unversioned when it has no [metadata], to the spec this looprail reads |
-| `from` | no | string | without file, the spec version to move from, such as 0.1.0, or unversioned for a file with no [metadata] |
+| `file` | no | string | a looprail file, absolute or relative to the project folder: returns every guide from the spec_version it declares to the spec this looprail reads |
+| `from` | no | string | without file, the spec version to move from, such as 0.1.0 |
 | `to` | no | string | with from, the spec version to move to; the one this looprail reads when left out |
 
 ```json
@@ -229,7 +229,7 @@ The server checks the looprail folders every two seconds, and before each `tools
 | --- | --- |
 | `looprail://spec` | The index of the looprail file format, the same text as `looprail spec`: what a looprail is, a first looprail, and every page with its resource. |
 | `looprail://spec/<page>` | One page of the format, such as `looprail://spec/kinds/api`, the same text as `looprail spec <page>`. The server lists one resource per page. |
-| `looprail://spec/migrations/<version>` | The guide that moves a file to a breaking spec version, such as `looprail://spec/migrations/0.1.0`. `get_looprail_migration` returns the guides a file needs. |
+| `looprail://spec/migrations/<version>` | The guide that moves a file to a breaking spec version, such as `looprail://spec/migrations/1.0.0` once there is one. `get_looprail_migration` returns the guides a file needs. |
 | `looprail://spec/proposals/<NNNN>` | One spec proposal, an LRP, such as `looprail://spec/proposals/0001`. |
 | `looprail://guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
 

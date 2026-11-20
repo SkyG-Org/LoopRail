@@ -29,7 +29,6 @@ A looprail file, as TOML decodes it or as JSON writes it.
 
 - Required, with `spec_version` and `name` set.
 - A top-level `name` or `description` is an unknown field.
-- A file with a top-level `name` and no `[metadata]` follows the unversioned spec from before 0.1.0. It fails with one error pointing to [Migrating to 0.1.0](migrations/0.1.0.md).
 
 ### Metadata fields
 
@@ -67,7 +66,7 @@ run = ["echo hello"]
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
 - A higher version or a newer major needs a newer looprail.
-- An older major needs migrating first.
+- An older major needs migrating first, with the [migration guides](proposals/README.md#migration-guides).
 - Each looprail a `looprail` step runs is checked against its own `spec_version`.
 
 **Since.** Every field and kind has the version it entered the format in.

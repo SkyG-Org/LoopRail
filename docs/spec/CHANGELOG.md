@@ -7,7 +7,7 @@ The LRPs each version of the spec implemented, the newest version first. [Propos
 ## Version 0.1.0
 
 - [LRP-0000: Spec proposals](proposals/0000.md), clarification.
-- [LRP-0001: Spec versioning](proposals/0001.md), breaking, with the guide [Migrating to 0.1.0](migrations/0.1.0.md).
+- [LRP-0001: Spec versioning](proposals/0001.md), feature.
 - [LRP-0002: The file format](proposals/0002.md), feature.
 - [LRP-0003: Config](proposals/0003.md), feature.
 - [LRP-0004: Inputs](proposals/0004.md), feature.

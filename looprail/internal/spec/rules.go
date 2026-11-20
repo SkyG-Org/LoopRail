@@ -19,7 +19,6 @@ var (
 	ruleConfigKey     = rules.New(rules.File, "config-unknown-key", "`[config]` sets a key the table does not have.", "%q is not a config key; use enable_nix")
 	ruleMetadataKey   = rules.New(rules.File, "metadata-unknown-key", "`[metadata]` sets a key the table does not have.", "%q is not a metadata key; use spec_version, name or description")
 	ruleMetaRequired  = rules.New(rules.File, "metadata-required", "The file has no `[metadata]` table.", "is required")
-	ruleUnversioned   = rules.New(rules.File, "spec-unversioned", "The file sets `name` at the top level and has no `[metadata]`: it follows the unversioned spec from before 0.1.0.", "this file follows the unversioned spec from before 0.1.0; move name and description under [metadata] and add spec_version = \"0.1.0\". See migration 0.1.0")
 	ruleSpecRequired  = rules.New(rules.File, "spec-version-required", "`[metadata]` has no `spec_version`, or a blank one.", "is required; add spec_version = %q")
 	ruleSpecFormat    = rules.New(rules.File, "spec-version-format", "`spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`.", "%q is not MAJOR.MINOR.PATCH, such as %q")
 	ruleSpecTooNew    = rules.New(rules.File, "spec-too-new", "`spec_version` has the major this looprail reads, but is higher than the version it supports.", "this file needs spec %s; this looprail supports up to %s, so upgrade looprail")

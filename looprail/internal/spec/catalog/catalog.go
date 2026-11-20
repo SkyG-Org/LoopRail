@@ -343,7 +343,6 @@ func describe(in spec.Input) string {
 // or the top level, or its file name when neither can be read.
 func nameOf(path string) string {
 	var f struct {
-		Name     string `toml:"name" json:"name"`
 		Metadata struct {
 			Name string `toml:"name" json:"name"`
 		} `toml:"metadata" json:"metadata"`
@@ -355,10 +354,8 @@ func nameOf(path string) string {
 			toml.Unmarshal(data, &f)
 		}
 	}
-	for _, name := range []string{f.Metadata.Name, f.Name} {
-		if strings.TrimSpace(name) != "" {
-			return name
-		}
+	if strings.TrimSpace(f.Metadata.Name) != "" {
+		return f.Metadata.Name
 	}
 	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 }

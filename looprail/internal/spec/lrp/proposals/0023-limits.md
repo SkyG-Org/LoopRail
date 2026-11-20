@@ -56,6 +56,6 @@ max_parallel = 4
 
 ## Compatibility
 
-This LRP records a part of the format as it stood in 0.1.0, the first versioned spec, and changes no file. Unversioned files from before 0.1.0 used it the same way; only the `[metadata]` table of [LRP-0001](#lrp-0001-spec-versioning) is new.
+This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.
 
 Before 0.1.0 was final, a named agent's session held its slot while idle. Every file that loaded still loads and means the same, but a run of it may now run more named-agent steps over its life, never more than `max_parallel` at once. A file that sized `max_parallel` at two per item to leave room for paused sessions may lower it.

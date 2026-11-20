@@ -80,14 +80,14 @@ func (d Design) Live(f *spec.File, base string) ([]byte, error) {
 }
 
 // Folder renders the files of the folder at path as one page, in the
-// Classic design. A run block's path is relative to base, as it was when the
-// files loaded.
+// Classic design. A looprail step's path is relative to base, as it was
+// when the files loaded.
 func Folder(path, base string, entries []Entry) ([]byte, error) {
 	return Classic.Folder(path, base, entries)
 }
 
-// Folder renders the files of the folder at path as one page. A run
-// block's path is relative to base, as it was when the files loaded.
+// Folder renders the files of the folder at path as one page. A looprail
+// step's path is relative to base, as it was when the files loaded.
 func (d Design) Folder(path, base string, entries []Entry) ([]byte, error) {
 	return execute(newFolderDoc(path, base, entries, d))
 }

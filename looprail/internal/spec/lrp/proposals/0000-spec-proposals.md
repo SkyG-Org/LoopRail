@@ -38,7 +38,7 @@ The body has no title of its own, since the generator writes one from `title`, a
 - **Compatibility**: which files still load, and which fail or change meaning.
 - **Migration**, for a breaking LRP: what a file must change, in short. The full steps are in the migration guide.
 
-Each breaking version has a migration guide, `looprail/internal/spec/lrp/migrations/<version>.md`, whose front matter holds `to` (its version, which names the file), `from` (the version before it, empty for unversioned files) and `lrp` (the breaking LRPs it covers, separated by commas). It says what changed and why, shows files before and after in TOML and JSON, and lists the steps to move a file by hand. There is no command that rewrites a file.
+Each breaking version has a migration guide, `looprail/internal/spec/lrp/migrations/<version>.md`, whose front matter holds `to` (its version, which names the file), `from` (the version before it) and `lrp` (the breaking LRPs it covers, separated by commas). It says what changed and why, shows files before and after in TOML and JSON, and lists the steps to move a file by hand. There is no command that rewrites a file.
 
 ### The life of an LRP
 

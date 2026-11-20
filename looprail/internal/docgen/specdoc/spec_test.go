@@ -434,10 +434,9 @@ func TestProposalsArePages(t *testing.T) {
 		byName[p.Name] = p
 	}
 	for name, want := range map[string]string{
-		"proposals":        "| [LRP-0001](0001.md) |",
-		"proposals/0001":   "## Motivation (LRP-0001)",
-		"migrations/0.1.0": "## Steps (to 0.1.0)",
-		"changelog":        "# Changelog",
+		"proposals":      "| [LRP-0001](0001.md) |",
+		"proposals/0001": "## Motivation (LRP-0001)",
+		"changelog":      "# Changelog",
 	} {
 		p, ok := byName[name]
 		if !ok {
@@ -448,15 +447,14 @@ func TestProposalsArePages(t *testing.T) {
 			t.Errorf("the page %s does not hold %q:\n%s", name, want, p.Text)
 		}
 	}
-	if got := byName["migrations/0.1.0"].Path; got != "migrations/0.1.0.md" {
-		t.Errorf("the guide to 0.1.0 is written to %s", got)
-	}
 	if got := byName["changelog"].Path; got != "CHANGELOG.md" {
 		t.Errorf("the changelog is written to %s", got)
 	}
 }
 
 func TestABreakingProposalNeedsItsGuide(t *testing.T) {
+	const breaking = "---\nlrp: 24\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 1.0.0\n---\n\n## Motivation\n\nBecause.\n"
+	const guide = "---\nto: 1.0.0\nfrom: 0.1.0\nlrp: 24\n---\n\n## Steps\n\n1. Do it.\n"
 	files := fstest.MapFS{}
 	dir := filepath.Join("..", "..", "spec", "lrp")
 	for _, pattern := range []string{"proposals/*.md", "migrations/*.md"} {
@@ -472,7 +470,7 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 			files[f] = &fstest.MapFile{Data: data}
 		}
 	}
-	delete(files, "migrations/0.1.0.md")
+	files["proposals/0024-a-break.md"] = &fstest.MapFile{Data: []byte(breaking)}
 	set, err := lrp.Load(files)
 	if err != nil {
 		t.Fatal(err)
@@ -481,9 +479,22 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "LRP-0001 (proposals/0001-spec-versioning.md) is breaking, and its migration guide migrations/0.1.0.md does not exist"
+	want := "LRP-0024 (proposals/0024-a-break.md) is breaking, and its migration guide migrations/1.0.0.md does not exist"
 	if _, err := m.pages(templates, examples, set); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("want %q, got %v", want, err)
+	}
+
+	files["migrations/1.0.0.md"] = &fstest.MapFile{Data: []byte(guide)}
+	if set, err = lrp.Load(files); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := m.pages(templates, examples, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(pages, func(p Page) bool { return p.Name == "migrations/1.0.0" })
+	if i < 0 || pages[i].Path != "migrations/1.0.0.md" || !strings.Contains(string(pages[i].Text), "## Steps (to 1.0.0)") {
+		t.Errorf("no guide page to 1.0.0 in %d pages", len(pages))
 	}
 }
 
@@ -551,7 +562,7 @@ func TestPageNames(t *testing.T) {
 		"": IndexName, "README.md": IndexName, "kinds/api": "kinds/api", "kinds/api.md": "kinds/api",
 		"rules/README.md": "rules", "rules/": "rules", "rules/steps.md": "rules/steps",
 		"CHANGELOG.md": "changelog", "proposals/README.md": "proposals", "proposals/0001.md": "proposals/0001",
-		"migrations/0.1.0.md": "migrations/0.1.0", "migrations/0.1.0": "migrations/0.1.0",
+		"migrations/1.0.0.md": "migrations/1.0.0", "migrations/1.0.0": "migrations/1.0.0",
 	} {
 		if got := PageName(in); got != want {
 			t.Errorf("PageName(%q) = %q, want %q", in, got, want)

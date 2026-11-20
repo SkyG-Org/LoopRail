@@ -476,9 +476,6 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 // spec this looprail cannot read, so that nothing else about it is reported.
 func (f *File) readMetadata(md toml.MetaData, raw *rawFile) (Errors, bool) {
 	if !md.IsDefined("metadata") {
-		if md.IsDefined("name") {
-			return Errors{at("", ruleUnversioned)}, false
-		}
 		return Errors{at("metadata", ruleMetaRequired)}, false
 	}
 	m := raw.Metadata

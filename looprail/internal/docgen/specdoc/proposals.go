@@ -30,13 +30,6 @@ func migrationLink(version string) string {
 	return fmt.Sprintf("[%s](#%s)", migrationTitle(version), slug(migrationTitle(version)))
 }
 
-func fromText(from string) string {
-	if from == "" {
-		return "unversioned"
-	}
-	return from
-}
-
 // embeddedRecords is the record pages of the LRPs built into the binary.
 // A set that fails to load has none here; Pages reports why.
 func embeddedRecords() []pageDef {
@@ -79,9 +72,6 @@ func recordDefs(s lrp.Set) []pageDef {
 }
 
 func migrationSummary(m lrp.Migration) string {
-	if m.From == "" {
-		return "How to move an unversioned file to " + m.To + ", by hand."
-	}
 	return "How to move a file from " + m.From + " to " + m.To + ", by hand."
 }
 
@@ -114,7 +104,7 @@ func proposalIndex(s lrp.Set, byNumber map[int]lrp.Proposal) string {
 	}
 	b.WriteString("| Guide | From | To | LRPs | `page` |\n|---|---|---|---|---|\n")
 	for _, m := range s.Migrations() {
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | `migrations/%s` |\n", migrationLink(m.To), fromText(m.From), m.To, proposalLinks(byNumber, m.LRPs), m.To)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | `migrations/%s` |\n", migrationLink(m.To), m.From, m.To, proposalLinks(byNumber, m.LRPs), m.To)
 	}
 	return b.String()
 }
@@ -152,7 +142,7 @@ func proposalPage(p lrp.Proposal, byNumber map[int]lrp.Proposal) string {
 func migrationPage(m lrp.Migration, byNumber map[int]lrp.Proposal) string {
 	var b strings.Builder
 	b.WriteString("| From | To | LRPs | Source |\n|---|---|---|---|\n")
-	fmt.Fprintf(&b, "| %s | %s | %s | `%s` |\n\n", fromText(m.From), m.To, proposalLinks(byNumber, m.LRPs), lrpSource+m.File)
+	fmt.Fprintf(&b, "| %s | %s | %s | `%s` |\n\n", m.From, m.To, proposalLinks(byNumber, m.LRPs), lrpSource+m.File)
 	b.WriteString(suffixHeadings(m.Body, "(to "+m.To+")"))
 	return b.String()
 }

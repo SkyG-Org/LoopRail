@@ -95,9 +95,6 @@ func TestMigrationsAreTheSpecPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) == 0 || all[0].To != "0.1.0" || all[0].From != "" {
-		t.Fatalf("migrations %+v", all)
-	}
 	for _, m := range all {
 		page, err := SpecPageText(m.Page)
 		if err != nil || string(page) != string(m.Text) {
