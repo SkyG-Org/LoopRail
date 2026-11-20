@@ -10,7 +10,7 @@
 // the follow button and the view toggle. A click on a row or a header opens
 // its node on the Line with looprailNodes. As window.looprailTrail:
 //
-//   view(name, { label, draw(host, model, trail) })  Registers a view; the
+//   view(name, { label, steps, draw(host, model, trail) })  Registers a view; the
 //                          first registered draws until another is shown.
 //   views(), show(name), current()
 //   model()                The episodes drawn: { roots, list, byId }. An
@@ -18,20 +18,32 @@
 //                          kind, title, crumbs, run, many, old, input,
 //                          summary, state, started, finished, open, rows,
 //                          earlier, later, starved, folds, more, back, ... }.
-//   rows()                 The rows now drawn, in order: { id, key, loop, el }.
+//   rows()                 The rows now drawn, in order: { id, ids, key, loop,
+//                          el }, ids the records the row holds.
 //   selected()             { id, key, loop, el, header } or null.
+//   step(n)                Moves the selection n headers or rows down, or up
+//                          when n is negative, among those drawn: from the
+//                          first in sight when nothing is selected, to the
+//                          first or last for -Infinity or Infinity.
+//   unselect()             Clears the selection.
 //   select(id)             Selects the row of a record id, fetching and
 //                          opening the episode that holds it, and scrolls to
 //                          it. Resolves to whether it could.
 //   reveal(epId)           Selects an episode's header and scrolls to it.
 //   open()                 Opens the selection's node on the Line.
-//   move(dir)              Selects the previous (-1) or next (1) episode.
+//   move(dir)              Selects the previous (-1) or next (1) episode
+//                          drawn: its header, or its first row in a view
+//                          that draws no headers.
 //   fold(key, loop, open)  Folds or opens an episode.
+//   toggle()               Folds or opens the selection's episode, and
+//                          selects its header.
 //   scope(), scope(key)    The node key the trail is scoped to, '' for all.
 //   follow(), follow(on)   Whether the trail follows the run live.
 //   top(), bottom()        Scrolls to the top, or to the bottom and follows.
 //   slot()                 The place in the head for another script's
 //                          controls, such as a search box.
+//   steps()                Whether the view shown draws step records: a
+//                          view registered with steps: true does.
 //   text(row), tag(row), tail(row), clock(at), shape(kind, px)  How a row
 //                          says itself, for every view alike.
 //   repaint()
@@ -158,12 +170,13 @@ window.looprailTrail = (function () {
   }
 
   // fetch asks for a page of an episode's records: its newest, those
-  // before or after an id, or around one.
+  // before or after an id, or around one. A page asked for while another
+  // loads waits for it; its newest again is not asked for.
   function fetch(e, at) {
     var h = hold(e.id);
-    if (h.loading) return Promise.resolve(false);
+    if (h.loading) return at ? h.pending.then(function () { return fetch(e, at); }) : Promise.resolve(false);
     h.loading = true;
-    return new Promise(function (done) {
+    h.pending = new Promise(function (done) {
       limit(function () {
         return R.search.page(filterOf(e), Object.assign({ limit: PAGE }, at || {})).then(function (p) {
           h.loading = false;
@@ -180,6 +193,7 @@ window.looprailTrail = (function () {
         });
       });
     });
+    return h.pending;
   }
 
   // whole is whether the page saw every record of the episode live.
@@ -725,6 +739,16 @@ window.looprailTrail = (function () {
     e.stopPropagation();
   }
 
+  // selOf selects the header, divider or row el, of the episode and row at:
+  // a row whose record no episode holds, such as a step record a view
+  // draws, by its id.
+  function selOf(el, at) {
+    var d = el.dataset;
+    if (at.w) { S.sel = { id: at.w.id, ep: at.e, header: false }; S.focus = at.e.id; }
+    else if (!d.ep && !d.back && d.id) { S.sel = { id: d.id, ep: at.e, header: false }; S.focus = at.e.id; }
+    else S.sel = { id: d.back || at.e.id, ep: at.e, header: true };
+  }
+
   function click(e) {
     var b = e.target.closest('[data-act]');
     if (b && (head.contains(b) || body.contains(b))) { act(b, e); return; }
@@ -732,11 +756,81 @@ window.looprailTrail = (function () {
     if (!x || !body.contains(x)) return;
     var at = rowAt(x);
     if (!at) return;
-    if (at.w) { S.sel = { id: at.w.id, ep: at.e, header: false }; S.focus = at.e.id; }
-    else S.sel = { id: x.dataset.back || at.e.id, ep: at.e, header: true };
+    selOf(x, at);
     setFollow(false);
     draw();
     openNode(at.e, at.w);
+  }
+
+  // ---- the selection, by what is drawn ----
+
+  // STUCK is the room the stuck headers take at the top of the body.
+  var STUCK = 96;
+
+  function marks() { return host ? Array.prototype.slice.call(host.querySelectorAll('[data-key]')) : []; }
+  function epOf(el) { return el.dataset.ep || idOf(el.dataset.key, el.dataset.loop); }
+
+  // near scrolls the selection into sight when it is out of it.
+  function near() {
+    var el = S.sel && find(S.sel.id);
+    if (!el) return;
+    var r = el.getBoundingClientRect(), b = body.getBoundingClientRect(), stuck = el.dataset.ep ? 0 : Math.min(STUCK, b.height / 3);
+    if (r.top < b.top + stuck) scrollTo(body.scrollTop + r.top - b.top - stuck);
+    else if (r.bottom > b.bottom) scrollTo(body.scrollTop + Math.min(r.bottom - b.bottom + 8, r.top - b.top - stuck));
+  }
+
+  // pick selects a header, divider or row that is drawn.
+  function pick(el) {
+    var at = el && rowAt(el);
+    if (!at) return false;
+    selOf(el, at);
+    setFollow(false);
+    draw();
+    near();
+    return true;
+  }
+
+  // inSight is the index of the first of els below the stuck headers.
+  function inSight(els) {
+    var top = body.getBoundingClientRect().top + STUCK;
+    for (var i = 0; i < els.length; i++) if (els[i].getBoundingClientRect().bottom > top) return i;
+    return els.length - 1;
+  }
+
+  function step(n) {
+    var els = marks();
+    if (!els.length) return false;
+    var i = els.indexOf(S.sel ? find(S.sel.id) : null), to;
+    if (!isFinite(n)) to = n > 0 ? els.length - 1 : 0;
+    else if (i < 0) to = inSight(els);
+    else to = Math.max(0, Math.min(els.length - 1, i + n));
+    return pick(els[to]);
+  }
+
+  // move selects the next or previous start of an episode: a header, or
+  // in a view with none, a row whose episode is not the one before it.
+  function move(dir) {
+    var els = marks(), heads = els.some(function (el) { return el.dataset.ep; }), starts = [];
+    els.forEach(function (el, j) {
+      if (heads ? el.dataset.ep : !el.dataset.back && (!j || epOf(els[j - 1]) !== epOf(el))) starts.push(j);
+    });
+    if (!starts.length) return false;
+    var i = els.indexOf(S.sel ? find(S.sel.id) : null), to;
+    if (i < 0) to = dir > 0 ? starts[0] : starts[starts.length - 1];
+    else if (dir > 0) to = starts.filter(function (j) { return j > i; })[0];
+    else to = starts.filter(function (j) { return j < i; }).pop();
+    return to === undefined ? false : pick(els[to]);
+  }
+
+  function toggle0() {
+    if (!S.sel) return false;
+    var e = model.byId.get(S.sel.ep.id) || S.sel.ep;
+    S.opened.set(e.id, !e.open);
+    S.sel = { id: e.id, ep: e, header: true };
+    setFollow(false);
+    draw();
+    near();
+    return true;
   }
 
   function bottom() { return body.scrollHeight - body.scrollTop - body.clientHeight < 24; }
@@ -792,8 +886,12 @@ window.looprailTrail = (function () {
     model: function () { return model; },
     rows: function () {
       if (!host) return [];
+      var by = new Map();
       return Array.prototype.map.call(host.querySelectorAll('[data-key][data-id]:not([data-ep])'), function (el) {
-        return { id: el.dataset.id, key: el.dataset.key, loop: +el.dataset.loop, el: el };
+        var run = idOf(el.dataset.key, el.dataset.loop);
+        if (!by.has(run)) { var m = new Map(); rowsOf(run).forEach(function (w) { m.set(w.id, w); }); by.set(run, m); }
+        var w = by.get(run).get(el.dataset.id);
+        return { id: el.dataset.id, ids: w ? w.ids.slice() : [el.dataset.id], key: el.dataset.key, loop: +el.dataset.loop, el: el };
       });
     },
     held: function (id) { return rowsOf(id); },
@@ -802,24 +900,23 @@ window.looprailTrail = (function () {
       return { id: S.sel.id, key: S.sel.ep.key, loop: S.sel.ep.loop, header: S.sel.header, el: find(S.sel.id) };
     },
     select: select,
+    step: step,
+    unselect: function () { S.sel = null; S.focus = null; queue(); },
     reveal: reveal,
     open: function () {
       if (!S.sel) return null;
       var w = S.sel.header ? null : rowsOf(S.sel.ep.id).filter(function (x) { return x.id === S.sel.id; })[0];
       return openNode(S.sel.ep, w);
     },
-    move: function (dir) {
-      var hs = Array.prototype.slice.call(host.querySelectorAll('[data-ep]')), cur = S.sel ? S.sel.ep.id : null;
-      var i = hs.findIndex(function (h) { return h.dataset.ep === cur; });
-      var to = hs[i < 0 ? (dir > 0 ? 0 : hs.length - 1) : i + (dir > 0 ? 1 : -1)];
-      return to ? reveal(to.dataset.ep) : false;
-    },
+    move: move,
     fold: function (key, loop, open) { S.opened.set(idOf(key, loop), !!open); queue(); },
+    toggle: toggle0,
     scope: function (k) { if (k !== undefined) setScope(k); return S.scope; },
     follow: function (on) { if (on !== undefined) setFollow(on); return S.follow; },
     top: function () { setFollow(false); draw(); scrollTo(0); },
     bottom: function () { setFollow(true); draw(); },
     slot: function () { return slotEl; },
+    steps: function () { return !!(current && current.steps); },
     expanded: function (id) { return S.expanded.has(id); },
     whole: function (id) { return S.all.has(id); },
     lines: LINES,

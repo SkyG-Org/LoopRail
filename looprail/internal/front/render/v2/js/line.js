@@ -243,17 +243,18 @@ document.addEventListener('DOMContentLoaded', function () {
     var d = $('.rl-det');
     if (d) d.remove();
   }
+  function openDetail(it) {
+    var row = $(':scope > .rl-row', it);
+    row.insertAdjacentHTML('afterend', detail(step(it.dataset.id)));
+    row.classList.add('is-open');
+    row.setAttribute('aria-expanded', 'true');
+    openId = it.dataset.id;
+  }
   function toggleDetail(it) {
-    var id = it.dataset.id, was = openId === id;
+    var was = openId === it.dataset.id;
     closeDetail();
     openId = null;
-    if (!was) {
-      var row = $(':scope > .rl-row', it);
-      row.insertAdjacentHTML('afterend', detail(step(id)));
-      row.classList.add('is-open');
-      row.setAttribute('aria-expanded', 'true');
-      openId = id;
-    }
+    if (!was) openDetail(it);
     keepInView(it);
     drawn();
   }
@@ -424,8 +425,16 @@ document.addEventListener('DOMContentLoaded', function () {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('rl-row')) { e.preventDefault(); toggleDetail(e.target.parentNode); }
   });
   // fit draws the line again for its width: its rows anew when the width
-  // changed by much, else only the track.
-  function fit() { if (body.clientWidth && Math.abs(body.clientWidth - W) > 40) render(null); else draw(); }
+  // changed by much, keeping the open stop and the scroll, else only the
+  // track.
+  function fit() {
+    if (!body.clientWidth || Math.abs(body.clientWidth - W) <= 40) { draw(); return; }
+    var keep = openId, top = scroller.scrollTop;
+    render(null);
+    var it = keep && $$('.rl-item', list).filter(function (e) { return e.dataset.id === keep; })[0];
+    if (it) { openDetail(it); draw(); drawn(); }
+    scroller.scrollTop = top;
+  }
   window.addEventListener('resize', function () { if (root.offsetParent) { fit(); sheet.classList.toggle('is-wide', root.clientWidth >= 900); } });
   // The observer fits the line on the next frame, so redrawing never
   // resizes the body inside the observer's own callback.
