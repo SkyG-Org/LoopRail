@@ -3,8 +3,10 @@
 // inputs form, a step's question, a checkpoint to continue from, or a run
 // to proceed with. A question that carries a failure or choices is a
 // failure: its card offers the choices, and Answer the failure opens the
-// failure modal, as does looprail-answer for its path. Every answer goes
-// through looprailLive.answer, and clicks bind by delegation on document.
+// failure modal, as does looprail-answer for its path; looprail-answer for
+// the path of any other request brings its card into view. Every answer
+// goes through looprailLive.answer, and clicks bind by delegation on
+// document.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -437,9 +439,39 @@
     if (form.requestSubmit) form.requestSubmit(); else submit(cards.get(form.dataset.lrqId));
   });
 
+  // requestAt is the open request at a path, the one for item first.
+  function requestAt(path, item) {
+    var found = live.requests().filter(function (r) { return r.path === path; });
+    if (item !== undefined && item !== null) {
+      var same = found.filter(function (r) { return r.item === item; });
+      if (same.length) return same[0];
+    }
+    return found[0] || null;
+  }
+
+  // showCard brings a request's card into view, marks it for a moment and
+  // moves focus to the first thing that answers it.
+  function showCard(c) {
+    if (!box || box.hidden || !c.el.isConnected) return false;
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    c.el.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+    c.el.classList.remove('is-called');
+    void c.el.offsetWidth;
+    c.el.classList.add('is-called');
+    clearTimeout(c.called);
+    c.called = setTimeout(function () { c.el.classList.remove('is-called'); }, 1600);
+    var first = c.el.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+    (first || c.el).focus({ preventScroll: true });
+    return true;
+  }
+
+  // looprail-answer for a path opens the failure modal of a failure there,
+  // and brings any other request there into view in #requests.
   document.addEventListener('looprail-answer', function (e) {
-    var d = e.detail || {}, r = failureAt(d.path, d.item);
-    if (r && openFailure(r, document.activeElement)) e.preventDefault();
+    var d = e.detail || {}, f = failureAt(d.path, d.item);
+    if (f) { if (openFailure(f, document.activeElement)) e.preventDefault(); return; }
+    var r = requestAt(d.path, d.item), c = r && cards.get(r.id);
+    if (c && showCard(c)) e.preventDefault();
   });
 
   document.addEventListener('focusin', function (e) {

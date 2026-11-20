@@ -175,21 +175,32 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(step('approve', 'running', { loops: 1, retry: 1 }));
  check(note('approve') === 'retry 1', 'approve says ' + JSON.stringify(note('approve')));
 
- // The Answer button of a stop that failed, and of one that asks.
+ // The Answer button of a stop with a failure, and of one that asks, as
+ // the page's own live-requests.js takes it.
  const answers = [];
- const taker = e => { answers.push(e.detail); e.preventDefault(); };
- document.addEventListener('looprail-answer', taker);
+ const watch = e => answers.push(e.detail);
+ document.addEventListener('looprail-answer', watch);
  check(!$('.rl-answer', stop('review')), 'a passed stop has an Answer button');
  await send(step('review', 'failed'));
+ check(!$('.rl-answer', stop('review')), 'a stop that failed with no request open has an Answer button');
+ await send({ type: 'request', request: { id: 'f', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.', choices: ['retry', 'stop'], failure: { error: 'exit 1' } } });
  const opened = !!$('.rl-det', stop('review'));
  click($(':scope > .rl-row .rl-answer', stop('review')));
  check(answers.length === 1 && answers[0].path === 'review' && answers[0].item === null, 'Answer dispatched ' + JSON.stringify(answers));
+ check(!$('.lrq-ov').hidden, 'Answer on a failed stop did not open the failure modal');
  check(!!$('.rl-det', stop('review')) === opened, 'Answer opened the stop\'s detail');
+ click($('.lrq-x'));
+ check($('.lrq-ov').hidden, 'the failure modal did not close');
+ await send({ type: 'closed', id: 'f' });
+ check(!$('.rl-answer', stop('review')), 'the Answer button stays once the failure closed');
  await send({ type: 'request', request: { id: 'n', kind: 'question', step: 'notify', path: 'notify', item: 2, ask: 'Post it?' } });
  click($(':scope > .rl-row .rl-answer', stop('notify')));
  check(answers.length === 2 && answers[1].path === 'notify' && answers[1].item === 2, 'Answer dispatched ' + JSON.stringify(answers));
+ const asked = $('#requests [data-lrq-id="n"]');
+ check(asked && asked.classList.contains('is-called') && document.activeElement === $('textarea', asked), 'Answer did not call up the question\'s card');
+ check($('.lrq-ov').hidden, 'Answer on a question opened the failure modal');
  await send({ type: 'closed', id: 'n' });
  check(!$('.rl-answer', stop('notify')), 'the Answer button stays once the request closed');
- document.removeEventListener('looprail-answer', taker);
+ document.removeEventListener('looprail-answer', watch);
  pass();
 });

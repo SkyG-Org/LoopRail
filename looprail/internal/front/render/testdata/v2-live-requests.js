@@ -243,6 +243,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  const both = () => visible(card('q3')) && visible(card('c3'));
  check(both() && $$('.lrq', $('#requests')).map(e => e.dataset.lrqId).join() === 'q3,c3', 'two requests do not both show in the Line view');
  check($('.lrq-heading').textContent === 'The run asks 2 things', 'the heading says ' + $('.lrq-heading').textContent);
+
+ // looprail-answer for a plain question brings its card up, with focus in
+ // its box, and opens no modal.
+ check(live.answerAt('review') === true, 'looprail-answer for a plain question was not taken');
+ check(card('q3').classList.contains('is-called') && document.activeElement === $('textarea', card('q3')), 'the question card was not called up');
+ check(ov.hidden, 'a plain question opened the failure modal');
  location.hash = '#overview~graph';
  await until(() => document.body.dataset.mode === 'graph', 'the Graph view');
  check(both(), 'two requests do not both show in the Graph view');
