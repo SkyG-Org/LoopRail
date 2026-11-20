@@ -293,3 +293,39 @@ func TestFollowNarrowsToOneProducer(t *testing.T) {
 		t.Errorf("followed %s", got)
 	}
 }
+
+func TestFollowerReadsFromTheStartEachRecordOnce(t *testing.T) {
+	dir := t.TempDir()
+	f := NewFollower(dir)
+	read := func() []string {
+		t.Helper()
+		recs, err := f.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return texts(recs)
+	}
+	if got := read(); len(got) != 0 {
+		t.Fatalf("read %v before any log", got)
+	}
+	twoSessions(t, dir)
+	if got := read(); !slices.Equal(got, numbers(0, 14)) {
+		t.Errorf("first read %v", got)
+	}
+	l := open(t, dir, nil, withCaps(3, 1<<20))
+	w := l.Step("code", 0, nil, nil)
+	for i := 14; i < 18; i++ {
+		w.Write(Entry{Text: fmt.Sprint(i)})
+	}
+	if got := read(); !slices.Equal(got, numbers(14, 18)) {
+		t.Errorf("read in the new session %v", got)
+	}
+	w.Write(Entry{Text: "18"})
+	closeLog(t, l)
+	if got := read(); !slices.Equal(got, []string{"18"}) {
+		t.Errorf("read after a split %v", got)
+	}
+	if got := read(); len(got) != 0 {
+		t.Errorf("read %v with nothing new", got)
+	}
+}
