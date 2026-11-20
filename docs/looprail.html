@@ -1400,26 +1400,23 @@ mark {
 <h3 id="install-get-the-binary">Get the binary</h3>
 <div class="tablewrap"><table>
 <thead>
-<tr><th>How</th><th>Command</th></tr>
+<tr><th>How</th></tr>
 </thead>
-<tbody>
-<tr><td>Nix</td><td><code>nix build .#looprail</code>, or <code>nix run .#looprail -- version</code>, from a checkout. Static, for x86_64-linux, aarch64-linux, aarch64-darwin.</td></tr>
-<tr><td>Release</td><td>Download a binary from the <a href="#install-latest-release">latest release</a> below.</td></tr>
-<tr><td>Go</td><td><code>go build ./cmd/looprail</code> from <code>looprail/</code>.</td></tr>
-</tbody>
 </table></div>
 <p>CI builds x86_64-linux. The other two platforms are the release assets.</p>
 <h4 id="install-latest-release">Latest release</h4>
-<p>These links always point at the newest <a href="https://github.com/SkyG-Org/LoopRail/releases/latest">GitHub release</a>.</p>
+<p>Install LoopRail in <code>~/.local/bin</code> on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your <code>PATH</code> to run <code>looprail</code> by name.</p>
+<pre><code class="language-sh">curl -fsSL https://looprails.skyg.ca/install.sh | sh</code></pre>
+<p>Download LoopRail for your platform below. We plan to open source LoopRail. For now, prebuilt binaries are available here.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>System</th><th>Binary</th></tr>
 </thead>
 <tbody>
-<tr><td>Linux x86_64</td><td><a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-amd64">looprail-linux-amd64</a></td></tr>
-<tr><td>Linux arm64</td><td><a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-arm64">looprail-linux-arm64</a></td></tr>
-<tr><td>macOS arm64</td><td><a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-darwin-arm64">looprail-darwin-arm64</a></td></tr>
-<tr><td>Checksums</td><td><a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/SHA256SUMS">SHA256SUMS</a></td></tr>
+<tr><td>Linux x86_64</td><td><a href="https://looprails.skyg.ca/downloads/looprail-linux-amd64">looprail</a></td></tr>
+<tr><td>Linux arm64</td><td><a href="https://looprails.skyg.ca/downloads/looprail-linux-arm64">looprail</a></td></tr>
+<tr><td>macOS arm64</td><td><a href="https://looprails.skyg.ca/downloads/looprail-darwin-arm64">looprail-darwin</a></td></tr>
+<tr><td>Checksums</td><td><a href="https://looprails.skyg.ca/downloads/SHA256SUMS">SHA256SUMS</a></td></tr>
 </tbody>
 </table></div>
 <p>Check the download with <code>sha256sum -c --ignore-missing SHA256SUMS</code>, then <code>chmod +x</code> it.</p>
