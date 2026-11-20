@@ -442,10 +442,13 @@
 
   // looprailDetail lends the rows of the Line view the parts a detail is
   // made of: body(v, path) is what one execution shows, feed(lines, key)
-  // a stream of lines, values(obj) a list of names and values.
+  // a stream of lines, values(obj) a list of names and values. fold(d)
+  // opens the fold d, as a file of a stream, and keeps it open across
+  // repaints.
   window.looprailDetail = {
     body: function (v, path) { var x = el('div', 'lv'); x.append(body(v, path, false)); return x; },
     feed: feed,
-    values: values
+    values: values,
+    fold: function (d) { if (d.dataset.k) opened.set(d.dataset.k, true); d.open = true; }
   };
 })();

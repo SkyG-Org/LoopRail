@@ -467,6 +467,8 @@ document.addEventListener('DOMContentLoaded', function () {
     kids: function (id) { return cur && step(id) ? inner(step(id)) : []; },
     // stepAt is the step of the looprail shown drawn at a page path.
     stepAt: function (p) { return cur && cur.steps.filter(function (t) { return t.path === p; })[0] || null; },
-    reveal: reveal
+    reveal: reveal,
+    // open opens the detail of the stop it, and leaves it open when it is.
+    open: function (it) { if (openId !== it.dataset.id || !$(':scope > .rl-det', it)) toggleDetail(it); }
   };
 });

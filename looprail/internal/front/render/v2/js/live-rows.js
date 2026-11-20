@@ -7,22 +7,29 @@
 // the label opens the item's own line in place, its for_each steps with
 // rows of their own, to any depth. A long list folds what passed or waits
 // and puts what asks, failed or runs first, with a filter; a stop that is
-// done with nothing amiss folds its rows. Every row has an In and out
-// button (live-io.js). What the reader opened, filtered and chose lives in
-// looprailItems, so a repaint keeps it, and the scroll of each stream.
+// done with nothing amiss folds its rows, by the folding rules of
+// looprailItems. Every row has an In and out button (live-io.js). What the
+// reader opened, filtered and chose lives in looprailItems, so a repaint
+// keeps it, and the scroll of each stream. Each row, nested stop and fold
+// carries the node key live-nodes.js finds it by: data-node and data-loop
+// on what stands for a node, data-in-node and data-in-loop on what opens
+// under it, and data-hides on a fold, the keys it folds away.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems;
   var T = window.looprailTrack, IO = window.looprailIO, Kit = window.LooprailKit, root = document.querySelector('.railhost .line');
   if (!L || !line || !D || !M || !T || !IO || !Kit || !root) return;
-  var E = Kit.esc, FOLD = 8, FILTER = 12, FIRST = { asking: 0, failed: 1, stopped: 2, running: 3 };
+  var E = Kit.esc;
   root.insertAdjacentHTML('afterbegin', '<svg class="rl-tdefs" width="0" height="0" aria-hidden="true">' + Kit.defs('rl-t') + '</svg>');
 
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
   function pill(kind) { return '<span class="pill k-' + E(kind) + '">' + Kit.icon(kind) + E(kind) + '</span>'; }
   function at(rec) { return rec.cur ? '' : '@' + rec.sel; }
-  function group(it) { return it.notRun ? 'notrun' : it.stopped ? 'stopped' : it.status; }
-  function tally(items) { var n = {}; items.forEach(function (it) { n[group(it)] = (n[group(it)] || 0) + 1; }); return n; }
+  // node marks what stands for the node key k in the run rec, and inside
+  // what opens under it.
+  function node(k, rec) { var l = M.loop(rec); return ' data-node="' + E(k) + '"' + (l === null ? '' : ' data-loop="' + l + '"'); }
+  function inside(k, rec) { var l = M.loop(rec); return ' data-in-node="' + E(k) + '"' + (l === null ? '' : ' data-in-loop="' + l + '"'); }
+  function more(k, rec, cls) { return '<div class="rl-r-more' + (cls || '') + '"' + inside(k, rec) + '>'; }
 
   function chip(st, from, to, word) {
     var t = from ? '<span class="rl-time"' + (to ? '>' + E(L.elapsed(from, to)) : ' data-started="' + E(from) + '">') + '</span>' : '';
@@ -53,15 +60,16 @@ document.addEventListener('DOMContentLoaded', function () {
   function plainRow(s, rec, it) {
     var k = 'i|' + rec.v.name + '|' + it.index + at(rec), open = M.on(k, false), io = 'o|' + rec.v.name + '|' + it.index + at(rec), iop = M.on(io, false);
     var word = it.notRun ? 'not run' : it.stopped ? 'stopped' : it.retries ? L.says(it.status) + ', try ' + (it.retries + 1) : '';
-    var h = '<div class="rl-r st-' + it.status + (open ? ' is-open' : '') + '" data-item="' + it.index + '">' +
+    var nk = rec.v.name + '[' + it.index + ']';
+    var h = '<div class="rl-r st-' + it.status + (open ? ' is-open' : '') + '" data-item="' + it.index + '"' + node(nk, rec) + '>' +
       tog(k, open, 'rl-r-main', '<span class="rl-r-name" title="' + E(it.raw || it.label) + '">' + E(it.label) + '</span>' + chip(it.status, it.from, it.to, word) +
         '<span class="rl-r-last">' + E(it.last) + '</span>') + IO.button(io, iop) + '</div>';
-    if (open) h += '<div class="rl-r-more">' + stream(rec, it) + '</div>';
-    if (iop) h += '<div class="rl-r-more">' + IO.item(rec, it, false) + '</div>';
+    if (open) h += more(nk, rec) + stream(rec, it) + '</div>';
+    if (iop) h += more(nk, rec) + IO.item(rec, it, false) + '</div>';
     return h;
   }
 
-  function node(c, name, cr) {
+  function detail(c, name, cr) {
     if (!cr) return '<p class="lv-more">' + E(c.name) + ' has not run in this run.</p>';
     var v = cr.cur ? cr.v : Object.assign({}, cr.src, { name: cr.v.name, path: cr.v.path, kind: cr.v.kind });
     return part(function () { return D.body(v, cr.v.path); }, JSON.stringify(v) + M.state(cr, name));
@@ -78,17 +86,18 @@ document.addEventListener('DOMContentLoaded', function () {
   function railRow(s, rec, it, kids, depth) {
     var prefix = rec.v.name + '[' + it.index + ']/', xk = 'x|' + prefix + at(rec), open = M.on(xk, false);
     var io = 'o|' + rec.v.name + '|' + it.index + at(rec), iop = M.on(io, false), where = T.at(kids, prefix, rec, it), l = M.loops(prefix, rec);
-    var h = '<div class="rl-r is-rail st-' + it.status + (open ? ' is-open' : '') + '" data-item="' + it.index + '">' +
+    var nk = rec.v.name + '[' + it.index + ']';
+    var h = '<div class="rl-r is-rail st-' + it.status + (open ? ' is-open' : '') + '" data-item="' + it.index + '"' + node(nk, rec) + '>' +
       tog(xk, open, 'rl-r-lab', '<span class="rl-caret" aria-hidden="true"></span><span class="rl-r-name" title="' + E(it.raw || it.label) + '">' + E(it.label) + '</span>', ' title="Open its own line"') +
       '<span class="rl-r-trk">' + T.track(kids, prefix, rec) + '</span><span class="rl-r-side"><span class="rl-r-at">' + E(where.text) + '</span>' +
       (l.length ? '<span class="rl-r-loop" title="' + E(loopsSaid(l, prefix)) + '">↺ ' + E(loopsSaid(l, prefix)) + '</span>' : '') +
       chip(it.status, it.from, it.to, it.notRun ? 'not run' : '') + IO.button(io, iop) + '</span></div>';
     kids.forEach(function (c) {
-      var name = prefix + c.name;
-      if (M.on('m|' + name + at(rec), false)) h += '<div class="rl-r-more"><p class="rl-r-of">' + E(c.name) + ' of ' + E(it.label) + '</p>' + node(c, name, M.pick(L.step(name), rec)) + '</div>';
+      var name = prefix + c.name, cr = M.pick(L.step(name), rec);
+      if (M.on('m|' + name + at(rec), false)) h += more(name, cr) + '<p class="rl-r-of">' + E(c.name) + ' of ' + E(it.label) + '</p>' + detail(c, name, cr) + '</div>';
     });
-    if (open) h += '<div class="rl-r-more rl-nest">' + nested(kids, prefix, rec, depth + 1) + '</div>';
-    if (iop) h += '<div class="rl-r-more">' + IO.item(rec, it, true) + '</div>';
+    if (open) h += more(nk, rec, ' rl-nest') + nested(kids, prefix, rec, depth + 1) + '</div>';
+    if (iop) h += more(nk, rec) + IO.item(rec, it, true) + '</div>';
     return h;
   }
 
@@ -100,47 +109,55 @@ document.addEventListener('DOMContentLoaded', function () {
       var io = 'io|' + name + at(rec), iop = M.on(io, false), note = [];
       if (cr && cr.cur && cr.v.loops > 1 && L.again(cr.v)) note.push('run ' + cr.v.loops);
       if (c.onFail && cr) { var b = M.backs(cr.v, rec); if (b.n) note.push('sent back ×' + b.n + (b.more ? '+' : '')); }
-      var h = '<div class="rl-ns st-' + st + (open ? ' is-open' : '') + '">' + tog(nk, open, 'rl-ns-main', Kit.mini(c.kind, 26) + '<span class="rl-r-name">' + E(c.name) + '</span>' + pill(c.kind) +
+      var h = '<div class="rl-ns st-' + st + (open ? ' is-open' : '') + '"' + node(name, cr) + '>' + tog(nk, open, 'rl-ns-main', Kit.mini(c.kind, 26) + '<span class="rl-r-name">' + E(c.name) + '</span>' + pill(c.kind) +
         (c.forEach ? '<span class="rl-tag">for_each</span>' : '') + (cr && (cr.started || st !== 'pending') ? chip(st, cr.started, cr.finished) : '') +
         (note.length ? '<span class="rl-ns-note">' + E(note.join(' · ')) + '</span>' : '')) + IO.button(io, iop) + '</div>';
-      if (open) h += '<div class="rl-r-more">' + node(c, name, cr) + '</div>';
-      if (iop) h += '<div class="rl-r-more">' + IO.step(c, name, cr) + '</div>';
+      if (open) h += more(name, cr) + detail(c, name, cr) + '</div>';
+      if (iop) h += more(name, cr) + IO.step(c, name, cr) + '</div>';
       if (c.forEach) h += block(c, name, depth, rec);
       else if (c.kind === 'looprail') {
         var inner = line.kids(c.id), sk = 'x|' + name + '/' + at(rec), sub = M.on(sk, false);
-        if (inner.length) h += '<div class="rl-ns-sub">' + tog(sk, sub, 'btn rl-fe-tog', sub ? 'Hide its steps' : 'Show its ' + count(inner.length, 'step')) + (sub ? nested(inner, name + '/', rec, depth + 1) : '') + '</div>';
+        if (inner.length) h += '<div class="rl-ns-sub"' + inside(name, cr) + '>' + tog(sk, sub, 'btn rl-fe-tog', sub ? 'Hide its steps' : 'Show its ' + count(inner.length, 'step')) + (sub ? nested(inner, name + '/', rec, depth + 1) : '') + '</div>';
       }
       return h;
     }).join('') + '</div>';
   }
 
+  // fold is the line that folds the items of the group g away, and names
+  // their keys.
+  function fold(g, key, rec, open) {
+    var k = 'g|' + key + '|' + g.group, l = M.loop(rec);
+    var hides = g.items.map(function (it) { return rec.v.name + '[' + it.index + ']'; }).join(' ');
+    return '<div class="rl-fold st-' + (g.group === 'notrun' ? 'pending' : g.group) + '" data-hides="' + E(hides) + '"' + (l === null ? '' : ' data-loop="' + l + '"') + '>' +
+      '<span class="rl-fold-n">' + g.items.length + ' ' + g.words + '</span>' + tog(k, open, 'btn rl-fe-tog', open ? 'hide' : 'show') + '</div>';
+  }
+
   function plainRows(rec, items, key, s) {
-    var f = (M.filters.get(key) || '').toLowerCase(), h = '';
-    if (items.length > FILTER) h += '<input type="search" class="rl-fe-filter" data-filter="' + E(key) + '" data-k="f|' + E(key) + '" value="' + E(M.filters.get(key) || '') + '" placeholder="Filter ' + items.length + ' items" aria-label="Filter the items of ' + E(s.name) + '">';
+    var f = M.filters.get(key) || '', h = '';
+    if (M.filtered(items)) h += '<input type="search" class="rl-fe-filter" data-filter="' + E(key) + '" data-k="f|' + E(key) + '" value="' + E(M.filters.get(key) || '') + '" placeholder="Filter ' + items.length + ' items" aria-label="Filter the items of ' + E(s.name) + '">';
     if (f) {
-      var hit = items.filter(function (it) { return it.label.toLowerCase().indexOf(f) >= 0; });
+      var hit = items.filter(function (it) { return M.matches(it, f); });
       return h + (hit.length ? hit.map(function (it) { return plainRow(s, rec, it); }).join('') : '<p class="lv-more rl-fe-none">No item matches.</p>');
     }
-    if (items.length <= FOLD) return h + items.map(function (it) { return plainRow(s, rec, it); }).join('');
-    items.filter(function (it) { return group(it) in FIRST; }).sort(function (a, b) { return FIRST[group(a)] - FIRST[group(b)] || a.index - b.index; })
-      .forEach(function (it) { h += plainRow(s, rec, it); });
-    [['notrun', 'did not run'], ['pending', 'waiting'], ['passed', 'passed'], ['skipped', 'skipped']].forEach(function (g) {
-      var them = items.filter(function (it) { return group(it) === g[0]; });
-      if (!them.length) return;
-      var k = 'g|' + key + '|' + g[0], open = M.on(k, false);
-      h += '<div class="rl-fold st-' + (g[0] === 'notrun' ? 'pending' : g[0]) + '"><span class="rl-fold-n">' + them.length + ' ' + g[1] + '</span>' + tog(k, open, 'btn rl-fe-tog', open ? 'hide' : 'show') + '</div>';
-      if (open) h += them.map(function (it) { return plainRow(s, rec, it); }).join('');
+    var lay = M.layout(items, false);
+    lay.first.forEach(function (it) { h += plainRow(s, rec, it); });
+    lay.folds.forEach(function (g) {
+      var open = M.on('g|' + key + '|' + g.group, false);
+      h += fold(g, key, rec, open);
+      if (open) h += g.items.map(function (it) { return plainRow(s, rec, it); }).join('');
     });
     return h;
   }
 
+  // railRows lists the rows of a looprail step's items, and under them the
+  // fold of those that passed, which shows them in their places when open.
   function railRows(rec, items, key, s, depth) {
-    var kids = line.kids(s.id), shown = items, h = '';
-    if (items.length > FOLD) {
-      var k = 'g|' + key + '|passed', open = M.on(k, false), passed = items.filter(function (it) { return it.status === 'passed'; });
-      if (passed.length && !open) shown = items.filter(function (it) { return it.status !== 'passed'; });
-      if (passed.length) h += '<div class="rl-fold st-passed"><span class="rl-fold-n">' + passed.length + ' passed</span>' + tog(k, open, 'btn rl-fe-tog', open ? 'hide' : 'show') + '</div>';
-    }
+    var kids = line.kids(s.id), lay = M.layout(items, true), shown = lay.first, h = '';
+    lay.folds.forEach(function (g) {
+      var open = M.on('g|' + key + '|' + g.group, false);
+      if (open) shown = items;
+      h += fold(g, key, rec, open);
+    });
     return shown.map(function (it) { return railRow(s, rec, it, kids, depth); }).join('') + h;
   }
 
@@ -159,13 +176,13 @@ document.addEventListener('DOMContentLoaded', function () {
       var empty = rec.status === 'skipped' && rec.outputs && Array.isArray(rec.outputs.entries) && !rec.outputs.entries.length;
       return empty ? '<div class="rl-fe is-empty"><p class="rl-fe-sum">No items: its list was empty.</p></div>' : '';
     }
-    var items = idx.map(function (i) { return M.item(rec, i, rail); }), n = tally(items), total = rec.labels ? rec.labels.length : null;
-    var l = rail ? M.loops(name + '[', rec) : [], bad = n.failed || n.asking || l.length;
+    var items = idx.map(function (i) { return M.item(rec, i, rail); }), n = M.tally(items), total = rec.labels ? rec.labels.length : null;
+    var l = rail ? M.loops(name + '[', rec) : [];
     var sum = '<b>' + (n.passed || 0) + (total !== null ? ' of ' + total : '') + ' passed</b>';
     [['running', 'running'], ['asking', 'need input'], ['failed', 'failed'], ['stopped', 'stopped'], ['skipped', 'skipped'], ['notrun', 'did not run']].forEach(function (g) { if (n[g[0]]) sum += ' · ' + n[g[0]] + ' ' + g[1]; });
     if (n.pending && total !== null) sum += ' · ' + n.pending + ' waiting';
-    var rk = 'r|' + key, open = M.on(rk, !(M.settled(rec.status) && !bad));
-    var h = '<div class="rl-fe' + (depth ? ' is-nested' : '') + '" data-name="' + E(name) + '">';
+    var rk = 'r|' + key, open = M.on(rk, !M.quiet(rec, items, l));
+    var h = '<div class="rl-fe' + (depth ? ' is-nested' : '') + '" data-name="' + E(name) + '"' + inside(name, rec) + '>';
     if (!rec.cur) h += '<p class="rl-fe-was">' + E(M.runs(v).filter(function (r) { return r.sel === rec.sel; }).map(function (r) { var t = M.said(r); return t.charAt(0).toUpperCase() + t.slice(1); })[0]) + ', an earlier run: its items as they ended.</p>';
     h += '<div class="rl-fe-head"><p class="rl-fe-sum">' + sum + '</p>' + tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Show ' + count(items.length, 'row')) + '</div>';
     if (l.length) {
