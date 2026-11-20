@@ -5,12 +5,12 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
+looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... looprail
 looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
-looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
+looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>
 looprail runs [--json] [--dir path]
 looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
@@ -102,7 +102,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 | none           | Writes `looprail-<name>-*.html` to the temp dir, prints its path and opens it. |
 | `--raw`        | Prints the page to stdout. Writes and opens nothing.                 |
 | `--out <file>` | Writes the page to the file. Opens nothing.                          |
-| `--v2`         | Draws the new design, described below. It works with `--raw`, `--out`, a file or a folder. Without it the page is the one above, which `run --web` also serves. |
+| `--v2`         | Draws the new design, described below. It works with `--raw`, `--out`, a file or a folder. Without it the page is the one above, which `run --web` also serves. `run --web2` serves this design live. |
 
 - The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
 - The page has an Overview and a Graph. Without JavaScript it shows every step's card.

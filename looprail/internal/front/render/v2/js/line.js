@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function readCard(card, s) {
     s.desc = txt($(':scope > .desc', card));
+    s.path = card.dataset.path || '';
     $$('.sec', card).forEach(function (sec) {
       var h = txt($('h3', sec));
       var codes = function () { return $$('ul.refs > li', sec).map(function (li) { return txt($('code', li)); }); };
@@ -129,7 +130,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // (depth opened in place), also, ahead }.
   function item(s, o) {
     var n = s.kind === 'looprail' ? inner(s).length : 0;
-    var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + '>';
+    var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + '>';
     h += '<div class="rl-row k-' + E(s.kind) + '" role="button" tabindex="0" aria-expanded="false">' + Kit.mini(s.kind, 36);
     h += '<div class="rl-tx"><div class="rl-l1"><span class="rl-name">' + E(s.name) + '</span>' + pill(s.kind) + '</div>';
     if (!o.compact && s.desc) h += '<p class="rl-ds">' + E(first(s.desc)) + '</p>';
@@ -184,8 +185,9 @@ document.addEventListener('DOMContentLoaded', function () {
     trail.hidden = !path.length;
     if (path.length) {
       var h = '<button type="button" class="btn rl-back" data-k="' + (path.length - 1) + '">‹ Back</button><div class="rl-crumbs">';
-      [cur.name].concat(path.map(function (id) { return step(id).name; })).forEach(function (name, k) {
-        h += (k ? '<span class="rl-sep">›</span>' : '') + (k === path.length ? '<span class="rl-crumb is-here" aria-current="page">' + E(name) + '</span>' : '<button type="button" class="rl-crumb" data-k="' + k + '">' + E(name) + '</button>');
+      [null].concat(path).forEach(function (id, k) {
+        var s = id && step(id), name = s ? s.name : cur.name, at = s && s.path ? ' data-path="' + E(s.path) + '"' : '';
+        h += (k ? '<span class="rl-sep">›</span>' : '') + (k === path.length ? '<span class="rl-crumb is-here" aria-current="page"' + at + '>' + E(name) + '</span>' : '<button type="button" class="rl-crumb" data-k="' + k + '"' + at + '>' + E(name) + '</button>');
       });
       trail.innerHTML = h + '</div>';
       $('.rl-crumbs').scrollLeft = 9999;
@@ -203,7 +205,10 @@ document.addEventListener('DOMContentLoaded', function () {
       row.classList.add('is-flash');
       setTimeout(function () { row.classList.remove('is-flash'); }, 1300);
     }
+    drawn();
   }
+  // drawn tells the live page the line's rows changed, to paint them again.
+  function drawn() { document.dispatchEvent(new Event('looprail-line-drawn')); }
   function goTo(k) { var id = path[k]; path = path.slice(0, k); render('back', id); }
 
   function labelled(label, content) { return '<div class="rl-lab">' + label + '</div>' + content; }
@@ -247,6 +252,7 @@ document.addEventListener('DOMContentLoaded', function () {
       openId = id;
     }
     keepInView(it);
+    drawn();
   }
   function toggleHere(it, btn) {
     var sub = $(':scope > .rl-sub', it), lst = it.closest('.rl-list');
@@ -260,14 +266,40 @@ document.addEventListener('DOMContentLoaded', function () {
     btn.setAttribute('aria-expanded', sub.hidden ? 'false' : 'true');
     btn.textContent = sub.hidden ? 'Show ' + count(inner(step(it.dataset.id)).length, 'step') + ' here' : 'Hide steps';
     keepInView(it);
+    drawn();
   }
   // keepInView draws again, then keeps the changed stop under the header.
-  function keepInView(it) {
-    draw();
+  function keepInView(it) { draw(); reveal(it, false); }
+  // reveal scrolls the line to bring a stop under the header: at once when
+  // instant, else gliding over a quarter second, frame by frame, until
+  // anything else scrolls the line.
+  var glides = 0;
+  function reveal(it, instant) {
     var sr = scroller.getBoundingClientRect(), ir = it.getBoundingClientRect(), hh = head.offsetHeight;
     var top = ir.top - sr.top - hh - 8, bottom = ir.bottom - sr.top - scroller.clientHeight + 12, dy = 0;
     if (top < 0) dy = top; else if (bottom > 0) dy = Math.min(bottom, top);
-    if (dy) scroller.scrollBy({ top: dy, behavior: 'smooth' });
+    var from = scroller.scrollTop, last = from, start = performance.now(), id = ++glides;
+    if (!dy) return;
+    if (instant) { scroller.scrollTop = from + dy; return; }
+    requestAnimationFrame(function glide(now) {
+      if (id !== glides || Math.abs(scroller.scrollTop - last) > 1) return;
+      var t = Math.min(1, Math.max(0, now - start) / 250);
+      scroller.scrollTop = from + dy * (1 - Math.pow(1 - t, 3));
+      last = scroller.scrollTop;
+      if (t < 1) requestAnimationFrame(glide);
+    });
+  }
+
+  // The live page marks each stop with its state, st-*, and a gate that
+  // sent the run back with is-back: the track is drawn as travelled to the
+  // last stop that finished, each lane of a split in its own stop's state,
+  // and the return path of a gate that sent the run back hot.
+  function stateOf(it) { var m = /(?:^|\s)st-([a-z]+)/.exec(it.className); return m ? m[1] : ''; }
+  function done(it) { return ['passed', 'failed', 'skipped'].indexOf(stateOf(it)) >= 0; }
+  function laneState(lane) {
+    var its = $$('.rl-item', lane).filter(function (it) { return it.parentNode === lane; });
+    var at = its.filter(function (it) { return !done(it); })[0] || its[its.length - 1];
+    return at ? stateOf(at) : '';
   }
 
   function box(el, br) { var r = el.getBoundingClientRect(); return { x: r.left - br.left, y: r.top - br.top, w: r.width, h: r.height }; }
@@ -283,7 +315,7 @@ document.addEventListener('DOMContentLoaded', function () {
     stops.forEach(function (k) { at.set(k.dataset.id, k); });
     var paths = stops.filter(function (k) { return k.dataset.fail && at.has(k.dataset.fail); }).map(function (k) {
       var g = stop(k, br), t = stop(at.get(k.dataset.fail), br);
-      return { g: g, t: t, to: k.dataset.fail, span: Math.abs(g.cy - t.cy) };
+      return { g: g, t: t, to: k.dataset.fail, span: Math.abs(g.cy - t.cy), hot: k.classList.contains('is-back') };
     }).sort(function (p, q) { return p.span - q.span; });
     var into = new Map(), seen = new Map();
     paths.forEach(function (p) { into.set(p.to, (into.get(p.to) || 0) + 1); });
@@ -292,7 +324,7 @@ document.addEventListener('DOMContentLoaded', function () {
       seen.set(p.to, j);
       var dir = p.t.cy < p.g.cy ? -1 : 1, r = 8;
       var ty = p.t.cy - dir * ((into.get(p.to) - 1) / 2 - j) * 7, lx = p.g.x - 10 - lane * LANE_W;
-      out.push('<path class="e fail" marker-end="url(#rail-arrow-fail)" d="M' + (p.g.x - 1) + ' ' + p.g.cy + 'H' + (lx + r) + 'Q' + lx + ' ' + p.g.cy + ' ' + lx + ' ' + (p.g.cy + dir * r) +
+      out.push('<path class="e fail' + (p.hot ? ' hot' : '') + '" marker-end="url(#rail-arrow-fail)" d="M' + (p.g.x - 1) + ' ' + p.g.cy + 'H' + (lx + r) + 'Q' + lx + ' ' + p.g.cy + ' ' + lx + ' ' + (p.g.cy + dir * r) +
         'V' + (ty - dir * r) + 'Q' + lx + ' ' + ty + ' ' + (lx + r) + ' ' + ty + 'H' + (p.t.x - 2) + '"/>');
     });
   }
@@ -306,14 +338,24 @@ document.addEventListener('DOMContentLoaded', function () {
     var top = stop(isSplit(ks[0]) ? $('.rl-item', ks[0]) : ks[0], br), last = ks[ks.length - 1];
     var end = isSplit(last) ? box(last, br).y + box(last, br).h : stop(last, br).cy;
     out.push('<path class="e" d="M' + x0 + ' ' + top.cy + 'V' + end + '"/>');
+    var far = -1;
+    ks.forEach(function (k, i) { if (isSplit(k) ? $$('.rl-item', k).every(done) : done(k)) far = i; });
+    if (far >= 0) {
+      var fk = ks[far], fy = isSplit(fk) ? box(fk, br).y + box(fk, br).h : stop(fk, br).cy;
+      out.push('<path class="e rl-gone" d="M' + x0 + ' ' + top.cy + 'V' + fy + '"/>');
+    }
     ks.forEach(function (k, ki) {
       if (!isSplit(k)) return;
       var sp = box(k, br), y0 = sp.y, y1 = sp.y + sp.h;
       Array.prototype.forEach.call(k.children, function (lane, i) {
-        if (!i) return;
+        var st = laneState(lane), cls = st ? 'e rl-lane st-' + st : 'e';
+        if (!i) {
+          if (st) out.push('<path class="' + cls + '" d="M' + x0 + ' ' + (ki === 0 ? stop($('.rl-item', lane), br).cy : y0) + 'V' + y1 + '"/>');
+          return;
+        }
         var lx = stop($('.rl-item', lane), br).cx;
         var d = ki === 0 ? 'M' + lx + ' ' + stop($('.rl-item', lane), br).cy : 'M' + x0 + ' ' + y0 + 'C' + x0 + ' ' + (y0 + e * .8) + ' ' + lx + ' ' + (y0 + e * .2) + ' ' + lx + ' ' + (y0 + e);
-        out.push('<path class="e" d="' + d + 'V' + (y1 - e) + 'C' + lx + ' ' + (y1 - e * .2) + ' ' + x0 + ' ' + (y1 - e * .8) + ' ' + x0 + ' ' + y1 + '"/>');
+        out.push('<path class="' + cls + '" d="' + d + 'V' + (y1 - e) + 'C' + lx + ' ' + (y1 - e * .2) + ' ' + x0 + ' ' + (y1 - e * .8) + ' ' + x0 + ' ' + y1 + '"/>');
       });
     });
     if (+lst.dataset.n) returns(ks.filter(function (k) { return !isSplit(k); }), br, out);
@@ -368,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var it = act.closest('.rl-item');
       if (act.dataset.act === 'in') { path = chain(it.dataset.id); render('in'); }
       else if (act.dataset.act === 'brief') openBrief(it, act);
-      else toggleHere(it, act);
+      else if (act.dataset.act === 'here') toggleHere(it, act);
       return;
     }
     if (row && !t.closest('a')) toggleDetail(row.parentNode);
@@ -376,13 +418,21 @@ document.addEventListener('DOMContentLoaded', function () {
   root.addEventListener('keydown', function (e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('rl-row')) { e.preventDefault(); toggleDetail(e.target.parentNode); }
   });
-  window.addEventListener('resize', function () { if (root.offsetParent) { draw(); sheet.classList.toggle('is-wide', root.clientWidth >= 900); } });
+  // fit draws the line again for its width: its rows anew when the width
+  // changed by much, else only the track.
+  function fit() { if (body.clientWidth && Math.abs(body.clientWidth - W) > 40) render(null); else draw(); }
+  window.addEventListener('resize', function () { if (root.offsetParent) { fit(); sheet.classList.toggle('is-wide', root.clientWidth >= 900); } });
+  // The observer fits the line on the next frame, so redrawing never
+  // resizes the body inside the observer's own callback.
+  var resizing = false;
   if (window.ResizeObserver) new ResizeObserver(function () {
-    if (body.clientWidth && Math.abs(body.clientWidth - W) > 40) render(null); else draw();
+    if (resizing) return;
+    resizing = true;
+    requestAnimationFrame(function () { resizing = false; fit(); });
   }).observe(body);
 
   // looprailLine is how page.js shows the line of a looprail, or hides it
-  // in the other views.
+  // in the other views, and how the live page paints the run on it.
   window.looprailLine = {
     sync: function (id, key) {
       document.body.dataset.lr = key || 'index';
@@ -390,9 +440,20 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!id) { closeBrief(false); return; }
       var data = load(id);
       if (data !== cur) { cur = data; path = []; render(null); }
-      else if (body.clientWidth && Math.abs(body.clientWidth - W) > 40) render(null);
-      else draw();
+      else fit();
     },
-    steps: function (id) { return load(id).steps; }
+    steps: function (id) { return load(id).steps; },
+    // draw draws the track again, for the live page after it marked the
+    // stops with their states.
+    draw: draw,
+    // inside is the paths of the steps directly inside the looprail step
+    // drawn at path, in the looprail shown.
+    inside: function (p) {
+      var s = cur && cur.steps.filter(function (t) { return t.path === p; })[0];
+      return s ? inner(s).map(function (t) { return t.path; }).filter(Boolean) : [];
+    },
+    // busy is whether the person has a stop's detail or a brief open.
+    busy: function () { return !!$('.rl-row.is-open') || !sheet.hidden; },
+    reveal: reveal
   };
 });
