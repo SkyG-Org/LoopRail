@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -191,7 +192,8 @@ func (l *Log) writer(name string, hide func(string) string, fixed bool, step str
 		}
 	}
 	p.refs++
-	w := &Writer{log: l, p: p, hide: hide, fixed: fixed, step: step, loop: loop}
+	w := &Writer{log: l, p: p, fixed: fixed, step: step, loop: loop}
+	w.Hide(hide)
 	if item != nil {
 		i := *item
 		w.item = &i
@@ -311,7 +313,7 @@ func (p *producer) close(l *Log) {
 type Writer struct {
 	log   *Log
 	p     *producer
-	hide  func(string) string
+	hide  atomic.Pointer[func(string) string]
 	fixed bool
 	step  string
 	loop  int
@@ -357,6 +359,42 @@ func (w *Writer) Write(e Entry) {
 	}
 	l.endBlock(w.p)
 	l.append(w.p, r)
+}
+
+// Start writes a record that opens a block, such as a call, and returns
+// the block, for the records that close it, as a result does. The block
+// is the record's seq, as for a thought. It is "" when nothing was
+// written.
+func (w *Writer) Start(e Entry) string {
+	if w == nil {
+		return ""
+	}
+	r := w.base(e)
+	r.Text = w.hideText(e.Text)
+	l := w.log
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !w.live() {
+		return ""
+	}
+	l.endBlock(w.p)
+	r.Block = strconv.FormatUint(l.seq+1, 10)
+	l.append(w.p, r)
+	return r.Block
+}
+
+// Hide sets the function that runs over every text and every string of
+// data the writer writes from now on, in place of the one it was made
+// with. Nil hides nothing.
+func (w *Writer) Hide(hide func(string) string) {
+	if w == nil {
+		return
+	}
+	if hide == nil {
+		w.hide.Store(nil)
+		return
+	}
+	w.hide.Store(&hide)
 }
 
 // Stderr writes a line of the harness's own output.
@@ -565,10 +603,11 @@ func (w *Writer) base(e Entry) Record {
 }
 
 func (w *Writer) hideText(s string) string {
-	if w.hide == nil || s == "" {
+	hide := w.hide.Load()
+	if hide == nil || s == "" {
 		return s
 	}
-	return w.hide(s)
+	return (*hide)(s)
 }
 
 func (w *Writer) data(v any) json.RawMessage {
@@ -585,7 +624,8 @@ func (w *Writer) data(v any) json.RawMessage {
 	if string(raw) == "null" {
 		return nil
 	}
-	if w.hide == nil {
+	hide := w.hide.Load()
+	if hide == nil {
 		return raw
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -594,7 +634,7 @@ func (w *Writer) data(v any) json.RawMessage {
 	if dec.Decode(&tree) != nil {
 		return raw
 	}
-	tree, changed := w.hideTree(tree)
+	tree, changed := hideTree(*hide, tree)
 	if !changed {
 		return raw
 	}
@@ -604,16 +644,16 @@ func (w *Writer) data(v any) json.RawMessage {
 	return raw
 }
 
-func (w *Writer) hideTree(v any) (any, bool) {
+func hideTree(hide func(string) string, v any) (any, bool) {
 	switch v := v.(type) {
 	case string:
-		h := w.hide(v)
+		h := hide(v)
 		return h, h != v
 	case map[string]any:
 		out, changed := make(map[string]any, len(v)), false
 		for k, e := range v {
-			hk := w.hide(k)
-			he, c := w.hideTree(e)
+			hk := hide(k)
+			he, c := hideTree(hide, e)
 			out[hk] = he
 			changed = changed || c || hk != k
 		}
@@ -621,7 +661,7 @@ func (w *Writer) hideTree(v any) (any, bool) {
 	case []any:
 		out, changed := make([]any, len(v)), false
 		for i, e := range v {
-			he, c := w.hideTree(e)
+			he, c := hideTree(hide, e)
 			out[i] = he
 			changed = changed || c
 		}
