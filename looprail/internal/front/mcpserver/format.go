@@ -290,7 +290,7 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 				}
 			}
 			if f.Log != "" {
-				fmt.Fprintf(w, "  Full log: %s\n", f.Log)
+				fmt.Fprintf(w, "  Log folder: %s\n", f.Log)
 			}
 		} else {
 			fmt.Fprintf(w, "Waiting for an answer to question %s (step %s): %s\n", req.ID, where, req.Ask)

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -48,6 +49,12 @@ func (Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 		return engine.Result{Err: err}
 	}
 	env := append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir)
+	accept := func(code int) bool {
+		if gate {
+			return slices.Contains(t.Step.AcceptExit, spec.Int(code))
+		}
+		return code == 0
+	}
 	for i, tpl := range t.Step.Commands {
 		if slices.Contains(t.Done, i) {
 			fmt.Fprintf(t.Output, "looprail: %s run[%d] exited 0 before the checkpoint; not running it again\n", t.Step.Name, i)
@@ -57,18 +64,16 @@ func (Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 		if err != nil {
 			return engine.Result{Err: fmt.Errorf("run[%d]: %w", i, err)}
 		}
-		code, tail, err := command(ctx, t, i, line, env)
+		code, tail, err := command(ctx, t, i, line, env, accept)
 		if err != nil {
 			return engine.Result{Err: fmt.Errorf("run[%d] (%s): %w", i, t.Step.Run[i], err)}
 		}
-		failed := func(msg string) error {
-			return &engine.CommandError{Msg: msg, Output: tail, Log: logPath(t, i)}
-		}
-		switch {
-		case gate && !slices.Contains(t.Step.AcceptExit, spec.Int(code)):
-			return engine.Result{Err: failed(fmt.Sprintf("run[%d] (%s) exited %d, not in accept_exit %v", i, t.Step.Run[i], code, t.Step.AcceptExit)), Rejected: true}
-		case !gate && code != 0:
-			return engine.Result{Err: failed(fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], code))}
+		if !accept(code) {
+			msg := fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], code)
+			if gate {
+				msg += fmt.Sprintf(", not in accept_exit %v", t.Step.AcceptExit)
+			}
+			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: tail, Log: t.Log.Dir()}, Rejected: gate}
 		}
 		if t.CommandDone != nil && code == 0 {
 			written, err := os.ReadFile(outFile)
@@ -90,14 +95,6 @@ const (
 	tailLines = 80
 	tailBytes = 8 << 10
 )
-
-func logPath(t *engine.Task, i int) string {
-	p := filepath.Join(t.Dir, fmt.Sprintf("run-%d.log", i))
-	if abs, err := filepath.Abs(p); err == nil {
-		return abs
-	}
-	return p
-}
 
 // tail keeps the end of what is written to it.
 type tail struct{ buf []byte }
@@ -128,16 +125,22 @@ func (w *tail) String() string {
 	return strings.Join(lines, "\n")
 }
 
-// command runs one command, with its output going to a log in the unit's
-// folder and to the task's output, and returns its exit code and the end of
-// its output.
-func command(ctx context.Context, t *engine.Task, i int, line string, env []string) (int, string, error) {
-	log, err := os.Create(filepath.Join(t.Dir, fmt.Sprintf("run-%d.log", i)))
+// command runs one command and returns its exit code and the end of its
+// output. Its output goes to the task's output and to a file in the unit's
+// folder, and the task's log gets a call record before it and a result
+// record after. When the command fails, by an exit accept refuses, a kill
+// or the end of ctx, its whole output goes into the log as one block of
+// output records. The file is removed either way.
+func command(ctx context.Context, t *engine.Task, i int, line string, env []string, accept func(int) bool) (int, string, error) {
+	file, err := os.CreateTemp(t.Dir, "output-*.tmp")
 	if err != nil {
 		return 0, "", err
 	}
-	defer log.Close()
-	fmt.Fprintf(log, "$ %s\n", line)
+	defer func() {
+		file.Close()
+		os.Remove(file.Name())
+	}()
+	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i}})
 	if t.Command != nil {
 		t.Command(line)
 	}
@@ -145,25 +148,41 @@ func command(ctx context.Context, t *engine.Task, i int, line string, env []stri
 		t.Changed(engine.Change{Commands: []string{line}})
 	}
 	end := &tail{}
-	out := io.MultiWriter(log, t.Output, end)
+	out := io.MultiWriter(file, t.Output, end)
 	cmd := exec.CommandContext(ctx, "sh", "-c", line)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, env, out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killWait
 	err = cmd.Run()
+	code, text := 0, "exit 0"
 	var exit *exec.ExitError
 	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		code, text, err = -1, "timed out", ctx.Err()
 	case ctx.Err() != nil:
-		return 0, "", ctx.Err()
+		code, text, err = -1, "killed", ctx.Err()
 	case errors.As(err, &exit) && exit.ExitCode() >= 0:
-		fmt.Fprintf(log, "exit %d\n", exit.ExitCode())
-		return exit.ExitCode(), end.String(), nil
+		code, err = exit.ExitCode(), nil
+		text = fmt.Sprintf("exit %d", code)
+	case errors.As(err, &exit):
+		code, text = -1, "killed: "+exit.String()
 	case err != nil:
+		code, text = -1, "failed: "+err.Error()
+	}
+	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindResult, Text: text, Data: logs.ShellResultData{Index: i, Exit: code}})
+	if err == nil && accept(code) {
+		return code, "", nil
+	}
+	if _, serr := file.Seek(0, io.SeekStart); serr != nil {
+		fmt.Fprintf(t.Output, "looprail: %v\n", serr)
+	} else if lerr := t.Log.Output(logs.Entry{Source: logs.SourceShell, Data: logs.ShellOutputData{Index: i}}, file); lerr != nil {
+		fmt.Fprintf(t.Output, "looprail: %v\n", lerr)
+	}
+	if err != nil {
 		return 0, "", err
 	}
-	fmt.Fprintln(log, "exit 0")
-	return 0, "", nil
+	return code, end.String(), nil
 }
 
 func readOutputs(path string, decls map[string]*spec.Decl) (map[string]any, error) {

@@ -271,7 +271,9 @@ type Failure struct {
 	Error string `json:"error"`
 	// Output is the end of the failed command's output.
 	Output string `json:"output,omitempty"`
-	// Log is the path of the failed command's full log.
+	// Log is the absolute path of the failed step run's log folder,
+	// logs/<session>/<step>~<loop>[~<item>]/, whose output records hold the
+	// failed command's whole output.
 	Log string `json:"log,omitempty"`
 	// Summary says in at most four sentences what failed and the likely
 	// cause, as the live session of an agent that saw the work wrote it,
@@ -316,8 +318,9 @@ type Attention interface {
 	Ask(context.Context, Question) (Answer, error)
 }
 
-// CommandError is a shell command that failed: its error, and the end of
-// its output with the log that holds all of it.
+// CommandError is a shell command that failed: its error, the end of its
+// output, and the step run's log folder, whose output records hold all of
+// it.
 type CommandError struct {
 	Msg    string
 	Output string
