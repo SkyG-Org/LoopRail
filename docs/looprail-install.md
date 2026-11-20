@@ -11,10 +11,23 @@ The binary stands alone: a machine that only runs looprails needs no systemd-nsp
 | How     | Command                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Nix     | `nix build .#looprail`, or `nix run .#looprail -- version`, from a checkout. Static, for x86_64-linux, aarch64-linux, aarch64-darwin. |
-| Release | Each GitHub release carries `looprail-linux-amd64`, `looprail-linux-arm64`, `looprail-darwin-arm64` and `SHA256SUMS`.                |
+| Release | Download a binary from the [latest release](#latest-release) below.                                                                     |
 | Go      | `go build ./cmd/looprail` from `looprail/`.                                                                                          |
 
 CI builds x86_64-linux. The other two platforms are the release assets.
+
+### Latest release
+
+These links always point at the newest [GitHub release](https://github.com/SkyG-Org/LoopRail/releases/latest).
+
+| System        | Binary                                                                                                          |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| Linux x86_64  | [looprail-linux-amd64](https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-amd64)     |
+| Linux arm64   | [looprail-linux-arm64](https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-arm64)     |
+| macOS arm64   | [looprail-darwin-arm64](https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-darwin-arm64)   |
+| Checksums     | [SHA256SUMS](https://github.com/SkyG-Org/LoopRail/releases/latest/download/SHA256SUMS)                         |
+
+Check the download with `sha256sum -c --ignore-missing SHA256SUMS`, then `chmod +x` it.
 
 Put it on `PATH`, with whatever your shell steps run and the harnesses your looprails name: the built-in `claude`, `codex`, `grok`, `goose`, `pi`, or one the file adds under `[harnesses]`.
 
