@@ -2,7 +2,8 @@
 // its state and time, its live output, what it wrote, its tokens, the files
 // it touched, its attempts and its items. A section of class lv goes under
 // the head of every card with a data-path, the copies page.js puts in a
-// panel among them, and in the .rl-det of an open stop of the Line view.
+// panel among them, and in the .rl-det of an open stop of the Line view;
+// the rows of the Line view borrow its parts through looprailDetail.
 // The card of a looprail's inputs shows the value the run was given for
 // each. A repaint keeps the details a reader opened, the scroll of the
 // panel and of each output box, and the focus; a running step's time ticks
@@ -181,7 +182,7 @@
     if (v.model) line.append(el('code', 'lv-model', v.model));
     if (st === 'asking') line.append(el('span', 'lv-note', 'waits for an answer'));
     else if (v.waiting) line.append(el('span', 'lv-note', 'waiting for ' + v.waiting));
-    if (v.loops > 1) line.append(el('span', 'lv-note', 'run ' + v.loops));
+    if (v.loops > 1 && live.again(v)) line.append(el('span', 'lv-note', 'run ' + v.loops));
     if (v.kind && v.kind.indexOf('gate') >= 0 && v.status === 'passed') line.append(el('span', 'lv-note lv-verdict', v.accepted ? 'accepted' : 'rejected'));
     if (v.status === 'skipped' && v.outcome) line.append(el('span', 'lv-note', 'skipped: ' + v.outcome));
     return line;
@@ -205,7 +206,11 @@
     s.append(el('h4', '', 'Items · ' + v.items.length));
     v.items.forEach(function (it) {
       var u = el('div', 'lv-item st-' + it.status), line = el('div', 'lv-head');
-      line.append(stateWords(it.status), el('strong', 'lv-name', clip(itemName(it), 60)), time(it.started, it.finished));
+      // An item is timed from its first line to its end, as the page heard
+      // them; the engine reports neither.
+      var from = (v.begun || {})[it.index];
+      line.append(stateWords(it.status), el('strong', 'lv-name', clip(itemName(it), 60)));
+      if (from) line.append(time(from, it.ended || (it.status === 'pending' || it.status === 'running' ? null : from)));
       if (it.model) line.append(el('code', 'lv-model', it.model));
       if (it.outcome) line.append(el('span', 'lv-note', it.outcome));
       if (tokens(it.tokens)) line.append(el('span', 'lv-note', tokens(it.tokens)));
@@ -434,4 +439,13 @@
     if (live.over()) return;
     $$('.lv [data-started]').forEach(function (t) { t.textContent = live.elapsed(t.dataset.started); });
   }, 1000);
+
+  // looprailDetail lends the rows of the Line view the parts a detail is
+  // made of: body(v, path) is what one execution shows, feed(lines, key)
+  // a stream of lines, values(obj) a list of names and values.
+  window.looprailDetail = {
+    body: function (v, path) { var x = el('div', 'lv'); x.append(body(v, path, false)); return x; },
+    feed: feed,
+    values: values
+  };
 })();

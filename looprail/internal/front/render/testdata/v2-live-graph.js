@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   const back = $('.flow .e.fail[data-from="' + node('join').dataset.id + '"][data-to="' + node('code').dataset.id + '"]');
   check(back, 'no on_fail edge from join to code');
   await step('join', 'failed');
-  await step('code', 'running', { loops: 2 });
+  await step('code', 'running', { loops: 2, attempts: [{ kind: 'iteration', loop: 1, status: 'passed' }] });
   await step('join', 'pending');
   check(pillText(node('code'), 'ploop') === 'run 2', 'code on its second run says ' + pillText(node('code'), 'ploop'));
   check(back.classList.contains('alive') && back.getAttribute('marker-end') === 'url(#arrow-fail)', 'the on_fail edge of the gate that sent the run back is not hot');

@@ -60,7 +60,7 @@ Every mode runs the same file through the same code. The difference is who answe
 | On the `--web2` page | What it is |
 | -------------------- | ---------- |
 | Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
-| Line | The opening view: each stop's state, the stop the run is at, and the loop it is on. |
+| Line | The opening view: each stop's state, the stop the run is at, its runs, and a `for_each` step's rows, as [Line, live](cli.md#render) says. |
 | Graph | Each step's state on its shape, a box per `for_each` item, and the step list. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts. |
 | Failure modal | The error, the `summary`, and a button per choice. |

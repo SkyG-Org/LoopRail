@@ -141,6 +141,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` and `--web2` exit the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
 - `--web` and `--web2` read the run folders and their `logs/` about once a second, without the run's lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from `logs/`.
+- On `--web` and `--web2`, a `for_each` step's rows have no item names, and an item is timed only from when the page read its records.
 - `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
 - Answer a question where the run was started.
 

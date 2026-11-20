@@ -1,6 +1,7 @@
 // The Line view draws a looprail top to bottom as a rail. A clean split, a
 // step whose two or more followers each need only it and are joined again
-// by the very next step, runs as lanes side by side; anything else stays a
+// by the very next step, none with an on_fail path, runs as lanes side by
+// side; anything else stays a
 // list. on_fail paths run in a gutter on the left, one lane each, the
 // shortest innermost. A looprail step opens in place or is gone into, and
 // an agent's brief opens in a sheet. Everything is read from the rest of
@@ -106,6 +107,8 @@ document.addEventListener('DOMContentLoaded', function () {
       var join = level[i + n];
       if (!join || !level.slice(i, i + n).every(function (t) { return used.has(t.id); })) continue;
       if (!lanes.every(function (l) { return join.needs.indexOf(l[l.length - 1].id) >= 0; })) continue;
+      // A stop whose on_fail path needs the gutter stays on the main line.
+      if (lanes.some(function (l) { return l.some(function (t) { return t.onFail; }); })) continue;
       out.push({ lanes: lanes });
       i += n;
     }
@@ -130,7 +133,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // (depth opened in place), also, ahead }.
   function item(s, o) {
     var n = s.kind === 'looprail' ? inner(s).length : 0;
-    var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + '>';
+    var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + (s.forEach ? ' data-foreach' : '') + '>';
     h += '<div class="rl-row k-' + E(s.kind) + '" role="button" tabindex="0" aria-expanded="false">' + Kit.mini(s.kind, 36);
     h += '<div class="rl-tx"><div class="rl-l1"><span class="rl-name">' + E(s.name) + '</span>' + pill(s.kind) + '</div>';
     if (!o.compact && s.desc) h += '<p class="rl-ds">' + E(first(s.desc)) + '</p>';
@@ -315,7 +318,7 @@ document.addEventListener('DOMContentLoaded', function () {
     stops.forEach(function (k) { at.set(k.dataset.id, k); });
     var paths = stops.filter(function (k) { return k.dataset.fail && at.has(k.dataset.fail); }).map(function (k) {
       var g = stop(k, br), t = stop(at.get(k.dataset.fail), br);
-      return { g: g, t: t, to: k.dataset.fail, span: Math.abs(g.cy - t.cy), hot: k.classList.contains('is-back') };
+      return { g: g, t: t, to: k.dataset.fail, span: Math.abs(g.cy - t.cy), hot: k.classList.contains('is-back'), taken: +k.dataset.taken || 0 };
     }).sort(function (p, q) { return p.span - q.span; });
     var into = new Map(), seen = new Map();
     paths.forEach(function (p) { into.set(p.to, (into.get(p.to) || 0) + 1); });
@@ -324,8 +327,10 @@ document.addEventListener('DOMContentLoaded', function () {
       seen.set(p.to, j);
       var dir = p.t.cy < p.g.cy ? -1 : 1, r = 8;
       var ty = p.t.cy - dir * ((into.get(p.to) - 1) / 2 - j) * 7, lx = p.g.x - 10 - lane * LANE_W;
-      out.push('<path class="e fail' + (p.hot ? ' hot' : '') + '" marker-end="url(#rail-arrow-fail)" d="M' + (p.g.x - 1) + ' ' + p.g.cy + 'H' + (lx + r) + 'Q' + lx + ' ' + p.g.cy + ' ' + lx + ' ' + (p.g.cy + dir * r) +
-        'V' + (ty - dir * r) + 'Q' + lx + ' ' + ty + ' ' + (lx + r) + ' ' + ty + 'H' + (p.t.x - 2) + '"/>');
+      var cls = 'e fail' + (p.hot ? ' hot' : '') + (p.taken ? ' taken' : window.looprailLive ? ' unused' : '');
+      out.push('<path class="' + cls + '" marker-end="url(#rail-arrow-fail)" d="M' + (p.g.x - 1) + ' ' + p.g.cy + 'H' + (lx + r) + 'Q' + lx + ' ' + p.g.cy + ' ' + lx + ' ' + (p.g.cy + dir * r) +
+        'V' + (ty - dir * r) + 'Q' + lx + ' ' + ty + ' ' + (lx + r) + ' ' + ty + 'H' + (p.t.x - 2) + '"><title>' + (p.taken ? 'on_fail taken ' + count(p.taken, 'time') : 'on_fail') + '</title></path>');
+      if (p.taken) out.push('<text class="rl-taken" x="' + (lx + 3) + '" y="' + ((p.g.cy + ty) / 2) + '" transform="rotate(-90 ' + (lx + 3) + ' ' + ((p.g.cy + ty) / 2) + ')" text-anchor="middle">taken ×' + p.taken + '</text>');
     });
   }
 
@@ -452,8 +457,16 @@ document.addEventListener('DOMContentLoaded', function () {
       var s = cur && cur.steps.filter(function (t) { return t.path === p; })[0];
       return s ? inner(s).map(function (t) { return t.path; }).filter(Boolean) : [];
     },
-    // busy is whether the person has a stop's detail or a brief open.
-    busy: function () { return !!$('.rl-row.is-open') || !sheet.hidden; },
+    // busy is whether the person has a stop's detail, an item's or a
+    // node's panel, or a brief open.
+    busy: function () { return !!$('.rl-row.is-open, .rl-fe .is-open') || !sheet.hidden; },
+    // step is the step of the looprail shown with the id, and kids the
+    // steps directly inside the looprail step with the id, its inputs
+    // left out, as the live page draws the rows of their items.
+    step: function (id) { return cur ? step(id) || null : null; },
+    kids: function (id) { return cur && step(id) ? inner(step(id)) : []; },
+    // stepAt is the step of the looprail shown drawn at a page path.
+    stepAt: function (p) { return cur && cur.steps.filter(function (t) { return t.path === p; })[0] || null; },
     reveal: reveal
   };
 });

@@ -83,8 +83,11 @@ type options struct {
 }
 
 type agent struct {
-	opt   options
-	conn  *acp.AgentSideConnection
+	opt  options
+	conn *acp.AgentSideConnection
+	// ready is closed once conn is set: the connection reads stdin as it
+	// is made, so a request can reach a handler before then.
+	ready chan struct{}
 	out   *output
 	mu    sync.Mutex
 	model string
@@ -225,15 +228,22 @@ func serve(args []string) int {
 			return 2
 		}
 	}
-	a := &agent{opt: opt, config: map[string]string{}}
+	a := &agent{opt: opt, config: map[string]string{}, ready: make(chan struct{})}
 	if models := a.models(); len(models) > 0 {
 		a.model = models[0]
 	}
 	a.out = &output{answered: make(chan struct{})}
 	a.conn = acp.NewAgentSideConnection(a, a.out, os.Stdin)
+	close(a.ready)
 	fmt.Fprintln(os.Stderr, "fake agent: started")
 	<-a.conn.Done()
 	return 0
+}
+
+// client is the connection to the client, once it is made.
+func (a *agent) client() *acp.AgentSideConnection {
+	<-a.ready
+	return a.conn
 }
 
 func (a *agent) models() []string {
@@ -376,7 +386,7 @@ func (a *agent) SetSessionConfigOption(_ context.Context, p acp.SetSessionConfig
 }
 
 func (a *agent) say(ctx context.Context, id acp.SessionId, text string) error {
-	return a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: id, Update: acp.UpdateAgentMessageText(text)})
+	return a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: id, Update: acp.UpdateAgentMessageText(text)})
 }
 
 func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {
@@ -412,7 +422,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	for rest := a.opt.think; rest != ""; {
 		chunk := rest[:min(len(rest), 7)]
 		rest = rest[len(chunk):]
-		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.UpdateAgentThoughtText(chunk)}); err != nil {
+		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.UpdateAgentThoughtText(chunk)}); err != nil {
 			return acp.PromptResponse{}, err
 		}
 	}
@@ -441,11 +451,11 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		if a.opt.announceAs != "" {
 			announced = acp.ToolKind(a.opt.announceAs)
 		}
-		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
 			Update: acp.StartToolCall(id, title, acp.WithStartKind(announced), acp.WithStartStatus(acp.ToolCallStatusPending))}); err != nil {
 			return acp.PromptResponse{}, err
 		}
-		resp, err := a.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+		resp, err := a.client().RequestPermission(ctx, acp.RequestPermissionRequest{
 			SessionId: p.SessionId,
 			ToolCall:  acp.ToolCallUpdate{ToolCallId: id, Title: &title, Kind: kindp},
 			Options: []acp.PermissionOption{
@@ -459,7 +469,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		}
 		status := acp.ToolCallStatusCompleted
 		if resp.Outcome.Selected.OptionId == "allow" && a.opt.announceAs != "" {
-			if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+			if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
 				Update: acp.UpdateToolCall(id, acp.WithUpdateStatus(acp.ToolCallStatusInProgress))}); err != nil {
 				return acp.PromptResponse{}, err
 			}
@@ -470,7 +480,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 				status = acp.ToolCallStatusInProgress
 			}
 		}
-		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
 			Update: acp.UpdateToolCall(id, acp.WithUpdateStatus(status))}); err != nil {
 			return acp.PromptResponse{}, err
 		}
@@ -481,7 +491,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	}
 	if a.opt.toolSearch {
 		title, kind := "ToolSearch", acp.ToolKindOther
-		resp, err := a.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+		resp, err := a.client().RequestPermission(ctx, acp.RequestPermissionRequest{
 			SessionId: p.SessionId,
 			ToolCall:  acp.ToolCallUpdate{ToolCallId: "t-4", Title: &title, Kind: &kind},
 			Options: []acp.PermissionOption{
@@ -494,25 +504,25 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 		}
 		update := acp.StartToolCall("t-4", title, acp.WithStartKind(kind))
-		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
+		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
 			return acp.PromptResponse{}, err
 		}
 	}
 	if a.opt.call != "" {
 		update := acp.StartToolCall("t-3", "Use "+a.opt.call, acp.WithStartKind(acp.ToolKind(a.opt.call)), acp.WithStartStatus(acp.ToolCallStatusInProgress))
-		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
+		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
 			return acp.PromptResponse{}, err
 		}
 		<-ctx.Done()
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 	}
 	if a.opt.write != "" {
-		if _, err := a.conn.WriteTextFile(ctx, acp.WriteTextFileRequest{SessionId: p.SessionId, Path: a.opt.write, Content: "written\n"}); err != nil {
+		if _, err := a.client().WriteTextFile(ctx, acp.WriteTextFileRequest{SessionId: p.SessionId, Path: a.opt.write, Content: "written\n"}); err != nil {
 			<-ctx.Done()
 			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 		}
 	}
-	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.StartToolCall("t-2", "Read files", acp.WithStartKind(acp.ToolKindRead))}); err != nil {
+	if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.StartToolCall("t-2", "Read files", acp.WithStartKind(acp.ToolKindRead))}); err != nil {
 		return acp.PromptResponse{}, err
 	}
 	reply := a.opt.reply
@@ -528,7 +538,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		reply = a.opt.failoverReply
 	}
 	if a.opt.context > 0 {
-		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
+		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId,
 			Update: acp.SessionUpdate{UsageUpdate: &acp.SessionUsageUpdate{SessionUpdate: "usage_update", Used: a.opt.context, Size: 200000}}}); err != nil {
 			return acp.PromptResponse{}, err
 		}
