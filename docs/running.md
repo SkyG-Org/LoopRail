@@ -77,6 +77,7 @@ Every mode runs the same file through the same code. The difference is who answe
 | -------------------- | ---------- |
 | Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
 | Line | The opening view: each stop's state, the stop the run is at, its runs, and a `for_each` step's rows, as [Line, live](cli.md#render) says. |
+| Trail | A panel beside the Line with the run's log records grouped by step run, each group under a header, nested as the Line nests. A quiet group folds and a running, asking or failed one stays open, by the Line's own rules. A `for_each` folds its quiet items into one line, and a send-back is a divider before the next run. It follows the run live until you scroll up, and a pill counts what is new. A jump bar reaches each failure and send-back, and a crumb scopes it to a node. Clicking a row or a header opens its node on the Line. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet. |
 | Graph | Each step's state on its shape, a box per `for_each` item, and the step list. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts. |
 | Failure modal | The error, the `summary`, and a button per choice. |

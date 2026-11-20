@@ -27,6 +27,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]'), 'the Line view');
+ // The trail stays collapsed, so it neither searches nor sums up a node:
+ // every search and count here is this script's.
+ window.looprailPanel.collapse();
  const kinds = { plan: 'shell', check: 'shell-gate', region: 'looprail' };
  const view = (name, status, more) => Object.assign({ name, path: name.replace(/\[\d+\]/g, ''), kind: kinds[name] || 'shell', status, loops: 1, started: at(0) },
   status === 'running' ? {} : { finished: at(5) }, more);

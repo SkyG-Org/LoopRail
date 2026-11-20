@@ -3,7 +3,7 @@
    and a sheet at the bottom on a phone, with a handle. Both collapse. The
    Line view takes the room that is left once something is mounted. */
 body[data-rail="on"] > .railhost.has-lp { display: flex; position: relative }
-.railhost.has-lp > .line { flex: 1 1 auto; width: auto; min-width: 0 }
+.railhost.has-lp > .line { flex: 0 1 auto; width: 100%; min-width: 0 }
 
 .lp {
   position: relative; z-index: 6; flex: none; display: flex; flex-direction: column; width: var(--lp-w, 460px); max-width: 70vw; min-height: 0;
