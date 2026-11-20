@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -17,6 +16,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -30,6 +30,7 @@ func (MCP) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if err != nil {
 		return engine.Result{Err: err}
 	}
+	t.Log.SetHide(sec.Hide)
 	return sec.result(callTool(ctx, t, sec))
 }
 
@@ -43,33 +44,35 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 		}
 		args = v
 	}
-	log, err := os.Create(filepath.Join(t.Dir, "mcp.log"))
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	defer log.Close()
-	stderr := &hidingWriter{s: sec, w: io.MultiWriter(log, t.Output)}
+	stderr := &hidingWriter{s: sec, w: t.Output, line: func(l string) {
+		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindStderr, Text: l})
+	}}
 	defer stderr.Close()
 	transport, server, err := mcpTransport(ctx, t, sc, stderr)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	line := sec.Hide(fmt.Sprintf("%s on %s", t.Step.Tool, server))
-	fmt.Fprintf(log, "> %s\n", line)
+	call := fmt.Sprintf("%s on %s", t.Step.Tool, server)
+	line := sec.Hide(call)
+	t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindCall, Text: call})
 	if t.Command != nil {
 		t.Command(line)
+	}
+	// fail ends the call with an error result, and keeps text as its output.
+	fail := func(text string, err error) engine.Result {
+		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Text: "error", Data: logs.MCPResultData{IsError: true}})
+		logOutput(t, logs.SourceMCP, text)
+		return engine.Result{Err: failed(t, err)}
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "looprail", Version: "1"}, nil)
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
-		fmt.Fprintf(log, "error: %s\n", sec.Hide(err.Error()))
-		return engine.Result{Err: fmt.Errorf("connecting to %s: %w", server, err)}
+		return fail(err.Error(), fmt.Errorf("connecting to %s: %w", server, err))
 	}
 	defer session.Close()
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: t.Step.Tool, Arguments: args})
 	if err != nil {
-		fmt.Fprintf(log, "error: %s\n", sec.Hide(err.Error()))
-		return engine.Result{Err: fmt.Errorf("calling %s: %w", t.Step.Tool, err)}
+		return fail(err.Error(), fmt.Errorf("calling %s: %w", t.Step.Tool, err))
 	}
 	var texts []string
 	for _, c := range res.Content {
@@ -78,11 +81,11 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 		}
 	}
 	text := sec.Hide(strings.Join(texts, "\n"))
-	fmt.Fprintf(log, "< %s\n", text)
 	if res.IsError {
 		fmt.Fprintf(t.Output, "looprail: %s %s: error\n", t.Step.Name, line)
-		return engine.Result{Err: fmt.Errorf("%s answered with an error: %s", t.Step.Tool, clip(text, 300))}
+		return fail(text, fmt.Errorf("%s answered with an error: %s", t.Step.Tool, clip(text, 300)))
 	}
+	t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Text: "ok", Data: logs.MCPResultData{}})
 	fmt.Fprintf(t.Output, "looprail: %s %s: ok\n", t.Step.Name, line)
 	outputs, err := responseOutputs(t, map[string]any{"text": text}, func() (map[string]any, error) {
 		if res.StructuredContent == nil {

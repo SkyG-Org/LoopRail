@@ -429,6 +429,21 @@ func TestSecretsAreHiddenEverywhere(t *testing.T) {
 	}
 }
 
+func TestSetHideHidesWhatTheWriterWritesFromThen(t *testing.T) {
+	const secret = "s3cr3t-v4lue"
+	dir := t.TempDir()
+	l := open(t, dir, nil)
+	w := l.Step("call", 0, nil, nil)
+	w.Write(Entry{Source: SourceAPI, Kind: KindStep, Text: "before"})
+	w.SetHide(strings.NewReplacer(secret, "[env.TOKEN]").Replace)
+	w.Write(Entry{Source: SourceAPI, Kind: KindCall, Text: "GET https://x/" + secret, Data: map[string]any{"h": secret}})
+	closeLog(t, l)
+	recs := written(t, dir)
+	if len(recs) != 2 || recs[1].Text != "GET https://x/[env.TOKEN]" || string(recs[1].Data) != `{"h":"[env.TOKEN]"}` {
+		t.Errorf("records %+v", recs)
+	}
+}
+
 func TestNilWritersDoNothing(t *testing.T) {
 	var l *Log
 	w := l.Run(nil)
@@ -439,6 +454,7 @@ func TestNilWritersDoNothing(t *testing.T) {
 	w.Thought("x")
 	w.Message("x")
 	w.Stderr("x")
+	w.SetHide(strings.ToUpper)
 	if w.Output(Entry{}, strings.NewReader("x")) != nil || w.OutputFile(Entry{}, "/nowhere") != nil || w.Dir() != "" {
 		t.Fatal("nil writer")
 	}
