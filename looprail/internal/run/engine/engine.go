@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
@@ -400,6 +401,11 @@ type Task struct {
 	// Pool and Within are the run's, for a looprail step to hand on.
 	Pool   *Pool
 	Within []Place
+	// Log writes the unit's records, into logs/<session>/<step>~<loop>/ of
+	// the run folder, or <step>~<loop>~<item>/ for a for_each item. A retry
+	// and a failover of the loop write there too. The engine closes it when
+	// the unit ends.
+	Log *logs.Writer
 }
 
 type Result struct {
@@ -467,6 +473,9 @@ type Engine struct {
 	Pool *Pool
 	// Within places a nested run under the looprail steps above it.
 	Within []Place
+	// Log is the run folder's log, which each unit's Task.Log writes to.
+	// Nil opens one in RunDir, closed when the run ends.
+	Log *logs.Log
 }
 
 type lockedWriter struct {
