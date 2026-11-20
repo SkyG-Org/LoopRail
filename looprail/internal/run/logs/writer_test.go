@@ -537,3 +537,17 @@ func TestManyGoroutinesWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestObserveHooksAnOpenLog(t *testing.T) {
+	l := open(t, t.TempDir(), nil)
+	w := l.Run(nil)
+	w.Write(Entry{Source: SourceLooprail, Kind: KindStep, Text: "unheard"})
+	var seen observed
+	l.Observe(seen.add)
+	w.Write(Entry{Source: SourceLooprail, Kind: KindStep, Text: "heard"})
+	l.Observe(nil)
+	w.Write(Entry{Source: SourceLooprail, Kind: KindStep, Text: "unheard again"})
+	if got := seen.all(); len(got) != 1 || got[0].Text != "heard" || got[0].Seq != 2 {
+		t.Errorf("observed %+v", got)
+	}
+}

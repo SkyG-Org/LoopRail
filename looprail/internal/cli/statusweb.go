@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/web"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -128,46 +130,21 @@ func loadRecorded(st rundir.State, base string) (*spec.File, error) {
 	return f, nil
 }
 
-// feed reads the new lines of each events.jsonl into the page, a run
-// block's under its name, as the run shows them.
+// feed reads the new step, question and answer records of each run
+// folder's own log into the page, a run block's under its name, as the run
+// shows them.
 type feed struct {
 	w       *web.Web
 	offsets map[string]int64
-}
-
-// recordedEvent is a line of events.jsonl: a step event as engine.Event
-// writes it, or a question or its answer.
-type recordedEvent struct {
-	Event    string          `json:"event"`
-	Step     string          `json:"step"`
-	Item     *int            `json:"item"`
-	Status   string          `json:"status"`
-	Loops    int             `json:"loops"`
-	Accepted bool            `json:"accepted"`
-	Error    string          `json:"error"`
-	Outcome  string          `json:"outcome"`
-	Started  *time.Time      `json:"started_at"`
-	Finished *time.Time      `json:"finished_at"`
-	Model    string          `json:"model"`
-	Brief    string          `json:"brief"`
-	Input    string          `json:"input"`
-	Output   string          `json:"output"`
-	Tokens   *engine.Tokens  `json:"tokens"`
-	Changes  *engine.Changes `json:"changes"`
-	Waiting  string          `json:"waiting"`
-	Retry    int             `json:"retry"`
-	Feedback string          `json:"feedback"`
-	Ask      string          `json:"ask"`
-	Text     string          `json:"text"`
 }
 
 // folder feeds the run folder dir, whose steps show under prefix, and then
 // the folders of its looprail steps' runs. Each step event carries the
 // step's state from the folder's record, so the page gets its outputs.
 func (fd *feed) folder(dir, prefix string) {
-	events := fd.read(filepath.Join(dir, rundir.EventsFile))
-	// Record writes the state before each event line, so the state read after
-	// the events holds at least the steps they brought.
+	recs := fd.read(dir)
+	// Record writes the state before each step record, so the state read
+	// after the records holds at least the steps they brought.
 	var steps []engine.StepState
 	if cur, err := rundir.Read(dir); err == nil {
 		steps = cur.Steps
@@ -177,25 +154,29 @@ func (fd *feed) folder(dir, prefix string) {
 	for i := range steps {
 		byName[steps[i].Name] = &steps[i]
 	}
-	for _, ev := range events {
-		name := prefix + ev.Step
-		switch ev.Event {
-		case "step":
+	for _, r := range recs {
+		name := prefix + r.Step
+		switch r.Kind {
+		case logs.KindStep:
+			var d logs.StepData
+			if json.Unmarshal(r.Data, &d) != nil {
+				continue
+			}
 			var kind string
-			if st := byName[ev.Step]; st != nil {
+			if st := byName[r.Step]; st != nil {
 				kind = st.Kind
 			}
 			fd.w.ChildChanged(engine.Event{
-				Step: name, Kind: kind, Status: ev.Status, Loops: ev.Loops, Accepted: ev.Accepted,
-				Error: ev.Error, Outcome: ev.Outcome, Item: ev.Item, Started: ev.Started, Finished: ev.Finished,
-				Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output, Tokens: ev.Tokens, Waiting: ev.Waiting,
-				Changes: ev.Changes,
-				Retry:   ev.Retry, Feedback: ev.Feedback,
-			}, byName[ev.Step])
-		case "question":
-			fd.w.Live(name, ev.Item, engine.LiveLog, "asks: "+ev.Ask+" (answer it where the run was started)")
-		case "answer":
-			fd.w.Live(name, ev.Item, engine.LiveLog, "answered: "+ev.Text)
+				Step: name, Kind: kind, Status: d.Status, Loops: d.Loops, Accepted: d.Accepted != nil && *d.Accepted,
+				Error: d.Error, Outcome: d.Outcome, Item: r.Item, Started: d.Started, Finished: d.Finished,
+				Model: d.Model, Brief: d.Brief, Input: d.Input, Output: d.Output, Tokens: tokensOf(d.Tokens), Waiting: d.Waiting,
+				Changes: changesOf(d.Changes),
+				Retry:   d.Retry, Feedback: d.Feedback,
+			}, byName[r.Step])
+		case logs.KindQuestion:
+			fd.w.Live(name, r.Item, engine.LiveLog, "asks: "+r.Text+" (answer it where the run was started)")
+		case logs.KindAnswer:
+			fd.w.Live(name, r.Item, engine.LiveLog, "answered: "+r.Text)
 		}
 	}
 	for _, child := range childRuns(dir) {
@@ -203,8 +184,39 @@ func (fd *feed) folder(dir, prefix string) {
 	}
 }
 
-// read returns the whole lines added to path since the last read.
-func (fd *feed) read(path string) []recordedEvent {
+func tokensOf(t *logs.Tokens) *engine.Tokens {
+	if t == nil {
+		return nil
+	}
+	return &engine.Tokens{In: t.In, Out: t.Out, Context: t.Context}
+}
+
+func changesOf(c *logs.Changes) *engine.Changes {
+	if c == nil {
+		return nil
+	}
+	return &engine.Changes{Added: c.Added, Removed: c.Removed, FilesEdited: c.FilesEdited, FilesRead: c.FilesRead}
+}
+
+// read returns the records of the run folder dir's own log, its looprail
+// producer in every session, written since the last read and with a step.
+func (fd *feed) read(dir string) []logs.Record {
+	files, _ := filepath.Glob(filepath.Join(dir, "logs", "*", logs.RunProducer, "*.jsonl"))
+	slices.Sort(files)
+	var out []logs.Record
+	for _, path := range files {
+		for _, line := range fd.lines(path) {
+			var r logs.Record
+			if json.Unmarshal(line, &r) == nil && r.V != 0 && r.Step != "" {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// lines returns the whole lines added to path since the last read.
+func (fd *feed) lines(path string) [][]byte {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -223,14 +235,7 @@ func (fd *feed) read(path string) []recordedEvent {
 		return nil
 	}
 	fd.offsets[path] = off + int64(end) + 1
-	var out []recordedEvent
-	for _, line := range bytes.Split(data[:end], []byte("\n")) {
-		var ev recordedEvent
-		if json.Unmarshal(line, &ev) == nil && ev.Step != "" {
-			out = append(out, ev)
-		}
-	}
-	return out
+	return bytes.Split(data[:end], []byte("\n"))
 }
 
 type childRun struct {

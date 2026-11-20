@@ -2,6 +2,7 @@ package rundir
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
 func TestDefaultDir(t *testing.T) {
@@ -113,9 +115,96 @@ func TestOpenKeepsThePreviousRecord(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "steps")); err == nil {
 		t.Error("the new run sees the old logs")
 	}
-	events, _ := os.ReadFile(filepath.Join(dir, "previous", "20261107T100000Z", EventsFile))
-	if !strings.HasPrefix(string(events), `{"time":"`) || !strings.Contains(string(events), `"event":"step","step":"a","status":"failed","loops":1,"error":"boom"}`) {
-		t.Errorf("events %s", events)
+	if stray, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(stray) > 0 {
+		t.Errorf("the run wrote %v beside its state", stray)
+	}
+	prev, err := logs.Tail(filepath.Join(dir, "previous", "20261107T100000Z"), 10)
+	if err != nil || len(prev) != 1 {
+		t.Fatalf("previous log %+v %v", prev, err)
+	}
+	var d logs.StepData
+	if r := prev[0]; r.Kind != logs.KindStep || r.Source != logs.SourceLooprail || r.Step != "a" || r.Loop != 1 || r.Text != "failed" ||
+		json.Unmarshal(r.Data, &d) != nil || d.Error != "boom" || d.Status != "failed" {
+		t.Errorf("previous step record %+v %s", r, r.Data)
+	}
+	if recs, _ := logs.Tail(dir, 10); len(recs) != 0 {
+		t.Errorf("the new run sees the old records: %+v", recs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "logs", "0001")); err != nil {
+		t.Errorf("the new run did not start session 0001: %v", err)
+	}
+}
+
+func TestQuestionsAndAnswersAreRecords(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := 1
+	first := rec.Question(engine.Question{Step: "ci", Ask: "Step ci failed. Continue, or stop?", Choices: engine.FailureChoices,
+		Failure: &engine.Failure{Error: "exit 1"}})
+	second := rec.Question(engine.Question{Step: "review", Item: &item, Ask: "Ship it?"})
+	if first == second {
+		t.Fatalf("two questions share the id %q", first)
+	}
+	rec.Answer(first, engine.Question{Step: "ci"}, engine.Answer{Action: engine.ActionSkip})
+	act, err := ReadActivity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(act.Open) != 1 || act.Open[0].Step != "review" || *act.Open[0].Item != 1 || act.Open[0].Ask != "Ship it?" || act.Last.IsZero() {
+		t.Errorf("activity %+v", act)
+	}
+	if err := rec.Finish(1); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := logs.Tail(dir, 10)
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("records %+v %v", recs, err)
+	}
+	var q logs.QuestionData
+	if r := recs[0]; r.Kind != logs.KindQuestion || r.Source != logs.SourceLooprail || r.Step != "ci" || json.Unmarshal(r.Data, &q) != nil ||
+		q.ID != first || q.Failure != "exit 1" || len(q.Choices) != 3 {
+		t.Errorf("question %+v %s", r, r.Data)
+	}
+	var a logs.AnswerData
+	if r := recs[2]; r.Kind != logs.KindAnswer || r.Source != logs.SourceHuman || r.Text != "skip" || json.Unmarshal(r.Data, &a) != nil ||
+		a.ID != first || a.Choice != "skip" {
+		t.Errorf("answer %+v %s", r, r.Data)
+	}
+
+	rec, err = Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id := rec.Question(engine.Question{Step: "review", Item: &item, Ask: "Ship it now?"}); id == second {
+		t.Errorf("a continued run reused the id %q", id)
+	}
+	rec.Changed(engine.Event{Step: "review", Status: engine.Running, Loops: 1}, nil)
+	act, err = ReadActivity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(act.Open) != 1 || act.Open[0].Ask != "Ship it now?" {
+		t.Errorf("a continued run's activity %+v", act)
+	}
+	if err := rec.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	recs, err = logs.Tail(dir, 10)
+	if err != nil || len(recs) != 5 {
+		t.Fatalf("records after a continue %+v %v", recs, err)
+	}
+	if r := recs[3]; r.Session != 2 || r.Seq <= recs[2].Seq {
+		t.Errorf("the continue's first record %+v after %+v", r, recs[2])
+	}
+}
+
+func TestReadActivityWithoutALog(t *testing.T) {
+	act, err := ReadActivity(t.TempDir())
+	if err != nil || !act.Last.IsZero() || act.Open != nil {
+		t.Errorf("activity %+v %v", act, err)
 	}
 }
 
