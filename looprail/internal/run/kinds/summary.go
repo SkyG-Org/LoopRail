@@ -139,7 +139,7 @@ func InvestigationPrompt(agent string, inv engine.Investigation, runDir, cwd str
 		fmt.Fprintf(&b, "The end of its output:\n\n```\n%s\n```\n\n", strings.TrimRight(f.Output, "\n"))
 	}
 	if f.Log != "" {
-		fmt.Fprintf(&b, "Its full log: %s\n\n", f.Log)
+		fmt.Fprintf(&b, "Its log folder, whose output records hold its whole output: %s\n\n", f.Log)
 	}
 	if f.Summary != "" {
 		fmt.Fprintf(&b, "## A summary of the failure\n\n%s\n\n", strings.TrimRight(f.Summary, "\n"))
