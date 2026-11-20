@@ -26,7 +26,9 @@
 //                         switch shows an earlier run in the attempts of
 //                         its detail, which it opens. It answers the
 //                         element, or null, changing nothing, when the page
-//                         cannot show that run.
+//                         cannot show that run. When margin notes drawn
+//                         in the second after move it, it comes back into
+//                         view.
 //
 // It dispatches looprail-nodes on document each time nodes were drawn
 // again, by any repaint, so a script that hangs something on a node can
@@ -238,14 +240,24 @@ window.looprailNodes = (function () {
     var bs = boxes(el, k, r.attempt ? null : loop, r.attempt), to = null;
     for (var i = 0; !to && i < bs.length; i++) to = part(bs[i], what, file);
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    line.reveal(to || el, reduced);
+    opened = { to: to || el, until: Date.now() + 1000 };
+    line.reveal(opened.to, reduced);
     return el;
+  }
+
+  // reopened brings what open showed into view once more when margin notes
+  // (live-notes.js) put in above it moved it, and stopped its glide.
+  var opened = null;
+  function reopened() {
+    if (!opened || Date.now() > opened.until || !opened.to.isConnected || !window.looprailLine) return;
+    window.looprailLine.reveal(opened.to, true);
   }
 
   // ---- drawn again
 
   function touches(n) { return n.nodeType === 1 && (n.matches(MARKED + ', [data-hides]') || !!n.querySelector(MARKED + ', [data-hides]')); }
 
+  document.addEventListener('looprail-notes', reopened);
   document.addEventListener('DOMContentLoaded', function () {
     var r = host();
     if (!r || !window.MutationObserver) return;

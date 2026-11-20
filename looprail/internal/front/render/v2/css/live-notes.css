@@ -1,6 +1,6 @@
 /* The margin notes on the Line view of the live page, from live-notes.js:
    a note of a node's newest rows in the margin right of the column, which
-   narrows for them (ln-margin), or under the node (ln-under); the toggle
+   narrows for them (ln-margin), or under the node (ln-under); its ⟩; the toggle
    in the Line's head; the item rows' own last line hidden while the notes
    are on; and the pulse on a node's shape when it gets a record. */
 .line.ln-has .rl-hin { position: relative; padding-right: 6.6rem }
@@ -47,6 +47,26 @@
 .line .ln-l.is-think .ln-tx { color: var(--muted); font-style: italic }
 .line .ln-l.is-sum { color: var(--muted); font-style: italic }
 .line .ln-l.is-sum .ln-tg { color: var(--st-passed); font-style: normal }
+
+/* The ⟩ that scopes the trail to the node: in the margin, left of the
+   note where the dashes are, shown on a hover or a light (lk-on, from
+   live-link.js) and always on a
+   touch screen; under the node, at the right of its first line. A node
+   with no rows has a note of the ⟩ alone. */
+.line .ln-sc {
+  min-height: 0; padding: 0 .4rem; font: 700 .75rem/1.45 var(--sans); color: var(--accent); cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: 3px; -webkit-tap-highlight-color: transparent
+}
+.line .ln-sc:hover { border-color: var(--accent) }
+.line .ln-sc:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1 }
+.line.ln-margin .ln-sc { position: absolute; left: -21px; top: 0; z-index: 1; opacity: 0; transition: opacity .12s }
+.line.ln-margin .ln-note:hover .ln-sc, .line.ln-margin .ln-note.lk-on .ln-sc { opacity: 1 }
+.line.ln-margin .ln-note.is-empty::before { display: none }
+.line.ln-under .ln-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px }
+.line.ln-under .ln-note > .ln-l { grid-column: 1 }
+.line.ln-under .ln-sc { grid-column: 2; grid-row: 1; align-self: start; opacity: .7 }
+.line.ln-under .ln-note.is-empty { border-left-color: transparent }
+@media (hover: none) { .line.ln-margin .ln-sc, .line.ln-under .ln-sc { opacity: .8 } }
 
 /* With the notes on, a row's last line is in its note. */
 .line.ln-on .rl-r-last { display: none }

@@ -19,9 +19,13 @@
 //
 // A note (.ln-note) carries its node key and loop (data-note-key,
 // data-note-loop), and each line (.ln-l) its row's first record id
-// (data-record), its node key and loop (data-row-key, data-row-loop). It
-// dispatches looprail-notes on document, with { mode }, each time it drew
-// the notes again.
+// (data-record), its node key and loop (data-row-key, data-row-loop). Each
+// note, an empty one (.is-empty) for a node with no rows, holds a ⟩
+// (.ln-sc) with the key of the node's subtree (data-scope), which
+// live-link.js gives its meaning. It dispatches looprail-notes on
+// document, with { mode }, each time it drew the notes again, and
+// looprail-note, with { key, loop, record, note, line }, after a click on
+// a note line opened its node.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var L = window.looprailLive, R = window.looprailRecords, N = window.looprailNodes, M = window.looprailItems, line = window.looprailLine;
@@ -125,6 +129,15 @@ document.addEventListener('DOMContentLoaded', function () {
       (s.end ? '<span class="ln-end' + (s.endCls ? ' is-' + s.endCls : '') + '">' + E(s.end) + '</span>' : '') + '</button>';
   }
 
+  // scopeHTML is the ⟩ of the note of the node keys ks: the nearest key
+  // whose subtree holds them all.
+  function scopeHTML(ks) {
+    var k = ks[0];
+    while (k && !ks.every(function (x) { return N.within(k, x); })) k = R.parent(k);
+    if (!k) return '';
+    return '<button type="button" class="ln-sc" data-scope="' + E(k) + '" title="Show only this in the trail" aria-label="Show only ' + E(k) + ' in the trail">⟩</button>';
+  }
+
   // ---- the nodes and their notes
 
   function node(el, host, max, at, fold) {
@@ -158,9 +171,8 @@ document.addEventListener('DOMContentLoaded', function () {
     list.forEach(function (n) {
       var c = content(n);
       watch(n);
-      if (!c.length) return;
       c.forEach(function (x) { if (x.sum) { x.key = n.key; x.loop = n.loop; } });
-      var html = c.map(function (x, i) { return lineHTML(x, c.length - 1 - i); }).join(''), sig = mode + '|' + html;
+      var html = scopeHTML(n.keys) + c.map(function (x, i) { return lineHTML(x, c.length - 1 - i); }).join(''), sig = mode + '|' + html;
       var note = n.host.querySelector(':scope > .ln-note');
       if (!note) {
         note = document.createElement('div');
@@ -168,6 +180,7 @@ document.addEventListener('DOMContentLoaded', function () {
         n.host.insertBefore(note, n.at && n.at.parentNode === n.host ? n.at : null);
         changed = true;
       }
+      note.classList.toggle('is-empty', !c.length);
       note.dataset.noteKey = n.key || n.keys.join(' ');
       note.dataset.noteLoop = n.loop;
       if (note.dataset.sig !== sig) { note.innerHTML = html; note.dataset.sig = sig; changed = true; }
@@ -305,6 +318,7 @@ document.addEventListener('DOMContentLoaded', function () {
     e.preventDefault();
     var note = b.closest('.ln-note'), k = b.dataset.rowKey, loop = +b.dataset.rowLoop || null, what = b.dataset.what || 'detail';
     if (!N.open(k, loop, what, b.dataset.file) && note.dataset.noteKey !== k) N.open(note.dataset.noteKey, +note.dataset.noteLoop || null, 'detail');
+    document.dispatchEvent(new CustomEvent('looprail-note', { detail: { key: k, loop: loop, record: b.dataset.record || '', note: note, line: b } }));
   }, true);
 
   // ---- the pulse

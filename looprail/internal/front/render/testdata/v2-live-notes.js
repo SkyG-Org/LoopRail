@@ -229,12 +229,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(ls.length === 1 && /^c29[0-5]$/.test($('.ln-path', ls[0]).textContent), 'the fold of what passed rolls up ' + said(fold));
 
  // Off: no notes, the rows' last lines back, the pulse still there.
+ const drawnBefore = stop('check');
  await tap(toggle);
  check(toggle.getAttribute('aria-pressed') === 'false' && !$('.ln-note') && !line.classList.contains('ln-on'), 'the toggle did not hide the notes');
  check(localStorage.getItem('looprail-notes') === '0', 'the toggle did not keep its state');
  check($$('.rl-r-last').every(e => getComputedStyle(e).display !== 'none'), 'a row hides its own last line with the notes off');
  // The column widens again, which draws the stops anew.
- await frame();
+ if (wide) await until(() => stop('check') !== drawnBefore, 'the stops drawn anew in the wider column');
  await frame();
  before = [+stop('check').dataset.ping || 0];
  await feed(rec('check', 'shell', 'call', 'echo again', { item: 298, data: { index: 9 } }));
