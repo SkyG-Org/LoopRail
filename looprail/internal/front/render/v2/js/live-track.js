@@ -4,7 +4,8 @@
 // travelled, an arc back from each gate that sent the item's run back with
 // how often, a nested for_each step's count of items passed, and a mark on
 // a step a loop back happened inside. Each stop is a button that opens the
-// step's detail under the row, as live-rows.js lays out.
+// step's detail under the row, as live-rows.js lays out, and carries the
+// step's node key and loop (data-node, data-loop) for live-nodes.js.
 // window.looprailTrack.track(kids, prefix, rec) is the track's HTML.
 window.looprailTrack = (function () {
   'use strict';
@@ -49,9 +50,9 @@ window.looprailTrack = (function () {
           said += ', looped back inside';
         }
       }
-      var key = 'm|' + s.name + (rec.cur ? '' : '@' + rec.sel), open = M.on(key, false);
+      var key = 'm|' + s.name + (rec.cur ? '' : '@' + rec.sel), open = M.on(key, false), loop = M.loop(s.cr);
       h += '<button type="button" class="rl-ms st-' + s.st + (open ? ' is-open' : '') + (s.st === 'running' || s.st === 'asking' ? ' is-active' : '') + '" style="left:' + (s.x - SLOT / 2) + 'px;width:' + SLOT + 'px"' +
-        ' data-tog="' + E(key) + '" data-on="' + (open ? 1 : 0) + '" aria-expanded="' + open + '" title="' + E(said) + '" aria-label="' + E(said) + '">' +
+        ' data-tog="' + E(key) + '" data-on="' + (open ? 1 : 0) + '" aria-expanded="' + open + '" data-node="' + E(s.name) + '"' + (loop === null ? '' : ' data-loop="' + loop + '"') + ' title="' + E(said) + '" aria-label="' + E(said) + '">' +
         '<span class="rl-ms-at">' + Kit.mini(s.c.kind, MINI) + count + inside + '</span><span class="rl-ms-n">' + E(s.c.name) + '</span></button>';
     });
     return h + '</span>';
