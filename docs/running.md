@@ -50,8 +50,24 @@ Every mode runs the same file through the same code. The difference is who answe
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
 - A reloaded page gets the whole state, then live changes. That holds the run's last 10 log records, and each new one comes as a `record` event.
-- `GET <address>search` gives a page of the run's log records, newest first, read from the run folder's `logs/`. It takes `q` for the text, `step`, `source` and `kind`, `limit` (100 by default, up to 1000) and `before`, the `before` of the page above.
-- `GET <address>search/events` takes the same filter, and sends each new record it matches as a `record` event.
+- Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
+- `GET <address>search` gives a page of the run's log records, read from the run folder's `logs/`. It takes:
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Text found in the record's `text`, whatever its case. |
+| `step` | The step, or anything inside it. |
+| `item`, `loop` | A number: the records whose `item` or `loop` is it. |
+| `source`, `kind` | One value or several split by commas. A leading `!` makes it every record but these, as `kind=!step,stderr`. |
+| `limit` | 1 to 1000, 100 by default. |
+| `before`, `after`, `around` | At most one, a record `id`: the matches older than it, the `limit` matches just newer than it, or the matches around it, about half each side, the record among them when it matches. |
+| `count` | `1` asks for the count of matches. |
+
+- The answer is `{"records": [...], "before": "...", "after": "..."}`, with `"count"` and `"capped"` when asked. The records are newest first.
+- `before` is the `id` of the page's oldest record and `after` that of its newest, each `""` when no match lies beyond. Passing them back walks the matches both ways with no gap and no repeat.
+- `count` is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says `capped: true`.
+- Two of `before`, `after` and `around`, a value that is no record `id`, or an `item`, `loop` or `count` that is not a number is status 400 with `{"error": "..."}`.
+- `GET <address>search/events` takes `q`, `step`, `item`, `loop`, `source` and `kind` the same way, and sends each new record it matches as a `record` event.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - Ctrl-C stops the run and keeps its checkpoint.
 
