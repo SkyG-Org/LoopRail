@@ -33,7 +33,7 @@ type Activity struct {
 // open.
 func ReadActivity(dir string) (Activity, error) {
 	var a Activity
-	page, err := logs.Search(dir, logs.Filter{}, "", 0, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
+	page, err := logs.Search(dir, logs.Query{}, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
 	if err != nil || len(page.Records) == 0 {
 		return a, err
 	}

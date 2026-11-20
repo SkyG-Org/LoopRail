@@ -16,10 +16,11 @@
 // arrives a few words at a time, and Output for the whole output of a
 // failed call. Close the Log when the run ends.
 //
-// To read, Tail gives the last records, Search pages through them newest
-// first, Follow hands over new records as they are written, and a Follower
-// reads every record from the start, a Read at a time. They read the run
-// folders of looprail steps too, unless told not to.
+// To read, Tail gives the last records, Search pages through the ones a
+// filter picks, either way or around one, Follow hands over new records as
+// they are written, and a Follower reads every record from the start, a
+// Read at a time. They read the run folders of looprail steps too, unless
+// told not to.
 package logs
 
 import (

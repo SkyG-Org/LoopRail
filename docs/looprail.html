@@ -1615,8 +1615,29 @@ accept = &#34;clean&#34;</code></pre>
 <li>A step&#39;s Files lists stop at 200 entries and say how many they left out.</li>
 <li>A link such as <code>#step-w.ci</code> opens a step.</li>
 <li>A reloaded page gets the whole state, then live changes. That holds the run&#39;s last 10 log records, and each new one comes as a <code>record</code> event.</li>
-<li><code>GET &lt;address&gt;search</code> gives a page of the run&#39;s log records, newest first, read from the run folder&#39;s <code>logs/</code>. It takes <code>q</code> for the text, <code>step</code>, <code>source</code> and <code>kind</code>, <code>limit</code> (100 by default, up to 1000) and <code>before</code>, the <code>before</code> of the page above.</li>
-<li><code>GET &lt;address&gt;search/events</code> takes the same filter, and sends each new record it matches as a <code>record</code> event.</li>
+<li>Every record the server sends, in the state, a <code>record</code> event or a search page, is the log record&#39;s keys plus <code>id</code>, a string. One record has the same <code>id</code> on every route, and no two records of a run share one, those of nested run folders included. The log files hold no <code>id</code>.</li>
+<li><code>GET &lt;address&gt;search</code> gives a page of the run&#39;s log records, read from the run folder&#39;s <code>logs/</code>. It takes:</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Parameter</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>q</code></td><td>Text found in the record&#39;s <code>text</code>, whatever its case.</td></tr>
+<tr><td><code>step</code></td><td>The step, or anything inside it.</td></tr>
+<tr><td><code>item</code>, <code>loop</code></td><td>A number: the records whose <code>item</code> or <code>loop</code> is it.</td></tr>
+<tr><td><code>source</code>, <code>kind</code></td><td>One value or several split by commas. A leading <code>!</code> makes it every record but these, as <code>kind=!step,stderr</code>.</td></tr>
+<tr><td><code>limit</code></td><td>1 to 1000, 100 by default.</td></tr>
+<tr><td><code>before</code>, <code>after</code>, <code>around</code></td><td>At most one, a record <code>id</code>: the matches older than it, the <code>limit</code> matches just newer than it, or the matches around it, about half each side, the record among them when it matches.</td></tr>
+<tr><td><code>count</code></td><td><code>1</code> asks for the count of matches.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>The answer is <code>{&#34;records&#34;: [...], &#34;before&#34;: &#34;...&#34;, &#34;after&#34;: &#34;...&#34;}</code>, with <code>&#34;count&#34;</code> and <code>&#34;capped&#34;</code> when asked. The records are newest first.</li>
+<li><code>before</code> is the <code>id</code> of the page&#39;s oldest record and <code>after</code> that of its newest, each <code>&#34;&#34;</code> when no match lies beyond. Passing them back walks the matches both ways with no gap and no repeat.</li>
+<li><code>count</code> is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says <code>capped: true</code>.</li>
+<li>Two of <code>before</code>, <code>after</code> and <code>around</code>, a value that is no record <code>id</code>, or an <code>item</code>, <code>loop</code> or <code>count</code> that is not a number is status 400 with <code>{&#34;error&#34;: &#34;...&#34;}</code>.</li>
+<li><code>GET &lt;address&gt;search/events</code> takes <code>q</code>, <code>step</code>, <code>item</code>, <code>loop</code>, <code>source</code> and <code>kind</code> the same way, and sends each new record it matches as a <code>record</code> event.</li>
 <li>When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run&#39;s exit code.</li>
 <li>Ctrl-C stops the run and keeps its checkpoint.</li>
 </ul>
