@@ -1,0 +1,209 @@
+// Package logs is every log a run writes: one JSONL record per line, under
+// the run folder's logs/ folder.
+//
+//	<run folder>/logs/
+//	  0001/                      a session: one per start or --continue of the run
+//	    looprail/000001.jsonl    the run itself: step events, questions, answers
+//	    code~0/000001.jsonl      a step run: <step>~<loop>
+//	    review~1~3/000001.jsonl  a for_each item: <step>~<loop>~<item>
+//	  0002/ …
+//
+// To write, Open the run folder once per session, which starts its next
+// session, and take a Writer for each producer from the Log: Run for the
+// run itself, Step for each step run. A Writer has one method per kind of
+// work: Write for a whole record, Thought and Message for text that
+// arrives a few words at a time, and Output for the whole output of a
+// failed call. Close the Log when the run ends.
+//
+// To read, Tail gives the last records, Search pages through them newest
+// first, and Follow hands over new records as they are written. They read
+// the run folders of looprail steps too, unless told not to.
+package logs
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
+)
+
+// Version is the format version every record holds in v.
+const Version = 1
+
+// Record is one line of every log looprail writes. Every key is always
+// written; an empty value as "", 0 or null.
+type Record struct {
+	// V is the format version: Version.
+	V int `json:"v"`
+	// Seq orders the records of one run folder, rising across sessions and
+	// files.
+	Seq uint64 `json:"seq"`
+	// At is when the record was written, in UTC. It never falls within a
+	// run folder.
+	At time.Time `json:"at"`
+	// Session is which start or --continue of the run wrote it: 1, 2, …
+	Session int    `json:"session"`
+	Source  string `json:"source"`
+	Kind    string `json:"kind"`
+	// Step is the step's name, "" for the run itself. In a file it is the
+	// name inside its own run folder; the readers prefix the steps of a
+	// nested run folder, as in checks[1]/probe.
+	Step string `json:"step"`
+	// Loop is which loop of the step.
+	Loop int `json:"loop"`
+	// Item is the for_each item, or nil.
+	Item *int `json:"item"`
+	// Block ties together the records of one thought, message, tool call
+	// or failed output.
+	Block string `json:"block"`
+	// Text is the readable line: what the trail shows and search matches.
+	Text string `json:"text"`
+	// Data holds the extra fields of the kind, one of the *Data types, or
+	// null.
+	Data json.RawMessage `json:"data"`
+}
+
+// The sources: who a record comes from.
+const (
+	SourceLooprail = "looprail"
+	SourceAgent    = "agent"
+	SourceHarness  = "harness"
+	SourceShell    = "shell"
+	SourceAPI      = "api"
+	SourceMCP      = "mcp"
+	SourceHuman    = "human"
+)
+
+// The kinds of record, each with its sources, its text and its data.
+const (
+	// KindStep is a step event from looprail: its status as text, StepData.
+	KindStep = "step"
+	// KindQuestion is what looprail asked: QuestionData.
+	KindQuestion = "question"
+	// KindAnswer is what a human answered: AnswerData.
+	KindAnswer = "answer"
+	// KindThought is a piece of an agent's thinking, with no data.
+	KindThought = "thought"
+	// KindMessage is a piece of an agent's message, with no data.
+	KindMessage = "message"
+	// KindCall is a call starting: an agent's tool title (AgentCallData),
+	// a shell command line (ShellCallData), "GET url" or "tool on server".
+	KindCall = "call"
+	// KindResult is a call ending: "done: edit (+3 -1)" (AgentResultData),
+	// "exit 1" (ShellResultData), "200" (APIResultData) or "ok"
+	// (MCPResultData).
+	KindResult = "result"
+	// KindOutput is a piece of a failed call's output, ShellOutputData for
+	// a shell.
+	KindOutput = "output"
+	// KindFile is a path an agent read or edited: FileData.
+	KindFile = "file"
+	// KindTask is an agent's background task update: TaskData.
+	KindTask = "task"
+	// KindStderr is a line of the harness's own output, with no data.
+	KindStderr = "stderr"
+)
+
+// StepData is the data of a step record. It holds what looprail's step
+// event holds.
+type StepData struct {
+	Status     string     `json:"status"`
+	Loops      int        `json:"loops"`
+	Accepted   *bool      `json:"accepted,omitempty"`
+	Error      string     `json:"error,omitempty"`
+	Outcome    string     `json:"outcome,omitempty"`
+	Started    *time.Time `json:"started_at,omitempty"`
+	Finished   *time.Time `json:"finished_at,omitempty"`
+	Model      string     `json:"model,omitempty"`
+	Brief      string     `json:"brief,omitempty"`
+	Input      string     `json:"input,omitempty"`
+	Output     string     `json:"output,omitempty"`
+	Tokens     *Tokens    `json:"tokens,omitempty"`
+	Changes    *Changes   `json:"changes,omitempty"`
+	RunChanges *Changes   `json:"run_changes,omitempty"`
+	Waiting    string     `json:"waiting,omitempty"`
+	Retry      int        `json:"retry,omitempty"`
+	Feedback   string     `json:"feedback,omitempty"`
+}
+
+// Tokens is what a step's agents spent.
+type Tokens struct {
+	In      int `json:"in"`
+	Out     int `json:"out"`
+	Context int `json:"context,omitempty"`
+}
+
+// Changes is what a step's agents changed and read.
+type Changes struct {
+	Added       int `json:"added"`
+	Removed     int `json:"removed"`
+	FilesEdited int `json:"files_edited,omitempty"`
+	FilesRead   int `json:"files_read"`
+}
+
+// QuestionData is the data of a question: its id, the choices it offers,
+// and the failure it asks about.
+type QuestionData struct {
+	ID      string   `json:"id"`
+	Choices []string `json:"choices,omitempty"`
+	Failure string   `json:"failure,omitempty"`
+}
+
+// AnswerData is the data of an answer: the question's id and the choice
+// taken, "" for a text answer.
+type AnswerData struct {
+	ID     string `json:"id"`
+	Choice string `json:"choice,omitempty"`
+}
+
+// AgentCallData is the data of an agent's tool call starting.
+type AgentCallData struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// AgentResultData is the data of an agent's tool call ending, with the
+// lines it added and removed.
+type AgentResultData struct {
+	ID      string `json:"id"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+}
+
+// ShellCallData is the data of a shell command starting: its index in the
+// step.
+type ShellCallData struct {
+	Index int `json:"index"`
+}
+
+// ShellResultData is the data of a shell command ending.
+type ShellResultData struct {
+	Index int `json:"index"`
+	Exit  int `json:"exit"`
+}
+
+// ShellOutputData is the data of a piece of a failed shell command's
+// output.
+type ShellOutputData struct {
+	Index int `json:"index"`
+}
+
+// APIResultData is the data of an API call ending: its HTTP status.
+type APIResultData struct {
+	Status int `json:"status"`
+}
+
+// MCPResultData is the data of an MCP tool call ending.
+type MCPResultData struct {
+	IsError bool `json:"is_error"`
+}
+
+// FileData is the data of a file record: whether the agent read the path,
+// edited it, or both.
+type FileData struct {
+	Read   bool `json:"read"`
+	Edited bool `json:"edited"`
+}
+
+// TaskData is the data of a task record: the update as bgtask parsed it.
+type TaskData bgtask.Update
