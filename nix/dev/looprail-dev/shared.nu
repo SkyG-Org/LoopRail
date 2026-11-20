@@ -4,6 +4,16 @@ export def root [] { ^git rev-parse --show-toplevel | str trim }
 
 export def go-dir [] { root | path join looprail }
 
+# The Nix files of the checkout at TOP, relative to it and sorted. Folders
+# inside the checkout that hold no source of its own are skipped; TOP's own
+# location never counts, so a worktree under .worktrees/ finds its files.
+export def nix-files [top: path] {
+  cd $top
+  glob **/*.nix | path relative-to $top
+  | where {|p| $p !~ '(^|/)(\.git|\.direnv|\.worktrees|\.tmp|vendor|result)/' }
+  | sort
+}
+
 export const packages_file = "nix/dev/go-packages.toml"
 
 # The value at KEY in TOP's packages file. It is read from the checkout every
