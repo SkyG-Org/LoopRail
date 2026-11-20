@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,6 +142,92 @@ func TestParallelDemoLooprail(t *testing.T) {
 		t.Parallel()
 		if got, err := check("4"); err == nil || !strings.Contains(got, "needs a person") {
 			t.Errorf("check 4: %q, %v", got, err)
+		}
+	})
+}
+
+// TestForeachDemoLooprail loads the foreach demo with the region and zone
+// looprails it runs, checks the for_each shapes it is there to show, and runs
+// its plan and the probe that fails once, so it keeps working without the page.
+func TestForeachDemoLooprail(t *testing.T) {
+	dir := filepath.Join("testdata", "demo")
+	top, err := spec.Load(filepath.Join(dir, "foreach.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := top.LoadRuns(dir); err != nil {
+		t.Fatal(err)
+	}
+	if top.Limits["shell"] != 4 {
+		t.Errorf("the shell cap is %d, want 4 so the preflight checks queue", top.Limits["shell"])
+	}
+	forEach := func(f *spec.File, name, kind, list string) *spec.Step {
+		t.Helper()
+		s := f.Step(name)
+		if s == nil || s.Kind != kind || s.ForEach != list {
+			t.Errorf("%s step %s is %+v, want a %s step over %s", f.Name, name, s, kind, list)
+		}
+		return s
+	}
+	forEach(top, "preflight", spec.KindShellGate, "{{ steps.plan.outputs.checks }}")
+	forEach(top, "build", spec.KindShell, "{{ steps.plan.outputs.services }}")
+	forEach(top, "backport", spec.KindShell, "{{ steps.plan.outputs.hotfixes }}")
+	if s := forEach(top, "publish", spec.KindShell, "{{ steps.build.outputs }}"); s != nil && s.When == "" {
+		t.Error("publish skips no items")
+	}
+	forEach(top, "announce", spec.KindShell, "{{ steps.rollout.outputs }}")
+	rollout := forEach(top, "rollout", spec.KindLooprail, "{{ steps.plan.outputs.regions }}")
+	if rollout == nil || rollout.Child == nil {
+		t.Fatal("the rollout step did not load foreach-region.toml")
+	}
+	zone := forEach(rollout.Child, "zone", spec.KindLooprail, "{{ steps.zones.outputs.zones }}")
+	if zone == nil || zone.Child == nil {
+		t.Fatal("the zone step did not load foreach-zone.toml")
+	}
+	forEach(zone.Child, "drain", spec.KindShellGate, "{{ steps.hosts.outputs.hosts }}")
+	if s := zone.Child.Step("probe"); s == nil || s.Kind != spec.KindShellGate || s.OnFail != "canary" {
+		t.Errorf("the zone's probe is %+v, want a shell gate that loops back to canary", s)
+	}
+
+	runDir := t.TempDir()
+	stage := func(args ...string) (string, map[string]any, error) {
+		out := filepath.Join(t.TempDir(), "outputs.json")
+		cmd := exec.Command("sh", append([]string{filepath.Join(dir, "rollout.sh")}, args...)...)
+		cmd.Env = append(os.Environ(), "LOOPRAIL_OUTPUTS="+out, "LOOPRAIL_CURRENT_RUN_DIR="+runDir)
+		stdout, err := cmd.CombinedOutput()
+		var outputs map[string]any
+		if data, _ := os.ReadFile(out); len(data) > 0 {
+			if jerr := json.Unmarshal(data, &outputs); jerr != nil {
+				t.Errorf("rollout.sh %v wrote outputs that are not JSON: %s", args, data)
+			}
+		}
+		return string(stdout), outputs, err
+	}
+	t.Run("the plan fans out wide and narrow", func(t *testing.T) {
+		t.Parallel()
+		_, got, err := stage("plan")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]int{"regions": 3, "services": 5, "checks": 14, "hotfixes": 0} {
+			if list, _ := got[name].([]any); len(list) != want {
+				t.Errorf("plan lists %d %s, want %d", len(list), name, want)
+			}
+		}
+	})
+	t.Run("the eu-west/b probe fails once, then passes", func(t *testing.T) {
+		t.Parallel()
+		if got, _, err := stage("probe", "eu-west", "b"); err == nil || !strings.Contains(got, "on try 1") {
+			t.Errorf("first probe: %q, %v", got, err)
+		}
+		if got, _, err := stage("probe", "eu-west", "b"); err != nil || !strings.Contains(got, "healthy on try 2") {
+			t.Errorf("second probe: %q, %v", got, err)
+		}
+	})
+	t.Run("another zone's probe passes at once", func(t *testing.T) {
+		t.Parallel()
+		if got, _, err := stage("probe", "us-east", "a"); err != nil || !strings.Contains(got, "healthy on try 1") {
+			t.Errorf("probe: %q, %v", got, err)
 		}
 	})
 }

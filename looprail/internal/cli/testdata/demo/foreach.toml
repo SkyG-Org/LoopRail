@@ -1,0 +1,77 @@
+[metadata]
+spec_version = "0.1.0"
+name = "foreach"
+description = "A dummy rollout for trying how the v2 page shows for_each steps: 14 preflight checks under a shell cap, five services built and published, and three regions rolled out through a zone looprail, three levels deep, where one zone's probe fails once and loops back. Shell steps only, each waiting one to four seconds, so it costs no agent turns."
+
+# Run it with: looprail-dev demo foreach
+
+[limits.shell]
+max_parallel = 4
+
+[[step.plan]]
+kind = "shell"
+description = "Lists the regions, services, preflight checks and hotfixes of the release."
+run = ["sh rollout.sh plan"]
+
+[step.plan.outputs]
+regions = { type = "list", description = "The regions to roll out to.", items = { region = { type = "string" } } }
+services = { type = "list", description = "The services to build, and whether each is public.", items = { service = { type = "string" }, public = { type = "bool" } } }
+checks = { type = "list", description = "The names of the preflight checks, as plain strings." }
+hotfixes = { type = "list", description = "The hotfixes to backport, none this time." }
+
+[[step.preflight]]
+kind = "shell-gate"
+description = "Runs each preflight check, four at a time under the shell cap."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.checks }}"
+run = ["sh rollout.sh check {{ each }}"]
+accept_exit = [0]
+
+[[step.build]]
+kind = "shell"
+description = "Builds the image of each service."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.services }}"
+run = ["sh rollout.sh build {{ each.service }}"]
+
+[step.build.outputs]
+image = { type = "string", description = "The image the build made.", min_length = 1 }
+size_mb = { type = "int", description = "The image's size in MB." }
+
+[[step.backport]]
+kind = "shell"
+description = "Backports each hotfix; the list is empty, so the step is skipped."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.hotfixes }}"
+run = ["sh rollout.sh backport {{ each }}"]
+
+[[step.publish]]
+kind = "shell"
+description = "Publishes the image each build made, for the public services only."
+needs = ["build"]
+for_each = "{{ steps.build.outputs }}"
+when = "{{ each.public == true }}"
+run = ["sh rollout.sh publish {{ each.service }} {{ each.image }}"]
+
+[[step.rollout]]
+kind = "looprail"
+description = "Rolls the release out to each region, through its zones."
+looprail = "foreach-region.toml"
+needs = ["preflight", "publish", "backport"]
+for_each = "{{ steps.plan.outputs.regions }}"
+
+[[step.announce]]
+kind = "shell"
+description = "Announces each region the rollout reached, from the rollout's entries."
+needs = ["rollout"]
+for_each = "{{ steps.rollout.outputs }}"
+run = ["sh rollout.sh announce {{ each.region }}"]
+
+[[step.summary]]
+kind = "shell"
+description = "Reports how the checks, the builds, the backports and the rollout went."
+needs = ["announce", "backport"]
+run = ["sh rollout.sh summary {{ steps.preflight.status }} {{ steps.publish.status }} {{ steps.backport.status }} {{ steps.rollout.status }}"]
+
+[step.summary.outputs]
+report = { type = "string", description = "One line on the whole rollout.", min_length = 1 }

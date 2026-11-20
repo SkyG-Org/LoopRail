@@ -181,7 +181,7 @@ _looprail_dev() {
             '--check[fail if generating changes any file]' \
             '1:generator:(spec pages all)' ;;
         demo)
-          _arguments '1:demo:(home parallel)' ;;
+          _arguments '1:demo:(home parallel foreach)' ;;
         diff | task | review | worktree | merge | branch | ticket | pr | ci | wave | parallel | scope | release)
           _looprail_dev_use $words[1] ;;
       esac ;;
