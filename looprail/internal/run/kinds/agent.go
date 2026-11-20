@@ -502,6 +502,8 @@ func LastJSON(text string) (map[string]any, error) {
 func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config map[string]string) (*live, error) {
 	t, b := u.t, &binding{}
 	b.bind(&u)
+	tool := b.hear(func(t *engine.Task) func(string) { return t.Tool })
+	file := b.hear(func(t *engine.Task) func(string) { return t.FileText })
 	s, err := harness.Start(ctx, harness.Spec{
 		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers,
 		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
@@ -538,8 +540,12 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		},
 		OnThought: b.hear(func(t *engine.Task) func(string) { return t.Thought }),
 		OnMessage: b.hear(func(t *engine.Task) func(string) { return t.Message }),
-		OnTool:    b.hear(func(t *engine.Task) func(string) { return t.Tool }),
-		OnFile:    b.hear(func(t *engine.Task) func(string) { return t.FileText }),
+		OnTool: func(e harness.ToolEvent) {
+			tool(e.Line())
+		},
+		OnFile: func(e harness.FileEvent) {
+			file(e.Text())
+		},
 	})
 	if err != nil {
 		return nil, err
