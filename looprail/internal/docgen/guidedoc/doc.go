@@ -38,18 +38,18 @@ func Write() error {
 	return nil
 }
 
-// Files is what Write would write, keyed by the path relative to the module root, looprail/. The
-// interactive page is left out: the hourly docs job writes it through Page.
+// Files is what Write would write, keyed by the path relative to the module root, looprail/:
+// the protocol and MCP pages, and the interactive page.
 func Files() (map[string][]byte, error) {
-	protocol, mcp, _, err := build()
+	protocol, mcp, page, err := build()
 	if err != nil {
 		return nil, err
 	}
-	return map[string][]byte{protocolFile: protocol, mcpFile: mcp}, nil
+	return map[string][]byte{protocolFile: protocol, mcpFile: mcp, pageFile: page}, nil
 }
 
-// WritePage regenerates the interactive looprail guide, docs/looprail.html.
-// It runs in the hourly docs job, not on pull requests. Run it from the module root, looprail/.
+// WritePage regenerates only the interactive looprail guide, docs/looprail.html.
+// Run it from the module root, looprail/.
 func WritePage() error {
 	_, _, page, err := build()
 	if err != nil {
