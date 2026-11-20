@@ -176,13 +176,7 @@ func Follow(ctx context.Context, dir string, opts ...ReadOption) (<-chan Record,
 			case <-tick.C:
 			}
 			found, _ := t.scan(false)
-			slices.SortFunc(found, func(a, b entry) int {
-				if a.older(b) {
-					return -1
-				}
-				return 1
-			})
-			for _, e := range found {
+			for _, e := range inOrder(found) {
 				select {
 				case out <- e.record():
 				case <-ctx.Done():
@@ -192,6 +186,42 @@ func Follow(ctx context.Context, dir string, opts ...ReadOption) (<-chan Record,
 		}
 	}()
 	return out, nil
+}
+
+// Follower reads the records of a run folder a Read at a time, as Follow
+// does, but from the logs' start and with no goroutine of its own.
+type Follower struct {
+	t *follower
+}
+
+// NewFollower reads the run folder dir as Tail does.
+func NewFollower(dir string, opts ...ReadOption) *Follower {
+	return &Follower{t: &follower{dir: dir, o: readOptions(opts), files: map[string]*followed{}}}
+}
+
+// Read returns the records written since the last Read, every record so
+// far for the first, in the order Tail reads them, each once, across file
+// splits and new sessions. After an error, the next Read tries again.
+func (f *Follower) Read() ([]Record, error) {
+	found, err := f.t.scan(false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Record, 0, len(found))
+	for _, e := range inOrder(found) {
+		out = append(out, e.record())
+	}
+	return out, nil
+}
+
+func inOrder(found []entry) []entry {
+	slices.SortFunc(found, func(a, b entry) int {
+		if a.older(b) {
+			return -1
+		}
+		return 1
+	})
+	return found
 }
 
 // entry is a record and the run folder it comes from.

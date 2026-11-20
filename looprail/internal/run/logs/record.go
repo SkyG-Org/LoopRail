@@ -17,8 +17,9 @@
 // failed call. Close the Log when the run ends.
 //
 // To read, Tail gives the last records, Search pages through them newest
-// first, and Follow hands over new records as they are written. They read
-// the run folders of looprail steps too, unless told not to.
+// first, Follow hands over new records as they are written, and a Follower
+// reads every record from the start, a Read at a time. They read the run
+// folders of looprail steps too, unless told not to.
 package logs
 
 import (
