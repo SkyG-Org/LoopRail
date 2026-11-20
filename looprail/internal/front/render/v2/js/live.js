@@ -35,6 +35,20 @@
 //                         that waited for a slot or was skipped, is none.
 //   elapsed(from, to)     The time the page shows between two times, to now
 //                         without to.
+//   records()             The newest log records the page holds, at most
+//                         RECORDS, oldest first: the snapshot's and each
+//                         record event's, as the server sent them.
+//   onRecord(fn)          Registers fn(record), called once per record in
+//                         the order they arrive, from now on. A snapshot
+//                         after a reconnect hands on only the records it
+//                         did not hand on before, by their id. A record
+//                         repaints nothing: a listener paints what it needs.
+//   since()               When the page began to hold every record the run
+//                         writes: 0 when it saw the run from its start, as
+//                         when the first snapshot held fewer records than
+//                         the server keeps, else the time of the oldest
+//                         record of the snapshot that began it, again after
+//                         a reconnect that may have lost some.
 //
 // After the painters ran it dispatches looprail-update on document.
 (function () {
@@ -44,6 +58,10 @@
   var seen = false, connected = false, lost = false, lastEvent = 0, src = null;
   var dirty = new Set(), all = false, queued = false;
   var bar = null, pill = null, text = null, clock = null, freshness = null;
+  // RECORDS is how many records the page holds, KEPT how many the server's
+  // snapshot carries, and IDS how many ids it remembers to seed again.
+  var RECORDS = 50, KEPT = 10, IDS = 500;
+  var tail = [], handed = new Set(), hearers = [], begun = null;
 
   var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
@@ -171,6 +189,35 @@
     touch(r && r.path);
   }
 
+  // idOf is a record's identity: its id, else, from a server that sends
+  // none, its prefixed step and seq.
+  function idOf(r) { return r.id ? String(r.id) : r.step + '#' + r.seq; }
+
+  // record keeps r among the newest records and hands it on, unless it was
+  // handed on before.
+  function record(r) {
+    if (!r) return;
+    var id = idOf(r);
+    if (handed.has(id)) return;
+    handed.add(id);
+    if (handed.size > IDS) handed.delete(handed.values().next().value);
+    tail.push(r);
+    if (tail.length > RECORDS) tail.splice(0, tail.length - RECORDS);
+    hearers.forEach(function (fn) {
+      try { fn(r); } catch (e) { setTimeout(function () { throw e; }); }
+    });
+  }
+
+  // seed hands on a snapshot's records. A snapshot that shares no record
+  // with what the page held, and is as full as the server keeps, may follow
+  // a gap, so the page holds every record only from its oldest.
+  function seed(list) {
+    var full = list.length >= KEPT, met = list.some(function (r) { return handed.has(idOf(r)); });
+    if (begun === null) begun = full ? Date.parse(list[0].at) || 0 : 0;
+    else if (full && !met) begun = Date.parse(list[0].at) || begun;
+    list.forEach(record);
+  }
+
   function snapshot(m) {
     steps.forEach(function (v) { dirty.add(v.path); });
     open.forEach(function (r) { if (r.path) dirty.add(r.path); });
@@ -181,6 +228,7 @@
     limits = m.limits || {};
     (m.steps || []).forEach(keep);
     (m.requests || []).forEach(addRequest);
+    seed(m.records || []);
     ended();
     repaint();
   }
@@ -202,6 +250,7 @@
       case 'closed': closeRequest(m.id); break;
       case 'limits': limits = m.limits || {}; repaint(); break;
       case 'run': run = m.run || run; ended(); repaint(); break;
+      case 'record': record(m.record); break;
     }
   }
 
@@ -314,7 +363,10 @@
     answerAt: answerAt,
     says: says,
     again: again,
-    elapsed: elapsed
+    elapsed: elapsed,
+    records: function () { return tail.slice(); },
+    onRecord: function (fn) { hearers.push(fn); },
+    since: function () { return begun || 0; }
   };
 
   document.addEventListener('DOMContentLoaded', function () {
