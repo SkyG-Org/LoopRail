@@ -35,9 +35,9 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | ---- | ----- |
 | `prompt.md`, `reply.md` | What the agent was sent and what it answered. |
 | `usage.json` | The tokens it spent. |
-| `harness.log` | The harness's own output. |
-| `tasks.jsonl` | Each background task update, if the harness reported any. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
+
+What the agent thinks, says and calls, the files its calls read or edit, its background task updates and the harness's own output are records in the step run's log, under `logs/`. A summary or fix session's records go to the log of the agent step whose session answers. The values of the variables the session is given show there as `[env.<NAME>]`.
 
 ## Checkpoints
 
