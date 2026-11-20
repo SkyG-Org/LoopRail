@@ -228,7 +228,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
-| `failure.log` | string | The absolute path of the failed step run's log folder, logs/<session>/<step>~<loop>[~<item>]/, whose output records hold the failed command's whole output, or the records of a failed api or mcp call. |
+| `failure.log` | string | The absolute path of the failed step run's log folder, logs/<session>/<step>~<loop>[~<item>]/, whose records hold the failed command's whole output, the records of a failed api or mcp call, or the failed agent's thoughts, messages and tool calls. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
 | `failure.reply` | string | What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any. |
 | `failure.session_error` | string | Why the last ask or feedback to the agent's live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |

@@ -376,7 +376,9 @@ func (r *run) do(ctx context.Context, n *node, t *Task, started, release func())
 	if runner == nil {
 		return Result{Err: fmt.Errorf("nothing runs %s steps", n.step.Kind)}
 	}
-	return runner.Run(ctx, t)
+	res := runner.Run(ctx, t)
+	res.Err = withLog(res.Err, t.Log.Dir())
+	return res
 }
 
 // acquire takes the step's slot of the run's limit key, then its slot of

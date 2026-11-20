@@ -339,14 +339,41 @@ func (e *CommandError) Error() string {
 	return b.String()
 }
 
+// loggedError is the error of a failed unit, such as an agent step's, that
+// named no log folder of its own, with the step run's log folder beside
+// it. Its message is err's, unchanged.
+type loggedError struct {
+	err error
+	log string
+}
+
+func (e *loggedError) Error() string { return e.err.Error() }
+func (e *loggedError) Unwrap() error { return e.err }
+
+// withLog is err with dir as its log folder, unless err is nil, dir is
+// empty or a CommandError inside err already names one.
+func withLog(err error, dir string) error {
+	var ce *CommandError
+	if err == nil || dir == "" || (errors.As(err, &ce) && ce.Log != "") {
+		return err
+	}
+	return &loggedError{err: err, log: dir}
+}
+
 // FailureOf is what err says about a failed step, with the output tail and
-// log of a CommandError inside it as fields of their own.
+// log of a CommandError inside it as fields of their own. A failure with no
+// CommandError log, such as an agent step's, takes the log folder the
+// engine gave its error.
 func FailureOf(err error) *Failure {
 	f := &Failure{Error: err.Error()}
 	var ce *CommandError
 	if errors.As(err, &ce) {
 		f.Error = strings.Replace(f.Error, ce.Error(), ce.Msg, 1)
 		f.Output, f.Log = ce.Output, ce.Log
+	}
+	var le *loggedError
+	if f.Log == "" && errors.As(err, &le) {
+		f.Log = le.log
 	}
 	return f
 }
