@@ -22,6 +22,10 @@ func texts(recs []Record) []string {
 	return out
 }
 
+func ptr(n int) *int { return &n }
+
+func oneOf(values ...string) OneOf { return OneOf{Values: values} }
+
 func numbers(from, to int) []string {
 	var out []string
 	for i := from; i < to; i++ {
@@ -67,7 +71,7 @@ func search(t *testing.T, dir string, f Filter, limit int, opts ...ReadOption) [
 	var pages [][]Record
 	before := ""
 	for range 100 {
-		p, err := Search(dir, f, before, limit, opts...)
+		p, err := Search(dir, Query{Filter: f, Before: before, Limit: limit}, opts...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,8 +114,10 @@ func TestSearchPagesNewestFirst(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("search %v", got)
 	}
-	if _, err := Search(dir, Filter{}, "nonsense!", 4); !errors.Is(err, ErrCursor) {
-		t.Errorf("a bad cursor gives %v", err)
+	for _, q := range []Query{{Before: "nonsense!"}, {After: "nonsense!"}, {Around: "bm9uc2Vuc2U"}, {Before: ID(pages[0][0]), After: ID(pages[0][1])}} {
+		if _, err := Search(dir, q); !errors.Is(err, ErrCursor) {
+			t.Errorf("%+v gives %v", q, err)
+		}
 	}
 }
 
@@ -127,17 +133,27 @@ func TestSearchFilters(t *testing.T) {
 	run.Write(Entry{Source: SourceLooprail, Kind: KindStep, Step: "code", Text: "failed"})
 	run.Write(Entry{Source: SourceHuman, Kind: KindAnswer, Text: "retry"})
 	closeLog(t, l)
+	nested := open(t, filepath.Join(dir, "steps", "probes", "0", "items", "2", "run"), nil)
+	nested.Step("probe", 1, ptr(2), nil).Write(Entry{Source: SourceShell, Kind: KindOutput, Text: "probe 2"})
+	closeLog(t, nested)
 
 	for _, c := range []struct {
 		f    Filter
 		want []string
 	}{
 		{Filter{Text: "failed"}, []string{"failed", "Tests FAILED here"}},
-		{Filter{Source: SourceShell}, []string{"exit 1", "go test ./..."}},
-		{Filter{Kind: KindStep}, []string{"failed", "running"}},
-		{Filter{Step: "code", Source: SourceLooprail}, []string{"failed", "running"}},
+		{Filter{Source: oneOf(SourceShell)}, []string{"probe 2", "exit 1", "go test ./..."}},
+		{Filter{Kind: oneOf(KindStep)}, []string{"failed", "running"}},
+		{Filter{Step: "code", Source: oneOf(SourceLooprail)}, []string{"failed", "running"}},
 		{Filter{Step: "cod"}, nil},
-		{Filter{Step: "code", Kind: KindThought, Text: "tests"}, []string{"Tests FAILED here"}},
+		{Filter{Step: "code", Kind: oneOf(KindThought), Text: "tests"}, []string{"Tests FAILED here"}},
+		{Filter{Source: oneOf(SourceHuman, SourceAgent)}, []string{"retry", "Tests FAILED here"}},
+		{Filter{Source: OneOf{Values: []string{SourceLooprail, SourceShell}, Not: true}}, []string{"retry", "Tests FAILED here"}},
+		{Filter{Kind: OneOf{Values: []string{KindStep}, Not: true}}, []string{"probe 2", "retry", "Tests FAILED here", "exit 1", "go test ./..."}},
+		{Filter{Kind: OneOf{Values: []string{KindStep, KindCall, KindResult}, Not: true}, Source: oneOf(SourceShell)}, []string{"probe 2"}},
+		{Filter{Loop: ptr(1)}, []string{"probe 2"}},
+		{Filter{Item: ptr(2)}, []string{"probe 2"}},
+		{Filter{Item: ptr(0)}, nil},
 	} {
 		if got := texts(slices.Concat(search(t, dir, c.f, 1)...)); !slices.Equal(got, c.want) {
 			t.Errorf("%+v: %v, want %v", c.f, got, c.want)
@@ -202,7 +218,7 @@ func TestReadersSkipBadLinesAndMissingLogs(t *testing.T) {
 	if recs := tail(t, dir, 10); len(recs) != 0 {
 		t.Fatalf("records %+v", recs)
 	}
-	if p, err := Search(filepath.Join(dir, "missing"), Filter{}, "", 10); err != nil || len(p.Records) != 0 || p.Before != "" {
+	if p, err := Search(filepath.Join(dir, "missing"), Query{Limit: 10}); err != nil || len(p.Records) != 0 || p.Before != "" {
 		t.Fatalf("page %+v, %v", p, err)
 	}
 	l := open(t, dir, nil)
@@ -327,5 +343,155 @@ func TestFollowerReadsFromTheStartEachRecordOnce(t *testing.T) {
 	}
 	if got := read(); len(got) != 0 {
 		t.Errorf("read %v with nothing new", got)
+	}
+}
+
+func searchPage(t *testing.T, dir string, q Query, opts ...ReadOption) Page {
+	t.Helper()
+	p, err := Search(dir, q, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestSearchWalksBothWaysWithNoGapOrRepeat(t *testing.T) {
+	dir := t.TempDir()
+	twoSessions(t, dir)
+	for _, f := range []Filter{{}, {Source: oneOf(SourceAgent)}} {
+		all := slices.Concat(search(t, dir, f, 0)...)
+		if got := texts(slices.Concat(search(t, dir, f, 3)...)); !slices.Equal(got, texts(all)) {
+			t.Errorf("%+v: walked older %v, want %v", f, got, texts(all))
+		}
+		if first := searchPage(t, dir, Query{Filter: f, Limit: 3}); first.After != "" || first.Before != ID(first.Records[2]) {
+			t.Errorf("%+v: the newest page's after %q, before %q", f, first.After, first.Before)
+		}
+		oldest := all[len(all)-1]
+		walked := []Record{oldest}
+		q := Query{Filter: f, After: ID(oldest), Limit: 3}
+		for range 100 {
+			p := searchPage(t, dir, q)
+			if older := searchPage(t, dir, Query{Filter: f, Before: p.Before, Limit: 1}); len(older.Records) != 1 || ID(older.Records[0]) != ID(walked[0]) {
+				t.Fatalf("%+v: before the page after %s is %v", f, walked[0].Text, texts(older.Records))
+			}
+			walked = append(p.Records, walked...)
+			if p.After == "" {
+				break
+			}
+			if p.After != ID(p.Records[0]) {
+				t.Fatalf("%+v: after %q is not the newest record's id", f, p.After)
+			}
+			q.After = p.After
+		}
+		if !slices.Equal(texts(walked), texts(all)) {
+			t.Errorf("%+v: walked newer %v, want %v", f, texts(walked), texts(all))
+		}
+	}
+}
+
+func TestSearchAroundARecord(t *testing.T) {
+	dir := t.TempDir()
+	twoSessions(t, dir)
+	all := slices.Concat(search(t, dir, Filter{}, 0)...)
+	at := func(i int) Record { return all[len(all)-1-i] }
+	for _, c := range []struct {
+		f             Filter
+		around, limit int
+		want          []string
+		older, newer  bool
+	}{
+		{Filter{}, 7, 5, []string{"9", "8", "7", "6", "5"}, true, true},
+		{Filter{}, 7, 1, []string{"7"}, true, true},
+		{Filter{Source: oneOf(SourceLooprail)}, 7, 4, []string{"10", "8", "6", "4"}, true, true},
+		{Filter{}, 12, 6, []string{"13", "12", "11", "10", "9", "8"}, true, false},
+		{Filter{}, 1, 6, []string{"5", "4", "3", "2", "1", "0"}, false, true},
+		{Filter{}, 7, 100, numbersDown(0, 14), false, false},
+	} {
+		p := searchPage(t, dir, Query{Filter: c.f, Around: ID(at(c.around)), Limit: c.limit})
+		if got := texts(p.Records); !slices.Equal(got, c.want) {
+			t.Errorf("around %d of %+v: %v, want %v", c.around, c.f, got, c.want)
+			continue
+		}
+		if (p.Before != "") != c.older || c.older && p.Before != ID(p.Records[len(p.Records)-1]) {
+			t.Errorf("around %d of %+v: before %q", c.around, c.f, p.Before)
+		}
+		if (p.After != "") != c.newer || c.newer && p.After != ID(p.Records[0]) {
+			t.Errorf("around %d of %+v: after %q", c.around, c.f, p.After)
+		}
+	}
+}
+
+func numbersDown(from, to int) []string {
+	out := numbers(from, to)
+	slices.Reverse(out)
+	return out
+}
+
+func TestSearchCountsEveryMatchUpToTheCap(t *testing.T) {
+	dir := t.TempDir()
+	twoSessions(t, dir)
+	newest := searchPage(t, dir, Query{Limit: 1})
+	agent := Filter{Source: oneOf(SourceAgent)}
+	if p := searchPage(t, dir, Query{Filter: agent, Before: ID(newest.Records[0]), Limit: 2, Count: true}); p.Count != 7 || p.Capped || len(p.Records) != 2 {
+		t.Errorf("count of the agent's records %d, capped %v, %d records", p.Count, p.Capped, len(p.Records))
+	}
+	if p := searchPage(t, dir, Query{Limit: 2, Count: true}, withCountCap(14)); p.Count != 14 || p.Capped {
+		t.Errorf("count at the cap %d, capped %v", p.Count, p.Capped)
+	}
+	if p := searchPage(t, dir, Query{Limit: 2, Count: true}, withCountCap(5)); p.Count != 5 || !p.Capped || !slices.Equal(texts(p.Records), []string{"13", "12"}) {
+		t.Errorf("count past the cap %d, capped %v, records %v", p.Count, p.Capped, texts(p.Records))
+	}
+	if p := searchPage(t, dir, Query{Limit: 2}); p.Count != 0 || p.Capped {
+		t.Errorf("count %d without asking", p.Count)
+	}
+}
+
+func TestSearchFindsNestedRecordsAgainAroundTheirID(t *testing.T) {
+	dir := t.TempDir()
+	write := func(sub, step string, n int) {
+		l := open(t, filepath.Join(dir, filepath.FromSlash(sub)), nil)
+		w := l.Step(step, 0, nil, nil)
+		for i := range n {
+			w.Write(Entry{Source: SourceAgent, Kind: KindMessage, Text: fmt.Sprintf("%s %s %d", sub, step, i)})
+		}
+		closeLog(t, l)
+	}
+	write("", "code", 3)
+	write("steps/outer/0/items/1/run", "mid", 2)
+	write("steps/outer/0/items/1/run/steps/inner/0/items/2/run", "probe", 3)
+	write("steps/sub/0/run", "inner", 1)
+	write("steps/sub/1/run", "inner", 1)
+	write("", "code", 2)
+
+	all := slices.Concat(search(t, dir, Filter{}, 0)...)
+	if len(all) != 12 {
+		t.Fatalf("records %v", texts(all))
+	}
+	ids := map[string]bool{}
+	var deep, loops []Record
+	for _, r := range all {
+		if ids[ID(r)] {
+			t.Errorf("%q shares its id", r.Text)
+		}
+		ids[ID(r)] = true
+		switch r.Step {
+		case "outer[1]/inner[2]/probe":
+			deep = append(deep, r)
+		case "sub/inner":
+			loops = append(loops, r)
+		}
+		p := searchPage(t, dir, Query{Around: ID(r), Limit: 3})
+		if !slices.ContainsFunc(p.Records, func(o Record) bool { return ID(o) == ID(r) }) {
+			t.Errorf("around %q: %v", r.Text, texts(p.Records))
+		}
+	}
+	if len(deep) != 3 {
+		t.Errorf("records two levels deep %v", texts(deep))
+	}
+	if len(loops) != 2 || loops[0].Seq != loops[1].Seq || ID(loops[0]) == ID(loops[1]) {
+		t.Errorf("the two loops' records %+v", loops)
+	}
+	if p := searchPage(t, dir, Query{Around: ID(deep[1]), Limit: 3}); !slices.Equal(texts(p.Records), texts(deep)) {
+		t.Errorf("around the middle deep record %v, want %v", texts(p.Records), texts(deep))
 	}
 }

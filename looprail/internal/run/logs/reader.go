@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"container/heap"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +26,7 @@ type reading struct {
 	producer string
 	flat     bool
 	poll     time.Duration
+	countCap int
 }
 
 // OnlyProducer reads one producer folder of each run folder, such as
@@ -45,44 +45,16 @@ func withPoll(d time.Duration) ReadOption {
 	return func(r *reading) { r.poll = d }
 }
 
+func withCountCap(n int) ReadOption {
+	return func(r *reading) { r.countCap = n }
+}
+
 func readOptions(opts []ReadOption) reading {
-	r := reading{poll: followPoll}
+	r := reading{poll: followPoll, countCap: CountCap}
 	for _, o := range opts {
 		o(&r)
 	}
 	return r
-}
-
-// Filter picks records. An empty field matches every record.
-type Filter struct {
-	// Text is found in the record's text, whatever its case.
-	Text string
-	// Step is the record's step, or a step it lies within, as checks
-	// within checks[1]/probe.
-	Step   string
-	Source string
-	Kind   string
-}
-
-// Match reports whether the filter picks r.
-func (f Filter) Match(r Record) bool {
-	if f.Source != "" && r.Source != f.Source || f.Kind != "" && r.Kind != f.Kind {
-		return false
-	}
-	if f.Step != "" && r.Step != f.Step && !strings.HasPrefix(r.Step, f.Step+"/") && !strings.HasPrefix(r.Step, f.Step+"[") {
-		return false
-	}
-	return f.Text == "" || strings.Contains(strings.ToLower(r.Text), strings.ToLower(f.Text))
-}
-
-// ErrCursor is what Search fails with when before is not a cursor it gave.
-var ErrCursor = errors.New("logs: bad cursor")
-
-// Page is one page of Search: its records, newest first, and the cursor
-// of the page after it, "" when there is none.
-type Page struct {
-	Records []Record
-	Before  string
 }
 
 // Tail is the last n records of the run folder dir, oldest first.
@@ -112,45 +84,6 @@ func Tail(dir string, n int, opts ...ReadOption) ([]Record, error) {
 	}
 	slices.Reverse(out)
 	return out, nil
-}
-
-// Search is a page of at most limit records of the run folder dir that f
-// matches, newest first; all of them for a limit of 0. before is "" for
-// the first page and the Before of the page above for the next one. It
-// reads as Tail does.
-func Search(dir string, f Filter, before string, limit int, opts ...ReadOption) (Page, error) {
-	var from *entry
-	if before != "" {
-		c, err := decodeCursor(before)
-		if err != nil {
-			return Page{}, err
-		}
-		from = &c
-	}
-	m, err := newest(dir, readOptions(opts))
-	if err != nil {
-		return Page{}, err
-	}
-	var page Page
-	var last entry
-	for limit <= 0 || len(page.Records) < limit {
-		e, ok, err := m.next()
-		if err != nil {
-			return Page{}, err
-		}
-		if !ok {
-			return page, nil
-		}
-		if from != nil && !e.older(*from) {
-			continue
-		}
-		if r := e.record(); f.Match(r) {
-			page.Records = append(page.Records, r)
-			last = e
-		}
-	}
-	page.Before = last.cursor()
-	return page, nil
 }
 
 // Follow notes where the logs of the run folder dir end, and returns a
@@ -224,55 +157,32 @@ func inOrder(found []entry) []entry {
 	return found
 }
 
-// entry is a record and the run folder it comes from.
+// entry is a record, its step prefixed, and the run folder it comes from.
 type entry struct {
 	rec    Record
 	folder *runFolder
 }
 
-func (e entry) older(o entry) bool {
-	if !e.rec.At.Equal(o.rec.At) {
-		return e.rec.At.Before(o.rec.At)
-	}
-	if e.folder.rel != o.folder.rel {
-		return e.folder.rel < o.folder.rel
-	}
-	return e.rec.Seq < o.rec.Seq
-}
-
-func (e entry) record() Record {
-	r, p := e.rec, e.folder.prefix
-	switch {
+func newEntry(r Record, f *runFolder) entry {
+	switch p := f.prefix; {
 	case p == "":
 	case r.Step == "":
 		r.Step = strings.TrimSuffix(p, "/")
 	default:
 		r.Step = p + r.Step
 	}
-	return r
+	return entry{rec: r, folder: f}
 }
 
-type cursor struct {
-	At     time.Time `json:"at"`
-	Folder string    `json:"folder"`
-	Seq    uint64    `json:"seq"`
-}
+func (e entry) record() Record { return e.rec }
 
-func (e entry) cursor() string {
-	b, _ := json.Marshal(cursor{At: e.rec.At, Folder: e.folder.rel, Seq: e.rec.Seq})
-	return base64.RawURLEncoding.EncodeToString(b)
-}
+func (e entry) key() key { return keyOf(e.rec) }
 
-func decodeCursor(s string) (entry, error) {
-	var c cursor
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err == nil {
-		err = json.Unmarshal(b, &c)
+func (e entry) older(o entry) bool {
+	if c := e.key().compare(o.key()); c != 0 {
+		return c < 0
 	}
-	if err != nil {
-		return entry{}, fmt.Errorf("%w %q", ErrCursor, s)
-	}
-	return entry{rec: Record{At: c.At, Seq: c.Seq}, folder: &runFolder{rel: c.Folder}}, nil
+	return e.folder.rel < o.folder.rel
 }
 
 type runFolder struct {
@@ -449,7 +359,7 @@ func (b *backward) advance() (bool, error) {
 		}
 		b.recs = decodeLines(data)
 	}
-	b.head = entry{rec: b.recs[len(b.recs)-1], folder: b.s.folder}
+	b.head = newEntry(b.recs[len(b.recs)-1], b.s.folder)
 	b.recs = b.recs[:len(b.recs)-1]
 	return true, nil
 }
@@ -550,7 +460,7 @@ func (t *follower) scan(first bool) ([]entry, error) {
 			}
 			end := bytes.LastIndexByte(data, '\n') + 1
 			for _, r := range decodeLines(data[:end]) {
-				out = append(out, entry{rec: r, folder: s.folder})
+				out = append(out, newEntry(r, s.folder))
 			}
 			f.offset += int64(end)
 			f.done = i < len(s.files)-1 && end == len(data)
