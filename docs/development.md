@@ -101,7 +101,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | `docs/spec/proposals/`, `docs/spec/migrations/`, `docs/spec/CHANGELOG.md` | The LRPs in `internal/spec/lrp/proposals/` and the guides in `internal/spec/lrp/migrations/` |
 | The marked tables of `looprail/PROTOCOL.md` | The types in `internal/front/std` and the field descriptions in `protocol.go` |
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
-| `docs/looprail.html` | The user docs and the files above, by `looprail-dev gen pages`, only when a person asks for it |
+| `docs/looprail.html` | The user docs and the files above. `looprail-dev gen pages` writes only this page |
 
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. Run it before you push.
 - The generator writes every page of `docs/spec/` and removes one it no longer writes. Add a new page to Git, and commit a removed one.
