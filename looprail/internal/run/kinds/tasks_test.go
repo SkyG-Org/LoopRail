@@ -30,8 +30,14 @@ message = { type = "string", description = "The message." }
 // for a task's autonomous turn and the step's idle_limit line.
 func runBackground(t *testing.T, limit string, flags ...string) agentRun {
 	t.Helper()
+	return runBackgroundWith(t, 50*time.Millisecond, limit, flags...)
+}
+
+// runBackgroundWith is runBackground with the grace given.
+func runBackgroundWith(t *testing.T, grace time.Duration, limit string, flags ...string) agentRun {
+	t.Helper()
 	runners := Runners()
-	runners[spec.KindAgent] = Agent{grace: 50 * time.Millisecond}
+	runners[spec.KindAgent] = Agent{grace: grace}
 	return runAgentsWith(t, runners, strings.Replace(bgStep, "%LIMIT", limit, 1), map[string][]string{"CODE": flags})
 }
 
@@ -75,9 +81,11 @@ func TestAgentPassesWithTheJSONOfItsAutonomousTurn(t *testing.T) {
 }
 
 // The issue's order: end_turn, then the task's spawn, the autonomous turn's
-// message ending in the JSON, and the task's end.
+// message ending in the JSON, and the task's end. The fake sends the spawn
+// only once the prompt's response went out, so the grace that awaits it is
+// long enough for a loaded -race run.
 func TestAgentPassesWhenTheTaskIsReportedAfterEndTurn(t *testing.T) {
-	r := runBackground(t, "", "-air",
+	r := runBackgroundWith(t, 2*time.Second, "", "-air",
 		"-reply", "I'll wait for the background notification.",
 		"-after", acptest.Script("spawn:b1:shell:go test -count=6", "say:All six passed.\n", `say:{"message":"fixed it"}`, "state:b1:completed"))
 	st := r.st.get("code")
