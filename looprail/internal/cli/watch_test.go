@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
@@ -78,6 +80,7 @@ func TestWatchPrintsALinePerChange(t *testing.T) {
 					}
 				}
 				rec.Changed(engine.Event{Step: c.step, Status: c.status}, append([]engine.StepState(nil), steps...))
+				rec.Log().Step(c.step, 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "a record of " + c.step})
 				waitfor.WaitFor(t, c.step+" "+c.status, func() bool { return strings.Contains(w.out.String(), stepLine(c.step, c.status)) })
 			}
 			if err := rec.Finish(tc.exit); err != nil {
@@ -95,7 +98,61 @@ func TestWatchPrintsALinePerChange(t *testing.T) {
 			if !strings.Contains(out, "STATUS") {
 				t.Errorf("no final table:\n%s", out)
 			}
+			if strings.Contains(out, "a record of") || strings.Contains(out, "Last records") {
+				t.Errorf("records away from a terminal:\n%s", out)
+			}
 		})
+	}
+}
+
+func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(),
+		Steps: []engine.StepState{{Name: "build", Kind: "shell", Status: engine.Running}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := rundir.Open(filepath.Join(dir, "steps", "checks", "1", "items", "1", "run"), rundir.State{Looprail: "child", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	build, probe := rec.Log().Step("build", 1, nil, nil), child.Log().Step("probe", 1, nil, nil)
+	for i := range 12 {
+		w := build
+		if i == 11 {
+			w = probe
+		}
+		w.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: fmt.Sprintf("record %02d\nmore", i)})
+	}
+	if err := child.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	var out lockedBuffer
+	w := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
+	if code := w.run(context.Background()); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	screens := strings.Split(out.String(), "\x1b[H\x1b[J")
+	last := screens[len(screens)-1]
+	table, records, ok := strings.Cut(last, "Last records:\n")
+	if !ok || !strings.Contains(table, "STATUS") {
+		t.Fatalf("no records under the table:\n%s", last)
+	}
+	lines := strings.Split(strings.TrimSuffix(records, "\n"), "\n")
+	if len(lines) != 10 {
+		t.Fatalf("%d record lines, want 10:\n%s", len(lines), records)
+	}
+	if want := "  checks[1]/probe  shell call  record 11"; !strings.HasSuffix(lines[9], want) {
+		t.Errorf("the last line %q, want it to end %q", lines[9], want)
+	}
+	if want := "  build  shell call  record 02"; !strings.HasSuffix(lines[0], want) {
+		t.Errorf("the first line %q, want it to end %q", lines[0], want)
+	}
+	if strings.Contains(records, "record 01") || strings.Contains(records, "more") {
+		t.Errorf("records:\n%s", records)
 	}
 }
 
