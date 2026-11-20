@@ -93,11 +93,12 @@
     }
     var list = [{ cls: 'pstate st-' + st, words: live.says(st), st: st }], m = many(path);
     if (m) list.push({ cls: 'pmany', words: m });
-    if (v && v.loops > 1) list.push({ cls: 'ploop', words: 'run ' + v.loops });
+    var again = v && v.loops > 1 && live.again(v);
+    if (again) list.push({ cls: 'ploop', words: 'run ' + v.loops });
     if (v && v.retry > 0) list.push({ cls: 'pretry', words: 'retry ' + v.retry });
     tags(holder, list);
     n.classList.toggle('many', !!m);
-    var words = live.says(st) + (m ? ', ' + m : '') + (v && v.loops > 1 ? ', run ' + v.loops : '') + (v && v.retry > 0 ? ', retry ' + v.retry : '');
+    var words = live.says(st) + (m ? ', ' + m : '') + (again ? ', run ' + v.loops : '') + (v && v.retry > 0 ? ', retry ' + v.retry : '');
     n.setAttribute('aria-label', n.getAttribute('aria-label').replace(/ — .*$/, '') + ' — ' + words);
     paintItems(n, path);
   }

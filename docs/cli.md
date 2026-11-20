@@ -122,9 +122,19 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 
 - **Shapes.** Each kind of step has a look of its own: an agent is a box with a cap and an eye, a `shell-gate` is a shield, an `agent-gate` wears a shield badge, and the inputs are a door. Clicking the door opens it to list the inputs' names, and the graph makes room for it.
 - **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail.
-  - Steps that each need only one step, and that the next step joins again, run as lanes side by side.
+  - Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
+  - A `for_each` step is tagged "repeats per item".
+- **Line, live.** On `run --web2` and `status --web2` the Line also shows the run.
+  - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
+  - A plain step's row is the item's label, state, time and last line. Clicking it opens the item's stream.
+  - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. A stop on the track opens that step's detail, and the label opens the item's own line in place, to any depth.
+  - A list of more than 8 items folds what passed and what waits, and puts what asks, failed or runs first. More than 12 get a filter. A stop that is done with nothing amiss folds its rows.
+  - Every stop and row has an In and out button: a stop's inputs and outputs, an item's `each` value and outputs, a looprail item's run inputs and what it gave back.
+  - A gate that sent the run back says once why and where to, and how often against its `max_loops`. Its `on_fail` path is drawn solid and marked taken, and a path never used is faint.
+  - A stop that ran again has a switch of its runs, each by the engine's number for it. An earlier run shows its items, rows and log as they ended. The server keeps a stop's first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.
+  - A loop back inside an item's run shows on its track as an arc with a count, and on the row and the stop above it, naming the item.
 - **Chooser.** On a folder's page, the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
 - **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
 

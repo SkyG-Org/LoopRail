@@ -1508,7 +1508,6 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>The MCP server is pi&#39;s child process. When pi exits, the server stops its runs.</li>
 <li>Each run keeps its checkpoint, its record of what finished. <code>/looprail resume &lt;run&gt;</code> in a new pi session continues it.</li>
 <li>The server&#39;s tools are in the <a href="#mcp">MCP reference</a>.</li>
-<li>After upgrading looprail, run <code>looprail install</code> again: the pi extension reads the <a href="#the-logs">logs</a> in their new layout.</li>
 </ul>
 
 </section>
@@ -1628,7 +1627,7 @@ accept = &#34;clean&#34;</code></pre>
 </thead>
 <tbody>
 <tr><td>Questions</td><td>At the top of both views: the inputs form, a step&#39;s question, and whether to continue from a checkpoint.</td></tr>
-<tr><td>Line</td><td>The opening view: each stop&#39;s state, the stop the run is at, and the loop it is on.</td></tr>
+<tr><td>Line</td><td>The opening view: each stop&#39;s state, the stop the run is at, its runs, and a <code>for_each</code> step&#39;s rows, as <a href="#render">Line, live</a> says.</td></tr>
 <tr><td>Graph</td><td>Each step&#39;s state on its shape, a box per <code>for_each</code> item, and the step list.</td></tr>
 <tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
@@ -1942,6 +1941,7 @@ accept = &#34;clean&#34;</code></pre>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> and <code>--web2</code> exit the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
 <li><code>--web</code> and <code>--web2</code> read the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
+<li>On <code>--web</code> and <code>--web2</code>, a <code>for_each</code> step&#39;s rows have no item names, and an item is timed only from when the page read its records.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
 <li>Answer a question where the run was started.</li>
 </ul>
@@ -2101,9 +2101,19 @@ looprail version</code></pre>
 <ul>
 <li><strong>Shapes.</strong> Each kind of step has a look of its own: an agent is a box with a cap and an eye, a <code>shell-gate</code> is a shield, an <code>agent-gate</code> wears a shield badge, and the inputs are a door. Clicking the door opens it to list the inputs&#39; names, and the graph makes room for it.</li>
 <li><strong>Line.</strong> A looprail opens on its Line view (<code>#&lt;looprail&gt;~line</code>), drawn top to bottom as a rail.</li>
-<li>Steps that each need only one step, and that the next step joins again, run as lanes side by side.</li>
+<li>Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an <code>on_fail</code> path stays on the main line, so its path has the gutter.</li>
 <li><code>on_fail</code> paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.</li>
 <li>A looprail step opens in place, or is gone into, with crumbs back up. An agent&#39;s brief opens in a sheet.</li>
+<li>A <code>for_each</code> step is tagged &#34;repeats per item&#34;.</li>
+<li><strong>Line, live.</strong> On <code>run --web2</code> and <code>status --web2</code> the Line also shows the run.</li>
+<li>A <code>for_each</code> stop opens downward into a row per item, once the run reported the step&#39;s list. Before that it shows no count and no rows, and a count has a total only once the list is known.</li>
+<li>A plain step&#39;s row is the item&#39;s label, state, time and last line. Clicking it opens the item&#39;s stream.</li>
+<li>A looprail step&#39;s row is the item&#39;s label and a small track of its run&#39;s steps, each the small shape of its kind in its state, with the step that runs named. A nested <code>for_each</code> shows its count of items passed. A stop on the track opens that step&#39;s detail, and the label opens the item&#39;s own line in place, to any depth.</li>
+<li>A list of more than 8 items folds what passed and what waits, and puts what asks, failed or runs first. More than 12 get a filter. A stop that is done with nothing amiss folds its rows.</li>
+<li>Every stop and row has an In and out button: a stop&#39;s inputs and outputs, an item&#39;s <code>each</code> value and outputs, a looprail item&#39;s run inputs and what it gave back.</li>
+<li>A gate that sent the run back says once why and where to, and how often against its <code>max_loops</code>. Its <code>on_fail</code> path is drawn solid and marked taken, and a path never used is faint.</li>
+<li>A stop that ran again has a switch of its runs, each by the engine&#39;s number for it. An earlier run shows its items, rows and log as they ended. The server keeps a stop&#39;s first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.</li>
+<li>A loop back inside an item&#39;s run shows on its track as an arc with a count, and on the row and the stop above it, naming the item.</li>
 <li><strong>Chooser.</strong> On a folder&#39;s page, the looprail&#39;s name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.</li>
 <li><strong>Theme.</strong> The sun or moon button switches between light and dark. The page starts from the device&#39;s theme and remembers the choice in the browser&#39;s <code>localStorage</code>, as <code>looprail-theme</code>.</li>
 </ul>
