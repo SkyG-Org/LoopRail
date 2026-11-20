@@ -27,7 +27,7 @@ A failed command's error ends with the last 80 lines of its output (about 8 KB a
 
 ### What the person sees
 
-- The error, the end of a failed command's output and the path of the step run's log folder, which holds all of that output.
+- The error, the end of a failed command's output and the path of the step run's log folder, which holds all of that output, or the records of a failed api or mcp call.
 - A `summary`, if any: see [The failure summary](#the-failure-summary).
 - The actions `retry`, `skip` and `stop`.
 - `feedback` (while retries are left) and `ask`, when a failed gate's `on_fail` target, or the gate itself, names an agent with a live session.

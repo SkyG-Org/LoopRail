@@ -49,6 +49,13 @@ type runResult struct {
 
 func runLooprail(t *testing.T, text string, inputs map[string]any) runResult {
 	t.Helper()
+	return runLooprailAsking(t, text, inputs, nil)
+}
+
+// runLooprailAsking runs the looprail as runLooprail does, with att asked
+// about a failed step.
+func runLooprailAsking(t *testing.T, text string, inputs map[string]any, att engine.Attention) runResult {
+	t.Helper()
 	decls := ""
 	for k := range inputs {
 		decls += k + " = { type = \"string\", description = \"The " + k + ".\" }\n"
@@ -60,7 +67,7 @@ func runLooprail(t *testing.T, text string, inputs map[string]any) runResult {
 	st := &states{}
 	var out bytes.Buffer
 	runDir := t.TempDir()
-	e := &engine.Engine{File: f, Inputs: inputs, Runners: Runners(), Observer: st, RunDir: runDir, Output: &out}
+	e := &engine.Engine{File: f, Inputs: inputs, Runners: Runners(), Observer: st, Attention: att, RunDir: runDir, Output: &out}
 	code := e.Run(context.Background())
 	return runResult{code: code, st: st, output: out.String(), runDir: runDir}
 }

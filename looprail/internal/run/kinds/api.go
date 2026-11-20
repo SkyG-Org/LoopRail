@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"strconv"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -25,6 +25,7 @@ func (API) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if err != nil {
 		return engine.Result{Err: err}
 	}
+	t.Log.SetHide(sec.Hide)
 	return sec.result(request(ctx, t, sec))
 }
 
@@ -73,31 +74,28 @@ func request(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 	if jsonBody && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	log, err := os.Create(filepath.Join(t.Dir, "api.log"))
-	if err != nil {
-		return engine.Result{Err: err}
-	}
-	defer log.Close()
 	line := sec.Hide(method + " " + target)
-	fmt.Fprintf(log, "> %s\n", line)
+	t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindCall, Text: method + " " + target})
 	if t.Command != nil {
 		t.Command(line)
 	}
 	resp, err := (&http.Client{CheckRedirect: noRedirects}).Do(req)
 	if err != nil {
-		fmt.Fprintf(log, "error: %s\n", sec.Hide(err.Error()))
-		return engine.Result{Err: err}
+		t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Text: err.Error()})
+		return engine.Result{Err: failed(t, err)}
 	}
 	defer resp.Body.Close()
+	t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Text: strconv.Itoa(resp.StatusCode),
+		Data: logs.APIResultData{Status: resp.StatusCode}})
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return engine.Result{Err: fmt.Errorf("reading the response: %w", err)}
+		return engine.Result{Err: failed(t, fmt.Errorf("reading the response: %w", err))}
 	}
 	text := sec.Hide(string(data))
-	fmt.Fprintf(log, "< %s\n%s\n", resp.Status, text)
 	fmt.Fprintf(t.Output, "looprail: %s %s: %s\n", t.Step.Name, line, resp.Status)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return engine.Result{Err: fmt.Errorf("%s answered %s: %s", line, resp.Status, clip(text, 300))}
+		logOutput(t, logs.SourceAPI, text)
+		return engine.Result{Err: failed(t, fmt.Errorf("%s answered %s: %s", line, resp.Status, clip(text, 300)))}
 	}
 	own := map[string]any{"status_code": int64(resp.StatusCode), "body": text}
 	outputs, err := responseOutputs(t, own, func() (map[string]any, error) { return jsonObject(text) })
