@@ -20,7 +20,7 @@ An api step sends one HTTP request. It needs no agent, so a scheduled looprail c
 - **Templates in `body`.** Each string is a template. A string that is one reference alone keeps the value's type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
 - **Failure.** A status outside 2xx fails the step. The error holds the start of the answer.
 - **Outputs.** `status_code`, an int, and `body`, the answer as text. Declared outputs are picked by name from the answer's JSON object, and its other fields are left out.
-- **Log.** `api.log`, in the step's folder of the run folder, holds the full exchange.
+- **Log.** The request, as `<METHOD> <url>`, and its status are `call` and `result` records in the step run's log. The body of the answer is kept, as an `output` record, only when the status is outside 2xx, and the failure names the log's folder.
 
 ## Secrets
 
@@ -33,7 +33,7 @@ A secret, such as a token, is never written in the file. Reference an environmen
 
 The value is hidden from everything the step writes:
 
-- Its log, live lines, error and outputs, and so the checkpoint, the `--std` events and `looprail status`.
+- Its log records, live lines, error and outputs, and so the checkpoint, the `--std` events and `looprail status`.
 - Each copy becomes `[env.<NAME>]`, whether plain, JSON-escaped or URL-escaped.
 - An answer that echoes the token holds `[env.<NAME>]` in its place.
 

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
@@ -98,6 +99,7 @@ type run struct {
 	stopping bool
 	ck       *checkpoints
 	pool     *Pool
+	log      *logs.Log
 }
 
 // Run runs the looprail to the end and returns the exit code: 0 when every
@@ -123,6 +125,19 @@ func (e *Engine) Run(ctx context.Context) int {
 	r.tally = e.Tally
 	if r.tally == nil {
 		r.tally = NewTally(nil)
+	}
+	r.log = e.Log
+	if r.log == nil {
+		log, err := logs.Open(e.RunDir, nil)
+		if err != nil {
+			fmt.Fprintf(r.output, "looprail: %v\n", err)
+		}
+		r.log = log
+		defer func() {
+			if err := log.Close(); err != nil {
+				fmt.Fprintf(r.output, "looprail: %v\n", err)
+			}
+		}()
 	}
 	for _, s := range e.File.Steps {
 		n := &node{step: s, st: StepState{Name: s.Name, Kind: s.Kind, Status: Pending}}
@@ -253,6 +268,7 @@ func (r *run) work(ctx context.Context, n *node, sc *scope, loop int, dir string
 	} else {
 		t.Retry, t.SummaryWait = retry, wait
 		out.res = r.unit(ctx, n, t, started)
+		t.Log.Close()
 	}
 	r.msgs <- msg{kind: msgDone, n: n, out: out}
 }
@@ -283,11 +299,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	t.CommandDone = func(i int, outputs string) { r.ck.command(name, loop, key, i, outputs) }
 	if live, ok := r.e.Observer.(LiveObserver); ok {
-		var item *int
-		if sc.hasEach {
-			i := sc.index
-			item = &i
-		}
+		item := itemOf(sc)
 		t.Output = &liveWriter{w: r.output, line: func(l string) { live.Live(name, item, LiveLog, l) }}
 		t.Thought = func(c string) { live.Live(name, item, LiveThought, c) }
 		t.Message = func(c string) { live.Live(name, item, LiveMessage, c) }
@@ -314,7 +326,17 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 		case <-r.ctx.Done():
 		}
 	}
+	t.Log = r.log.Step(name, loop, itemOf(sc), nil)
 	return t, nil
+}
+
+// itemOf is the index of sc's for_each item, nil outside one.
+func itemOf(sc *scope) *int {
+	if !sc.hasEach {
+		return nil
+	}
+	i := sc.index
+	return &i
 }
 
 // restore sets a step's state from the checkpoint a run continues. A step
@@ -354,7 +376,9 @@ func (r *run) do(ctx context.Context, n *node, t *Task, started, release func())
 	if runner == nil {
 		return Result{Err: fmt.Errorf("nothing runs %s steps", n.step.Kind)}
 	}
-	return runner.Run(ctx, t)
+	res := runner.Run(ctx, t)
+	res.Err = withLog(res.Err, t.Log.Dir())
+	return res
 }
 
 // acquire takes the step's slot of the run's limit key, then its slot of
@@ -433,6 +457,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 		t.Retry, t.SummaryWait = retry, wait
 		l, release, err := r.lease(ictx, n, t)
 		if err != nil {
+			t.Log.Close()
 			break
 		}
 		t.Session = l
@@ -440,6 +465,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 		go func(i int) {
 			defer wg.Done()
 			res := r.do(ictx, n, t, started, release)
+			t.Log.Close()
 			if err := r.pool.CloseItem(ItemPath(r.e.Within, n.step.Name, &i)); err != nil {
 				fmt.Fprintf(r.output, "looprail: step %s item %d: closing its sessions: %v\n", n.step.Name, i, err)
 			}
@@ -823,6 +849,7 @@ func (r *run) handOver(ctx context.Context, n *node, sc *scope, loop int, failur
 	if err != nil {
 		return Result{Err: err}, ""
 	}
+	defer t.Log.Close()
 	release, err := r.acquire(ctx, n.step, n.step.LimitKey())
 	if err != nil {
 		return Result{Err: err}, ""

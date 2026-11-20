@@ -354,7 +354,7 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 			prompt += strings.TrimRight(q.Failure.Output, "\n") + "\n"
 		}
 		if q.Failure.Log != "" {
-			prompt += "Full log: " + q.Failure.Log + "\n"
+			prompt += "Log folder: " + q.Failure.Log + "\n"
 		}
 		if q.Failure.Summary != "" {
 			prompt += "Explanation: " + q.Failure.Summary + "\n"

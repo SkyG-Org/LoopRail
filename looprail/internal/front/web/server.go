@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
 // message is one server-sent event. Type says which of the other fields it
@@ -30,13 +32,18 @@ type message struct {
 	Line     *liveLine            `json:"line,omitempty"`
 	Limits   map[string]limitView `json:"limits,omitempty"`
 	Trail    []trailLine          `json:"trail,omitempty"`
+	Record   *logs.Record         `json:"record,omitempty"`
+	// Records are the run's last log records, oldest first.
+	Records []logs.Record `json:"records,omitempty"`
 }
 
-// client is one page following the events. ch is closed when the page fell
-// so far behind that it is dropped; it reconnects and starts again from a
-// snapshot.
+// client is one page following the events, or one search following the
+// records it matches. ch is closed when the client fell so far behind that
+// it is dropped; it reconnects and starts again from a snapshot, or a search.
 type client struct {
 	ch chan []byte
+	// filter is the search's, nil for a page.
+	filter *logs.Filter
 }
 
 // Token returns a fresh random token for the pages' address.
@@ -73,11 +80,20 @@ func allowedHosts(addr string) []string {
 // get the events in the order they happened, after the snapshot each started
 // from.
 func (w *Web) broadcast(m message) {
+	w.send(m, func(c *client) bool { return c.filter == nil })
+}
+
+// send sends m to each client to picks, and drops a client whose queue is
+// full. mu must be held.
+func (w *Web) send(m message, to func(*client) bool) {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return
 	}
 	for c := range w.clients {
+		if !to(c) {
+			continue
+		}
 		select {
 		case c.ch <- b:
 		default:
@@ -87,7 +103,8 @@ func (w *Web) broadcast(m message) {
 	}
 }
 
-// Handler serves the page at /token/, its events at /token/events and takes
+// Handler serves the page at /token/, its events at /token/events, the
+// run's log records at /token/search and /token/search/events, and takes
 // answers at /token/answer. It refuses a request whose Host is not this
 // server's loopback address, and a post from another site.
 func (w *Web) Handler() http.Handler {
@@ -114,7 +131,11 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		w.serveEvents(rw, r)
 	case sub == "answer" && r.Method == http.MethodPost:
 		w.serveAnswer(rw, r)
-	case sub == "" || sub == "events" || sub == "answer":
+	case sub == "search" && r.Method == http.MethodGet:
+		w.serveSearch(rw, r)
+	case sub == "search/events" && r.Method == http.MethodGet:
+		w.serveSearchEvents(rw, r)
+	case slices.Contains([]string{"", "events", "answer", "search", "search/events"}, sub):
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	default:
 		http.NotFound(rw, r)
@@ -150,25 +171,42 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 // serveEvents sends the whole current state, then every change, until the
 // run is over or the page goes away.
 func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
+	w.stream(rw, r, nil, func() []byte { return marshal(w.snapshot()) })
+}
+
+// stream follows the events for a page, when filter is nil, or for a search
+// that follows the records filter matches. It sends what first gives, when
+// first is not nil, then every event queued for the client, until the run is
+// over, the client is dropped or the request goes away. first is called with
+// mu held. Done waits for a page to get the run's end, not for a search.
+func (w *Web) stream(rw http.ResponseWriter, r *http.Request, filter *logs.Filter, first func() []byte) {
 	rc := http.NewResponseController(rw)
 	h := rw.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
-	c := &client{ch: make(chan []byte, clientBuffer)}
+	c := &client{ch: make(chan []byte, clientBuffer), filter: filter}
+	page := filter == nil
 	w.mu.Lock()
-	snap, _ := json.Marshal(w.snapshot())
+	var head []byte
+	if first != nil {
+		head = first()
+	}
 	over := w.run.State == "done"
 	if !over {
 		w.clients[c] = true
-		w.pages.Add(1)
+		if page {
+			w.pages.Add(1)
+		}
 	}
 	w.mu.Unlock()
 	if !over {
-		defer w.pages.Done()
+		if page {
+			defer w.pages.Done()
+		}
 		defer w.drop(c)
 	}
 	rw.WriteHeader(http.StatusOK)
-	if writeEvent(rw, snap) != nil || rc.Flush() != nil || over {
+	if head != nil && writeEvent(rw, head) != nil || rc.Flush() != nil || over {
 		return
 	}
 	tick := time.NewTicker(keepAlive)
@@ -225,7 +263,7 @@ func writeEvent(rw io.Writer, b []byte) error {
 }
 
 func (w *Web) snapshot() message {
-	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail}
+	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail, Records: w.records.list()}
 	for _, name := range w.order {
 		m.Steps = append(m.Steps, w.steps[name])
 	}
@@ -250,7 +288,7 @@ type reply struct {
 	Errors []fieldErr `json:"errors,omitempty"`
 }
 
-func respond(rw http.ResponseWriter, code int, v reply) {
+func respond(rw http.ResponseWriter, code int, v any) {
 	rw.Header().Set("Content-Type", "application/json")
 	rw.Header().Set("Cache-Control", "no-store")
 	rw.WriteHeader(code)

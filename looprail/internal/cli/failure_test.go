@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
@@ -43,7 +46,7 @@ func failureQuestion(t *testing.T) (*session, map[string]any, string) {
 func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 	s, ev, dir := failureQuestion(t)
 	f, _ := ev["failure"].(map[string]any)
-	log := filepath.Join(dir, "steps", "ci", "1", "run-0.log")
+	log := filepath.Join(dir, "logs", "0001", "ci~1")
 	if f["error"] != "run[0] (echo FAIL TestLogin; exit 1) exited 1" || f["output"] != "FAIL TestLogin" || f["log"] != log {
 		t.Errorf("failure %v", f)
 	}
@@ -56,11 +59,38 @@ func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	events, _ := os.ReadFile(filepath.Join(dir, "events.jsonl"))
-	for _, want := range []string{`"choices":["retry","skip","stop"]`, `"failure":{"error":`, `"event":"answer","step":"ci","action":"skip"`} {
-		if !strings.Contains(string(events), want) {
-			t.Errorf("events.jsonl has no %s:\n%s", want, events)
+	if stray, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(stray) > 0 {
+		t.Errorf("the run wrote %v beside its state", stray)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "logs", "0001", logs.RunProducer, "000001.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(data)) {
+		var keys map[string]any
+		if err := json.Unmarshal([]byte(line), &keys); err != nil || len(keys) != 12 {
+			t.Errorf("a line of the run's log without its twelve keys: %s", line)
 		}
+	}
+	var q logs.QuestionData
+	var a logs.AnswerData
+	for _, r := range runRecords(t, dir) {
+		switch r.Kind {
+		case logs.KindQuestion:
+			if r.Step != "ci" || json.Unmarshal(r.Data, &q) != nil {
+				t.Errorf("question %+v", r)
+			}
+		case logs.KindAnswer:
+			if r.Step != "ci" || r.Source != logs.SourceHuman || json.Unmarshal(r.Data, &a) != nil {
+				t.Errorf("answer %+v", r)
+			}
+		}
+	}
+	if !reflect.DeepEqual(q.Choices, []string{"retry", "skip", "stop"}) || !strings.Contains(q.Failure, "exited 1") || q.ID == "" {
+		t.Errorf("question data %+v", q)
+	}
+	if a.ID != q.ID || a.Choice != "skip" {
+		t.Errorf("answer data %+v, question %q", a, q.ID)
 	}
 }
 
@@ -139,7 +169,7 @@ func TestMCPAnswersAFailureByAction(t *testing.T) {
 		"step ci failed.",
 		"Error: run[0] (echo FAIL TestLogin; exit 1) exited 1",
 		"    FAIL TestLogin",
-		"Full log: " + filepath.Join(st.Dir, "steps", "ci", "1", "run-0.log"),
+		"Log folder: " + filepath.Join(st.Dir, "logs", "0001", "ci~1"),
 		"Choices: retry, skip, stop",
 		`"action":"<retry|skip|stop>"`,
 	} {
@@ -199,8 +229,9 @@ func TestStdFailureRetry(t *testing.T) {
 	if code := s.exit(); code != 1 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "steps", "ci", "1", "retry-1", "run-0.log")); err != nil {
-		t.Errorf("the retry's log: %v", err)
+	recs, err := logs.Tail(dir, math.MaxInt, logs.NoNested(), logs.OnlyProducer("ci~1"))
+	if err != nil || countRecords(recs, logs.KindCall, "ci", -1, "") != 2 || countRecords(recs, logs.KindOutput, "ci", -1, "FAIL TestLogin\n") != 2 {
+		t.Errorf("the retry's log: %v %+v", err, recs)
 	}
 }
 
