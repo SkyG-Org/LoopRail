@@ -116,7 +116,7 @@ In pi, the extension:
 | `/looprail answer [run]` | Opens a dialog to answer a question. No dialog opens by itself. |
 | `/looprail resume <run>` | Resumes a run. |
 | `/looprail cancel <run>` | Cancels a run. |
-| `/looprail details <run>` | Opens the step table and the end of the running step's `harness.log`. |
+| `/looprail details <run>` | Opens the step table and the end of the running step's log: its `stderr`, `result` and `output` records. |
 
 - A pi command can't call an MCP tool. So `/looprail start`, `resume`, `cancel` and the answer dialog ask the model to make the call.
 - The MCP server is pi's child process. When pi exits, the server stops its runs.
