@@ -8,22 +8,29 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 #   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command", "base": "origin/next"}'
 # plan-waves.toml scopes the task into waves of tasks, each easy or hard,
 # that touch no file in common within a wave. start makes the work branch,
-# feature/<the plan's title as a slug>, and its worktree from base, the
-# branch to start from. next picks the first wave not yet merged, and w runs
-# parallel-implement.toml on its tasks, which merges them into the branch;
-# more sends the run back to next while a wave is left, so each wave starts
-# from the branch the one before it left.
-# Then review.toml reviews the branch against main, and its must_fix findings
-# go to the fixer, then to review again, at most twice; findings left after
-# that ask a person. The fixes are committed, merge-main.toml merges
-# origin/main into the branch, and land merges the branch into main with a
-# merge commit and pushes main; a push main moved under goes back to
-# merge-main at most twice. cleanup brings the local main up and removes the
-# worktree and branch. No pull request is opened.
+# branch or feature/<the plan's title as a slug>, and its worktree from base,
+# the branch on origin to start from, or keeps the worktree the branch has.
+# next picks the first wave not yet merged, and w runs parallel-implement.toml
+# on its tasks, which merges them into the branch; more sends the run back to
+# next while a wave is left, so each wave starts from the branch the one
+# before it left. Then review.toml reviews the branch against main, and its
+# must_fix findings go to the fixer, then to review again, at most twice;
+# findings left after that ask a person. The fixes are committed and
+# merge-main.toml merges origin/main into the branch. With land (the
+# default), land merges the branch into main with a merge commit, pushes main
+# and deletes the branch on origin, a push main moved under going back to
+# merge-main at most twice, and cleanup brings the local main up and removes
+# the worktree and branch; without it, both are left for the looprail that
+# runs this one, as single-ticket-wave does. With push_remote, the branch is
+# pushed after each wave, after the fixes and after the merge with main. No
+# pull request is opened.
 
 [inputs.static]
 task = { type = "string", description = "The task to implement, as plain text.", min_length = 1 }
-base = { type = "string", description = "The branch to start from; the work branch, named from the plan's title, is made from it.", min_length = 1, default = "origin/main" }
+base = { type = "string", description = "The branch on origin to start from; the work branch is made from it.", min_length = 1, default = "origin/main" }
+branch = { type = "string", description = "The work branch, reused when it has a worktree already; empty names it feature/<the plan's title as a slug>.", default = "" }
+push_remote = { type = "bool", description = "Whether to push the work branch to origin after each wave, after the review's fixes and after the merge with main.", default = false }
+land = { type = "bool", description = "Whether to merge the work branch into main and push main at the end, then remove its worktree; false leaves both for the looprail that runs this one.", default = true }
 worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
 
 # One coder per task of a wave, each holding its slot while its checks run.
@@ -60,7 +67,7 @@ looprail = ".agents/looprails/plan-waves.toml"
 kind = "shell"
 description = "Makes the work branch and its worktree from the starting branch, and saves the plan and the task in it."
 needs = ["scope"]
-run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} > $LOOPRAIL_OUTPUTS"]
 
 [step.start.outputs]
 branch = { type = "string", description = "The work branch the waves merge into.", min_length = 1 }
@@ -71,7 +78,7 @@ items = { type = "list", description = "One item with the worktree, which the lo
 kind = "shell"
 description = "Picks the first wave not yet merged into the branch and turns its tasks into parallel-implement's inputs."
 needs = ["start"]
-run = ["looprail-dev wave next {{ steps.start.outputs.worktree }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev wave next {{ steps.start.outputs.worktree }} {{ inputs.worktrees_root }} {{ inputs.push_remote }} > $LOOPRAIL_OUTPUTS"]
 
 [step.next.outputs]
 wave = { type = "int", description = "The number of the wave that runs now, from 1, or 0 when every wave is merged.", min = 0 }
@@ -137,10 +144,10 @@ max_loops = 2
 
 [[step.commit]]
 kind = "shell"
-description = "Commits the fixer's changes on the branch, when it made any."
+description = "Commits the fixer's changes on the branch, when it made any, and pushes the branch with push_remote."
 needs = ["reviewed"]
 cwd = "{{ steps.start.outputs.worktree }}"
-run = ["looprail-dev branch commit 'Fix the review findings'"]
+run = ["looprail-dev branch commit 'Fix the review findings' --push={{ inputs.push_remote }}"]
 
 [[step.merge]]
 kind = "looprail"
@@ -149,10 +156,19 @@ needs = ["commit"]
 for_each = "{{ steps.start.outputs.items }}"
 looprail = ".agents/looprails/merge-main.toml"
 
+[[step.push]]
+kind = "shell"
+description = "Pushes the branch with the merge of main, with push_remote."
+needs = ["merge"]
+when = "{{ inputs.push_remote }}"
+cwd = "{{ steps.start.outputs.worktree }}"
+run = ["looprail-dev branch push"]
+
 [[step.land]]
 kind = "shell"
-description = "Merges the branch into main with a merge commit and pushes main."
-needs = ["merge"]
+description = "Merges the branch into main with a merge commit, pushes main and deletes the branch on origin, with land."
+needs = ["push"]
+when = "{{ inputs.land }}"
 cwd = "{{ steps.start.outputs.worktree }}"
 run = ["looprail-dev branch land"]
 on_fail = "merge"
@@ -160,6 +176,7 @@ max_loops = 2
 
 [[step.cleanup]]
 kind = "shell"
-description = "Brings the local main up to the merge, and removes the worktree and its branch."
+description = "Brings the local main up to the merge, and removes the worktree and its branch, with land."
 needs = ["land"]
+when = "{{ inputs.land }}"
 run = ["looprail-dev worktree remove {{ steps.start.outputs.worktree }}"]

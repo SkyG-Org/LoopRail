@@ -37,14 +37,19 @@ export def ticket-of [issue: record, root: string] {
 # {"issue", "title", "branch", "worktree", "items": [...]}: one item holding
 # the branch, the root, the worktree, the issue with its comments as the task
 # and an empty against, so docs-sync takes everything since the merge-base, for
-# the looprail steps that run on it.
+# the looprail steps that run on it. With --wave, the item also holds what
+# wave-implement takes to work on the branch for single-ticket-wave: base
+# origin/main, push_remote true and land false.
 export def "main ticket read" [
   issue: int # the issue's number
   root: string = ".worktrees" # the folder the worktrees live in
+  --wave # add wave-implement's inputs to the item
 ] {
   let found = ^gh issue view $issue --json number,title,body,comments,labels,state | from json
   if $found.state != "OPEN" {
     error make --unspanned { msg: $"Issue #($issue) is ($found.state | str lowercase), not open." }
   }
-  ticket-of $found $root | to json --raw
+  let ticket = ticket-of $found $root
+  if not $wave { return ($ticket | to json --raw) }
+  $ticket | update items {|t| $t.items | each {|i| $i | merge { base: "origin/main", push_remote: true, land: false } } } | to json --raw
 }

@@ -418,7 +418,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "check" "check list" "lint" "test" "gen" "run" "demo"
     "diff compute" "task init" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit"
-    "branch update-main" "branch commit" "branch land" "ticket read" "pr open" "pr merge"
+    "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
     "wave plan" "wave done" "wave report" "wave start" "wave next" "wave finish"
     "parallel plan" "parallel merge" "parallel merged" "parallel cleanup"

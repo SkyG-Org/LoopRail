@@ -11,6 +11,7 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 - **An ask too big for one ticket** runs through `plan-waves` first, which splits it into tasks and waves. With `create_issue`, it files them and gives back the `waves` string for `wave-tickets`.
 - **Several tickets** run through `wave-tickets`: independent tickets in one wave, and a later wave for tickets that build on earlier ones.
 - **A big ask the human wants built without tickets or pull requests** runs `wave-implement`, only when they ask for it. It ends with the branch merged into main and main pushed. A list of tasks the human gives, to build at once onto one branch, runs `parallel-implement` alone.
+- **One ticket too big for one coder** runs through `single-ticket-wave`, only when the human asks for it: it opens the ticket's pull request first, has `wave-implement` build it on that branch, pushing as it goes, and merges the pull request.
 - **Main's CI gone red** runs `ci-fix`.
 - **Merging main into a branch** runs `merge-main`, **docs out of date** run `docs-sync`, and **a release**, when the human asks for one, runs `release`.
 - **An agent already running as a step of a looprail** does that step's work itself, in the checkout it was given. It never starts another looprail and never files a ticket to hand its task on.

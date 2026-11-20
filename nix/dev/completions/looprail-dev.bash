@@ -14,7 +14,7 @@ _looprail_dev() {
       review) opts="findings followup" ;;
       worktree) opts="add remove" ;;
       merge) opts="main broken commit" ;;
-      branch) opts="update-main commit land" ;;
+      branch) opts="update-main commit push land" ;;
       ticket) opts="read" ;;
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
@@ -36,6 +36,9 @@ _looprail_dev() {
       "worktree add") opts="--base" ;;
       "merge broken") opts="true false" ;;
       "branch commit") opts="--issue --push" ;;
+      "ticket read") opts="--wave" ;;
+      "pr open") opts="--start" ;;
+      "wave start") opts="--branch" ;;
       "scope read") opts="--issue" ;;
       "ci check" | "ci run") opts="--interval --timeout" ;;
       "release build") opts="linux darwin amd64 arm64" ;;
