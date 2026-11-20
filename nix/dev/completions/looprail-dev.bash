@@ -8,7 +8,7 @@ _looprail_dev() {
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
-      demo) opts="home parallel" ;;
+      demo) opts="home parallel foreach" ;;
       diff) opts="compute" ;;
       task) opts="init" ;;
       review) opts="findings followup" ;;

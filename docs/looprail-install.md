@@ -8,13 +8,28 @@ The binary stands alone: a machine that only runs looprails needs no systemd-nsp
 
 ## Get the binary
 
-| How     | Command                                                                                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Nix     | `nix build .#looprail`, or `nix run .#looprail -- version`, from a checkout. Static, for x86_64-linux, aarch64-linux, aarch64-darwin. |
-| Release | Each GitHub release carries `looprail-linux-amd64`, `looprail-linux-arm64`, `looprail-darwin-arm64` and `SHA256SUMS`.                |
-| Go      | `go build ./cmd/looprail` from `looprail/`.                                                                                          |
+| How |
 
 CI builds x86_64-linux. The other two platforms are the release assets.
+
+### Latest release
+
+Install LoopRail in `~/.local/bin` on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your `PATH` to run `looprail` by name.
+
+```sh
+curl -fsSL https://looprails.skyg.ca/install.sh | sh
+```
+
+Download LoopRail for your platform below. We plan to open source LoopRail. For now, prebuilt binaries are available here.
+
+| System       | Binary                                                                       |
+| ------------ | ---------------------------------------------------------------------------- |
+| Linux x86_64 | [looprail](https://looprails.skyg.ca/downloads/looprail-linux-amd64)         |
+| Linux arm64  | [looprail](https://looprails.skyg.ca/downloads/looprail-linux-arm64)         |
+| macOS arm64  | [looprail-darwin](https://looprails.skyg.ca/downloads/looprail-darwin-arm64) |
+| Checksums    | [SHA256SUMS](https://looprails.skyg.ca/downloads/SHA256SUMS)                 |
+
+Check the download with `sha256sum -c --ignore-missing SHA256SUMS`, then `chmod +x` it.
 
 Put it on `PATH`, with whatever your shell steps run and the harnesses your looprails name: the built-in `claude`, `codex`, `grok`, `goose`, `pi`, or one the file adds under `[harnesses]`.
 
@@ -109,14 +124,14 @@ In pi, the extension:
 - tells the model when a run it started or resumed in this session ends, so it need not long-poll `get_looprail_status`
 - tells you and the model when a run asks a question. The model asks you in the chat, then answers with `provide_looprail_input`
 
-| Command | What it does |
-| --- | --- |
-| `/looprail` | Lists the project's runs (`looprail runs --json`), to pick one and act on it. |
-| `/looprail start [looprail]` | Picks a looprail and asks for its inputs. |
-| `/looprail answer [run]` | Opens a dialog to answer a question. No dialog opens by itself. |
-| `/looprail resume <run>` | Resumes a run. |
-| `/looprail cancel <run>` | Cancels a run. |
-| `/looprail details <run>` | Opens the step table and the end of the running step's log: its `stderr`, `result` and `output` records. |
+| Command                      | What it does                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/looprail`                  | Lists the project's runs (`looprail runs --json`), to pick one and act on it.                            |
+| `/looprail start [looprail]` | Picks a looprail and asks for its inputs.                                                                |
+| `/looprail answer [run]`     | Opens a dialog to answer a question. No dialog opens by itself.                                          |
+| `/looprail resume <run>`     | Resumes a run.                                                                                           |
+| `/looprail cancel <run>`     | Cancels a run.                                                                                           |
+| `/looprail details <run>`    | Opens the step table and the end of the running step's log: its `stderr`, `result` and `output` records. |
 
 - A pi command can't call an MCP tool. So `/looprail start`, `resume`, `cancel` and the answer dialog ask the model to make the call.
 - The MCP server is pi's child process. When pi exits, the server stops its runs.
@@ -128,14 +143,14 @@ In pi, the extension:
 
 A `[[run]]` block is now a step of kind `looprail`. A file that still has `[[run]]` fails to load with `unknown field`. There is no fallback, so convert each block:
 
-| `[[run]]` block | Looprail step |
-|---|---|
-| `[[run]]` | `[[step.<name>]]` with `kind = "looprail"` |
-| `name = "<name>"` | the `<name>` in `[[step.<name>]]` |
+| `[[run]]` block                        | Looprail step                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `[[run]]`                              | `[[step.<name>]]` with `kind = "looprail"`                                            |
+| `name = "<name>"`                      | the `<name>` in `[[step.<name>]]`                                                     |
 | no `name` (`run`, `run-1`, `run-2`, …) | pick a name, and use it in every `needs` and `steps.` reference that used the old one |
-| | `description`, required as on every step |
-| `looprail`, `needs`, `for_each` | unchanged |
-| `[[run.override]]` | `[[step.<name>.override]]`, after its step |
+|                                        | `description`, required as on every step                                              |
+| `looprail`, `needs`, `for_each`        | unchanged                                                                             |
+| `[[run.override]]`                     | `[[step.<name>.override]]`, after its step                                            |
 
 Before:
 

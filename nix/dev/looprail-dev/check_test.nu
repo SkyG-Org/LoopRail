@@ -146,6 +146,22 @@ def "test every package in the packages file is in the checkout" [] {
   }
 }
 
+def "test every demo has its file and is completed" [] {
+  let top = ^git rev-parse --show-toplevel | str trim
+  let demos = { home: demo.toml, parallel: parallel.toml, foreach: foreach.toml }
+  let dir = $top | path join looprail (go-packages $top demo)
+  for demo in ($demos | transpose name file) {
+    assert ($dir | path join $demo.file | path exists) $"the ($demo.name) demo's ($demo.file) is not in ($dir)"
+    for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
+      let text = open --raw ($looprail_dev | path join .. completions $file)
+      assert str contains $text $demo.name $"($file) does not complete the ($demo.name) demo"
+    }
+  }
+  let unknown = ^nu --no-config-file ($looprail_dev | path join main.nu) demo nosuch | complete
+  assert not ($unknown.exit_code == 0) "looprail-dev demo nosuch runs"
+  assert str contains $unknown.stderr "use home, parallel or foreach"
+}
+
 def "test a snapshot holds untracked files and leaves the index alone" [] {
   let top = repo
   "untracked\n" | save ($top | path join new.txt)
