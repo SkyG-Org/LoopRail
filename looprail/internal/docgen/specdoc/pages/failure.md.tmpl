@@ -5,7 +5,7 @@ A step fails when:
 - a gate rejects, or
 - a reference has no value.
 
-A failed command's error ends with the last 80 lines of its output (about 8 KB at most) and its log's path.
+A failed command's error ends with the last 80 lines of its output (about 8 KB at most) and the path of the step run's log folder.
 
 `on_fail` handles a failure first, then `failover`.
 

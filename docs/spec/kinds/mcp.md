@@ -22,7 +22,7 @@ An mcp step calls one tool on an MCP server. It needs no agent, so a scheduled l
 - **Templates in `arguments`.** Each string is a template. A string that is one reference alone keeps the value's type, as in an [`api`](api.md) step's `body`.
 - **Failure.** A result marked as an error fails the step.
 - **Outputs.** `text`, the result's text content. Declared outputs are picked by name from the result's structured content, or from `text` when there is none and `text` is a JSON object.
-- **Log.** The step's log records the call, as `<tool> on <server>`, whether it was an error, and each line a started server writes to stderr. It keeps the result, or the error, only when the call failed, and names the log's folder in the failure.
+- **Log.** The call, as `<tool> on <server>`, and whether it was an error are `call` and `result` records in the step run's log, and each line a started server writes to stderr is a `stderr` record. The result, or the error, is kept, as an `output` record, only when the call failed, and the failure names the log's folder.
 - **Secrets.** Request fields may hold `{{ env.<NAME> }}`, hidden from everything the step writes: see [Secrets](api.md#secrets).
 
 <a id="example-mcp"></a>**Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.** (`mcp`) Loads.

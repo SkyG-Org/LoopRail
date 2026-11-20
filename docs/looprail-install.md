@@ -122,6 +122,7 @@ In pi, the extension:
 - The MCP server is pi's child process. When pi exits, the server stops its runs.
 - Each run keeps its checkpoint, its record of what finished. `/looprail resume <run>` in a new pi session continues it.
 - The server's tools are in the [MCP reference](../looprail/MCP.md).
+- After upgrading looprail, run `looprail install` again: the pi extension reads the [logs](run-folder.md#the-logs) in their new layout.
 
 ## Upgrading from `[[run]]` blocks
 
