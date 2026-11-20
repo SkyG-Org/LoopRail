@@ -5,23 +5,36 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/tui"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 )
 
-const watchPoll = time.Second
+const (
+	watchPoll = time.Second
+	// watchRecords is how many of the run's last log records a live screen
+	// shows.
+	watchRecords = 10
+	// recordText caps the text of a record's line.
+	recordText = 160
+)
 
 // watcher follows a run folder until the run ends. live redraws a screen
-// in place; otherwise it prints a line per step status change.
+// in place, with the run's last log records under the steps; otherwise it
+// prints a line per step status change.
 type watcher struct {
 	dir  string
 	out  io.Writer
 	live bool
 	poll time.Duration
+
+	follower *logs.Follower
+	recent   []logs.Record
 }
 
 func (w *watcher) run(ctx context.Context) int {
@@ -46,6 +59,7 @@ func (w *watcher) run(ctx context.Context) int {
 			}
 		}
 		if w.live {
+			w.keep()
 			w.draw(st, act)
 		} else {
 			seen = w.changes(st, act, seen, asked)
@@ -99,6 +113,20 @@ func (w *watcher) changes(st rundir.State, act rundir.Activity, seen map[string]
 	return seen
 }
 
+// keep reads the records written since the last poll and keeps the last
+// watchRecords of them. A folder it could not read is read again at the
+// next poll.
+func (w *watcher) keep() {
+	if w.follower == nil {
+		w.follower = logs.NewFollower(w.dir)
+	}
+	recs, _ := w.follower.Read()
+	w.recent = append(w.recent, recs...)
+	if n := len(w.recent); n > watchRecords {
+		w.recent = slices.Clone(w.recent[n-watchRecords:])
+	}
+}
+
 func (w *watcher) draw(st rundir.State, act rundir.Activity) {
 	var b strings.Builder
 	b.WriteString("\x1b[H\x1b[J")
@@ -111,7 +139,27 @@ func (w *watcher) draw(st rundir.State, act rundir.Activity) {
 			fmt.Fprintf(&b, "  %s: %s\n", questionLabel(q), q.Ask)
 		}
 	}
+	if len(w.recent) > 0 {
+		b.WriteString("\nLast records:\n")
+		for _, r := range w.recent {
+			b.WriteString("  " + recordLine(r) + "\n")
+		}
+	}
 	io.WriteString(w.out, b.String())
+}
+
+// recordLine is r on one line: its time, step, source and kind, and the
+// first line of its text.
+func recordLine(r logs.Record) string {
+	step := r.Step
+	if step == "" {
+		step = "-"
+	}
+	text := firstLine(strings.TrimSpace(r.Text))
+	if runes := []rune(text); len(runes) > recordText {
+		text = string(runes[:recordText]) + "…"
+	}
+	return fmt.Sprintf("%s  %s  %s %s  %s", r.At.Local().Format(time.TimeOnly), step, r.Source, r.Kind, text)
 }
 
 func (w *watcher) finish(st rundir.State) int {

@@ -984,6 +984,7 @@ mark {
 <ol>
 <li><a href="#the-runs-folder">The runs folder</a></li>
 <li><a href="#what-a-run-folder-holds">What a run folder holds</a></li>
+<li><a href="#the-logs">The logs</a></li>
 <li><a href="#checkpoints">Checkpoints</a></li>
 <li><a href="#listing-and-resuming-runs">Listing and resuming runs</a></li>
 <li><a href="#watching-a-run">Watching a run</a></li>
@@ -1499,7 +1500,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <tr><td><code>/looprail answer [run]</code></td><td>Opens a dialog to answer a question. No dialog opens by itself.</td></tr>
 <tr><td><code>/looprail resume &lt;run&gt;</code></td><td>Resumes a run.</td></tr>
 <tr><td><code>/looprail cancel &lt;run&gt;</code></td><td>Cancels a run.</td></tr>
-<tr><td><code>/looprail details &lt;run&gt;</code></td><td>Opens the step table and the end of the running step&#39;s <code>harness.log</code>.</td></tr>
+<tr><td><code>/looprail details &lt;run&gt;</code></td><td>Opens the step table and the end of the running step&#39;s log: its <code>stderr</code>, <code>result</code> and <code>output</code> records.</td></tr>
 </tbody>
 </table></div>
 <ul>
@@ -1507,6 +1508,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>The MCP server is pi&#39;s child process. When pi exits, the server stops its runs.</li>
 <li>Each run keeps its checkpoint, its record of what finished. <code>/looprail resume &lt;run&gt;</code> in a new pi session continues it.</li>
 <li>The server&#39;s tools are in the <a href="#mcp">MCP reference</a>.</li>
+<li>After upgrading looprail, run <code>looprail install</code> again: the pi extension reads the <a href="#the-logs">logs</a> in their new layout.</li>
 </ul>
 
 </section>
@@ -1603,7 +1605,7 @@ accept = &#34;clean&#34;</code></pre>
 </thead>
 <tbody>
 <tr><td>Questions</td><td>At the top of every view: missing inputs, questions from steps, and whether to continue from a checkpoint. Several can be open at once.</td></tr>
-<tr><td>Graph</td><td>The opening view, with Follow live on: the steps, a searchable list, and each step&#39;s live output, files, tokens and attempts.</td></tr>
+<tr><td>Graph</td><td>The opening view, with Follow live on: the steps, a searchable list, and each step&#39;s output from its log records, files, tokens and attempts.</td></tr>
 <tr><td>Overview</td><td>Open questions first, then the work grouped by top looprail step and by state.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice. Click a failed box, or Answer the failure, to open it.</td></tr>
 <tr><td>Keys</td><td>On desktop: the arrow keys or <code>j</code> and <code>k</code> move between steps, <code>Esc</code> goes back to the graph, and <code>/</code> filters.</td></tr>
@@ -1613,7 +1615,9 @@ accept = &#34;clean&#34;</code></pre>
 <li>A step keeps its first attempt and its latest four.</li>
 <li>A step&#39;s Files lists stop at 200 entries and say how many they left out.</li>
 <li>A link such as <code>#step-w.ci</code> opens a step.</li>
-<li>A reloaded page gets the whole state, then live changes.</li>
+<li>A reloaded page gets the whole state, then live changes. That holds the run&#39;s last 10 log records, and each new one comes as a <code>record</code> event.</li>
+<li><code>GET &lt;address&gt;search</code> gives a page of the run&#39;s log records, newest first, read from the run folder&#39;s <code>logs/</code>. It takes <code>q</code> for the text, <code>step</code>, <code>source</code> and <code>kind</code>, <code>limit</code> (100 by default, up to 1000) and <code>before</code>, the <code>before</code> of the page above.</li>
+<li><code>GET &lt;address&gt;search/events</code> takes the same filter, and sends each new record it matches as a <code>record</code> event.</li>
 <li>When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run&#39;s exit code.</li>
 <li>Ctrl-C stops the run and keeps its checkpoint.</li>
 </ul>
@@ -1626,7 +1630,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td>Questions</td><td>At the top of both views: the inputs form, a step&#39;s question, and whether to continue from a checkpoint.</td></tr>
 <tr><td>Line</td><td>The opening view: each stop&#39;s state, the stop the run is at, and the loop it is on.</td></tr>
 <tr><td>Graph</td><td>Each step&#39;s state on its shape, a box per <code>for_each</code> item, and the step list.</td></tr>
-<tr><td>Step detail</td><td>A step&#39;s live output, outputs, tokens, files and attempts.</td></tr>
+<tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
 <tr><td>Theme</td><td>The light and dark switch, as on <code>render --v2</code>&#39;s page.</td></tr>
 </tbody>
@@ -1648,7 +1652,7 @@ accept = &#34;clean&#34;</code></pre>
 <p>When a step fails and neither <code>on_fail</code> nor <code>failover = &#34;agent&#34;</code> handles it, the run asks a person. The rules are in <a href="#format-failure">Failure</a>. This section is how each front end shows the question and takes the answer.</p>
 <ul>
 <li>The question appears as <code>question</code> on <code>--std</code>, as the page&#39;s request, and in <code>get_looprail_status</code>.</li>
-<li>It holds the error, the end of a failed command&#39;s output, its log path, a <code>summary</code> and your choices.</li>
+<li>It holds the error, the end of a failed command&#39;s output, the path of the failed step run&#39;s log folder (see <a href="#the-logs">the logs</a>), a <code>summary</code> and your choices.</li>
 </ul>
 <div class="tablewrap"><table>
 <thead>
@@ -1790,8 +1794,8 @@ accept = &#34;clean&#34;</code></pre>
 </thead>
 <tbody>
 <tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, and every step&#39;s status. Replaced after every change.</td></tr>
-<tr><td><code>events.jsonl</code></td><td>Every step event, question and answer, with its time.</td></tr>
-<tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: logs and outputs.</td></tr>
+<tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
+<tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
 <tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder.</td></tr>
 </tbody>
@@ -1804,11 +1808,66 @@ accept = &#34;clean&#34;</code></pre>
 <tbody>
 <tr><td><code>prompt.md</code>, <code>reply.md</code></td><td>What the agent was sent and what it answered.</td></tr>
 <tr><td><code>usage.json</code></td><td>The tokens it spent.</td></tr>
-<tr><td><code>harness.log</code></td><td>The harness&#39;s own output.</td></tr>
-<tr><td><code>tasks.jsonl</code></td><td>Each background task update, if the harness reported any.</td></tr>
 <tr><td><code>failure-summary.md</code></td><td>The summary of a failure, when one was written.</td></tr>
 </tbody>
 </table></div>
+
+</section>
+<section id="the-logs" data-title="The logs">
+<h2>The logs</h2>
+<p>Everything a run says while it works is a record in <code>logs/</code>: a line of JSON in a numbered file. No other file holds a log.</p>
+<pre><code class="language-text">logs/
+  0001/                        a session: a start of the run
+    looprail/000001.jsonl      the run itself: step events, questions, answers
+    code~0/000001.jsonl        a step run: &lt;step&gt;~&lt;loop&gt;
+    review~1~3/000001.jsonl    a for_each item: &lt;step&gt;~&lt;loop&gt;~&lt;item&gt;
+  0002/                        the next session, from --continue</code></pre>
+<ul>
+<li>A step&#39;s retries and its failover write to the log of the same step run. A summary or fix session&#39;s records go to the log of the agent step whose session answers.</li>
+<li>A looprail step&#39;s run has its own <code>logs/</code>, in its own run folder. The readers show its records with the parent&#39;s, with the step names prefixed, as in <code>checks[1]/probe</code>.</li>
+<li>A file closes at 100,000 lines or 10 MiB, and the producer goes on in the next number.</li>
+<li><code>seq</code> orders the records of a run folder, across sessions, producers and files.</li>
+</ul>
+<p>Every record has these twelve keys. An empty value is <code>&#34;&#34;</code>, <code>0</code> or <code>null</code>; no key is left out.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Key</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>v</code></td><td>The format version, <code>1</code>.</td></tr>
+<tr><td><code>seq</code></td><td>The record&#39;s place in the run folder, rising.</td></tr>
+<tr><td><code>at</code></td><td>When it was written, in UTC.</td></tr>
+<tr><td><code>session</code></td><td>Which start of the run wrote it: 1, 2, …</td></tr>
+<tr><td><code>source</code></td><td>Who it comes from: <code>looprail</code>, <code>agent</code>, <code>harness</code>, <code>shell</code>, <code>api</code>, <code>mcp</code> or <code>human</code>.</td></tr>
+<tr><td><code>kind</code></td><td>What it is, from the next table.</td></tr>
+<tr><td><code>step</code></td><td>The step&#39;s name, <code>&#34;&#34;</code> for the run itself.</td></tr>
+<tr><td><code>loop</code></td><td>Which loop of the step.</td></tr>
+<tr><td><code>item</code></td><td>The <code>for_each</code> item, or <code>null</code>.</td></tr>
+<tr><td><code>block</code></td><td>Ties together the records of one thought, message, call or failed output.</td></tr>
+<tr><td><code>text</code></td><td>The readable line: what a front end shows and search matches.</td></tr>
+<tr><td><code>data</code></td><td>The kind&#39;s extra fields, or <code>null</code>.</td></tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Kind</th><th>Is</th></tr>
+</thead>
+<tbody>
+<tr><td><code>step</code></td><td>A step event from looprail: its status, tokens and changes.</td></tr>
+<tr><td><code>question</code>, <code>answer</code></td><td>What looprail asked, and what a human answered.</td></tr>
+<tr><td><code>thought</code>, <code>message</code></td><td>A piece of an agent&#39;s thinking or message.</td></tr>
+<tr><td><code>call</code>, <code>result</code></td><td>A call starting, and ending: an agent&#39;s tool, a shell command, an api request or an mcp tool.</td></tr>
+<tr><td><code>output</code></td><td>A piece of the output of a failed call.</td></tr>
+<tr><td><code>file</code></td><td>A path an agent read or edited.</td></tr>
+<tr><td><code>task</code></td><td>An agent&#39;s background task update.</td></tr>
+<tr><td><code>stderr</code></td><td>A line of the harness&#39;s own output.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>A shell step writes a <code>call</code> record before each command and a <code>result</code> record after it. The output of a call is kept only when the call failed, as <code>output</code> records sharing one block. A call that passed leaves its <code>call</code> and <code>result</code> records.</li>
+<li>A secret is hidden in every record, as in every other output: the value of a variable a step or session is given shows as <code>[env.&lt;NAME&gt;]</code>.</li>
+<li>A failed step&#39;s error ends with the path of the step run&#39;s log folder, such as <code>logs/0001/code~0</code> in the run folder.</li>
+</ul>
 
 </section>
 <section id="checkpoints" data-title="Checkpoints">
@@ -1826,10 +1885,10 @@ accept = &#34;clean&#34;</code></pre>
 <tr><th>Flag of <code>run</code></th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr><td><code>--continue</code></td><td>Skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session.</td></tr>
+<tr><td><code>--continue</code></td><td>Skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder.</td></tr>
 <tr><td><code>--force</code>, with <code>--continue</code></td><td>Continues even when the looprail, a brief or the inputs differ, and prints what differed.</td></tr>
 <tr><td><code>--redo &lt;step&gt;</code>, with <code>--continue</code></td><td>Runs that step, and every step that needs it, again.</td></tr>
-<tr><td><code>--fresh</code></td><td>Starts from the first step and moves the old record into <code>previous/</code>.</td></tr>
+<tr><td><code>--fresh</code></td><td>Starts from the first step and moves the old record, <code>logs/</code> included, into <code>previous/</code>.</td></tr>
 </tbody>
 </table></div>
 <ul>
@@ -1873,16 +1932,16 @@ accept = &#34;clean&#34;</code></pre>
 <tbody>
 <tr><td><code>status</code></td><td>Prints the step list from <code>state.json</code>.</td></tr>
 <tr><td><code>status --json</code></td><td>Prints the record and the checkpoint.</td></tr>
-<tr><td><code>status --watch</code></td><td>Follows the run from any terminal, for a harness such as Zed that shows no progress.</td></tr>
+<tr><td><code>status --watch</code></td><td>Follows the run from any terminal, for a harness such as Zed that shows no progress. It prints the log records too.</td></tr>
 <tr><td><code>status --web</code></td><td>Serves <a href="#in-a-browser">the browser page</a> for a run started elsewhere, such as through <code>looprail mcp</code>.</td></tr>
 <tr><td><code>status --web2</code></td><td>Serves <code>run --web2</code>&#39;s page, in the new design, the same way.</td></tr>
 </tbody>
 </table></div>
 <ul>
-<li><code>--watch</code> updates about once a second. Away from a terminal it prints one line per change.</li>
+<li><code>--watch</code> updates about once a second. At a terminal it shows the run&#39;s last 10 log records under the steps, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.</li>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> and <code>--web2</code> exit the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
-<li><code>--web</code> and <code>--web2</code> read the run folders about once a second. So it shows every step change, but not live lines.</li>
+<li><code>--web</code> and <code>--web2</code> read the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
 <li>Answer a question where the run was started.</li>
 </ul>
@@ -2748,7 +2807,7 @@ run = [&#34;test -f done&#34;]</code></pre>
 <li>The harness can end its turn while a background command or monitor still runs, and carry on in a new turn once it ends.</li>
 <li>The step goes on until no task and no such turn is live. The last message is the last one the agent wrote.</li>
 <li>Meanwhile the step&#39;s <code>waiting</code> says what for, as in &#34;2 background tasks: looprail-dev test affected, sleep 60&#34;.</li>
-<li><code>tasks.jsonl</code> in the step&#39;s folder records each task update.</li>
+<li>Each task update is a <code>task</code> record in the step run&#39;s log.</li>
 <li>A wait of <code>idle_limit</code> with no update fails the step, naming the tasks.</li>
 <li>A last message without the JSON, with nothing live, fails the step. If the harness reports no background tasks, the error says so.</li>
 </ul>
@@ -2834,7 +2893,7 @@ env = { PATH = &#34;/opt/bin&#34; }</code></pre>
 <ul>
 <li><strong>Running.</strong> Each entry of <code>run</code> goes through <code>sh -c</code> in the step&#39;s <code>cwd</code>, in order, with stdin closed.</li>
 <li><strong>References</strong> follow the <a href="#format-shell-quoting">shell quoting rules</a>.</li>
-<li><strong>Log.</strong> Output goes to the step&#39;s <code>run-&lt;i&gt;.log</code> in the run folder.</li>
+<li><strong>Log.</strong> Each command&#39;s line and exit go to the step run&#39;s log folder in the run folder, and the whole output of a command that fails goes there too.</li>
 <li><strong>Outputs.</strong> Written to the file named by <code>$LOOPRAIL_OUTPUTS</code>, as <code>KEY=value</code> lines or one JSON object: see <a href="#format-outputs">Outputs</a>.</li>
 <li><strong>Run folder.</strong> <code>$LOOPRAIL_CURRENT_RUN_DIR</code> holds its path.</li>
 </ul>
@@ -3132,7 +3191,7 @@ run = [&#34;echo shipping&#34;]</code></pre>
 <li><strong>Templates in <code>body</code>.</strong> Each string is a template. A string that is one reference alone keeps the value&#39;s type, so <code>ids = &#34;{{ steps.find.outputs.ids }}&#34;</code> sends a list.</li>
 <li><strong>Failure.</strong> A status outside 2xx fails the step. The error holds the start of the answer.</li>
 <li><strong>Outputs.</strong> <code>status_code</code>, an int, and <code>body</code>, the answer as text. Declared outputs are picked by name from the answer&#39;s JSON object, and its other fields are left out.</li>
-<li><strong>Log.</strong> <code>api.log</code>, in the step&#39;s folder of the run folder, holds the full exchange.</li>
+<li><strong>Log.</strong> The request, as <code>&lt;METHOD&gt; &lt;url&gt;</code>, and its status are <code>call</code> and <code>result</code> records in the step run&#39;s log. The body of the answer is kept, as an <code>output</code> record, only when the status is outside 2xx, and the failure names the log&#39;s folder.</li>
 </ul>
 <h3 id="format-secrets">Secrets</h3>
 <p>A secret, such as a token, is never written in the file. Reference an environment variable instead: <code>{{ env.&lt;NAME&gt; }}</code>.</p>
@@ -3144,7 +3203,7 @@ run = [&#34;echo shipping&#34;]</code></pre>
 </ul>
 <p>The value is hidden from everything the step writes:</p>
 <ul>
-<li>Its log, live lines, error and outputs, and so the checkpoint, the <code>--std</code> events and <code>looprail status</code>.</li>
+<li>Its log records, live lines, error and outputs, and so the checkpoint, the <code>--std</code> events and <code>looprail status</code>.</li>
 <li>Each copy becomes <code>[env.&lt;NAME&gt;]</code>, whether plain, JSON-escaped or URL-escaped.</li>
 <li>An answer that echoes the token holds <code>[env.&lt;NAME&gt;]</code> in its place.</li>
 </ul>
@@ -3206,7 +3265,7 @@ run = [&#34;echo {{ env.NOTES_TOKEN }}&#34;]</code></pre>
 <li><strong>Templates in <code>arguments</code>.</strong> Each string is a template. A string that is one reference alone keeps the value&#39;s type, as in an [<code>api</code>](#api-steps) step&#39;s <code>body</code>.</li>
 <li><strong>Failure.</strong> A result marked as an error fails the step.</li>
 <li><strong>Outputs.</strong> <code>text</code>, the result&#39;s text content. Declared outputs are picked by name from the result&#39;s structured content, or from <code>text</code> when there is none and <code>text</code> is a JSON object.</li>
-<li><strong>Log.</strong> <code>mcp.log</code> holds the exchange, and what a started server writes to stderr.</li>
+<li><strong>Log.</strong> The call, as <code>&lt;tool&gt; on &lt;server&gt;</code>, and whether it was an error are <code>call</code> and <code>result</code> records in the step run&#39;s log, and each line a started server writes to stderr is a <code>stderr</code> record. The result, or the error, is kept, as an <code>output</code> record, only when the call failed, and the failure names the log&#39;s folder.</li>
 <li><strong>Secrets.</strong> Request fields may hold <code>{{ env.&lt;NAME&gt; }}</code>, hidden from everything the step writes: see <a href="#format-secrets">Secrets</a>.</li>
 </ul>
 <p><a id="format-example-mcp"></a><strong>Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.</strong> (<code>mcp</code>) Loads.</p>
@@ -4214,7 +4273,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre>
 <li>a gate rejects, or</li>
 <li>a reference has no value.</li>
 </ul>
-<p>A failed command&#39;s error ends with the last 80 lines of its output (about 8 KB at most) and its log&#39;s path.</p>
+<p>A failed command&#39;s error ends with the last 80 lines of its output (about 8 KB at most) and the path of the step run&#39;s log folder.</p>
 <p><code>on_fail</code> handles a failure first, then <code>failover</code>.</p>
 <h3 id="format-going-back-with-on_fail">Going back with on_fail</h3>
 <ul>
@@ -4230,7 +4289,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre>
 </ul>
 <h4 id="format-what-the-person-sees">What the person sees</h4>
 <ul>
-<li>The error, the end of a failed command&#39;s output and the path of its <code>run-&lt;i&gt;.log</code>.</li>
+<li>The error, the end of a failed command&#39;s output and the path of the step run&#39;s log folder, which holds all of that output, or the records of a failed api or mcp call.</li>
 <li>A <code>summary</code>, if any: see <a href="#format-the-failure-summary">The failure summary</a>.</li>
 <li>The actions <code>retry</code>, <code>skip</code> and <code>stop</code>.</li>
 <li><code>feedback</code> (while retries are left) and <code>ask</code>, when a failed gate&#39;s <code>on_fail</code> target, or the gate itself, names an agent with a live session.</li>
@@ -6482,7 +6541,7 @@ summary = { type = &#34;string&#34;, description = &#34;What the agent changed.&
 <h3 id="format-specification-lrp-0008">Specification (LRP-0008)</h3>
 <ul>
 <li><code>kind = &#34;shell&#34;</code> needs <code>run</code>, a non-empty list of shell commands. It declares outputs (<a href="#format-lrp-0017-outputs">LRP-0017</a>).</li>
-<li>Each entry of <code>run</code> runs through <code>sh -c</code> in the step&#39;s <code>cwd</code>, in order, with stdin closed, and the step fails at the first that exits non-zero. Each is a template under the shell quoting rules (<a href="#format-lrp-0021-shell-quoting">LRP-0021</a>). Its output goes to the step&#39;s <code>run-&lt;i&gt;.log</code> in the run folder.</li>
+<li>Each entry of <code>run</code> runs through <code>sh -c</code> in the step&#39;s <code>cwd</code>, in order, with stdin closed, and the step fails at the first that exits non-zero. Each is a template under the shell quoting rules (<a href="#format-lrp-0021-shell-quoting">LRP-0021</a>). Its line and exit go to the step run&#39;s log folder in the run folder, with its whole output when it fails.</li>
 <li>The commands write the step&#39;s outputs to the file named by <code>$LOOPRAIL_OUTPUTS</code>, as <code>KEY=value</code> lines or one JSON object, and <code>$LOOPRAIL_CURRENT_RUN_DIR</code> holds the run folder&#39;s path.</li>
 </ul>
 <p>The full text is [<code>shell</code> steps](#shell-steps).</p>
@@ -6676,7 +6735,7 @@ choices = [&#34;merge&#34;, &#34;wait&#34;]</code></pre>
 <ul>
 <li><code>kind = &#34;api&#34;</code> needs <code>url</code>, and may set <code>method</code>, <code>headers</code> and <code>body</code>. It declares outputs, and sets <code>status_code</code>, an int, and <code>body</code>, the answer as text, itself.</li>
 <li>It sends one request to <code>url</code>, a template rendered as plain text, with <code>method</code> (one of <code>GET</code>, <code>HEAD</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code> or <code>OPTIONS</code>, <code>GET</code> when unset) and <code>headers</code>, each value a template. A string <code>body</code> is a template sent as written; any other value is sent as JSON, with <code>Content-Type: application/json</code> unless <code>headers</code> sets one, and a string in it that is one reference alone takes the referenced value with its type.</li>
-<li>A redirect is not followed, and like any status outside 2xx it fails the step. Declared outputs are picked by name from the JSON object the answer holds. The exchange is in <code>api.log</code>.</li>
+<li>A redirect is not followed, and like any status outside 2xx it fails the step. Declared outputs are picked by name from the JSON object the answer holds. The step&#39;s log records the call and its status, and keeps the answer only when the status is outside 2xx.</li>
 <li>The request fields may reference <code>{{ env.&lt;NAME&gt; }}</code>, a variable of looprail&#39;s environment. Its value is hidden from all the step writes, and it fails at load anywhere but the request fields of an api or mcp step.</li>
 </ul>
 <p><code>url</code> and <code>headers</code> are shared with mcp steps (<a href="#format-lrp-0014-mcp-steps">LRP-0014</a>). The full text is [<code>api</code> steps](#api-steps) and <a href="#format-secrets">Secrets</a>.</p>
@@ -6720,7 +6779,7 @@ body = {
 <li><code>kind = &#34;mcp&#34;</code> needs <code>tool</code>, and may set <code>url</code>, <code>headers</code>, <code>command</code>, <code>env</code> and <code>arguments</code>. It sets <code>url</code> or <code>command</code>, not both. It declares outputs, and sets <code>text</code>, a string, itself.</li>
 <li>It reaches its server at <code>url</code> over streamable HTTP, with <code>headers</code> on every request (<a href="#format-lrp-0013-api-steps">LRP-0013</a>), or starts <code>command</code>, a non-empty argv whose entries are templates, in the step&#39;s <code>cwd</code> and talks to it over stdio, with <code>env</code> merged over its environment.</li>
 <li>It calls <code>tool</code> with <code>arguments</code>, a table sent as a JSON object, whose strings are templates; a string that is one reference alone takes the referenced value with its type.</li>
-<li>A redirect from <code>url</code> is not followed and fails the step, as does a result marked as an error. Its output <code>text</code> is the result&#39;s text, and declared outputs are picked by name from the structured content, or from <code>text</code> when it is a JSON object. The exchange, and a started server&#39;s stderr, are in <code>mcp.log</code>.</li>
+<li>A redirect from <code>url</code> is not followed and fails the step, as does a result marked as an error. Its output <code>text</code> is the result&#39;s text, and declared outputs are picked by name from the structured content, or from <code>text</code> when it is a JSON object. The step&#39;s log records the call, whether it was an error, and a started server&#39;s stderr, and keeps the result only when the call failed.</li>
 <li>Its request fields may reference <code>{{ env.&lt;NAME&gt; }}</code>, hidden from all the step writes, as an api step&#39;s do.</li>
 </ul>
 <p>The full text is [<code>mcp</code> steps](#mcp-steps).</p>
@@ -7636,7 +7695,7 @@ max_parallel = 4</code></pre>
 <div class="body">
 <p>A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover&#39;s question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate&#39;s on_fail target, or the gate itself, names an agent whose session is live; a human step&#39;s carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover&#39;s ends in Continue, or stop?</p>
 <pre><code class="language-json">{
-  &#34;ask&#34;: &#34;Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/ci/run-0.log. Continue, or stop?&#34;,
+  &#34;ask&#34;: &#34;Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/logs/0001/ci~1. Continue, or stop?&#34;,
   &#34;choices&#34;: [
     &#34;retry&#34;,
     &#34;skip&#34;,
@@ -7647,7 +7706,7 @@ max_parallel = 4</code></pre>
   &#34;event&#34;: &#34;question&#34;,
   &#34;failure&#34;: {
     &#34;error&#34;: &#34;run[0] (sh ci.sh) exited 1&#34;,
-    &#34;log&#34;: &#34;/w/.looprail/runs/x/ci/run-0.log&#34;,
+    &#34;log&#34;: &#34;/w/.looprail/runs/x/logs/0001/ci~1&#34;,
     &#34;output&#34;: &#34;FAIL TestLogin&#34;,
     &#34;reply&#34;: &#34;The login fixture is missing from testdata.&#34;,
     &#34;summary&#34;: &#34;TestLogin fails&#34;
@@ -7663,7 +7722,7 @@ max_parallel = 4</code></pre>
 <tr><td><code>event</code></td><td>string</td><td>Always question.</td></tr>
 <tr><td><code>failure</code></td><td>object</td><td>Set when a step failed and asks whether to go on.</td></tr>
 <tr><td><code>failure.error</code></td><td>string</td><td>The step&#39;s error, without the output tail.</td></tr>
-<tr><td><code>failure.log</code></td><td>string</td><td>The absolute path of the failed command&#39;s full log, run-&lt;i&gt;.log.</td></tr>
+<tr><td><code>failure.log</code></td><td>string</td><td>The absolute path of the failed step run&#39;s log folder, logs/&lt;session&gt;/&lt;step&gt;~&lt;loop&gt;[~&lt;item&gt;]/, whose records hold the failed command&#39;s whole output, the records of a failed api or mcp call, or the failed agent&#39;s thoughts, messages and tool calls.</td></tr>
 <tr><td><code>failure.output</code></td><td>string</td><td>The end of the failed command&#39;s output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command&#39;s.</td></tr>
 <tr><td><code>failure.reply</code></td><td>string</td><td>What the agent&#39;s live session answered the last ask. The question is asked again with it after each ask. Absent before any.</td></tr>
 <tr><td><code>failure.session_error</code></td><td>string</td><td>Why the last ask or feedback to the agent&#39;s live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked.</td></tr>

@@ -33,6 +33,7 @@ type Investigation struct {
 // It is read on the engine's goroutine, so it may be used on any.
 type helper struct {
 	agent   *node
+	loop    int
 	key     string
 	stepDir string
 	cwd     string
@@ -55,7 +56,7 @@ func (r *run) helper(n *node, sc *scope) *helper {
 	if err != nil {
 		return nil
 	}
-	return &helper{agent: from, key: key, stepDir: r.lastDir(n), cwd: cwd}
+	return &helper{agent: from, loop: from.st.Loops, key: key, stepDir: r.lastDir(n), cwd: cwd}
 }
 
 // fix prompts the agent's live session to change what made n fail, so that
@@ -67,7 +68,8 @@ func (r *run) fix(ctx context.Context, n *node, h *helper, f *Failure, feedback 
 	if err != nil {
 		return err
 	}
-	t := r.failureTask(h.agent, dir)
+	t := r.failureTask(h.agent, h.loop, dir)
+	defer t.Log.Close()
 	t.Cwd = h.cwd
 	absCwd, _ := filepath.Abs(h.cwd)
 	t.Changed = func(c Change) {

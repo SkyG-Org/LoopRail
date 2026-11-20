@@ -17,7 +17,7 @@ A shell step runs commands.
 
 - **Running.** Each entry of `run` goes through `sh -c` in the step's `cwd`, in order, with stdin closed.
 - **References** follow the [shell quoting rules](../shell-quoting.md).
-- **Log.** Output goes to the step's `run-<i>.log` in the run folder.
+- **Log.** Each command's line and exit go to the step run's log folder in the run folder, and the whole output of a command that fails goes there too.
 - **Outputs.** Written to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object: see [Outputs](../outputs.md).
 - **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds its path.
 
