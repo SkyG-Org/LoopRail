@@ -190,13 +190,25 @@ func TestV2PageLinksLand(t *testing.T) {
 	}
 }
 
-// Every style and script in v2/ is on the page, in a known place.
+// Every style and script in v2/ is on the page, in a known place, and a
+// live one on the live page only.
 func TestV2CarriesEveryAsset(t *testing.T) {
+	static, live := v2File(t), v2Live(t)
 	err := fs.WalkDir(v2Files, "v2", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || p == "v2/page.html.tmpl" {
 			return err
 		}
 		name := path.Base(p)
+		if isLive(name) {
+			b, err := v2Files.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			if !strings.Contains(live, string(b)) || strings.Contains(static, string(b)) {
+				t.Errorf("the live asset %s is not on the live page alone", p)
+			}
+			return nil
+		}
 		switch path.Ext(p) {
 		case ".css":
 			if !slices.Contains(v2Styles, name) {
@@ -212,9 +224,10 @@ func TestV2CarriesEveryAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := v2File(t)
-	if !strings.Contains(page, v2.CSS) || !strings.Contains(page, v2.JS) || !strings.Contains(page, v2.ThemeJS) {
-		t.Error("the page does not carry the V2 styles and scripts as they are")
+	for _, page := range []string{static, live} {
+		if !strings.Contains(page, v2.CSS) || !strings.Contains(page, v2.JS) || !strings.Contains(page, v2.ThemeJS) {
+			t.Error("the page does not carry the V2 styles and scripts as they are")
+		}
 	}
 }
 
@@ -232,7 +245,11 @@ func TestV2ScriptsParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = append(files, "testdata/v2.js")
+	tests, err := filepath.Glob("testdata/v2*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, tests...)
 	args := append([]string{"--allowJs", "--noEmit", "--noResolve", "--skipLibCheck", "--target", "es2020", "--lib", "es2020,dom,dom.iterable", "--types", ""}, files...)
 	out, err := exec.Command(tsc, args...).CombinedOutput()
 	if err != nil {

@@ -6,7 +6,9 @@
 <title>{{ .Title }} - looprail</title>
 <script>{{ .ThemeJS }}</script>
 <style>{{ .CSS }}</style>
-<script>{{ .JS }}</script>
+<script>{{ .JS }}</script>{{ if .Live }}
+<style>{{ .LiveCSS }}</style>
+<script>{{ .LiveJS }}</script>{{ end }}
 </head>
 <body{{ if .Folder }} class="folder"{{ end }}>
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -45,7 +47,7 @@
 {{- end }}
 {{- range .Views }}
 <div class="title vtitle" data-view="{{ .ID }}">
-<h1>{{ if $.Folder }}<a class="lrpick-open" href="#{{ .ID }}~line" role="button" aria-haspopup="dialog" title="Choose a looprail">{{ .Root.Name }}</a>{{ else }}<a href="#{{ .ID }}~line" title="Show the line">{{ .Root.Name }}</a>{{ end }}{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}</h1>
+<h1>{{ if $.Folder }}<a class="lrpick-open" href="#{{ .ID }}~line" role="button" aria-haspopup="dialog" title="Choose a looprail">{{ .Root.Name }}</a>{{ else }}<a href="#{{ .ID }}~line" title="Show the line">{{ .Root.Name }}</a>{{ end }}{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}{{ if $.Live }}<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span><span class="path runwhere" hidden><span class="runlabel">checkpoint</span> <span class="runcheckpoint"></span></span>{{ end }}</h1>
 {{- with .Root.Description }}
 <p class="lead" title="{{ . }}">{{ . }}</p>
 {{- end }}
@@ -58,8 +60,10 @@
 <button class="btn theme-toggle js-only" id="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
-</button>
-</header>
+</button>{{ if .Live }}
+<div id="runbar" class="runbar" role="status" aria-live="polite"><span class="runstate st-pending">connecting</span><span class="runtext">Connecting to the run.</span></div>{{ end }}
+</header>{{ if .Live }}
+<section id="requests" class="requests" aria-label="What the run asks" hidden></section>{{ end }}
 {{- with .Folder }}
 <section class="index" id="index" aria-label="The looprails in {{ .Path }}">
 <h2>Looprails in <code>{{ .Path }}</code></h2>
@@ -182,7 +186,7 @@
 </div>
 </div>
 {{- end }}
-<p class="foot">Rendered by looprail render{{ if .Folder }} from the folder {{ .Folder.Path }}{{ else }}{{ range .Views }}{{ with .Root.Path }} from {{ . }}{{ end }}{{ end }}{{ end }}.</p>
+<p class="foot">{{ if .Live }}Served by looprail run --web2{{ else }}Rendered by looprail render{{ end }}{{ if .Folder }} from the folder {{ .Folder.Path }}{{ else }}{{ range .Views }}{{ with .Root.Path }} from {{ . }}{{ end }}{{ end }}{{ end }}.</p>
 </body>
 </html>
 {{- define "flow" }}
