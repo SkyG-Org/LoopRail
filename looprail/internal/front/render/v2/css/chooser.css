@@ -1,0 +1,52 @@
+/* The looprail's name in a folder's header is a bold block that opens the
+   chooser. */
+.title h1 a.lrpick-open {
+  display: inline-flex; align-items: center; gap: .6rem; min-height: 2.5rem; padding: .2rem .75rem .2rem .85rem;
+  font-weight: 800; letter-spacing: -.01em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  color: var(--ink); background: light-dark(var(--f-agent), #f2742b); border: 2px solid light-dark(var(--ink), #f2742b); border-radius: 3px;
+  box-shadow: 3px 3px 0 light-dark(var(--ink), #7a2e0c); transition: transform .1s, box-shadow .1s;
+}
+.title h1 a.lrpick-open::after {
+  content: ""; flex: none; width: .55rem; height: .55rem; border-right: 3.5px solid currentColor; border-bottom: 3.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.title h1 a.lrpick-open:hover { color: var(--ink); background: var(--f-knob); border-color: light-dark(var(--ink), var(--f-knob)) }
+.title h1 a.lrpick-open:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 light-dark(var(--ink), #7a2e0c) }
+.title h1 a.lrpick-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+.lrpick { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center }
+.lrpick-scrim { position: absolute; inset: 0; background: var(--ink); opacity: .35 }
+.lrpick-sheet {
+  position: relative; display: flex; flex-direction: column; width: 100%; max-width: 36rem; height: 86%; max-height: 86%;
+  background: var(--card); border: 1px solid var(--line); border-bottom: 0; border-radius: 3px 3px 0 0; animation: lrpick-up .22s ease-out;
+}
+@keyframes lrpick-up { from { transform: translateY(24px); opacity: 0 } }
+.lrpick-head { flex: none; display: flex; align-items: center; gap: .75rem; padding: .8rem .8rem .5rem 1.1rem }
+.lrpick-head h2 { flex: 1; margin: 0; font-size: 1.1rem }
+.lrpick-x { flex: none; width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; font-size: 1.1rem }
+.lrpick-q {
+  flex: none; margin: 0 1rem .6rem; min-height: 2.75rem; padding: 0 1rem; font: 1rem var(--sans); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 3px; width: auto;
+}
+.lrpick-q:focus { outline: none; border-color: var(--accent) }
+.lrpick-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 1rem 1.2rem; overscroll-behavior: contain }
+.lrpick-list h3 { margin: .9rem .2rem .4rem; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.lrpick-row {
+  display: block; padding: .65rem .9rem .7rem; margin: .45rem 0; text-decoration: none; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 3px; -webkit-tap-highlight-color: transparent;
+}
+.lrpick-row:hover, .lrpick-row:focus-visible { border-color: var(--accent); outline: none }
+.lrpick-row.is-here { border-color: var(--accent); background: var(--hover) }
+.lrpick-l1 { display: flex; align-items: baseline; gap: .6rem }
+.lrpick-name { font: 700 1rem var(--mono); overflow-wrap: anywhere }
+.lrpick-n { margin-left: auto; flex: none; font-size: .8rem; color: var(--muted); white-space: nowrap }
+.lrpick-here { flex: none; font-size: .7rem; font-weight: 700; padding: 0 .5rem; border-radius: 3px; background: var(--accent); color: var(--on-accent) }
+.lrpick-sum { display: -webkit-box; margin: .15rem 0 0; font-size: .88rem; line-height: 1.4; color: var(--muted); -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.lrpick-by { display: block; margin: .25rem 0 0; font-size: .8rem; color: var(--muted) }
+.lrpick-by b { font: 600 .8rem var(--mono); color: var(--fg) }
+.lrpick-home { display: flex; align-items: center; gap: .5rem; font-weight: 600 }
+.lrpick-none { margin: 1rem .2rem; color: var(--muted) }
+@media (min-width: 900px) {
+  .lrpick { align-items: center }
+  .lrpick-sheet { height: auto; max-height: 82%; border-bottom: 1px solid var(--line); border-radius: 3px }
+}

@@ -1,0 +1,44 @@
+/* The autumn palette. Each colour is light-dark(light, dark): the page
+   follows the device until the theme button sets data-theme, which pins
+   color-scheme and so every colour. --k-* is a kind's text colour on the
+   page, --f-* the solid fill of its shape, the same in both themes. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fffaf0, #1f1611); --panel: light-dark(#fdf1dc, #261b14); --fg: light-dark(#2a1a10, #f3e6d2);
+  --muted: light-dark(#7a5c44, #b89f86); --line: light-dark(#f0dcb8, #3d2c20); --card: light-dark(#fffdf7, #2c2018);
+  --code: light-dark(#fbeed6, #35271d); --edge: light-dark(#8a5a2b, #c9a17e); --fail: light-dark(#d42a20, #ff7a66);
+  --accent: light-dark(#8f2d56, #f2a0b8); --on-accent: light-dark(#ffffff, #33101f);
+  --hover: light-dark(rgba(143, 45, 86, .1), rgba(242, 160, 184, .14));
+  --ink: #1f130c; --wheel: light-dark(#4a2c17, #f3e6d2); --love: light-dark(#e8384f, #ff6b81);
+  --k-shell: light-dark(#9a6700, #f5c34a); --k-shell-gate: light-dark(#b3541e, #f7b08a); --k-agent: light-dark(#c9400c, #ff9552);
+  --k-agent-gate: light-dark(#b83a6b, #f08fb0); --k-decision-model: light-dark(#7b4bb0, #cfa8ea); --k-human: light-dark(#c4302b, #ff7f7a);
+  --k-api: light-dark(#5f6b1e, #c5d16a); --k-mcp: light-dark(#6d5a2a, #d9c58a); --k-looprail: light-dark(#3b7d2a, #93cf7a);
+  --k-inputs: light-dark(#8a5a2b, #dba56b);
+  --f-shell: #f5b82e; --f-shell-gate: #f7a875; --f-agent: #f2742b; --f-agent-gate: #ee86a6; --f-decision-model: #c9a0e6;
+  --f-human: #ee5f55; --f-api: #b5c24a; --f-mcp: #cdb36a; --f-looprail: #7cc05f; --f-inputs: #cf9153;
+  --f-cap: #a9a7ab; --f-knob: #f5b82e; --f-eye: #fffdf7; --f-pupil: #14100c; --f-doorway: #3a2112;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: "Avenir Next", Avenir, Nunito, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+:root[data-theme="light"] { color-scheme: light }
+:root[data-theme="dark"] { color-scheme: dark }
+.k-shell { --k: var(--k-shell); --kf: var(--f-shell) }
+.k-shell-gate { --k: var(--k-shell-gate); --kf: var(--f-shell-gate) }
+.k-agent { --k: var(--k-agent); --kf: var(--f-agent) }
+.k-agent-gate { --k: var(--k-agent-gate); --kf: var(--f-agent-gate) }
+.k-decision-model { --k: var(--k-decision-model); --kf: var(--f-decision-model) }
+.k-human { --k: var(--k-human); --kf: var(--f-human) }
+.k-api { --k: var(--k-api); --kf: var(--f-api) }
+.k-mcp { --k: var(--k-mcp); --kf: var(--f-mcp) }
+.k-looprail { --k: var(--k-looprail); --kf: var(--f-looprail) }
+.k-inputs { --k: var(--k-inputs); --kf: var(--f-inputs) }
+
+/* The sun shows in the dark theme, to switch to light, and the moon in the light. */
+.theme-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: .5rem .65rem }
+.theme-toggle svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.theme-toggle .sun, :root[data-theme="dark"] .theme-toggle .moon { display: none }
+:root[data-theme="dark"] .theme-toggle .sun { display: block }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .theme-toggle .sun { display: block }
+  :root:not([data-theme]) .theme-toggle .moon { display: none }
+}

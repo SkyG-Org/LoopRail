@@ -39,6 +39,33 @@ const (
 	toggleW = 28
 )
 
+// The V2 page gives three kinds a shape of their own, each at least this
+// big and wider when its text needs it; v2/js/kit.js sizes them the same
+// way. An agent is a box with a cap across its top and an eye in its lower
+// right corner, which its kind and note leave room for. A shell-gate is a
+// shield, and a gate of either kind wears a badge in its top right corner,
+// which its name leaves room for. An inputs node is a door.
+const (
+	shapeAgent  = "agent"
+	shapeShield = "shield"
+	shapeDoor   = "door"
+
+	agentW     = 108
+	agentH     = 74
+	agentNoteH = 82
+	agentPadX  = 10
+	eyeW       = 28
+	shieldW    = 100
+	shieldH    = 86
+	badgeW     = 24
+	doorW      = 72
+	doorH      = 96
+	// agentNameY is how far below its top an agent's name sits, under the
+	// cap; every other box has it at plainNameY.
+	agentNameY = 34
+	plainNameY = 21
+)
+
 // layoutJSON is what page.js needs to lay the boxes out again when a run
 // block opens or closes; the browser test checks its layout against this one.
 var layoutJSON = func() string {
@@ -83,6 +110,10 @@ type gnode struct {
 	// box at FX, FY.
 	Flow   *flow
 	FX, FY int
+	// Shape is the shape of the box on the V2 page, or empty for a plain
+	// box, and Badge marks a gate's badge.
+	Shape string
+	Badge bool
 }
 
 type gedge struct {
@@ -220,22 +251,7 @@ func (g *grid) place() {
 // page.html.tmpl, and for the picture of a looprail step's looprail below
 // them.
 func size(n *gnode) {
-	w := nodeMinW
-	toggle := 0
-	if n.Flow != nil {
-		toggle = toggleW
-	}
-	for _, t := range []struct {
-		text string
-		size int
-		pad  int
-	}{{n.Name, nameSize, toggle}, {n.Kind, kindSize, kindDot + n.forEachW()}, {n.Note, kindSize, 0}} {
-		w = max(w, textW(t.text, t.size)+t.pad+2*nodePadX)
-	}
-	h := nodeH
-	if n.Note != "" {
-		h += noteH
-	}
+	w, h := n.box()
 	n.BW, n.BH = w, h
 	if n.Flow != nil {
 		w = max(w, n.Flow.W+2*runInset)
@@ -243,6 +259,55 @@ func size(n *gnode) {
 		n.FX = (w - n.Flow.W) / 2
 	}
 	n.W, n.H, n.TX = w, h, nodePadX
+	if n.Shape == shapeAgent {
+		n.TX = agentPadX
+	}
+}
+
+// box is the size of the box with its picture closed.
+func (n *gnode) box() (int, int) {
+	name, kind, note := textW(n.Name, nameSize), textW(n.Kind, kindSize), textW(n.Note, kindSize)
+	switch n.Shape {
+	case shapeAgent:
+		w := max(agentW, name+2*agentPadX, agentPadX+kindDot+kind+n.forEachW()+eyeW)
+		if n.Note == "" {
+			return w, agentH
+		}
+		return max(w, agentPadX+note+eyeW), agentNoteH
+	case shapeShield:
+		w := max(shieldW, name+nodePadX+badgeW, nodePadX+kindDot+kind, note+2*nodePadX)
+		if n.forEachW() > 0 {
+			w = max(w, note+nodePadX+forEachFromRight+2)
+		}
+		return w, shieldH
+	case shapeDoor:
+		return max(doorW, name+2*nodePadX, nodePadX+kindDot+kind), doorH
+	}
+	pad := 0
+	if n.Flow != nil {
+		pad = toggleW
+	}
+	if n.Badge {
+		pad += badgeW
+	}
+	w := max(nodeMinW, name+pad+2*nodePadX, kind+kindDot+n.forEachW()+2*nodePadX, note+2*nodePadX)
+	if n.Note == "" {
+		return w, nodeH
+	}
+	return w, nodeH + noteH
+}
+
+// shape gives the box the shape of its kind on the V2 page.
+func (n *gnode) shape() {
+	switch n.Kind {
+	case spec.KindAgent:
+		n.Shape = shapeAgent
+	case spec.KindShellGate:
+		n.Shape = shapeShield
+	case inputsKind:
+		n.Shape = shapeDoor
+	}
+	n.Badge = n.Kind == spec.KindShellGate || n.Kind == spec.KindAgentGate
 }
 
 func textW(text string, size int) int {
@@ -437,7 +502,65 @@ func (n *gnode) forEachW() int {
 	return 0
 }
 
-// ForEachX is where the icon of a for_each step sits, after its kind.
-func (n *gnode) ForEachX() int { return n.TX + kindDot + textW(n.Kind, kindSize) }
+// ForEachX is where the icon of a for_each step sits: after its kind, or,
+// in a shield, which its kind fills, in the lower right beside its note.
+func (n *gnode) ForEachX() int {
+	if n.Shape == shapeShield {
+		return n.W - forEachFromRight
+	}
+	return n.TX + kindDot + textW(n.Kind, kindSize)
+}
+
+// forEachFromRight is how far left of a shield's right edge its for_each
+// icon starts.
+const forEachFromRight = 34
+
+func (n *gnode) ForEachY() int {
+	if n.Shape == shapeShield {
+		return n.KindY() + 4
+	}
+	return n.IconY()
+}
+
+// NameY, IconY, KindY and NoteY are the baselines of the box's three lines
+// of text, and the top of the kind's icon.
+func (n *gnode) NameY() int {
+	if n.Shape == shapeAgent {
+		return agentNameY
+	}
+	return plainNameY
+}
+
+func (n *gnode) IconY() int { return n.NameY() + 5 }
+func (n *gnode) KindY() int { return n.NameY() + 16 }
+func (n *gnode) NoteY() int { return n.NameY() + 31 }
+
+// EyeX and EyeY are the centre of an agent's eye.
+func (n *gnode) EyeX() int { return n.BW - 18 }
+func (n *gnode) EyeY() int { return n.BH/2 + 17 }
+
+func (n *gnode) PupilX() int { return n.EyeX() - 2 }
+func (n *gnode) PupilY() int { return n.EyeY() + 2 }
+
+// DoorPanelW and KnobX place a door's panels and knob, and DoorStepW is the
+// step under it, wider than the door.
+func (n *gnode) DoorPanelW() int { return n.BW - 20 }
+func (n *gnode) KnobX() int      { return n.BW - 12 }
+func (n *gnode) DoorStepW() int  { return n.BW + 14 }
+
+// Cap is the outline of an agent's cap, and Shield the outline of a
+// shell-gate.
+func (n *gnode) Cap() string {
+	return fmt.Sprintf("M2 0H%dQ%d 0 %d 2V20L0 10V2Q0 0 2 0z", n.BW-2, n.BW, n.BW)
+}
+
+func (n *gnode) Shield() string {
+	w := n.BW
+	return fmt.Sprintf("M3 0H%dQ%d 0 %d 3V52C%d 72 %d 78 %d 86C%d 78 0 72 0 52V3Q0 0 3 0z", w-3, w, w, w, w*74/100, w/2, w*26/100)
+}
+
+// BadgeX moves a gate's badge, drawn for a box nodeMinW wide, to its right
+// edge.
+func (n *gnode) BadgeX() int { return n.BW - nodeMinW }
 
 func (n *gnode) ToggleX() int { return n.W - nodePadX - 20 }
