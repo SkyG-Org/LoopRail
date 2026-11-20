@@ -1,0 +1,34 @@
+/* The run on the Line view of the live page: each stop's state in its
+   shape and its chip, the stop the run is at, the track as travelled, the
+   lanes of a split in their stops' states, and the crumbs' states. A stop's
+   st-* sets --st, as live.css says. */
+.line .rl-item[class*="st-"] > .rl-row > .mini { border-radius: 9px; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--st) }
+.line .rl-item.st-pending > .rl-row > .mini { opacity: .6 }
+.line .rl-item.st-skipped > .rl-row > .mini { opacity: .45; filter: grayscale(1) }
+.line .rl-item.is-active > .rl-row { background: color-mix(in srgb, var(--st) 9%, transparent) }
+.line .rl-item.is-active > .rl-row > .mini { animation: rl-pulse 1.6s ease-in-out infinite }
+@keyframes rl-pulse { 50% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 7px color-mix(in srgb, var(--st) 40%, transparent) } }
+
+.line .rl-st {
+  display: inline-flex; align-items: center; gap: .4rem; padding: 1px 7px; border-radius: 3px; font: 650 .74rem/1.35 var(--sans); white-space: nowrap;
+  color: color-mix(in srgb, var(--st) 55%, var(--fg)); background: color-mix(in srgb, var(--st) 14%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--st) 45%, var(--bg));
+}
+.line .rl-time { font-weight: 500; font-variant-numeric: tabular-nums }
+.line .rl-time::before { content: "·"; margin-right: .4rem }
+.line .rl-live { margin: 3px 0 0; font-size: .8rem; line-height: 1.3; font-weight: 600; color: var(--muted) }
+.line .rl-item.is-back > .rl-row .rl-live { color: var(--fail) }
+.line .rl-act.rl-answer { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent) }
+
+.line .rl-svg .e.rl-gone { stroke: var(--st-passed) }
+.line .rl-svg .e.rl-lane { stroke: var(--st) }
+.line .rl-svg .e.rl-lane.st-pending { stroke: var(--edge) }
+.line .rl-svg .e.rl-lane.st-running, .line .rl-svg .e.rl-lane.st-asking { stroke-dasharray: 11 7; animation: drift .7s linear infinite }
+
+.line .rl-crumb[class*="st-"]::before { content: ""; flex: none; width: .5rem; height: .5rem; margin-right: .35rem; border-radius: 50%; background: var(--st) }
+.line .rl-crumb.st-running::before, .line .rl-crumb.st-asking::before { animation: live-pulse 1.6s ease-in-out infinite }
+.line .rl-cst { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+@media (prefers-reduced-motion: reduce) {
+  .line .rl-item.is-active > .rl-row > .mini, .line .rl-crumb::before, .line .rl-svg .e { animation: none }
+}
