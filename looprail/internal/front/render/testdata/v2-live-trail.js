@@ -8,7 +8,7 @@
 // row, a pair or block as one, and no step record a row; the rows of an
 // episode not on the page fetched through search; the jump bar and the
 // scope; follow-live paused by scrolling up, with the pill, and no reorder
-// while paused; a click opening the node on the Line; a second view; the
+// while paused; a click opening the node on the Line; a third view; the
 // peek bar on a phone; and 300 items within the bounds. #phase=<n> stops
 // before phase n, for a screenshot.
 document.addEventListener('DOMContentLoaded', async function () {
@@ -106,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const inputs = { '': {}, 'region[0]/': { region: 'eu' }, 'region[1]/': { region: 'us' }, 'region[0]/zone[0]/': { region: 'eu', zone: 'a' }, 'region[0]/zone[1]/': { region: 'eu', zone: 'b' } };
 
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]'), 'the Line view');
- check(T && typeof T.view === 'function' && T.views().join() === 'episodes', 'the trail offers no registry, or not the episodes: ' + (T && T.views()));
+ check(T && typeof T.view === 'function' && T.views().join() === 'episodes,flat' && T.current() === 'episodes', 'the trail offers no registry, or not the episodes and flat: ' + (T && T.views()));
  check(!$('.railhost').classList.contains('has-lp'), 'the trail shows before the run');
  const n0 = searches.length;
  await send({ type: 'snapshot', run: { state: 'running', loop: 'rows', inputs }, requests: [], steps, records: seeds });
@@ -258,13 +258,13 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  if (stop <= 3) return;
 
- // ---- a second view, registered from here ----
- T.view('flat', { label: 'flat', draw: (host, model) => { host.innerHTML = '<table class="flat">' + model.list.map(e => e.rows.map(w => '<tr data-key="' + e.key + '" data-loop="' + e.loop + '" data-id="' + w.id + '"><td>' + T.clock(w.began) + '</td><td>' + T.text(w) + '</td></tr>').join('')).join('') + '</table>'; } });
+ // ---- a third view, registered from here ----
+ T.view('plain', { label: 'plain', draw: (host, model) => { host.innerHTML = '<table class="plain">' + model.list.map(e => e.rows.map(w => '<tr data-key="' + e.key + '" data-loop="' + e.loop + '" data-id="' + w.id + '"><td>' + T.clock(w.began) + '</td><td>' + T.text(w) + '</td></tr>').join('')).join('') + '</table>'; } });
  await redrawn();
  const toggle = $('.lp .tr-views');
- check(!toggle.hidden && $$('button', toggle).map(b => b.textContent).join() === 'episodes,flat', 'the toggle shows ' + toggle.outerHTML);
- await tap($('[data-view="flat"]', toggle));
- check(T.current() === 'flat' && $('.tr-host table.flat tr') && !$('.tr-host .tr-h'), 'the flat view did not draw');
+ check(!toggle.hidden && $$('button', toggle).map(b => b.textContent).join() === 'episodes,flat,plain', 'the toggle shows ' + toggle.outerHTML);
+ await tap($('[data-view="plain"]', toggle));
+ check(T.current() === 'plain' && $('.tr-host table.plain tr') && !$('.tr-host .tr-h'), 'the plain view did not draw');
  await tap($('[data-view="episodes"]', toggle));
  check(T.current() === 'episodes' && $('.tr-host .tr-h'), 'the episodes did not come back');
 
