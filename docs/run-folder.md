@@ -15,7 +15,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
-- `runs resume` and `status --web` find a run's project from its `state.json`.
+- `runs resume`, `status --web` and `status --web2` find a run's project from its `state.json`.
 - An `mcp` server lists only its own project's interrupted runs. A global one, with `--global`, lists them all.
 
 ## What a run folder holds
@@ -87,12 +87,13 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 | `status --json` | Prints the record and the checkpoint. |
 | `status --watch` | Follows the run from any terminal, for a harness such as Zed that shows no progress. |
 | `status --web` | Serves [the browser page](running.md#in-a-browser) for a run started elsewhere, such as through `looprail mcp`. |
+| `status --web2` | Serves `run --web2`'s page, in the new design, the same way. |
 
 - `--watch` updates about once a second. Away from a terminal it prints one line per change.
-- `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` exits the same way.
+- `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` and `--web2` exit the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
-- `--web` reads the run folders about once a second. So it shows every step change, but not live lines.
-- `--web` takes `--addr` as `run --web` does. With `--json` or `--watch` it is exit 2.
+- `--web` and `--web2` read the run folders about once a second. So it shows every step change, but not live lines.
+- `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
 - Answer a question where the run was started.
 
 ## Runs whose process died

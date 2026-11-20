@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 )
 
 func TestTheRunFolderAndCheckpointReachThePageAbsolute(t *testing.T) {
@@ -12,7 +14,7 @@ func TestTheRunFolderAndCheckpointReachThePageAbsolute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := New("127.0.0.1:1", "test", nil)
+	w := New(render.Classic, "127.0.0.1:1", "test", nil)
 	w.Located(filepath.Join(".looprail", "runs", "r1"))
 	b, err := json.Marshal(w.snapshot())
 	if err != nil {

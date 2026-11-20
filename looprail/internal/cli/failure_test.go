@@ -155,7 +155,7 @@ func TestMCPAnswersAFailureByAction(t *testing.T) {
 }
 
 func TestWebFailureRequestTakesAnAction(t *testing.T) {
-	r := startWeb(t, context.Background(), "--dir", filepath.Join(t.TempDir(), "run"), writeLooprail(t, failingLooprail))
+	r := startWeb(t, context.Background(), "--web", "--dir", filepath.Join(t.TempDir(), "run"), writeLooprail(t, failingLooprail))
 	q := follow(t, r.url).findRequest(t, "question")
 	f, _ := q["failure"].(map[string]any)
 	if f["output"] != "FAIL TestLogin" || !reflect.DeepEqual(q["choices"], []any{"retry", "skip", "stop"}) {
@@ -228,7 +228,7 @@ func TestMCPRetriesAFailure(t *testing.T) {
 }
 
 func TestWebFailureRetry(t *testing.T) {
-	r := startWeb(t, context.Background(), "--dir", filepath.Join(t.TempDir(), "run"), writeLooprail(t, retryOnce))
+	r := startWeb(t, context.Background(), "--web", "--dir", filepath.Join(t.TempDir(), "run"), writeLooprail(t, retryOnce))
 	page := follow(t, r.url)
 	q := page.findRequest(t, "question")
 	if code, body := r.post(map[string]any{"id": q["id"], "action": "retry", "text": "try it again"}); code != http.StatusOK {
