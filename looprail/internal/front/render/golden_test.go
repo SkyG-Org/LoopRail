@@ -67,4 +67,13 @@ func TestClassicPageIsUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden(t, "classic-folder.golden.html", folder)
+	abs, err := filepath.Abs(fixtures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := Live(loadFixture(t, "ship.toml"), fixtures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "classic-live.golden.html", bytes.ReplaceAll(live, []byte(abs), []byte("FIXTURES")))
 }

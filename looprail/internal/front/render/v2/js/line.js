@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function readCard(card, s) {
     s.desc = txt($(':scope > .desc', card));
+    s.path = card.dataset.path || '';
     $$('.sec', card).forEach(function (sec) {
       var h = txt($('h3', sec));
       var codes = function () { return $$('ul.refs > li', sec).map(function (li) { return txt($('code', li)); }); };
@@ -129,7 +130,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // (depth opened in place), also, ahead }.
   function item(s, o) {
     var n = s.kind === 'looprail' ? inner(s).length : 0;
-    var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + '>';
+    var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + '>';
     h += '<div class="rl-row k-' + E(s.kind) + '" role="button" tabindex="0" aria-expanded="false">' + Kit.mini(s.kind, 36);
     h += '<div class="rl-tx"><div class="rl-l1"><span class="rl-name">' + E(s.name) + '</span>' + pill(s.kind) + '</div>';
     if (!o.compact && s.desc) h += '<p class="rl-ds">' + E(first(s.desc)) + '</p>';
@@ -203,7 +204,10 @@ document.addEventListener('DOMContentLoaded', function () {
       row.classList.add('is-flash');
       setTimeout(function () { row.classList.remove('is-flash'); }, 1300);
     }
+    drawn();
   }
+  // drawn tells the live page the line's rows changed, to paint them again.
+  function drawn() { document.dispatchEvent(new Event('looprail-line-drawn')); }
   function goTo(k) { var id = path[k]; path = path.slice(0, k); render('back', id); }
 
   function labelled(label, content) { return '<div class="rl-lab">' + label + '</div>' + content; }
@@ -247,6 +251,7 @@ document.addEventListener('DOMContentLoaded', function () {
       openId = id;
     }
     keepInView(it);
+    drawn();
   }
   function toggleHere(it, btn) {
     var sub = $(':scope > .rl-sub', it), lst = it.closest('.rl-list');
@@ -260,6 +265,7 @@ document.addEventListener('DOMContentLoaded', function () {
     btn.setAttribute('aria-expanded', sub.hidden ? 'false' : 'true');
     btn.textContent = sub.hidden ? 'Show ' + count(inner(step(it.dataset.id)).length, 'step') + ' here' : 'Hide steps';
     keepInView(it);
+    drawn();
   }
   // keepInView draws again, then keeps the changed stop under the header.
   function keepInView(it) {
