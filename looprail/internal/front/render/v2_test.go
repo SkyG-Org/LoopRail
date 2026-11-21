@@ -246,10 +246,13 @@ func TestV2PageInTheBrowser(t *testing.T) {
 }
 
 // browse opens url in a headless browser with its own profile and fails
-// unless the page marks its body data-test="passed".
+// unless the page marks its body data-test="passed". The deadline only
+// catches a browser that hangs: the page's own checks run within the
+// virtual time budget, which a loaded machine, running every package's
+// tests at once, can take well over that budget in wall time to spend.
 func browse(t *testing.T, browser, profile, size, url string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	// As in TestResponsiveRunNavigation: --no-zygote lets Chromium start on
 	// the CI runner, and nix develop's LD_LIBRARY_PATH points a system
