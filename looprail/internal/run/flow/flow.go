@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
@@ -118,6 +120,57 @@ type Config struct {
 	// Runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs.
 	Runners map[string]engine.Runner
+	// Report, when not nil, is filled in as the run ends.
+	Report *Report
+
+	// track counts the questions of the run and of the looprails it runs.
+	track *tracker
+}
+
+// Report is what a run tells its caller about itself once it ends: whether
+// it got as far as running its steps, whether it continued a checkpoint, its
+// steps' last states, and the questions it put to a person. The looprails
+// its looprail steps ran add their questions, not their steps.
+type Report struct {
+	// Ran is set once the run got past its setup to its steps.
+	Ran bool
+	// Continued is set when the run continued from a checkpoint.
+	Continued bool
+	// Steps are the steps' states when the run ended.
+	Steps []engine.StepState
+	// Questions counts the questions put to a person.
+	Questions int
+	// Stopped is set when a person answered a question with stop.
+	Stopped bool
+}
+
+type tracker struct {
+	asked   atomic.Int64
+	stopped atomic.Bool
+}
+
+func (t *tracker) answered(q engine.Question, a engine.Answer) {
+	if slices.Contains(q.Choices, engine.ActionStop) && engine.IsStop(a.Value()) {
+		t.stopped.Store(true)
+	}
+}
+
+// last keeps the steps of the latest change.
+type last struct {
+	mu    sync.Mutex
+	steps []engine.StepState
+}
+
+func (l *last) Changed(_ engine.Event, steps []engine.StepState) {
+	l.mu.Lock()
+	l.steps = steps
+	l.mu.Unlock()
+}
+
+func (l *last) get() []engine.StepState {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.steps
 }
 
 // SetupError is a run that could not start: exit 2, before any step.
@@ -136,6 +189,15 @@ func setup(format string, args ...any) (int, error) {
 // a SetupError, or a failure to write the record.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	f := cfg.File
+	track := cfg.track
+	if track == nil {
+		track = &tracker{}
+	}
+	if rp := cfg.Report; rp != nil {
+		defer func() {
+			rp.Questions, rp.Stopped = int(track.asked.Load()), track.stopped.Load()
+		}()
+	}
 	inputs, err := f.Derive(cfg.Static)
 	if err != nil {
 		return setup("%w", err)
@@ -183,8 +245,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, tally: tally, runners: cfg.Runners,
-		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output,
+		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track,
 	}
+	ended := &last{}
 	e := &engine.Engine{
 		File:      f,
 		Inputs:    inputs,
@@ -194,9 +257,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Tally:     tally,
 		Pool:      pool,
 		Within:    cfg.Within,
-		Attention: recorded{cfg.Front, rec},
+		Attention: recorded{cfg.Front, rec, track},
 		Limits:    cfg.Limits,
-		Observer:  observers{rec, cfg.Front},
+		Observer:  observers{rec, cfg.Front, ended},
 		RunDir:    cfg.Dir,
 		Log:       rec.Log(),
 		Output:    cfg.Output,
@@ -209,6 +272,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		e.Resume = &resume.Checkpoint
 	}
 	code := e.Run(ctx)
+	if rp := cfg.Report; rp != nil {
+		rp.Ran, rp.Continued, rp.Steps = true, resume != nil, ended.get()
+	}
 	if code == 0 {
 		if err := rundir.RemoveCheckpoint(cfg.Dir); err != nil {
 			fmt.Fprintf(cfg.Output, "looprail: removing the checkpoint: %v\n", err)
@@ -325,15 +391,18 @@ func (o observers) Live(step string, item *int, kind engine.LiveKind, text strin
 
 // recorded writes each question and its answer into the run record.
 type recorded struct {
-	a   engine.Attention
-	rec *rundir.Record
+	a     engine.Attention
+	rec   *rundir.Record
+	track *tracker
 }
 
 func (r recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	id := r.rec.Question(q)
+	r.track.asked.Add(1)
 	answer, err := r.a.Ask(ctx, q)
 	if err == nil {
 		r.rec.Answer(id, q, answer)
+		r.track.answered(q, answer)
 	}
 	return answer, err
 }

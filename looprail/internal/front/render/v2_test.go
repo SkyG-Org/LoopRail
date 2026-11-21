@@ -246,15 +246,20 @@ func TestV2PageInTheBrowser(t *testing.T) {
 }
 
 // browse opens url in a headless browser with its own profile and fails
-// unless the page marks its body data-test="passed".
+// unless the page marks its body data-test="passed". The deadline only
+// catches a browser that hangs: the page's own checks run within the
+// virtual time budget, which a loaded machine, running every package's
+// tests at once, can take well over that budget in wall time to spend.
 func browse(t *testing.T, browser, profile, size, url string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	// As in TestResponsiveRunNavigation: --no-zygote lets Chromium start on
 	// the CI runner, and nix develop's LD_LIBRARY_PATH points a system
-	// Chromium at the wrong glibc.
-	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server",
+	// Chromium at the wrong glibc. --disable-extensions keeps out the
+	// extensions a machine's policy forces into every profile, whose
+	// background pages can keep the browser busy past the timeout.
+	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--disable-extensions",
 		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom", url}
 	cmd := exec.CommandContext(ctx, browser, args...)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") })

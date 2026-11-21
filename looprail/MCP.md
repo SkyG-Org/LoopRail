@@ -27,7 +27,7 @@ Each run is a child process, `looprail run --std`, in its own run folder, `<LOOP
 
 - `cancel_looprail` sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.
 - A run found at startup that stopped before it finished is `interrupted`. It is never started again on its own.
-- If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with `LOOPRAIL_KILL_AFTER`, which the run unsets so its steps never inherit it.
+- If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with `LOOPRAIL_KILL_AFTER` and `LOOPRAIL_VIA=mcp`, which the run unsets so its steps never inherit them.
 
 A run waits on a pending request of one of three kinds:
 

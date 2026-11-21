@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 type brokenPipe struct{}
@@ -122,5 +124,31 @@ func TestDiscoverResumesSharedRunsInTheirOwnProject(t *testing.T) {
 	}
 	if r.file != filepath.Join(a, "looprails/x.toml") || r.project != a {
 		t.Errorf("x-a: file %s in %s, want it in %s", r.file, r.project, a)
+	}
+}
+
+func TestSpawnTellsTheChildItRunsForMCP(t *testing.T) {
+	project := t.TempDir()
+	t.Setenv(rundir.RunDirEnv, t.TempDir())
+	t.Setenv(telemetry.EnvVia, "")
+	env := filepath.Join(project, "child.env")
+	wf := filepath.Join(project, "wf.toml")
+	if err := os.WriteFile(wf, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The child is a shell that writes its env and exits, whatever run
+	// arguments follow it.
+	s := New(Config{Scope: project, Cwd: project, Command: []string{"sh", "-c", `env > "$0"`, env}})
+	if _, err := s.Start(context.Background(), wf, nil, Fresh); err != nil {
+		t.Fatal(err)
+	}
+	s.wg.Wait()
+	got, err := os.ReadFile(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(got), "\n")
+	if !slices.Contains(lines, telemetry.EnvVia+"=mcp") || !slices.Contains(lines, EnvKillAfter+"="+killAfter.String()) {
+		t.Errorf("the child's env holds no %s=mcp beside %s:\n%s", telemetry.EnvVia, EnvKillAfter, got)
 	}
 }
