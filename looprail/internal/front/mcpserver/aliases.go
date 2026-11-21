@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -66,7 +67,20 @@ type aliases struct {
 	mu    sync.Mutex
 	stamp string
 	tools map[string]alias
+	// known is tools as of the last sync, read without waiting for one.
+	known atomic.Pointer[map[string]alias]
 	watch sync.Once
+}
+
+// has tells whether the server has the looprail tool name, as of the last
+// rescan.
+func (a *aliases) has(name string) bool {
+	tools := a.known.Load()
+	if tools == nil {
+		return false
+	}
+	_, ok := (*tools)[name]
+	return ok
 }
 
 func (a *aliases) folders() []string {
@@ -147,6 +161,7 @@ func (a *aliases) sync() {
 		a.s.AddTool(al.tool, a.handler(al))
 	}
 	a.tools = want
+	a.known.Store(&want)
 }
 
 // watchFolders rescans the looprail folders every interval until the

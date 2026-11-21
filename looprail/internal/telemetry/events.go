@@ -168,10 +168,11 @@ const invalid = "invalid"
 
 // clean is the last line of defence against content reaching an event: a
 // string is a name the product defines, or it becomes "invalid". It allows
-// "_" as well, which MCP tool names hold.
+// "_" as well, which MCP tool names hold, and "<" and ">", which the one
+// key every looprail's own MCP tool counts under, looprail_<file>, holds.
 func clean(s string) string {
 	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("._/-_", r)) {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("._/-_<>", r)) {
 			return invalid
 		}
 	}
