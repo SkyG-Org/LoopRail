@@ -4,9 +4,14 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"io"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 var version = "dev"
@@ -15,13 +20,69 @@ var version = "dev"
 func SetVersion(v string) {
 	version = v
 	render.Version = v
+	telemetry.SetVersion(v)
 }
 
+// The command names telemetry records for no argument and for a word that
+// is no command. The word typed is never recorded.
+const (
+	commandNone    = "none"
+	commandUnknown = "unknown"
+)
+
+// quietCommands start no sender and record nothing. Claude Code runs hook
+// and statusline every few seconds, and telemetry show must not change the
+// queue it prints.
+var quietCommands = []string{"hook", "statusline", "telemetry"}
+
+// quiet says whether the command a flag set or argument names is one of
+// quietCommands.
+func quiet(name string) bool {
+	first, _, _ := strings.Cut(name, " ")
+	return slices.Contains(quietCommands, first)
+}
+
+// Run runs the command args name. Around it, telemetry starts its sender
+// and records the command when it returns. That never changes the exit
+// code, writes nothing, and does not wait for the sender.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return recorded(args, func(ev *telemetry.CommandEvent) int {
+		return dispatch(ctx, args, stdin, stdout, stderr, ev)
+	})
+}
+
+// recorded runs cmd, which names its command and fills in its page in ev.
+// A panic is recorded as it unwinds, without recovering it, so the process
+// dies exactly as it does without telemetry.
+func recorded(args []string, cmd func(ev *telemetry.CommandEvent) int) int {
+	if len(args) > 0 && quiet(args[0]) {
+		return cmd(&telemetry.CommandEvent{})
+	}
+	telemetry.Start()
+	start := time.Now()
+	ev := telemetry.CommandEvent{Command: commandNone}
+	returned := false
+	defer func() {
+		if !returned {
+			telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassPanic, Where: ev.Command})
+		}
+	}()
+	code := cmd(&ev)
+	returned = true
+	ev.Exit = code
+	ev.Ms = time.Since(start).Milliseconds()
+	telemetry.Record(ev)
+	return code
+}
+
+// dispatch runs the command args name, and names it in ev.
+func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, ev *telemetry.CommandEvent) int {
 	if len(args) == 0 {
+		ev.Command = commandNone
 		printUsage(stderr)
 		return 2
 	}
+	ev.Command = args[0]
 	switch args[0] {
 	case "run":
 		return runCmd(ctx, args[1:], stdin, stdout, stderr)
@@ -46,16 +107,21 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "hook":
 		return hookCmd(args[1:], stdin, stdout, stderr)
 	case "spec":
-		return specCmd(args[1:], stdout, stderr)
+		return specCmd(args[1:], stdout, stderr, &ev.Page)
+	case "telemetry":
+		return telemetryCmd(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintf(stdout, "%s (spec %s)\n", version, spec.Version)
 		return 0
 	case "help":
 		return helpCmd(ctx, args[1:], stdout, stderr)
 	case "-h", "-help", "--help":
+		ev.Command = "help"
 		printUsage(stdout)
 		return 0
 	}
+	ev.Command = commandUnknown
+	telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidInvocation, Where: commandUnknown})
 	fmt.Fprintf(stderr, "looprail: %q is not a command\n\n", args[0])
 	printUsage(stderr)
 	return 2
