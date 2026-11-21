@@ -331,6 +331,19 @@ func TestEventsDescribeEveryField(t *testing.T) {
 			}
 		}
 	}
+	env := reflect.TypeFor[telemetry.Envelope]()
+	for f := range env.Fields() {
+		if f.Tag.Get("json") == "" || f.Tag.Get("desc") == "" {
+			t.Errorf("Envelope.%s needs a json and a desc tag", f.Name)
+		}
+	}
+	seen := map[telemetry.ErrorClass]bool{}
+	for _, c := range telemetry.ErrorClasses() {
+		if c.Class == "" || c.When == "" || seen[c.Class] {
+			t.Errorf("error class %q is empty, undescribed or listed twice", c.Class)
+		}
+		seen[c.Class] = true
+	}
 }
 
 func TestNoticeText(t *testing.T) {

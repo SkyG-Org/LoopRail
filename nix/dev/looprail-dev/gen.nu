@@ -13,7 +13,7 @@ export def tree-state [top: path] {
 
 # Regenerate generated files. WHAT is spec, pages or all.
 #
-#   spec   the pages of docs/spec, looprail.schema.json, PROTOCOL.md and MCP.md in looprail/, and docs/looprail.html
+#   spec   the pages of docs/spec, looprail.schema.json, PROTOCOL.md and MCP.md in looprail/, the tables of docs/telemetry.md, and docs/looprail.html
 #   pages  only docs/looprail.html, the one page with the install guide, the spec and the other generated files
 export def "main gen" [
   what: string = "all"
