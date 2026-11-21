@@ -1,0 +1,12 @@
+/* The run's state on each entry of the step list beside a step's details:
+   a state's words on a plate in its colour, with a mark, so the state never
+   rests on its colour alone. */
+.entry .st {
+  flex: none; margin-left: auto; padding: 0 .45rem; font-size: .68rem; font-weight: 650; line-height: 1.35rem; white-space: nowrap;
+  border-radius: 999px; color: var(--fg); background: color-mix(in srgb, var(--st) 18%, var(--card)); border: 1px solid var(--st);
+}
+/* The kind's icon stays beside the name, so its words make room for the state. */
+.entry .st + .kd { display: none }
+.entry .st.st-failed::before { content: "✕ " }
+.entry .st.st-running::before, .entry .st.st-asking::before { content: "● " }
+.entry .st.st-passed::before { content: "✓ " }
