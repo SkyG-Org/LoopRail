@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 type State string
@@ -458,7 +459,7 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string) error {
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = cmp.Or(r.project, s.cfg.Cwd)
-	cmd.Env = append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String())
+	cmd.Env = append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP))
 	childAttr(cmd)
 	cmd.WaitDelay = 2 * time.Second
 	stdin, err := cmd.StdinPipe()
