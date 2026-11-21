@@ -92,6 +92,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - Fields may be added later. None is renamed or removed.
 - An empty array is `[]`, never `null`.
 - The warnings go to stderr.
+- Without `--json`, the first run on a terminal prints the anonymous-usage telemetry notice on stderr (turn it off with `LOOPRAIL_TELEMETRY=off`).
 
 ## render
 
