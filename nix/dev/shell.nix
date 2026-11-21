@@ -37,6 +37,8 @@ pkgs.mkShell {
     # looprail's pi extension is type-checked against this pi's declarations.
     pi-coding-agent
     typescript
+    # The pi extension's log readers run under node in its tests.
+    nodejs
   ] ++ lib.optionals stdenv.hostPlatform.isLinux [
     # TestResponsiveRunNavigation drives looprail's live page in it.
     chromium
