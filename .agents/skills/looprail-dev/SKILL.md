@@ -25,16 +25,16 @@ looprail-dev branch push
 looprail-dev branch land
 looprail-dev ci check|diagnose|pr-open|run|verdict
 looprail-dev parallel plan|merge|merged|cleanup
-looprail-dev wave start|next|finish
+looprail-dev wave prepare|start|next|finish
 looprail-dev ticket read <issue> [root]
 looprail-dev pr open <issue> <title>
 looprail-dev pr merge <url>
 looprail-dev wave plan <waves> [root]
 looprail-dev wave done <waves> <wave>
 looprail-dev wave report <waves>
-looprail-dev scope read <task> [--issue <n>]
-looprail-dev scope print <source>
-looprail-dev scope issues <source>
+looprail-dev scope read <task> [--issue <n>] [--dir <folder>]
+looprail-dev scope print <source> [--dir <folder>]
+looprail-dev scope issues <source> [--dir <folder>]
 looprail-dev release check [since]
 looprail-dev release docs
 looprail-dev release version
@@ -60,14 +60,14 @@ looprail-dev <use> --help
 - `branch update-main` fetches main and fast-forwards the local main to origin/main (`merge --ff-only` when main is checked out, so unrelated uncommitted changes are left alone).
 - `branch commit` stages everything and commits it, when anything changed; `--issue <n>` ends the message with ` (#<n>)`. `--push` then pushes the branch to its own name on origin (full refspec), also when nothing was committed, and refuses on main.
 - `ticket read`, `pr open` and `pr merge` are single-ticket's GitHub side, through `gh`. `ticket read` reads an open issue as the task, with branch `<bug|chore|feature>/<issue>/<slug>` and its worktree. `pr open` pushes the branch and opens a draft pull request that closes the issue, keeping one the branch already has open; a branch with no commit beyond origin/main fails. `pr merge` pushes, marks it ready and merges it with a merge commit, failing unless GitHub reports it merged, then deletes the branch on origin (the local branch stays for `worktree remove`).
-- `wave plan`, `wave done` and `wave report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `.tmp/waves/report.md`.
+- `wave plan`, `wave done` and `wave report` run wave-tickets: the first wave (`16,17;19` style) with an open ticket, whether the next wave should run (exit 1), and a report in `report.md` in the run's folder (`.tmp/waves/` outside a run).
 - `branch push` sends the branch to its own name on origin, never to main. `branch land` merges the branch into main with a merge commit and pushes main, with no pull request; wave-implement uses it.
 - `ci check`, `ci diagnose`, `ci pr-open`, `ci run` and `ci verdict` are what ci-fix calls. `ci diagnose` gives the fix branch `fix/ci/<short sha>` and its worktree, or no item when main's CI is green. `ci run` dispatches `main-checks` on the branch and waits; `ci verdict` fails while problems remain.
 - `parallel plan`, `parallel merge`, `parallel merged` and `parallel cleanup` are what parallel-implement calls. `plan` makes the branch's worktree from origin/main and one `<branch>--<id>` worktree per task. `merge` merges the task branches in list order and leaves a conflict open. `merged` exits 1 while a merge is open or a task branch is not merged. `cleanup` removes the task worktrees and branches once merged.
-- `wave start`, `wave next` and `wave finish` are what wave-implement calls. `start` saves the plan from `.tmp/scope/plan.json` and makes the work branch's worktree. `next` prints the first unmerged wave as parallel-implement inputs. `finish` records a wave as merged and exits 1 while a later wave remains.
-- `scope read`, `scope print` and `scope issues` run plan-waves.
-  - `scope read` takes the task as text or an open issue with its comments, writes `.tmp/scope/task.md`, clears the earlier plan and prints `{"source", "title"}`.
-  - `scope print` checks the planner's `.tmp/scope/plan.json` (waves numbered from 1, each task with its type and files, no file in two tasks of one wave), writes `.tmp/scope/plan.md` and prints `{"file", "waves", "tasks", "plan"}`. A bad plan fails and writes `.tmp/scope/plan.failure` for the planner.
+- `wave prepare`, `wave start`, `wave next` and `wave finish` are what wave-implement calls. `prepare` names the scope folder, `scope` in the run's folder, that plan-waves plans in. `start` saves the plan from that folder (`--scope`) and makes the work branch's worktree. `next` prints the first unmerged wave as parallel-implement inputs. `finish` records a wave as merged and exits 1 while a later wave remains.
+- `scope read`, `scope print` and `scope issues` run plan-waves. They work in a scope folder: `--dir`, else `scope` in the run's folder (`$LOOPRAIL_CURRENT_RUN_DIR`), else `.tmp/scope`, so runs at the same time never read or clear each other's plan.
+  - `scope read` takes the task as text or an open issue with its comments, writes `task.md` in the scope folder, clears the earlier plan there and prints `{"source", "title", "dir"}`.
+  - `scope print` checks the planner's `plan.json` (waves numbered from 1, each task with its type and files, no file in two tasks of one wave), writes `plan.md` beside it and prints `{"file", "waves", "tasks", "plan"}`. A bad plan fails and writes `plan.failure` there for the planner.
   - `scope issues` files a parent issue with a sub-issue per wave and per task, and prints `{"url", "waves"}`, where `waves` is the string wave-tickets takes, such as `16,17;19,20,21`.
 - `release check`, `release docs`, `release version`, `release build` and `release publish` run the release looprail. `release check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release docs` commits what docs-sync changed on main and pushes main. `release version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
 - The git commands that change refs retry while another git process holds a lock, since parallel tickets share one repository.

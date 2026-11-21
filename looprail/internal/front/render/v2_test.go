@@ -2,7 +2,6 @@ package render
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"io/fs"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,106 +33,62 @@ func v2File(t *testing.T) string {
 	return string(page)
 }
 
-var nodeOpen = regexp.MustCompile(`<g class="node [^"]*" transform="[^"]*" data-id="([^"]+)"[^>]*>`)
-
-// v2Node is the box the V2 page draws for the step id, up to the end of
-// its last line of text.
-func v2Node(t *testing.T, page, id string) string {
-	t.Helper()
-	for _, m := range nodeOpen.FindAllStringSubmatchIndex(page, -1) {
-		if page[m[2]:m[3]] != id {
-			continue
-		}
-		end := strings.Index(page[m[0]:], "\n</g>")
-		return page[m[0] : m[0]+end]
-	}
-	t.Fatalf("the page has no box for %s", id)
-	return ""
-}
-
 // body is the page after its styles and scripts.
 func body(page string) string { return page[strings.Index(page, "<body"):] }
 
-func TestV2DrawsEachKindsShape(t *testing.T) {
-	page := v2Folder(t)
-	for _, c := range []struct {
-		id, kind string
-		want     []string
-	}{
-		{"ship~inputs", "inputs", []string{`data-w="72" data-h="96"`, `<rect class="box" width="72" height="96" rx="2"/>`, `class="door-panel"`, `<circle class="door-knob" cx="60" cy="67"`, `<rect class="door-step" x="-7" y="96" width="86"`}},
-		{"ship~code", "agent", []string{`data-w="108" data-h="74"`, `<rect class="box" width="108" height="74" rx="2"/>`, `<path class="cap" d="M2 0H106Q108 0 108 2V20L0 10V2Q0 0 2 0z"/>`, `<circle class="white" cx="90" cy="54" r="10"/>`}},
-		{"ship~join", "shell-gate", []string{`data-w="100" data-h="86"`, `<path class="box" d="M3 0H97Q100 0 100 3V52C100 72 74 78 50 86C26 78 0 72 0 52V3Q0 0 3 0z"/>`, `<g class="shield" transform="translate(-32,0)">`}},
-		{"ship~review", "agent-gate", []string{`<rect class="box" width="132" height="63" rx="3"/>`, `<g class="shield" transform="translate(0,0)">`}},
-		{"ship~approve", "human", []string{`data-w="132" data-h="48"`, `<rect class="box" width="132" height="48" rx="3"/>`}},
-		{"ship~notify", "api", []string{`<rect class="box" width="132" height="63" rx="3"/>`}},
-		{"ship~docs", "looprail", []string{`data-w="132" data-h="63"`, ` rx="4"/>`, `class="node k-looprail nest"`}},
-		{"ship~docs.stale", "decision-model", []string{`<rect class="box" width="136" height="48" rx="3"/>`}},
-		{"ship~docs.post", "mcp", []string{`<rect class="box" width="132" height="48" rx="3"/>`}},
-		{"fanout~check", "shell-gate", []string{`data-w="100" data-h="86"`, `<use class="ic fic" href="#icon-foreach" x="66" y="41"`}},
-	} {
-		box := v2Node(t, page, c.id)
-		if !strings.Contains(box, `data-kind="`+c.kind+`"`) {
-			t.Errorf("%s is not drawn as a %s: %s", c.id, c.kind, box)
+// The V2 page draws no graph: no picture of the steps, no Graph view and
+// no switch between views, only the Line and a step's details beside the
+// list of the steps.
+func TestV2DrawsNoGraph(t *testing.T) {
+	for name, page := range map[string]string{"folder": v2Folder(t), "file": v2File(t), "live": v2Live(t)} {
+		page = body(page)
+		for _, gone := range []string{
+			`<svg class="flow"`, `<g class="node`, `<main class="stage"`, `class="graph`, `data-graph=`, `class="legend"`,
+			`class="side"`, `data-pane="graph"`, `data-pane="right"`, `class="workspace-nav`, `data-mode=`, `id="arrow`,
+		} {
+			if strings.Contains(page, gone) {
+				t.Errorf("the V2 %s page still has %s", name, gone)
+			}
 		}
-		for _, w := range c.want {
-			if !strings.Contains(box, w) {
-				t.Errorf("the %s box %s has no %s:\n%s", c.kind, c.id, w, box)
+		for _, want := range []string{`<section class="railhost"`, `<ol class="stepdata" hidden>`, `<aside class="detail js-only"`, `<ul class="tree">`} {
+			if !strings.Contains(page, want) {
+				t.Errorf("the V2 %s page has no %s", name, want)
 			}
 		}
 	}
-	if n := strings.Count(body(page), `<g class="shield"`); n != 3 {
-		t.Errorf("the page draws %d gate badges, want one on each of the three gates", n)
-	}
-}
-
-// An agent's name, kind and note, and a shield's name, push it wider than
-// its shape's own size; the eye and the badge keep their room.
-func TestV2ShapesGrowWithTheirText(t *testing.T) {
-	agent := &gnode{Name: "a-much-longer-agent-name", Kind: "agent", Note: "when, for_each, max_loops 3", Card: &card{ForEach: "x"}}
-	agent.shape()
-	size(agent)
-	if agent.BW <= agentW || agent.BH != agentNoteH || agent.TX != agentPadX {
-		t.Errorf("the agent is %dx%d with its text at %d", agent.BW, agent.BH, agent.TX)
-	}
-	if agent.TX+textW(agent.Note, kindSize)+eyeW > agent.BW {
-		t.Errorf("the agent's note runs into its eye")
-	}
-	gate := &gnode{Name: "integration-tests", Kind: "shell-gate", Card: &card{}}
-	gate.shape()
-	size(gate)
-	if gate.BW != textW(gate.Name, nameSize)+nodePadX+badgeW || gate.BH != shieldH || !gate.Badge {
-		t.Errorf("the shield is %dx%d", gate.BW, gate.BH)
-	}
-	if !strings.HasPrefix(gate.Shield(), "M3 0H"+strconv.Itoa(gate.BW-3)) {
-		t.Errorf("the shield's outline %s is not as wide as its box", gate.Shield())
-	}
-}
-
-// The edges meet each shape at mid height, whatever its size.
-func TestV2EdgesMeetEachShapeAtMidHeight(t *testing.T) {
-	f := loadFixture(t, "ship.toml")
-	d := newDoc(f, V2)
-	fl := d.Views[0].Flow
-	byID := map[string]*gnode{}
-	for _, n := range fl.Nodes {
-		byID[n.ID] = n
-	}
-	for _, e := range fl.Edges {
-		if e.Class != "needs" {
-			continue
+	for _, gone := range []string{"door.js", "live-graph.js", "live-graph.css"} {
+		if _, err := v2Files.Open(path.Join("v2", path.Ext(gone)[1:], gone)); err == nil {
+			t.Errorf("v2/ still has %s", gone)
 		}
-		from := byID[e.From]
-		var x, y int
-		if _, err := fmt.Sscanf(e.D, "M %d %d", &x, &y); err != nil {
-			t.Fatal(err)
-		}
-		if x != from.X+from.W || y != from.Y+from.H/2 {
-			t.Errorf("the edge from %s (%s) leaves at %d,%d, not the middle of its right side %d,%d", from.Name, from.Kind, x, y, from.X+from.W, from.Y+from.H/2)
+	}
+	for _, script := range []string{v2.JS, v2.LiveJS} {
+		if strings.Contains(script, "looprailGraph") {
+			t.Error("a V2 script still drives the graph")
 		}
 	}
 }
 
-// The page carries what the Line view and the chooser read: each box's
+// Every step the Line view reads is on the page, nested as the looprails
+// it runs are, with its kind and its column.
+func TestV2StepListNestsTheLooprailsItRuns(t *testing.T) {
+	page := v2Folder(t)
+	for _, want := range []string{
+		`<li data-id="ship~inputs" data-name="inputs" data-kind="inputs" data-layer="0">`,
+		`<li data-id="ship~code" data-name="code" data-kind="agent" data-layer="1"`,
+		`<li data-id="ship~docs" data-name="docs" data-kind="looprail"`,
+		`<li data-id="ship~docs.stale" data-name="stale" data-kind="decision-model"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the step list has no %s", want)
+		}
+	}
+	docs := page[strings.Index(page, `<li data-id="ship~docs" `):]
+	if !strings.HasPrefix(docs[strings.Index(docs, ">")+1:], "<ol>") || !strings.Contains(docs[:strings.Index(docs, "</ol></li>")], `data-id="ship~docs.stale"`) {
+		t.Error("the steps of the looprail docs runs are not nested under its step")
+	}
+}
+
+// The page carries what the Line view and the chooser read: each step's
 // needs, on_fail and for_each, each card's brief and run, the title's
 // lead, and a link to each looprail on the index.
 func TestV2PageCarriesWhatTheLineAndTheChooserRead(t *testing.T) {
@@ -146,7 +100,6 @@ func TestV2PageCarriesWhatTheLineAndTheChooserRead(t *testing.T) {
 		`<a class="lrpick-open" href="#ship~line" role="button" aria-haspopup="dialog" title="Choose a looprail">ship</a>`,
 		`<li><a class="wf" href="#ship~line">`, `<li><a class="wf" href="#docs~line">`, `<span class="wfrunby">Run by <code>ship</code></span>`,
 		`<pre class="brieftext"># Code`, `<div class="runhead"><code class="inname">docs</code>`,
-		`<button class="btn" data-mode="line">Line</button>`, `<button class="btn" data-mode="graph">Graph</button>`,
 		`id="theme-toggle"`, `localStorage.getItem('looprail-theme')`,
 	} {
 		if !strings.Contains(page, want) {

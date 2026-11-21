@@ -16,7 +16,7 @@
   --k-inputs: light-dark(#8a5a2b, #dba56b);
   --f-shell: #f5b82e; --f-shell-gate: #f7a875; --f-agent: #f2742b; --f-agent-gate: #ee86a6; --f-decision-model: #c9a0e6;
   --f-human: #ee5f55; --f-api: #b5c24a; --f-mcp: #cdb36a; --f-looprail: #7cc05f; --f-inputs: #cf9153;
-  --f-cap: #a9a7ab; --f-knob: #f5b82e; --f-eye: #fffdf7; --f-pupil: #14100c; --f-doorway: #3a2112;
+  --f-cap: #a9a7ab; --f-knob: #f5b82e; --f-eye: #fffdf7; --f-pupil: #14100c;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: "Avenir Next", Avenir, Nunito, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }

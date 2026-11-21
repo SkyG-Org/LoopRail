@@ -5,7 +5,7 @@
 // list. on_fail paths run in a gutter on the left, one lane each, the
 // shortest innermost. A looprail step opens in place or is gone into, and
 // an agent's brief opens in a sheet. Everything is read from the rest of
-// the page, so the line always shows what the other views show.
+// the page, so the line always shows what a step's details show.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var root = document.querySelector('.railhost .line'), Kit = window.LooprailKit;
@@ -55,16 +55,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // load reads one looprail's steps from its graph and cards, in the order
-  // they run: by column, then as the file lists them.
+  // load reads one looprail's steps from its step list and cards, in the
+  // order they run: by column, then as the file lists them.
   function load(id) {
     if (cache.has(id)) return cache.get(id);
     var v = viewEl(id), steps = [], byId = new Map();
-    $$('svg.flow .node[data-id]', v).forEach(function (n, i) {
-      var up = n.parentNode.closest('.node'), card = document.getElementById(n.dataset.id);
+    $$('.stepdata li[data-id]', v).forEach(function (n, i) {
+      var up = n.parentNode.closest('li[data-id]'), card = document.getElementById(n.dataset.id);
       var s = {
-        id: n.dataset.id, name: txt($(':scope > a .nname', n)), kind: n.dataset.kind, parent: up ? up.dataset.id : null,
-        needs: words(n.dataset.needs), note: txt($(':scope > .nnote', n)), forEach: n.hasAttribute('data-foreach'),
+        id: n.dataset.id, name: n.dataset.name, kind: n.dataset.kind, parent: up ? up.dataset.id : null,
+        needs: words(n.dataset.needs), note: n.dataset.note || '', forEach: n.hasAttribute('data-foreach'),
         layer: +n.dataset.layer, at: i, desc: ''
       };
       if (n.dataset.fail) {

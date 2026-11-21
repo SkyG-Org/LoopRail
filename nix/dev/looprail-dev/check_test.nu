@@ -10,6 +10,7 @@ use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
 use wave.nu *
+use scope.nu *
 use release.nu *
 use ci.nu *
 
@@ -308,6 +309,29 @@ def "test waves plan the first open wave and go on only once it is closed" [] {
   assert error { parse-waves (1..51 | each {|n| $"($n)" } | str join ";") }
 }
 
+def "test each run scopes in its own folder and wave prepare names its run folder" [] {
+  let top = repo
+  let plan = { title: "A plan", summary: "Why.", waves: [{ number: 1, title: "One", goal: "Do it.", tasks: [{ id: "1.1", title: "T", body: "B", type: "feature", category: "easy", files: ["a.go"] }] }] }
+  let a = with-env { LOOPRAIL_CURRENT_RUN_DIR: ($top | path join run-a) } { cd $top; main scope read "task a" | from json }
+  let b = with-env { LOOPRAIL_CURRENT_RUN_DIR: ($top | path join run-b) } { cd $top; main scope read "task b" | from json }
+  assert equal $a.dir ($top | path join run-a scope)
+  assert equal $b.dir ($top | path join run-b scope)
+  assert equal (open --raw ($a.dir | path join task.md)) "task a"
+  $plan | to json | save ($a.dir | path join plan.json)
+  do { cd $top; main scope read "task b" --dir $b.dir } | ignore
+  assert equal (open --raw ($b.dir | path join task.md)) "task b"
+  assert ($a.dir | path join plan.json | path exists)
+  assert equal (do { cd $top; main scope print --dir $a.dir } | from json | get tasks) 1
+  assert error { do { cd $top; main scope print --dir $b.dir } }
+  assert ($b.dir | path join plan.failure | path exists)
+  assert not ($a.dir | path join plan.failure | path exists)
+  let run = $top | path join run-c
+  let prepared = with-env { LOOPRAIL_CURRENT_RUN_DIR: $run } { main wave prepare "task c" | from json }
+  assert equal $prepared { dir: ($run | path join scope), items: [{ task: "task c", scope_dir: ($run | path join scope) }] }
+  assert equal (with-env { LOOPRAIL_CURRENT_RUN_DIR: "" } { cd $top; scope-dir }) ($top | path join .tmp scope)
+  rm --recursive --force $top
+}
+
 def "test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
@@ -447,7 +471,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
-    "wave plan" "wave done" "wave report" "wave start" "wave next" "wave finish"
+    "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave finish"
     "parallel plan" "parallel merge" "parallel merged" "parallel cleanup"
     "release check" "release docs" "release version" "release build" "release publish"
   ]
@@ -587,6 +611,7 @@ def main [] {
     { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
+    { name: "each run scopes in its own folder and wave prepare names its run folder", run: { test each run scopes in its own folder and wave prepare names its run folder } }
     { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
