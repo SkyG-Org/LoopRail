@@ -31,19 +31,21 @@ const (
 type Server struct {
 	*mcp.Server
 	h *handlers
+	a *aliases
 }
 
 func (s *Server) Connect(ctx context.Context, t mcp.Transport, opts *mcp.ServerSessionOptions) (*mcp.ServerSession, error) {
-	return s.Server.Connect(ctx, &extTransport{t: t, h: s.h}, opts)
+	return s.Server.Connect(ctx, &extTransport{t: t, h: s.h, a: s.a}, opts)
 }
 
 func (s *Server) Run(ctx context.Context, t mcp.Transport) error {
-	return s.Server.Run(ctx, &extTransport{t: t, h: s.h})
+	return s.Server.Run(ctx, &extTransport{t: t, h: s.h, a: s.a})
 }
 
 type extTransport struct {
 	t mcp.Transport
 	h *handlers
+	a *aliases
 }
 
 func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
@@ -51,7 +53,7 @@ func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}}
+	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, usage: newUsage(t.a, t.h.o.TelemetryEvery)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	return c, nil
 }
@@ -64,6 +66,9 @@ type extConn struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	watch  sync.Once
+	// usage counts the session's calls for telemetry. It only reads what
+	// passes, and never changes an answer.
+	usage *usage
 
 	mu    sync.Mutex
 	tasks bool
@@ -75,9 +80,12 @@ type extConn struct {
 	extend map[jsonrpc.ID]string
 }
 
+// Close ends the session, once every call it was answering is done.
 func (c *extConn) Close() error {
 	c.cancel()
-	return c.Connection.Close()
+	err := c.Connection.Close()
+	c.usage.end()
+	return err
 }
 
 func (c *extConn) Read(ctx context.Context) (jsonrpc.Message, error) {
@@ -104,6 +112,7 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 	c.mu.Lock()
 	tasks, ui := c.tasks, c.ui
 	c.mu.Unlock()
+	c.usage.request(req, ui)
 	switch req.Method {
 	case "initialize", "server/discover", "tools/list", "resources/list":
 		c.mu.Lock()
@@ -196,6 +205,7 @@ func (c *extConn) client(params json.RawMessage) {
 	c.mu.Lock()
 	c.textOnly = textOnlyClients[p.ClientInfo.Name]
 	c.mu.Unlock()
+	c.usage.named(p.ClientInfo.Name)
 }
 
 // dropJSON removes the text blocks of a tool's answer that hold only a JSON
@@ -256,6 +266,7 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 		}
 	}
 	err := c.Connection.Write(ctx, msg)
+	c.usage.answered(resp)
 	if tasks && (method == "initialize" || method == "server/discover") {
 		c.watchTasks()
 	}
@@ -329,6 +340,7 @@ func (c *extConn) answer(req *jsonrpc.Request, call func(method string, params j
 		resp.Result, resp.Error = nil, wire
 	}
 	c.Connection.Write(c.ctx, resp)
+	c.usage.answered(resp)
 }
 
 func (c *extConn) notify(method string, params any) error {

@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 func mcpCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -30,8 +31,8 @@ type nopWriteCloser struct{ io.Writer }
 func (nopWriteCloser) Close() error { return nil }
 
 // serveMCP serves the MCP server on stdin and stdout until stdin ends, then
-// cancels every run it owns. self is the command that starts looprail, for
-// the runs' children.
+// starts sending the session's telemetry and cancels every run it owns.
+// self is the command that starts looprail, for the runs' children.
 func serveMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string) int {
 	fs := newFlags("mcp", stderr)
 	dir := fs.String("dir", ".", "`path` the project, where runs work")
@@ -71,6 +72,7 @@ func serveMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: kinds, SlotsDir: rundir.SlotsDir(home), Log: stderr})
 	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, Log: stderr})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
+	telemetry.Flush()
 	sup.Shutdown()
 	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {
 		fmt.Fprintf(stderr, "looprail: mcp: %v\n", err)

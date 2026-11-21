@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -17,15 +19,26 @@ import (
 // its stdin as an interrupt, and once interrupted kills its own process
 // group if it has not stopped within the grace period. stop ends the watch
 // when the run is done. It unsets supervisor.EnvKillAfter, so the run's
-// steps, and runs they start, never inherit it.
+// steps, and runs they start, never inherit it. The context it returns
+// tells serverGone when the end of stdin or SIGTERM said the server went.
 func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
 	grace, err := time.ParseDuration(os.Getenv(supervisor.EnvKillAfter))
 	os.Unsetenv(supervisor.EnvKillAfter)
 	if err != nil || grace <= 0 {
 		return ctx, answers, func() {}
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	gone := &atomic.Bool{}
+	ctx, cancel := context.WithCancel(context.WithValue(ctx, goneKey{}, gone))
 	done := make(chan struct{})
+	term := make(chan os.Signal, 1)
+	signal.Notify(term, syscall.SIGTERM)
+	go func() {
+		select {
+		case <-term:
+			gone.Store(true)
+		case <-done:
+		}
+	}()
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -41,10 +54,19 @@ func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill f
 		case <-done:
 		}
 	}()
-	return ctx, &cancelOnEnd{r: answers, cancel: cancel}, func() {
+	return ctx, &cancelOnEnd{r: answers, cancel: cancel, gone: gone}, func() {
+		signal.Stop(term)
 		close(done)
 		cancel()
 	}
+}
+
+type goneKey struct{}
+
+// serverGone says whether ctx is a supervised run's whose server went away.
+func serverGone(ctx context.Context) bool {
+	gone, ok := ctx.Value(goneKey{}).(*atomic.Bool)
+	return ok && gone.Load()
 }
 
 // killOwnGroup kills the process group this process leads, or only this
@@ -59,11 +81,13 @@ func killOwnGroup() {
 type cancelOnEnd struct {
 	r      io.Reader
 	cancel context.CancelFunc
+	gone   *atomic.Bool
 }
 
 func (c *cancelOnEnd) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	if err != nil {
+		c.gone.Store(true)
 		c.cancel()
 	}
 	return n, err
