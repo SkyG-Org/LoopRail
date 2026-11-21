@@ -1423,6 +1423,8 @@ looprail install --global   # your home directory</code></pre>
 <li>registers the MCP server.</li>
 <li>writes the <code>looprail</code> skill for each harness below.</li>
 <li>for Claude Code, also adds a progress hook and a status line (<a href="#install-claude-code">below</a>).</li>
+<li>queues an anonymous <code>install</code> telemetry event: the scope (project or global), the harnesses written or already right (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>, <code>pi</code>) and the count of failed files. It holds no paths, commands or notes.</li>
+<li>prints the telemetry notice on stderr on every run, not once, unless <code>--json</code> is set. <code>LOOPRAIL_TELEMETRY=off</code> stops the event and the notice.</li>
 </ul>
 <p>Restart the harness session afterwards. <code>--dir path</code> installs into another project, and <code>--json</code> prints what was written.</p>
 <div class="tablewrap"><table>
@@ -2088,6 +2090,7 @@ looprail version</code></pre>
 <li>Fields may be added later. None is renamed or removed.</li>
 <li>An empty array is <code>[]</code>, never <code>null</code>.</li>
 <li>The warnings go to stderr.</li>
+<li>Without <code>--json</code>, the first run on a terminal prints the anonymous-usage telemetry notice on stderr (turn it off with <code>LOOPRAIL_TELEMETRY=off</code>).</li>
 </ul>
 
 </section>
