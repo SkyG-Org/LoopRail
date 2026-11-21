@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 type command struct {
@@ -34,7 +36,7 @@ var commandGroups = []commandGroup{
 		{"list", "", "List the project's and your home's looprails", "Looks in .agents/looprails."},
 		{"validate", "looprail", "Check a looprail and every looprail it runs",
 			"Names the field for each error, and exits 2 when the looprail is not valid. --set takes run's settings, @<agent> ones included, and checks them against the looprail."},
-		{"render", "[--v2] [looprail|folder]", "Draw a looprail, or a folder's looprails, as one HTML page", "The page has an outline, a graph drawn left to right and a panel for each step, with its description, what it reads and writes, its brief, and the looprail a looprail step runs. A folder's page lists its .toml and .json looprails, those that do not load with their errors, and moves between them. --v2 draws the new design: a shape for each kind of step, a Line view that draws the looprail top to bottom with its retry paths and opens a looprail step in place, a chooser to move between a folder's looprails, and a light and dark theme that starts from the device's and remembers the choice. With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none. Writes the page to the temp dir and opens it with $BROWSER, or xdg-open or open; when no browser opens, serves it on 127.0.0.1 until Ctrl-C. --raw prints it to stdout and --out writes it to a file, and neither opens anything."},
+		{"render", "[--v2] [looprail|folder]", "Draw a looprail, or a folder's looprails, as one HTML page", "The page has an outline, a graph drawn left to right and a panel for each step, with its description, what it reads and writes, its brief, and the looprail a looprail step runs. A folder's page lists its .toml and .json looprails, those that do not load with their errors, and moves between them. --v2 draws the new design, with no graph: a Line view that draws the looprail top to bottom with a shape for each kind of step and its retry paths and opens a looprail step in place, each step's details beside a list of the steps, a chooser to move between a folder's looprails, and a light and dark theme that starts from the device's and remembers the choice. With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none. Writes the page to the temp dir and opens it with $BROWSER, or xdg-open or open; when no browser opens, serves it on 127.0.0.1 until Ctrl-C. --raw prints it to stdout and --out writes it to a file, and neither opens anything."},
 		{"doctor", "[looprail]", "Check the harnesses a looprail uses",
 			"Starts each harness and applies its model. With no looprail, reports the harnesses on PATH. Also says whether nix and nix-shell are on PATH, which never fails it."},
 		{"spec", "[page]", "Print the looprail file format", "With no page, the index, which names every page; with a page, such as kinds/api, that page; with --all, every page as one document. A page that does not exist exits 2, naming the pages. --json prints the format as a JSON Schema instead."},
@@ -47,6 +49,8 @@ var commandGroups = []commandGroup{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs: with one, its looprail, steps done, the step running with its model and elapsed time, and its tokens; with several, each one's steps done; with none, nothing. It reads only the run folders, and on any error prints nothing and exits 0. looprail install sets it as the status line when none is set."},
 		{"hook post-tool-use", "", "Show a run's progress after a looprail tool call in Claude Code",
 			"A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input. Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none. On any error it prints nothing and exits 0. looprail install adds it to Claude Code's settings."},
+		{"telemetry", "<off|on|status|show>", "Turn anonymous usage data off or on, or see what it sends",
+			"off turns telemetry off in ~/.looprail/telemetry/config.json until on turns it back on; each prints the resulting state, and on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off. status prints whether it is on, which switch decided that, and the install's ID. show prints the queued events exactly as they would be sent."},
 		{"version", "", "Print the version", ""},
 	}},
 }
@@ -213,6 +217,7 @@ func helpCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		printCommandHelp(stdout, name, nil)
 		return 0
 	}
-	Run(ctx, append(args, "--help"), nil, io.Discard, stdout)
+	// help itself is the command telemetry records, not the one it shows.
+	dispatch(ctx, append(args, "--help"), nil, io.Discard, stdout, &telemetry.CommandEvent{})
 	return 0
 }

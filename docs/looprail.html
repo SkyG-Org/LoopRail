@@ -1000,6 +1000,7 @@ mark {
 <li><a href="#doctor">doctor</a></li>
 <li><a href="#render">render</a></li>
 <li><a href="#spec">spec</a></li>
+<li><a href="#telemetry">telemetry</a></li>
 <li><a href="#version">version</a></li>
 </ol>
 <p class="group">Looprail file format</p>
@@ -1651,8 +1652,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td>Line</td><td>The opening view: each stop&#39;s state, the stop the run is at, its runs, and a <code>for_each</code> step&#39;s rows, as <a href="#render">Line, live</a> says.</td></tr>
 <tr><td>Trail</td><td>A panel beside the Line with the run&#39;s log records grouped by step run, each group under a header, nested as the Line nests. A quiet group folds and a running, asking or failed one stays open, by the Line&#39;s own rules. A <code>for_each</code> folds its quiet items into one line, and a send-back is a divider before the next run. It follows the run live until you scroll up, and a pill counts what is new. A jump bar reaches each failure and send-back, and a crumb scopes it to a node. Clicking a row or a header opens its node on the Line. Its search looks through every record of the run, not only those the page holds, within the scope, and says which hit of how many it shows. A <strong>flat</strong> toggle shows the plain chronological table instead, with the time, type, step.kind, step.name, step.id, inputs and text, all seven at 640 px or wider. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet.</td></tr>
 <tr><td>Trail keys</td><td>On the Line, outside a field: <code>/</code> searches, <code>Enter</code> confirms, <code>n</code> and <code>N</code> walk the hits, and <code>Esc</code> clears the search, then the selection. <code>j</code> and <code>k</code> move the selection, <code>gg</code> and <code>G</code> go to the top and the bottom, and <code>G</code> follows the run again. <code>o</code> or <code>Enter</code> opens the selected row&#39;s node, <code>[</code> and <code>]</code> move between groups, <code>za</code> folds or opens one, and <code>t</code> collapses or opens the panel. A desktop lists them at the panel&#39;s foot.</td></tr>
-<tr><td>Graph</td><td>Each step&#39;s state on its shape, a box per <code>for_each</code> item, and the step list.</td></tr>
-<tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts.</td></tr>
+<tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step&#39;s state.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
 <tr><td>Theme</td><td>The light and dark switch, as on <code>render --v2</code>&#39;s page.</td></tr>
 </tbody>
@@ -1996,6 +1996,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [&lt;page&gt; | --all | --json]
+looprail telemetry &lt;off|on|status|show&gt;
 looprail version</code></pre>
 <p><code>looprail help &lt;command&gt;</code>, or <code>--help</code>, lists a command&#39;s flags.</p>
 <div class="tablewrap"><table>
@@ -2045,6 +2046,7 @@ looprail version</code></pre>
 <tr><td>2</td><td>The invocation was wrong.</td><td>The invocation was wrong.</td><td>No such page, or the invocation was wrong.</td></tr>
 </tbody>
 </table></div>
+<p><code>telemetry</code> exits 2 on a usage error: a missing or bad subcommand or flag.</p>
 <p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
 
 </section>
@@ -2120,10 +2122,10 @@ looprail version</code></pre>
 <li>It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.</li>
 <li>With no argument, it draws the current directory&#39;s <code>.agents/looprails</code>, and exits 2 when there is none.</li>
 </ul>
-<p><code>render --v2</code> draws the same looprails in an autumn palette, with a Line and a Graph view.</p>
+<p><code>render --v2</code> draws the same looprails in an autumn palette, on a Line view and with no graph.</p>
 <ul>
-<li><strong>Shapes.</strong> Each kind of step has a look of its own: an agent is a box with a cap and an eye, a <code>shell-gate</code> is a shield, an <code>agent-gate</code> wears a shield badge, and the inputs are a door. Clicking the door opens it to list the inputs&#39; names, and the graph makes room for it.</li>
-<li><strong>Line.</strong> A looprail opens on its Line view (<code>#&lt;looprail&gt;~line</code>), drawn top to bottom as a rail.</li>
+<li><strong>Shapes.</strong> Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a <code>shell-gate</code> is a shield, and the inputs are a door.</li>
+<li><strong>Line.</strong> A looprail opens on its Line view (<code>#&lt;looprail&gt;~line</code>), drawn top to bottom as a rail. It is the only view of a looprail: an address of the old Graph view, <code>#&lt;looprail&gt;~graph</code> or <code>#&lt;looprail&gt;~steps</code>, opens the Line.</li>
 <li>Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an <code>on_fail</code> path stays on the main line, so its path has the gutter.</li>
 <li><code>on_fail</code> paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.</li>
 <li>A looprail step opens in place, or is gone into, with crumbs back up. An agent&#39;s brief opens in a sheet.</li>
@@ -2141,6 +2143,7 @@ looprail version</code></pre>
 <li>The notes sit in the margin right of the Line column, which narrows to 600-720 px for them, while the Line pane is at least 900 px wide. On a narrower pane, as when the trail is dragged wide or on a phone, they drop under their nodes. While they show, an item row&#39;s own last line is hidden.</li>
 <li>The Notes button in the Line&#39;s header turns the notes off and on, and the browser remembers the choice in <code>localStorage</code>, as <code>looprail-notes</code>. Whether they show or not, a node&#39;s shape pulses once for each new record in it.</li>
 <li>The notes and the trail point at each other. Clicking a note line also selects its record in the trail, fetching it and opening its episode when they are not on the page, and the line stays marked. On a phone the tap opens the node&#39;s details and sets the sheet&#39;s peek bar to that episode, and leaves the sheet as it was. With a mouse, hovering an episode or a row rings its node on the Line, or the nearest node drawn above it, and lights its note, and hovering a node, a note or a note line lights its episode and row. Each note, even a node&#39;s with no records yet, has a <code>⟩</code> that scopes the trail to that node.</li>
+<li><strong>Step details.</strong> A stop&#39;s link to every detail opens the step&#39;s card (<code>#&lt;step&gt;</code>) beside a searchable list of the steps. <code>j</code> and <code>k</code> move between steps, and <code>Esc</code> or Back returns to the Line.</li>
 <li><strong>Chooser.</strong> On a folder&#39;s page, the looprail&#39;s name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.</li>
 <li><strong>Theme.</strong> The sun or moon button switches between light and dark. The page starts from the device&#39;s theme and remembers the choice in the browser&#39;s <code>localStorage</code>, as <code>looprail-theme</code>.</li>
 </ul>
@@ -2161,6 +2164,29 @@ looprail version</code></pre>
 </tbody>
 </table></div>
 <p>The error for a page that does not exist names the pages.</p>
+
+</section>
+<section id="telemetry" data-title="telemetry">
+<h2>telemetry</h2>
+<p><code>telemetry</code> controls the usage telemetry.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Call</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>telemetry off</code></td><td>Sets the switch in <code>~/.looprail/telemetry/config.json</code> and prints the resulting state.</td></tr>
+<tr><td><code>telemetry on</code></td><td>Does the same. It prints <code>Telemetry is still off: &lt;reason&gt;.</code> when another switch keeps it off: a non-release build, <code>LOOPRAIL_TELEMETRY=off</code>, <code>DO_NOT_TRACK=1</code>, or the collector disabling the version.</td></tr>
+<tr><td><code>telemetry status</code></td><td>Prints whether telemetry is on, the switch that decided it and the install&#39;s ID.</td></tr>
+<tr><td><code>telemetry show</code></td><td>Prints the queued events as they would be sent.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>Exit 0 on success, 1 when the config can&#39;t be written, 2 for a missing or bad subcommand or flag.</li>
+<li><code>hook</code>, <code>statusline</code> and <code>telemetry</code> start no sender and record nothing.</li>
+<li>Every other command records a <code>command</code> event: its name, exit code and duration, and the page for <code>spec</code>.</li>
+<li>Invalid files and invocations record <code>error</code> events. Panics are recorded too.</li>
+<li>No arguments or file contents are recorded.</li>
+</ul>
 
 </section>
 <section id="version" data-title="version">

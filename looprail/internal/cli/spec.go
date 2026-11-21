@@ -11,7 +11,8 @@ import (
 
 const specUsage = "looprail spec [<page> | --all | --json]"
 
-func specCmd(args []string, stdout, stderr io.Writer) int {
+// specCmd prints the format, and sets page to the page telemetry records.
+func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
 	// Another program can serve the spec from lrinfo, so both print the same bytes.
 	fs := newFlags("spec", stderr)
 	asJSON := fs.Bool("json", false, "print a JSON Schema instead of Markdown")
@@ -27,16 +28,21 @@ func specCmd(args []string, stdout, stderr io.Writer) int {
 	var out []byte
 	switch {
 	case *asJSON:
+		*page = "json"
 		out, err = specdoc.JSONSchema()
 	case *all:
+		*page = "all"
 		out, err = lrinfo.SpecAll()
 	case len(pos) == 1:
+		*page = specdoc.PageName(pos[0])
 		out, err = lrinfo.SpecPageText(pos[0])
 	default:
+		*page = specdoc.IndexName
 		out, err = lrinfo.Spec()
 	}
 	var noPage specdoc.NoPageError
 	if errors.As(err, &noPage) {
+		*page = "unknown"
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}

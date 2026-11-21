@@ -22,26 +22,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  const go = async hash => { location.hash = hash; await new Promise(resolve => setTimeout(resolve, 50)); };
  const click = e => { check(e, 'nothing to click'); e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); };
 
- // kitMatchesTheGraph checks that LooprailKit draws every box as Go drew it.
- const shapeOf = el => [...el.children].filter(c => !c.matches('title, .toggle, .sub, .node')).map(c => {
-  const inner = c.tagName === 'a' || c.tagName === 'g' ? [...c.children].map(k => k.outerHTML.replace(/<title>.*?<\/title>/, '')).join('') : '';
-  const attrs = [...c.attributes].filter(a => !['href', 'tabindex'].includes(a.name) || c.tagName !== 'a').map(a => a.name + '=' + a.value).sort().join(' ');
-  return c.tagName + '[' + attrs + ']' + inner;
- });
- const kitMatchesTheGraph = () => {
-  const nodes = $$('svg.flow .node');
-  check(nodes.length > 0, 'no boxes in the graph');
-  for (const n of nodes) {
-   const step = { id: n.dataset.id, name: $(':scope > a .nname', n).textContent, kind: n.dataset.kind, note: ($(':scope > .nnote', n) || {}).textContent || '',
-    forEach: n.hasAttribute('data-foreach') ? $(':scope > .fic title', n).textContent.replace(/^for_each /, '') : '', nest: n.classList.contains('nest') };
-   const size = LooprailKit.size(step);
-   check(size.w === +n.dataset.w && size.h === +n.dataset.h, 'kit sizes ' + step.name + ' ' + size.w + 'x' + size.h + ', the graph ' + n.dataset.w + 'x' + n.dataset.h);
-   if (step.nest) continue;
-   const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-   g.innerHTML = LooprailKit.node(step).svg;
-   const want = shapeOf(n).join('\n'), got = shapeOf(g.firstChild).join('\n');
-   check(want === got, 'kit draws ' + step.name + ' (' + step.kind + ') otherwise:\n' + got + '\nthe graph:\n' + want);
-  }
+ // noGraph checks the page draws no graph and offers no view but the Line.
+ const noGraph = () => {
+  check(!$('svg.flow') && !$('.flow .node') && !$('.stage') && !$('.side'), 'the page still draws the graph');
+  check(!$('button[data-mode]') && !$('.workspace-nav'), 'the page still offers a switch between views');
+  check(!window.looprailGraph && !LooprailKit.node && !LooprailKit.size, 'a script still draws the graph');
+  check($$('.stepdata li[data-id]').length > 0, 'the page has no steps for the line to read');
  };
 
  // returnPaths reads each on_fail path of the line: its gutter lane and
@@ -69,7 +55,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   await new Promise(resolve => setTimeout(resolve, 0));
   check(startTheme === '' && !document.documentElement.dataset.theme, 'a theme is set with no choice saved');
   check(getComputedStyle(document.body).backgroundColor === 'rgb(255, 250, 240)', 'with no choice the page does not follow the light device');
-  kitMatchesTheGraph();
+  noGraph();
 
   if (query.get('page') === 'file') {
    check(!$('#lrpick') && !$('.lrpick-open'), 'a single looprail has a chooser');
@@ -135,18 +121,39 @@ document.addEventListener('DOMContentLoaded', async function () {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await until(() => document.body.dataset.mode === 'line', 'the line again');
 
-  // The door opens to list the inputs, and the graph makes room for it.
-  click($('[data-mode="graph"]'));
-  await until(() => document.body.dataset.mode === 'graph', 'the Graph view');
-  const view = $('.view[data-view="ship"]'), door = $('.node.k-inputs', view), code = $('.node[data-kind="agent"]', view);
-  const x = n => +n.getAttribute('transform').match(/translate\((-?\d+)/)[1];
-  const before = x(code);
-  click(door);
-  check(door.classList.contains('door-open') && door.getAttribute('aria-expanded') === 'true', 'the door did not open');
-  check($$('.door-name', door).map(t => t.textContent).join() === 'task,branch', 'the door lists ' + $$('.door-name', door).map(t => t.textContent));
-  check(+door.dataset.w > 72 && x(code) > before, 'the graph did not make room for the open door');
-  click(door);
-  check(!door.classList.contains('door-open') && door.dataset.w === '72' && x(code) === before, 'the door did not close');
+  // An address of the Graph view, or of the Steps view before it, opens
+  // the line.
+  for (const mode of ['graph', 'steps']) {
+   await go('ship~' + mode);
+   await until(() => document.body.dataset.mode === 'line' && document.body.dataset.rail === 'on', 'the line from ~' + mode);
+   check($$('.rl-list > .rl-item').length > 0, '~' + mode + ' shows an empty line');
+  }
+
+  // A step's details sit beside the list of the steps, with the step
+  // marked in it; j steps on, and Back returns to the line.
+  await go('ship~join');
+  await until(() => document.body.dataset.mode === 'detail', 'the card of join from its address');
+  const view = $('.view[data-view="ship"]'), outline = $('.outline', view), wide = innerWidth >= 900;
+  check($('.entry[aria-current="step"] .nm', view).textContent === 'join', 'the step list does not mark join');
+  check(shown(outline) === wide, 'the step list ' + (wide ? 'does not show beside' : 'covers') + ' the details');
+  const showSteps = $('.detail-tools [data-panel]', view);
+  check(shown(showSteps) === !wide, 'the Show steps button ' + (wide ? 'shows on a desktop' : 'is missing on a phone'));
+  if (!wide) {
+   click(showSteps);
+   check(shown(outline) && !$('.scrim').hidden, 'Show steps did not open the step list');
+   click($('.scrim'));
+   check(!shown(outline), 'the scrim did not close the step list');
+  } else {
+   click($('.panebtn[data-pane="left"]', view));
+   check($('.filter', view).getClientRects().length === 0 && shown($('.panebtn[data-pane="left"]', view)), 'the step list did not hide to a strip');
+   click($('.panebtn[data-pane="left"]', view));
+   check(shown($('.filter', view)), 'the step list did not come back');
+  }
+  const cards = $$('.cards > .card', view).map(c => $('.name', c).textContent), next = cards[cards.indexOf('join') + 1];
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+  await until(() => $('.panel .name', view).textContent === next, 'j stepping on from join to ' + next);
+  click($('.detail-back', view));
+  await until(() => document.body.dataset.mode === 'line', 'Back to the line');
 
   // The theme starts from the device's and the button flips and saves it.
   const toggle = $('#theme-toggle');

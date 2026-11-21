@@ -5,20 +5,27 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 // errFlagsShown is a parse error the flag set has already printed.
 var errFlagsShown = errors.New("flag error shown")
 
 // parseFlags parses fs with flags allowed before and after the arguments,
-// and returns the arguments.
+// and returns the arguments. A flag error, but not a --help request, is
+// recorded as an invalid invocation of the command fs is named after.
 func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
+			if !errors.Is(err, flag.ErrHelp) && !quiet(fs.Name()) {
+				telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidInvocation, Where: whereName(fs.Name())})
+			}
 			return nil, errFlagsShown
 		}
 		if fs.NArg() == 0 {
@@ -66,10 +73,38 @@ func validateCmd(args []string, stdout, stderr io.Writer) int {
 		io.WriteString(stdout, v.Text())
 	}
 	if !v.Valid {
+		recordInvalidFile(v.Errors)
 		return 2
 	}
 	printWarnings(warn, deprecationWarnings(f))
 	return 0
+}
+
+// whereName is a command's name as an event's where: "runs resume" is
+// runs_resume, since an event's names hold no spaces.
+func whereName(name string) string { return strings.ReplaceAll(name, " ", "_") }
+
+// maxRuleEvents caps the invalid_file events one validate records.
+const maxRuleEvents = 10
+
+// recordInvalidFile records an invalid_file event for each distinct rule
+// the errors break, nested ones included. An error with no rule counts as
+// one rule of its own. Nothing of the file's path or text is recorded.
+func recordInvalidFile(errs []catalog.LoadError) {
+	var rules []string
+	var walk func([]catalog.LoadError)
+	walk = func(errs []catalog.LoadError) {
+		for _, e := range errs {
+			if !slices.Contains(rules, e.Rule) {
+				rules = append(rules, e.Rule)
+			}
+			walk(e.Errors)
+		}
+	}
+	walk(errs)
+	for _, rule := range rules[:min(len(rules), maxRuleEvents)] {
+		telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidFile, Where: "validate", Rule: rule})
+	}
 }
 
 // deprecationWarnings warns of each deprecated field a looprail sets, and

@@ -19,8 +19,8 @@ func TestV2LiveDetailAssets(t *testing.T) {
 	}
 }
 
-// What each step does shows on its card, beside the graph, in its own view
-// and under its open stop of the Line view.
+// What each step does shows on its card, in its own view and under its
+// open stop of the Line view.
 func TestV2LiveDetail(t *testing.T) {
 	liveScenario(t, "ship.toml", "v2-live-detail.js")
 }
