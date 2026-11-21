@@ -10,7 +10,7 @@ import (
 )
 
 // v2Marks are on the V2 page and nowhere on the classic one.
-var v2Marks = []string{`id="theme-toggle"`, `<section class="railhost"`, `data-mode="line"`}
+var v2Marks = []string{`id="theme-toggle"`, `<section class="railhost"`, `<ol class="stepdata" hidden>`}
 
 func TestRenderV2DrawsTheNewDesign(t *testing.T) {
 	file := renderPage(t, "--v2", writeRenderLooprail(t))
@@ -25,7 +25,16 @@ func TestRenderV2DrawsTheNewDesign(t *testing.T) {
 	if !strings.Contains(folder, `<div class="lrpick" id="lrpick" hidden>`) || strings.Contains(file, `<div class="lrpick" id="lrpick"`) {
 		t.Error("the chooser is not on the folder's page alone")
 	}
+	// The V2 page draws no graph, as the classic one does.
+	for _, page := range []string{file, folder} {
+		if strings.Contains(page, `<svg class="flow"`) || strings.Contains(page, `data-mode="graph"`) {
+			t.Error("render --v2 still draws the graph")
+		}
+	}
 	classic := renderPage(t, writeRenderFolder(t))
+	if !strings.Contains(classic, `<svg class="flow"`) {
+		t.Error("render without --v2 draws no graph")
+	}
 	for _, mark := range v2Marks {
 		if strings.Contains(classic, mark) {
 			t.Errorf("render without --v2 draws %s", mark)
