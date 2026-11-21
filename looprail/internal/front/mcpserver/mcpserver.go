@@ -70,6 +70,9 @@ type Options struct {
 	// ProgressEvery is how often a waiting call sends a progress
 	// notification when nothing changes; five seconds when zero.
 	ProgressEvery time.Duration
+	// TelemetryEvery is how often a session records its counts for
+	// telemetry while it runs; ten minutes when zero.
+	TelemetryEvery time.Duration
 }
 
 const (
@@ -123,7 +126,7 @@ func New(o Options) *Server {
 		desc := p.Title + ": " + p.Summary + " The same text as looprail spec " + p.Name + "."
 		s.AddResource(&mcp.Resource{URI: uri, Name: "looprail-file-spec/" + p.Name, Title: p.Title, Description: desc, MIMEType: "text/markdown"}, h.specResource(p.Name))
 	}
-	return &Server{Server: s, h: h}
+	return &Server{Server: s, h: h, a: a}
 }
 
 type handlers struct {
