@@ -127,10 +127,14 @@ export extern "looprail-dev wave done" [
 export extern "looprail-dev wave report" [
   waves: string
 ]
+export extern "looprail-dev wave prepare" [
+  task: string
+]
 export extern "looprail-dev wave start" [
   base?: string
   root?: path
   --branch: string
+  --scope: path
 ]
 export extern "looprail-dev wave next" [
   worktree: path
@@ -154,12 +158,15 @@ export extern "looprail-dev scope" []
 export extern "looprail-dev scope read" [
   task?: string
   --issue: int
+  --dir: path
 ]
 export extern "looprail-dev scope print" [
   source?: string
+  --dir: path
 ]
 export extern "looprail-dev scope issues" [
   source?: string
+  --dir: path
 ]
 export extern "looprail-dev release" []
 export extern "looprail-dev release check" [

@@ -227,8 +227,9 @@ func (r *Record) Question(q engine.Question) string {
 	r.asked++
 	id := fmt.Sprintf("%d-%d", r.log.Session(), r.asked)
 	data := logs.QuestionData{ID: id, Choices: q.Choices}
-	if q.Failure != nil {
-		data.Failure = q.Failure.Error
+	if f := q.Failure; f != nil {
+		data.Failure, data.Output, data.Log, data.Summary, data.Reply, data.SessionError =
+			f.Error, f.Output, f.Log, f.Summary, f.Reply, f.SessionError
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: q.Step, Item: q.Item, Text: q.Ask, Data: data})
 	return id

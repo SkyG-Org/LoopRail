@@ -6,6 +6,7 @@ This file is what an agent needs for any work on this repo. A skill covers each 
 
 Every change runs through a looprail in [.agents/looprails/](.agents/looprails/), chosen by the size of the ask, never by which files it touches. Run looprails from the main checkout, through the MCP tools when available, otherwise with `looprail run --web <file>`. [The repo's looprails](docs/repo-looprails.md) says what each does.
 
+- **Coding on main?** if asked to code straight on main branch, always present the human a plan of what you are doing and a list of changes. Verify if a `code` or `implement` loop is needed.
 - **A quick, scoped ask** (a fix, a small feature, a docs change, with no ticket) runs `worktree.toml` to make an isolated worktree from an up-to-date `origin/main`, then `code.toml` in it. Only when the human explicitly asks for the change on main does `code.toml` run in the main checkout itself.
 - **A bigger ask** becomes a GitHub ticket first (use the `github-issues` skill), then runs through `single-ticket`, which takes it to a merged pull request.
 - **An ask too big for one ticket** runs through `plan-waves` first, which splits it into tasks and waves. With `create_issue`, it files them and gives back the `waves` string for `wave-tickets`.
@@ -26,14 +27,14 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 
 Load the skill for the job before you start it.
 
-| Job | Skill |
-| --- | ----- |
-| Writing or moving Go or Nix code | `looprail-code` |
-| Running `looprail-dev` | `looprail-dev` |
-| Choosing or writing tests | `looprail-testing` |
+| Job                                                             | Skill              |
+| --------------------------------------------------------------- | ------------------ |
+| Writing or moving Go or Nix code                                | `looprail-code`    |
+| Running `looprail-dev`                                          | `looprail-dev`     |
+| Choosing or writing tests                                       | `looprail-testing` |
 | Changing the file format, the `--std` protocol or the MCP tools | `looprail-codegen` |
-| Filing a GitHub issue | `github-issues` |
-| Running a looprail | `looprail` |
+| Filing a GitHub issue                                           | `github-issues`    |
+| Running a looprail                                              | `looprail`         |
 
 ## Checks before you finish
 
@@ -62,7 +63,7 @@ Update the matching doc in the same change. [Which doc to update](docs/developme
 - Use tables for lookups and flat bullets for rules. Keep a paragraph to three sentences.
 - Define a term once, in `README.md`.
 - Every doc is reachable from the tables in `README.md`.
-- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, and the marked tables of `PROTOCOL.md` and `MCP.md`. Change its source and run `looprail-dev gen`.
+- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, and the marked tables of `PROTOCOL.md`, `MCP.md` and `docs/telemetry.md`. Change its source and run `looprail-dev gen`.
 - State these rules nowhere else.
 
 ## Git

@@ -19,11 +19,7 @@ func (c *client) sendOnce() {
 		return
 	}
 	now := time.Now()
-	c.queueMu.Lock()
-	removeOld(st.dir, now)
-	c.recoverClaims(st.dir, now)
-	sent, body, ok := c.claim(st.dir, now)
-	c.queueMu.Unlock()
+	sent, body, ok := c.take(st.dir, now)
 	if !ok {
 		return
 	}
@@ -31,6 +27,12 @@ func (c *client) sendOnce() {
 	disable, err := c.post(st.endpoint, st.version, body)
 	c.queueMu.Lock()
 	defer c.queueMu.Unlock()
+	// Without the lock the claim stays, and a later send returns it.
+	unlock, ok := lockQueue(st.dir)
+	if !ok {
+		return
+	}
+	defer unlock()
 	switch {
 	case disable:
 		_ = updateConfig(st.dir, func(cfg *config) { cfg.DisabledVersion = st.version })
@@ -41,6 +43,21 @@ func (c *client) sendOnce() {
 		}
 	}
 	os.Remove(claimed)
+}
+
+// take tidies the folder and claims the queue, holding the queue's lock so
+// no Record writes into the claim after it was read.
+func (c *client) take(dir string, now time.Time) (sent []string, body []byte, ok bool) {
+	c.queueMu.Lock()
+	defer c.queueMu.Unlock()
+	unlock, ok := lockQueue(dir)
+	if !ok {
+		return nil, nil, false
+	}
+	defer unlock()
+	removeOld(dir, now)
+	c.recoverClaims(dir, now)
+	return c.claim(dir, now)
 }
 
 // removeOld deletes queue and temporary files nobody touched for 30 days.

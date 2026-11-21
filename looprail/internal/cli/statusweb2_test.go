@@ -148,13 +148,15 @@ func TestStatusWeb2ShowsWhatRunWeb2Shows(t *testing.T) {
 }
 
 // keptLines are the log lines logs/ keeps: those of the stderr and output
-// records.
+// records, a line at a time as a page shows them.
 func keptLines(records []any) map[string]bool {
 	kept := map[string]bool{}
 	for _, r := range records {
 		r := r.(map[string]any)
 		if r["kind"] == "stderr" || r["kind"] == "output" {
-			kept[fmt.Sprint(r["text"])] = true
+			for line := range strings.Lines(fmt.Sprint(r["text"])) {
+				kept[strings.TrimRight(line, "\r\n")] = true
+			}
 		}
 	}
 	return kept
@@ -252,19 +254,44 @@ func trailOf(snap map[string]any, kept map[string]bool) []any {
 	return out
 }
 
-// compareTrails fails unless the two trails end the same way. Each holds
-// only the last lines its page heard, or what its snapshot held, so the
-// shorter is compared with as many of the longer's last lines; the run
-// page's unkept log lines, which trailOf dropped, can leave its snapshot's
-// trail the shorter.
+// compareTrails fails unless, for each step and item both trails hold,
+// their lines end the same way. Steps run at once and the status page reads
+// their folders one after another, so only a step's own lines keep their
+// order between the pages. Each trail holds only the last lines its page
+// heard, or what its snapshot held, so a step's shorter run of lines is
+// compared with as many of the longer's last ones, and a step one trail no
+// longer holds is not compared; the run page's unkept log lines, which
+// trailOf dropped, can leave its snapshot's trail the shorter.
 func compareTrails(t *testing.T, when string, run, status []any) {
 	t.Helper()
-	n := min(len(run), len(status))
-	if n == 0 {
-		t.Errorf("%s, a page has no trail: the run page's %d lines, the status page's %d", when, len(run), len(status))
-		return
+	runBy, statusBy := byStep(run), byStep(status)
+	shared := 0
+	for _, key := range slices.Sorted(maps.Keys(runBy)) {
+		r, s := runBy[key], statusBy[key]
+		if len(s) == 0 {
+			continue
+		}
+		shared++
+		n := min(len(r), len(s))
+		comparePages(t, when+", in the trail of "+key, r[len(r)-n:], s[len(s)-n:])
 	}
-	comparePages(t, when+", in the trail", run[len(run)-n:], status[len(status)-n:])
+	if shared == 0 {
+		t.Errorf("%s, the trails share no step: the run page's %d lines, the status page's %d", when, len(run), len(status))
+	}
+}
+
+// byStep is the lines of trail by their step and item, each in its order.
+func byStep(trail []any) map[string][]any {
+	out := map[string][]any{}
+	for _, l := range trail {
+		m, _ := l.(map[string]any)
+		key := fmt.Sprint(m["step"])
+		if item, ok := m["item"]; ok && item != nil {
+			key += fmt.Sprintf("[%v]", item)
+		}
+		out[key] = append(out[key], l)
+	}
+	return out
 }
 
 // trim drops from v what logs/ does not keep: a log line no record holds,
@@ -363,12 +390,68 @@ func differ(path string, a, b any, diffs *[]string) {
 	}
 }
 
+// TestStatusWeb2ShowsAFailureAsRunWeb2Does follows a run that stops on a
+// failed step on both pages: the status page's failure question carries all
+// the run page's does, its error, the end of its output and its log folder,
+// marked to be answered where the run was started.
+func TestStatusWeb2ShowsAFailureAsRunWeb2Does(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startWeb(t, context.Background(), "--web2", "--dir", dir, writeLooprail(t, failingLooprail))
+	asked := follow(t, run.url).findRequest(t, "question")
+	status := startStatusWeb(t, nil, "--web2", dir)
+	got := follow(t, status.url).findRequest(t, "question")
+	f, _ := got["failure"].(map[string]any)
+	if got["elsewhere"] != true || f["output"] != "FAIL TestLogin" || f["log"] != filepath.Join(dir, "logs", "0001", "ci~1") ||
+		!strings.Contains(fmt.Sprint(f["error"]), "exited 1") || len(got["choices"].([]any)) != 3 {
+		t.Errorf("the status page's failure question %v", got)
+	}
+	kept := keptLines(searchRecords(t, run.url))
+	comparePages(t, "while the run asks", pageOf(snapshotOf(t, run.url), kept), pageOf(snapshotOf(t, status.url), kept))
+	run.post(map[string]any{"id": asked["id"], "action": "skip"})
+	if res := run.exit(); res.code != 0 {
+		t.Fatalf("run exit %d: %s", res.code, res.stderr)
+	}
+	if code := status.exit(t); code != 0 {
+		t.Fatalf("status exit %d; stderr:\n%s", code, status.stderr.String())
+	}
+}
+
 // TestStatusWeb2PageDrawsTheRun loads the V2 page status --web2 serves in a
 // headless browser, fed the snapshot and the records it gives for a run
 // that asks, and checks with testdata/v2-status.js that it draws the
 // episodes, the notes, the for_each items by name and the question marked
 // to be answered where the run was started.
 func TestStatusWeb2PageDrawsTheRun(t *testing.T) {
+	browser := chromium(t)
+	p := startParity(t)
+	drawStatus(t, browser, p.status.url, "testdata/v2-status.js")
+	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
+	if res := p.run.exit(); res.code != 0 {
+		t.Fatalf("run exit %d: %s", res.code, res.stderr)
+	}
+}
+
+// TestStatusWeb2PageDrawsAFailure loads the V2 page status --web2 serves
+// for a run that stops on a failed step, and checks with
+// testdata/v2-status-failure.js that its card shows the failure whole, with
+// no way to answer it, and that the step's button shows the card instead of
+// opening the failure modal.
+func TestStatusWeb2PageDrawsAFailure(t *testing.T) {
+	browser := chromium(t)
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startWeb(t, context.Background(), "--web2", "--dir", dir, writeLooprail(t, failingLooprail))
+	asked := follow(t, run.url).findRequest(t, "question")
+	status := startStatusWeb(t, nil, "--web2", dir)
+	follow(t, status.url).findRequest(t, "question")
+	drawStatus(t, browser, status.url, "testdata/v2-status-failure.js")
+	run.post(map[string]any{"id": asked["id"], "action": "skip"})
+	if res := run.exit(); res.code != 0 {
+		t.Fatalf("run exit %d: %s", res.code, res.stderr)
+	}
+}
+
+func chromium(t *testing.T) string {
+	t.Helper()
 	browser, err := exec.LookPath("chromium")
 	if err != nil {
 		if os.Getenv("CI") != "" {
@@ -376,11 +459,18 @@ func TestStatusWeb2PageDrawsTheRun(t *testing.T) {
 		}
 		t.Skip("chromium not found; run the test in nix develop")
 	}
-	p := startParity(t)
-	snap := snapshotOf(t, p.status.url)
-	records := searchRecords(t, p.status.url)
+	return browser
+}
+
+// drawStatus loads the page status --web2 serves at url in browser, fed its
+// snapshot as window.statusFed.snapshot and its records, oldest first, as
+// window.statusFed.records, and fails unless script's checks pass.
+func drawStatus(t *testing.T, browser, url, script string) {
+	t.Helper()
+	snap := snapshotOf(t, url)
+	records := searchRecords(t, url)
 	slices.Reverse(records)
-	resp, err := http.Get(p.status.url)
+	resp, err := http.Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +481,7 @@ func TestStatusWeb2PageDrawsTheRun(t *testing.T) {
 	}
 	fed, _ := json.Marshal(map[string]any{"snapshot": snap, "records": records})
 	scripts := "<script>window.statusFed = " + string(fed) + ";</script>"
-	for _, path := range []string{"../front/render/testdata/v2-live-prelude.js", "testdata/v2-status.js"} {
+	for _, path := range []string{"../front/render/testdata/v2-live-prelude.js", script} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -409,10 +499,6 @@ func TestStatusWeb2PageDrawsTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	browsePage(t, browser, filepath.Join(tmp, "profile"), "file://"+file)
-	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
-	if res := p.run.exit(); res.code != 0 {
-		t.Fatalf("run exit %d: %s", res.code, res.stderr)
-	}
 }
 
 // browsePage opens url in a headless browser, as the render package's page

@@ -18,7 +18,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [<page> | --all | --json]
-looprail telemetry <off|on|status|show>
+looprail telemetry <off | on | status | show>
 looprail version
 ```
 
@@ -29,6 +29,7 @@ looprail version
 | `run`, `mcp` | [Running a looprail](running.md) |
 | `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
 | `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
+| `telemetry` | [Telemetry](telemetry.md) |
 | the rest | this page |
 
 ## Arguments of run
@@ -55,7 +56,7 @@ Flags and the two arguments can come in any order.
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
 
-`telemetry` exits 2 on a usage error: a missing or bad subcommand or flag.
+`telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
 
 Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
@@ -95,6 +96,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - Fields may be added later. None is renamed or removed.
 - An empty array is `[]`, never `null`.
 - The warnings go to stderr.
+- Without `--json`, it can print the [telemetry notice](telemetry.md#the-first-run-notice) on stderr.
 
 ## render
 
@@ -121,10 +123,10 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 - It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
-`render --v2` draws the same looprails in an autumn palette, with a Line and a Graph view.
+`render --v2` draws the same looprails in an autumn palette, on a Line view and with no graph.
 
-- **Shapes.** Each kind of step has a look of its own: an agent is a box with a cap and an eye, a `shell-gate` is a shield, an `agent-gate` wears a shield badge, and the inputs are a door. Clicking the door opens it to list the inputs' names, and the graph makes room for it.
-- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail.
+- **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a `shell-gate` is a shield, and the inputs are a door.
+- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. It is the only view of a looprail: an address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
   - Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
@@ -142,6 +144,7 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
   - The notes sit in the margin right of the Line column, which narrows to 600-720 px for them, while the Line pane is at least 900 px wide. On a narrower pane, as when the trail is dragged wide or on a phone, they drop under their nodes. While they show, an item row's own last line is hidden.
   - The Notes button in the Line's header turns the notes off and on, and the browser remembers the choice in `localStorage`, as `looprail-notes`. Whether they show or not, a node's shape pulses once for each new record in it.
   - The notes and the trail point at each other. Clicking a note line also selects its record in the trail, fetching it and opening its episode when they are not on the page, and the line stays marked. On a phone the tap opens the node's details and sets the sheet's peek bar to that episode, and leaves the sheet as it was. With a mouse, hovering an episode or a row rings its node on the Line, or the nearest node drawn above it, and lights its note, and hovering a node, a note or a note line lights its episode and row. Each note, even a node's with no records yet, has a `⟩` that scopes the trail to that node.
+- **Step details.** A stop's link to every detail opens the step's card (`#<step>`) beside a searchable list of the steps. `j` and `k` move between steps, and `Esc` or Back returns to the Line.
 - **Chooser.** On a folder's page, the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
 - **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
 
@@ -157,23 +160,6 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 | `spec --json` | The format as a JSON Schema.                                   |
 
 The error for a page that does not exist names the pages.
-
-## telemetry
-
-`telemetry` controls the usage telemetry.
-
-| Call               | What it does |
-| ------------------ | ------------ |
-| `telemetry off`    | Sets the switch in `~/.looprail/telemetry/config.json` and prints the resulting state. |
-| `telemetry on`     | Does the same. It prints `Telemetry is still off: <reason>.` when another switch keeps it off: a non-release build, `LOOPRAIL_TELEMETRY=off`, `DO_NOT_TRACK=1`, or the collector disabling the version. |
-| `telemetry status` | Prints whether telemetry is on, the switch that decided it and the install's ID. |
-| `telemetry show`   | Prints the queued events as they would be sent. |
-
-- Exit 0 on success, 1 when the config can't be written, 2 for a missing or bad subcommand or flag.
-- `hook`, `statusline` and `telemetry` start no sender and record nothing.
-- Every other command records a `command` event: its name, exit code and duration, and the page for `spec`.
-- Invalid files and invocations record `error` events. Panics are recorded too.
-- No arguments or file contents are recorded.
 
 ## version
 

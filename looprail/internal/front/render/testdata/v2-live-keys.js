@@ -4,8 +4,8 @@
 // Enter, n, N and Esc; a search that finds a record older than the page's
 // ten through search and opens its episode, walks past its first page
 // with the right i/N, says "at least" when the count is capped, keeps to
-// the scope and works in a second view; and the Line's and the Graph's
-// own keys as before.
+// the scope and works in a second view; and the Line's keys and those of
+// a step's details as before.
 document.addEventListener('DOMContentLoaded', async function () {
  const T = window.looprailTrail, M = window.looprailItems, P = window.looprailPanel;
  const base = Date.UTC(2026, 10, 12, 1, 0, 0), at = s => new Date(base + s * 1000).toISOString();
@@ -254,7 +254,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  T.show('episodes');
  await redrawn();
 
- // ---- the Line's and the Graph's own keys work as before ----
+ // ---- the Line's and a step's details' own keys work as before ----
  const row = $(':scope > .rl-row', $('.rl-item[data-path="check"]'));
  row.focus();
  const was = row.classList.contains('is-open');
@@ -263,16 +263,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  press('Enter', row);
  await frame();
  check(row.classList.contains('is-open') !== was && M.sel.get('plan') === undefined, 'Enter on a stop of the Line did not toggle it, or opened the trail\'s selection');
- click($('[data-mode="graph"]'));
- await until(() => document.body.dataset.mode === 'graph', 'the Graph view');
+ const cards = $$('.view:not([hidden]) .cards > .card'), name = () => $('.view:not([hidden]) .panel .name').textContent;
  const kept = sel() && sel().id;
+ location.hash = '#' + cards[0].id;
+ await until(() => document.body.dataset.mode === 'detail', 'the details of the first step');
  press('j');
- await until(() => document.body.dataset.mode === 'detail', 'j selecting a step on the Graph');
- check((sel() && sel().id) === kept, 'j on the Graph moved the trail\'s selection');
+ await until(() => name() === $('.name', cards[1]).textContent, 'j stepping to the second step\'s details');
+ check((sel() && sel().id) === kept, 'j on a step\'s details moved the trail\'s selection');
  press('Escape');
- await until(() => document.body.dataset.mode === 'graph', 'Esc back to the Graph');
- click($('[data-mode="line"]'));
- await until(() => document.body.dataset.mode === 'line', 'the Line view again');
+ await until(() => document.body.dataset.mode === 'line', 'Esc back to the Line');
 
  check(document.body.dataset.failure === undefined, document.body.dataset.failure || '');
  pass();

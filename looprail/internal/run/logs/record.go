@@ -146,11 +146,22 @@ type Changes struct {
 }
 
 // QuestionData is the data of a question: its id, the choices it offers,
-// and the failure it asks about.
+// and the failure it asks about: its error, and the rest of what the run
+// page shows of it, so a page that reads the folder shows it too.
 type QuestionData struct {
 	ID      string   `json:"id"`
 	Choices []string `json:"choices,omitempty"`
 	Failure string   `json:"failure,omitempty"`
+	// Output is the end of the failed command's output.
+	Output string `json:"output,omitempty"`
+	// Log is the failed step run's log folder.
+	Log string `json:"log,omitempty"`
+	// Summary is what the agent's live session said failed.
+	Summary string `json:"summary,omitempty"`
+	// Reply is what the agent's live session answered the person's last ask.
+	Reply string `json:"reply,omitempty"`
+	// SessionError says why the last ask to the agent's live session failed.
+	SessionError string `json:"session_error,omitempty"`
 }
 
 // AnswerData is the data of an answer: the question's id and the choice

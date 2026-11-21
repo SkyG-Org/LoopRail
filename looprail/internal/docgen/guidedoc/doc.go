@@ -1,5 +1,6 @@
-// Package guidedoc writes the human-readable protocol and MCP pages, and the
-// interactive looprail guide, from the code that speaks them.
+// Package guidedoc writes the human-readable protocol and MCP pages, the
+// tables of the telemetry page, and the interactive looprail guide, from the
+// code that speaks them.
 package guidedoc
 
 import (
@@ -11,6 +12,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/std"
 	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
@@ -18,12 +20,14 @@ import (
 const (
 	protocolFile = "PROTOCOL.md"
 	mcpFile      = "MCP.md"
+	telemetryMD  = "../docs/telemetry.md"
 	pageFile     = "../docs/looprail.html"
 	installFile  = "../docs/looprail-install.md"
 	iconFile     = "../assets/looprails.jpg"
 )
 
-// Write regenerates the protocol and MCP tables and the interactive guide.
+// Write regenerates the protocol, MCP and telemetry tables and the
+// interactive guide.
 // Run it from the module root, looprail/.
 func Write() error {
 	files, err := Files()
@@ -39,44 +43,58 @@ func Write() error {
 }
 
 // Files is what Write would write, keyed by the path relative to the module root, looprail/:
-// the protocol and MCP pages, and the interactive page.
+// the protocol, MCP and telemetry pages, and the interactive page.
 func Files() (map[string][]byte, error) {
-	protocol, mcp, page, err := build()
+	g, err := build()
 	if err != nil {
 		return nil, err
 	}
-	return map[string][]byte{protocolFile: protocol, mcpFile: mcp, pageFile: page}, nil
+	return map[string][]byte{protocolFile: g.protocol, mcpFile: g.mcp, telemetryMD: g.telemetry, pageFile: g.page}, nil
 }
 
 // WritePage regenerates only the interactive looprail guide, docs/looprail.html.
 // Run it from the module root, looprail/.
 func WritePage() error {
-	_, _, page, err := build()
+	g, err := build()
 	if err != nil {
 		return err
 	}
-	return put(pageFile, page)
+	return put(pageFile, g.page)
 }
 
-func build() (protocol, mcp, page []byte, err error) {
+// generated is what build makes: the filled Markdown files and the page.
+type generated struct {
+	protocol, mcp, telemetry, page []byte
+}
+
+func build() (generated, error) {
+	var g generated
 	proto, err := std.Protocol()
 	if err != nil {
-		return nil, nil, nil, err
+		return g, err
 	}
 	tools, err := mcpserver.Catalog()
 	if err != nil {
-		return nil, nil, nil, err
+		return g, err
 	}
-	protocol, err = filled(protocolFile, "events", eventsTable(proto, "event"), "replies", eventsTable(proto, "reply"))
+	g.protocol, err = filled(protocolFile, "events", eventsTable(proto, "event"), "replies", eventsTable(proto, "reply"))
 	if err != nil {
-		return nil, nil, nil, err
+		return g, err
 	}
-	mcp, err = filled(mcpFile, "tools", toolsTable(tools), "states", statesTable(mcpserver.States()))
+	g.mcp, err = filled(mcpFile, "tools", toolsTable(tools), "states", statesTable(mcpserver.States()))
 	if err != nil {
-		return nil, nil, nil, err
+		return g, err
 	}
-	page, err = pageBytes(proto, tools, protocol, mcp)
-	return protocol, mcp, page, err
+	events, err := telemetryEventsTable()
+	if err != nil {
+		return g, err
+	}
+	g.telemetry, err = filled(telemetryMD, "events", events, "errors", telemetryErrorsTable())
+	if err != nil {
+		return g, err
+	}
+	g.page, err = pageBytes(proto, tools, g)
+	return g, err
 }
 
 // files is where each Markdown file sits on the page, so a link between them
@@ -88,6 +106,7 @@ var files = func() map[string]lrinfo.File {
 		"cli.md":              {Home: "commands"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
+		"telemetry.md":        {Home: "usage-telemetry", Prefix: "telemetry-"},
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
@@ -119,7 +138,7 @@ var usageGroups = []lrinfo.Nav{
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
 		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "validate"}, {ID: "list"},
-		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "telemetry"}, {ID: "version"},
+		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "version"},
 	}},
 }
 
@@ -135,7 +154,7 @@ var starts = []lrinfo.Link{
 // does not have.
 var usageLeftOut = map[string]bool{"getting-started": true, "docs": true, "working-on-this-repo": true}
 
-func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte) ([]byte, error) {
+func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte, error) {
 	install, err := os.ReadFile(installFile)
 	if err != nil {
 		return nil, err
@@ -194,6 +213,9 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		blocks = append(blocks, group...)
 	}
 
+	telemetryIntro, telemetryBlocks := lrinfo.MD{Files: files, Prefix: "telemetry-"}.Sections(stripTitle(string(g.telemetry)))
+	add("Telemetry", append([]lrinfo.Block{{ID: "usage-telemetry", Title: "Usage telemetry", HTML: telemetryIntro}}, telemetryBlocks...))
+
 	formatMD := lrinfo.MD{Files: files, Prefix: "format-"}
 	formatIntro, formatBlocks := formatMD.Sections(stripTitle(string(format)))
 	add("Looprail file format", append([]lrinfo.Block{{ID: "format", Title: "The format", HTML: formatIntro}}, formatBlocks...))
@@ -202,7 +224,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		"tools":  toolCards(tools),
 		"states": stateRows(mcpserver.States()),
 	}}
-	mcpIntro, mcpBlocks := mcpMD.Sections(slotted(stripTitle(string(mcp)), "tools", "states"))
+	mcpIntro, mcpBlocks := mcpMD.Sections(slotted(stripTitle(string(g.mcp)), "tools", "states"))
 	for i := range mcpBlocks {
 		if mcpBlocks[i].ID == "mcp-tools" {
 			for _, t := range tools {
@@ -216,7 +238,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		"events":  messageCards(proto, "event"),
 		"replies": messageCards(proto, "reply"),
 	}}
-	protoIntro, protoBlocks := protoMD.Sections(slotted(stripTitle(string(protocol)), "events", "replies"))
+	protoIntro, protoBlocks := protoMD.Sections(slotted(stripTitle(string(g.protocol)), "events", "replies"))
 	for i := range protoBlocks {
 		dir := strings.TrimSuffix(strings.TrimPrefix(protoBlocks[i].ID, "protocol-"), "s")
 		if dir == "replie" {
@@ -256,6 +278,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		Brand:   "LoopRail",
 		Lead:    "Put a job's steps in a file and let a program run them. This guide covers how to run one, the file format, the MCP tools and the stdio protocol.",
 		Icon:    icon,
+		Favicon: render.Favicon,
 		Picture: large,
 		Starts:  starts,
 		Nav:     nav,

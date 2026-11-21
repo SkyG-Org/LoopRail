@@ -39,6 +39,7 @@ const (
 	maxBodyBytes  = 256 << 10
 	sendTimeout   = 2 * time.Second
 	staleClaim    = 5 * time.Minute
+	lockWait      = 250 * time.Millisecond
 	maxAge        = 30 * 24 * time.Hour
 )
 
@@ -89,8 +90,9 @@ func SetVersion(v string) {
 	std.mu.Unlock()
 }
 
-// Record queues one event. It never touches the network, returns at once,
-// and does nothing when telemetry is off.
+// Record queues one event. It never touches the network, waits at most
+// lockWait for another process's queue lock, and does nothing when
+// telemetry is off.
 func Record(e Event) { std.record(e) }
 
 // Start begins this process's one background send. It does nothing when
@@ -136,6 +138,11 @@ func (c *client) record(e Event) {
 	}
 	c.queueMu.Lock()
 	defer c.queueMu.Unlock()
+	unlock, ok := lockQueue(st.dir)
+	if !ok {
+		return
+	}
+	defer unlock()
 	_ = appendQueue(st.dir, line)
 }
 

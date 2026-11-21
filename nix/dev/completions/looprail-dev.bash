@@ -18,7 +18,7 @@ _looprail_dev() {
       ticket) opts="read" ;;
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
-      wave) opts="plan done report start next finish" ;;
+      wave) opts="plan done report prepare start next finish" ;;
       parallel) opts="plan merge merged cleanup" ;;
       scope) opts="read print issues" ;;
       release) opts="check docs version build publish" ;;
@@ -38,8 +38,9 @@ _looprail_dev() {
       "branch commit") opts="--issue --push" ;;
       "ticket read") opts="--wave" ;;
       "pr open") opts="--start" ;;
-      "wave start") opts="--branch" ;;
-      "scope read") opts="--issue" ;;
+      "wave start") opts="--branch --scope" ;;
+      "scope read") opts="--issue --dir" ;;
+      "scope print" | "scope issues") opts="--dir" ;;
       "ci check" | "ci run") opts="--interval --timeout" ;;
       "release build") opts="linux darwin amd64 arm64" ;;
     esac

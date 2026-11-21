@@ -27,6 +27,7 @@ type runBlock struct {
 	cont    bool
 	front   Front
 	output  io.Writer
+	track   *tracker
 }
 
 func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -54,7 +55,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 	code, err := Run(ctx, Config{
 		File: child, Static: static, Dir: dir, Mode: mode,
 		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Tally: b.tally,
-		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), Runners: b.runners,
+		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), Runners: b.runners, track: b.track,
 	})
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("%s: %w", s.Looprail, err)}

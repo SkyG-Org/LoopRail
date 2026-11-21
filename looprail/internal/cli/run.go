@@ -27,6 +27,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 type runOptions struct {
@@ -48,6 +49,8 @@ type runOptions struct {
 	// loaded is the looprail when it was already read, as it may not be
 	// readable twice.
 	loaded *loadedLooprail
+	// viaMCP is set when the MCP server's supervisor started the run.
+	viaMCP bool
 }
 
 // served says whether the run is followed and answered in a browser, on
@@ -206,14 +209,18 @@ func fromStdin(path string) bool {
 }
 
 func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	viaMCP := os.Getenv(telemetry.EnvVia) == string(telemetry.ViaMCP)
 	opts, err := parseRunArgs(args, stderr)
 	if err != nil {
 		if !errors.Is(err, errFlagsShown) {
+			recordError(telemetry.ClassInvalidInvocation, whereRun)
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 		}
 		return 2
 	}
+	opts.viaMCP = viaMCP
 	if err := resolveName(&opts, stdin, stdout); err != nil {
+		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -221,6 +228,9 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
+	// the process that runs the steps, so no step inherits it.
+	os.Unsetenv(telemetry.EnvVia)
 	if opts.served() {
 		return runWeb(ctx, opts, stdin, stderr, webHooks{})
 	}
@@ -307,13 +317,16 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	in, inOK := stdin.(*os.File)
 	out, outOK := stdout.(*os.File)
 	if !inOK || !outOK || !tui.IsTerminal(in) || !tui.IsTerminal(out) {
+		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintln(stderr, "looprail: stdin and stdout are not a terminal; pass --std to run with JSON events instead")
 		return 2
 	}
 	if fromStdin(opts.path) {
+		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintln(stderr, "looprail: the terminal UI needs a looprail file; pass its path, or pass --std to read it from stdin")
 		return 2
 	}
+	telemetry.Notice(stderr)
 	return runFront(ctx, opts, tui.New(in, out, opts.path, version), stderr)
 }
 
@@ -396,8 +409,16 @@ func parseInputs(text string) (map[string]any, error) {
 }
 
 // runLooprail is the run itself, whichever front end shows it.
-// ran, when not nil, is set to the run folder once the run starts.
+// ran, when not nil, is set to the run folder once the run starts. It
+// records the run's run_end event, and its error events, as it returns.
 func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder) int {
+	tel := newRunTelemetry(opts)
+	code := runFile(ctx, opts, stdin, front, stderr, output, ran, tel)
+	tel.end(ctx, code)
+	return code
+}
+
+func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder, tel *runTelemetry) int {
 	data, src, err := opts.readLooprail(stdin)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -405,6 +426,7 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 	}
 	f, err := spec.Parse(data, src)
 	if err != nil {
+		tel.invalidFile(err)
 		name := src.Path
 		if name == "" {
 			name = "the looprail"
@@ -412,11 +434,14 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 		fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n", name, err)
 		return 2
 	}
+	tel.file = f
 	if err := f.LoadRuns("."); err != nil {
+		tel.invalidFile(err)
 		fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n", cmp.Or(src.Path, "the looprail"), err)
 		return 2
 	}
 	if err := f.ApplySets(opts.sets); err != nil {
+		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -428,12 +453,14 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 	}
 	if opts.mode != flow.Continue {
 		if err := verifyModels(ctx, f, front); err != nil {
+			tel.models(err)
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
 	}
 	given, err := parseInputs(opts.inputs)
 	if err != nil {
+		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -457,6 +484,7 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.limits),
 		KindSlots: kindSlots(opts.kinds),
 		Front:     front, Output: output,
+		Report: &tel.report,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -474,7 +502,7 @@ func verifyModels(ctx context.Context, f *spec.File, front engine.Attention) err
 	asked := map[string]bool{}
 	for {
 		var failed []string
-		var picked bool
+		var picked, missing, refused bool
 		for _, c := range checkSteps(ctx, f, io.Discard) {
 			if c.err == nil {
 				continue
@@ -499,17 +527,35 @@ func verifyModels(ctx context.Context, f *spec.File, front engine.Attention) err
 					continue
 				}
 			}
+			if errors.As(c.err, &miss) {
+				refused = true
+			} else {
+				missing = true
+			}
 			failed = append(failed, fmt.Sprintf("%s: harness %s%s: %v", list, c.agent.Agent.Command[0], modelText(c.agent.Agent), c.err))
 		}
 		if picked {
 			continue
 		}
 		if len(failed) > 0 {
-			return fmt.Errorf("not running: the harness or model of an agent step does not check out:\n%s", strings.Join(failed, "\n"))
+			return &verifyError{
+				err:     fmt.Errorf("not running: the harness or model of an agent step does not check out:\n%s", strings.Join(failed, "\n")),
+				missing: missing, refused: refused,
+			}
 		}
 		return nil
 	}
 }
+
+// verifyError is verifyModels stopping a run: missing when a harness did
+// not check out, refused when it did not offer a model.
+type verifyError struct {
+	err              error
+	missing, refused bool
+}
+
+func (e *verifyError) Error() string { return e.err.Error() }
+func (e *verifyError) Unwrap() error { return e.err }
 
 // pickModel asks which of the models the harness offers the steps should use
 // instead of the one it refuses, with a warning beside the choices.
@@ -589,11 +635,13 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		pos = nil
 	}
 	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb, *inWeb2) || (*addr != "" && !*inWeb && !*inWeb2) {
+		recordError(telemetry.ClassInvalidInvocation, whereStatus)
 		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>")
 		return 2
 	}
 	found, err := rundir.Find(*project, *dir)
 	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -611,6 +659,7 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 	}
 	st, err := rundir.Read(found)
 	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -660,6 +709,7 @@ func statusJSON(dir string, st rundir.State, stdout, stderr io.Writer) int {
 		}
 		report.Checkpoint = &checkpointReport{Saved: cp.Saved, Finished: finished}
 	case !errors.Is(err, os.ErrNotExist):
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
