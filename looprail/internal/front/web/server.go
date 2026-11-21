@@ -327,6 +327,10 @@ func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
 		return
 	}
+	if req.Elsewhere {
+		respond(rw, http.StatusConflict, reply{Error: errElsewhere.Error()})
+		return
+	}
 	var a answer
 	switch req.Kind {
 	case kindInputs:
