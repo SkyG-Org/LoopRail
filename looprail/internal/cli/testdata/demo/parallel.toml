@@ -6,7 +6,11 @@ description = "A dummy parallel looprail for trying the live page: a haiku agent
 # Run it with: looprail-dev demo parallel
 
 [inputs.static]
-request = { type = "string", description = "What the person asked the house.", default = "Get the house ready for a movie night: dim the living room, close the blinds, start the TV, lock up, set the thermostat, and start the popcorn maker." }
+request = {
+  type = "string",
+  description = "What the person asked the house.",
+  default = "Get the house ready for a movie night: dim the living room, close the blinds, start the TV, lock up, set the thermostat, and start the popcorn maker."
+}
 
 [limits.agent.claude-agent-acp]
 max_parallel = 3
@@ -14,14 +18,33 @@ max_parallel = 3
 [[step.split]]
 kind = "agent"
 description = "Haiku splits the request into six sub-asks."
-agent = { command = ["claude-agent-acp"], model = "haiku" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "haiku"
+}
 brief = "split.md"
 on_fail = "split"
 max_loops = 2
 
 [step.split.outputs]
-count = { type = "int", description = "How many sub-asks there are, at least 5.", min = 5 }
-items = { type = "list", description = "The sub-asks, numbered from 1.", items = { id = { type = "int" }, ask = { type = "string", min_length = 1 } } }
+count = {
+  type = "int",
+  description = "How many sub-asks there are, at least 5.",
+  min = 5
+}
+items = {
+  type = "list",
+  description = "The sub-asks, numbered from 1.",
+  items = {
+    id = {
+      type = "int"
+    },
+    ask = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}
 
 [[step.each]]
 kind = "looprail"

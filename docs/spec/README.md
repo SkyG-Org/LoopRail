@@ -61,8 +61,17 @@ name = "change"
 description = "One change, coded, reviewed and fixed."
 
 [inputs.static]
-issue = { type = "int", description = "The issue.", min = 1 }
-slug = { type = "string", description = "The slug.", min_length = 1, max_length = 40 }
+issue = {
+  type = "int",
+  description = "The issue.",
+  min = 1
+}
+slug = {
+  type = "string",
+  description = "The slug.",
+  min_length = 1,
+  max_length = 40
+}
 
 [inputs.derived]
 branch = "feature/{{ inputs.issue }}/{{ inputs.slug }}"
@@ -79,32 +88,56 @@ run = ["git switch -c {{ inputs.branch }}"]
 kind = "agent"
 description = "An agent fixes the issue on the branch."
 needs = ["branch"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "briefs/code.md"
 failover = "agent"
 
 [step.code.outputs]
-summary = { type = "string", description = "What the agent changed, in a sentence or two.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the agent changed, in a sentence or two.",
+  min_length = 1
+}
 
 [[step.review]]
 kind = "agent-gate"
 description = "An agent reviews the change, and accepts it when nothing needs fixing."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "fix"
 max_loops = 3
 
 [step.review.outputs]
-findings = { type = "list", description = "What needs fixing, one item per problem.", items = { title = { type = "string" }, body = { type = "string" } } }
+findings = {
+  type = "list",
+  description = "What needs fixing, one item per problem.",
+  items = {
+    title = {
+      type = "string"
+    },
+    body = {
+      type = "string"
+    }
+  }
+}
 
 [[step.fix]]
 kind = "agent"
 description = "An agent fixes one finding."
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "briefs/fix.md"
 
 [[step.merge]]

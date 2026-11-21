@@ -14,7 +14,10 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder", lifetime = "run" }
+agent = {
+  name = "coder",
+  lifetime = "run"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -38,7 +41,10 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder", model = "sonnet" }
+agent = {
+  name = "coder",
+  model = "sonnet"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -62,7 +68,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 ```
 
 `brief.md`:
@@ -81,7 +89,10 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder", command = ["claude-agent-acp"] }
+agent = {
+  name = "coder",
+  command = ["claude-agent-acp"]
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -104,7 +115,9 @@ name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { provider = "nosuch" }
+agent = {
+  provider = "nosuch"
+}
 brief = "brief.md"
 ```
 
@@ -124,7 +137,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "forever"
 [[agents.coder.llm]]
@@ -147,7 +162,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 ```
@@ -168,7 +185,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "a{" }
+agent = {
+  name = "a{"
+}
 [agents."a{"]
 lifetime = "step"
 [[agents."a{".llm]]
@@ -215,12 +234,16 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [[step.docs]]
 kind = "agent"
 description = "Writes the docs."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 cwd = "docs"
 [agents.coder]
 lifetime = "item"
@@ -244,7 +267,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -268,12 +293,18 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
 provider = "codex"
-config = { effort = { level = "high" } }
+config = {
+  effort = {
+    level = "high"
+  }
+}
 ```
 
 `brief.md`:
@@ -292,7 +323,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -316,7 +349,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -340,7 +375,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -364,7 +401,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
@@ -387,7 +426,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]

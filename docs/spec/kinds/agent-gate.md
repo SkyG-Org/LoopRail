@@ -31,14 +31,18 @@ name = "review"
 [[step.code]]
 kind = "agent"
 description = "Makes the change."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "review.md"
 accept = "accept"
 on_fail = "code"

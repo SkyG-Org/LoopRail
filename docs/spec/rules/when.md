@@ -46,7 +46,10 @@ run = ["true"]
 ```toml
 when = "{{ inputs.title }}"
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 ```
 
 <a id="when-operand"></a>**`when-operand`**: `!`, `&&` or `||` has an operand known not to be true or false. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.when: ! needs true or false, not a string`:
@@ -54,5 +57,8 @@ title = { type = "string", description = "The title." }
 ```toml
 when = "{{ !inputs.title }}"
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 ```

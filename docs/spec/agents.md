@@ -146,7 +146,9 @@ lifetime = "step"
 [[agents.coder.llm]]
 provider = "codex"
 model = "gpt-5.1-codex"
-config = { effort = "high" }
+config = {
+  effort = "high"
+}
 
 [[agents.coder.llm]]
 provider = "claude"
@@ -162,7 +164,9 @@ model = "sonnet"
 [[step.code]]
 kind = "agent"
 description = "Implements the task."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "briefs/code.md"
 
 [[step.ci]]
@@ -178,7 +182,9 @@ max_loops = 5
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["ci"]
-agent = { name = "reviewer" }
+agent = {
+  name = "reviewer"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"
@@ -222,14 +228,19 @@ model = "llama-3.3-70b-versatile"
 [[step.triage]]
 kind = "agent"
 description = "Sorts the issues."
-agent = { name = "triager" }
+agent = {
+  name = "triager"
+}
 brief = "brief.md"
 
 [[step.second]]
 kind = "agent-gate"
 description = "Checks the sorting."
 needs = ["triage"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "brief.md"
 accept = "ok"
 ```
@@ -255,7 +266,10 @@ provider = "claude"
 model = "opus"
 
 [inputs.static]
-tickets = { type = "string", description = "The tickets, as a JSON list." }
+tickets = {
+  type = "string",
+  description = "The tickets, as a JSON list."
+}
 
 [[step.list]]
 kind = "shell"
@@ -263,7 +277,10 @@ description = "Lists the tickets."
 run = ["echo {{ inputs.tickets }}"]
 
 [step.list.outputs]
-tickets = { type = "list", description = "The tickets." }
+tickets = {
+  type = "list",
+  description = "The tickets."
+}
 
 [[step.each]]
 kind = "looprail"
@@ -289,7 +306,9 @@ name = "implement"
 [[step.code]]
 kind = "agent"
 description = "Implements the ticket."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "code.md"
 ```
 

@@ -14,10 +14,35 @@ description = "Lists the regions, services, preflight checks and hotfixes of the
 run = ["sh rollout.sh plan"]
 
 [step.plan.outputs]
-regions = { type = "list", description = "The regions to roll out to.", items = { region = { type = "string" } } }
-services = { type = "list", description = "The services to build, and whether each is public.", items = { service = { type = "string" }, public = { type = "bool" } } }
-checks = { type = "list", description = "The names of the preflight checks, as plain strings." }
-hotfixes = { type = "list", description = "The hotfixes to backport, none this time." }
+regions = {
+  type = "list",
+  description = "The regions to roll out to.",
+  items = {
+    region = {
+      type = "string"
+    }
+  }
+}
+services = {
+  type = "list",
+  description = "The services to build, and whether each is public.",
+  items = {
+    service = {
+      type = "string"
+    },
+    public = {
+      type = "bool"
+    }
+  }
+}
+checks = {
+  type = "list",
+  description = "The names of the preflight checks, as plain strings."
+}
+hotfixes = {
+  type = "list",
+  description = "The hotfixes to backport, none this time."
+}
 
 [[step.preflight]]
 kind = "shell-gate"
@@ -37,8 +62,15 @@ for_each = "{{ steps.plan.outputs.services }}"
 run = ["sh rollout.sh build {{ each.service }}"]
 
 [step.build.outputs]
-image = { type = "string", description = "The image the build made.", min_length = 1 }
-size_mb = { type = "int", description = "The image's size in MB." }
+image = {
+  type = "string",
+  description = "The image the build made.",
+  min_length = 1
+}
+size_mb = {
+  type = "int",
+  description = "The image's size in MB."
+}
 
 [[step.backport]]
 kind = "shell"
@@ -76,4 +108,8 @@ needs = ["announce", "backport"]
 run = ["sh rollout.sh summary {{ steps.preflight.status }} {{ steps.publish.status }} {{ steps.backport.status }} {{ steps.rollout.status }}"]
 
 [step.summary.outputs]
-report = { type = "string", description = "One line on the whole rollout.", min_length = 1 }
+report = {
+  type = "string",
+  description = "One line on the whole rollout.",
+  min_length = 1
+}

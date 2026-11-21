@@ -32,7 +32,9 @@ name = "kinds"
 kind = "shell"
 description = "Runs a."
 run = ["true"]
-env = { DEBUG = "1" }
+env = {
+  DEBUG = "1"
+}
 ```
 
 ```

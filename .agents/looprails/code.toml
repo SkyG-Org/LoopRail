@@ -12,9 +12,22 @@ description = "Implements a task, reviews it, and sends the review's must_fix fi
 # Nothing is committed or pushed.
 
 [inputs.static]
-task = { type = "string", description = "What to build or fix.", min_length = 1 }
-worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
-feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The checkout to work in, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+feedback = {
+  type = "string",
+  description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.",
+  default = ""
+}
 
 [[step.implement]]
 kind = "looprail"

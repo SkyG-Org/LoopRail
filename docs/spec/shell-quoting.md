@@ -30,7 +30,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.labels]]
 kind = "shell"
@@ -38,7 +41,10 @@ description = "Runs labels."
 run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
-labels = { type = "list", description = "The labels." }
+labels = {
+  type = "list",
+  description = "The labels."
+}
 
 [[step.issue]]
 kind = "shell"
@@ -58,7 +64,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.a]]
 kind = "shell"
@@ -78,7 +87,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-pr = { type = "int", description = "The pr." }
+pr = {
+  type = "int",
+  description = "The pr."
+}
 
 [[step.a]]
 kind = "shell"
@@ -98,7 +110,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-pr = { type = "int", description = "The pr." }
+pr = {
+  type = "int",
+  description = "The pr."
+}
 
 [[step.a]]
 kind = "shell"
@@ -114,7 +129,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.a]]
 kind = "shell"
@@ -134,7 +152,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-var = { type = "string", description = "The var." }
+var = {
+  type = "string",
+  description = "The var."
+}
 
 [[step.a]]
 kind = "shell"
@@ -154,7 +175,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-body = { type = "string", description = "The body." }
+body = {
+  type = "string",
+  description = "The body."
+}
 
 [[step.a]]
 kind = "shell"
@@ -174,7 +198,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.a]]
 kind = "shell"

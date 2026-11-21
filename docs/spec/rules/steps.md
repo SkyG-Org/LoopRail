@@ -28,7 +28,9 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 state = "s"
 [step.a.questions.next]
 type = "choice"
@@ -58,7 +60,9 @@ name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = ["claude-agent-acp", ""] }
+agent = {
+  command = ["claude-agent-acp", ""]
+}
 brief = "brief.md"
 ```
 
@@ -77,7 +81,9 @@ name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = [] }
+agent = {
+  command = []
+}
 brief = "brief.md"
 ```
 
@@ -96,11 +102,15 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 state = "s"
 [step.a.questions.ok]
 type = "yes-no"
-criteria = { yes = "It works." }
+criteria = {
+  yes = "It works."
+}
 [[decision-models.triage.llm]]
 provider = "jev"
 ```
@@ -116,9 +126,13 @@ name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "brief.md"
-env = { "1A" = "x" }
+env = {
+  "1A" = "x"
+}
 ```
 
 `brief.md`:
@@ -136,9 +150,13 @@ name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "brief.md"
-env = { A = "a\u0000b" }
+env = {
+  A = "a\u0000b"
+}
 ```
 
 `brief.md`:
@@ -191,7 +209,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 levels = ["no", "yes"]
@@ -222,7 +242,9 @@ name = "x"
 kind = "mcp"
 description = "Runs a."
 url = "http://127.0.0.1:1985/mcp"
-env = { A = "x" }
+env = {
+  A = "x"
+}
 tool = "post"
 ```
 
@@ -236,7 +258,9 @@ name = "x"
 kind = "mcp"
 description = "Runs a."
 command = ["slack-mcp"]
-headers = { Authorization = "x" }
+headers = {
+  Authorization = "x"
+}
 tool = "post"
 ```
 
@@ -252,7 +276,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 probabilities = true
@@ -270,12 +296,16 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [[decision-models.triage.llm]]
 provider = "jev"
 [step.d.questions.category]
 type = "choice"
-criteria = { bug = "A bug." }
+criteria = {
+  bug = "A bug."
+}
 [step.d.questions.category_confidence]
 type = "yes-no"
 ```
@@ -289,7 +319,9 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 state = "s"
 [step.a.questions.q]
 type = "rank"
@@ -306,7 +338,9 @@ name = "x"
 [[step.a]]
 kind = "decision-model"
 description = "Runs a."
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 state = "s"
 questions = {}
 [[decision-models.triage.llm]]
@@ -325,7 +359,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [[decision-models.triage.llm]]
 provider = "jev"
 [step.d.questions.risk]
@@ -342,7 +378,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [[decision-models.triage.llm]]
 provider = "jev"
 [step.d.questions.risk]

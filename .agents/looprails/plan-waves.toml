@@ -20,17 +20,52 @@ description = "Scopes a task, given as text or as a GitHub issue, into tasks and
 # waves string wave-tickets takes. Nothing else is changed, committed or pushed.
 
 [inputs.static]
-task = { type = "string", description = "The task to scope, as text. Empty when issue is given.", default = "" }
-issue = { type = "int", description = "The number of the open GitHub issue to scope instead of task. 0 when task is given.", min = 0, default = 0 }
-create_issue = { type = "bool", description = "Whether to file the plan as a new GitHub issue with a sub-issue per wave and per task.", default = false }
-scope_dir = { type = "string", description = "The folder the task and the plan are written in, as an absolute path. Empty uses scope in this run's folder.", default = "" }
+task = {
+  type = "string",
+  description = "The task to scope, as text. Empty when issue is given.",
+  default = ""
+}
+issue = {
+  type = "int",
+  description = "The number of the open GitHub issue to scope instead of task. 0 when task is given.",
+  min = 0,
+  default = 0
+}
+create_issue = {
+  type = "bool",
+  description = "Whether to file the plan as a new GitHub issue with a sub-issue per wave and per task.",
+  default = false
+}
+scope_dir = {
+  type = "string",
+  description = "The folder the task and the plan are written in, as an absolute path. Empty uses scope in this run's folder.",
+  default = ""
+}
 
 [agents.planner]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "fable", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "fable",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [[step.read]]
@@ -39,22 +74,52 @@ description = "Reads the task from its text or from the open issue with its comm
 run = ["looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} --dir {{ inputs.scope_dir }} > $LOOPRAIL_OUTPUTS"]
 
 [step.read.outputs]
-source = { type = "string", description = "Where the task came from: text, or #<issue>.", min_length = 1 }
-title = { type = "string", description = "The issue's title, or the task's first line.", min_length = 1 }
-dir = { type = "string", description = "The scope folder's absolute path, which holds task.md and the plan.", min_length = 1 }
+source = {
+  type = "string",
+  description = "Where the task came from: text, or #<issue>.",
+  min_length = 1
+}
+title = {
+  type = "string",
+  description = "The issue's title, or the task's first line.",
+  min_length = 1
+}
+dir = {
+  type = "string",
+  description = "The scope folder's absolute path, which holds task.md and the plan.",
+  min_length = 1
+}
 
 [[step.plan]]
 kind = "agent"
 description = "The planner reads the code and scopes the task into tasks, and waves of tasks that can be worked on at the same time."
 needs = ["read"]
-agent = { name = "planner" }
+agent = {
+  name = "planner"
+}
 brief = "briefs/plan-waves.md"
 
 [step.plan.outputs]
-title = { type = "string", description = "The plan's title, in one line.", min_length = 1 }
-summary = { type = "string", description = "How the work was split and why, in a few sentences.", min_length = 1 }
-waves = { type = "int", description = "How many waves the plan has.", min = 1 }
-tasks = { type = "int", description = "How many tasks the plan has, over every wave.", min = 1 }
+title = {
+  type = "string",
+  description = "The plan's title, in one line.",
+  min_length = 1
+}
+summary = {
+  type = "string",
+  description = "How the work was split and why, in a few sentences.",
+  min_length = 1
+}
+waves = {
+  type = "int",
+  description = "How many waves the plan has.",
+  min = 1
+}
+tasks = {
+  type = "int",
+  description = "How many tasks the plan has, over every wave.",
+  min = 1
+}
 
 [[step.print]]
 kind = "shell"
@@ -65,10 +130,26 @@ on_fail = "plan"
 max_loops = 3
 
 [step.print.outputs]
-file = { type = "string", description = "The path of the plan as Markdown.", min_length = 1 }
-waves = { type = "int", description = "How many waves the plan has.", min = 1 }
-tasks = { type = "int", description = "How many tasks the plan has.", min = 1 }
-plan = { type = "string", description = "The plan as Markdown: the summary, then each wave with its tasks.", min_length = 1 }
+file = {
+  type = "string",
+  description = "The path of the plan as Markdown.",
+  min_length = 1
+}
+waves = {
+  type = "int",
+  description = "How many waves the plan has.",
+  min = 1
+}
+tasks = {
+  type = "int",
+  description = "How many tasks the plan has.",
+  min = 1
+}
+plan = {
+  type = "string",
+  description = "The plan as Markdown: the summary, then each wave with its tasks.",
+  min_length = 1
+}
 
 [[step.issues]]
 kind = "shell"
@@ -78,5 +159,13 @@ when = "{{ inputs.create_issue }}"
 run = ["looprail-dev scope issues {{ steps.read.outputs.source }} --dir {{ steps.read.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
 
 [step.issues.outputs]
-url = { type = "string", description = "The parent issue's URL.", min_length = 1 }
-waves = { type = "string", description = "The task issues as wave-tickets takes them: commas between tasks, semicolons between waves, such as 16,17;19,20,21.", min_length = 1 }
+url = {
+  type = "string",
+  description = "The parent issue's URL.",
+  min_length = 1
+}
+waves = {
+  type = "string",
+  description = "The task issues as wave-tickets takes them: commas between tasks, semicolons between waves, such as 16,17;19,20,21.",
+  min_length = 1
+}

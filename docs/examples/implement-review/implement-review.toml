@@ -8,17 +8,27 @@ description = "An agent implements a task, the checks send a failure back to it,
 # .tmp/ of the checkout, which the coder's brief tells it to read.
 
 [inputs.static]
-task = { type = "string", description = "What to build or fix.", min_length = 1 }
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
 
 # lifetime = "step": the coder keeps one session through every time the
 # checks or the review send the run back to it.
 [agents.coder]
 lifetime = "step"
-llm = [{ provider = "claude", model = "opus" }]
+llm = [{
+  provider = "claude",
+  model = "opus"
+}]
 
 [agents.reviewer]
 lifetime = "step"
-llm = [{ provider = "claude", model = "sonnet" }]
+llm = [{
+  provider = "claude",
+  model = "sonnet"
+}]
 
 [[step.init]]
 kind = "shell"
@@ -29,11 +39,17 @@ run = ["mkdir -p .tmp && rm -f .tmp/checks.log .tmp/findings.md"]
 kind = "agent"
 description = "The coder implements the task, or fixes what the checks or the review found."
 needs = ["init"]
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "briefs/code.md"
 
 [step.code.outputs]
-summary = { type = "string", description = "What the coder changed and why.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the coder changed and why.",
+  min_length = 1
+}
 
 [[step.checks]]
 kind = "shell-gate"
@@ -48,11 +64,16 @@ max_loops = 5
 kind = "agent"
 description = "An agent reviews the change and writes its must-fix findings to .tmp/findings.md, changing nothing else."
 needs = ["checks"]
-agent = { name = "reviewer" }
+agent = {
+  name = "reviewer"
+}
 brief = "briefs/review.md"
 
 [step.review.outputs]
-clean = { type = "bool", description = "Whether the review found nothing that must be fixed." }
+clean = {
+  type = "bool",
+  description = "Whether the review found nothing that must be fixed."
+}
 
 [[step.reviewed]]
 kind = "shell-gate"

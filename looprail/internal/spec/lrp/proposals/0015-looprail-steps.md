@@ -33,8 +33,13 @@ for_each = "{{ steps.plan.outputs.tickets }}"
 looprail = "looprails/change.toml"
 
 [[step.tickets.override]]
-match = { size = "small" }
-agent = { provider = "claude", model = "sonnet" }
+match = {
+  size = "small"
+}
+agent = {
+  provider = "claude",
+  model = "sonnet"
+}
 ```
 
 ## Compatibility

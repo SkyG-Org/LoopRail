@@ -14,7 +14,12 @@ description = "Merges origin/main into the checkout's branch, has the code loop 
 # is pushed.
 
 [inputs.static]
-worktree = { type = "string", description = "The checkout whose branch main is merged into, relative to the directory looprail runs in.", min_length = 1, default = "." }
+worktree = {
+  type = "string",
+  description = "The checkout whose branch main is merged into, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
 
 [[step.merge]]
 kind = "shell"
@@ -23,9 +28,34 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge main > $LOOPRAIL_OUTPUTS"]
 
 [step.merge.outputs]
-conflicted = { type = "bool", description = "Whether the merge conflicted." }
-conflicts = { type = "list", description = "One item when the merge conflicted, with the resolution task, the checkout and the conflicted files; otherwise empty.", items = { task = { type = "string" }, worktree = { type = "string" }, files = { type = "list" } } }
-clean = { type = "list", description = "One item, the checkout, when the merge went through and is open; otherwise empty.", items = { worktree = { type = "string" } } }
+conflicted = {
+  type = "bool",
+  description = "Whether the merge conflicted."
+}
+conflicts = {
+  type = "list",
+  description = "One item when the merge conflicted, with the resolution task, the checkout and the conflicted files; otherwise empty.",
+  items = {
+    task = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    },
+    files = {
+      type = "list"
+    }
+  }
+}
+clean = {
+  type = "list",
+  description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
+  items = {
+    worktree = {
+      type = "string"
+    }
+  }
+}
 
 [[step.resolve]]
 kind = "looprail"
@@ -49,7 +79,18 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge broken {{ steps.merge.outputs.conflicted }} > $LOOPRAIL_OUTPUTS"]
 
 [step.broken.outputs]
-broken = { type = "list", description = "One item when a check failed on the clean merge, with the fix task and the checkout; otherwise empty.", items = { task = { type = "string" }, worktree = { type = "string" } } }
+broken = {
+  type = "list",
+  description = "One item when a check failed on the clean merge, with the fix task and the checkout; otherwise empty.",
+  items = {
+    task = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    }
+  }
+}
 
 [[step.fix]]
 kind = "looprail"

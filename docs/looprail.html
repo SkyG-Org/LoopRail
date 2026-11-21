@@ -1826,7 +1826,11 @@ name = &#34;tidy&#34;
 description = &#34;Formats a folder, then has an agent check the result.&#34;
 
 [inputs.static]
-target = { type = &#34;string&#34;, description = &#34;The folder to tidy.&#34;, min_length = 1 }
+target = {
+  type = &#34;string&#34;,
+  description = &#34;The folder to tidy.&#34;,
+  min_length = 1
+}
 
 [[step.format]]
 kind = &#34;shell&#34;
@@ -1837,7 +1841,10 @@ run = [&#34;gofmt -w {{ inputs.target }}&#34;]
 kind = &#34;agent-gate&#34;
 description = &#34;An agent reads the change and accepts it when it is clean.&#34;
 needs = [&#34;format&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;sonnet&#34;
+}
 brief = &#34;briefs/check.md&#34;
 accept = &#34;clean&#34;</code></pre>
 <ul>
@@ -1927,17 +1934,27 @@ description = &#34;An agent implements a task, the checks send a failure back to
 # .tmp/ of the checkout, which the coder&#39;s brief tells it to read.
 
 [inputs.static]
-task = { type = &#34;string&#34;, description = &#34;What to build or fix.&#34;, min_length = 1 }
+task = {
+  type = &#34;string&#34;,
+  description = &#34;What to build or fix.&#34;,
+  min_length = 1
+}
 
 # lifetime = &#34;step&#34;: the coder keeps one session through every time the
 # checks or the review send the run back to it.
 [agents.coder]
 lifetime = &#34;step&#34;
-llm = [{ provider = &#34;claude&#34;, model = &#34;opus&#34; }]
+llm = [{
+  provider = &#34;claude&#34;,
+  model = &#34;opus&#34;
+}]
 
 [agents.reviewer]
 lifetime = &#34;step&#34;
-llm = [{ provider = &#34;claude&#34;, model = &#34;sonnet&#34; }]
+llm = [{
+  provider = &#34;claude&#34;,
+  model = &#34;sonnet&#34;
+}]
 
 [[step.init]]
 kind = &#34;shell&#34;
@@ -1948,11 +1965,17 @@ run = [&#34;mkdir -p .tmp &amp;&amp; rm -f .tmp/checks.log .tmp/findings.md&#34;
 kind = &#34;agent&#34;
 description = &#34;The coder implements the task, or fixes what the checks or the review found.&#34;
 needs = [&#34;init&#34;]
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 brief = &#34;briefs/code.md&#34;
 
 [step.code.outputs]
-summary = { type = &#34;string&#34;, description = &#34;What the coder changed and why.&#34;, min_length = 1 }
+summary = {
+  type = &#34;string&#34;,
+  description = &#34;What the coder changed and why.&#34;,
+  min_length = 1
+}
 
 [[step.checks]]
 kind = &#34;shell-gate&#34;
@@ -1967,11 +1990,16 @@ max_loops = 5
 kind = &#34;agent&#34;
 description = &#34;An agent reviews the change and writes its must-fix findings to .tmp/findings.md, changing nothing else.&#34;
 needs = [&#34;checks&#34;]
-agent = { name = &#34;reviewer&#34; }
+agent = {
+  name = &#34;reviewer&#34;
+}
 brief = &#34;briefs/review.md&#34;
 
 [step.review.outputs]
-clean = { type = &#34;bool&#34;, description = &#34;Whether the review found nothing that must be fixed.&#34; }
+clean = {
+  type = &#34;bool&#34;,
+  description = &#34;Whether the review found nothing that must be fixed.&#34;
+}
 
 [[step.reviewed]]
 kind = &#34;shell-gate&#34;
@@ -3084,8 +3112,17 @@ name = &#34;change&#34;
 description = &#34;One change, coded, reviewed and fixed.&#34;
 
 [inputs.static]
-issue = { type = &#34;int&#34;, description = &#34;The issue.&#34;, min = 1 }
-slug = { type = &#34;string&#34;, description = &#34;The slug.&#34;, min_length = 1, max_length = 40 }
+issue = {
+  type = &#34;int&#34;,
+  description = &#34;The issue.&#34;,
+  min = 1
+}
+slug = {
+  type = &#34;string&#34;,
+  description = &#34;The slug.&#34;,
+  min_length = 1,
+  max_length = 40
+}
 
 [inputs.derived]
 branch = &#34;feature/{{ inputs.issue }}/{{ inputs.slug }}&#34;
@@ -3102,32 +3139,56 @@ run = [&#34;git switch -c {{ inputs.branch }}&#34;]
 kind = &#34;agent&#34;
 description = &#34;An agent fixes the issue on the branch.&#34;
 needs = [&#34;branch&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;opus&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;opus&#34;
+}
 brief = &#34;briefs/code.md&#34;
 failover = &#34;agent&#34;
 
 [step.code.outputs]
-summary = { type = &#34;string&#34;, description = &#34;What the agent changed, in a sentence or two.&#34;, min_length = 1 }
+summary = {
+  type = &#34;string&#34;,
+  description = &#34;What the agent changed, in a sentence or two.&#34;,
+  min_length = 1
+}
 
 [[step.review]]
 kind = &#34;agent-gate&#34;
 description = &#34;An agent reviews the change, and accepts it when nothing needs fixing.&#34;
 needs = [&#34;code&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;sonnet&#34;
+}
 brief = &#34;briefs/review.md&#34;
 accept = &#34;accept&#34;
 on_fail = &#34;fix&#34;
 max_loops = 3
 
 [step.review.outputs]
-findings = { type = &#34;list&#34;, description = &#34;What needs fixing, one item per problem.&#34;, items = { title = { type = &#34;string&#34; }, body = { type = &#34;string&#34; } } }
+findings = {
+  type = &#34;list&#34;,
+  description = &#34;What needs fixing, one item per problem.&#34;,
+  items = {
+    title = {
+      type = &#34;string&#34;
+    },
+    body = {
+      type = &#34;string&#34;
+    }
+  }
+}
 
 [[step.fix]]
 kind = &#34;agent&#34;
 description = &#34;An agent fixes one finding.&#34;
 needs = [&#34;review&#34;]
 for_each = &#34;{{ steps.review.outputs.findings }}&#34;
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;opus&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;opus&#34;
+}
 brief = &#34;briefs/fix.md&#34;
 
 [[step.merge]]
@@ -3477,11 +3538,35 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;inputs&#34;
 
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The pull request&#39;s title.&#34;, min_length = 1, max_length = 80 }
-label = { type = &#34;enum&#34;, description = &#34;The label the pull request gets.&#34;, values = [&#34;bug&#34;, &#34;chore&#34;], default = &#34;bug&#34; }
-draft = { type = &#34;bool&#34;, description = &#34;Whether the pull request opens as a draft.&#34;, default = false }
-issue = { type = &#34;int&#34;, description = &#34;The number of the issue it fixes.&#34;, min = 1 }
-ratio = { type = &#34;float&#34;, description = &#34;How much of the work to sample.&#34;, min = 0, max = 1, default = 0.5 }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The pull request&#39;s title.&#34;,
+  min_length = 1,
+  max_length = 80
+}
+label = {
+  type = &#34;enum&#34;,
+  description = &#34;The label the pull request gets.&#34;,
+  values = [&#34;bug&#34;, &#34;chore&#34;],
+  default = &#34;bug&#34;
+}
+draft = {
+  type = &#34;bool&#34;,
+  description = &#34;Whether the pull request opens as a draft.&#34;,
+  default = false
+}
+issue = {
+  type = &#34;int&#34;,
+  description = &#34;The number of the issue it fixes.&#34;,
+  min = 1
+}
+ratio = {
+  type = &#34;float&#34;,
+  description = &#34;How much of the work to sample.&#34;,
+  min = 0,
+  max = 1,
+  default = 0.5
+}
 
 [inputs.derived]
 branch = &#34;{{ inputs.label }}/{{ inputs.issue }}&#34;
@@ -3496,7 +3581,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;inputs&#34;
 
 [inputs.static]
-issues = { type = &#34;list&#34;, description = &#34;The issues.&#34; }
+issues = {
+  type = &#34;list&#34;,
+  description = &#34;The issues.&#34;
+}
 
 [[step.show]]
 kind = &#34;shell&#34;
@@ -3509,7 +3597,12 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;inputs&#34;
 
 [inputs.static]
-slug = { type = &#34;string&#34;, description = &#34;The slug.&#34;, max_length = 4, default = &#34;too long&#34; }
+slug = {
+  type = &#34;string&#34;,
+  description = &#34;The slug.&#34;,
+  max_length = 4,
+  default = &#34;too long&#34;
+}
 
 [[step.show]]
 kind = &#34;shell&#34;
@@ -3709,9 +3802,15 @@ name = &#34;kinds&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Runs code.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;opus&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;opus&#34;
+}
 brief = &#34;code.md&#34;
-env = { ANTHROPIC_BASE_URL = &#34;http://localhost:1985&#34;, ANTHROPIC_API_KEY = &#34;&#34; }</code></pre>
+env = {
+  ANTHROPIC_BASE_URL = &#34;http://localhost:1985&#34;,
+  ANTHROPIC_API_KEY = &#34;&#34;
+}</code></pre>
 <p><code>code.md</code>:</p>
 <pre><code class="language-markdown">Fix it.</code></pre>
 <p><a id="format-example-agent-idle-limit"></a><strong>An agent step that may wait on its background tasks for up to 3 hours with no update, and a review that may wait without limit.</strong> (<code>agent-idle-limit</code>) Loads.</p>
@@ -3722,7 +3821,9 @@ name = &#34;kinds&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Runs code.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;code.md&#34;
 idle_limit = &#34;3h&#34;
 
@@ -3730,7 +3831,9 @@ idle_limit = &#34;3h&#34;
 kind = &#34;agent-gate&#34;
 description = &#34;Reviews the code.&#34;
 needs = [&#34;code&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;code.md&#34;
 accept = &#34;pass&#34;
 idle_limit = &#34;unlimited&#34;</code></pre>
@@ -3744,7 +3847,9 @@ name = &#34;kinds&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Runs code.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;code.md&#34;
 idle_limit = &#34;90&#34;</code></pre>
 <p><code>code.md</code>:</p>
@@ -3758,9 +3863,13 @@ name = &#34;kinds&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Runs code.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;code.md&#34;
-env = { PATH = &#34;/opt/bin&#34; }</code></pre>
+env = {
+  PATH = &#34;/opt/bin&#34;
+}</code></pre>
 <p><code>code.md</code>:</p>
 <pre><code class="language-markdown">Fix it.</code></pre>
 <pre><code>step.code.env.PATH: PATH is reserved; a step&#39;s env may not set PATH, PWD, or a variable starting with LOOPRAIL_, which looprail uses itself</code></pre>
@@ -3797,7 +3906,9 @@ name = &#34;kinds&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]
-env = { DEBUG = &#34;1&#34; }</code></pre>
+env = {
+  DEBUG = &#34;1&#34;
+}</code></pre>
 <pre><code>step.a.env: a shell step has no env</code></pre>
 <p>What this page sets out was brought in by <a href="#format-lrp-0008-shell-steps">LRP-0008</a>.</p>
 
@@ -3831,14 +3942,18 @@ name = &#34;review&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Makes the change.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;code.md&#34;
 
 [[step.review]]
 kind = &#34;agent-gate&#34;
 description = &#34;Reviews the change.&#34;
 needs = [&#34;code&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;review.md&#34;
 accept = &#34;accept&#34;
 on_fail = &#34;code&#34;
@@ -3998,30 +4113,59 @@ description = &#34;Lists the open issues.&#34;
 run = [&#34;gh issue list --state open --limit 200 --json number,title,body | jq &#39;{issues: .}&#39; &gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.fetch.outputs]
-issues = { type = &#34;list&#34;, description = &#34;The open issues.&#34;, items = { number = { type = &#34;int&#34; }, title = { type = &#34;string&#34; }, body = { type = &#34;string&#34; } } }
+issues = {
+  type = &#34;list&#34;,
+  description = &#34;The open issues.&#34;,
+  items = {
+    number = {
+      type = &#34;int&#34;
+    },
+    title = {
+      type = &#34;string&#34;
+    },
+    body = {
+      type = &#34;string&#34;
+    }
+  }
+}
 
 [[step.categorise]]
 kind = &#34;decision-model&#34;
 description = &#34;Gives one issue a category.&#34;
 needs = [&#34;fetch&#34;]
 for_each = &#34;{{ steps.fetch.outputs.issues }}&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 state = &#34;{{ each }}&#34;
 
 [step.categorise.questions.category]
 type = &#34;choice&#34;
 instructions = &#34;Which category fits the issue in `title` and `body` best?&#34;
-criteria = { bug = &#34;Something that worked is broken.&#34;, feature = &#34;A new capability.&#34;, docs = &#34;Documentation only.&#34;, chore = &#34;Upkeep with no behaviour change.&#34;, other = &#34;None of the others.&#34; }
+criteria = {
+  bug = &#34;Something that worked is broken.&#34;,
+  feature = &#34;A new capability.&#34;,
+  docs = &#34;Documentation only.&#34;,
+  chore = &#34;Upkeep with no behaviour change.&#34;,
+  other = &#34;None of the others.&#34;
+}
 
 [[step.report]]
 kind = &#34;agent&#34;
 description = &#34;An agent writes the report from the categorised issues.&#34;
 needs = [&#34;categorise&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;sonnet&#34;
+}
 brief = &#34;briefs/report.md&#34;
 
 [step.report.outputs]
-report = { type = &#34;string&#34;, description = &#34;The report, as Markdown.&#34;, min_length = 1 }</code></pre>
+report = {
+  type = &#34;string&#34;,
+  description = &#34;The report, as Markdown.&#34;,
+  min_length = 1
+}</code></pre>
 <p><code>briefs/report.md</code>:</p>
 <pre><code class="language-markdown">{{ steps.categorise.outputs }}</code></pre>
 <p>The load rules are in <a href="#format-rules-for-decision-models">Rules for decision models</a> and <a href="#format-rules-for-steps">Rules for steps</a>.</p>
@@ -4109,18 +4253,29 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;notify&#34;
 
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title of the note.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title of the note.&#34;
+}
 
 [[step.post]]
 kind = &#34;api&#34;
 description = &#34;Creates the note.&#34;
 method = &#34;POST&#34;
 url = &#34;https://notes.example.com/api/notes&#34;
-headers = { Authorization = &#34;Bearer {{ env.NOTES_TOKEN }}&#34; }
-body = { title = &#34;{{ inputs.title }}&#34;, pinned = true }
+headers = {
+  Authorization = &#34;Bearer {{ env.NOTES_TOKEN }}&#34;
+}
+body = {
+  title = &#34;{{ inputs.title }}&#34;,
+  pinned = true
+}
 
 [step.post.outputs]
-id = { type = &#34;string&#34;, description = &#34;The new note&#39;s id.&#34; }
+id = {
+  type = &#34;string&#34;,
+  description = &#34;The new note&#39;s id.&#34;
+}
 
 [[step.show]]
 kind = &#34;shell&#34;
@@ -4174,20 +4329,34 @@ name = &#34;post&#34;
 kind = &#34;mcp&#34;
 description = &#34;Posts the summary to Slack through a team&#39;s tools.&#34;
 url = &#34;http://127.0.0.1:1985/mcp&#34;
-headers = { Authorization = &#34;Bearer {{ env.MCP_TOKEN }}&#34; }
+headers = {
+  Authorization = &#34;Bearer {{ env.MCP_TOKEN }}&#34;
+}
 tool = &#34;slack_post&#34;
-arguments = { channel = &#34;C0123&#34;, text = &#34;The nightly run passed.&#34; }
+arguments = {
+  channel = &#34;C0123&#34;,
+  text = &#34;The nightly run passed.&#34;
+}
 
 [step.post.outputs]
-ts = { type = &#34;string&#34;, description = &#34;The message&#39;s timestamp.&#34; }
+ts = {
+  type = &#34;string&#34;,
+  description = &#34;The message&#39;s timestamp.&#34;
+}
 
 [[step.list]]
 kind = &#34;mcp&#34;
 description = &#34;Lists the open issues with a server started for the step.&#34;
 command = [&#34;github-mcp-server&#34;, &#34;stdio&#34;]
-env = { GITHUB_TOOLSETS = &#34;issues&#34; }
+env = {
+  GITHUB_TOOLSETS = &#34;issues&#34;
+}
 tool = &#34;list_issues&#34;
-arguments = { owner = &#34;SkyG-Org&#34;, repo = &#34;LoopRail&#34;, state = &#34;OPEN&#34; }</code></pre>
+arguments = {
+  owner = &#34;SkyG-Org&#34;,
+  repo = &#34;LoopRail&#34;,
+  state = &#34;OPEN&#34;
+}</code></pre>
 <p><a id="format-example-mcp-server"></a><strong>An mcp step reaches its server at <code>url</code> or starts it with <code>command</code>, never both.</strong> (<code>mcp-server</code>) Fails to load, breaking [<code>mcp-server</code>](#mcp-server):</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -4267,7 +4436,21 @@ description = &#34;Runs plan.&#34;
 run = [&#34;echo &#39;{\&#34;changes\&#34;: [{\&#34;issue\&#34;: 1, \&#34;slug\&#34;: \&#34;a\&#34;, \&#34;hard\&#34;: true}, {\&#34;issue\&#34;: 2, \&#34;slug\&#34;: \&#34;b\&#34;, \&#34;hard\&#34;: false}]}&#39; &gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.plan.outputs]
-changes = { type = &#34;list&#34;, description = &#34;The changes.&#34;, items = { issue = { type = &#34;int&#34; }, slug = { type = &#34;string&#34; }, hard = { type = &#34;bool&#34; } } }
+changes = {
+  type = &#34;list&#34;,
+  description = &#34;The changes.&#34;,
+  items = {
+    issue = {
+      type = &#34;int&#34;
+    },
+    slug = {
+      type = &#34;string&#34;
+    },
+    hard = {
+      type = &#34;bool&#34;
+    }
+  }
+}
 
 [[step.changes]]
 kind = &#34;looprail&#34;
@@ -4277,8 +4460,13 @@ for_each = &#34;{{ steps.plan.outputs.changes }}&#34;
 needs = [&#34;plan&#34;]
 
 [[step.changes.override]]
-match = { hard = true }
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;opus&#34; }
+match = {
+  hard = true
+}
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;opus&#34;
+}
 
 [[step.report]]
 kind = &#34;shell&#34;
@@ -4291,13 +4479,22 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;change&#34;
 
 [inputs.static]
-issue = { type = &#34;int&#34;, description = &#34;The issue.&#34; }
-slug = { type = &#34;string&#34;, description = &#34;The slug.&#34; }
+issue = {
+  type = &#34;int&#34;,
+  description = &#34;The issue.&#34;
+}
+slug = {
+  type = &#34;string&#34;,
+  description = &#34;The slug.&#34;
+}
 
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Runs code.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;sonnet&#34;
+}
 brief = &#34;code.md&#34;</code></pre>
 <p><code>looprails/code.md</code>:</p>
 <pre><code class="language-markdown">Fix issue {{ inputs.issue }}, {{ inputs.slug }}.</code></pre>
@@ -4312,7 +4509,9 @@ description = &#34;Runs the change looprail.&#34;
 looprail = &#34;change.toml&#34;
 
 [[step.change.override]]
-match = { hard = true }
+match = {
+  hard = true
+}
 kind = &#34;shell&#34;</code></pre>
 <p><code>change.toml</code>:</p>
 <pre><code class="language-toml">[metadata]
@@ -4346,7 +4545,10 @@ looprail = &#34;change.toml&#34;
 when = &#34;{{ inputs.go }}&#34;
 
 [inputs.static]
-go = { type = &#34;bool&#34;, description = &#34;Whether to run it.&#34; }</code></pre>
+go = {
+  type = &#34;bool&#34;,
+  description = &#34;Whether to run it.&#34;
+}</code></pre>
 <p><code>change.toml</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -4516,7 +4718,9 @@ lifetime = &#34;step&#34;
 [[agents.coder.llm]]
 provider = &#34;codex&#34;
 model = &#34;gpt-5.1-codex&#34;
-config = { effort = &#34;high&#34; }
+config = {
+  effort = &#34;high&#34;
+}
 
 [[agents.coder.llm]]
 provider = &#34;claude&#34;
@@ -4532,7 +4736,9 @@ model = &#34;sonnet&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Implements the task.&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 brief = &#34;briefs/code.md&#34;
 
 [[step.ci]]
@@ -4548,7 +4754,9 @@ max_loops = 5
 kind = &#34;agent-gate&#34;
 description = &#34;Reviews the change.&#34;
 needs = [&#34;ci&#34;]
-agent = { name = &#34;reviewer&#34; }
+agent = {
+  name = &#34;reviewer&#34;
+}
 brief = &#34;briefs/review.md&#34;
 accept = &#34;accept&#34;
 on_fail = &#34;code&#34;
@@ -4580,14 +4788,19 @@ model = &#34;llama-3.3-70b-versatile&#34;
 [[step.triage]]
 kind = &#34;agent&#34;
 description = &#34;Sorts the issues.&#34;
-agent = { name = &#34;triager&#34; }
+agent = {
+  name = &#34;triager&#34;
+}
 brief = &#34;brief.md&#34;
 
 [[step.second]]
 kind = &#34;agent-gate&#34;
 description = &#34;Checks the sorting.&#34;
 needs = [&#34;triage&#34;]
-agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;opus&#34; }
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;opus&#34;
+}
 brief = &#34;brief.md&#34;
 accept = &#34;ok&#34;</code></pre>
 <p><code>brief.md</code>:</p>
@@ -4605,7 +4818,10 @@ provider = &#34;claude&#34;
 model = &#34;opus&#34;
 
 [inputs.static]
-tickets = { type = &#34;string&#34;, description = &#34;The tickets, as a JSON list.&#34; }
+tickets = {
+  type = &#34;string&#34;,
+  description = &#34;The tickets, as a JSON list.&#34;
+}
 
 [[step.list]]
 kind = &#34;shell&#34;
@@ -4613,7 +4829,10 @@ description = &#34;Lists the tickets.&#34;
 run = [&#34;echo {{ inputs.tickets }}&#34;]
 
 [step.list.outputs]
-tickets = { type = &#34;list&#34;, description = &#34;The tickets.&#34; }
+tickets = {
+  type = &#34;list&#34;,
+  description = &#34;The tickets.&#34;
+}
 
 [[step.each]]
 kind = &#34;looprail&#34;
@@ -4631,7 +4850,9 @@ name = &#34;implement&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;Implements the ticket.&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 brief = &#34;code.md&#34;</code></pre>
 <p>A step&#39;s <code>brief</code> is described in <a href="#format-briefs">Briefs</a>.</p>
 <p>The load rules are in <a href="#format-rules-for-named-agents">Rules for named agents</a>.</p>
@@ -4756,8 +4977,14 @@ run = [
 ]
 
 [step.pr.outputs]
-url = { type = &#34;string&#34;, description = &#34;The pull request&#39;s URL.&#34; }
-draft = { type = &#34;bool&#34;, description = &#34;Whether it opened as a draft.&#34; }
+url = {
+  type = &#34;string&#34;,
+  description = &#34;The pull request&#39;s URL.&#34;
+}
+draft = {
+  type = &#34;bool&#34;,
+  description = &#34;Whether it opened as a draft.&#34;
+}
 
 [[step.report]]
 kind = &#34;shell&#34;
@@ -4766,7 +4993,10 @@ needs = [&#34;pr&#34;]
 run = [&#34;echo &#39;{\&#34;files\&#34;: [\&#34;a.go\&#34;, \&#34;b.go\&#34;]}&#39; &gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.report.outputs]
-files = { type = &#34;list&#34;, description = &#34;The paths of the changed files.&#34; }</code></pre>
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The paths of the changed files.&#34;
+}</code></pre>
 <p><a id="format-example-output-default"></a><strong>An output has no default.</strong> (<code>output-default</code>) Fails to load, breaking [<code>output-default</code>](#output-default):</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -4778,7 +5008,11 @@ description = &#34;Runs a.&#34;
 run = [&#34;echo n=1 &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.a.outputs]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34;, default = 0 }</code></pre>
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;,
+  default = 0
+}</code></pre>
 <pre><code>step.a.outputs.n.default: an output has no default</code></pre>
 <p><a id="format-example-description-required"></a><strong>A declared output says what it holds, as every static input and step says what it is for.</strong> (<code>description-required</code>) Fails to load, breaking [<code>description-required</code>](#description-required):</p>
 <pre><code class="language-toml">[metadata]
@@ -4791,7 +5025,9 @@ description = &#34;Counts the Go files.&#34;
 run = [&#34;echo n=$(ls *.go | wc -l) &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.count.outputs]
-n = { type = &#34;int&#34; }</code></pre>
+n = {
+  type = &#34;int&#34;
+}</code></pre>
 <pre><code>step.count.outputs.n.description: is required</code></pre>
 <p><a id="format-example-human-outputs"></a><strong>A human step&#39;s output is <code>answer</code>, which its kind sets, so it declares none.</strong> (<code>human-outputs</code>) Fails to load, breaking [<code>kind-has-no</code>](#kind-has-no):</p>
 <pre><code class="language-toml">[metadata]
@@ -4804,7 +5040,10 @@ description = &#34;Runs ask.&#34;
 ask = &#34;Which branch?&#34;
 
 [step.ask.outputs]
-answer = { type = &#34;string&#34;, description = &#34;The answer.&#34; }</code></pre>
+answer = {
+  type = &#34;string&#34;,
+  description = &#34;The answer.&#34;
+}</code></pre>
 <pre><code>step.ask.outputs: a human step has no outputs</code></pre>
 <p><a id="format-example-verdict-declared"></a><strong>An agent-gate&#39;s <code>verdict</code> is its own output, and may not be declared.</strong> (<code>verdict-declared</code>) Fails to load, breaking [<code>verdict-declared</code>](#verdict-declared):</p>
 <pre><code class="language-toml">[metadata]
@@ -4814,12 +5053,17 @@ name = &#34;outputs&#34;
 [[step.review]]
 kind = &#34;agent-gate&#34;
 description = &#34;Runs review.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;review.md&#34;
 accept = &#34;accept&#34;
 
 [step.review.outputs]
-verdict = { type = &#34;string&#34;, description = &#34;The verdict.&#34; }</code></pre>
+verdict = {
+  type = &#34;string&#34;,
+  description = &#34;The verdict.&#34;
+}</code></pre>
 <p><code>review.md</code>:</p>
 <pre><code class="language-markdown">Review it.</code></pre>
 <pre><code>step.review.outputs.verdict: verdict is the gate&#39;s own output</code></pre>
@@ -4874,7 +5118,10 @@ description = &#34;Runs a.&#34;
 run = [&#34;echo n=1 &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.a.outputs]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34; }
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;
+}
 
 [[step.b]]
 kind = &#34;shell&#34;
@@ -4919,7 +5166,12 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;when&#34;
 
 [inputs.static]
-mode = { type = &#34;enum&#34;, description = &#34;The mode.&#34;, values = [&#34;fast&#34;, &#34;full&#34;], default = &#34;full&#34; }
+mode = {
+  type = &#34;enum&#34;,
+  description = &#34;The mode.&#34;,
+  values = [&#34;fast&#34;, &#34;full&#34;],
+  default = &#34;full&#34;
+}
 
 [[step.test]]
 kind = &#34;shell-gate&#34;
@@ -4939,7 +5191,11 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;when&#34;
 
 [inputs.static]
-mode = { type = &#34;enum&#34;, description = &#34;The mode.&#34;, values = [&#34;fast&#34;, &#34;full&#34;] }
+mode = {
+  type = &#34;enum&#34;,
+  description = &#34;The mode.&#34;,
+  values = [&#34;fast&#34;, &#34;full&#34;]
+}
 
 [[step.report]]
 kind = &#34;shell&#34;
@@ -4953,7 +5209,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;when&#34;
 
 [inputs.static]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34; }
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;
+}
 
 [[step.report]]
 kind = &#34;shell&#34;
@@ -4986,7 +5245,15 @@ description = &#34;Runs list.&#34;
 run = [&#34;echo &#39;{\&#34;files\&#34;: [{\&#34;path\&#34;: \&#34;a.go\&#34;}]}&#39; &gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.list.outputs]
-files = { type = &#34;list&#34;, description = &#34;The files.&#34;, items = { path = { type = &#34;string&#34; } } }
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The files.&#34;,
+  items = {
+    path = {
+      type = &#34;string&#34;
+    }
+  }
+}
 
 [[step.lint]]
 kind = &#34;shell&#34;
@@ -5006,7 +5273,15 @@ description = &#34;Runs list.&#34;
 run = [&#34;echo &#39;{\&#34;files\&#34;: [{\&#34;path\&#34;: \&#34;a.go\&#34;}]}&#39; &gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.list.outputs]
-files = { type = &#34;list&#34;, description = &#34;The files.&#34;, items = { path = { type = &#34;string&#34; } } }
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The files.&#34;,
+  items = {
+    path = {
+      type = &#34;string&#34;
+    }
+  }
+}
 
 [[step.count]]
 kind = &#34;shell&#34;
@@ -5016,7 +5291,10 @@ for_each = &#34;{{ steps.list.outputs.files }}&#34;
 run = [&#34;wc -l &lt; {{ each.path }} | sed &#39;s/^/lines=/&#39; &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.count.outputs]
-lines = { type = &#34;int&#34;, description = &#34;The lines.&#34; }
+lines = {
+  type = &#34;int&#34;,
+  description = &#34;The lines.&#34;
+}
 
 [[step.big]]
 kind = &#34;shell&#34;
@@ -5055,7 +5333,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}
 
 [[step.labels]]
 kind = &#34;shell&#34;
@@ -5063,7 +5344,10 @@ description = &#34;Runs labels.&#34;
 run = [&#34;echo &#39;{\&#34;labels\&#34;: [\&#34;bug\&#34;, \&#34;ci\&#34;]}&#39; &gt; $LOOPRAIL_OUTPUTS&#34;]
 
 [step.labels.outputs]
-labels = { type = &#34;list&#34;, description = &#34;The labels.&#34; }
+labels = {
+  type = &#34;list&#34;,
+  description = &#34;The labels.&#34;
+}
 
 [[step.issue]]
 kind = &#34;shell&#34;
@@ -5079,7 +5363,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5092,7 +5379,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-pr = { type = &#34;int&#34;, description = &#34;The pr.&#34; }
+pr = {
+  type = &#34;int&#34;,
+  description = &#34;The pr.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5105,7 +5395,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-pr = { type = &#34;int&#34;, description = &#34;The pr.&#34; }
+pr = {
+  type = &#34;int&#34;,
+  description = &#34;The pr.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5117,7 +5410,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5130,7 +5426,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-var = { type = &#34;string&#34;, description = &#34;The var.&#34; }
+var = {
+  type = &#34;string&#34;,
+  description = &#34;The var.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5143,7 +5442,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-body = { type = &#34;string&#34;, description = &#34;The body.&#34; }
+body = {
+  type = &#34;string&#34;,
+  description = &#34;The body.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5156,7 +5458,10 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;shell&#34;
 
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}
 
 [[step.a]]
 kind = &#34;shell&#34;
@@ -5747,7 +6052,10 @@ max_loops = 1e300</code></pre>
 <p><a id="format-derived-ref"></a><strong><code>derived-ref</code></strong>: A derived input references anything but a static input. The example [<code>derived-from-step</code>](#example-derived-from-step) fails with <code>inputs.derived.when: {{ steps.a.status }}: a derived input may only reference a static input</code>.</p>
 <p><a id="format-derived-shares-name"></a><strong><code>derived-shares-name</code></strong>: A derived input is named like a static input. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.derived.title: a static input and a derived input share the name &#34;title&#34;</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}
 [inputs.derived]
 title = &#34;{{ inputs.title }}!&#34;</code></pre>
 
@@ -5758,25 +6066,62 @@ title = &#34;{{ inputs.title }}!&#34;</code></pre>
 <p>The declarations of inputs, outputs and item fields: their types, bounds and defaults. Every rule is in the <a href="#format-load-rules">index of load rules</a>.</p>
 <p><a id="format-bound-order"></a><strong><code>bound-order</code></strong>: <code>min</code> exceeds <code>max</code>. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.n.min: 5 exceeds max 2</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34;, min = 5, max = 2 }</code></pre>
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;,
+  min = 5,
+  max = 2
+}</code></pre>
 <p><a id="format-bound-type"></a><strong><code>bound-type</code></strong>: A bound is set on a type it does not apply to: <code>min_length</code> or <code>max_length</code> on anything but a string, <code>min</code> or <code>max</code> on anything but an int or a float. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.n.min_length: an int has no min_length</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34;, min_length = 1 }</code></pre>
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;,
+  min_length = 1
+}</code></pre>
 <p><a id="format-enum-values"></a><strong><code>enum-values</code></strong>: An enum has no <code>values</code>, or an empty list. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.mode.values: an enum needs values</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-mode = { type = &#34;enum&#34;, description = &#34;The mode.&#34; }</code></pre>
+mode = {
+  type = &#34;enum&#34;,
+  description = &#34;The mode.&#34;
+}</code></pre>
 <p><a id="format-int-bound"></a><strong><code>int-bound</code></strong>: An int&#39;s <code>min</code> or <code>max</code> is not a whole number. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.n.min: an int bound must be a whole number, not 1.5</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34;, min = 1.5 }</code></pre>
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;,
+  min = 1.5
+}</code></pre>
 <p><a id="format-item-default"></a><strong><code>item-default</code></strong>: An item field sets <code>default</code>. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.outputs.files.items.path.default: an item field has no default</code>:</p>
 <pre><code class="language-toml">[step.a.outputs]
-files = { type = &#34;list&#34;, description = &#34;The files.&#34;, items = { path = { type = &#34;string&#34;, default = &#34;.&#34; } } }</code></pre>
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The files.&#34;,
+  items = {
+    path = {
+      type = &#34;string&#34;,
+      default = &#34;.&#34;
+    }
+  }
+}</code></pre>
 <p><a id="format-items-empty"></a><strong><code>items-empty</code></strong>: A list&#39;s <code>items</code> names no fields. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.outputs.files.items: names no fields</code>:</p>
 <pre><code class="language-toml">[step.a.outputs]
-files = { type = &#34;list&#34;, description = &#34;The files.&#34;, items = {} }</code></pre>
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The files.&#34;,
+  items = {}
+}</code></pre>
 <p><a id="format-items-not-list"></a><strong><code>items-not-list</code></strong>: A type that is not a list sets <code>items</code>. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.outputs.path.items: only a list has items</code>:</p>
 <pre><code class="language-toml">[step.a.outputs]
-path = { type = &#34;string&#34;, description = &#34;The path.&#34;, items = { x = { type = &#34;string&#34; } } }</code></pre>
+path = {
+  type = &#34;string&#34;,
+  description = &#34;The path.&#34;,
+  items = {
+    x = {
+      type = &#34;string&#34;
+    }
+  }
+}</code></pre>
 <p><a id="format-kind-output-declared"></a><strong><code>kind-output-declared</code></strong>: An api or mcp step declares an output its kind sets itself: <code>status_code</code> or <code>body</code> on an api step, <code>text</code> on an mcp step. This file fails with <code>step.a.outputs.body: body is an api step&#39;s own output</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -5786,18 +6131,34 @@ kind = &#34;api&#34;
 description = &#34;Runs a.&#34;
 url = &#34;https://example.com&#34;
 [step.a.outputs]
-body = { type = &#34;string&#34;, description = &#34;The body.&#34; }</code></pre>
+body = {
+  type = &#34;string&#34;,
+  description = &#34;The body.&#34;
+}</code></pre>
 <p><a id="format-length-order"></a><strong><code>length-order</code></strong>: <code>min_length</code> exceeds <code>max_length</code>. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.title.min_length: 5 exceeds max_length 2</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34;, min_length = 5, max_length = 2 }</code></pre>
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;,
+  min_length = 5,
+  max_length = 2
+}</code></pre>
 <p><a id="format-min-length-negative"></a><strong><code>min-length-negative</code></strong>: <code>min_length</code> is negative. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.title.min_length: must not be negative</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34;, min_length = -1 }</code></pre>
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;,
+  min_length = -1
+}</code></pre>
 <p><a id="format-output-default"></a><strong><code>output-default</code></strong>: An output sets <code>default</code>. The example [<code>output-default</code>](#example-output-default) fails with <code>step.a.outputs.n.default: an output has no default</code>.</p>
 <p><a id="format-type"></a><strong><code>type</code></strong>: A declaration&#39;s <code>type</code> is not one of the types it may have. The example [<code>input-list</code>](#example-input-list) fails with <code>inputs.static.issues.type: &#34;list&#34; is not a type; use one of string, enum, bool, int, float</code>.</p>
 <p><a id="format-values-not-enum"></a><strong><code>values-not-enum</code></strong>: A type that is not an enum sets <code>values</code>. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>inputs.static.mode.values: only an enum has values</code>:</p>
 <pre><code class="language-toml">[inputs.static]
-mode = { type = &#34;string&#34;, description = &#34;The mode.&#34;, values = [&#34;fast&#34;] }</code></pre>
+mode = {
+  type = &#34;string&#34;,
+  description = &#34;The mode.&#34;,
+  values = [&#34;fast&#34;]
+}</code></pre>
 <p><a id="format-verdict-declared"></a><strong><code>verdict-declared</code></strong>: An agent-gate declares an output named <code>verdict</code>, which is its own. The example [<code>verdict-declared</code>](#example-verdict-declared) fails with <code>step.review.outputs.verdict: verdict is the gate&#39;s own output</code>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" rel="prev" href="#format-rules-for-inputs"><span>Previous</span>Rules for inputs</a><a class="next" rel="next" href="#format-rules-for-steps"><span>Next</span>Rules for steps</a></nav>
@@ -5822,7 +6183,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;decision-model&#34;
 description = &#34;Runs a.&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 state = &#34;s&#34;
 [step.a.questions.next]
 type = &#34;choice&#34;
@@ -5844,7 +6207,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;agent&#34;
 description = &#34;Runs a.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;, &#34;&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;, &#34;&#34;]
+}
 brief = &#34;brief.md&#34;</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
@@ -5855,7 +6220,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;agent&#34;
 description = &#34;Runs a.&#34;
-agent = { command = [] }
+agent = {
+  command = []
+}
 brief = &#34;brief.md&#34;</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
@@ -5866,11 +6233,15 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;decision-model&#34;
 description = &#34;Runs a.&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 state = &#34;s&#34;
 [step.a.questions.ok]
 type = &#34;yes-no&#34;
-criteria = { yes = &#34;It works.&#34; }
+criteria = {
+  yes = &#34;It works.&#34;
+}
 [[decision-models.triage.llm]]
 provider = &#34;jev&#34;</code></pre>
 <p><a id="format-description-required"></a><strong><code>description-required</code></strong>: A static input, a step or a declared output has no <code>description</code>, or a blank one. The outputs a kind sets itself (<code>answer</code>, <code>verdict</code>, a decision-model step&#39;s questions) are never declared, so they carry none. The example [<code>description-required</code>](#example-description-required) fails with <code>step.count.outputs.n.description: is required</code>.</p>
@@ -5881,9 +6252,13 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;agent&#34;
 description = &#34;Runs a.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;brief.md&#34;
-env = { &#34;1A&#34; = &#34;x&#34; }</code></pre>
+env = {
+  &#34;1A&#34; = &#34;x&#34;
+}</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
 <p><a id="format-env-nul"></a><strong><code>env-nul</code></strong>: A value in a step&#39;s <code>env</code> holds a NUL character. This file, with the files below, fails with <code>step.a.env.A: holds a NUL character, which no variable can hold</code>:</p>
@@ -5893,9 +6268,13 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;agent&#34;
 description = &#34;Runs a.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;brief.md&#34;
-env = { A = &#34;a\u0000b&#34; }</code></pre>
+env = {
+  A = &#34;a\u0000b&#34;
+}</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
 <p><a id="format-env-reserved"></a><strong><code>env-reserved</code></strong>: A step&#39;s <code>env</code> sets a variable looprail uses itself. The example [<code>env-reserved</code>](#example-env-reserved) fails with <code>step.code.env.PATH: PATH is reserved; a step&#39;s env may not set PATH, PWD, or a variable starting with LOOPRAIL_, which looprail uses itself</code>.</p>
@@ -5924,7 +6303,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 levels = [&#34;no&#34;, &#34;yes&#34;]
@@ -5947,7 +6328,9 @@ name = &#34;x&#34;
 kind = &#34;mcp&#34;
 description = &#34;Runs a.&#34;
 url = &#34;http://127.0.0.1:1985/mcp&#34;
-env = { A = &#34;x&#34; }
+env = {
+  A = &#34;x&#34;
+}
 tool = &#34;post&#34;</code></pre>
 <p><a id="format-mcp-headers"></a><strong><code>mcp-headers</code></strong>: An mcp step sets <code>headers</code> with <code>command</code>: headers go to a server it reaches at <code>url</code>. This file fails with <code>step.a.headers: headers go with url; a server started with command gets env instead</code>:</p>
 <pre><code class="language-toml">[metadata]
@@ -5957,7 +6340,9 @@ name = &#34;x&#34;
 kind = &#34;mcp&#34;
 description = &#34;Runs a.&#34;
 command = [&#34;slack-mcp&#34;]
-headers = { Authorization = &#34;x&#34; }
+headers = {
+  Authorization = &#34;x&#34;
+}
 tool = &#34;post&#34;</code></pre>
 <p><a id="format-mcp-server"></a><strong><code>mcp-server</code></strong>: An mcp step sets neither <code>url</code> nor <code>command</code>, or both. The example [<code>mcp-server</code>](#example-mcp-server) fails with <code>step.post: an mcp step sets both url and command; set one</code>.</p>
 <p><a id="format-probabilities-yes-no"></a><strong><code>probabilities-yes-no</code></strong>: A <code>yes-no</code> question sets <code>probabilities</code>. This file fails with <code>step.d.questions.ok.probabilities: a yes-no question has no probabilities; only a choice or a score does</code>:</p>
@@ -5968,7 +6353,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 probabilities = true
@@ -5982,12 +6369,16 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [[decision-models.triage.llm]]
 provider = &#34;jev&#34;
 [step.d.questions.category]
 type = &#34;choice&#34;
-criteria = { bug = &#34;A bug.&#34; }
+criteria = {
+  bug = &#34;A bug.&#34;
+}
 [step.d.questions.category_confidence]
 type = &#34;yes-no&#34;</code></pre>
 <p><a id="format-question-type"></a><strong><code>question-type</code></strong>: A question&#39;s <code>type</code> is not one of the question types. This file fails with <code>step.a.questions.q.type: &#34;rank&#34; is not a question type; use choice, yes-no, score</code>:</p>
@@ -5997,7 +6388,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;decision-model&#34;
 description = &#34;Runs a.&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 state = &#34;s&#34;
 [step.a.questions.q]
 type = &#34;rank&#34;
@@ -6010,7 +6403,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;decision-model&#34;
 description = &#34;Runs a.&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 state = &#34;s&#34;
 questions = {}
 [[decision-models.triage.llm]]
@@ -6024,7 +6419,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [[decision-models.triage.llm]]
 provider = &#34;jev&#34;
 [step.d.questions.risk]
@@ -6037,7 +6434,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [[decision-models.triage.llm]]
 provider = &#34;jev&#34;
 [step.d.questions.risk]
@@ -6065,7 +6464,10 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34;, lifetime = &#34;run&#34; }
+agent = {
+  name = &#34;coder&#34;,
+  lifetime = &#34;run&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6081,7 +6483,10 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34;, model = &#34;sonnet&#34; }
+agent = {
+  name = &#34;coder&#34;,
+  model = &#34;sonnet&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6097,7 +6502,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }</code></pre>
+agent = {
+  name = &#34;coder&#34;
+}</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
 <p><a id="format-agent-name-or-command"></a><strong><code>agent-name-or-command</code></strong>: A step&#39;s or an override&#39;s <code>agent</code> sets <code>name</code> with <code>provider</code> or <code>command</code>, or none of them. This file, with the files below, fails with <code>step.code.agent: set name, or provider or command, not both</code>:</p>
@@ -6108,7 +6515,10 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34;, command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  name = &#34;coder&#34;,
+  command = [&#34;claude-agent-acp&#34;]
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6123,7 +6533,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;agent&#34;
 description = &#34;Runs a.&#34;
-agent = { provider = &#34;nosuch&#34; }
+agent = {
+  provider = &#34;nosuch&#34;
+}
 brief = &#34;brief.md&#34;</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
@@ -6135,7 +6547,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;forever&#34;
 [[agents.coder.llm]]
@@ -6150,7 +6564,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;</code></pre>
 <p><code>brief.md</code>:</p>
@@ -6163,7 +6579,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;a{&#34; }
+agent = {
+  name = &#34;a{&#34;
+}
 [agents.&#34;a{&#34;]
 lifetime = &#34;step&#34;
 [[agents.&#34;a{&#34;.llm]]
@@ -6190,12 +6608,16 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [[step.docs]]
 kind = &#34;agent&#34;
 description = &#34;Writes the docs.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 cwd = &#34;docs&#34;
 [agents.coder]
 lifetime = &#34;item&#34;
@@ -6211,7 +6633,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6227,12 +6651,18 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
 provider = &#34;codex&#34;
-config = { effort = { level = &#34;high&#34; } }</code></pre>
+config = {
+  effort = {
+    level = &#34;high&#34;
+  }
+}</code></pre>
 <p><code>brief.md</code>:</p>
 <pre><code class="language-markdown">Do it.</code></pre>
 <p><a id="format-llm-endpoint"></a><strong><code>llm-endpoint</code></strong>: An <code>openai-compatible</code> llm row has no <code>endpoint</code>, an <code>endpoint</code> is not an <code>http://</code> or <code>https://</code> URL, or a provider that takes no endpoint, such as an ACP harness, sets one. This file, with the files below, fails with <code>agents.coder.llm[0].endpoint: openai-compatible needs an endpoint, the base URL of the server</code>:</p>
@@ -6243,7 +6673,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6259,7 +6691,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6275,7 +6709,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6291,7 +6727,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6306,7 +6744,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [agents.coder]
 lifetime = &#34;step&#34;
 [[agents.coder.llm]]
@@ -6327,7 +6767,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;</code></pre>
 <p><a id="format-decision-model-name-required"></a><strong><code>decision-model-name-required</code></strong>: A step&#39;s <code>decision-model</code> has no <code>name</code>, or an empty one. This file fails with <code>step.d.decision-model.name: is required; name a [decision-models.&lt;name&gt;]</code>:</p>
@@ -6349,7 +6791,10 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34;, provider = &#34;jev&#34; }
+decision-model = {
+  name = &#34;triage&#34;,
+  provider = &#34;jev&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.triage.llm]]
@@ -6362,7 +6807,10 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34;, model = &#34;jev-1.14.0&#34; }
+decision-model = {
+  name = &#34;triage&#34;,
+  model = &#34;jev-1.14.0&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.triage.llm]]
@@ -6375,7 +6823,10 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34;, lifetime = &#34;run&#34; }
+decision-model = {
+  name = &#34;triage&#34;,
+  lifetime = &#34;run&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.triage.llm]]
@@ -6388,7 +6839,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.triage.llm]]
@@ -6397,7 +6850,9 @@ provider = &#34;jev&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;triage&#34; }
+agent = {
+  name = &#34;triage&#34;
+}
 [agents.triage]
 lifetime = &#34;step&#34;
 [[agents.triage.llm]]
@@ -6412,7 +6867,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [decision-models.triage]</code></pre>
@@ -6424,7 +6881,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.triage.llm]]
@@ -6437,7 +6896,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.triage.llm]]
@@ -6450,7 +6911,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;a{&#34; }
+decision-model = {
+  name = &#34;a{&#34;
+}
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
 [[decision-models.&#34;a{&#34;.llm]]
@@ -6466,7 +6929,9 @@ name = &#34;x&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 provider = &#34;jev&#34;
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
@@ -6654,11 +7119,17 @@ run = [&#34;true&#34;]</code></pre>
 <p><a id="format-when-not-bool"></a><strong><code>when-not-bool</code></strong>: <code>when</code> is known not to be true or false. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.when: is not a true or false expression</code>:</p>
 <pre><code class="language-toml">when = &#34;{{ inputs.title }}&#34;
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }</code></pre>
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}</code></pre>
 <p><a id="format-when-operand"></a><strong><code>when-operand</code></strong>: <code>!</code>, <code>&amp;&amp;</code> or <code>||</code> has an operand known not to be true or false. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.when: ! needs true or false, not a string</code>:</p>
 <pre><code class="language-toml">when = &#34;{{ !inputs.title }}&#34;
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }</code></pre>
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}</code></pre>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" rel="prev" href="#format-rules-for-references"><span>Previous</span>Rules for references</a><a class="next" rel="next" href="#format-rules-for-for_each"><span>Next</span>Rules for for_each</a></nav>
 </section>
@@ -6674,7 +7145,15 @@ kind = &#34;shell&#34;
 description = &#34;Runs list.&#34;
 run = [&#34;true&#34;]
 [step.list.outputs]
-files = { type = &#34;list&#34;, description = &#34;The files.&#34;, items = { path = { type = &#34;string&#34; } } }
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The files.&#34;,
+  items = {
+    path = {
+      type = &#34;string&#34;
+    }
+  }
+}
 [[step.lint]]
 kind = &#34;shell&#34;
 description = &#34;Runs lint.&#34;
@@ -6692,7 +7171,10 @@ run = [&#34;echo {{ each }}&#34;]</code></pre>
 <p><a id="format-for-each-not-list"></a><strong><code>for-each-not-list</code></strong>: <code>for_each</code> references something that is not a list. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.for_each: {{ inputs.title }} is not a list</code>:</p>
 <pre><code class="language-toml">for_each = &#34;{{ inputs.title }}&#34;
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }</code></pre>
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}</code></pre>
 <p><a id="format-for-each-outputs"></a><strong><code>for-each-outputs</code></strong>: A reference names one output of a for_each step, whose outputs are a list. This file fails with <code>step.b.run[0]: {{ steps.a.outputs.n }}: step &#34;a&#34; has for_each, so its outputs are a list of entries; iterate them with for_each</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6702,7 +7184,10 @@ kind = &#34;shell&#34;
 description = &#34;Runs list.&#34;
 run = [&#34;true&#34;]
 [step.list.outputs]
-files = { type = &#34;list&#34;, description = &#34;The files.&#34; }
+files = {
+  type = &#34;list&#34;,
+  description = &#34;The files.&#34;
+}
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
@@ -6710,7 +7195,10 @@ needs = [&#34;list&#34;]
 for_each = &#34;{{ steps.list.outputs.files }}&#34;
 run = [&#34;true&#34;]
 [step.a.outputs]
-n = { type = &#34;int&#34;, description = &#34;The n.&#34; }
+n = {
+  type = &#34;int&#34;,
+  description = &#34;The n.&#34;
+}
 [[step.b]]
 kind = &#34;shell&#34;
 description = &#34;Runs b.&#34;
@@ -6719,7 +7207,10 @@ run = [&#34;echo {{ steps.a.outputs.n }}&#34;]</code></pre>
 <p><a id="format-for-each-single"></a><strong><code>for-each-single</code></strong>: <code>for_each</code> is not one reference. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.for_each: must be one reference to a list, such as {{ steps.review.outputs.findings }}</code>:</p>
 <pre><code class="language-toml">for_each = &#34;files: {{ inputs.title }}&#34;
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }</code></pre>
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}</code></pre>
 <p><a id="format-no-such-item-field"></a><strong><code>no-such-item-field</code></strong>: A reference names an item field the items are known not to have. The example [<code>for-each-field</code>](#example-for-each-field) fails with <code>step.lint.run[0]: {{ each.name }}: the items have no field &#34;name&#34; (they have path)</code>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" rel="prev" href="#format-rules-for-when"><span>Previous</span>Rules for when</a><a class="next" rel="next" href="#format-rules-for-shell-quoting"><span>Next</span>Rules for shell quoting</a></nav>
@@ -6732,7 +7223,10 @@ title = { type = &#34;string&#34;, description = &#34;The title.&#34; }</code></
 spec_version = &#34;0.1.0&#34;
 name = &#34;x&#34;
 [inputs.static]
-title = { type = &#34;string&#34;, description = &#34;The title.&#34; }
+title = {
+  type = &#34;string&#34;,
+  description = &#34;The title.&#34;
+}
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
@@ -6757,7 +7251,9 @@ name = &#34;x&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 [[step.c]]
 kind = &#34;looprail&#34;
 description = &#34;Runs the child.&#34;
@@ -6777,7 +7273,9 @@ name = &#34;child&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 
 [agents.coder]
 lifetime = &#34;step&#34;
@@ -6804,7 +7302,9 @@ name = &#34;child&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Decides.&#34;
 state = &#34;s&#34;
-decision-model = { name = &#34;triage&#34; }
+decision-model = {
+  name = &#34;triage&#34;
+}
 
 [step.d.questions.ok]
 type = &#34;yes-no&#34;
@@ -6852,7 +7352,15 @@ kind = &#34;shell&#34;
 description = &#34;Runs plan.&#34;
 run = [&#34;true&#34;]
 [step.plan.outputs]
-changes = { type = &#34;list&#34;, description = &#34;The changes.&#34;, items = { hard = { type = &#34;bool&#34; } } }
+changes = {
+  type = &#34;list&#34;,
+  description = &#34;The changes.&#34;,
+  items = {
+    hard = {
+      type = &#34;bool&#34;
+    }
+  }
+}
 [[step.c]]
 kind = &#34;looprail&#34;
 description = &#34;Runs the child.&#34;
@@ -6860,8 +7368,12 @@ looprail = &#34;child.toml&#34;
 needs = [&#34;plan&#34;]
 for_each = &#34;{{ steps.plan.outputs.changes }}&#34;
 [[step.c.override]]
-match = { hard = true }
-agent = { command = [&#34;claude-agent-acp&#34;] }</code></pre>
+match = {
+  hard = true
+}
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}</code></pre>
 <p><code>child.toml</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6879,7 +7391,15 @@ kind = &#34;shell&#34;
 description = &#34;Runs plan.&#34;
 run = [&#34;true&#34;]
 [step.plan.outputs]
-changes = { type = &#34;list&#34;, description = &#34;The changes.&#34;, items = { hard = { type = &#34;bool&#34; } } }
+changes = {
+  type = &#34;list&#34;,
+  description = &#34;The changes.&#34;,
+  items = {
+    hard = {
+      type = &#34;bool&#34;
+    }
+  }
+}
 [[step.c]]
 kind = &#34;looprail&#34;
 description = &#34;Runs the child.&#34;
@@ -6887,7 +7407,9 @@ looprail = &#34;child.toml&#34;
 needs = [&#34;plan&#34;]
 for_each = &#34;{{ steps.plan.outputs.changes }}&#34;
 [[step.c.override]]
-match = { hard = true }</code></pre>
+match = {
+  hard = true
+}</code></pre>
 <p><code>child.toml</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6903,7 +7425,9 @@ kind = &#34;looprail&#34;
 description = &#34;Runs the child.&#34;
 looprail = &#34;child.toml&#34;
 [[step.c.override]]
-agent = { command = [&#34;claude-agent-acp&#34;] }</code></pre>
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}</code></pre>
 <p><code>child.toml</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6919,7 +7443,15 @@ kind = &#34;shell&#34;
 description = &#34;Runs plan.&#34;
 run = [&#34;true&#34;]
 [step.plan.outputs]
-changes = { type = &#34;list&#34;, description = &#34;The changes.&#34;, items = { hard = { type = &#34;bool&#34; } } }
+changes = {
+  type = &#34;list&#34;,
+  description = &#34;The changes.&#34;,
+  items = {
+    hard = {
+      type = &#34;bool&#34;
+    }
+  }
+}
 [[step.c]]
 kind = &#34;looprail&#34;
 description = &#34;Runs the child.&#34;
@@ -6927,8 +7459,12 @@ looprail = &#34;child.toml&#34;
 needs = [&#34;plan&#34;]
 for_each = &#34;{{ steps.plan.outputs.changes }}&#34;
 [[step.c.override]]
-match = { hard = [true] }
-agent = { command = [&#34;claude-agent-acp&#34;] }</code></pre>
+match = {
+  hard = [true]
+}
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}</code></pre>
 <p><code>child.toml</code>:</p>
 <pre><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6947,7 +7483,15 @@ kind = &#34;shell&#34;
 description = &#34;Runs plan.&#34;
 run = [&#34;true&#34;]
 [step.plan.outputs]
-changes = { type = &#34;list&#34;, description = &#34;The changes.&#34;, items = { hard = { type = &#34;bool&#34; } } }
+changes = {
+  type = &#34;list&#34;,
+  description = &#34;The changes.&#34;,
+  items = {
+    hard = {
+      type = &#34;bool&#34;
+    }
+  }
+}
 [[step.c]]
 kind = &#34;looprail&#34;
 description = &#34;Runs the child.&#34;
@@ -6955,8 +7499,12 @@ looprail = &#34;child.toml&#34;
 needs = [&#34;plan&#34;]
 for_each = &#34;{{ steps.plan.outputs.changes }}&#34;
 [[step.c.override]]
-match = { hard = true }
-agent = { command = [&#34;codex-acp&#34;] }
+match = {
+  hard = true
+}
+agent = {
+  command = [&#34;codex-acp&#34;]
+}
 [agents.coder]
 lifetime = &#34;item&#34;
 [[agents.coder.llm]]
@@ -6972,7 +7520,9 @@ name = &#34;child&#34;
 kind = &#34;agent&#34;
 description = &#34;Codes.&#34;
 brief = &#34;brief.md&#34;
-agent = { name = &#34;coder&#34; }</code></pre>
+agent = {
+  name = &#34;coder&#34;
+}</code></pre>
 <p><a id="format-override-step"></a><strong><code>override-step</code></strong>: An override sets anything but <code>match</code> and <code>agent</code>. The example [<code>looprail-override-step</code>](#example-looprail-override-step) fails with <code>step.change.override.kind: an override can only replace an agent; it cannot add, remove or reorder a step</code>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" rel="prev" href="#format-rules-for-shell-quoting"><span>Previous</span>Rules for shell quoting</a><a class="next" rel="next" href="#format-rules-for-limits"><span>Next</span>Rules for limits</a></nav>
@@ -6999,7 +7549,9 @@ name = &#34;x&#34;
 [[step.a]]
 kind = &#34;agent&#34;
 description = &#34;Runs a.&#34;
-agent = { command = [&#34;claude-agent-acp&#34;] }
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
 brief = &#34;briefs/missing.md&#34;</code></pre>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" rel="prev" href="#format-rules-for-limits"><span>Previous</span>Rules for limits</a><a class="next" rel="next" href="#format-proposals"><span>Next</span>Proposals</a></nav>
@@ -7301,8 +7853,17 @@ spec_version = &#34;0.1.0&#34;
 name = &#34;inputs&#34;
 
 [inputs.static]
-issue = { type = &#34;int&#34;, description = &#34;The number of the issue it fixes.&#34;, min = 1 }
-label = { type = &#34;enum&#34;, description = &#34;The label the pull request gets.&#34;, values = [&#34;bug&#34;, &#34;chore&#34;], default = &#34;bug&#34; }
+issue = {
+  type = &#34;int&#34;,
+  description = &#34;The number of the issue it fixes.&#34;,
+  min = 1
+}
+label = {
+  type = &#34;enum&#34;,
+  description = &#34;The label the pull request gets.&#34;,
+  values = [&#34;bug&#34;, &#34;chore&#34;],
+  default = &#34;bug&#34;
+}
 
 [inputs.derived]
 branch = &#34;{{ inputs.label }}/{{ inputs.issue }}&#34;
@@ -7358,8 +7919,13 @@ findings = {
     type = &#34;list&#34;,
     description = &#34;One item per problem.&#34;,
     items = {
-        title = { type = &#34;string&#34; },
-        line = { type = &#34;int&#34;, min = 1 }
+        title = {
+          type = &#34;string&#34;
+        },
+        line = {
+          type = &#34;int&#34;,
+          min = 1
+        }
     }
 }</code></pre>
 <h3 id="format-compatibility-lrp-0005">Compatibility (LRP-0005)</h3>
@@ -7441,12 +8007,19 @@ run = [&#34;go test ./...&#34;]</code></pre>
 <pre><code class="language-toml">[[step.code]]
 kind = &#34;agent&#34;
 description = &#34;An agent fixes the issue.&#34;
-agent = { provider = &#34;claude&#34;, model = &#34;opus&#34; }
+agent = {
+  provider = &#34;claude&#34;,
+  model = &#34;opus&#34;
+}
 brief = &#34;briefs/code.md&#34;
 idle_limit = &#34;2h&#34;
 
 [step.code.outputs]
-summary = { type = &#34;string&#34;, description = &#34;What the agent changed.&#34;, min_length = 1 }</code></pre>
+summary = {
+  type = &#34;string&#34;,
+  description = &#34;What the agent changed.&#34;,
+  min_length = 1
+}</code></pre>
 <h3 id="format-compatibility-lrp-0007">Compatibility (LRP-0007)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
@@ -7524,7 +8097,10 @@ name = {
 kind = &#34;agent-gate&#34;
 description = &#34;An agent reviews the change.&#34;
 needs = [&#34;code&#34;]
-agent = { provider = &#34;claude&#34;, model = &#34;sonnet&#34; }
+agent = {
+  provider = &#34;claude&#34;,
+  model = &#34;sonnet&#34;
+}
 brief = &#34;briefs/review.md&#34;
 accept = &#34;accept&#34;
 on_fail = &#34;code&#34;
@@ -7603,7 +8179,9 @@ provider = &#34;jev&#34;
 kind = &#34;decision-model&#34;
 description = &#34;Judges how risky the change is.&#34;
 needs = [&#34;code&#34;]
-decision-model = { name = &#34;judge&#34; }
+decision-model = {
+  name = &#34;judge&#34;
+}
 state = &#34;{{ steps.code.outputs.summary }}&#34;
 
 [step.route.questions.risk]
@@ -7725,7 +8303,9 @@ body = {
 kind = &#34;mcp&#34;
 description = &#34;Files the issue.&#34;
 command = [&#34;github-mcp-server&#34;, &#34;stdio&#34;]
-env = { GITHUB_TOOLSETS = &#34;issues&#34; }
+env = {
+  GITHUB_TOOLSETS = &#34;issues&#34;
+}
 tool = &#34;create_issue&#34;
 arguments = {
   owner = &#34;acme&#34;,
@@ -7771,8 +8351,13 @@ for_each = &#34;{{ steps.plan.outputs.tickets }}&#34;
 looprail = &#34;looprails/change.toml&#34;
 
 [[step.tickets.override]]
-match = { size = &#34;small&#34; }
-agent = { provider = &#34;claude&#34;, model = &#34;sonnet&#34; }</code></pre>
+match = {
+  size = &#34;small&#34;
+}
+agent = {
+  provider = &#34;claude&#34;,
+  model = &#34;sonnet&#34;
+}</code></pre>
 <h3 id="format-compatibility-lrp-0015">Compatibility (LRP-0015)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
@@ -7811,7 +8396,9 @@ lifetime = &#34;run&#34;
 [[agents.coder.llm]]
 provider = &#34;claude&#34;
 model = &#34;opus&#34;
-config = { effort = &#34;high&#34; }
+config = {
+  effort = &#34;high&#34;
+}
 
 [[agents.coder.llm]]
 provider = &#34;codex&#34;
@@ -7819,7 +8406,9 @@ provider = &#34;codex&#34;
 [[step.code]]
 kind = &#34;agent&#34;
 description = &#34;An agent fixes the issue.&#34;
-agent = { name = &#34;coder&#34; }
+agent = {
+  name = &#34;coder&#34;
+}
 brief = &#34;briefs/code.md&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0016">Compatibility (LRP-0016)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
@@ -7859,7 +8448,11 @@ description = &#34;Counts the open issues.&#34;
 run = [&#34;echo open=$(gh issue list --json number --jq length) &gt;&gt; \&#34;$LOOPRAIL_OUTPUTS\&#34;&#34;]
 
 [step.count.outputs]
-open = { type = &#34;int&#34;, description = &#34;How many issues are open.&#34;, min = 0 }</code></pre>
+open = {
+  type = &#34;int&#34;,
+  description = &#34;How many issues are open.&#34;,
+  min = 0
+}</code></pre>
 <h3 id="format-compatibility-lrp-0017">Compatibility (LRP-0017)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
@@ -7971,7 +8564,10 @@ kind = &#34;agent&#34;
 description = &#34;An agent fixes one finding.&#34;
 needs = [&#34;review&#34;]
 for_each = &#34;{{ steps.review.outputs.findings }}&#34;
-agent = { provider = &#34;claude&#34;, model = &#34;opus&#34; }
+agent = {
+  provider = &#34;claude&#34;,
+  model = &#34;opus&#34;
+}
 brief = &#34;briefs/fix.md&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0020">Compatibility (LRP-0020)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>

@@ -14,7 +14,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 ```
@@ -44,7 +46,10 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage", provider = "jev" }
+decision-model = {
+  name = "triage",
+  provider = "jev"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
@@ -61,7 +66,10 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage", model = "jev-1.14.0" }
+decision-model = {
+  name = "triage",
+  model = "jev-1.14.0"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
@@ -78,7 +86,10 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage", lifetime = "run" }
+decision-model = {
+  name = "triage",
+  lifetime = "run"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
@@ -95,7 +106,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
@@ -104,7 +117,9 @@ provider = "jev"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "triage" }
+agent = {
+  name = "triage"
+}
 [agents.triage]
 lifetime = "step"
 [[agents.triage.llm]]
@@ -127,7 +142,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [decision-models.triage]
@@ -143,7 +160,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
@@ -160,7 +179,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
@@ -177,7 +198,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "a{" }
+decision-model = {
+  name = "a{"
+}
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models."a{".llm]]
@@ -201,7 +224,9 @@ name = "x"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 provider = "jev"
 [step.d.questions.ok]
 type = "yes-no"

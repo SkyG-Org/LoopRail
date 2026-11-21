@@ -43,7 +43,10 @@ description = "Runs a."
 run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
-n = { type = "int", description = "The n." }
+n = {
+  type = "int",
+  description = "The n."
+}
 
 [[step.b]]
 kind = "shell"
@@ -103,7 +106,12 @@ spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
-mode = { type = "enum", description = "The mode.", values = ["fast", "full"], default = "full" }
+mode = {
+  type = "enum",
+  description = "The mode.",
+  values = ["fast", "full"],
+  default = "full"
+}
 
 [[step.test]]
 kind = "shell-gate"
@@ -127,7 +135,11 @@ spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
-mode = { type = "enum", description = "The mode.", values = ["fast", "full"] }
+mode = {
+  type = "enum",
+  description = "The mode.",
+  values = ["fast", "full"]
+}
 
 [[step.report]]
 kind = "shell"
@@ -148,7 +160,10 @@ spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
-n = { type = "int", description = "The n." }
+n = {
+  type = "int",
+  description = "The n."
+}
 
 [[step.report]]
 kind = "shell"
@@ -189,7 +204,15 @@ description = "Runs list."
 run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {
+    path = {
+      type = "string"
+    }
+  }
+}
 
 [[step.lint]]
 kind = "shell"
@@ -216,7 +239,15 @@ description = "Runs list."
 run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {
+    path = {
+      type = "string"
+    }
+  }
+}
 
 [[step.count]]
 kind = "shell"
@@ -226,7 +257,10 @@ for_each = "{{ steps.list.outputs.files }}"
 run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
-lines = { type = "int", description = "The lines." }
+lines = {
+  type = "int",
+  description = "The lines."
+}
 
 [[step.big]]
 kind = "shell"

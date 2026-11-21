@@ -45,18 +45,29 @@ spec_version = "0.1.0"
 name = "notify"
 
 [inputs.static]
-title = { type = "string", description = "The title of the note." }
+title = {
+  type = "string",
+  description = "The title of the note."
+}
 
 [[step.post]]
 kind = "api"
 description = "Creates the note."
 method = "POST"
 url = "https://notes.example.com/api/notes"
-headers = { Authorization = "Bearer {{ env.NOTES_TOKEN }}" }
-body = { title = "{{ inputs.title }}", pinned = true }
+headers = {
+  Authorization = "Bearer {{ env.NOTES_TOKEN }}"
+}
+body = {
+  title = "{{ inputs.title }}",
+  pinned = true
+}
 
 [step.post.outputs]
-id = { type = "string", description = "The new note's id." }
+id = {
+  type = "string",
+  description = "The new note's id."
+}
 
 [[step.show]]
 kind = "shell"
