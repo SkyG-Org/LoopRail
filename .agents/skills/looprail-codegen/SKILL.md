@@ -1,6 +1,6 @@
 ---
 name: looprail-codegen
-description: Use when a change to the LoopRail repo touches the looprail file format, its load rules, the --std protocol, or the MCP tools. These files are generated, never edited by hand; this skill points to the doc that says which generator rewrites which.
+description: Use when a change to the LoopRail repo touches the looprail file format, its load rules, the --std protocol, the MCP tools, or the telemetry events. These files are generated, never edited by hand; this skill points to the doc that says which generator rewrites which.
 ---
 
 # Generated files
@@ -9,5 +9,7 @@ description: Use when a change to the LoopRail repo touches the looprail file fo
 2. Change the source, never the output.
 3. Run `looprail-dev gen`, and commit what it rewrites.
 4. Run `looprail-dev gen --check` before you push.
+
+The telemetry events, their fields and the error classes are a generated table too, in `docs/telemetry.md`: change the structs and `desc` tags in `internal/telemetry/events.go`.
 
 A change to the file format also needs a proposal: see "Which doc to update" in the same doc.

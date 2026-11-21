@@ -18,7 +18,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [<page> | --all | --json]
-looprail telemetry <off|on|status|show>
+looprail telemetry <off | on | status | show>
 looprail version
 ```
 
@@ -29,6 +29,7 @@ looprail version
 | `run`, `mcp` | [Running a looprail](running.md) |
 | `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
 | `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
+| `telemetry` | [Telemetry](telemetry.md) |
 | the rest | this page |
 
 ## Arguments of run
@@ -55,7 +56,7 @@ Flags and the two arguments can come in any order.
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
 
-`telemetry` exits 2 on a usage error: a missing or bad subcommand or flag.
+`telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
 
 Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
@@ -95,7 +96,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - Fields may be added later. None is renamed or removed.
 - An empty array is `[]`, never `null`.
 - The warnings go to stderr.
-- Without `--json`, the first run on a terminal prints the anonymous-usage telemetry notice on stderr (turn it off with `LOOPRAIL_TELEMETRY=off`).
+- Without `--json`, it can print the [telemetry notice](telemetry.md#the-first-run-notice) on stderr.
 
 ## render
 
@@ -159,23 +160,6 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 | `spec --json` | The format as a JSON Schema.                                   |
 
 The error for a page that does not exist names the pages.
-
-## telemetry
-
-`telemetry` controls the usage telemetry.
-
-| Call               | What it does |
-| ------------------ | ------------ |
-| `telemetry off`    | Sets the switch in `~/.looprail/telemetry/config.json` and prints the resulting state. |
-| `telemetry on`     | Does the same. It prints `Telemetry is still off: <reason>.` when another switch keeps it off: a non-release build, `LOOPRAIL_TELEMETRY=off`, `DO_NOT_TRACK=1`, or the collector disabling the version. |
-| `telemetry status` | Prints whether telemetry is on, the switch that decided it and the install's ID. |
-| `telemetry show`   | Prints the queued events as they would be sent. |
-
-- Exit 0 on success, 1 when the config can't be written, 2 for a missing or bad subcommand or flag.
-- `hook`, `statusline` and `telemetry` start no sender and record nothing.
-- Every other command records a `command` event: its name, exit code and duration, and the page for `spec`.
-- Invalid files and invocations record `error` events. Panics are recorded too.
-- No arguments or file contents are recorded.
 
 ## version
 
