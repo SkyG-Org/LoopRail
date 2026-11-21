@@ -6,8 +6,10 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command"}'
 #   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command", "base": "origin/next"}'
-# plan-waves.toml scopes the task into waves of tasks, each easy or hard,
-# that touch no file in common within a wave. start makes the work branch,
+# prepare names the scope folder, in this run's folder, and plan-waves.toml
+# scopes the task there into waves of tasks, each easy or hard, that touch no
+# file in common within a wave, so runs at the same time never read each
+# other's plan. start makes the work branch,
 # branch or feature/<the plan's title as a slug>, and its worktree from base,
 # the branch on origin to start from, or keeps the worktree the branch has.
 # next picks the first wave not yet merged, and w runs parallel-implement.toml
@@ -58,16 +60,27 @@ llm = [
   { provider = "grok", model = "grok-4.7", config = { reasoning_effort = "high" } },
 ]
 
+[[step.prepare]]
+kind = "shell"
+description = "Names the scope folder, in this run's folder, that plan-waves plans the task in."
+run = ["looprail-dev wave prepare {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
+
+[step.prepare.outputs]
+dir = { type = "string", description = "The scope folder's absolute path.", min_length = 1 }
+items = { type = "list", description = "One item with the task and the scope folder, which plan-waves takes as inputs.", items = { task = { type = "string" }, scope_dir = { type = "string" } } }
+
 [[step.scope]]
 kind = "looprail"
 description = "A Fable planner scopes the task into waves of easy and hard tasks that can be worked on at the same time."
+needs = ["prepare"]
+for_each = "{{ steps.prepare.outputs.items }}"
 looprail = ".agents/looprails/plan-waves.toml"
 
 [[step.start]]
 kind = "shell"
 description = "Makes the work branch and its worktree from the starting branch, and saves the plan and the task in it."
-needs = ["scope"]
-run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} > $LOOPRAIL_OUTPUTS"]
+needs = ["prepare", "scope"]
+run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} --scope {{ steps.prepare.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
 
 [step.start.outputs]
 branch = { type = "string", description = "The work branch the waves merge into.", min_length = 1 }

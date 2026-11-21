@@ -119,7 +119,7 @@ looprail = "child.toml"
 			defer cancel()
 			// On the CI runner the zygote's children never ping the browser, so
 			// without --no-zygote Chromium can't start its GPU process and aborts.
-			args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--user-data-dir=" + filepath.Join(dir, "profile-"+size), "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom"}
+			args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--disable-extensions", "--user-data-dir=" + filepath.Join(dir, "profile-"+size), "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom"}
 			if dest := os.Getenv("LOOPRAIL_SCREENSHOTS"); dest != "" {
 				args = append(args, "--screenshot="+filepath.Join(dest, "looprail-"+size+".png"))
 			}

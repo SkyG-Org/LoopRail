@@ -142,7 +142,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - Ctrl-C stops watching, with exit 130, and never stops the run.
 - `--web` and `--web2` read the run folders and their `logs/` about once a second, without the run's lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from `logs/`.
 - `--web2` shows what `run --web2` shows for the run, with its limits as of the run's last change. It lacks only what `logs/` does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.
-- `--web2` shows a question where `run --web2` does, marked to be answered where the run was started. `--web` shows it as a line under its step.
+- `--web2` shows a question where `run --web2` does, marked to be answered where the run was started. A failure's card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. `--web` shows a question as a line under its step.
 - `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
 - Answer a question where the run was started.
 

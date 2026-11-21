@@ -183,6 +183,12 @@ func (fd *feed) poll(dir string) {
 			if json.Unmarshal(r.Data, &d) == nil {
 				fd.w.Answered(r.Step + " " + d.ID)
 			}
+		case r.Kind == logs.KindOutput:
+			// The run page hears a command's output a line at a time, as
+			// it comes, and a record holds a piece of it.
+			for line := range strings.Lines(r.Text) {
+				fd.w.Live(r.Step, r.Item, engine.LiveLog, strings.TrimRight(line, "\r\n"))
+			}
 		default:
 			if kind, text, ok := liveOf(r); ok {
 				fd.w.Live(r.Step, r.Item, kind, text)
@@ -200,8 +206,10 @@ func (fd *feed) question(r logs.Record) {
 		return
 	}
 	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices}
-	if d.Failure != "" {
-		q.Failure = &engine.Failure{Error: d.Failure}
+	f := engine.Failure{Error: d.Failure, Output: d.Output, Log: d.Log, Summary: d.Summary,
+		Reply: d.Reply, SessionError: d.SessionError}
+	if f != (engine.Failure{}) {
+		q.Failure = &f
 	}
 	fd.w.Asked(r.Step+" "+d.ID, q)
 }

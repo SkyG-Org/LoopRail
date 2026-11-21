@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ .Title }} - looprail</title>
+<link rel="icon" href="{{ .Favicon }}">
 <script>{{ .ThemeJS }}</script>
 <style>{{ .CSS }}</style>
 <script>{{ .JS }}</script>{{ if .Live }}
@@ -24,19 +25,6 @@
 <symbol id="icon-mcp" viewBox="0 0 16 16"><path d="M5.5 2v3M10.5 2v3M4 5h8v2.5a4 4 0 0 1-8 0zM8 11.5v3"/></symbol>
 <symbol id="icon-looprail" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"/></symbol>
 </svg>
-<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
-<defs>
-<marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto">
-<path class="arrow" d="M 0 0 L 8 4 L 0 8 z"/>
-</marker>
-<marker id="arrow-fail" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto">
-<path class="arrow fail" d="M 0 0 L 8 4 L 0 8 z"/>
-</marker>
-<marker id="arrow-hot" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
-<path class="arrow hot" d="M 0 0 L 8 4 L 0 8 z"/>
-</marker>
-</defs>
-</svg>
 <div class="build-version">looprail {{ .Version }}</div>
 <header class="top">
 {{- with .Folder }}
@@ -53,10 +41,6 @@
 {{- end }}
 </div>
 {{- end }}
-<nav class="workspace-nav js-only" aria-label="Views">
-<button class="btn" data-mode="line">Line</button>
-<button class="btn" data-mode="graph">Graph</button>
-</nav>
 <button class="btn theme-toggle js-only" id="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
@@ -128,28 +112,8 @@
 </ul>
 <p class="empty nomatch" hidden>No step matches.</p>
 </nav>
-<main class="stage" aria-label="Graph of the steps of {{ .Root.Name }}">
-<div class="stagehead"><button class="btn panebtn js-only" type="button" data-pane="graph" aria-pressed="true" title="Hide Graph" aria-label="Hide Graph"><svg class="paneic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.2" cy="8" r="1.2"/><circle cx="10.8" cy="8" r="1.2"/><path d="M6.4 8h3.2"/></svg></button>
-<div class="legend" aria-label="Legend">
-{{- range .Kinds }}<span class="lg {{ .Class }}">{{ template "icon" . }}{{ .Kind }}</span>{{ end }}
-<span class="lg"><i class="ln"></i>needs</span>
-<span class="lg"><i class="ln fail"></i>on_fail</span>
-</div></div>
-<div class="graph-tools"><button class="btn js-only" type="button" data-panel aria-expanded="true">Hide steps</button><button class="btn" data-graph="fit">Fit</button><button class="btn" data-graph="in" aria-label="Zoom in">+</button><button class="btn" data-graph="out" aria-label="Zoom out">−</button><button class="btn" data-graph="focus">Focus selection</button><button class="btn" data-graph="parent">Parent group</button><button class="btn js-only" data-graph="step" disabled>Step view</button></div>
-<div class="graph" tabindex="-1">
-<svg class="flow" viewBox="0 0 {{ .Flow.VW }} {{ .Flow.VH }}" width="{{ .Flow.VW }}" height="{{ .Flow.VH }}" data-layout="{{ .Flow.Layout }}" role="group" aria-label="The steps of {{ .Root.Name }}">
-<g transform="translate({{ .Flow.Pad }},{{ .Flow.Pad }})">
-{{- template "flow" .Flow }}
-</g>
-</svg>
-</div>
-</main>
-<div class="side">
-<button class="btn panebtn js-only" type="button" data-pane="right" aria-pressed="true" title="Hide Details" aria-label="Hide Details"><svg class="paneic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg></button>
-</div>
 <aside class="detail js-only" aria-label="Selected step">
-<button class="btn panebtn js-only" type="button" data-pane="right" aria-pressed="true" title="Hide Details" aria-label="Hide Details"><svg class="paneic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg></button>
-<button class="btn detail-back" type="button">‹ Back</button><div class="panel"></div>
+<div class="detail-tools"><button class="btn detail-back" type="button">‹ Back</button><button class="btn" type="button" data-panel aria-expanded="false">Show steps</button></div><div class="panel"></div>
 <p class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>k</kbd> <kbd>j</kbd> step through, <kbd>Esc</kbd> goes back to the list, <kbd>/</kbd> filters the steps.</p>
 </aside>
 </div>
@@ -157,6 +121,9 @@
 <h2 class="cardshead">Steps{{ if $.Folder }} of {{ .Root.Name }}{{ end }}</h2>
 {{- range .Cards }}{{ template "card" . }}{{ end }}
 </section>
+<ol class="stepdata" hidden>
+{{- template "steps" .Flow }}
+</ol>
 </div>
 {{- end }}
 <section class="railhost" aria-label="The steps as one line">
@@ -189,54 +156,12 @@
 <p class="foot">{{ if .Live }}Served by looprail run --web2{{ else }}Rendered by looprail render{{ end }}{{ if .Folder }} from the folder {{ .Folder.Path }}{{ else }}{{ range .Views }}{{ with .Root.Path }} from {{ . }}{{ end }}{{ end }}{{ end }}.</p>
 </body>
 </html>
-{{- define "flow" }}
-<g class="fl" transform="translate({{ .OX }},{{ .OY }})">
-{{- range .Edges }}
-<path class="e {{ .Class }}" data-from="{{ .From }}" data-to="{{ .To }}" d="{{ .D }}" marker-end="url(#arrow{{ if eq .Class "fail" }}-fail{{ end }})"/>
+{{- define "steps" }}
+{{- range .Nodes }}
+<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Card.Path }} data-path="{{ . }}"{{ end }}{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .Card.ForEach }} data-foreach{{ end }}>
+{{- with .Flow }}{{ if .Nodes }}<ol>{{ template "steps" . }}
+</ol>{{ end }}{{ end }}</li>
 {{- end }}
-{{- range .Labels }}
-<text class="elabel" x="{{ .X }}" y="{{ .Y }}">{{ .Text }}</text>
-{{- end }}
-{{- range .Nodes }}{{ template "node" . }}{{ end }}
-</g>
-{{- end }}
-{{- define "node" }}
-<g class="node {{ .Class }}{{ if .Flow }} nest{{ end }}" transform="translate({{ .X }},{{ .Y }})" data-id="{{ .ID }}"{{ with .Card.Path }} data-path="{{ . }}"{{ end }} data-reads="{{ range .Card.Keys }}{{ . }} {{ end }}"{{ with .Card.Inputs }} data-inputs="{{ range . }}{{ . }} {{ end }}"{{ end }} data-layer="{{ .Layer }}" data-w="{{ .BW }}" data-h="{{ .BH }}"{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ with .Fail }} data-fail="{{ . }}" data-fail-label="{{ $.FailLabel }}"{{ end }} data-kind="{{ .Kind }}"{{ with .Card.ForEach }} data-foreach{{ end }} tabindex="0" role="button" aria-label="{{ .Name }}, {{ .Kind }}">
-<title>{{ .Name }}{{ with .Card.Description }}: {{ . }}{{ end }}</title>
-{{ template "shape" . }}
-<a href="#{{ .ID }}" tabindex="-1"><text class="nname" x="{{ .TX }}" y="{{ .NameY }}">{{ .Name }}</text></a>
-<use class="ic kic" href="#{{ .Card.Icon }}" x="{{ .TX }}" y="{{ .IconY }}" width="13" height="13"/>
-<text class="nkind" x="{{ .TX }}" dx="18" y="{{ .KindY }}">{{ .Kind }}</text>
-{{- with .Card.ForEach }}
-<use class="ic fic" href="#icon-foreach" x="{{ $.ForEachX }}" y="{{ $.ForEachY }}" width="13" height="13"><title>for_each {{ . }}</title></use>
-{{- end }}
-{{- with .Note }}
-<text class="nnote" x="{{ $.TX }}" y="{{ $.NoteY }}">{{ . }}</text>
-{{- end }}
-{{- with .Flow }}
-<g class="toggle js-only" transform="translate({{ $.ToggleX }},7)" tabindex="0" role="button" aria-expanded="true" aria-label="Close the looprail {{ $.Name }} runs">
-<title>Open or close the looprail it runs</title>
-<rect class="tbox" width="20" height="20" rx="5"/>
-<g class="ic-open"><rect x="3" y="5" width="5" height="5" rx="1"/><rect x="12" y="5" width="5" height="5" rx="1"/><path d="M 8 7.5 L 12 7.5 M 14.5 10 C 14.5 15.5 5.5 15.5 5.5 10"/></g>
-<path class="ic-close" d="M 5.5 10 L 14.5 10"/>
-</g>
-<g class="sub" transform="translate({{ $.FX }},{{ $.FY }})">
-{{- template "flow" . }}
-</g>
-{{- end }}
-</g>
-{{- end }}
-{{- define "shape" }}
-{{- if eq .Shape "agent" -}}
-<rect class="box" width="{{ .W }}" height="{{ .H }}" rx="2"/><path class="cap" d="{{ .Cap }}"/><g class="eye"><circle class="white" cx="{{ .EyeX }}" cy="{{ .EyeY }}" r="10"/><circle class="pupil" cx="{{ .PupilX }}" cy="{{ .PupilY }}" r="4.2"/></g>
-{{- else if eq .Shape "shield" -}}
-<path class="box" d="{{ .Shield }}"/>
-{{- else if eq .Shape "door" -}}
-<rect class="box" width="{{ .W }}" height="{{ .H }}" rx="2"/><rect class="door-panel" x="10" y="44" width="{{ .DoorPanelW }}" height="18" rx="3"/><rect class="door-panel" x="10" y="72" width="{{ .DoorPanelW }}" height="18" rx="3"/><circle class="door-knob" cx="{{ .KnobX }}" cy="67" r="3.5"/><rect class="door-step" x="-7" y="{{ .H }}" width="{{ .DoorStepW }}" height="5" rx="2.5"/>
-{{- else -}}
-<rect class="box" width="{{ .W }}" height="{{ .H }}" rx="{{ if eq .Kind "looprail" }}4{{ else }}3{{ end }}"/>
-{{- end }}
-{{- if .Badge }}<g class="shield" transform="translate({{ .BadgeX }},0)"><path class="plate" d="M118 6.5l7.5 2.6v5.4c0 4.8-3.2 8-7.5 9.6-4.3-1.6-7.5-4.8-7.5-9.6v-5.4z"/><path class="tick" d="M114.6 15.2l2.5 2.5 4.3-4.8"/></g>{{ end }}
 {{- end }}
 {{- define "outline" }}
 {{- range . }}

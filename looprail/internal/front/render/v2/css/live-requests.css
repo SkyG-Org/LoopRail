@@ -1,5 +1,5 @@
 /* What the run asks on the live page: #requests, a card per open request
-   at the top of the Line and the Graph view, and the failure modal, a
+   at the top of the Line and of a step's details, and the failure modal, a
    sheet up from the bottom on a phone and centred on a desktop, as the
    chooser is. A state colour marks an edge only, never text. */
 .requests { flex: none; padding: .75rem 1.25rem .9rem; background: var(--panel); border-bottom: 1px solid var(--line) }
@@ -64,7 +64,7 @@ textarea.lrq-input, .lrq-box { resize: vertical; min-height: 4.5rem }
 .lrq-x { flex: none; width: 44px; height: 44px; padding: 0 }
 .lrq-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
 .lrq-mbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.1rem 1.2rem; overflow-wrap: anywhere }
-.lrq-mbody h3 { margin: .9rem 0 .35rem; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.lrq-mbody h3, .lrq.is-elsewhere h3 { margin: .9rem 0 .35rem; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
 .lrq-mbody .lrq-label { margin-top: .9rem }
 .lrq-mbody .lrq-msg { margin-top: .5rem }
 .lrq-err { border-left: 3px solid var(--st-failed) }

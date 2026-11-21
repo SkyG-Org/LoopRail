@@ -16,13 +16,14 @@
 //
 // The page comes in two designs drawn from the same model and layout:
 // Classic, which render and run --web have always drawn, and V2, whose
-// template, styles and scripts live in v2/. V2 gives each kind of step a
-// shape, opens a looprail on a Line view that draws it top to bottom, and
-// has a chooser to move between a folder's looprails and a light and dark
-// theme. Its scripts are split by job, so another page can reuse them:
-// kit.js draws the shapes, line.js the Line view, door.js the inputs door,
-// chooser.js the chooser, theme.js the theme button, markdown.js a brief,
-// and page.js routes between the views. Its live page adds the scripts whose
+// template, styles and scripts live in v2/. V2 draws no graph: it opens a
+// looprail on a Line view that draws it top to bottom, with a shape for
+// each kind of step, shows a step's detail beside the list of its steps,
+// and has a chooser to move between a folder's looprails and a light and
+// dark theme. Its scripts are split by job, so another page can reuse
+// them: kit.js draws the kinds, line.js the Line view, chooser.js the
+// chooser, theme.js the theme button, markdown.js a brief, and page.js
+// routes between the views. Its live page adds the scripts whose
 // names start with live: live.js follows the run and holds its state, and
 // the others paint that state on the views.
 package render

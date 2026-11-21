@@ -104,8 +104,10 @@
     e.replaceChildren();
     e.className = 'lrq lrq-' + r.kind + (isFailure(r) ? ' is-failure' : '') + (answerable(r) ? '' : ' is-elsewhere');
     if (!answerable(r)) {
-      if (isFailure(r)) e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
-      else e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
+      if (isFailure(r)) {
+        e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
+        failureDetails(e, r.failure || {});
+      } else e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
       return;
     }
@@ -335,6 +337,17 @@
     body.append(el('h3', '', title), el('pre', cls || 'lrq-pre', text));
   }
 
+  // failureDetails adds what the failure f carries besides its error to
+  // body: the failure modal shows them, and so does the card of a failure
+  // answered elsewhere, which opens no modal.
+  function failureDetails(body, f) {
+    section(body, 'Explanation', typeof f.summary === 'string' && f.summary);
+    section(body, 'The agent replied', typeof f.reply === 'string' && f.reply);
+    section(body, 'The agent\'s session failed', typeof f.session_error === 'string' && f.session_error, 'lrq-pre lrq-err');
+    section(body, 'The end of its output', typeof f.output === 'string' && f.output);
+    if (typeof f.log === 'string' && f.log) { var lp = el('p', 'lrq-meta', 'The full log is in '); lp.append(el('code', '', f.log)); body.append(lp); }
+  }
+
   function drawFailure(r) {
     var v = live.step(r.step), f = r.failure || {};
     var shut = el('button', 'btn lrq-x');
@@ -357,11 +370,7 @@
     var err = el('pre', 'lrq-pre lrq-err', failureText(r) || 'The step left no error.');
     err.id = 'lrq-error';
     body.append(err);
-    section(body, 'Explanation', typeof f.summary === 'string' && f.summary);
-    section(body, 'The agent replied', typeof f.reply === 'string' && f.reply);
-    section(body, 'The agent\'s session failed', typeof f.session_error === 'string' && f.session_error, 'lrq-pre lrq-err');
-    section(body, 'The end of its output', typeof f.output === 'string' && f.output);
-    if (typeof f.log === 'string' && f.log) { var lp = el('p', 'lrq-meta', 'The full log is in '); lp.append(el('code', '', f.log)); body.append(lp); }
+    failureDetails(body, f);
     var acts = el('div', 'lrq-acts');
     choiceButtons(r, acts, body);
     body.append(acts, message());
