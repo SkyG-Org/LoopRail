@@ -76,24 +76,7 @@ a.wf:hover { border-color: var(--accent); transform: translateY(-1px) }
 .errors { font-size: .78rem; max-height: 14rem; overflow: auto }
 
 .app { padding: 0 1.25rem }
-.stage { min-width: 0 }
-.stagehead { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem }
-.stagehead > .panebtn { margin-bottom: 0; flex: none }
-.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; padding: 0 .2rem; font-size: .8rem; color: var(--muted) }
-.lg { display: inline-flex; align-items: center; gap: .4rem }
-.lg .ln { display: inline-block; width: 1.4rem; border-top: 1px solid var(--edge) }
-.lg .ln.fail { border-top: 1px dashed var(--fail) }
-.graph {
-  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: .75rem;
-  scrollbar-width: thin; overscroll-behavior: contain;
-}
-.js .graph { cursor: grab }
-.graph.drag { cursor: grabbing; user-select: none }
-.graph-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem }
-.graph-tools select {
-  min-width: 0; max-width: 100%; text-overflow: ellipsis; font: 500 .88rem/1.4 var(--sans); color: var(--fg);
-  background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 0 .8rem;
-}
+.detail-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem }
 
 .outline, .detail { font-size: .9rem }
 .filterbar { position: sticky; top: 0; z-index: 1; padding: .1rem .1rem .6rem; background: var(--bg) }
@@ -135,8 +118,7 @@ kbd {
 
 .card, .panel > .overview { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 1.1rem 1.2rem 1.2rem; margin: 1rem 0 }
 .card { border-top: 4px solid var(--kf, var(--line)) }
-.panel > .card, .panel > .overview, .sidecard > .card { margin: 0; max-width: none; display: block }
-.sidecard { margin-bottom: .7rem }
+.panel > .card, .panel > .overview { margin: 0; max-width: none; display: block }
 .card .secs { display: block }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .3rem; font-size: .78rem; color: var(--muted); margin: -.2rem 0 .5rem -.3rem }
 .crumbs a { text-decoration: none; padding: .05rem .3rem; border-radius: 3px }
@@ -206,15 +188,8 @@ dd .note { font-size: .85rem }
 .md pre { padding: .6rem; overflow: auto; background: var(--bg); border-radius: 3px }
 .md .ph, .md code .ph { background: color-mix(in srgb, var(--accent) 20%, transparent); border-radius: 3px; font-family: var(--mono) }
 
-/* The views: Line, or the graph workspace of the step list, the graph and,
-   beside it, the step picked. */
-.js .workspace-nav { display: flex !important; gap: .35rem; flex-wrap: wrap; align-items: center }
-.workspace-nav [aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+/* The detail view: the step list and, beside it, the step picked. */
 .btn, button, input, select, textarea, .entry, summary, .crumbs a { min-height: 44px }
-.js .stage { display: flex; flex-direction: column }
-.js .stage > * { min-width: 0 }
-.js .graph { display: flex; flex: 1; max-height: none; min-height: 15rem }
-.js .view:not([data-mode="graph"]) .side { display: none }
 .js .view:not([data-mode="detail"]) .detail { display: none !important }
 .js body[data-panel="hidden"] .outline { display: none !important }
 .scrim { display: none }
@@ -231,17 +206,13 @@ dd .note { font-size: .85rem }
   .top { padding: .65rem .8rem }
   .top .path { display: none }
   .title { flex-basis: 100% }
-  .workspace-nav { flex: 1 1 0; min-width: 0 }
-  .workspace-nav .btn { flex: 1; justify-content: center }
   .js .app { display: flex; flex-direction: column; gap: 1rem; padding: .75rem }
-  /* The step list is a drawer over the graph. */
+  /* The step list is a drawer over the details. */
   .js .outline {
     position: fixed; z-index: 20; top: 0; bottom: 0; left: 0; width: min(21rem, 86vw); overflow: auto;
     padding: .75rem; background: var(--bg); border-right: 1px solid var(--line); overscroll-behavior: contain;
   }
   .scrim { display: block; position: fixed; inset: 0; z-index: 19; background: color-mix(in srgb, var(--ink) 35%, transparent) }
-  .js .view[data-mode="graph"] .graph { height: 65vh; flex: auto }
-  .js .view[data-mode="detail"] .graph { height: 40vh; flex: auto }
   .tree ul { margin-left: .35rem }
   .entry { flex-wrap: wrap; gap: .25rem }
   .entry .nm { white-space: normal; overflow-wrap: anywhere }
@@ -256,18 +227,15 @@ dd .note { font-size: .85rem }
   .js .view { flex: 1; min-height: 0; display: flex }
   .js .app {
     flex: 1; min-height: 0; min-width: 0; display: grid; gap: 1rem 1.25rem; padding: 1rem 1.25rem;
-    grid-template-columns: 15rem minmax(0, 3fr) minmax(18rem, 1fr); grid-template-rows: minmax(0, 1fr);
-    grid-template-areas: "outline stage right";
+    grid-template-columns: 15rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "outline right";
   }
-  .js .view[data-mode="detail"] .app { grid-template-columns: 15rem minmax(0, 1.4fr) minmax(22rem, 1fr) }
+  /* A hidden step list shrinks to a strip with its Show button. */
+  body[data-hide~="left"] .app { grid-template-columns: 2.75rem minmax(0, 1fr) }
   .js .outline { grid-area: outline; min-height: 0; overflow: auto; scrollbar-width: thin; padding-right: .2rem }
-  .js .stage { grid-area: stage; min-height: 0 }
-  .js .side, .js .detail { grid-area: right; min-height: 0; overflow: auto; scrollbar-width: thin; padding: 0 .2rem .5rem 0 }
+  .js .detail { grid-area: right; min-height: 0; overflow: auto; scrollbar-width: thin; padding: 0 .2rem .5rem 0 }
   .js body[data-panel="hidden"] .outline { display: block !important }
-  body[data-hide~="left"] .outline > :not(.panebtn), body[data-hide~="graph"] .stage > :not(.stagehead), body[data-hide~="graph"] .stagehead > .legend,
-  body[data-hide~="right"] .side > :not(.panebtn), body[data-hide~="right"] .detail > :not(.panebtn) { display: none !important }
-  body[data-hide~="left"][data-hide~="graph"] .stage { grid-area: outline; padding-top: calc(44px + .5rem) }
-  body[data-hide~="right"][data-hide~="graph"]:not([data-hide~="left"]) .stage { grid-area: right; padding-top: calc(44px + .5rem) }
-  body[data-hide~="left"] .outline, body[data-hide~="graph"] .stage, body[data-hide~="right"] .side, body[data-hide~="right"] .detail { pointer-events: none }
-  body[data-hide] .panebtn { pointer-events: auto }
+  body[data-hide~="left"] .outline > :not(.panebtn) { display: none !important }
+  /* The step list's own button shows and hides it on a desktop. */
+  .detail-tools [data-panel] { display: none }
 }

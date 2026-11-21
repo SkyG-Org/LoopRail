@@ -223,8 +223,6 @@ type builder struct {
 	base  string
 	// live gives each card its Path.
 	live bool
-	// shapes gives each box the shape of its kind, as the V2 page draws it.
-	shapes bool
 }
 
 type unit struct {
@@ -245,7 +243,6 @@ func newBuilder(base string) *builder {
 
 func newDoc(f *spec.File, d Design) *doc {
 	b := newBuilder(".")
-	b.shapes = d == V2
 	out := d.doc(f.Name)
 	out.Views = []*view{b.view(f, overviewID, "step-")}
 	return out
@@ -262,7 +259,6 @@ func (d Design) doc(title string) *doc {
 func newLiveDoc(f *spec.File, base string, d Design) *doc {
 	b := newBuilder(base)
 	b.live = true
-	b.shapes = d == V2
 	out := d.doc(f.Name)
 	out.Views = []*view{b.view(f, overviewID, "step-")}
 	out.Live = true
@@ -283,7 +279,6 @@ type Entry struct {
 
 func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
 	b := newBuilder(base)
-	b.shapes = design == V2
 	ids := make([]string, len(entries))
 	for i, e := range entries {
 		if e.File == nil {
@@ -412,7 +407,7 @@ func (b *builder) looprail(f *spec.File, prefix, path string, crumbs []link) *un
 		u.cards = append(u.cards, children[i].cards...)
 	}
 	sc.wire(cards, children)
-	u.Flow, u.Items = picture(f, b.inputsCard(sc, crumbs, prefix), cards, children, b.shapes)
+	u.Flow, u.Items = picture(f, b.inputsCard(sc, crumbs, prefix), cards, children)
 	return u
 }
 
@@ -491,7 +486,7 @@ func withInputs(steps []*spec.Step) []*spec.Step {
 	return out
 }
 
-func picture(f *spec.File, inputs *card, cards []*card, children []*unit, shapes bool) (*flow, []*item) {
+func picture(f *spec.File, inputs *card, cards []*card, children []*unit) (*flow, []*item) {
 	steps := f.Steps
 	nodes := make([]*gnode, 0, len(cards)+1)
 	owner := make(map[*gnode]int, len(cards)+1)
@@ -510,11 +505,6 @@ func picture(f *spec.File, inputs *card, cards []*card, children []*unit, shapes
 		}
 		nodes = append(nodes, n)
 		owner[n] = i
-	}
-	if shapes {
-		for _, n := range nodes {
-			n.shape()
-		}
 	}
 	fl := layout(steps, nodes)
 	var items []*item

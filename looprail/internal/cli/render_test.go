@@ -349,9 +349,11 @@ func TestRenderShowsReadsAndUsedBy(t *testing.T) {
 }
 
 var (
-	hrefRE = regexp.MustCompile(`href="([^"]*)"`)
-	idRE   = regexp.MustCompile(` id="([^"]*)"`)
-	urlRE  = regexp.MustCompile(`url\(([^)]*)\)`)
+	// faviconRE is the page's icon, a data URL the page carries itself.
+	faviconRE = regexp.MustCompile(`<link rel="icon" href="data:image/svg[^"]*">`)
+	hrefRE    = regexp.MustCompile(`href="([^"]*)"`)
+	idRE      = regexp.MustCompile(` id="([^"]*)"`)
+	urlRE     = regexp.MustCompile(`url\(([^)]*)\)`)
 )
 
 func TestRenderIsSelfContained(t *testing.T) {
@@ -359,9 +361,14 @@ func TestRenderIsSelfContained(t *testing.T) {
 }
 
 // selfContained checks that the page reaches nothing outside itself, that
-// its ids are unique and that every link and url() names one of them.
+// its ids are unique and that every link and url() names one of them. Its
+// icon is a data URL, so it reaches nothing either.
 func selfContained(t *testing.T, page string) {
 	t.Helper()
+	if strings.Count(page, `<link rel="icon"`) != 1 || len(faviconRE.FindAllString(page, -1)) != 1 {
+		t.Error("the page has not one icon, as a data URL")
+	}
+	page = faviconRE.ReplaceAllString(page, "")
 	for _, bad := range []string{"http://", "https://", "<link", "<img", " src=", "@import"} {
 		if strings.Contains(page, bad) {
 			t.Errorf("the page reaches outside itself with %q", bad)
