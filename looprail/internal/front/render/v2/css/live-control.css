@@ -1,0 +1,9 @@
+/* The run's controls in the run bar of the live page: Pause or Resume,
+   Kill, and the note beside them. */
+.runcontrols { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem }
+.runcontrols[hidden] { display: none }
+.runcontrols .btn { padding: .15rem .8rem; font-size: .8rem; font-weight: 600 }
+.runcontrols .runkill { color: var(--st-failed); border-color: color-mix(in srgb, var(--st-failed) 55%, transparent) }
+.runcontrols .runkill:hover:not(:disabled) { border-color: var(--st-failed) }
+.runcontrolnote { flex: 1 1 14rem; font-size: .78rem }
+.runcontrolnote.refused { color: var(--st-failed) }

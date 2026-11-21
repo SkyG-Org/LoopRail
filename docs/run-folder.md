@@ -22,10 +22,11 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists `for_each` steps run over, and the limits in use. Replaced after every change. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists `for_each` steps run over, the limits in use, and `pause`, `pausing` or `paused` while a person has the run paused. Replaced after every change. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
+| `control.json`         | A pause, resume or kill another process asks of the run, until the run's process takes it.                          |
 | `previous/<started>/`  | The record of an earlier run in the same folder.                                                                    |
 
 Each run of an agent step writes these into its `steps/<step>/<loop>/`:
@@ -127,7 +128,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 ## Watching a run
 
-`status` reads a run's folder, so it needs no running process and never answers a question. Name the run by its folder, with `--dir`, or by its id, as `looprail runs` lists it.
+`status` reads a run's folder, so it needs no running process and never answers a question. Only `status --web2` acts on the run: it may pause, resume and kill it. Name the run by its folder, with `--dir`, or by its id, as `looprail runs` lists it.
 
 | Call | Does |
 | ---- | ---- |
@@ -140,15 +141,18 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - `--watch` updates about once a second. At a terminal it shows the run's last 10 log records under the steps, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` and `--web2` exit the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
+- `--watch`, `status` and `runs` show a paused run as `pausing` or `paused`.
 - `--web` and `--web2` read the run folders and their `logs/` about once a second, without the run's lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from `logs/`.
 - `--web2` shows what `run --web2` shows for the run, with its limits as of the run's last change. It lacks only what `logs/` does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.
 - `--web2` shows a question where `run --web2` does, marked to be answered where the run was started. A failure's card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. `--web` shows a question as a line under its step.
 - `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
 - Answer a question where the run was started.
+- While a `looprail run` process holds `run.lock`, the `--web2` page offers [the controls](running.md#in-a-browser) of `run --web2`, for a run started in another terminal or through `looprail mcp` alike. They leave once the run is over or no process holds it.
+- A control writes `control.json` and sends SIGUSR1 to the PID in `run.lock`, which takes it. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.
 
 ## Runs whose process died
 
-- `looprail run` holds `run.lock` while it writes the record.
+- `looprail run` holds `run.lock`, with its PID in it, while it writes the record. A control from another process acts only while it is held, so a PID left behind is never signalled.
 - `looprail mcp` holds `mcp.lock` while a run's child process lives.
 - A record with no exit code and neither lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.

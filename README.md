@@ -53,6 +53,7 @@ accept = "clean"
 | ACP | Agent Client Protocol, how looprail talks to a harness. |
 | MCP | Model Context Protocol, how an agent calls outside tools. |
 | Checkpoint | A run's record of what finished. |
+| Pause | A person's hold on a whole run: its running steps finish, and no new one starts until they resume it. It is not an agent session left idle between steps. |
 
 ## Getting started
 

@@ -17,6 +17,10 @@ func Format(w io.Writer, st State) {
 	switch {
 	case st.Exit != nil:
 		fmt.Fprintf(w, "%s: finished, exit %d\n", st.Looprail, *st.Exit)
+	case st.Pause == engine.Pausing:
+		fmt.Fprintf(w, "%s: pausing (a person paused it: the steps that run finish, and no new step starts)\n", st.Looprail)
+	case st.Pause == engine.Paused:
+		fmt.Fprintf(w, "%s: paused (a person paused it: no step runs until they resume it)\n", st.Looprail)
 	default:
 		fmt.Fprintf(w, "%s: not finished (still running, or its process died)\n", st.Looprail)
 	}

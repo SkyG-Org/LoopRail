@@ -118,3 +118,10 @@ func liveScenario(t *testing.T, fixture, script string) {
 func TestV2LiveCore(t *testing.T) {
 	liveScenario(t, "ship.toml", "v2-live-core.js")
 }
+
+// The run bar's Pause, Resume and Kill show only while the run goes and the
+// server offers them, post their action, and the pill says pausing and
+// paused, as testdata/v2-live-control.js checks.
+func TestV2LiveControl(t *testing.T) {
+	liveScenario(t, "ship.toml", "v2-live-control.js")
+}

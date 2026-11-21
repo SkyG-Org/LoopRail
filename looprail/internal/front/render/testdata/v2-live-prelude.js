@@ -1,7 +1,7 @@
 // v2-live-prelude.js runs first on a live V2 page in a headless browser,
 // in place of the server: a fake EventSource the scenario feeds with
 // send and push, and a fake fetch that keeps what the page posts to answer
-// and answers search from the records a scenario sets. A
+// and to control and answers search from the records a scenario sets. A
 // scenario runs on DOMContentLoaded and calls pass() when every check
 // holds; a thrown error marks the body data-failure, as testdata/v2.js
 // does. It waits with until, never with a fixed sleep.
@@ -61,9 +61,10 @@ const search = params => {
  return { status: 200, body };
 };
 
-const answers = [];
+const answers = [], controls = [];
 window.fetch = (url, init) => {
  if (url === 'answer') answers.push(JSON.parse(init.body));
+ if (url === 'control') controls.push(JSON.parse(init.body));
  if (url === 'search' || url.startsWith('search?')) {
   const params = new URLSearchParams(url.slice(7));
   searches.push(params);

@@ -68,6 +68,9 @@ type Web struct {
 	clients  map[*client]bool
 	pages    sync.WaitGroup
 	finished chan struct{}
+	// control does what a person asks of the run from the page, nil while
+	// the page offers no control.
+	control func(action string) error
 }
 
 // New makes the front end for a server listening on addr, a loopback
@@ -102,6 +105,13 @@ type runView struct {
 	// Inputs holds each run's input values, by the prefix its steps show
 	// under: empty for the run itself, as checks[1]/ for a looprail step's.
 	Inputs map[string]map[string]any `json:"inputs,omitempty"`
+	// Pause is engine.Pausing or engine.Paused while a person has the run
+	// paused.
+	Pause string `json:"pause,omitempty"`
+	// Controls says the page may pause, resume and kill the run, and
+	// ControlNote what the page says about them.
+	Controls    bool   `json:"controls,omitempty"`
+	ControlNote string `json:"control_note,omitempty"`
 }
 
 type attemptView struct {
@@ -882,6 +892,52 @@ func unknown(inputs []spec.Input, errs []spec.InputError) error {
 	return nil
 }
 
+// SetControl gives the page the function that does what a person asks of
+// the run, one of rundir.Actions, and offers the controls; nil takes them
+// away. note, when given, is what the page says beside them.
+func (w *Web) SetControl(do func(action string) error) {
+	w.SetControlNote(do, "")
+}
+
+// SetControlNote is SetControl with note, what the page says beside the
+// controls.
+func (w *Web) SetControlNote(do func(action string) error, note string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	controls := do != nil
+	w.control = do
+	if w.run.Controls == controls && w.run.ControlNote == note {
+		return
+	}
+	w.run.Controls, w.run.ControlNote = controls, note
+	if !controls {
+		w.run.ControlNote = ""
+	}
+	w.broadcast(message{Type: "run", Run: &w.run})
+}
+
+// Paused takes the run's pause state. It makes Web a flow.PauseObserver.
+func (w *Web) Paused(state string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.run.Pause == state {
+		return
+	}
+	w.run.Pause = state
+	w.broadcast(message{Type: "run", Run: &w.run})
+}
+
+// controlFor is the function that does a person's action, nil once the run
+// is over or while the page offers no control.
+func (w *Web) controlFor() func(string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.run.State == "done" {
+		return nil
+	}
+	return w.control
+}
+
 // Stopped tells the page how to continue the run, when it was stopped with
 // its checkpoint kept.
 func (w *Web) Stopped(resume string) {
@@ -911,6 +967,7 @@ func (w *Web) end(exit *int, why string) {
 	w.run.State = "done"
 	w.run.Exit = exit
 	w.run.Verdict = why
+	w.run.Pause, w.run.Controls, w.run.ControlNote, w.control = "", false, "", nil
 	for _, r := range w.requests {
 		close(r.gone)
 	}

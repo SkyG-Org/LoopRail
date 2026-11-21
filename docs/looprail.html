@@ -1572,6 +1572,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td>ACP</td><td>Agent Client Protocol, how looprail talks to a harness.</td></tr>
 <tr><td>MCP</td><td>Model Context Protocol, how an agent calls outside tools.</td></tr>
 <tr><td>Checkpoint</td><td>A run&#39;s record of what finished.</td></tr>
+<tr><td>Pause</td><td>A person&#39;s hold on a whole run: its running steps finish, and no new one starts until they resume it. It is not an agent session left idle between steps.</td></tr>
 </tbody>
 </table></div>
 
@@ -1660,6 +1661,7 @@ accept = &#34;clean&#34;</code></pre>
 <li><code>count</code> is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says <code>capped: true</code>.</li>
 <li>Two of <code>before</code>, <code>after</code> and <code>around</code>, a value that is no record <code>id</code>, or an <code>item</code>, <code>loop</code> or <code>count</code> that is not a number is status 400 with <code>{&#34;error&#34;: &#34;...&#34;}</code>.</li>
 <li><code>GET &lt;address&gt;search/events</code> takes <code>q</code>, <code>step</code>, <code>item</code>, <code>loop</code>, <code>source</code> and <code>kind</code> the same way, and sends each new record it matches as a <code>record</code> event.</li>
+<li><code>POST &lt;address&gt;control</code> takes <code>{&#34;action&#34;: &#34;pause&#34;}</code>, <code>&#34;resume&#34;</code> or <code>&#34;kill&#34;</code>, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes. The classic page draws no button for it.</li>
 <li>When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run&#39;s exit code.</li>
 <li>Ctrl-C stops the run and keeps its checkpoint.</li>
 </ul>
@@ -1677,8 +1679,16 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step&#39;s state.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
 <tr><td>Theme</td><td>The light and dark switch, as on <code>render --v2</code>&#39;s page.</td></tr>
+<tr><td>Controls</td><td>Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads <code>pausing</code>, then <code>paused</code>.</td></tr>
 </tbody>
 </table></div>
+<p>How the controls differ from Ctrl-C:</p>
+<ul>
+<li>Pause lets the running steps finish and starts no new step, <code>for_each</code> item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.</li>
+<li>Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent&#39;s harness is killed with no grace for <code>session/cancel</code>. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.</li>
+<li>Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.</li>
+<li>[<code>status --web2</code>](run-folder.md#watching-a-run) offers the same controls for a run another process runs.</li>
+</ul>
 
 </section>
 <section id="from-an-agent" data-title="From an agent">
@@ -1837,10 +1847,11 @@ accept = &#34;clean&#34;</code></pre>
 <tr><th>Path</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <code>for_each</code> steps run over, and the limits in use. Replaced after every change.</td></tr>
+<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <code>for_each</code> steps run over, the limits in use, and <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run paused. Replaced after every change.</td></tr>
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
+<tr><td><code>control.json</code></td><td>A pause, resume or kill another process asks of the run, until the run&#39;s process takes it.</td></tr>
 <tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder.</td></tr>
 </tbody>
 </table></div>
@@ -1968,7 +1979,7 @@ accept = &#34;clean&#34;</code></pre>
 </section>
 <section id="watching-a-run" data-title="Watching a run">
 <h2>Watching a run</h2>
-<p><code>status</code> reads a run&#39;s folder, so it needs no running process and never answers a question. Name the run by its folder, with <code>--dir</code>, or by its id, as <code>looprail runs</code> lists it.</p>
+<p><code>status</code> reads a run&#39;s folder, so it needs no running process and never answers a question. Only <code>status --web2</code> acts on the run: it may pause, resume and kill it. Name the run by its folder, with <code>--dir</code>, or by its id, as <code>looprail runs</code> lists it.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Call</th><th>Does</th></tr>
@@ -1985,18 +1996,21 @@ accept = &#34;clean&#34;</code></pre>
 <li><code>--watch</code> updates about once a second. At a terminal it shows the run&#39;s last 10 log records under the steps, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.</li>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> and <code>--web2</code> exit the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
+<li><code>--watch</code>, <code>status</code> and <code>runs</code> show a paused run as <code>pausing</code> or <code>paused</code>.</li>
 <li><code>--web</code> and <code>--web2</code> read the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
 <li><code>--web2</code> shows what <code>run --web2</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
 <li><code>--web2</code> shows a question where <code>run --web2</code> does, marked to be answered where the run was started. A failure&#39;s card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. <code>--web</code> shows a question as a line under its step.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
 <li>Answer a question where the run was started.</li>
+<li>While a <code>looprail run</code> process holds <code>run.lock</code>, the <code>--web2</code> page offers <a href="#in-a-browser">the controls</a> of <code>run --web2</code>, for a run started in another terminal or through <code>looprail mcp</code> alike. They leave once the run is over or no process holds it.</li>
+<li>A control writes <code>control.json</code> and sends SIGUSR1 to the PID in <code>run.lock</code>, which takes it. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.</li>
 </ul>
 
 </section>
 <section id="runs-whose-process-died" data-title="Runs whose process died">
 <h2>Runs whose process died</h2>
 <ul>
-<li><code>looprail run</code> holds <code>run.lock</code> while it writes the record.</li>
+<li><code>looprail run</code> holds <code>run.lock</code>, with its PID in it, while it writes the record. A control from another process acts only while it is held, so a PID left behind is never signalled.</li>
 <li><code>looprail mcp</code> holds <code>mcp.lock</code> while a run&#39;s child process lives.</li>
 <li>A record with no exit code and neither lock held belongs to a process that died.</li>
 <li><code>status --watch</code> then says so, prints the command that continues the run, and exits 1.</li>
