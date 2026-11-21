@@ -1,0 +1,89 @@
+/* The margin notes on the Line view of the live page, from live-notes.js:
+   a note of a node's newest rows in the margin right of the column, which
+   narrows for them (ln-margin), or under the node (ln-under); its ⟩; the toggle
+   in the Line's head; the item rows' own last line hidden while the notes
+   are on; and the pulse on a node's shape when it gets a record. */
+.line.ln-has .rl-hin { position: relative; padding-right: 6.6rem }
+.line .btn.ln-toggle {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); min-height: 28px; padding: .15rem .6rem; font-size: .76rem; font-weight: 600; color: var(--muted);
+}
+.line .btn.ln-toggle:hover:not(:disabled) { transform: translateY(-50%) }
+.line .btn.ln-toggle[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent) }
+.line .btn.ln-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+
+/* In the margin: the column moves left and narrows, and each note sits
+   right of it, level with its node. */
+.line.ln-margin .rl-col, .line.ln-margin .rl-hin { max-width: var(--ln-cw, 720px); margin-left: var(--ln-cl, 16px); margin-right: auto }
+.line.ln-margin .rl-col { overflow: visible }
+.line .rl-r, .line .rl-ns, .line .rl-fold, .line .rl-r-more { position: relative }
+.line .ln-note { min-width: 0; font: 11.5px/1.5 var(--mono); color: var(--fg) }
+.line.ln-margin .ln-note { position: absolute; top: 4px; z-index: 2; width: var(--ln-nw, 300px) }
+.line.ln-margin .rl-tx > .ln-note { top: 8px }
+.line.ln-margin .ln-note::before { content: ""; position: absolute; left: -18px; top: 10px; width: 14px; border-top: 1.5px dashed var(--edge); opacity: .45 }
+
+/* Under the node: a line in the flow, with an edge on its left. */
+.line.ln-under .ln-note { flex: 1 1 100%; margin: 3px 0 2px; padding-left: 6px; border-left: 2px solid var(--line) }
+.line.ln-under .rl-r > .ln-note { margin: 0 8px 5px 24px }
+.line.ln-under .rl-ns > .ln-note, .line.ln-under .rl-fold > .ln-note { margin: 0 6px 4px 34px }
+.line.ln-under .rl-r, .line.ln-under .rl-ns, .line.ln-under .rl-fold { flex-wrap: wrap }
+.line.ln-under .rl-r-more > .ln-note { margin: 0 0 6px }
+
+/* A note line: a tag, the text cut to fit, how it ended. */
+.line .ln-l {
+  display: flex; gap: 6px; width: 100%; min-height: 0; padding: 0 4px; font: inherit; color: inherit; text-align: left; white-space: nowrap; cursor: pointer;
+  background: none; border: 0; border-left: 2px solid transparent; border-radius: 3px; -webkit-tap-highlight-color: transparent;
+}
+.line .ln-l:hover { background: var(--hover); border-left-color: var(--accent) }
+.line .ln-l:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.line .ln-tg { flex: none; width: 2.9em; color: var(--muted); text-align: right }
+.line .ln-tx { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.line .ln-path { margin-right: 5px; color: var(--k-looprail) }
+.line .ln-end { flex: none; color: var(--muted) }
+.line .ln-end.is-ok { color: var(--st-passed) }
+.line .ln-end.is-bad { color: var(--fail) }
+.line .ln-l.o1 { opacity: .72 }
+.line .ln-l.o2 { opacity: .5 }
+.line .ln-l.is-bad .ln-tx { color: var(--fail); font-weight: 600 }
+.line .ln-l.is-think .ln-tx { color: var(--muted); font-style: italic }
+.line .ln-l.is-sum { color: var(--muted); font-style: italic }
+.line .ln-l.is-sum .ln-tg { color: var(--st-passed); font-style: normal }
+
+/* The ⟩ that scopes the trail to the node: in the margin, left of the
+   note where the dashes are, shown on a hover or a light (lk-on, from
+   live-link.js) and always on a
+   touch screen; under the node, at the right of its first line. A node
+   with no rows has a note of the ⟩ alone. */
+.line .ln-sc {
+  min-height: 0; padding: 0 .4rem; font: 700 .75rem/1.45 var(--sans); color: var(--accent); cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: 3px; -webkit-tap-highlight-color: transparent
+}
+.line .ln-sc:hover { border-color: var(--accent) }
+.line .ln-sc:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1 }
+.line.ln-margin .ln-sc { position: absolute; left: -21px; top: 0; z-index: 1; opacity: 0; transition: opacity .12s }
+.line.ln-margin .ln-note:hover .ln-sc, .line.ln-margin .ln-note.lk-on .ln-sc { opacity: 1 }
+.line.ln-margin .ln-note.is-empty::before { display: none }
+.line.ln-under .ln-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px }
+.line.ln-under .ln-note > .ln-l { grid-column: 1 }
+.line.ln-under .ln-sc { grid-column: 2; grid-row: 1; align-self: start; opacity: .7 }
+.line.ln-under .ln-note.is-empty { border-left-color: transparent }
+@media (hover: none) { .line.ln-margin .ln-sc, .line.ln-under .ln-sc { opacity: .8 } }
+
+/* With the notes on, a row's last line is in its note. */
+.line.ln-on .rl-r-last { display: none }
+.line.ln-on .rl-r-main { grid-template-columns: minmax(6ch, 13rem) auto }
+
+/* The pulse: once per record, on the node's shape or dot. */
+.line .rl-item.ln-ping > .rl-row > .mini, .line .rl-ms.ln-ping .mini, .line .rl-ns.ln-ping .mini { animation: ln-ping .8s ease-out }
+.line .rl-r.ln-ping > * > .rl-r-name::before, .line .rl-fold.ln-ping > .rl-fold-n::before { animation: ln-ping-dot .8s ease-out }
+@keyframes ln-ping {
+  0% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 60%, transparent) }
+  100% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--st, var(--edge)), 0 0 0 14px transparent }
+}
+@keyframes ln-ping-dot { 0% { box-shadow: 0 0 0 0 var(--accent) } 100% { box-shadow: 0 0 0 9px transparent } }
+
+@media (max-width: 899px) {
+  .line.ln-on .rl-r-main { grid-template-columns: minmax(6ch, 1fr) auto }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line .ln-ping .mini, .line .ln-ping .rl-r-name::before, .line .ln-ping .rl-fold-n::before { animation: none !important }
+}

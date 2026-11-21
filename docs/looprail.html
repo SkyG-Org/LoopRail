@@ -1615,8 +1615,29 @@ accept = &#34;clean&#34;</code></pre>
 <li>A step&#39;s Files lists stop at 200 entries and say how many they left out.</li>
 <li>A link such as <code>#step-w.ci</code> opens a step.</li>
 <li>A reloaded page gets the whole state, then live changes. That holds the run&#39;s last 10 log records, and each new one comes as a <code>record</code> event.</li>
-<li><code>GET &lt;address&gt;search</code> gives a page of the run&#39;s log records, newest first, read from the run folder&#39;s <code>logs/</code>. It takes <code>q</code> for the text, <code>step</code>, <code>source</code> and <code>kind</code>, <code>limit</code> (100 by default, up to 1000) and <code>before</code>, the <code>before</code> of the page above.</li>
-<li><code>GET &lt;address&gt;search/events</code> takes the same filter, and sends each new record it matches as a <code>record</code> event.</li>
+<li>Every record the server sends, in the state, a <code>record</code> event or a search page, is the log record&#39;s keys plus <code>id</code>, a string. One record has the same <code>id</code> on every route, and no two records of a run share one, those of nested run folders included. The log files hold no <code>id</code>.</li>
+<li><code>GET &lt;address&gt;search</code> gives a page of the run&#39;s log records, read from the run folder&#39;s <code>logs/</code>. It takes:</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Parameter</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>q</code></td><td>Text found in the record&#39;s <code>text</code>, whatever its case.</td></tr>
+<tr><td><code>step</code></td><td>The step, or anything inside it.</td></tr>
+<tr><td><code>item</code>, <code>loop</code></td><td>A number: the records whose <code>item</code> or <code>loop</code> is it.</td></tr>
+<tr><td><code>source</code>, <code>kind</code></td><td>One value or several split by commas. A leading <code>!</code> makes it every record but these, as <code>kind=!step,stderr</code>.</td></tr>
+<tr><td><code>limit</code></td><td>1 to 1000, 100 by default.</td></tr>
+<tr><td><code>before</code>, <code>after</code>, <code>around</code></td><td>At most one, a record <code>id</code>: the matches older than it, the <code>limit</code> matches just newer than it, or the matches around it, about half each side, the record among them when it matches.</td></tr>
+<tr><td><code>count</code></td><td><code>1</code> asks for the count of matches.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>The answer is <code>{&#34;records&#34;: [...], &#34;before&#34;: &#34;...&#34;, &#34;after&#34;: &#34;...&#34;}</code>, with <code>&#34;count&#34;</code> and <code>&#34;capped&#34;</code> when asked. The records are newest first.</li>
+<li><code>before</code> is the <code>id</code> of the page&#39;s oldest record and <code>after</code> that of its newest, each <code>&#34;&#34;</code> when no match lies beyond. Passing them back walks the matches both ways with no gap and no repeat.</li>
+<li><code>count</code> is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says <code>capped: true</code>.</li>
+<li>Two of <code>before</code>, <code>after</code> and <code>around</code>, a value that is no record <code>id</code>, or an <code>item</code>, <code>loop</code> or <code>count</code> that is not a number is status 400 with <code>{&#34;error&#34;: &#34;...&#34;}</code>.</li>
+<li><code>GET &lt;address&gt;search/events</code> takes <code>q</code>, <code>step</code>, <code>item</code>, <code>loop</code>, <code>source</code> and <code>kind</code> the same way, and sends each new record it matches as a <code>record</code> event.</li>
 <li>When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run&#39;s exit code.</li>
 <li>Ctrl-C stops the run and keeps its checkpoint.</li>
 </ul>
@@ -1628,6 +1649,8 @@ accept = &#34;clean&#34;</code></pre>
 <tbody>
 <tr><td>Questions</td><td>At the top of both views: the inputs form, a step&#39;s question, and whether to continue from a checkpoint.</td></tr>
 <tr><td>Line</td><td>The opening view: each stop&#39;s state, the stop the run is at, its runs, and a <code>for_each</code> step&#39;s rows, as <a href="#render">Line, live</a> says.</td></tr>
+<tr><td>Trail</td><td>A panel beside the Line with the run&#39;s log records grouped by step run, each group under a header, nested as the Line nests. A quiet group folds and a running, asking or failed one stays open, by the Line&#39;s own rules. A <code>for_each</code> folds its quiet items into one line, and a send-back is a divider before the next run. It follows the run live until you scroll up, and a pill counts what is new. A jump bar reaches each failure and send-back, and a crumb scopes it to a node. Clicking a row or a header opens its node on the Line. Its search looks through every record of the run, not only those the page holds, within the scope, and says which hit of how many it shows. A <strong>flat</strong> toggle shows the plain chronological table instead, with the time, type, step.kind, step.name, step.id, inputs and text, all seven at 640 px or wider. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet.</td></tr>
+<tr><td>Trail keys</td><td>On the Line, outside a field: <code>/</code> searches, <code>Enter</code> confirms, <code>n</code> and <code>N</code> walk the hits, and <code>Esc</code> clears the search, then the selection. <code>j</code> and <code>k</code> move the selection, <code>gg</code> and <code>G</code> go to the top and the bottom, and <code>G</code> follows the run again. <code>o</code> or <code>Enter</code> opens the selected row&#39;s node, <code>[</code> and <code>]</code> move between groups, <code>za</code> folds or opens one, and <code>t</code> collapses or opens the panel. A desktop lists them at the panel&#39;s foot.</td></tr>
 <tr><td>Graph</td><td>Each step&#39;s state on its shape, a box per <code>for_each</code> item, and the step list.</td></tr>
 <tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
@@ -2114,6 +2137,10 @@ looprail version</code></pre>
 <li>A gate that sent the run back says once why and where to, and how often against its <code>max_loops</code>. Its <code>on_fail</code> path is drawn solid and marked taken, and a path never used is faint.</li>
 <li>A stop that ran again has a switch of its runs, each by the engine&#39;s number for it. An earlier run shows its items, rows and log as they ended. The server keeps a stop&#39;s first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.</li>
 <li>A loop back inside an item&#39;s run shows on its track as an arc with a count, and on the row and the stop above it, naming the item.</li>
+<li>Margin notes show each stop, row, nested stop and open mini-stop&#39;s newest one to three log records beside it: a call and its result on one line, a thought as its growing last line, a failure&#39;s output as its first line in red. A parent rolls up the newest line from inside it, with a short path such as <code>…/zone b/probe</code>, and a fold rolls up the rows it hides. A settled node shows one summary line, such as <code>14 items · 25 calls · ✗1 on try 1, then ✓ · 19s</code>. Clicking a note line opens that node&#39;s stream, failed output or files.</li>
+<li>The notes sit in the margin right of the Line column, which narrows to 600-720 px for them, while the Line pane is at least 900 px wide. On a narrower pane, as when the trail is dragged wide or on a phone, they drop under their nodes. While they show, an item row&#39;s own last line is hidden.</li>
+<li>The Notes button in the Line&#39;s header turns the notes off and on, and the browser remembers the choice in <code>localStorage</code>, as <code>looprail-notes</code>. Whether they show or not, a node&#39;s shape pulses once for each new record in it.</li>
+<li>The notes and the trail point at each other. Clicking a note line also selects its record in the trail, fetching it and opening its episode when they are not on the page, and the line stays marked. On a phone the tap opens the node&#39;s details and sets the sheet&#39;s peek bar to that episode, and leaves the sheet as it was. With a mouse, hovering an episode or a row rings its node on the Line, or the nearest node drawn above it, and lights its note, and hovering a node, a note or a note line lights its episode and row. Each note, even a node&#39;s with no records yet, has a <code>⟩</code> that scopes the trail to that node.</li>
 <li><strong>Chooser.</strong> On a folder&#39;s page, the looprail&#39;s name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.</li>
 <li><strong>Theme.</strong> The sun or moon button switches between light and dark. The page starts from the device&#39;s theme and remembers the choice in the browser&#39;s <code>localStorage</code>, as <code>looprail-theme</code>.</li>
 </ul>

@@ -2,12 +2,17 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -72,7 +77,7 @@ func search(t *testing.T, w *Web, query url.Values) searchPage {
 	return page
 }
 
-func texts(recs []logs.Record) []string {
+func texts(recs []record) []string {
 	var out []string
 	for _, r := range recs {
 		out = append(out, r.Text)
@@ -98,7 +103,7 @@ func TestSearchPagesThroughTheRunFolderNewestFirst(t *testing.T) {
 	if want := newestFirst(25, func(i int) bool { return i >= 15 }); !slices.Equal(texts(first.Records), want) || first.Before == "" {
 		t.Fatalf("first page %v before %q, want %v", texts(first.Records), first.Before, want)
 	}
-	var all []logs.Record
+	var all []record
 	query := url.Values{"limit": {"10"}}
 	for {
 		page := search(t, w, query)
@@ -131,6 +136,14 @@ func TestSearchFiltersOnTextStepSourceAndKind(t *testing.T) {
 		{url.Values{"kind": {logs.KindStep}}, newestFirst(25, func(i int) bool { return !cmd(i) })},
 		{url.Values{"kind": {logs.KindStep}, "q": {"line 2"}}, newestFirst(25, func(i int) bool { return !cmd(i) && (i == 2 || i/10 == 2) })},
 		{url.Values{"step": {"nothing"}}, nil},
+		{url.Values{"source": {"shell,looprail"}}, newestFirst(25, func(int) bool { return true })},
+		{url.Values{"source": {"!shell"}}, newestFirst(25, func(i int) bool { return !cmd(i) })},
+		{url.Values{"kind": {"!step"}}, newestFirst(25, cmd)},
+		{url.Values{"kind": {"!step,call"}}, nil},
+		{url.Values{"kind": {"!step"}, "source": {"agent,shell"}, "q": {"cmd 2"}}, newestFirst(25, func(i int) bool { return i == 20 })},
+		{url.Values{"loop": {"0"}, "step": {"code"}}, newestFirst(25, cmd)},
+		{url.Values{"loop": {"1"}}, nil},
+		{url.Values{"item": {"0"}}, nil},
 	} {
 		if got := texts(search(t, w, c.query).Records); !slices.Equal(got, c.want) {
 			t.Errorf("%v: %v, want %v", c.query, got, c.want)
@@ -138,11 +151,21 @@ func TestSearchFiltersOnTextStepSourceAndKind(t *testing.T) {
 	}
 }
 
-func TestSearchRefusesABadLimitOrCursor(t *testing.T) {
+func TestSearchRefusesABadParameter(t *testing.T) {
 	w := loggedRun(t, 3)
-	for _, q := range []string{"limit=0", "limit=x", "limit=100000", "before=nonsense!"} {
-		if rec := get(w, "search?"+q, "127.0.0.1:1"); rec.Code != http.StatusBadRequest {
+	page := search(t, w, url.Values{})
+	newest, oldest := url.QueryEscape(page.Records[0].ID), url.QueryEscape(page.Records[2].ID)
+	for _, q := range []string{
+		"limit=0", "limit=x", "limit=100000", "before=nonsense!", "after=nonsense!", "around=nonsense!",
+		"item=x", "loop=1.5", "count=yes", "before=" + newest + "&after=" + oldest, "around=" + newest + "&before=" + oldest,
+	} {
+		if rec := get(w, "search?"+q, "127.0.0.1:1"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"error"`) {
 			t.Errorf("%s: %d %s", q, rec.Code, rec.Body)
+		}
+	}
+	for _, q := range []string{"item=x", "loop=y"} {
+		if rec := get(w, "search/events?"+q, "127.0.0.1:1"); rec.Code != http.StatusBadRequest {
+			t.Errorf("search/events?%s: %d %s", q, rec.Code, rec.Body)
 		}
 	}
 }
@@ -150,7 +173,7 @@ func TestSearchRefusesABadLimitOrCursor(t *testing.T) {
 func TestSearchBeforeTheRunFolderIsKnownIsEmpty(t *testing.T) {
 	w := New(render.Classic, "127.0.0.1:1", "test", nil)
 	rec := get(w, "search", "127.0.0.1:1")
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"records":[],"before":""}` {
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"records":[],"before":"","after":""}` {
 		t.Fatalf("search: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -210,10 +233,165 @@ func TestAFollowedSearchGetsTheNewRecordsItMatches(t *testing.T) {
 		if err := json.Unmarshal([]byte(data), &m); err != nil {
 			t.Fatal(err)
 		}
-		if m.Type != "record" || m.Record == nil || m.Record.Seq != 3 {
+		if m.Type != "record" || m.Record == nil || m.Record.Seq != 3 || m.Record.ID == "" {
 			t.Fatalf("the first event the search got: %s", data)
 		}
 		return
 	}
 	t.Fatalf("the stream ended: %v", sc.Err())
+}
+
+func TestSearchPagesBothWaysAroundARecordAndCounts(t *testing.T) {
+	w := loggedRun(t, 25)
+	all := search(t, w, url.Values{"limit": {"1000"}}).Records
+	walked := []record{all[len(all)-1]}
+	query := url.Values{"limit": {"7"}, "after": {walked[0].ID}}
+	for range 100 {
+		page := search(t, w, query)
+		walked = append(page.Records, walked...)
+		if page.After == "" {
+			break
+		}
+		query.Set("after", page.After)
+	}
+	if want := newestFirst(25, func(int) bool { return true }); !slices.Equal(texts(walked), want) {
+		t.Fatalf("walked newer %v, want %v", texts(walked), want)
+	}
+
+	around := search(t, w, url.Values{"limit": {"4"}, "around": {all[12].ID}})
+	if want := []string{recordText(14), recordText(13), recordText(12), recordText(11)}; !slices.Equal(texts(around.Records), want) {
+		t.Errorf("around %s: %v, want %v", all[12].Text, texts(around.Records), want)
+	}
+	if around.Before != around.Records[3].ID || around.After != around.Records[0].ID {
+		t.Errorf("around: before %q, after %q", around.Before, around.After)
+	}
+	if around.Count != nil || around.Capped != nil {
+		t.Errorf("a count it did not ask for: %v", around.Count)
+	}
+
+	counted := search(t, w, url.Values{"limit": {"2"}, "source": {logs.SourceShell}, "count": {"1"}, "before": {all[0].ID}})
+	if counted.Count == nil || *counted.Count != 5 || counted.Capped == nil || *counted.Capped || len(counted.Records) != 2 {
+		t.Errorf("counted %+v", counted)
+	}
+}
+
+// TestARecordHasOneIDOnEveryRoute writes a run with two loops of a looprail
+// step and a for_each item, and hands each record to one Web as the run
+// does, through the looprail step's prefix, and to another as status --web2
+// does, from a Follower.
+func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
+	dir := t.TempDir()
+	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w.Located(dir)
+	events := &client{ch: make(chan []byte, 100)}
+	w.clients[events] = true
+	prefixed := func(prefix string) func(logs.Record) {
+		return func(r logs.Record) {
+			if r.Step == "" {
+				r.Step = strings.TrimSuffix(prefix, "/")
+			} else {
+				r.Step = prefix + r.Step
+			}
+			w.Record(r)
+		}
+	}
+	write := func(sub, prefix, step string, item *int) {
+		observe := w.Record
+		if prefix != "" {
+			observe = prefixed(prefix)
+		}
+		l, err := logs.Open(filepath.Join(dir, filepath.FromSlash(sub)), observe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.Run(nil).Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStep, Text: sub + " run"})
+		l.Step(step, 0, item, nil).Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindMessage, Text: sub + " " + step})
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	three := 3
+	write("", "", "code", nil)
+	write("steps/sub/0/run", "sub/", "inner", nil)
+	write("steps/sub/1/run", "sub/", "inner", nil)
+	write("steps/each/0/items/2/run", "each[2]/", "probe", &three)
+
+	routes := map[string]map[string]string{"snapshot": {}, "event": {}, "search": {}, "follower": {}}
+	for _, r := range w.snapshot().Records {
+		routes["snapshot"][r.Text] = r.ID
+	}
+	for len(events.ch) > 0 {
+		var m message
+		if err := json.Unmarshal(<-events.ch, &m); err != nil {
+			t.Fatal(err)
+		}
+		routes["event"][m.Record.Text] = m.Record.ID
+	}
+	page := search(t, w, url.Values{"limit": {"1000"}})
+	for _, r := range page.Records {
+		routes["search"][r.Text] = r.ID
+	}
+	recs, err := logs.NewFollower(dir).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw := New(render.Classic, "127.0.0.1:1", "test", nil)
+	for _, r := range recs {
+		fw.Record(r)
+	}
+	for _, r := range fw.snapshot().Records {
+		routes["follower"][r.Text] = r.ID
+	}
+	if len(page.Records) != 8 {
+		t.Fatalf("search found %v", texts(page.Records))
+	}
+	for name, ids := range routes {
+		if !maps.Equal(ids, routes["search"]) {
+			t.Errorf("the ids of the %s route %v, of a search %v", name, ids, routes["search"])
+		}
+	}
+
+	var loops []record
+	for _, r := range page.Records {
+		if r.Step == "sub/inner" {
+			loops = append(loops, r)
+		}
+	}
+	if len(loops) != 2 || loops[0].Seq != loops[1].Seq || loops[0].ID == loops[1].ID {
+		t.Errorf("the records of two loops %+v", loops)
+	}
+	if got := texts(search(t, w, url.Values{"item": {"3"}}).Records); !slices.Equal(got, []string{"steps/each/0/items/2/run probe"}) {
+		t.Errorf("item 3: %v", got)
+	}
+
+	var files []string
+	err = filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+		if strings.HasSuffix(p, ".jsonl") {
+			files = append(files, p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := 0
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range bytes.Lines(data) {
+			var keys map[string]any
+			if err := json.Unmarshal(line, &keys); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := keys["id"]; ok {
+				t.Errorf("%s has a line with an id: %s", f, line)
+			}
+			lines++
+		}
+	}
+	if lines != 8 {
+		t.Errorf("read %d lines from %v", lines, files)
+	}
 }

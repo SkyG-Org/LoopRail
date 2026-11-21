@@ -8,7 +8,10 @@
 // not kept either, and the stop says so. A gate that sent its run back says so once, with what failed and
 // where the run went back to, and how often against its max_loops; its
 // on_fail path in the gutter is marked taken (data-taken, which line.js
-// draws), apart from one never used.
+// draws), apart from one never used. Each stop carries the node key of the
+// step it stands for and the loop of the run it shows (data-node,
+// data-loop), or, standing for several executions, every one of their
+// keys (data-nodes), for live-nodes.js.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems, Kit = window.LooprailKit;
@@ -77,6 +80,27 @@ document.addEventListener('DOMContentLoaded', function () {
     p.append(D.body(Object.assign({}, a, { name: v.name, path: v.path, kind: v.kind }), v.path));
   }
 
+  // repeats is whether a looprail step above the step s runs per item, so
+  // that the step has no one name before it ran.
+  function repeats(s) {
+    for (var p = s && s.parent && line.step(s.parent); p; p = p.parent && line.step(p.parent)) if (p.forEach) return true;
+    return false;
+  }
+
+  function set(it, attr, value) {
+    if (value === null || value === undefined) { if (it.hasAttribute(attr)) it.removeAttribute(attr); } else if (it.getAttribute(attr) !== String(value)) it.setAttribute(attr, value);
+  }
+
+  // mark gives the stop it its node key: the name of its one execution and
+  // the loop of the run shown, the names of all its executions, or its path
+  // before it ran, when that is the name it will run as.
+  function mark(it, x, s, chosen) {
+    var one = x.length === 1 ? x[0] : null;
+    set(it, 'data-node', one ? one.name : !x.length && !repeats(s) ? it.dataset.path : null);
+    set(it, 'data-loop', one ? M.loop(M.record(one, chosen)) : null);
+    set(it, 'data-nodes', x.length > 1 ? x.map(function (v) { return v.name; }).join(' ') : null);
+  }
+
   function paint() {
     var redraw = false;
     root.querySelectorAll('.rl-item[data-path]').forEach(function (it) {
@@ -95,6 +119,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; redraw = true; }
       }
       if (v && s) was(it, v, chosen === undefined ? null : chosen, s);
+      mark(it, x, s, chosen === undefined ? null : chosen);
     });
     if (redraw) line.draw();
   }
