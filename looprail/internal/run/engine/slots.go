@@ -18,9 +18,9 @@ type Slots struct {
 
 // Usage is one limit key's slots. Max is 0 for a key with no cap.
 type Usage struct {
-	Max     int
-	InUse   int
-	Waiting int
+	Max     int `json:"max,omitempty"`
+	InUse   int `json:"in_use"`
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // NewSlots makes the slots for limits, a limit key to its max_parallel. A

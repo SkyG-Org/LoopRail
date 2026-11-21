@@ -191,7 +191,7 @@
   function ask(r, path) {
     var p = el('p', 'lv-ask');
     p.append(el('span', 'lv-tag', 'asks'), el('span', '', r.ask || (r.kind === 'question' ? 'A question' : 'An answer')));
-    var b = el('button', 'btn primary lv-answer', 'Answer');
+    var b = el('button', 'btn primary lv-answer', r.elsewhere ? 'Show the question' : 'Answer');
     b.type = 'button';
     b.dataset.path = path;
     b.dataset.k = 'answer|' + r.id;

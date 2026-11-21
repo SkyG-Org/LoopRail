@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -21,8 +23,9 @@ import (
 
 // statusWeb serves run --web's page, drawn in design, for the run in dir,
 // fed from its record and the logs of it and its looprail steps' runs, until
-// the run ends. It never answers what the run asks: the page shows a question as
-// a line under its step.
+// the run ends. It never answers what the run asks: the V2 page shows a
+// question where the run page does, marked to be answered where the run was
+// started, and the classic page as a line under its step.
 func statusWeb(ctx context.Context, dir, project, addr string, design render.Design, stderr io.Writer, h webHooks, poll time.Duration) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -43,7 +46,7 @@ func statusWeb(ctx context.Context, dir, project, addr string, design render.Des
 		// What the run wrote so far goes in before the page is up, so its
 		// first snapshot holds it.
 		w.Located(dir)
-		fd := &feed{w: w, follower: logs.NewFollower(dir)}
+		fd := newFeed(w, dir, design)
 		fd.poll(dir)
 		w.SetChanges(st.Changes)
 		if err := w.Begin(f, base); err != nil {
@@ -133,10 +136,26 @@ func loadRecorded(st rundir.State, base string) (*spec.File, error) {
 
 // feed hands each record of a run folder and of its looprail steps' runs
 // to the page, in order and once: to its trail, a step record as the step's
-// event, and any other as a live line of its step.
+// event, a question and its answer as a request the page shows but cannot
+// answer, or as live lines when asks is not set, and any other as the live
+// line engine.LiveOf maps it to.
 type feed struct {
 	w        *web.Web
 	follower *logs.Follower
+	asks     bool
+	// lists are the for_each lists the page was given, by step, so a list
+	// read again from the record is the same list until its loop changes.
+	lists  map[string]list
+	limits map[string]engine.Usage
+}
+
+type list struct {
+	loops int
+	each  []any
+}
+
+func newFeed(w *web.Web, dir string, design render.Design) *feed {
+	return &feed{w: w, follower: logs.NewFollower(dir), asks: design == render.V2, lists: map[string]list{}}
 }
 
 // poll feeds the records written since the last poll of the run folder
@@ -154,21 +173,53 @@ func (fd *feed) poll(dir string) {
 		if r.Step == "" {
 			continue
 		}
-		if r.Kind == logs.KindStep {
+		switch {
+		case r.Kind == logs.KindStep:
 			fd.step(r, states[r.Step])
-		} else if kind, text, ok := liveOf(r); ok {
-			fd.w.Live(r.Step, r.Item, kind, text)
+		case fd.asks && r.Kind == logs.KindQuestion:
+			fd.question(r)
+		case fd.asks && r.Kind == logs.KindAnswer:
+			var d logs.AnswerData
+			if json.Unmarshal(r.Data, &d) == nil {
+				fd.w.Answered(r.Step + " " + d.ID)
+			}
+		default:
+			if kind, text, ok := liveOf(r); ok {
+				fd.w.Live(r.Step, r.Item, kind, text)
+			}
 		}
 	}
 }
 
+// question shows what r asks as the run page shows it, with the id its
+// answer names. Each run folder numbers its own questions, so the step
+// keeps one looprail step's apart from another's.
+func (fd *feed) question(r logs.Record) {
+	var d logs.QuestionData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
+	}
+	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices}
+	if d.Failure != "" {
+		q.Failure = &engine.Failure{Error: d.Failure}
+	}
+	fd.w.Asked(r.Step+" "+d.ID, q)
+}
+
 // states adds the steps of the run folder dir, under prefix, and of its
-// looprail steps' runs to into, and gives the page each run's inputs.
+// looprail steps' runs to into, and gives the page each run's inputs and
+// the run's limits.
 func (fd *feed) states(dir, prefix string, into map[string]*engine.StepState) {
 	if cur, err := rundir.Read(dir); err == nil {
 		fd.w.RunInputs(prefix, cur.Inputs)
+		if prefix == "" && cur.Limits != nil && !maps.Equal(cur.Limits, fd.limits) {
+			fd.limits = cur.Limits
+			fd.w.Limits(cur.Limits)
+		}
 		for i := range cur.Steps {
-			into[prefix+cur.Steps[i].Name] = &cur.Steps[i]
+			st := &cur.Steps[i]
+			st.Each = fd.list(prefix+st.Name, st.Loops, cur.Each[st.Name])
+			into[prefix+st.Name] = st
 		}
 	}
 	for _, child := range childRuns(dir) {
@@ -176,51 +227,49 @@ func (fd *feed) states(dir, prefix string, into map[string]*engine.StepState) {
 	}
 }
 
+// list is the for_each list of step's loop, the one the page was given
+// while it is the same loop and list: the page labels a step's items again
+// only for a new list, as it does for a new loop of the run.
+func (fd *feed) list(step string, loops int, each []any) []any {
+	if len(each) == 0 {
+		return nil
+	}
+	if had, ok := fd.lists[step]; ok && had.loops == loops && reflect.DeepEqual(had.each, each) {
+		return had.each
+	}
+	fd.lists[step] = list{loops: loops, each: each}
+	return each
+}
+
 func (fd *feed) step(r logs.Record, st *engine.StepState) {
 	var d logs.StepData
 	if json.Unmarshal(r.Data, &d) != nil {
 		return
 	}
-	var kind string
-	if st != nil {
-		kind = st.Kind
-	}
-	fd.w.ChildChanged(engine.Event{
-		Step: r.Step, Kind: kind, Status: d.Status, Loops: d.Loops, Accepted: d.Accepted != nil && *d.Accepted,
+	ev := engine.Event{
+		Step: r.Step, Status: d.Status, Loops: d.Loops, Accepted: d.Accepted != nil && *d.Accepted,
 		Error: d.Error, Outcome: d.Outcome, Item: r.Item, Started: d.Started, Finished: d.Finished,
 		Model: d.Model, Brief: d.Brief, Input: d.Input, Output: d.Output, Tokens: tokensOf(d.Tokens), Waiting: d.Waiting,
-		Changes: changesOf(d.Changes),
-		Retry:   d.Retry, Feedback: d.Feedback,
-	}, st)
+		Changes: changesOf(d.Changes), Run: changesOf(d.RunChanges),
+		Retry: d.Retry, Feedback: d.Feedback,
+	}
+	if st != nil {
+		ev.Kind, ev.Files = st.Kind, st.Files
+	}
+	fd.w.ChildChanged(ev, st)
 }
 
 // liveOf is the live line run --web shows for r under its step, false for a
-// record it shows none for.
+// record it shows none for. A page that cannot show a question as a request
+// shows it, and its answer, as a line.
 func liveOf(r logs.Record) (engine.LiveKind, string, bool) {
 	switch r.Kind {
-	case logs.KindThought:
-		return engine.LiveThought, r.Text, true
-	case logs.KindMessage:
-		return engine.LiveMessage, r.Text, true
-	case logs.KindCall:
-		if r.Source == logs.SourceAgent {
-			return engine.LiveTool, "call: " + r.Text, true
-		}
-		return engine.LiveCommand, r.Text, true
-	case logs.KindResult:
-		if r.Source == logs.SourceAgent {
-			return engine.LiveTool, r.Text, true
-		}
-	case logs.KindOutput, logs.KindStderr:
-		return engine.LiveLog, r.Text, true
-	case logs.KindFile:
-		return engine.LiveFile, r.Text, true
 	case logs.KindQuestion:
 		return engine.LiveLog, "asks: " + r.Text + " (answer it where the run was started)", true
 	case logs.KindAnswer:
 		return engine.LiveLog, "answered: " + r.Text, true
 	}
-	return "", "", false
+	return engine.LiveOf(r)
 }
 
 func tokensOf(t *logs.Tokens) *engine.Tokens {

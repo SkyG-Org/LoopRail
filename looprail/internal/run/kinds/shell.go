@@ -140,10 +140,9 @@ func command(ctx context.Context, t *engine.Task, i int, line string, env []stri
 		file.Close()
 		os.Remove(file.Name())
 	}()
-	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i}})
-	if t.Command != nil {
-		t.Command(line)
-	}
+	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i}}
+	t.Log.Write(call)
+	t.Hear(call)
 	if t.Changed != nil {
 		t.Changed(engine.Change{Commands: []string{line}})
 	}

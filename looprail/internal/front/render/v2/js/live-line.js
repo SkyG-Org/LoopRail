@@ -4,7 +4,7 @@
 // live is on; a stop says the loop or retry it is on, how a looprail step's
 // steps stand (a for_each step's rows, from live-rows.js, show its items),
 // or how many executions it stands for; and a stop the run asks about, a question or a failure, has an Answer
-// button. A gate that sent the run back gets is-back. line.js draws the
+// button, or Show the question for one answered where the run was started. A gate that sent the run back gets is-back. line.js draws the
 // track from these classes.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
@@ -64,8 +64,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // answerable is whether a stop has an Answer button: an open request, a
   // question or a failure, names it. A step that failed while the run goes
-  // on by itself, as a gate that loops back, has none.
+  // on by itself, as a gate that loops back, has none. A request marked
+  // elsewhere, as status --web2 shows one, is answered where the run was
+  // started, so its button only shows the question.
   function answerable(path) { return !L.over() && !!request(path); }
+  function answerLabel(path) { var r = request(path); return r && r.elsewhere ? 'Show the question' : 'Answer'; }
 
   function paintItem(it) {
     var path = it.dataset.path, st = L.status(path), v = latest(path);
@@ -75,7 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var time = v && v.started ? L.elapsed(v.started, v.finished) : '';
     var rows = it.hasAttribute('data-foreach');
     var note = (back ? ['sent the run back'] : []).concat(notes(path, rows), rows ? [] : inside(path) || []).join(' · ');
-    var can = answerable(path), sig = cls + '|' + time + '|' + note + '|' + can;
+    var can = answerable(path), label = can ? answerLabel(path) : '', sig = cls + '|' + time + '|' + note + '|' + label;
     if (it.dataset.live === sig) return false;
     it.dataset.live = sig;
     it.className = cls;
@@ -96,10 +99,12 @@ document.addEventListener('DOMContentLoaded', function () {
     var acts = tx.querySelector(':scope > .rl-acts'), b = acts && acts.querySelector('.rl-answer');
     if (can && !b) {
       if (!acts) { acts = el('div', 'rl-acts'); tx.append(acts); }
-      b = el('button', 'btn rl-act rl-answer', 'Answer');
+      b = el('button', 'btn rl-act rl-answer', label);
       b.type = 'button';
       b.dataset.act = 'answer';
       acts.prepend(b);
+    } else if (can) {
+      b.textContent = label;
     } else if (!can && b) {
       b.remove();
       if (!acts.firstChild) acts.remove();

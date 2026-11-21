@@ -43,6 +43,11 @@ type State struct {
 	// Changes is what the run's agents changed and read, those of its
 	// looprail steps included.
 	Changes *engine.Changes `json:"changes,omitempty"`
+	// Limits is how many units hold or wait for each limit key's slots, as
+	// the run's slots last said. A looprail step's run shares its parent's.
+	Limits map[string]engine.Usage `json:"limits,omitempty"`
+	// Each is the list each for_each step's current loop runs over, by step.
+	Each map[string][]any `json:"each,omitempty"`
 }
 
 // Record writes a run's record as it happens.
@@ -55,6 +60,9 @@ type Record struct {
 	run   *logs.Writer
 	asked int
 	err   error
+	// lmu guards limits, the slots' latest usage, apart from mu.
+	lmu    sync.Mutex
+	limits map[string]engine.Usage
 }
 
 // DefaultDir is the run folder for a looprail and its inputs, so the same
@@ -153,6 +161,7 @@ func (r *Record) Changed(ev engine.Event, steps []engine.StepState) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.st.Steps = steps
+	r.st.Each = eachOf(steps)
 	if ev.Run != nil {
 		r.st.Changes = ev.Run
 	}
@@ -161,6 +170,31 @@ func (r *Record) Changed(ev engine.Event, steps []engine.StepState) {
 	r.keep(r.write())
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStep, Step: ev.Step, Loop: ev.Loops, Item: ev.Item,
 		Text: ev.Status, Data: stepData(ev)})
+}
+
+// eachOf is the list each for_each step of steps runs over, nil when none
+// does.
+func eachOf(steps []engine.StepState) map[string][]any {
+	var each map[string][]any
+	for _, s := range steps {
+		if len(s.Each) == 0 {
+			continue
+		}
+		if each == nil {
+			each = map[string][]any{}
+		}
+		each[s.Name] = s.Each
+	}
+	return each
+}
+
+// Limits keeps the slots' usage, which the next write of the state holds.
+// It never waits for a write, so it does not hold up the slots. It makes
+// Record a flow.LimitsObserver.
+func (r *Record) Limits(usage map[string]engine.Usage) {
+	r.lmu.Lock()
+	defer r.lmu.Unlock()
+	r.limits = usage
 }
 
 // stepData is the data of ev's step record.
@@ -257,6 +291,11 @@ func (r *Record) Finish(exit int) error {
 }
 
 func (r *Record) write() error {
+	r.lmu.Lock()
+	if r.limits != nil {
+		r.st.Limits = r.limits
+	}
+	r.lmu.Unlock()
 	b, err := json.MarshalIndent(r.st, "", "  ")
 	if err != nil {
 		return err

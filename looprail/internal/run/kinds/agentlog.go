@@ -33,28 +33,33 @@ func (l *agentLog) thought(text string) { l.w.Thought(text) }
 
 func (l *agentLog) message(text string) { l.w.Message(text) }
 
-// tool writes a call as it starts and its result as it ends, in one block.
-// A call the agent announced already finished gets a block of its own.
-func (l *agentLog) tool(e harness.ToolEvent) {
+// tool writes a call as it starts and its result as it ends, in one block,
+// and returns the entry it wrote. A call the agent announced already
+// finished gets a block of its own.
+func (l *agentLog) tool(e harness.ToolEvent) logs.Entry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	switch e.State {
 	case harness.ToolStarted:
-		block := l.w.Start(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindCall, Text: e.Title, Data: logs.AgentCallData{ID: e.ID, Name: e.Name}})
+		call := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindCall, Text: e.Title, Data: logs.AgentCallData{ID: e.ID, Name: e.Name}}
+		block := l.w.Start(call)
 		if e.ID != "" {
 			l.calls[e.ID] = block
 		}
+		return call
 	case harness.ToolEnded, harness.ToolFailed:
 		r := logs.Entry{Source: logs.SourceAgent, Kind: logs.KindResult, Text: e.Line(), Data: logs.AgentResultData{ID: e.ID, Added: e.Added, Removed: e.Removed}}
 		block, ok := l.calls[e.ID]
 		if !ok {
 			l.w.Start(r)
-			return
+			return r
 		}
 		delete(l.calls, e.ID)
 		r.Block = block
 		l.w.Write(r)
+		return r
 	}
+	return logs.Entry{}
 }
 
 // file writes a path a finished call read or wrote. The excerpt stays in

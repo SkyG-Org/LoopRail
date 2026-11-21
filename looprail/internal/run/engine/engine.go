@@ -217,6 +217,58 @@ const (
 	LiveFile    LiveKind = "file"
 )
 
+// LiveOf is the live line a log record stands for, false for a record that
+// stands for none. The kinds show the calls and results they log through
+// it, and a page that follows a run from its folder reads its live lines
+// from the records through it, so the two cannot drift. A file record holds
+// only the path, which is the first line of a file's live line.
+func LiveOf(r logs.Record) (LiveKind, string, bool) {
+	switch r.Kind {
+	case logs.KindThought:
+		return LiveThought, r.Text, true
+	case logs.KindMessage:
+		return LiveMessage, r.Text, true
+	case logs.KindCall:
+		if r.Source == logs.SourceAgent {
+			return LiveTool, "call: " + r.Text, true
+		}
+		return LiveCommand, r.Text, true
+	case logs.KindResult:
+		if r.Source == logs.SourceAgent {
+			return LiveTool, r.Text, true
+		}
+	case logs.KindOutput, logs.KindStderr:
+		return LiveLog, r.Text, true
+	case logs.KindFile:
+		return LiveFile, r.Text, true
+	}
+	return "", "", false
+}
+
+// Hear shows the live line the log entry e stands for, as LiveOf maps it,
+// through the task's hook for its kind. A unit's log lines go to Output and
+// a file's text, with its excerpt, to FileText, so neither is heard here.
+func (t *Task) Hear(e logs.Entry) {
+	kind, text, ok := LiveOf(logs.Record{Source: e.Source, Kind: e.Kind, Text: e.Text})
+	if !ok {
+		return
+	}
+	var hook func(string)
+	switch kind {
+	case LiveThought:
+		hook = t.Thought
+	case LiveMessage:
+		hook = t.Message
+	case LiveCommand:
+		hook = t.Command
+	case LiveTool:
+		hook = t.Tool
+	}
+	if hook != nil {
+		hook(text)
+	}
+}
+
 // LiveObserver is an Observer that also hears what a running unit does as it
 // does it. Thought and message text comes in raw chunks; log, command and
 // tool text a line at a time, and file text a file at a time. Live must not block. None of it is part of an Event.
