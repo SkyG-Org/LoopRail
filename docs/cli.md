@@ -18,6 +18,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [<page> | --all | --json]
+looprail telemetry <off|on|status|show>
 looprail version
 ```
 
@@ -53,6 +54,8 @@ Flags and the two arguments can come in any order.
 | 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       |
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
+
+`telemetry` exits 2 on a usage error: a missing or bad subcommand or flag.
 
 Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
@@ -154,6 +157,23 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 | `spec --json` | The format as a JSON Schema.                                   |
 
 The error for a page that does not exist names the pages.
+
+## telemetry
+
+`telemetry` controls the usage telemetry.
+
+| Call               | What it does |
+| ------------------ | ------------ |
+| `telemetry off`    | Sets the switch in `~/.looprail/telemetry/config.json` and prints the resulting state. |
+| `telemetry on`     | Does the same. It prints `Telemetry is still off: <reason>.` when another switch keeps it off: a non-release build, `LOOPRAIL_TELEMETRY=off`, `DO_NOT_TRACK=1`, or the collector disabling the version. |
+| `telemetry status` | Prints whether telemetry is on, the switch that decided it and the install's ID. |
+| `telemetry show`   | Prints the queued events as they would be sent. |
+
+- Exit 0 on success, 1 when the config can't be written, 2 for a missing or bad subcommand or flag.
+- `hook`, `statusline` and `telemetry` start no sender and record nothing.
+- Every other command records a `command` event: its name, exit code and duration, and the page for `spec`.
+- Invalid files and invocations record `error` events. Panics are recorded too.
+- No arguments or file contents are recorded.
 
 ## version
 

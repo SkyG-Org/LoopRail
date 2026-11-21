@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 type command struct {
@@ -47,6 +49,8 @@ var commandGroups = []commandGroup{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs: with one, its looprail, steps done, the step running with its model and elapsed time, and its tokens; with several, each one's steps done; with none, nothing. It reads only the run folders, and on any error prints nothing and exits 0. looprail install sets it as the status line when none is set."},
 		{"hook post-tool-use", "", "Show a run's progress after a looprail tool call in Claude Code",
 			"A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input. Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none. On any error it prints nothing and exits 0. looprail install adds it to Claude Code's settings."},
+		{"telemetry", "<off|on|status|show>", "Turn anonymous usage data off or on, or see what it sends",
+			"off turns telemetry off in ~/.looprail/telemetry/config.json until on turns it back on; each prints the resulting state, and on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off. status prints whether it is on, which switch decided that, and the install's ID. show prints the queued events exactly as they would be sent."},
 		{"version", "", "Print the version", ""},
 	}},
 }
@@ -213,6 +217,7 @@ func helpCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		printCommandHelp(stdout, name, nil)
 		return 0
 	}
-	Run(ctx, append(args, "--help"), nil, io.Discard, stdout)
+	// help itself is the command telemetry records, not the one it shows.
+	dispatch(ctx, append(args, "--help"), nil, io.Discard, stdout, &telemetry.CommandEvent{})
 	return 0
 }
