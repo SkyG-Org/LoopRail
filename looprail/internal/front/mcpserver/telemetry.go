@@ -53,6 +53,7 @@ type usage struct {
 
 type pendingCall struct {
 	name string
+	page string
 	ui   bool
 }
 
@@ -147,19 +148,16 @@ func clientKey(name string) string {
 	return b.String()
 }
 
-// request notes a call: a tool call waits for its answer to be counted, and
-// a page read is counted at once. ui says whether the App UI layer is on,
-// which makes its events tool one of the server's.
+// request notes a call: a tool call, and the page it reads, wait for its
+// answer to be counted, so a record between the two never splits one call
+// across two events. A resource read is counted at once. ui says whether
+// the App UI layer is on, which makes its events tool one of the server's.
 func (u *usage) request(req *jsonrpc.Request, ui bool) {
 	switch req.Method {
 	case "tools/call":
 		name := toolOf(req.Params)
-		page := toolPage(name, req.Params)
 		u.mu.Lock()
-		u.pending[req.ID] = pendingCall{name: name, ui: ui}
-		if page != "" {
-			u.pages[page]++
-		}
+		u.pending[req.ID] = pendingCall{name: name, page: toolPage(name, req.Params), ui: ui}
 		u.mu.Unlock()
 	case "resources/read":
 		if page := resourcePage(uriOf(req.Params)); page != "" {
@@ -186,6 +184,9 @@ func (u *usage) answered(resp *jsonrpc.Response) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.calls[key]++
+	if call.page != "" {
+		u.pages[call.page]++
+	}
 	if !failed {
 		return
 	}

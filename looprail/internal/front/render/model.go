@@ -23,6 +23,9 @@ const overviewID = "overview"
 // own, which no looprail or step may take.
 const indexID = "index"
 
+// setupMode is the mode of the address that opens a view's Setup.
+const setupMode = "setup"
+
 var pageIDs = append([]string{indexID, overviewID, "prev", "next", "counter", "picker", "arrow", "arrow-fail", "arrow-hot"}, iconIDs()...)
 
 // inputsKind is the kind of the node that holds a looprail's inputs, which
@@ -89,6 +92,7 @@ type view struct {
 	Cards   []*card
 	FirstID string
 	RunBy   []runBy
+	Setup   *setup
 }
 
 type runBy struct {
@@ -167,6 +171,10 @@ type card struct {
 	Inputs []string
 
 	step *spec.Step
+	// file is the looprail the step is in, and where its path within the
+	// looprail shown, as docs/stale.
+	file  *spec.File
+	where string
 }
 
 // brief is a step's brief file and its text as written, its references
@@ -223,6 +231,10 @@ type builder struct {
 	base  string
 	// live gives each card its Path.
 	live bool
+	// run is what a live run uses beyond its files, and paths is each
+	// looprail's path as the page shows it.
+	run   RunLimits
+	paths map[*spec.File]string
 }
 
 type unit struct {
@@ -234,7 +246,7 @@ type unit struct {
 }
 
 func newBuilder(base string) *builder {
-	b := &builder{ids: map[string]bool{}, views: map[string]string{}, base: base}
+	b := &builder{ids: map[string]bool{}, views: map[string]string{}, base: base, paths: map[*spec.File]string{}}
 	for _, id := range pageIDs {
 		b.ids[id] = true
 	}
@@ -256,9 +268,9 @@ func (d Design) doc(title string) *doc {
 	return &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: title}
 }
 
-func newLiveDoc(f *spec.File, base string, d Design) *doc {
+func newLiveDoc(f *spec.File, base string, d Design, run RunLimits) *doc {
 	b := newBuilder(base)
-	b.live = true
+	b.live, b.run = true, run
 	out := d.doc(f.Name)
 	out.Views = []*view{b.view(f, overviewID, "step-")}
 	out.Live = true
@@ -286,6 +298,9 @@ func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
 		}
 		name := strings.TrimSuffix(filepath.Base(e.Path), filepath.Ext(e.Path))
 		ids[i] = b.id(slug(name, "looprail"))
+		// The address names a view's Setup as <view>~setup, which no step
+		// of it may take.
+		b.ids[ids[i]+"~"+setupMode] = true
 		if abs, err := filepath.Abs(e.Path); err == nil {
 			b.views[abs] = ids[i]
 		}
@@ -317,7 +332,7 @@ func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
 
 func (b *builder) view(f *spec.File, id, stepPrefix string) *view {
 	u := b.looprail(f, stepPrefix, "", []link{{ID: id, Name: f.Name}})
-	v := &view{ID: id, Root: u.Info, Flow: u.Flow.frame(), Outline: u.Items}
+	v := &view{ID: id, Root: u.Info, Flow: u.Flow.frame(), Outline: u.Items, Setup: b.setupOf(f, u)}
 	v.number(u.Items)
 	for _, c := range v.Cards {
 		if c.Kind == inputsKind {
@@ -393,6 +408,7 @@ func (b *builder) looprail(f *spec.File, prefix, path string, crumbs []link) *un
 	} else {
 		sc.info.Path = b.shown(f.Path, ".")
 	}
+	b.paths[f] = sc.info.Path
 	u := &unit{Info: sc.info}
 	cards := b.cards(f, prefix, path, crumbs, sc)
 	u.cards = slices.Clone(cards)
@@ -416,7 +432,7 @@ func (b *builder) cards(f *spec.File, prefix, path string, crumbs []link, sc *sc
 	for i, s := range f.Steps {
 		cards[i] = &card{
 			ID: b.id(prefix + slug(s.Name, "_")), Name: s.Name, Kind: s.Kind, Class: "k-" + s.Kind,
-			Description: s.Description, Crumbs: crumbs, step: s, ForEach: s.ForEach,
+			Description: s.Description, Crumbs: crumbs, step: s, ForEach: s.ForEach, file: f, where: path + s.Name,
 		}
 		if b.live {
 			cards[i].Path = path + s.Name

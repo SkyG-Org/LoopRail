@@ -34,10 +34,12 @@ web = [
 # for looprail-dev test affected. A key ending in / covers everything below it.
 [read_by_tests]
 ".agents/looprails/" = ["looprail/internal/cli", "looprail/internal/docgen/specdoc", "looprail/internal/run/engine"]
+"looprail/internal/front/render/testdata/v2-live-prelude.js" = ["looprail/internal/cli"]
 "docs/looprail-install.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/running.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/cli.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/run-folder.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/telemetry.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/spec/" = ["looprail/internal/cli"]
 "docs/quickstart.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/glossary.md" = ["looprail/internal/docgen/guidedoc"]

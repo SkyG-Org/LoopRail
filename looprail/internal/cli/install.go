@@ -5,8 +5,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/install"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 func installCmd(args []string, stdout, stderr io.Writer) int {
@@ -51,13 +53,51 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 		command = global
 	}
 	r := install.Install(install.Options{Dir: abs, Home: home, Global: *asGlobal, Path: os.Getenv("PATH"), Getenv: os.Getenv, Command: command})
+	telemetry.Record(installEvent(r))
 	if *asJSON {
 		stdout.Write(r.JSON())
 	} else {
 		r.WriteText(stdout)
+		// Install is when someone wires looprail into their agent, so it
+		// prints the notice every time, not once like Notice.
+		if telemetry.Status().On {
+			fmt.Fprint(stderr, telemetry.NoticeText())
+		}
 	}
 	if r.Failed() {
 		return 1
 	}
 	return 0
+}
+
+// telemetryHarnesses maps install's harness names to the fixed names the
+// install event sends.
+var telemetryHarnesses = map[string]string{
+	"Claude Code": "claude",
+	"Codex":       "codex",
+	"Grok":        "grok",
+	"goose":       "goose",
+	"pi":          "pi",
+}
+
+// installEvent is the install event for r: its scope, the harnesses a file
+// was written or already right for, and how many files failed. No path,
+// command or note goes into it.
+func installEvent(r install.Report) telemetry.InstallEvent {
+	e := telemetry.InstallEvent{Scope: telemetry.ScopeProject}
+	if r.Scope == string(telemetry.ScopeGlobal) {
+		e.Scope = telemetry.ScopeGlobal
+	}
+	for _, f := range r.Files {
+		if f.Status == install.Failed {
+			e.Failed++
+			continue
+		}
+		for _, h := range f.Harnesses {
+			if name, ok := telemetryHarnesses[h]; ok && !slices.Contains(e.Harnesses, name) {
+				e.Harnesses = append(e.Harnesses, name)
+			}
+		}
+	}
+	return e
 }

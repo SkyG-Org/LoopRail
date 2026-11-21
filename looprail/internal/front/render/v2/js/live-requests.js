@@ -4,9 +4,10 @@
 // to proceed with. A question that carries a failure or choices is a
 // failure: its card offers the choices, and Answer the failure opens the
 // failure modal, as does looprail-answer for its path; looprail-answer for
-// the path of any other request brings its card into view. Every answer
-// goes through looprailLive.answer, and clicks bind by delegation on
-// document.
+// the path of any other request brings its card into view. A question
+// marked elsewhere, as status --web2 shows one, is drawn with no way to
+// answer it: it is answered where the run was started. Every answer goes
+// through looprailLive.answer, and clicks bind by delegation on document.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -51,6 +52,7 @@
   // A failure is a question that carries its failure or its choices; the
   // wording of ask never decides it.
   function isFailure(r) { return r.kind === 'question' && (!!r.failure || Array.isArray(r.choices)); }
+  function answerable(r) { return !r.elsewhere; }
 
   function failureText(r) {
     if (r.failure && typeof r.failure.error === 'string' && r.failure.error) return r.failure.error;
@@ -100,7 +102,15 @@
   function fill(c) {
     var r = c.r, e = c.el, acts = el('div', 'lrq-acts');
     e.replaceChildren();
-    e.className = 'lrq lrq-' + r.kind + (isFailure(r) ? ' is-failure' : '');
+    e.className = 'lrq lrq-' + r.kind + (isFailure(r) ? ' is-failure' : '') + (answerable(r) ? '' : ' is-elsewhere');
+    if (!answerable(r)) {
+      if (isFailure(r)) {
+        e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
+        failureDetails(e, r.failure || {});
+      } else e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
+      e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
+      return;
+    }
     if (isFailure(r)) {
       e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
       acts.append(button('Answer the failure', 'primary', 'open'));
@@ -254,13 +264,13 @@
       var values = {};
       (c.fields || []).forEach(function (x) { values[x.f.name] = x.input.value; });
       post(c, { values: values }, c.el.querySelector('button[type="submit"]'));
-    } else if (c.r.kind === 'question' && !isFailure(c.r)) {
+    } else if (c.r.kind === 'question' && !isFailure(c.r) && answerable(c.r)) {
       post(c, { text: textIn(c.el) }, c.el.querySelector('button[type="submit"]'));
     }
   }
 
   function build(r) {
-    var tag = r.kind === 'inputs' || (r.kind === 'question' && !isFailure(r)) ? 'form' : 'article';
+    var tag = answerable(r) && (r.kind === 'inputs' || (r.kind === 'question' && !isFailure(r))) ? 'form' : 'article';
     var c = { r: r, el: el(tag), busy: false, fields: null };
     c.el.dataset.lrqId = r.id;
     c.el.dataset.kind = r.kind;
@@ -276,10 +286,10 @@
   // typed and shows the errors it carries; another card is drawn again and
   // keeps the text in its box.
   function update(c, r) {
-    var kindWas = c.r.kind, failureWas = isFailure(c.r);
+    var kindWas = c.r.kind, failureWas = isFailure(c.r), answerableWas = answerable(c.r);
     c.r = r;
     if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
-    if (r.kind !== kindWas || isFailure(r) !== failureWas) return true;
+    if (r.kind !== kindWas || isFailure(r) !== failureWas || answerable(r) !== answerableWas) return true;
     var text = textIn(c.el);
     fill(c);
     var ta = c.el.querySelector('textarea.lrq-box');
@@ -314,7 +324,7 @@
   // The failure modal.
 
   function failureAt(path, item) {
-    var found = live.requests().filter(function (r) { return r.path === path && isFailure(r); });
+    var found = live.requests().filter(function (r) { return r.path === path && isFailure(r) && answerable(r); });
     if (item !== undefined && item !== null) {
       var same = found.filter(function (r) { return r.item === item; });
       if (same.length) return same[0];
@@ -325,6 +335,17 @@
   function section(body, title, text, cls) {
     if (!text) return;
     body.append(el('h3', '', title), el('pre', cls || 'lrq-pre', text));
+  }
+
+  // failureDetails adds what the failure f carries besides its error to
+  // body: the failure modal shows them, and so does the card of a failure
+  // answered elsewhere, which opens no modal.
+  function failureDetails(body, f) {
+    section(body, 'Explanation', typeof f.summary === 'string' && f.summary);
+    section(body, 'The agent replied', typeof f.reply === 'string' && f.reply);
+    section(body, 'The agent\'s session failed', typeof f.session_error === 'string' && f.session_error, 'lrq-pre lrq-err');
+    section(body, 'The end of its output', typeof f.output === 'string' && f.output);
+    if (typeof f.log === 'string' && f.log) { var lp = el('p', 'lrq-meta', 'The full log is in '); lp.append(el('code', '', f.log)); body.append(lp); }
   }
 
   function drawFailure(r) {
@@ -349,11 +370,7 @@
     var err = el('pre', 'lrq-pre lrq-err', failureText(r) || 'The step left no error.');
     err.id = 'lrq-error';
     body.append(err);
-    section(body, 'Explanation', typeof f.summary === 'string' && f.summary);
-    section(body, 'The agent replied', typeof f.reply === 'string' && f.reply);
-    section(body, 'The agent\'s session failed', typeof f.session_error === 'string' && f.session_error, 'lrq-pre lrq-err');
-    section(body, 'The end of its output', typeof f.output === 'string' && f.output);
-    if (typeof f.log === 'string' && f.log) { var lp = el('p', 'lrq-meta', 'The full log is in '); lp.append(el('code', '', f.log)); body.append(lp); }
+    failureDetails(body, f);
     var acts = el('div', 'lrq-acts');
     choiceButtons(r, acts, body);
     body.append(acts, message());

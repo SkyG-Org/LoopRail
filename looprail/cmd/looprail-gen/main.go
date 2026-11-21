@@ -1,6 +1,7 @@
 // Command looprail-gen writes looprail's spec pages in docs/spec,
-// looprail.schema.json, PROTOCOL.md, MCP.md and docs/looprail.html from the
-// code. With -pages it writes only docs/looprail.html.
+// looprail.schema.json, PROTOCOL.md, MCP.md, the tables of docs/telemetry.md
+// and docs/looprail.html from the code. With -pages it writes only
+// docs/looprail.html.
 // Run it from looprail/: go run ./cmd/looprail-gen
 package main
 

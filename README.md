@@ -74,6 +74,7 @@ accept = "clean"
 | [Running a looprail](docs/running.md) | The ways to run one, answering it, and changing a step for one run |
 | [Command line](docs/cli.md) | Every command, its arguments and its exit codes |
 | [The run folder](docs/run-folder.md) | What a run leaves on disk, checkpoints, and watching or resuming a run |
+| [Telemetry](docs/telemetry.md) | The anonymous usage events, how to turn them off, and what is never sent |
 | [File format](docs/spec/README.md) | The looprail file, with a page per subject, step kind and rule group |
 | [MCP.md](looprail/MCP.md) | The MCP server: tools, arguments, states and resources |
 | [PROTOCOL.md](looprail/PROTOCOL.md) | The `--std` line protocol: events, replies and fields |

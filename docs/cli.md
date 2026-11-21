@@ -18,7 +18,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [<page> | --all | --json]
-looprail telemetry <off|on|status|show>
+looprail telemetry <off | on | status | show>
 looprail version
 ```
 
@@ -29,6 +29,7 @@ looprail version
 | `run`, `mcp` | [Running a looprail](running.md) |
 | `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
 | `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
+| `telemetry` | [Telemetry](telemetry.md) |
 | the rest | this page |
 
 ## Arguments of run
@@ -55,7 +56,7 @@ Flags and the two arguments can come in any order.
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
 
-`telemetry` exits 2 on a usage error: a missing or bad subcommand or flag.
+`telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
 
 Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
@@ -95,6 +96,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - Fields may be added later. None is renamed or removed.
 - An empty array is `[]`, never `null`.
 - The warnings go to stderr.
+- Without `--json`, it can print the [telemetry notice](telemetry.md#the-first-run-notice) on stderr.
 
 ## render
 
@@ -121,14 +123,20 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 - It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
-`render --v2` draws the same looprails in an autumn palette, on a Line view and with no graph.
+`render --v2` draws the same looprails in an autumn palette, on a Line view and a Setup view, with no graph.
 
 - **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a `shell-gate` is a shield, and the inputs are a door.
-- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. It is the only view of a looprail: an address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
+- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
   - Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
   - A `for_each` step is tagged "repeats per item".
+- **Setup.** The header's Line and Setup switch opens `#<looprail>~setup`: what the looprail, and each looprail it runs, runs with. Each entry names the file that defines it and links to the steps that use it. Without JavaScript it is part of the plain page.
+  - Named agents: the `lifetime`, each `llm` row in order with its provider, model, endpoint, `auth_env` (the variable's name, never its value), command, `config` and the harness it starts, the limit key the agent counts against, and what `--set @<name>` pins.
+  - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
+  - Inline agents: each agent and agent-gate step's provider, command, model and limit key `agent.<command[0]>`.
+  - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
+- **Setup, live.** On `run --web2` the Limits table holds the run's `--limit` as well, each key's slots in use and waiting as the run goes, and the home's kind limits. On `status --web2` a key the run's `--limit` set shows once the run reports its slots.
 - **Line, live.** On `run --web2` and `status --web2` the Line also shows the run.
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line. Clicking it opens the item's stream.
@@ -158,23 +166,6 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 | `spec --json` | The format as a JSON Schema.                                   |
 
 The error for a page that does not exist names the pages.
-
-## telemetry
-
-`telemetry` controls the usage telemetry.
-
-| Call               | What it does |
-| ------------------ | ------------ |
-| `telemetry off`    | Sets the switch in `~/.looprail/telemetry/config.json` and prints the resulting state. |
-| `telemetry on`     | Does the same. It prints `Telemetry is still off: <reason>.` when another switch keeps it off: a non-release build, `LOOPRAIL_TELEMETRY=off`, `DO_NOT_TRACK=1`, or the collector disabling the version. |
-| `telemetry status` | Prints whether telemetry is on, the switch that decided it and the install's ID. |
-| `telemetry show`   | Prints the queued events as they would be sent. |
-
-- Exit 0 on success, 1 when the config can't be written, 2 for a missing or bad subcommand or flag.
-- `hook`, `statusline` and `telemetry` start no sender and record nothing.
-- Every other command records a `command` event: its name, exit code and duration, and the page for `spec`.
-- Invalid files and invocations record `error` events. Panics are recorded too.
-- No arguments or file contents are recorded.
 
 ## version
 

@@ -8,8 +8,8 @@ window.looprailHash = function () {
   var decode = function (t) { try { return decodeURIComponent(t); } catch (e) { return t; } };
   return { id: decode(i < 0 ? h : h.slice(0, i)), mode: i < 0 ? '' : h.slice(i + 1, j < 0 ? undefined : j), target: j < 0 ? '' : decode(h.slice(j + 1)) };
 };
-// page.js routes between the two views of a looprail: its Line, and the
-// detail of one step beside the list of its steps.
+// page.js routes between the views of a looprail: its Line, the detail of
+// one step beside the list of its steps, and its Setup.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // opened from, kept in each entry's state so the in-page Back can return
   // there rather than add an entry; 0 when it was not opened from the line.
   var depth = 0, routed = false;
-  var titles = $$('.top .title');
+  var titles = $$('.top .title, .top .modes');
   var narrow = window.matchMedia('(max-width: 899px)');
   var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   var pageTitle = document.title;
@@ -101,8 +101,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // The modes an address can name. Graph, and Steps before it folded into
   // Graph, were views of their own, and Overview came before the Line view:
-  // an address that names one of them opens the Line.
-  var modes = ['line', 'graph', 'steps', 'overview'];
+  // an address that names one of them opens the Line. Setup opens the
+  // agents, decision models and limits the looprail runs with.
+  var modes = ['line', 'setup', 'graph', 'steps', 'overview'];
 
   function route(user) {
     var parts = window.looprailHash(), id = parts.id, whole = parts.id + '~' + parts.mode;
@@ -111,7 +112,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (parts.mode && modes.indexOf(parts.mode) < 0 && owner.has(whole)) id = whole;
     var v = owner.get(id) || only;
     var prevMode = mode, prevView = cur.view, prevDepth = depth;
-    mode = v && v.order.has(id) ? 'detail' : 'line';
+    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : 'line';
     depth = 0;
     if (mode === 'detail') {
       var st = history.state;
@@ -168,7 +169,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (user && narrow.matches && mode === 'detail') window.scrollTo(0, v.detail.getBoundingClientRect().top + window.scrollY);
     if (user && mode === 'detail') { var h = $('h2', v.panel); if (h) { h.tabIndex = -1; h.focus({preventScroll:true}); } }
     var wf = only ? pageTitle : v.name + ' - ' + pageTitle;
-    document.title = id ? $('.name', v.cards[i]).textContent + ' - ' + wf : wf;
+    document.title = id ? $('.name', v.cards[i]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : wf;
+    $$('.modes a').forEach(function (a) { if (a.dataset.to === mode) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     mark(v);
     if (id) reveal(v, id, user ? motion() : 'auto');
   }
@@ -348,6 +350,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // The Line view has keys of its own.
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || keeps(e.target) || mode === 'line') return;
     var v = cur.view;
+    if (mode === 'setup' && e.key !== 'Escape') return;
     if (!e.shiftKey && (e.key === 'ArrowRight' || e.key === 'j')) step(1);
     else if (!e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'k')) step(-1);
     else if (e.key === 'Escape' && narrow.matches && panelOpen()) setPanel(false, false);
