@@ -1836,7 +1836,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><th>Path</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, and every step&#39;s status. Replaced after every change.</td></tr>
+<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <code>for_each</code> steps run over, and the limits in use. Replaced after every change.</td></tr>
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
@@ -1985,7 +1985,8 @@ accept = &#34;clean&#34;</code></pre>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> and <code>--web2</code> exit the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
 <li><code>--web</code> and <code>--web2</code> read the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
-<li>On <code>--web</code> and <code>--web2</code>, a <code>for_each</code> step&#39;s rows have no item names, and an item is timed only from when the page read its records.</li>
+<li><code>--web2</code> shows what <code>run --web2</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
+<li><code>--web2</code> shows a question where <code>run --web2</code> does, marked to be answered where the run was started. A failure&#39;s card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. <code>--web</code> shows a question as a line under its step.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
 <li>Answer a question where the run was started.</li>
 </ul>

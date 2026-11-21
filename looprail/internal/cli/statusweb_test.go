@@ -225,12 +225,25 @@ func followARunToItsEnd(t *testing.T, flag string) {
 	page.find(t, "checks/probe running", stepIs("checks/probe", engine.Running))
 	asked := engine.Question{Step: "probe", Ask: "Go on?"}
 	id := child.rec.Question(asked)
-	page.find(t, "the question", liveIs("checks/probe", "asks: Go on?"))
-	if code, _ := (&webRun{t: t, url: r.url}).post(map[string]any{"id": "1", "text": "yes"}); code != http.StatusConflict {
+	post := map[string]any{"id": "1", "text": "yes"}
+	if flag == "--web2" {
+		q := page.findRequest(t, "question")
+		if q["step"] != "checks/probe" || q["ask"] != "Go on?" || q["elsewhere"] != true {
+			t.Errorf("the question on the page %v", q)
+		}
+		post["id"] = q["id"]
+	} else {
+		page.find(t, "the question", liveIs("checks/probe", "asks: Go on?"))
+	}
+	if code, _ := (&webRun{t: t, url: r.url}).post(post); code != http.StatusConflict {
 		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)
 	}
 	child.rec.Answer(id, asked, engine.Answer{Text: "yes"})
-	page.find(t, "the answer", liveIs("checks/probe", "answered: yes"))
+	if flag == "--web2" {
+		page.find(t, "the question closed", func(m map[string]any) bool { return m["type"] == "closed" })
+	} else {
+		page.find(t, "the answer", liveIs("checks/probe", "answered: yes"))
+	}
 	child.set("probe", engine.Passed, map[string]any{"verdict": "fine"})
 	probe := page.find(t, "checks/probe passed", stepIs("checks/probe", engine.Passed))["step"].(map[string]any)
 	if out, _ := probe["outputs"].(map[string]any); probe["kind"] != "shell" || out["verdict"] != "fine" {

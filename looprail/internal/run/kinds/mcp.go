@@ -54,10 +54,9 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 	}
 	call := fmt.Sprintf("%s on %s", t.Step.Tool, server)
 	line := sec.Hide(call)
-	t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindCall, Text: call})
-	if t.Command != nil {
-		t.Command(line)
-	}
+	called := logs.Entry{Source: logs.SourceMCP, Kind: logs.KindCall, Text: line}
+	t.Log.Write(called)
+	t.Hear(called)
 	// fail ends the call with an error result, and keeps text as its output.
 	fail := func(text string, err error) engine.Result {
 		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Text: "error", Data: logs.MCPResultData{IsError: true}})

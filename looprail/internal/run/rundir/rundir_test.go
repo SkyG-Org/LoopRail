@@ -143,7 +143,8 @@ func TestQuestionsAndAnswersAreRecords(t *testing.T) {
 	}
 	item := 1
 	first := rec.Question(engine.Question{Step: "ci", Ask: "Step ci failed. Continue, or stop?", Choices: engine.FailureChoices,
-		Failure: &engine.Failure{Error: "exit 1"}})
+		Failure: &engine.Failure{Error: "exit 1", Output: "FAIL TestLogin", Log: "/logs/0001/ci~1", Summary: "The login test failed.",
+			Reply: "It needs a token.", SessionError: "the session timed out"}})
 	second := rec.Question(engine.Question{Step: "review", Item: &item, Ask: "Ship it?"})
 	if first == second {
 		t.Fatalf("two questions share the id %q", first)
@@ -165,7 +166,8 @@ func TestQuestionsAndAnswersAreRecords(t *testing.T) {
 	}
 	var q logs.QuestionData
 	if r := recs[0]; r.Kind != logs.KindQuestion || r.Source != logs.SourceLooprail || r.Step != "ci" || json.Unmarshal(r.Data, &q) != nil ||
-		q.ID != first || q.Failure != "exit 1" || len(q.Choices) != 3 {
+		q.ID != first || q.Failure != "exit 1" || len(q.Choices) != 3 || q.Output != "FAIL TestLogin" || q.Log != "/logs/0001/ci~1" ||
+		q.Summary != "The login test failed." || q.Reply != "It needs a token." || q.SessionError != "the session timed out" {
 		t.Errorf("question %+v %s", r, r.Data)
 	}
 	var a logs.AnswerData

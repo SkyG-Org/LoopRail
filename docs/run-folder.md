@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, and every step's status. Replaced after every change. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists `for_each` steps run over, and the limits in use. Replaced after every change. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -141,7 +141,8 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` and `--web2` exit the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
 - `--web` and `--web2` read the run folders and their `logs/` about once a second, without the run's lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from `logs/`.
-- On `--web` and `--web2`, a `for_each` step's rows have no item names, and an item is timed only from when the page read its records.
+- `--web2` shows what `run --web2` shows for the run, with its limits as of the run's last change. It lacks only what `logs/` does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.
+- `--web2` shows a question where `run --web2` does, marked to be answered where the run was started. A failure's card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. `--web` shows a question as a line under its step.
 - `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
 - Answer a question where the run was started.
 

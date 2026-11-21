@@ -236,9 +236,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	slots := cfg.Slots
 	if slots == nil {
 		slots = engine.NewSlots(cfg.Limits)
-		if lo, ok := cfg.Front.(LimitsObserver); ok {
-			slots.Observe(lo.Limits)
-		}
+		lo, _ := cfg.Front.(LimitsObserver)
+		slots.Observe(func(usage map[string]engine.Usage) {
+			rec.Limits(usage)
+			if lo != nil {
+				lo.Limits(usage)
+			}
+		})
 	}
 	runners := kinds.Runners()
 	maps.Copy(runners, cfg.Runners)
