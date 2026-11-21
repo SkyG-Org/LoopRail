@@ -89,9 +89,9 @@ Every mode runs the same file through the same code. The difference is who answe
 How the controls differ from Ctrl-C:
 
 - Pause lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
-- Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's harness is killed with no grace for `session/cancel`. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
+- Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's harness is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
-- [`status --web2`](run-folder.md#watching-a-run) offers the same controls for a run another process runs.
+- The controls also work from `status --web2` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
 
 ## From an agent
 

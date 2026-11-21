@@ -138,6 +138,7 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
 - **Setup, live.** On `run --web2` the Limits table holds the run's `--limit` as well, each key's slots in use and waiting as the run goes, and the home's kind limits. On `status --web2` a key the run's `--limit` set shows once the run reports its slots.
 - **Line, live.** On `run --web2` and `status --web2` the Line also shows the run.
+- **Controls, live.** On `run --web2`, and on `status --web2` while a process holds `run.lock`, the run bar offers Pause/Resume and Kill. See [in a browser](running.md#in-a-browser).
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line. Clicking it opens the item's stream.
   - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. A stop on the track opens that step's detail, and the label opens the item's own line in place, to any depth.

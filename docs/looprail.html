@@ -1685,9 +1685,9 @@ accept = &#34;clean&#34;</code></pre>
 <p>How the controls differ from Ctrl-C:</p>
 <ul>
 <li>Pause lets the running steps finish and starts no new step, <code>for_each</code> item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.</li>
-<li>Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent&#39;s harness is killed with no grace for <code>session/cancel</code>. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.</li>
+<li>Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent&#39;s harness is killed with no grace for <code>session/cancel</code>. looprail prints <code>looprail: a person killed the run</code> on stderr and exits with the run&#39;s exit code, as [<code>run</code>](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.</li>
 <li>Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.</li>
-<li>[<code>status --web2</code>](run-folder.md#watching-a-run) offers the same controls for a run another process runs.</li>
+<li>The controls also work from <code>status --web2</code> (see <a href="#watching-a-run">watching a run</a>), for a run another process runs.</li>
 </ul>
 
 </section>
@@ -2176,6 +2176,7 @@ looprail version</code></pre>
 <li>Limits: each key the run uses, its <code>max_parallel</code>, and where it comes from: <code>--limit</code>, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.</li>
 <li><strong>Setup, live.</strong> On <code>run --web2</code> the Limits table holds the run&#39;s <code>--limit</code> as well, each key&#39;s slots in use and waiting as the run goes, and the home&#39;s kind limits. On <code>status --web2</code> a key the run&#39;s <code>--limit</code> set shows once the run reports its slots.</li>
 <li><strong>Line, live.</strong> On <code>run --web2</code> and <code>status --web2</code> the Line also shows the run.</li>
+<li><strong>Controls, live.</strong> On <code>run --web2</code>, and on <code>status --web2</code> while a process holds <code>run.lock</code>, the run bar offers Pause/Resume and Kill. See <a href="#in-a-browser">in a browser</a>.</li>
 <li>A <code>for_each</code> stop opens downward into a row per item, once the run reported the step&#39;s list. Before that it shows no count and no rows, and a count has a total only once the list is known.</li>
 <li>A plain step&#39;s row is the item&#39;s label, state, time and last line. Clicking it opens the item&#39;s stream.</li>
 <li>A looprail step&#39;s row is the item&#39;s label and a small track of its run&#39;s steps, each the small shape of its kind in its state, with the step that runs named. A nested <code>for_each</code> shows its count of items passed. A stop on the track opens that step&#39;s detail, and the label opens the item&#39;s own line in place, to any depth.</li>
