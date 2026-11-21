@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 )
 
 const renderChildLooprail = `
@@ -359,9 +361,15 @@ func TestRenderIsSelfContained(t *testing.T) {
 }
 
 // selfContained checks that the page reaches nothing outside itself, that
-// its ids are unique and that every link and url() names one of them.
+// its ids are unique and that every link and url() names one of them. The
+// one link it lets through is the favicon, a data URL held in the page.
 func selfContained(t *testing.T, page string) {
 	t.Helper()
+	favicon := `<link rel="icon" href="` + strings.ReplaceAll(render.Favicon, "+", "&#43;") + `">`
+	if got := strings.Count(page, favicon); got != 1 {
+		t.Errorf("the page has %d favicon links, want one", got)
+	}
+	page = strings.Replace(page, favicon, "", 1)
 	for _, bad := range []string{"http://", "https://", "<link", "<img", " src=", "@import"} {
 		if strings.Contains(page, bad) {
 			t.Errorf("the page reaches outside itself with %q", bad)

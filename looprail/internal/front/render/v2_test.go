@@ -1,7 +1,9 @@
 package render
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"html"
 	"io/fs"
 	"os"
@@ -11,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -256,13 +260,24 @@ func browse(t *testing.T, browser, profile, size, url string) {
 	// Chromium at the wrong glibc.
 	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server",
 		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom", url}
-	cmd := exec.CommandContext(ctx, browser, args...)
+	cmd := exec.Command(browser, args...)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") })
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("browser: %v\n%s", err, out)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 2 * time.Second
+	var stdout, stderr syncBuffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("browser: %v", err)
 	}
-	tag := regexp.MustCompile(`<body[^>]*>`).FindString(string(out))
+	stopped, err := awaitDump(ctx, cmd, &stdout)
+	out := stdout.String()
+	if err != nil && !stopped {
+		t.Fatalf("browser: %v\n%s%s", err, stderr.String(), out)
+	}
+	if stopped {
+		t.Log("the browser printed the page but did not exit; it was stopped")
+	}
+	tag := regexp.MustCompile(`<body[^>]*>`).FindString(out)
 	if strings.Contains(tag, `data-test="passed"`) {
 		return
 	}
@@ -270,4 +285,60 @@ func browse(t *testing.T, browser, profile, size, url string) {
 		t.Fatalf("%s: %s", url, html.UnescapeString(m[1]))
 	}
 	t.Fatalf("%s: the browser did not finish the checks: %.2000s", url, out)
+}
+
+// awaitDump waits for the browser to exit or ctx to end. Headless Chromium
+// can hang on shutdown after it has printed the whole page, so once the
+// dump ends with </html> the browser gets a moment to exit, then SIGTERM so
+// it still saves the profile a reload reads, then SIGKILL. stopped says the
+// browser was stopped after a full dump, when its exit status means nothing.
+func awaitDump(ctx context.Context, cmd *exec.Cmd, stdout *syncBuffer) (stopped bool, err error) {
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	group := -cmd.Process.Pid
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	var since time.Time
+	signal := syscall.SIGTERM
+	for {
+		select {
+		case err := <-done:
+			return stopped, err
+		case <-ctx.Done():
+			_ = syscall.Kill(group, syscall.SIGKILL)
+			<-done
+			return false, fmt.Errorf("no full page within the time limit: %w", ctx.Err())
+		case <-tick.C:
+			if !strings.HasSuffix(strings.TrimSpace(stdout.String()), "</html>") {
+				continue
+			}
+			if since.IsZero() {
+				since = time.Now()
+			}
+			if time.Since(since) < 3*time.Second {
+				continue
+			}
+			_ = syscall.Kill(group, signal)
+			stopped, since, signal = true, time.Now(), syscall.SIGKILL
+		}
+	}
+}
+
+// syncBuffer is a bytes.Buffer the browser's output can be written to while
+// awaitDump reads it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
