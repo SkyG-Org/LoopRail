@@ -63,7 +63,7 @@ Update the matching doc in the same change. [Which doc to update](docs/developme
 - Use tables for lookups and flat bullets for rules. Keep a paragraph to three sentences.
 - Define a term once, in `README.md`.
 - Every doc is reachable from the tables in `README.md`.
-- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, and the marked tables of `PROTOCOL.md` and `MCP.md`. Change its source and run `looprail-dev gen`.
+- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, and the marked tables of `PROTOCOL.md`, `MCP.md` and `docs/telemetry.md`. Change its source and run `looprail-dev gen`.
 - State these rules nowhere else.
 
 ## Git

@@ -38,6 +38,7 @@ web = [
 "docs/running.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/cli.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/run-folder.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/telemetry.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/spec/" = ["looprail/internal/cli"]
 "README.md" = ["looprail/internal/docgen/guidedoc"]
 "assets/looprails.jpg" = ["looprail/internal/docgen/guidedoc"]
