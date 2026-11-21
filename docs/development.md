@@ -136,5 +136,8 @@ Update the matching doc in the same change.
 | A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in `AGENTS.md` when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
 | A rule for agents | `AGENTS.md` |
+| A term the docs use | [Glossary](glossary.md) |
+| A looprail in `docs/examples/` | [Worked examples](examples.md), and the quickstart when it is `tidy` |
+| The guide page's layout or drawings | `lrinfo/html.go`, `page.css` and `page.js`; a drawing is an SVG in `assets/` that a Markdown `<img>` line shows inline |
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.

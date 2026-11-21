@@ -6,8 +6,8 @@
     --line: #f0d9b0;
     --ink: #2e1a09;
     --soft: #553a1f;
-    --muted: #86694a;
-    --accent: #c2500a;
+    --muted: #7c6044;
+    --accent: #b4470a;
     --accent-soft: rgba(236, 138, 20, 0.15);
     --code-bg: #fbe5bd;
     --code-ink: #9e3d08;
@@ -331,24 +331,55 @@ img.mark {
     margin: 0;
     padding: 0;
 }
-#toc .group::before {
-    content: "";
-    display: inline-block;
-    width: 0.4rem;
-    height: 0.4rem;
-    margin-right: 0.45rem;
-    border-radius: 50%;
-    background: var(--gold);
+#toc .part {
+    margin: 1.6rem 0 0.2rem 0.6rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink);
 }
-#toc .group {
-    margin: 1.25rem 0 0.3rem 0.6rem;
+#toc .part:first-child {
+    margin-top: 0;
+}
+#toc .group > summary {
+    display: flex;
+    align-items: center;
+    margin: 1rem 0 0.3rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 0.4rem;
+    list-style: none;
+    cursor: pointer;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--muted);
 }
-#toc .group:first-child {
+#toc .group > summary::-webkit-details-marker {
+    display: none;
+}
+#toc .group > summary::before {
+    content: "";
+    flex: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-right: 0.5rem;
+    border-right: 2px solid var(--gold);
+    border-bottom: 2px solid var(--gold);
+    transform: rotate(-45deg);
+    transition: transform 0.12s ease;
+}
+#toc .group[open] > summary::before {
+    transform: rotate(45deg);
+}
+#toc .group > summary:hover {
+    color: var(--ink);
+}
+#toc .group > summary:focus-visible {
+    outline: 2px solid var(--accent);
+}
+#toc > .group:first-child > summary {
     margin-top: 0;
 }
 #toc a {
@@ -661,6 +692,88 @@ td:first-child:last-child,
 .wide td:first-child {
     white-space: normal;
 }
+.tablewrap:focus-visible,
+pre:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.pager {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 2rem;
+    padding-top: 0.8rem;
+    border-top: 1px dashed var(--line);
+    font-size: 0.9rem;
+}
+.pager a {
+    display: flex;
+    flex-direction: column;
+    max-width: 48%;
+}
+.pager a span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.pager .next {
+    margin-left: auto;
+    text-align: right;
+}
+.links {
+    display: flex;
+    gap: 0.9rem;
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+.links a {
+    color: var(--soft);
+}
+.links a:hover {
+    color: var(--accent);
+    text-decoration: none;
+}
+.diagram {
+    margin: 1.2rem 0;
+    padding: 1rem;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+    background: var(--raised);
+}
+.diagram svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+}
+/* The drawings carry colours of their own for when they stand alone; on the
+   page they take the page's, in either theme. */
+.diagram svg.lrd {
+    --d-card: var(--raised);
+    --d-ink: var(--ink);
+    --d-muted: var(--muted);
+    --d-line: var(--line);
+    --d-edge: var(--muted);
+    --d-fail: var(--accent);
+}
+.diagram figcaption {
+    margin-top: 0.6rem;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+details.fields {
+    margin: 0.6rem 0;
+}
+details.fields > summary {
+    cursor: pointer;
+    color: var(--soft);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
 .foot {
     margin-top: 4rem;
     color: var(--muted);
@@ -916,9 +1029,15 @@ mark {
         grid-column: 1;
     }
 }
+@media (max-width: 640px) {
+    .links {
+        display: none;
+    }
+}
 @media print {
     .bar,
-    #toc {
+    #toc,
+    .pager {
         display: none;
     }
     .layout {

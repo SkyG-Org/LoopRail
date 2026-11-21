@@ -1,0 +1,64 @@
+[metadata]
+spec_version = "0.1.0"
+name = "implement-review"
+description = "An agent implements a task, the checks send a failure back to it, and a review's must-fix findings go back to it once before a person is asked."
+
+# A cut-down version of the repo's own implement, review and code looprails.
+# The checks and the review pass what they found to the coder in files under
+# .tmp/ of the checkout, which the coder's brief tells it to read.
+
+[inputs.static]
+task = { type = "string", description = "What to build or fix.", min_length = 1 }
+
+# lifetime = "step": the coder keeps one session through every time the
+# checks or the review send the run back to it.
+[agents.coder]
+lifetime = "step"
+llm = [{ provider = "claude", model = "opus" }]
+
+[agents.reviewer]
+lifetime = "step"
+llm = [{ provider = "claude", model = "sonnet" }]
+
+[[step.init]]
+kind = "shell"
+description = "Clears what an earlier run's checks and review left."
+run = ["mkdir -p .tmp && rm -f .tmp/checks.log .tmp/findings.md"]
+
+[[step.code]]
+kind = "agent"
+description = "The coder implements the task, or fixes what the checks or the review found."
+needs = ["init"]
+agent = { name = "coder" }
+brief = "briefs/code.md"
+
+[step.code.outputs]
+summary = { type = "string", description = "What the coder changed and why.", min_length = 1 }
+
+[[step.checks]]
+kind = "shell-gate"
+description = "Runs the checks, keeps their output when they fail, and sends a failure back to the coder up to 5 times."
+needs = ["code"]
+run = ["make check > .tmp/checks.log 2>&1 && rm .tmp/checks.log"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 5
+
+[[step.review]]
+kind = "agent"
+description = "An agent reviews the change and writes its must-fix findings to .tmp/findings.md, changing nothing else."
+needs = ["checks"]
+agent = { name = "reviewer" }
+brief = "briefs/review.md"
+
+[step.review.outputs]
+clean = { type = "bool", description = "Whether the review found nothing that must be fixed." }
+
+[[step.reviewed]]
+kind = "shell-gate"
+description = "Passes when the review left no findings, and otherwise sends them back to the coder once; past that, a person is asked."
+needs = ["review"]
+run = ["test ! -s .tmp/findings.md"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 1

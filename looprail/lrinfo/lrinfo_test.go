@@ -105,3 +105,53 @@ func TestMigrationsAreTheSpecPages(t *testing.T) {
 		t.Error("no spec version")
 	}
 }
+
+func TestAnImgOfADrawingShowsItInline(t *testing.T) {
+	svg := `<svg class="lrd"><title>Steps</title></svg>`
+	m := MD{Pictures: map[string]string{"assets/steps.svg": svg + "\n"}}
+	got, _ := m.HTML(`<img src="../assets/steps.svg" alt="How a **step** moves">` + "\n\n<img src=\"../assets/looprails.jpg\" alt=\"LoopRail\">\n")
+	want := "<figure class=\"diagram\">\n" + svg + "\n<figcaption>How a <strong>step</strong> moves</figcaption>\n</figure>\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got, _ := (MD{}).HTML(`<img src="assets/steps.svg" alt="x">`); got != "" {
+		t.Errorf("an <img> of no drawing the page has shows %q", got)
+	}
+}
+
+func TestTablesAndCodeAreNoTabStopsUntilTheyScroll(t *testing.T) {
+	got, _ := MD{}.HTML("| a |\n|---|\n| b |\n\n```toml\nx = 1\n```\n\n```\nplain\n```\n")
+	if strings.Contains(got, "tabindex") || strings.Contains(got, "aria-label") || strings.Contains(got, "role=") {
+		t.Errorf("the markup itself makes a stop or a region, which only the script does once a box scrolls: %q", got)
+	}
+	for _, want := range []string{`<div class="tablewrap"><table>`, `<pre><code class="language-toml">`, "<pre><code>plain"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %q", want, got)
+		}
+	}
+}
+
+func TestPageFoldsGroupsAndLinksSections(t *testing.T) {
+	page := Page(Doc{
+		Links: []Link{{Label: "Glossary", Href: "#b"}},
+		Nav: []Nav{
+			{Label: "Guide", Sub: []Nav{{Label: "Start", Sub: []Nav{{ID: "a", Label: "A"}}}}},
+			{Label: "Rules", Closed: true, Sub: []Nav{{ID: "b", Label: "B"}}},
+		},
+		Blocks: []Block{{ID: "a", Title: "A"}, {ID: "b", Title: "B"}},
+	})
+	for _, want := range []string{
+		`<nav class="links" aria-label="Shortcuts"><a href="#b">Glossary</a></nav>`,
+		"<p class=\"part\">Guide</p>\n<details class=\"group\" data-group=\"Start\" open>\n<summary>Start</summary>",
+		"<details class=\"group\" data-group=\"Rules\">\n<summary>Rules</summary>",
+		`<a class="next" rel="next" href="#b"><span>Next</span>B</a>`,
+		`<a class="prev" rel="prev" href="#a"><span>Previous</span>A</a>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	if strings.Contains(page, `rel="prev" href="#b"`) || strings.Contains(page, `href="#a"><span>Next`) {
+		t.Error("a section links back to itself or past the ends")
+	}
+}

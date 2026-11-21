@@ -6,6 +6,8 @@ This page covers a run as you see it: the ways to start one, what each shows, ho
 
 Every mode runs the same file through the same code. The difference is who answers its questions.
 
+<img src="../assets/run-modes.svg" alt="One looprail file, run by looprail, answered in a terminal, a browser, by a program or by an agent">
+
 | Mode     | Command                        | Who answers                       | Use it for                                                        |
 | -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
 | Terminal | `looprail run tidy.toml`       | You, under a live list of steps.  | Running a looprail by hand and watching it.                       |
@@ -93,7 +95,7 @@ Every mode runs the same file through the same code. The difference is who answe
 
 ## Answering a failure
 
-When a step fails and neither `on_fail` nor `failover = "agent"` handles it, the run asks a person. The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
+When a step fails and neither [`on_fail`](glossary.md#term-on_fail) nor [`failover = "agent"`](glossary.md#term-failover) handles it, the run asks a person. The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
 
 - The question appears as `question` on `--std`, as the page's request, and in `get_looprail_status`.
 - It holds the error, the end of a failed command's output, the path of the failed step run's log folder (see [the logs](run-folder.md#the-logs)), a `summary` and your choices.
@@ -134,7 +136,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 
 ## Limits across runs
 
-All runs in your home share a limit per step kind, whoever started them. A looprail's own [`[limits]`](spec/limits.md), or `--limit`, also cap its run.
+All runs in your home share a limit per step kind, whoever started them, counted in [slots](glossary.md#term-slot). A looprail's own [`[limits]`](spec/limits.md), or `--limit`, also cap its run.
 
 | Kinds                   | At once    |
 | ----------------------- | ---------- |
@@ -150,7 +152,7 @@ All runs in your home share a limit per step kind, whoever started them. A loopr
 
 ## Agent steps during a run
 
-How an agent step is written is in [Agents](spec/agents.md). This section is what looprail does around the harness while it runs.
+How an agent step is written is in [Agents](spec/agents.md). This section is what looprail does around the [harness](glossary.md#term-harness) while it runs, over [ACP](glossary.md#term-acp).
 
 - If the harness does not offer `agent.model`, the step asks a person which model to use.
 - looprail allows every tool call the harness asks about.

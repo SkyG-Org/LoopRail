@@ -61,7 +61,7 @@ Update the matching doc in the same change. [Which doc to update](docs/developme
 - `README.md` is a map of the docs. It holds no detail of its own.
 - This file holds what an agent needs for most work. Anything narrower goes in a skill, and a skill points to the human-facing doc instead of copying it.
 - Use tables for lookups and flat bullets for rules. Keep a paragraph to three sentences.
-- Define a term once, in `README.md`.
+- Define a term once, in `docs/glossary.md`.
 - Every doc is reachable from the tables in `README.md`.
 - Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, and the marked tables of `PROTOCOL.md` and `MCP.md`. Change its source and run `looprail-dev gen`.
 - State these rules nowhere else.

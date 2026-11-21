@@ -2,7 +2,7 @@
 
 # Limits
 
-A limit caps how many steps run at once. Each step that takes a slot counts against one key.
+A limit caps how many steps run at once, so a wide `for_each` starts no more agents than an account allows, and no more builds than a machine can hold. Each step that takes a slot counts against one key.
 
 | Step | Key |
 |---|---|

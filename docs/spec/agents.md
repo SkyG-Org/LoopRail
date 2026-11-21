@@ -109,7 +109,7 @@ Written as `[agents.<name>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. Must be one of `step`, `item` or `run`. |
+| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. A session that outlives its step keeps its conversation, so a coder that a failed check sends back still knows what it did. There is no default. Must be one of `step`, `item` or `run`. |
 | `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run. Must not be empty. |
 
 ### LLM fields

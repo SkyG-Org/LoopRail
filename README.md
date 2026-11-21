@@ -6,17 +6,19 @@ Looprails are what skills should have always been. A controlled workflow process
 
 ## Summary
 
+Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you: a file of steps that a runner executes in order, enforcing every check and resuming where it stopped.
+
 A skill is a file of instructions an agent tries to follow. On a long task the model picks the order and the checks, and can quietly skip one. looprail puts that structure in a file a program runs.
 
 The file decides the order: what runs first, which command must pass, how many times a fix may loop, and when to ask a person. Agents do the judgment: writing the code, reviewing it, and deciding what a finding means.
 
-One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through MCP tools. A run records what finished, so an interrupted run continues where it stopped.
+One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/glossary.md#term-mcp) tools. A run records what finished, its [checkpoint](docs/glossary.md#term-checkpoint), so an interrupted run continues where it stopped.
 
-The file spec is human and agent readable. You don't need a PHD to understand what is happening.
+The file spec is human and agent readable. You don't need a PHD to understand what is happening. To try one, follow the [quickstart](docs/quickstart.md). The words these docs use are in the [glossary](docs/glossary.md).
 
 ## How a looprail runs
 
-A complete looprail is one TOML file. This one formats a folder, then has an agent check the result. The agent's prompt is its brief, `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
+A complete looprail is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent's prompt is its [brief](docs/glossary.md#term-brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
 
 ```toml
 [metadata]
@@ -42,34 +44,32 @@ accept = "clean"
 ```
 
 - The file lists its inputs, each with a type. A run asks for any that are missing and checks them all before anything runs.
-- Each step has a kind. `needs` names the steps it waits for, and that sets the order, not the position in the file.
-- A step can declare outputs. Later steps read them in templates, in `when`, and in `for_each`, which runs a step once per list item.
-- A gate passes or rejects. A rejected gate can send the run back to an earlier step with `on_fail`, up to `max_loops` times.
+- Each step has a kind. [`needs`](docs/glossary.md#term-needs) names the steps it waits for, and that sets the order, not the position in the file.
+- A step can declare outputs. Later steps read them in templates, in [`when`](docs/glossary.md#term-when), and in [`for_each`](docs/glossary.md#term-for_each), which runs a step once per list item.
+- A [gate](docs/glossary.md#term-gate) passes or rejects. A rejected gate can send the run back to an earlier step with [`on_fail`](docs/glossary.md#term-on_fail), up to `max_loops` times.
 
-| Term | Means |
-| ---- | ----- |
-| Gate | A step that passes or rejects the work. |
-| Harness | The agent program looprail starts, such as Claude Code or Codex. |
-| ACP | Agent Client Protocol, how looprail talks to a harness. |
-| MCP | Model Context Protocol, how an agent calls outside tools. |
-| Checkpoint | A run's record of what finished. |
+[Worked examples](docs/examples.md) shows what running this file prints, and a bigger looprail that loops a coder through checks and a review.
 
 ## Getting started
 
-| To                               | Use                                                              |
-| -------------------------------- | ---------------------------------------------------------------- |
-| Install looprail                 | The [install guide](docs/looprail-install.md)                    |
-| Run a looprail and watch it      | `looprail run tidy.toml`                                         |
-| Watch and answer it in a browser | `looprail run --web tidy.toml`                                   |
-| Check a file without running it  | `looprail validate tidy.toml`                                    |
-| Let an agent run looprails       | `looprail install`, then the [MCP tools](looprail/MCP.md#tools)  |
-| Drive a run from a program       | `looprail run --std`, the [stdio protocol](looprail/PROTOCOL.md) |
-| Write a looprail                 | The [file format](docs/spec/README.md), or `looprail spec`       |
+| To                                 | Use                                                              |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| Install looprail                   | The [install guide](docs/looprail-install.md)                    |
+| Run a first looprail, step by step | The [quickstart](docs/quickstart.md)                             |
+| Run a looprail and watch it        | `looprail run tidy.toml`                                         |
+| Watch and answer it in a browser   | `looprail run --web tidy.toml`                                   |
+| Check a file without running it    | `looprail validate tidy.toml`                                    |
+| Let an agent run looprails         | `looprail install`, then the [MCP tools](looprail/MCP.md#tools)  |
+| Drive a run from a program         | `looprail run --std`, the [stdio protocol](looprail/PROTOCOL.md) |
+| Write a looprail                   | The [file format](docs/spec/README.md), or `looprail spec`       |
 
 ## Docs
 
 | Page | Covers |
 | ---- | ------ |
+| [Quickstart](docs/quickstart.md) | Validating and running a first looprail, in a terminal and over `--std` |
+| [Glossary](docs/glossary.md) | The words the docs use, each with a link to where it is set out |
+| [Worked examples](docs/examples.md) | The example looprails in `docs/examples/`, what they print, and how they fail |
 | [Installing looprail](docs/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi |
 | [Running a looprail](docs/running.md) | The ways to run one, answering it, and changing a step for one run |
 | [Command line](docs/cli.md) | Every command, its arguments and its exit codes |

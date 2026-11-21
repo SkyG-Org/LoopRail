@@ -1,0 +1,20 @@
+[metadata]
+spec_version = "0.1.0"
+name = "tidy"
+description = "Formats a folder, then has an agent check the result."
+
+[inputs.static]
+target = { type = "string", description = "The folder to tidy.", min_length = 1 }
+
+[[step.format]]
+kind = "shell"
+description = "Runs the formatter over the folder."
+run = ["gofmt -w {{ inputs.target }}"]
+
+[[step.check]]
+kind = "agent-gate"
+description = "An agent reads the change and accepts it when it is clean."
+needs = ["format"]
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/check.md"
+accept = "clean"
