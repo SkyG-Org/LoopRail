@@ -123,14 +123,20 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 - It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
-`render --v2` draws the same looprails in an autumn palette, on a Line view and with no graph.
+`render --v2` draws the same looprails in an autumn palette, on a Line view and a Setup view, with no graph.
 
 - **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a `shell-gate` is a shield, and the inputs are a door.
-- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. It is the only view of a looprail: an address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
+- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
   - Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
   - A `for_each` step is tagged "repeats per item".
+- **Setup.** The header's Line and Setup switch opens `#<looprail>~setup`: what the looprail, and each looprail it runs, runs with. Each entry names the file that defines it and links to the steps that use it. Without JavaScript it is part of the plain page.
+  - Named agents: the `lifetime`, each `llm` row in order with its provider, model, endpoint, `auth_env` (the variable's name, never its value), command, `config` and the harness it starts, the limit key the agent counts against, and what `--set @<name>` pins.
+  - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
+  - Inline agents: each agent and agent-gate step's provider, command, model and limit key `agent.<command[0]>`.
+  - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
+- **Setup, live.** On `run --web2` the Limits table holds the run's `--limit` as well, each key's slots in use and waiting as the run goes, and the home's kind limits. On `status --web2` a key the run's `--limit` set shows once the run reports its slots.
 - **Line, live.** On `run --web2` and `status --web2` the Line also shows the run.
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line. Clicking it opens the item's stream.

@@ -527,6 +527,57 @@ func TestWebShowsWhereTheRunIs(t *testing.T) {
 	}
 }
 
+// run --web2's Setup view shows the limits the run resolved, --limit
+// first, and the home's kind limits, and the page hears each key's slots.
+func TestWeb2SetupShowsTheLimitsTheRunUses(t *testing.T) {
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "waits"
+
+[limits.shell]
+max_parallel = 4
+
+[[step.first]]
+kind = "shell"
+description = "Passes."
+run = ["true"]
+
+[[step.ask]]
+kind = "human"
+description = "Asks."
+needs = ["first"]
+ask = "Go on?"
+`)
+	r := startWeb(t, context.Background(), "--web2", "--limit", "shell=2", "--kind-limit", "agent=7", "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	ev := follow(t, r.url)
+	q := ev.findRequest(t, "question")
+	resp, err := http.Get(r.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	for _, want := range []string{
+		`<tr data-limit="shell" data-max="2"><td><code>shell</code></td><td class="lmax">2</td><td class="lsrc">from --limit</td>`,
+		`<td class="luse">0</td><td class="lwait">0</td>`,
+		`<h3>Kind limits of the home</h3>`, `<tr><td><code>agent</code></td><td>7</td></tr>`,
+	} {
+		if !bytes.Contains(page, []byte(want)) {
+			t.Errorf("the Setup view has no %s", want)
+		}
+	}
+	ev.find(t, "the shell slot's usage", func(m map[string]any) bool {
+		l, _ := m["limits"].(map[string]any)
+		shell, _ := l["shell"].(map[string]any)
+		return shell != nil && shell["max"] == float64(2)
+	})
+	r.post(map[string]any{"id": q["id"], "text": "yes"})
+	if res := r.exit(); res.code != 0 {
+		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
+	}
+}
+
 func TestWeb2ServesOnTheAddrGiven(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
