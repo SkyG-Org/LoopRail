@@ -68,7 +68,8 @@ export def "main wave done" [
   print "No wave is left to run."
 }
 
-# Report every wave's tickets and their state to .tmp/waves/report.md.
+# Report every wave's tickets and their state to report.md in the run's folder,
+# or in .tmp/waves outside a run.
 #
 # Prints the report on stderr and {"file": <path>, "open": <tickets still open>}.
 export def "main wave report" [
@@ -88,7 +89,8 @@ export def "main wave report" [
     $"INCOMPLETE: ($open) ticket\(s\) are still open, and the waves after the first open one did not run."
   } else { "COMPLETE: every ticket is closed." }
   let report = ["# wave-tickets report" "" $status "" ...$lines] | str join "\n"
-  let dir = ^git rev-parse --show-toplevel | str trim | path join .tmp waves
+  let run = $env.LOOPRAIL_CURRENT_RUN_DIR? | default ""
+  let dir = if ($run | is-not-empty) { $run } else { root | path join .tmp waves }
   mkdir $dir
   let file = $dir | path join report.md
   $report | save --raw --force $file
@@ -108,7 +110,20 @@ def implement-state [worktree: string] {
   { plan: (open --raw $file | from json), done: (if ($done | path exists) { open --raw $done | from json } else { [] }) }
 }
 
-# Start wave-implement on the plan plan-waves wrote to .tmp/scope/plan.json.
+# Name the scope folder plan-waves plans TASK in for wave-implement.
+#
+# The folder is scope in the run's folder, so wave-implement runs started at
+# the same time each plan and build their own task, and a resumed run finds
+# its plan again. Prints {"dir": <its absolute path>, "items": [{"task",
+# "scope_dir"}]}, one item holding plan-waves' inputs.
+export def "main wave prepare" [
+  task: string # the task to plan
+] {
+  let dir = scope-dir
+  { dir: $dir, items: [{ task: $task, scope_dir: $dir }] } | to json --raw
+}
+
+# Start wave-implement on the plan plan-waves wrote to plan.json in --scope.
 #
 # The branch is --branch, or feature/<the plan's title as a slug> without it,
 # and its worktree ROOT/<the branch as one folder name>, made from BASE's
@@ -122,9 +137,10 @@ export def "main wave start" [
   base: string = "main" # the branch on origin to start from
   root: string = ".worktrees" # the folder the worktrees live in
   --branch: string = "" # the branch to work on; empty names it from the plan's title
+  --scope: string = "" # the scope folder plan-waves planned in; empty uses the run's own
 ] {
-  let top = root
-  let plan = load-plan $top
+  let scope = scope-dir $scope
+  let plan = load-plan $scope
   let slug = $plan.title | str lowercase | str replace --all --regex '[^a-z0-9]+' '-' | str substring 0..39 | str trim --char '-'
   let branch = if ($branch | str trim | is-empty) { $"feature/($slug)" } else { $branch }
   let worktree = add-worktree $branch $root $"origin/($base | str replace --regex '^origin/' '')"
@@ -138,7 +154,7 @@ export def "main wave start" [
   }
   let task = $worktree | path join .tmp task
   mkdir $task
-  cp --force (scope-dir $top | path join task.md) ($task | path join task.md)
+  cp --force ($scope | path join task.md) ($task | path join task.md)
   { branch: $branch, worktree: $worktree, items: [{ worktree: $worktree }] } | to json --raw
 }
 

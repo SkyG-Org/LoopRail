@@ -2,6 +2,7 @@ package lrinfo
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/base64"
 	"html"
@@ -48,6 +49,8 @@ type Doc struct {
 	Lead  string
 	// Icon is the product's picture as a data URI, from Icon.
 	Icon string
+	// Favicon is the browser tab's icon as a URL. With none, Icon is.
+	Favicon string
 	// Picture is the same picture, larger, from Picture. With it the page opens
 	// on a banner that shows it.
 	Picture string
@@ -73,8 +76,10 @@ func Page(d Doc) string {
 	b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	b.WriteString("<title>" + Esc(d.Title) + "</title>\n")
 	mark, face := "<span class=\"mark\"></span>", ""
+	if favicon := cmp.Or(d.Favicon, d.Icon); favicon != "" {
+		b.WriteString("<link rel=\"icon\" href=\"" + favicon + "\">\n")
+	}
 	if d.Icon != "" {
-		b.WriteString("<link rel=\"icon\" href=\"" + d.Icon + "\">\n")
 		mark = "<img class=\"mark\" src=\"" + d.Icon + "\" alt=\"\">"
 		face = "<img class=\"face\" src=\"" + d.Icon + "\" alt=\"\">"
 	}

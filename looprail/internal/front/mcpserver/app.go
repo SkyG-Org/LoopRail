@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -43,7 +44,7 @@ func Apps() []App {
 func AppHTML(uri string) string {
 	for _, a := range Apps() {
 		if a.URI == uri {
-			return strings.NewReplacer("__VIEW__", a.view, "__EVENTS_TOOL__", EventsTool).Replace(appHTML)
+			return strings.NewReplacer("__VIEW__", a.view, "__EVENTS_TOOL__", EventsTool, "__FAVICON__", render.Favicon).Replace(appHTML)
 		}
 	}
 	return ""

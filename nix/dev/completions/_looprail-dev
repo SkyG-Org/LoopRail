@@ -50,7 +50,8 @@ _looprail_dev_use() {
       'plan:plan the first wave with an open ticket'
       'done:exit 1 when the next wave should run'
       'report:report the waves and their tickets'
-      'start:start wave-implement on the plan in .tmp/scope'
+      'prepare:name the scope folder plan-waves plans a task in'
+      'start:start wave-implement on the plan in a scope folder'
       'next:turn the next wave of the plan into parallel-implement inputs'
       'finish:record a wave as merged and exit 1 while one is left'
     ) ;;
@@ -114,8 +115,10 @@ _looprail_dev_use() {
           _arguments '1:waves:' '2:wave:' ;;
         'wave report')
           _arguments '1:waves:' ;;
+        'wave prepare')
+          _arguments '1:task:' ;;
         'wave start')
-          _arguments '--branch=[the branch to work on]:branch:' '1:base:' '2:root:_files -/' ;;
+          _arguments '--branch=[the branch to work on]:branch:' '--scope=[the scope folder plan-waves planned in]:scope:_files -/' '1:base:' '2:root:_files -/' ;;
         'wave next')
           _arguments '1:worktree:_files -/' '2:root:_files -/' '3:push_remote:(true false)' ;;
         'wave finish')
@@ -123,9 +126,9 @@ _looprail_dev_use() {
         'parallel plan')
           _arguments '1:tasks:' '2:branch:' '3:root:_files -/' ;;
         'scope read')
-          _arguments '--issue=[the open issue to scope instead of the text]:issue:' '1:task:' ;;
+          _arguments '--issue=[the open issue to scope instead of the text]:issue:' '--dir=[the scope folder]:dir:_files -/' '1:task:' ;;
         'scope print' | 'scope issues')
-          _arguments '1:source:' ;;
+          _arguments '--dir=[the scope folder]:dir:_files -/' '1:source:' ;;
         'release check')
           _arguments '1:since:' ;;
         'release build')
