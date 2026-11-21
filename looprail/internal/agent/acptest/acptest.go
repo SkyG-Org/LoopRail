@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 
@@ -80,6 +81,7 @@ type options struct {
 	after         string
 	log           string
 	config        string
+	hang          bool
 }
 
 type agent struct {
@@ -220,6 +222,7 @@ func serve(args []string) int {
 	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
 	fs.StringVar(&opt.log, "log", "", "append a line to this file for each session/new, session/prompt and session/set_config_option, as Calls reads them")
 	fs.StringVar(&opt.config, "config", "", "comma-separated config options offered besides the model: <id>=<value>|<value>... for a select, <id>=bool for a boolean")
+	fs.BoolVar(&opt.hang, "hang", false, "hang in the prompt, ignoring session/cancel and the end of stdin, until killed")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -237,6 +240,9 @@ func serve(args []string) int {
 	close(a.ready)
 	fmt.Fprintln(os.Stderr, "fake agent: started")
 	<-a.conn.Done()
+	if opt.hang {
+		time.Sleep(time.Hour)
+	}
 	return 0
 }
 
@@ -507,6 +513,9 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
 			return acp.PromptResponse{}, err
 		}
+	}
+	if a.opt.hang {
+		time.Sleep(time.Hour)
 	}
 	if a.opt.call != "" {
 		update := acp.StartToolCall("t-3", "Use "+a.opt.call, acp.WithStartKind(acp.ToolKind(a.opt.call)), acp.WithStartStatus(acp.ToolCallStatusInProgress))

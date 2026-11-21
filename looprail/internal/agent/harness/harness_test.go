@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -518,5 +519,35 @@ func TestResolveCommandDoesNotShareRecipes(t *testing.T) {
 	}
 	if Recipes()[0].Command[0] != "claude-agent-acp" {
 		t.Errorf("recipes changed: %v", Recipes())
+	}
+}
+
+// Kill ends a harness that ignores session/cancel and the end of its stdin
+// at once, with no closeWait, and the turn it was in ends with it.
+func TestKillEndsAHangingHarnessAtOnce(t *testing.T) {
+	s, _, err := startSpec(t, Spec{}, "-hang")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	turn := make(chan error, 1)
+	go func() {
+		_, err := s.Prompt(ctx, "x")
+		turn <- err
+	}()
+	cancel()
+	start := time.Now()
+	s.Kill()
+	if took := time.Since(start); took >= closeWait {
+		t.Errorf("Kill took %s, as long as closeWait", took)
+	}
+	if err := syscall.Kill(s.cmd.Process.Pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("the harness still runs after Kill: %v", err)
+	}
+	select {
+	case <-turn:
+	case <-time.After(closeWait):
+		t.Error("the turn did not end with the harness")
 	}
 }

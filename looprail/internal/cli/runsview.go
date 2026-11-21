@@ -125,7 +125,7 @@ var runFilters = []struct {
 	keep func(runInfo) bool
 }{
 	{"all", func(runInfo) bool { return true }},
-	{"unfinished", func(r runInfo) bool { return r.State == "unfinished" }},
+	{"unfinished", func(r runInfo) bool { return r.State != "passed" && !strings.HasPrefix(r.State, "failed") }},
 	{"passed", func(r runInfo) bool { return r.State == "passed" }},
 	{"failed", func(r runInfo) bool { return strings.HasPrefix(r.State, "failed") }},
 	{"resumable", func(r runInfo) bool { return r.Resumable }},

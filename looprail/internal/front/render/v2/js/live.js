@@ -1,11 +1,15 @@
 // live.js is the core of the live V2 page: it follows the run's events from
 // events, beside the page, holds the run's state, paints the run bar and
-// the run folder, and posts answers to answer. It paints no node, row,
+// the run folder, and posts answers to answer and a person's pause, resume
+// or kill to control. It paints no node, row,
 // request or card: the other live scripts do, through window.looprailLive,
 // which is defined as this file is read, so they can register at once.
 //
 //   run()                 The run view: state, loop, dir, checkpoint, exit,
-//                         verdict, resume, changes, inputs.
+//                         verdict, resume, changes, inputs, pause (pausing
+//                         or paused while a person has the run paused),
+//                         controls (whether the page may pause, resume and
+//                         kill the run) and control_note.
 //   step(name)            The step view an event named, as checks[1]/probe.
 //   all()                 Every step view, in the order they arrived.
 //   executions(path)      The step views drawn at a page path, as
@@ -24,6 +28,9 @@
 //                         path, so a painter of requests reads requests().
 //   answer(id, body)      Posts body with the id to answer as JSON, and
 //                         resolves to { status, body }. It never throws.
+//   control(action)       Posts { action } to control, as pause, resume or
+//                         kill, and resolves to { status, body }. It never
+//                         throws.
 //   answerAt(path, item)  Dispatches the cancellable looprail-answer on
 //                         document with { path, item }, for the script that
 //                         shows requests. Returns whether one took it.
@@ -317,7 +324,8 @@
       if (run.resume) text.append(' To continue it, run ', el('code', '', run.resume));
       return;
     }
-    pill.textContent = run.state;
+    if (run.pause) pill.className = 'runstate st-asking';
+    pill.textContent = run.pause || run.state;
     var n = { running: 0, passed: 0, failed: 0, skipped: 0 }, t = null, parts = [];
     steps.forEach(function (v) {
       if (n[v.status] !== undefined) n[v.status]++;
@@ -331,18 +339,24 @@
       if (l.max) parts.push(k + ' ' + l.in_use + '/' + l.max + (l.waiting ? ', ' + l.waiting + ' waiting' : ''));
     });
     if (open.size) parts.push(open.size === 1 ? 'the run waits for an answer' : 'the run waits for ' + open.size + ' answers');
+    if (run.pause === 'pausing') parts.unshift('pausing: the running steps finish, and no new step starts');
+    else if (run.pause === 'paused') parts.unshift('paused: no step runs until the run is resumed');
     text.textContent = parts.length ? parts.join(' · ') : 'The run is starting.';
   }
 
-  function answer(id, body) {
-    var sent = Object.assign({}, body, { id: id });
+  // post sends body to url as JSON and resolves to { status, body }.
+  function post(url, body, what) {
     return Promise.resolve()
-      .then(function () { return fetch('answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) }); })
+      .then(function () { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); })
       .then(function (res) {
         return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
       })
-      .catch(function (e) { return { status: 0, body: { error: 'Could not post the answer: ' + e } }; });
+      .catch(function (e) { return { status: 0, body: { error: 'Could not post the ' + what + ': ' + e } }; });
   }
+
+  function answer(id, body) { return post('answer', Object.assign({}, body, { id: id }), 'answer'); }
+
+  function control(action) { return post('control', { action: action }, action); }
 
   function answerAt(path, item) {
     return !document.dispatchEvent(new CustomEvent('looprail-answer', { cancelable: true, detail: { path: path, item: item } }));
@@ -360,6 +374,7 @@
     following: function () { return follow; },
     onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },
     answer: answer,
+    control: control,
     answerAt: answerAt,
     says: says,
     again: again,

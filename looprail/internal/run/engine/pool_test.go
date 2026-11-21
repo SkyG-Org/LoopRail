@@ -48,12 +48,13 @@ func TestSessionKeys(t *testing.T) {
 }
 
 type fakeSession struct {
-	closed, exited atomic.Bool
-	mu             sync.Mutex
-	heard          []string
+	closed, killed, exited atomic.Bool
+	mu                     sync.Mutex
+	heard                  []string
 }
 
 func (s *fakeSession) Close() error { s.closed.Store(true); return nil }
+func (s *fakeSession) Kill() error  { s.killed.Store(true); return nil }
 func (s *fakeSession) Exited() bool { return s.exited.Load() }
 
 func (s *fakeSession) Talk(_ context.Context, text string) (string, error) {

@@ -61,6 +61,8 @@ func listRuns(project string) ([]runInfo, error) {
 			info.State = "passed"
 		case st.Exit != nil:
 			info.State = "failed (exit " + strconv.Itoa(*st.Exit) + ")"
+		case st.Pause != "" && rundir.Owned(dir):
+			info.State = st.Pause
 		}
 		if cp, err := rundir.ReadCheckpoint(dir); err == nil {
 			info.Resumable, info.Checkpoint = true, cp.Saved.Format(time.RFC3339)

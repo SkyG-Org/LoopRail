@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -103,6 +104,11 @@ func (w *watcher) changes(st rundir.State, act rundir.Activity, seen map[string]
 		}
 		fmt.Fprintln(w.out, line)
 	}
+	// The pause has a key no step name can be.
+	if was := seen["\x00pause"]; st.Exit == nil && st.Pause != was {
+		seen["\x00pause"] = st.Pause
+		fmt.Fprintf(w.out, "%s  the run is %s\n", now.Format(time.TimeOnly), cmp.Or(st.Pause, "resumed"))
+	}
 	for _, q := range openQuestions(st, act) {
 		key := questionLabel(q) + "\x00" + q.Ask
 		if !asked[key] {
@@ -193,6 +199,8 @@ func watchHeader(dir string, st rundir.State, act rundir.Activity, now time.Time
 		state = "passed"
 	case st.Exit != nil:
 		state = fmt.Sprintf("failed (exit %d)", *st.Exit)
+	case st.Pause != "":
+		state = st.Pause
 	case len(openQuestions(st, act)) > 0:
 		state = "waiting for an answer"
 	}

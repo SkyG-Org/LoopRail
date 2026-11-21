@@ -607,6 +607,15 @@ func (s *Session) Close() error {
 	return s.stderr.Close()
 }
 
+// Kill ends the session at once: it kills the harness's process group with
+// no wait for the harness to exit by itself, for a run a person killed.
+func (s *Session) Kill() error {
+	s.stdin.Close()
+	syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+	<-s.exited
+	return s.stderr.Close()
+}
+
 // client answers what the harness asks of looprail during a turn.
 type client struct {
 	readOnly  bool
