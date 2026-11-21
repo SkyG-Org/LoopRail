@@ -1,0 +1,17 @@
+/* The links between the margin notes and the trail, from live-link.js: the
+   ring on a node of the Line (lk-ring), the light on a note, a note line
+   and a trail header or row (lk-on), and the mark on the note lines of
+   the trail's selection (lk-sel). */
+.line .rl-item.lk-ring > .rl-row, .line .rl-r.lk-ring, .line .rl-ns.lk-ring, .line .rl-fold.lk-ring {
+  background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 3px 0 0 var(--accent)
+}
+.line .rl-ms.lk-ring .mini { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--st, var(--edge)), 0 0 0 6px var(--accent) }
+
+.line .ln-note.lk-on { outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; border-radius: 3px }
+.line .ln-note.is-empty.lk-on { outline: 0 }
+.line .ln-note.lk-on .ln-l:not(.lk-on):not(.lk-sel) { background: color-mix(in srgb, var(--accent) 7%, transparent) }
+.line .ln-l.lk-on { background: var(--hover); border-left-color: var(--accent) }
+.line .ln-l.lk-sel { background: color-mix(in srgb, var(--accent) 15%, transparent); border-left-color: var(--accent) }
+
+/* A trail header stays opaque, for it sticks over the rows. */
+.lp .lp-body [data-key].lk-on { background-color: color-mix(in srgb, var(--accent) 15%, var(--panel)); box-shadow: inset 3px 0 0 var(--accent) }

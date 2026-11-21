@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var L = window.looprailLive, line = window.looprailLine, root = document.querySelector('.railhost .line');
   if (!L || !line || !root) return;
   var reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  var followed = null, wasFollowing = false;
+  var followed = null, wasFollowing = false, revealed = null;
 
   function el(tag, cls, words) {
     var e = document.createElement(tag);
@@ -131,7 +131,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var at = (asking.length ? asking : shown).pop();
     if (!at || at.dataset.path === followed) return;
     followed = at.dataset.path;
+    revealed = { it: at, until: Date.now() + 1000 };
     line.reveal(at, reduced.matches);
+  }
+
+  // refollow brings the stop just followed into view once more when margin
+  // notes (live-notes.js) put in above it moved it while it glided there.
+  function refollow() {
+    if (!revealed || Date.now() > revealed.until || !revealed.it.isConnected || !L.following() || line.busy()) return;
+    line.reveal(revealed.it, true);
   }
 
   function paint() {
@@ -144,6 +152,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   L.onPaint(paint);
   document.addEventListener('looprail-line-drawn', paint);
+  document.addEventListener('looprail-notes', refollow);
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.rl-answer'), it = b && b.closest('[data-path]');
     if (!it) return;

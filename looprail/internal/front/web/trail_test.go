@@ -41,7 +41,7 @@ func TestTheSnapshotCarriesTheLastRecordsAndEachIsSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var snap struct {
-		Records []logs.Record `json:"records"`
+		Records []record `json:"records"`
 	}
 	if err := json.Unmarshal(b, &snap); err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestTheSnapshotCarriesTheLastRecordsAndEachIsSent(t *testing.T) {
 		t.Fatalf("the snapshot holds %d records", len(snap.Records))
 	}
 	for i, r := range snap.Records {
-		if want := fmt.Sprintf("record %d", 15+i); r.Text != want {
+		if want := fmt.Sprintf("record %d", 15+i); r.Text != want || r.ID == "" {
 			t.Errorf("record %d is %q, want %q", i, r.Text, want)
 		}
 	}
@@ -65,7 +65,7 @@ func TestTheSnapshotCarriesTheLastRecordsAndEachIsSent(t *testing.T) {
 		if err := json.Unmarshal(<-page.ch, &m); err != nil {
 			t.Fatal(err)
 		}
-		if m.Type != "record" || len(m.Record) != 12 || m.Record["text"] != fmt.Sprintf("record %d", i) {
+		if m.Type != "record" || len(m.Record) != 13 || m.Record["id"] == "" || m.Record["text"] != fmt.Sprintf("record %d", i) {
 			t.Errorf("event %d: %+v", i, m)
 		}
 	}

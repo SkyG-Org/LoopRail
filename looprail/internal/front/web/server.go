@@ -32,9 +32,9 @@ type message struct {
 	Line     *liveLine            `json:"line,omitempty"`
 	Limits   map[string]limitView `json:"limits,omitempty"`
 	Trail    []trailLine          `json:"trail,omitempty"`
-	Record   *logs.Record         `json:"record,omitempty"`
+	Record   *record              `json:"record,omitempty"`
 	// Records are the run's last log records, oldest first.
-	Records []logs.Record `json:"records,omitempty"`
+	Records []record `json:"records,omitempty"`
 }
 
 // client is one page following the events, or one search following the
