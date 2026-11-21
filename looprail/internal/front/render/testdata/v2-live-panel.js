@@ -6,8 +6,8 @@
 // out; a double-click resets it; and the arrows, Shift, Enter, Home and End
 // work on the focused grip. On a phone it is a sheet whose handle snaps to
 // peek, half and full when dragged and cycles them when tapped, whose fold
-// button hides it, and whose peek bar says what it was given. It leaves the
-// Graph view. With ?phase=reload it checks the width and the collapse saved
+// button hides it, and whose peek bar says what it was given. It leaves a
+// step's details. With ?phase=reload it checks the width and the collapse saved
 // by the first phase.
 document.addEventListener('DOMContentLoaded', async function () {
  const P = window.looprailPanel;
@@ -56,11 +56,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  P.peek('review · thinking');
  check($('.lp-peek-t').textContent === 'review · thinking', 'the peek bar does not say what it was given');
 
- // goGraph checks the panel leaves the Graph view and comes back on the Line.
- const goGraph = async () => {
+ // goDetail checks an address of the old Graph view keeps the panel on the
+ // Line, and the panel leaves a step's details and comes back on the Line.
+ const goDetail = async () => {
   location.hash = '#overview~graph';
-  await until(() => document.body.dataset.mode === 'graph', 'the Graph view');
-  check(!shown(lp()) && !shown($('.lp-open')), 'the panel shows on the Graph view');
+  await until(() => document.body.dataset.rail === 'on' && shown(lp()), 'the panel on the Line from ~graph');
+  location.hash = '#step-code';
+  await until(() => document.body.dataset.mode === 'detail', 'the details of code');
+  check(!shown(lp()) && !shown($('.lp-open')), 'the panel shows beside a step\'s details');
   location.hash = '#overview~line';
   await until(() => document.body.dataset.rail === 'on' && shown(lp()), 'the panel back on the Line view');
  };
@@ -137,7 +140,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   P.open();
   check(!P.collapsed(), 'open() does not open the panel');
 
-  await goGraph();
+  await goDetail();
   key(grip, 'Home');
   for (let i = 0; i < 4; i++) key(grip, 'ArrowLeft', true);
   key(grip, 'Enter');
@@ -200,7 +203,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!P.collapsed() && shown(handle), 'the open button does not bring the sheet back');
  await until(() => Math.abs(height() - 52) <= 1, 'the sheet back at peek');
 
- await goGraph();
+ await goDetail();
  P.collapse();
  check(localStorage.getItem('looprail-trail-collapsed') === '1', 'the collapse was not saved');
  pass();

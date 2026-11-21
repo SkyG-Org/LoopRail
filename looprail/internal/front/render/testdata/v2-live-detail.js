@@ -1,10 +1,10 @@
 // v2-live-detail.js feeds the live V2 page a faked run and checks what
 // live-detail.js shows of each step: on ship.toml its state, time and
-// lines in the panel beside the graph, in its own view and under its open
-// stop of the Line view, its Files, attempts, outputs, tokens, verdict,
-// question and the inputs the run was given, with a repaint keeping what
-// was open and scrolled, and the contrast of the text in both themes; on
-// fanout.toml each item of a for_each step.
+// lines in its own view and under its open stop of the Line view, its
+// Files, attempts, outputs, tokens, verdict, question and the inputs the
+// run was given, with a repaint keeping what was open and scrolled, and
+// the contrast of the text in both themes; on fanout.toml each item of a
+// for_each step.
 document.addEventListener('DOMContentLoaded', async function () {
  const live = window.looprailLive;
  check(live, 'live.js does not define window.looprailLive');
@@ -65,23 +65,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => text(tick) !== was, 'the time to tick');
  check(tick.isConnected, 'the time ticked by a repaint');
 
- // In the panel beside the graph once the box is picked.
- location.hash = '#overview~graph';
- await until(() => document.body.dataset.mode === 'graph', 'the Graph view');
- click($('.view:not([hidden]) .flow .node[data-path="code"]'));
- const side = () => $('.sidecard .card[data-path="code"] > .lv');
- await until(() => visible(side()), 'the section in the panel beside the graph');
- has(side(), 'running', 'the panel beside the graph');
- has(side(), 'A fresh line', 'the panel beside the graph');
- await send({ type: 'live', name: 'code', line: { kind: 'log', text: 'beside the graph' } });
- has(side(), 'beside the graph', 'the panel beside the graph after a live line');
-
  // In the step's own view.
  location.hash = '#step-code';
  const own = () => $('.view:not([hidden]) .panel > .card[data-path="code"] > .lv');
  await until(() => visible(own()), 'the section in the step view of code');
  has(own(), 'running', 'the step view');
- has(own(), 'beside the graph', 'the step view');
+ has(own(), 'A fresh line', 'the step view');
  await send({ type: 'live', name: 'code', line: { kind: 'log', text: 'in its own view' } });
  has(own(), 'in its own view', 'the step view after a live line');
 
