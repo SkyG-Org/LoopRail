@@ -1000,8 +1000,28 @@ mark {
 <li><a href="#doctor">doctor</a></li>
 <li><a href="#render">render</a></li>
 <li><a href="#spec">spec</a></li>
-<li><a href="#telemetry">telemetry</a></li>
 <li><a href="#version">version</a></li>
+</ol>
+<p class="group">Telemetry</p>
+<ol>
+<li><a href="#usage-telemetry">Usage telemetry</a></li>
+<li><a href="#telemetry-turning-it-off">Turning it off</a></li>
+<li><a href="#telemetry-seeing-it">Seeing it</a></li>
+<li><a href="#telemetry-the-first-run-notice">The first-run notice</a></li>
+<li><a href="#telemetry-events">Events</a>
+<ol class="sub">
+<li><a href="#telemetry-command">command</a></li>
+<li><a href="#telemetry-run_end">run_end</a></li>
+<li><a href="#telemetry-error">error</a></li>
+<li><a href="#telemetry-mcp">mcp</a></li>
+<li><a href="#telemetry-install">install</a></li>
+<li><a href="#telemetry-error-classes">Error classes</a></li>
+</ol>
+</li>
+<li><a href="#telemetry-what-is-never-sent">What is never sent</a></li>
+<li><a href="#telemetry-its-files">Its files</a></li>
+<li><a href="#telemetry-the-network">The network</a></li>
+<li><a href="#telemetry-environment-variables">Environment variables</a></li>
 </ol>
 <p class="group">Looprail file format</p>
 <ol>
@@ -1424,8 +1444,7 @@ looprail install --global   # your home directory</code></pre>
 <li>registers the MCP server.</li>
 <li>writes the <code>looprail</code> skill for each harness below.</li>
 <li>for Claude Code, also adds a progress hook and a status line (<a href="#install-claude-code">below</a>).</li>
-<li>queues an anonymous <code>install</code> telemetry event: the scope (project or global), the harnesses written or already right (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>, <code>pi</code>) and the count of failed files. It holds no paths, commands or notes.</li>
-<li>prints the telemetry notice on stderr on every run, not once, unless <code>--json</code> is set. <code>LOOPRAIL_TELEMETRY=off</code> stops the event and the notice.</li>
+<li>records an anonymous <code>install</code> event, and prints the <a href="#telemetry-the-first-run-notice">telemetry notice</a> on stderr every time, unless <code>--json</code> is set.</li>
 </ul>
 <p>Restart the harness session afterwards. <code>--dir path</code> installs into another project, and <code>--json</code> prints what was written.</p>
 <div class="tablewrap"><table>
@@ -1998,7 +2017,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [&lt;page&gt; | --all | --json]
-looprail telemetry &lt;off|on|status|show&gt;
+looprail telemetry &lt;off | on | status | show&gt;
 looprail version</code></pre>
 <p><code>looprail help &lt;command&gt;</code>, or <code>--help</code>, lists a command&#39;s flags.</p>
 <div class="tablewrap"><table>
@@ -2009,6 +2028,7 @@ looprail version</code></pre>
 <tr><td><code>run</code>, <code>mcp</code></td><td><a href="#ways-to-run-one">Running a looprail</a></td></tr>
 <tr><td><code>runs</code>, <code>runs resume</code>, <code>status</code></td><td><a href="#the-runs-folder">The run folder</a></td></tr>
 <tr><td><code>install</code>, <code>statusline</code>, <code>hook post-tool-use</code></td><td><a href="#install">Installing looprail</a></td></tr>
+<tr><td><code>telemetry</code></td><td><a href="#usage-telemetry">Telemetry</a></td></tr>
 <tr><td>the rest</td><td>this page</td></tr>
 </tbody>
 </table></div>
@@ -2048,7 +2068,7 @@ looprail version</code></pre>
 <tr><td>2</td><td>The invocation was wrong.</td><td>The invocation was wrong.</td><td>No such page, or the invocation was wrong.</td></tr>
 </tbody>
 </table></div>
-<p><code>telemetry</code> exits 2 on a usage error: a missing or bad subcommand or flag.</p>
+<p><code>telemetry</code> exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.</p>
 <p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
 
 </section>
@@ -2092,7 +2112,7 @@ looprail version</code></pre>
 <li>Fields may be added later. None is renamed or removed.</li>
 <li>An empty array is <code>[]</code>, never <code>null</code>.</li>
 <li>The warnings go to stderr.</li>
-<li>Without <code>--json</code>, the first run on a terminal prints the anonymous-usage telemetry notice on stderr (turn it off with <code>LOOPRAIL_TELEMETRY=off</code>).</li>
+<li>Without <code>--json</code>, it can print the <a href="#telemetry-the-first-run-notice">telemetry notice</a> on stderr.</li>
 </ul>
 
 </section>
@@ -2169,29 +2189,6 @@ looprail version</code></pre>
 <p>The error for a page that does not exist names the pages.</p>
 
 </section>
-<section id="telemetry" data-title="telemetry">
-<h2>telemetry</h2>
-<p><code>telemetry</code> controls the usage telemetry.</p>
-<div class="tablewrap"><table>
-<thead>
-<tr><th>Call</th><th>What it does</th></tr>
-</thead>
-<tbody>
-<tr><td><code>telemetry off</code></td><td>Sets the switch in <code>~/.looprail/telemetry/config.json</code> and prints the resulting state.</td></tr>
-<tr><td><code>telemetry on</code></td><td>Does the same. It prints <code>Telemetry is still off: &lt;reason&gt;.</code> when another switch keeps it off: a non-release build, <code>LOOPRAIL_TELEMETRY=off</code>, <code>DO_NOT_TRACK=1</code>, or the collector disabling the version.</td></tr>
-<tr><td><code>telemetry status</code></td><td>Prints whether telemetry is on, the switch that decided it and the install&#39;s ID.</td></tr>
-<tr><td><code>telemetry show</code></td><td>Prints the queued events as they would be sent.</td></tr>
-</tbody>
-</table></div>
-<ul>
-<li>Exit 0 on success, 1 when the config can&#39;t be written, 2 for a missing or bad subcommand or flag.</li>
-<li><code>hook</code>, <code>statusline</code> and <code>telemetry</code> start no sender and record nothing.</li>
-<li>Every other command records a <code>command</code> event: its name, exit code and duration, and the page for <code>spec</code>.</li>
-<li>Invalid files and invocations record <code>error</code> events. Panics are recorded too.</li>
-<li>No arguments or file contents are recorded.</li>
-</ul>
-
-</section>
 <section id="version" data-title="version">
 <h2>version</h2>
 <p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.1.0)</code>.</p>
@@ -2201,6 +2198,281 @@ looprail version</code></pre>
 <li>A plain <code>go build</code> prints <code>dev</code> in place of the version.</li>
 <li>Static and live HTML pages show the version at the top right.</li>
 </ul>
+
+</section>
+<section id="usage-telemetry" data-title="Usage telemetry">
+<h2>Usage telemetry</h2>
+<p>This page covers looprail&#39;s usage telemetry: what it sends and when, how to turn it off and see it, the files it keeps and where it sends them.</p>
+<p>Release binaries send anonymous usage events, so we can learn which commands and features people use, how runs end and where errors happen. It is opt-out, and it never sends what is in your projects. It never changes what a command prints, its exit code or how long it takes, and it drops every failure of its own silently.</p>
+
+</section>
+<section id="telemetry-turning-it-off" data-title="Turning it off">
+<h2>Turning it off</h2>
+<p>The switches are checked in this order, and the first that holds turns telemetry off. <code>looprail telemetry status</code> names it.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Switch</th><th>Turns it off when</th><th><code>status</code> says</th></tr>
+</thead>
+<tbody>
+<tr><td>The version</td><td>The build is not a release: its version is <code>dev</code>, as from <code>nix develop</code> or a plain <code>go build</code>, empty, or ends in <code>-dirty</code>. Nothing turns it on.</td><td><code>version</code></td></tr>
+<tr><td><code>LOOPRAIL_TELEMETRY</code></td><td>It is <code>off</code>, <code>0</code> or <code>false</code>, in any case.</td><td><code>LOOPRAIL_TELEMETRY</code></td></tr>
+<tr><td><code>DO_NOT_TRACK</code></td><td>It is <code>1</code> or <code>true</code>, the <a href="https://consoledonottrack.com">consoledonottrack.com</a> convention.</td><td><code>DO_NOT_TRACK</code></td></tr>
+<tr><td>No home</td><td>There is no home folder to keep the <a href="#telemetry-its-files">files</a> in.</td><td><code>home</code></td></tr>
+<tr><td><code>looprail telemetry off</code></td><td><code>config.json</code> says so, or cannot be read. <code>looprail telemetry on</code> clears it.</td><td><code>config</code></td></tr>
+<tr><td>The collector</td><td>The collector answered <code>{&#34;disable&#34;:true}</code> to this version.</td><td><code>disabled_version</code></td></tr>
+<tr><td>A test binary</td><td>The process is a Go test binary and <code>LOOPRAIL_TELEMETRY_URL</code> is unset.</td><td><code>test_binary</code></td></tr>
+</tbody>
+</table></div>
+<p>When none holds, telemetry is on and <code>status</code> says <code>default</code>. No other value of <code>LOOPRAIL_TELEMETRY</code> turns it on, and <code>looprail telemetry on</code> only clears its own switch: it prints <code>Telemetry is still off:</code> and the reason when another switch holds.</p>
+
+</section>
+<section id="telemetry-seeing-it" data-title="Seeing it">
+<h2>Seeing it</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Call</th><th>Prints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>looprail telemetry status</code></td><td>Whether telemetry is on, the switch that decided it and what that means, and the install&#39;s ID, or <code>none yet</code>.</td></tr>
+<tr><td><code>looprail telemetry show</code></td><td>The queued events, exactly as the next batch would send them. It prints them even while telemetry is off.</td></tr>
+<tr><td><code>looprail telemetry off</code>, <code>on</code></td><td>The state after it set the switch.</td></tr>
+</tbody>
+</table></div>
+<p><code>telemetry</code>, <code>hook</code> and <code>statusline</code> record nothing and start no sender, so <code>show</code> never changes the queue it prints. Claude Code runs <code>hook</code> and <code>statusline</code> every few seconds. The exit codes are in <a href="#exit-codes">Command line</a>.</p>
+
+</section>
+<section id="telemetry-the-first-run-notice" data-title="The first-run notice">
+<h2>The first-run notice</h2>
+<p>The notice says that looprail collects anonymous usage data, how to turn it off, and links to this page. It goes to stderr only, and only while telemetry is on.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Command</th><th>Prints it</th></tr>
+</thead>
+<tbody>
+<tr><td><code>run</code> in the terminal UI</td><td>Once per install, when stderr is a terminal.</td></tr>
+<tr><td><code>doctor</code> without <code>--json</code></td><td>Once per install, when stderr is a terminal.</td></tr>
+<tr><td><code>install</code> without <code>--json</code></td><td>Every time, since that is when someone wires looprail into an agent.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>&#34;Once&#34; is <code>notice_shown</code> in <code>config.json</code>, set before the notice prints, so a home it cannot write to never prints it.</li>
+<li><code>/dev/null</code> does not count as a terminal.</li>
+<li>It never prints under <code>run --std</code>, <code>--web</code>, <code>--web2</code> or <code>mcp</code>, nor for any other command.</li>
+</ul>
+
+</section>
+<section id="telemetry-events" data-title="Events">
+<h2>Events</h2>
+<p>Each event is a line in the queue. Every field is an enum, a count, a duration, a flag, or a name: one looprail defines, such as a command, step kind, spec rule or page, MCP tool or harness, or the name the MCP client gives itself.</p>
+<ul>
+<li>A string that is not an enum may hold only <code>a</code>-<code>z</code>, <code>0</code>-<code>9</code>, <code>.</code>, <code>_</code>, <code>/</code>, <code>-</code>, <code>&lt;</code> and <code>&gt;</code>. Any other character makes the whole string <code>invalid</code>. It is cut to 64 characters.</li>
+<li>An enum outside its values becomes <code>invalid</code>. The same goes for the keys of counts and the items of lists.</li>
+<li>An empty string, count map or list is left out. A list is sorted, with no repeats.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Event</th><th>Sent when</th></tr>
+</thead>
+<tbody>
+<tr><td><code>command</code></td><td>A command exits.</td></tr>
+<tr><td><code>run_end</code></td><td>A top-level run ends.</td></tr>
+<tr><td><code>error</code></td><td>Something goes wrong that is worth counting.</td></tr>
+<tr><td><code>mcp</code></td><td>An MCP session ends, and every 10 minutes while it runs.</td></tr>
+<tr><td><code>install</code></td><td>looprail install ends.</td></tr>
+</tbody>
+</table></div>
+<p>Every event carries these fields, then its own.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>What</th></tr>
+</thead>
+<tbody>
+<tr><td><code>v</code></td><td>integer</td><td>The event format&#39;s version, 1.</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>The install&#39;s random ID, from the id file.</td></tr>
+<tr><td><code>at</code></td><td>string</td><td>When the event was recorded, in UTC, to the second.</td></tr>
+<tr><td><code>version</code></td><td>string</td><td>The looprail release that recorded it.</td></tr>
+<tr><td><code>os</code></td><td>string</td><td>The operating system, such as linux or darwin.</td></tr>
+<tr><td><code>arch</code></td><td>string</td><td>The processor architecture, such as amd64 or arm64.</td></tr>
+<tr><td><code>event</code></td><td>string</td><td>The event&#39;s name.</td></tr>
+</tbody>
+</table></div>
+<h3 id="telemetry-command"><code>command</code></h3>
+<p>A command exits.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>What</th></tr>
+</thead>
+<tbody>
+<tr><td><code>command</code></td><td>string</td><td>The command, such as run, validate or spec.</td></tr>
+<tr><td><code>exit</code></td><td>integer</td><td>Its exit code.</td></tr>
+<tr><td><code>ms</code></td><td>integer</td><td>How long it ran, in milliseconds.</td></tr>
+<tr><td><code>page</code></td><td>string</td><td>The spec page it printed, only for spec.</td></tr>
+</tbody>
+</table></div>
+<h3 id="telemetry-run_end"><code>run_end</code></h3>
+<p>A top-level run ends.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>What</th></tr>
+</thead>
+<tbody>
+<tr><td><code>via</code></td><td>enum</td><td>How the run was driven: mcp, tui, web, web2 or std.</td></tr>
+<tr><td><code>mode</code></td><td>enum</td><td>fresh, or continue for a run resumed from its checkpoint.</td></tr>
+<tr><td><code>outcome</code></td><td>enum</td><td>passed, failed, cancelled, interrupted or not_started.</td></tr>
+<tr><td><code>exit</code></td><td>integer</td><td>The run&#39;s exit code.</td></tr>
+<tr><td><code>ms</code></td><td>integer</td><td>How long the run took, in milliseconds.</td></tr>
+<tr><td><code>steps</code></td><td>counts by name</td><td>How many steps of each kind the top-level file has.</td></tr>
+<tr><td><code>failed_kind</code></td><td>string</td><td>The kind of the step that failed the run.</td></tr>
+<tr><td><code>gate_rejects</code></td><td>integer</td><td>How many times a gate rejected.</td></tr>
+<tr><td><code>loops_used</code></td><td>integer</td><td>How many on_fail loops ran.</td></tr>
+<tr><td><code>loops_exhausted</code></td><td>boolean</td><td>Whether a loop ran out of max_loops.</td></tr>
+<tr><td><code>questions</code></td><td>integer</td><td>How many questions a person answered.</td></tr>
+<tr><td><code>nested</code></td><td>integer</td><td>How many looprail steps the top-level file has.</td></tr>
+<tr><td><code>harnesses</code></td><td>list of names</td><td>The harnesses the file&#39;s agents start.</td></tr>
+</tbody>
+</table></div>
+<h3 id="telemetry-error"><code>error</code></h3>
+<p>Something goes wrong that is worth counting.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>What</th></tr>
+</thead>
+<tbody>
+<tr><td><code>class</code></td><td>enum</td><td>The kind of error, from a fixed list.</td></tr>
+<tr><td><code>where</code></td><td>string</td><td>The command or MCP tool it happened in.</td></tr>
+<tr><td><code>rule</code></td><td>string</td><td>The spec rule ID, for invalid_file.</td></tr>
+<tr><td><code>kind</code></td><td>string</td><td>The step kind, for step_failed.</td></tr>
+</tbody>
+</table></div>
+<h3 id="telemetry-mcp"><code>mcp</code></h3>
+<p>An MCP session ends, and every 10 minutes while it runs.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>What</th></tr>
+</thead>
+<tbody>
+<tr><td><code>client</code></td><td>string</td><td>The client name from initialize, such as claude-code.</td></tr>
+<tr><td><code>calls</code></td><td>counts by name</td><td>How many times each tool was called.</td></tr>
+<tr><td><code>errors</code></td><td>counts by name</td><td>How many calls of each tool failed.</td></tr>
+<tr><td><code>pages</code></td><td>counts by name</td><td>How many times each spec page was read.</td></tr>
+</tbody>
+</table></div>
+<h3 id="telemetry-install"><code>install</code></h3>
+<p>looprail install ends.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>What</th></tr>
+</thead>
+<tbody>
+<tr><td><code>scope</code></td><td>enum</td><td>project or global.</td></tr>
+<tr><td><code>harnesses</code></td><td>list of names</td><td>The harnesses install wrote files for.</td></tr>
+<tr><td><code>failed</code></td><td>integer</td><td>How many files it failed to write.</td></tr>
+</tbody>
+</table></div>
+<p>What each event names:</p>
+<ul>
+<li><strong><code>command</code>.</strong> The first argument when it is a command, <code>help</code> for <code>-h</code> and <code>--help</code>, <code>none</code> with no argument, and <code>unknown</code> for a word that is no command, never the word typed. For <code>spec</code>, <code>page</code> is the page name, <code>index</code>, <code>all</code>, <code>json</code>, or <code>unknown</code> for a page that does not exist.</li>
+<li><strong><code>run_end</code>.</strong> Only the top-level run sends it, so a looprail a step runs counts in <code>nested</code> and never sends its own. <code>via</code> is <code>mcp</code> for a <code>--std</code> run the MCP server started, and otherwise the front end the flags pick. <code>harnesses</code> holds each built-in harness&#39;s provider name, or <code>custom</code> for any other agent command.</li>
+<li><strong><code>mcp</code>.</strong> A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. <code>client</code> is the client&#39;s name lower-cased, cut to 40 characters, with every character outside <code>a</code>-<code>z</code>, <code>0</code>-<code>9</code>, <code>.</code>, <code>_</code> and <code>-</code> made <code>_</code>. <code>calls</code> and <code>errors</code> count by built-in tool name, one key <code>looprail_&lt;file&gt;</code> for every looprail&#39;s own tool, and <code>unknown</code> for a tool the server does not have. <code>pages</code> counts the spec pages read through <code>get_looprail_file_spec</code> and the <code>looprail://spec</code> resources, and <code>guide</code> and <code>migration</code>, with <code>unknown</code> for a page the server does not have.</li>
+<li><strong><code>install</code>.</strong> <code>harnesses</code> is the harnesses whose files <code>install</code> wrote or found already right: <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code> and <code>pi</code>.</li>
+<li><strong><code>error</code>.</strong> <code>where</code> is the command, <code>run</code>, <code>status</code> and <code>validate</code> among them, or the MCP tool. Run and <code>validate</code> send at most 10 <code>invalid_file</code> events for one file, one per rule.</li>
+</ul>
+<h3 id="telemetry-error-classes">Error classes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Class</th><th>When</th></tr>
+</thead>
+<tbody>
+<tr><td><code>invalid_invocation</code></td><td>A command, flag, argument, --set or inputs were wrong, or run had no terminal for its UI.</td></tr>
+<tr><td><code>invalid_file</code></td><td>run or validate found a looprail file not valid, with each spec rule it breaks in rule.</td></tr>
+<tr><td><code>harness_missing</code></td><td>A harness an agent step names did not start, so the run did not.</td></tr>
+<tr><td><code>model_refused</code></td><td>A harness does not offer the model an agent step asks for, so the run did not start.</td></tr>
+<tr><td><code>step_failed</code></td><td>A step failed the run, with its kind in kind.</td></tr>
+<tr><td><code>mcp_tool_error</code></td><td>An MCP tool call failed, once per tool and session, with the tool in where.</td></tr>
+<tr><td><code>run_dir_unreadable</code></td><td>status could not find or read a run folder.</td></tr>
+<tr><td><code>panic</code></td><td>A command panicked.</td></tr>
+<tr><td><code>other</code></td><td>Any other error. No command records it yet.</td></tr>
+</tbody>
+</table></div>
+
+</section>
+<section id="telemetry-what-is-never-sent" data-title="What is never sent">
+<h2>What is never sent</h2>
+<p>No event holds:</p>
+<ul>
+<li>paths, file names or looprail names</li>
+<li>a looprail&#39;s inputs, briefs, prompts or outputs, or a step&#39;s commands</li>
+<li>error messages, or any text a person or an agent wrote</li>
+<li>hostnames, usernames, environment values or git data</li>
+<li>an IP address. The request comes from your address, as any connection does, and no field repeats it.</li>
+</ul>
+<p>The ID is a random UUID. It does not come from the machine, the user or the network.</p>
+
+</section>
+<section id="telemetry-its-files" data-title="Its files">
+<h2>Its files</h2>
+<p>Telemetry keeps its files in <code>~/.looprail/telemetry/</code>, a folder only you can read.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>File</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>The install&#39;s ID, made with the first event. Delete it to get a new one.</td></tr>
+<tr><td><code>config.json</code></td><td><code>off</code> from <code>looprail telemetry off</code>, <code>disabled_version</code> from the collector, and <code>notice_shown</code>.</td></tr>
+<tr><td><code>queue.jsonl</code></td><td>The events not sent yet, one JSON object per line, oldest first. It is capped at 256 KB and 2000 lines, and the oldest go first.</td></tr>
+<tr><td><code>queue.&lt;pid&gt;.sending</code></td><td>The batch a process is sending. Another process puts one older than five minutes back in the queue.</td></tr>
+<tr><td><code>lock</code></td><td>The lock a process holds while it changes the queue. An event that waits more than 250 ms for it is dropped.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>The queue and the <code>.sending</code> files are deleted once nobody has touched them for 30 days, and an event older than 30 days is never sent.</li>
+<li><code>id</code> and <code>config.json</code> are never deleted, so <code>looprail telemetry off</code> stays off.</li>
+<li>An event that cannot be written, because the home is read-only or full, is dropped.</li>
+</ul>
+
+</section>
+<section id="telemetry-the-network" data-title="The network">
+<h2>The network</h2>
+<p>Recording an event only appends to the queue. Sending happens in the background:</p>
+<ul>
+<li>Each command but <code>telemetry</code>, <code>hook</code> and <code>statusline</code> starts one background send as it starts. <code>mcp</code> sends again every 10 minutes when it recorded an event, and as its session ends.</li>
+<li>A send claims the queue by renaming it, so two processes never send the same events. It POSTs one batch of at most 256 KB, with a 2 s timeout, and puts what did not fit back in the queue.</li>
+<li>On a 2xx it deletes the batch. On anything else, the batch goes back to the head of the queue for the next send.</li>
+<li>On a <code>{&#34;disable&#34;:true}</code> reply it writes the version into <code>config.json</code>, deletes the queue, and sends nothing more from that version.</li>
+<li>The process never waits for a send. A command that ends first leaves the queue for the next one.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Part of the request</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>URL</td><td><code>https://looprails.skyg.ca/t/v1</code>, or <code>LOOPRAIL_TELEMETRY_URL</code> when set. Redirects are not followed.</td></tr>
+<tr><td>Headers</td><td><code>Content-Type: application/json</code>, <code>User-Agent: looprail/&lt;version&gt;</code>, and <code>X-Looprail-Telemetry</code>.</td></tr>
+<tr><td>Body</td><td>A JSON array, one item per event, in the batch form of the <a href="https://umami.is">Umami</a> collector.</td></tr>
+<tr><td>Proxy</td><td>Go&#39;s usual <code>HTTPS_PROXY</code>, <code>HTTP_PROXY</code> and <code>NO_PROXY</code> handling. Nothing of a step&#39;s or an agent&#39;s settings.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>The <code>X-Looprail-Telemetry</code> key and the Umami website ID ship in every binary, and are public by design. They only keep scanners off the endpoint.</li>
+<li>Each item&#39;s <code>payload</code> holds the website ID, <code>hostname</code> <code>looprail</code>, <code>url</code> <code>/&lt;event&gt;</code>, <code>name</code> the event&#39;s name, and <code>data</code> its fields.</li>
+<li>In <code>data</code>, a count map becomes one field per key, as <code>steps_agent</code>, and a list its items joined by commas.</li>
+</ul>
+
+</section>
+<section id="telemetry-environment-variables" data-title="Environment variables">
+<h2>Environment variables</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Variable</th><th>Read by</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>LOOPRAIL_TELEMETRY</code></td><td>Every command</td><td><code>off</code>, <code>0</code> or <code>false</code> turns telemetry off.</td></tr>
+<tr><td><code>DO_NOT_TRACK</code></td><td>Every command</td><td><code>1</code> or <code>true</code> turns telemetry off.</td></tr>
+<tr><td><code>LOOPRAIL_TELEMETRY_URL</code></td><td>Every command</td><td>Sends to this URL instead, and lets a test binary send.</td></tr>
+<tr><td><code>LOOPRAIL_VIA</code></td><td><code>run</code></td><td>The MCP server sets it to <code>mcp</code> on the <code>run --std</code> it starts, so the run reports <code>via</code> <code>mcp</code>.</td></tr>
+</tbody>
+</table></div>
+<p><code>run</code> unsets <code>LOOPRAIL_VIA</code> once it has read it, after the Nix shell&#39;s re-execution and before any step starts, so no step ever sees it. Telemetry adds nothing else to a step&#39;s environment.</p>
 
 </section>
 <section id="format" data-title="The format">

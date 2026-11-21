@@ -76,10 +76,28 @@ func (o Outcome) valid() bool {
 }
 
 func (c ErrorClass) valid() bool {
-	return slices.Contains([]ErrorClass{
-		ClassInvalidInvocation, ClassInvalidFile, ClassHarnessMissing, ClassModelRefused,
-		ClassStepFailed, ClassMCPToolError, ClassRunDirUnreadable, ClassPanic, ClassOther,
-	}, c)
+	return slices.ContainsFunc(ErrorClasses(), func(i ErrorClassInfo) bool { return i.Class == c })
+}
+
+// ErrorClassInfo describes one error class for the docs.
+type ErrorClassInfo struct {
+	Class ErrorClass
+	When  string
+}
+
+// ErrorClasses lists the classes an error event can carry.
+func ErrorClasses() []ErrorClassInfo {
+	return []ErrorClassInfo{
+		{Class: ClassInvalidInvocation, When: "A command, flag, argument, --set or inputs were wrong, or run had no terminal for its UI."},
+		{Class: ClassInvalidFile, When: "run or validate found a looprail file not valid, with each spec rule it breaks in rule."},
+		{Class: ClassHarnessMissing, When: "A harness an agent step names did not start, so the run did not."},
+		{Class: ClassModelRefused, When: "A harness does not offer the model an agent step asks for, so the run did not start."},
+		{Class: ClassStepFailed, When: "A step failed the run, with its kind in kind."},
+		{Class: ClassMCPToolError, When: "An MCP tool call failed, once per tool and session, with the tool in where."},
+		{Class: ClassRunDirUnreadable, When: "status could not find or read a run folder."},
+		{Class: ClassPanic, When: "A command panicked."},
+		{Class: ClassOther, When: "Any other error. No command records it yet."},
+	}
 }
 
 func (s Scope) valid() bool { return s == ScopeProject || s == ScopeGlobal }
@@ -101,14 +119,14 @@ type RunEndEvent struct {
 	Outcome        Outcome        `json:"outcome" desc:"passed, failed, cancelled, interrupted or not_started."`
 	Exit           int            `json:"exit" desc:"The run's exit code."`
 	Ms             int64          `json:"ms" desc:"How long the run took, in milliseconds."`
-	Steps          map[string]int `json:"steps,omitempty" desc:"How many steps of each kind ran."`
+	Steps          map[string]int `json:"steps,omitempty" desc:"How many steps of each kind the top-level file has."`
 	FailedKind     string         `json:"failed_kind,omitempty" desc:"The kind of the step that failed the run."`
 	GateRejects    int            `json:"gate_rejects" desc:"How many times a gate rejected."`
 	LoopsUsed      int            `json:"loops_used" desc:"How many on_fail loops ran."`
 	LoopsExhausted bool           `json:"loops_exhausted" desc:"Whether a loop ran out of max_loops."`
 	Questions      int            `json:"questions" desc:"How many questions a person answered."`
-	Nested         int            `json:"nested" desc:"How many looprail steps ran."`
-	Harnesses      []string       `json:"harnesses,omitempty" desc:"The agent harnesses the run used."`
+	Nested         int            `json:"nested" desc:"How many looprail steps the top-level file has."`
+	Harnesses      []string       `json:"harnesses,omitempty" desc:"The harnesses the file's agents start."`
 }
 
 // ErrorEvent is sent when something goes wrong that is worth counting.
@@ -132,7 +150,7 @@ type MCPEvent struct {
 type InstallEvent struct {
 	Scope     Scope    `json:"scope" desc:"project or global."`
 	Harnesses []string `json:"harnesses,omitempty" desc:"The harnesses install wrote files for."`
-	Failed    int      `json:"failed" desc:"How many harnesses it failed to write."`
+	Failed    int      `json:"failed" desc:"How many files it failed to write."`
 }
 
 func (CommandEvent) event() string { return "command" }
@@ -182,15 +200,27 @@ func clean(s string) string {
 	return s
 }
 
+// Envelope is the fields every event carries besides its own.
+type Envelope struct {
+	V       int    `json:"v" desc:"The event format's version, 1."`
+	ID      string `json:"id" desc:"The install's random ID, from the id file."`
+	At      string `json:"at" desc:"When the event was recorded, in UTC, to the second."`
+	Version string `json:"version" desc:"The looprail release that recorded it."`
+	OS      string `json:"os" desc:"The operating system, such as linux or darwin."`
+	Arch    string `json:"arch" desc:"The processor architecture, such as amd64 or arm64."`
+	Event   string `json:"event" desc:"The event's name."`
+}
+
 func encodeEvent(e Event, id, version string, now time.Time) ([]byte, error) {
 	fields := eventFields(e)
-	fields["v"] = 1
-	fields["id"] = id
-	fields["at"] = now.UTC().Format(time.RFC3339)
-	fields["version"] = version
-	fields["os"] = runtime.GOOS
-	fields["arch"] = runtime.GOARCH
-	fields["event"] = e.event()
+	env := reflect.ValueOf(Envelope{
+		V: 1, ID: id, At: now.UTC().Format(time.RFC3339), Version: version,
+		OS: runtime.GOOS, Arch: runtime.GOARCH, Event: e.event(),
+	})
+	for i := range env.NumField() {
+		name, _, _ := strings.Cut(env.Type().Field(i).Tag.Get("json"), ",")
+		fields[name] = env.Field(i).Interface()
+	}
 	return json.Marshal(fields)
 }
 
