@@ -2,8 +2,8 @@
 // run makes and answers them as a person would: the inputs form and a
 // refused answer, a question, a checkpoint, a proceed, and a failed step
 // through its card and through the failure modal. It checks what each
-// posts, that the modal is a real dialog, that two requests show in both
-// views, and the contrast of a card and of the modal in both themes.
+// posts, that the modal is a real dialog, that two requests show on the
+// Line and beside a step's details, and the contrast of a card and of the modal in both themes.
 document.addEventListener('DOMContentLoaded', async function () {
  const live = window.looprailLive;
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -249,9 +249,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(live.answerAt('review') === true, 'looprail-answer for a plain question was not taken');
  check(card('q3').classList.contains('is-called') && document.activeElement === $('textarea', card('q3')), 'the question card was not called up');
  check(ov.hidden, 'a plain question opened the failure modal');
- location.hash = '#overview~graph';
- await until(() => document.body.dataset.mode === 'graph', 'the Graph view');
- check(both(), 'two requests do not both show in the Graph view');
+ location.hash = '#step-code';
+ await until(() => document.body.dataset.mode === 'detail', 'the details of code');
+ check(both(), 'two requests do not both show beside a step\'s details');
  location.hash = '#overview~line';
  await until(() => document.body.dataset.rail === 'on', 'the Line view again');
  await send({ type: 'closed', id: 'q3' });
