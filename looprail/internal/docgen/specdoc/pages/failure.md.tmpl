@@ -7,7 +7,7 @@ A step fails when:
 
 A failed command's error ends with the last 80 lines of its output (about 8 KB at most) and the path of the step run's log folder.
 
-`on_fail` handles a failure first, then `failover`.
+`on_fail` handles a failure first, then `failover`. That order lets the file fix what it can on its own, as by sending a failed check back to the coder, before a new session or a person takes the failure over.
 
 ## Going back with on_fail
 

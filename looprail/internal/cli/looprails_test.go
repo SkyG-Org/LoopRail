@@ -281,3 +281,53 @@ func TestCodeLoopLooprail(t *testing.T) {
 		}
 	}
 }
+
+// TestDocExamples loads the example looprails of docs/examples, each with its
+// briefs, as `looprail validate` does, and checks that the docs that show a
+// file or a brief show it as it is.
+func TestDocExamples(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	shown := map[string]string{
+		"docs/examples/tidy/tidy.toml":                         "README.md",
+		"docs/examples/tidy/briefs/check.md":                   "docs/examples.md",
+		"docs/examples/implement-review/implement-review.toml": "docs/examples.md",
+	}
+	files, err := filepath.Glob(filepath.Join(root, "docs", "examples", "*", "*.toml"))
+	if err != nil || len(files) < 2 {
+		t.Fatalf("the docs have %d example looprails: %v", len(files), err)
+	}
+	for _, path := range files {
+		if code, out, errOut := runCLI(t, "validate", path); code != 0 {
+			t.Errorf("validate %s: exit %d\n%s%s", path, code, out, errOut)
+		}
+	}
+	for file, doc := range shown {
+		lang := "toml"
+		if strings.HasSuffix(file, ".md") {
+			lang = "markdown"
+		}
+		if block := "```" + lang + "\n" + read(file) + "```\n"; !strings.Contains(read(doc), block) {
+			t.Errorf("%s does not show %s as it is", doc, file)
+		}
+	}
+	f, err := spec.Load(filepath.Join(root, "docs", "examples", "implement-review", "implement-review.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, back := range map[string]string{"checks": "code", "reviewed": "code"} {
+		if s := f.Step(name); s == nil || s.Kind != spec.KindShellGate || s.OnFail != back {
+			t.Errorf("implement-review's %s is %+v, want a shell gate that sends the run back to %s", name, s, back)
+		}
+	}
+	if s := f.Step("reviewed"); s == nil || s.MaxLoops == nil || *s.MaxLoops != 1 {
+		t.Error("implement-review's review findings go back to the coder other than once")
+	}
+}

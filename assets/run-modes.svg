@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="lrd" viewBox="0 0 640 244" width="640" height="244" role="img" aria-labelledby="lrd-modes-title lrd-modes-desc">
+<title id="lrd-modes-title">One looprail file, four ways to run it</title>
+<desc id="lrd-modes-desc">The looprail file goes to the looprail runner, which runs its steps. A person answers it in a terminal or a browser, a program over JSON lines with --std, and an agent through the MCP tools.</desc>
+<style>
+svg.lrd{--d-card:#ffffff;--d-ink:#1f2328;--d-muted:#5f5e58;--d-line:#cfccc4;--d-edge:#8f8e86;--d-fail:#c2410c}
+@media (prefers-color-scheme:dark){svg.lrd{--d-card:#1d1f23;--d-ink:#ece9e3;--d-muted:#b0aea7;--d-line:#45474d;--d-edge:#8a8c93;--d-fail:#fb923c}}
+.lrd text{font:13px ui-sans-serif,system-ui,sans-serif;fill:var(--d-ink)}
+.lrd .name{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.lrd .kind,.lrd .note{font-size:11px;fill:var(--d-muted)}
+.lrd .box{fill:color-mix(in srgb,var(--k,var(--d-line)) 10%,var(--d-card));stroke:var(--k,var(--d-line));stroke-width:1.4}
+.lrd .e{fill:none;stroke:var(--d-edge);stroke-width:1.4}
+.lrd .e.back{stroke:var(--d-fail);stroke-dasharray:5 4}
+.lrd .elabel{font-size:11px;font-weight:600;fill:var(--d-fail)}
+.lrd .k-shell{--k:#3b82f6}.lrd .k-shell-gate{--k:#0891b2}.lrd .k-agent{--k:#8b5cf6}.lrd .k-agent-gate{--k:#c026d3}.lrd .k-human{--k:#ea580c}
+.lrd .st-pending{--k:#8f8e86}.lrd .st-running{--k:#16a34a}.lrd .st-passed{--k:#5b6b7f}.lrd .st-failed{--k:#c2410c}.lrd .st-skipped{--k:#a8a79f}
+</style>
+<defs>
+<marker id="lrd-modes-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8f8e86" style="fill:var(--d-edge)"/></marker>
+<marker id="lrd-modes-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2410c" style="fill:var(--d-fail)"/></marker>
+</defs>
+<g class=""><rect class="box" fill="#ffffff" stroke="#8f8e86" x="24" y="100" width="128" height="44" rx="8"/><text class="name" x="36" y="121">tidy.toml</text><text class="kind" x="36" y="137">the looprail file</text></g>
+<g class=""><rect class="box" fill="#ffffff" stroke="#8f8e86" x="204" y="100" width="128" height="44" rx="8"/><text class="name" x="216" y="121">looprail</text><text class="kind" x="216" y="137">runs the steps</text></g>
+<g class=""><rect class="box" fill="#ffffff" stroke="#8f8e86" x="400" y="12" width="216" height="44" rx="8"/><text class="name" x="412" y="33">looprail run</text><text class="kind" x="412" y="49">a terminal: you answer</text></g>
+<g class=""><rect class="box" fill="#ffffff" stroke="#8f8e86" x="400" y="72" width="216" height="44" rx="8"/><text class="name" x="412" y="93">looprail run --web</text><text class="kind" x="412" y="109">a browser: you answer</text></g>
+<g class=""><rect class="box" fill="#ffffff" stroke="#8f8e86" x="400" y="132" width="216" height="44" rx="8"/><text class="name" x="412" y="153">looprail run --std</text><text class="kind" x="412" y="169">a program: JSON lines</text></g>
+<g class=""><rect class="box" fill="#ffffff" stroke="#8f8e86" x="400" y="192" width="216" height="44" rx="8"/><text class="name" x="412" y="213">looprail mcp</text><text class="kind" x="412" y="229">an agent: the MCP tools</text></g>
+<path class="e" fill="none" stroke="#8f8e86" d="M152 122H200" marker-end="url(#lrd-modes-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M332 122C366 122 366 34 396 34" marker-end="url(#lrd-modes-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M332 122C366 122 366 94 396 94" marker-end="url(#lrd-modes-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M332 122C366 122 366 154 396 154" marker-end="url(#lrd-modes-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M332 122C366 122 366 214 396 214" marker-end="url(#lrd-modes-arrow)"/>
+</svg>

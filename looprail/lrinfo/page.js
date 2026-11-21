@@ -141,6 +141,94 @@
     if (bar) bar.querySelector("button").click();
   }
 
+  // A table or code block that scrolls becomes a stop for the keyboard, so it
+  // can be scrolled without a mouse, named by what it holds and where it is.
+  // One that fits stays out of the tab order.
+  function placeOf(node) {
+    for (var n = node; n && n !== main; n = n.parentNode) {
+      for (var p = n.previousElementSibling; p; p = p.previousElementSibling) {
+        if (/^H[2-4]$/.test(p.tagName)) return squash(p.textContent.replace(/#$/, ""));
+      }
+      if (n.hasAttribute && n.hasAttribute("data-name")) return n.getAttribute("data-name");
+      if (n.tagName === "SECTION") return n.getAttribute("data-title");
+    }
+    return "";
+  }
+  function whatOf(box) {
+    if (box.tagName === "PRE") {
+      var code = box.querySelector("code");
+      var lang = code && code.className.indexOf("language-") === 0 ? code.className.slice(9).toUpperCase() + " " : "";
+      return (lang || "Code ") + "example";
+    }
+    var heads = all("thead th", box).map(function (th) {
+      return squash(th.textContent);
+    });
+    return heads.length ? "Table of " + heads.join(", ") : "Table";
+  }
+  function scrollStops() {
+    var used = {};
+    all("main pre, main .tablewrap").forEach(function (box) {
+      var scrolls = box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1;
+      if (!scrolls) {
+        ["tabindex", "role", "aria-label"].forEach(function (a) {
+          box.removeAttribute(a);
+        });
+        return;
+      }
+      var place = placeOf(box);
+      var label = whatOf(box) + (place ? ", " + place : "");
+      used[label] = (used[label] || 0) + 1;
+      if (used[label] > 1) label += " (" + used[label] + ")";
+      box.setAttribute("tabindex", "0");
+      box.setAttribute("role", "region");
+      box.setAttribute("aria-label", label);
+    });
+  }
+  scrollStops();
+  var stopsQueued = 0;
+  window.addEventListener("resize", function () {
+    clearTimeout(stopsQueued);
+    stopsQueued = setTimeout(scrollStops, 200);
+  });
+  document.addEventListener(
+    "toggle",
+    function () {
+      clearTimeout(stopsQueued);
+      stopsQueued = setTimeout(scrollStops, 50);
+    },
+    true,
+  );
+
+  // Groups of the contents fold, and stay as the reader left them.
+  var folded = {};
+  try {
+    folded = JSON.parse(localStorage.getItem("guide-toc") || "{}") || {};
+  } catch (e) {}
+  all("details.group", toc).forEach(function (d) {
+    var name = d.getAttribute("data-group");
+    if (Object.prototype.hasOwnProperty.call(folded, name)) d.open = !folded[name];
+    d.addEventListener("toggle", function () {
+      folded[name] = !d.open;
+      try {
+        localStorage.setItem("guide-toc", JSON.stringify(folded));
+      } catch (e) {}
+    });
+  });
+
+  // reveal opens every fold that hides a node of the page, and the group of
+  // the contents that lists its section.
+  function reveal(node) {
+    for (var d = node.closest("details"); d; d = d.parentNode.closest("details")) d.open = true;
+    var s = node.closest("section");
+    var a = s && links[s.id];
+    var group = a && a.closest("details");
+    if (group) group.open = true;
+  }
+  window.addEventListener("hashchange", function () {
+    var n = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (n && !toc.contains(n)) reveal(n);
+  });
+
   // The reader's place in the contents.
   var links = {};
   all("a[href^='#']", toc).forEach(function (a) {
@@ -172,9 +260,11 @@
     });
     var a = links[current];
     a.classList.add("here");
-    var top = a.closest("#toc > ol > li");
+    var top = a.closest("#toc ol:not(.sub) > li");
     top.classList.add("open");
     top.querySelector("a").classList.add("here");
+    var group = a.closest("details");
+    if (group && !group.open) return;
     var box = a.getBoundingClientRect();
     var frame = toc.getBoundingClientRect();
     if (box.top < frame.top + 8 || box.bottom > frame.bottom - 8) {
@@ -199,6 +289,8 @@
   );
   window.addEventListener("resize", spy);
   spy();
+  var opened = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (opened && !toc.contains(opened)) reveal(opened);
 
   // Search: every command, permission, tool and event has an entry of its
   // own, then every heading, then every table row that names something.
@@ -225,7 +317,7 @@
       var text = "";
       var n = h === s ? s.firstElementChild.nextElementSibling : h.nextElementSibling;
       for (; n && heads.indexOf(n) < 0 && text.length < 6000; n = n.nextElementSibling) {
-        if (!n.hasAttribute("data-kind") && !n.querySelector("[data-kind]")) text += " " + textOf(n);
+        if (!n.hasAttribute("data-kind") && !n.querySelector("[data-kind]") && !n.classList.contains("pager")) text += " " + textOf(n);
       }
       entries.push({
         kind: "Section",
@@ -318,6 +410,7 @@
   function go(e) {
     close();
     q.blur();
+    reveal(e.node);
     var hiddenBy = e.node.closest("[hidden]");
     if (hiddenBy) showAll(hiddenBy);
     var target = e.node.id ? e.node : e.node.closest("[id]");

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="lrd" viewBox="0 0 520 224" width="520" height="224" role="img" aria-labelledby="lrd-states-title lrd-states-desc">
+<title id="lrd-states-title">The states of a step</title>
+<desc id="lrd-states-desc">A step starts pending. It is skipped when its when is false, and otherwise runs. A running step passes or fails. on_fail sends a failed step, and every step after it, back to pending.</desc>
+<style>
+svg.lrd{--d-card:#ffffff;--d-ink:#1f2328;--d-muted:#5f5e58;--d-line:#cfccc4;--d-edge:#8f8e86;--d-fail:#c2410c}
+@media (prefers-color-scheme:dark){svg.lrd{--d-card:#1d1f23;--d-ink:#ece9e3;--d-muted:#b0aea7;--d-line:#45474d;--d-edge:#8a8c93;--d-fail:#fb923c}}
+.lrd text{font:13px ui-sans-serif,system-ui,sans-serif;fill:var(--d-ink)}
+.lrd .name{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.lrd .kind,.lrd .note{font-size:11px;fill:var(--d-muted)}
+.lrd .box{fill:color-mix(in srgb,var(--k,var(--d-line)) 10%,var(--d-card));stroke:var(--k,var(--d-line));stroke-width:1.4}
+.lrd .e{fill:none;stroke:var(--d-edge);stroke-width:1.4}
+.lrd .e.back{stroke:var(--d-fail);stroke-dasharray:5 4}
+.lrd .elabel{font-size:11px;font-weight:600;fill:var(--d-fail)}
+.lrd .k-shell{--k:#3b82f6}.lrd .k-shell-gate{--k:#0891b2}.lrd .k-agent{--k:#8b5cf6}.lrd .k-agent-gate{--k:#c026d3}.lrd .k-human{--k:#ea580c}
+.lrd .st-pending{--k:#8f8e86}.lrd .st-running{--k:#16a34a}.lrd .st-passed{--k:#5b6b7f}.lrd .st-failed{--k:#c2410c}.lrd .st-skipped{--k:#a8a79f}
+</style>
+<defs>
+<marker id="lrd-states-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8f8e86" style="fill:var(--d-edge)"/></marker>
+<marker id="lrd-states-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2410c" style="fill:var(--d-fail)"/></marker>
+</defs>
+<g class="st-skipped"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="24" y="16" width="120" height="44" rx="8"/><text class="name" x="36" y="37">skipped</text><text class="kind" x="36" y="53">never ran</text></g>
+<g class="st-pending"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="24" y="96" width="120" height="44" rx="8"/><text class="name" x="36" y="117">pending</text><text class="kind" x="36" y="133">waits for needs</text></g>
+<g class="st-running"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="200" y="96" width="120" height="44" rx="8"/><text class="name" x="212" y="117">running</text><text class="kind" x="212" y="133">the step works</text></g>
+<g class="st-passed"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="376" y="16" width="120" height="44" rx="8"/><text class="name" x="388" y="37">passed</text><text class="kind" x="388" y="53">outputs are set</text></g>
+<g class="st-failed"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="376" y="136" width="120" height="44" rx="8"/><text class="name" x="388" y="157">failed</text><text class="kind" x="388" y="173">on_fail, failover</text></g>
+<path class="e" fill="none" stroke="#8f8e86" d="M84 96V64" marker-end="url(#lrd-states-arrow)"/>
+<text class="note" x="92" y="84">when is false</text>
+<path class="e" fill="none" stroke="#8f8e86" d="M144 118H196" marker-end="url(#lrd-states-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M320 112C348 112 348 38 372 38" marker-end="url(#lrd-states-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M320 124C348 124 348 158 372 158" marker-end="url(#lrd-states-arrow)"/>
+<path class="e back" fill="none" stroke="#c2410c" stroke-dasharray="5 4" d="M376 170C280 206 84 206 84 144" marker-end="url(#lrd-states-back)"/>
+<text class="elabel" fill="#c2410c" x="300" y="216" text-anchor="middle">on_fail sends it back</text>
+</svg>

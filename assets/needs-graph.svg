@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="lrd" viewBox="0 0 760 184" width="760" height="184" role="img" aria-labelledby="lrd-needs-title lrd-needs-desc">
+<title id="lrd-needs-title">The needs graph of the implement-review example</title>
+<desc id="lrd-needs-desc">init, code, checks, review and reviewed run in that order, each needing the one before. A failed checks step sends the run back to code up to 5 times. A reviewed step that finds must-fix findings sends it back to code once, and then a person is asked.</desc>
+<style>
+svg.lrd{--d-card:#ffffff;--d-ink:#1f2328;--d-muted:#5f5e58;--d-line:#cfccc4;--d-edge:#8f8e86;--d-fail:#c2410c}
+@media (prefers-color-scheme:dark){svg.lrd{--d-card:#1d1f23;--d-ink:#ece9e3;--d-muted:#b0aea7;--d-line:#45474d;--d-edge:#8a8c93;--d-fail:#fb923c}}
+.lrd text{font:13px ui-sans-serif,system-ui,sans-serif;fill:var(--d-ink)}
+.lrd .name{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.lrd .kind,.lrd .note{font-size:11px;fill:var(--d-muted)}
+.lrd .box{fill:color-mix(in srgb,var(--k,var(--d-line)) 10%,var(--d-card));stroke:var(--k,var(--d-line));stroke-width:1.4}
+.lrd .e{fill:none;stroke:var(--d-edge);stroke-width:1.4}
+.lrd .e.back{stroke:var(--d-fail);stroke-dasharray:5 4}
+.lrd .elabel{font-size:11px;font-weight:600;fill:var(--d-fail)}
+.lrd .k-shell{--k:#3b82f6}.lrd .k-shell-gate{--k:#0891b2}.lrd .k-agent{--k:#8b5cf6}.lrd .k-agent-gate{--k:#c026d3}.lrd .k-human{--k:#ea580c}
+.lrd .st-pending{--k:#8f8e86}.lrd .st-running{--k:#16a34a}.lrd .st-passed{--k:#5b6b7f}.lrd .st-failed{--k:#c2410c}.lrd .st-skipped{--k:#a8a79f}
+</style>
+<defs>
+<marker id="lrd-needs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8f8e86" style="fill:var(--d-edge)"/></marker>
+<marker id="lrd-needs-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2410c" style="fill:var(--d-fail)"/></marker>
+</defs>
+<g class="k-shell"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="24" y="64" width="120" height="52" rx="8"/><text class="name" x="36" y="85">init</text><text class="kind" x="36" y="101">shell</text></g>
+<g class="k-agent"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="172" y="64" width="120" height="52" rx="8"/><text class="name" x="184" y="85">code</text><text class="kind" x="184" y="101">agent</text></g>
+<g class="k-shell-gate"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="320" y="64" width="120" height="52" rx="8"/><text class="name" x="332" y="85">checks</text><text class="kind" x="332" y="101">shell-gate</text></g>
+<g class="k-agent"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="468" y="64" width="120" height="52" rx="8"/><text class="name" x="480" y="85">review</text><text class="kind" x="480" y="101">agent</text></g>
+<g class="k-shell-gate"><rect class="box" fill="#ffffff" stroke="#8f8e86" x="616" y="64" width="120" height="52" rx="8"/><text class="name" x="628" y="85">reviewed</text><text class="kind" x="628" y="101">shell-gate</text></g>
+<path class="e" fill="none" stroke="#8f8e86" d="M144 90H170" marker-end="url(#lrd-needs-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M292 90H318" marker-end="url(#lrd-needs-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M440 90H466" marker-end="url(#lrd-needs-arrow)"/>
+<path class="e" fill="none" stroke="#8f8e86" d="M588 90H614" marker-end="url(#lrd-needs-arrow)"/>
+<path class="e back" fill="none" stroke="#c2410c" stroke-dasharray="5 4" d="M380 116C380 160 232 160 232 120" marker-end="url(#lrd-needs-back)"/>
+<text class="elabel" fill="#c2410c" x="306" y="172" text-anchor="middle">on_fail, up to 5 times</text>
+<path class="e back" fill="none" stroke="#c2410c" stroke-dasharray="5 4" d="M676 64C676 0 232 0 232 60" marker-end="url(#lrd-needs-back)"/>
+<text class="elabel" fill="#c2410c" x="454" y="40" text-anchor="middle">on_fail once, then a person is asked</text>
+</svg>
