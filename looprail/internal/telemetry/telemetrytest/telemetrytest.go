@@ -1,0 +1,230 @@
+// Package telemetrytest is a fake telemetry collector, and the helpers a
+// test uses to turn telemetry on against it.
+package telemetrytest
+
+import (
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+)
+
+// Version is the release-like version On gives the test.
+const Version = "2026.01.01-000000-0000000"
+
+// VersionEnv carries Version to a test binary run again as the CLI, whose
+// TestMain calls ApplyVersion.
+const VersionEnv = "LR_TEST_TELEMETRY_VERSION"
+
+// Reply is how the collector answers.
+type Reply int
+
+const (
+	OK Reply = iota
+	Hang
+	Fail
+	Garbage
+	Reset
+	Disable
+)
+
+// Item is one event of a batch, as the collector reads it.
+type Item struct {
+	Type    string `json:"type"`
+	Payload struct {
+		Website  string         `json:"website"`
+		Hostname string         `json:"hostname"`
+		URL      string         `json:"url"`
+		Name     string         `json:"name"`
+		Data     map[string]any `json:"data"`
+	} `json:"payload"`
+}
+
+// Batch is one request the collector received.
+type Batch struct {
+	Method string
+	Path   string
+	Header http.Header
+	Body   []byte
+	Items  []Item
+}
+
+// Collector is a fake collector that records what it receives.
+type Collector struct {
+	URL string
+
+	server *httptest.Server
+	stop   chan struct{}
+
+	mu      sync.Mutex
+	reply   Reply
+	batches []Batch
+	conns   int
+}
+
+// NewCollector starts a collector that answers OK, and stops when the test
+// ends.
+func NewCollector(t testing.TB) *Collector {
+	t.Helper()
+	c := &Collector{stop: make(chan struct{})}
+	c.server = httptest.NewUnstartedServer(http.HandlerFunc(c.serve))
+	c.server.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			c.mu.Lock()
+			c.conns++
+			c.mu.Unlock()
+		}
+	}
+	c.server.Start()
+	c.URL = c.server.URL + "/t/v1"
+	t.Cleanup(func() {
+		close(c.stop)
+		c.server.Close()
+	})
+	return c
+}
+
+// Reply sets how the collector answers from now on.
+func (c *Collector) Reply(r Reply) {
+	c.mu.Lock()
+	c.reply = r
+	c.mu.Unlock()
+}
+
+// Batches returns the requests received so far.
+func (c *Collector) Batches() []Batch {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.batches)
+}
+
+// Items returns every event received so far, in order.
+func (c *Collector) Items() []Item {
+	var items []Item
+	for _, b := range c.Batches() {
+		items = append(items, b.Items...)
+	}
+	return items
+}
+
+// Conns counts the connections opened to the collector.
+func (c *Collector) Conns() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.conns
+}
+
+func (c *Collector) serve(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	b := Batch{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone(), Body: body}
+	_ = json.Unmarshal(body, &b.Items)
+	c.mu.Lock()
+	c.batches = append(c.batches, b)
+	reply := c.reply
+	c.mu.Unlock()
+	switch reply {
+	case OK:
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"processed":1,"errors":0}`)
+	case Hang:
+		select {
+		case <-r.Context().Done():
+		case <-c.stop:
+		}
+	case Fail:
+		http.Error(w, "fail", http.StatusInternalServerError)
+	case Garbage:
+		hijack(w, func(conn net.Conn) { _, _ = io.WriteString(conn, "\x00\x01not http at all\r\n\r\n") })
+	case Reset:
+		hijack(w, func(conn net.Conn) {
+			if tcp, ok := conn.(*net.TCPConn); ok {
+				_ = tcp.SetLinger(0)
+			}
+		})
+	case Disable:
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"disable":true}`)
+	}
+}
+
+func hijack(w http.ResponseWriter, do func(net.Conn)) {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		return
+	}
+	conn, _, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	do(conn)
+	conn.Close()
+}
+
+// On turns telemetry on for one test: a temporary home, Version, and a
+// collector it returns. Everything is restored when the test ends, after
+// the background sends are done.
+func On(t testing.TB) *Collector {
+	t.Helper()
+	c := NewCollector(t)
+	OnAt(t, c.URL)
+	return c
+}
+
+// OnAt turns telemetry on for one test against the collector at url.
+func OnAt(t testing.TB, url string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	unset(t, telemetry.EnvTelemetry)
+	unset(t, telemetry.EnvDoNotTrack)
+	t.Setenv(telemetry.EnvURL, url)
+	t.Setenv(VersionEnv, Version)
+	telemetry.SetVersion(Version)
+	t.Cleanup(telemetry.ResetForTest)
+}
+
+func unset(t testing.TB, name string) {
+	t.Setenv(name, "")
+	os.Unsetenv(name)
+}
+
+// ApplyVersion gives a test binary run again as the CLI the version its
+// parent test set with On.
+func ApplyVersion() {
+	if v := os.Getenv(VersionEnv); v != "" {
+		telemetry.SetVersion(v)
+	}
+}
+
+// Queued returns the events in the queue, as recorded.
+func Queued(t testing.TB) []map[string]any {
+	t.Helper()
+	dir, err := telemetry.Dir()
+	if err != nil {
+		t.Fatalf("find telemetry's folder: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "queue.jsonl"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatalf("read the queue: %v", err)
+	}
+	var events []map[string]any
+	for line := range strings.Lines(string(data)) {
+		var ev map[string]any
+		if json.Unmarshal([]byte(line), &ev) == nil {
+			events = append(events, ev)
+		}
+	}
+	return events
+}
