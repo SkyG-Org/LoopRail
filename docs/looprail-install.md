@@ -53,6 +53,8 @@ looprail install --global   # your home directory
 - registers the MCP server.
 - writes the `looprail` skill for each harness below.
 - for Claude Code, also adds a progress hook and a status line ([below](#claude-code)).
+- queues an anonymous `install` telemetry event: the scope (project or global), the harnesses written or already right (`claude`, `codex`, `grok`, `goose`, `pi`) and the count of failed files. It holds no paths, commands or notes.
+- prints the telemetry notice on stderr on every run, not once, unless `--json` is set. `LOOPRAIL_TELEMETRY=off` stops the event and the notice.
 
 Restart the harness session afterwards. `--dir path` installs into another project, and `--json` prints what was written.
 
