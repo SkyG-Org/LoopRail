@@ -1,0 +1,40 @@
+/* The Setup view: the agents, decision models and limits a looprail runs
+   with, and the header's switch between it and the Line. Without the
+   script it is part of the plain document. */
+.js .modes.js-only:not([hidden]) { display: flex !important; gap: .3rem }
+.modes a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 .8rem; font: 600 .8rem var(--sans);
+  text-decoration: none; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; transition: color .12s, border-color .12s;
+}
+.modes a:hover { color: var(--accent); border-color: var(--accent) }
+.modes a[aria-current] { color: var(--on-accent); background: var(--accent); border-color: var(--accent) }
+
+.setup { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1.25rem }
+.setup > h2 { font-size: 1.05rem; margin-bottom: .6rem }
+.setup > .desc { color: var(--muted); font-size: .92rem }
+.setup .group h3 {
+  font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  margin: 1.3rem 0 .45rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line);
+}
+.setup .inhead .type code { font-size: .95em }
+.setup .used a, .setup .from a, .setup td a { color: var(--accent); text-decoration: none }
+.setup .used a:hover, .setup .from a:hover, .setup td a:hover { text-decoration: underline }
+.setup dl { margin-top: .5rem }
+.llm { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .4rem }
+.llm > li { padding: .45rem .6rem; border-left: 3px solid var(--line); background: var(--card) }
+.llm > li.pinned { border-left-color: var(--accent) }
+.llm h4 { font: 600 .78rem var(--mono); color: var(--muted); margin-bottom: .3rem }
+.stable { overflow-x: auto; scrollbar-width: thin }
+.stable table { width: 100%; border-collapse: collapse; font-size: .86rem }
+.stable th { text-align: left; font-size: .72rem; font-weight: 650; color: var(--muted); padding: .35rem .6rem; border-bottom: 1px solid var(--line); white-space: nowrap }
+.stable td { padding: .4rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere }
+.stable td.luse, .stable td.lwait, .stable td.lmax { font-variant-numeric: tabular-nums; white-space: nowrap }
+.stable tr.busy td.luse { color: var(--accent); font-weight: 650 }
+.stable tr.waits td.lwait { color: var(--love); font-weight: 650 }
+
+.js .setup { display: none }
+.js .view[data-mode="setup"] .app { display: none !important }
+.js .view[data-mode="setup"] .setup { display: block }
+@media (min-width: 900px) {
+  .js .view[data-mode="setup"] .setup { flex: 1; min-height: 0; overflow: auto; max-width: none; width: 100%; padding: 1.5rem max(1.25rem, calc((100% - 60rem) / 2)) }
+}

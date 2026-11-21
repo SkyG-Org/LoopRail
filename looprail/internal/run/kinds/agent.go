@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/httpagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/localagent"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -533,8 +534,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		OnMessage: b.message,
 		OnTool: func(e harness.ToolEvent) {
 			if u := b.unit(); u != nil {
-				u.log.tool(e)
-				hear(u.t.Tool, e.Line())
+				u.t.Hear(u.log.tool(e))
 			}
 		},
 		OnFile: func(e harness.FileEvent) {
@@ -585,7 +585,7 @@ func (b *binding) Write(p []byte) (int, error) {
 func (b *binding) thought(text string) {
 	if u := b.unit(); u != nil {
 		u.log.thought(text)
-		hear(u.t.Thought, text)
+		u.t.Hear(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindThought, Text: text})
 	}
 }
 
@@ -594,7 +594,7 @@ func (b *binding) thought(text string) {
 func (b *binding) message(text string) {
 	if u := b.unit(); u != nil {
 		u.log.message(text)
-		hear(u.t.Message, text)
+		u.t.Hear(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindMessage, Text: text})
 	}
 }
 

@@ -19,8 +19,9 @@
 // template, styles and scripts live in v2/. V2 draws no graph: it opens a
 // looprail on a Line view that draws it top to bottom, with a shape for
 // each kind of step, shows a step's detail beside the list of its steps,
-// and has a chooser to move between a folder's looprails and a light and
-// dark theme. Its scripts are split by job, so another page can reuse
+// has a Setup view of the agents, decision models and limits a looprail
+// runs with, and has a chooser to move between a folder's looprails and a
+// light and dark theme. Its scripts are split by job, so another page can reuse
 // them: kit.js draws the kinds, line.js the Line view, chooser.js the
 // chooser, theme.js the theme button, markdown.js a brief, and page.js
 // routes between the views. Its live page adds the scripts whose
@@ -77,7 +78,14 @@ func Live(f *spec.File, base string) ([]byte, error) {
 // and posts the answers to answer. Every path on the page is absolute: a
 // looprail step's path is taken from base, as it was when the files loaded.
 func (d Design) Live(f *spec.File, base string) ([]byte, error) {
-	return execute(newLiveDoc(f, base, d))
+	return d.LiveRun(f, base, RunLimits{})
+}
+
+// LiveRun renders f as Live does, and shows on the V2 page's Setup view
+// the limits the run uses: run's overrides over the files', and the
+// home's kind limits.
+func (d Design) LiveRun(f *spec.File, base string, run RunLimits) ([]byte, error) {
+	return execute(newLiveDoc(f, base, d, run))
 }
 
 // Folder renders the files of the folder at path as one page, in the

@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 const doctorWait = 2 * time.Minute
@@ -119,6 +120,9 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if fs.NArg() > 1 || fs.NArg() == 0 && len(sets) > 0 {
 		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH: looprail doctor [--json] [--set step model=M]... [looprail.toml]")
 		return 2
+	}
+	if !*asJSON {
+		telemetry.Notice(stderr)
 	}
 	r := doctorReport{Version: version, Steps: []stepReport{}}
 	var f *spec.File

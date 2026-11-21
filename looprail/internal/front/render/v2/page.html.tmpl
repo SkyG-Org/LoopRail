@@ -41,6 +41,9 @@
 {{- end }}
 </div>
 {{- end }}
+{{- range .Views }}
+<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a></nav>
+{{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
@@ -117,6 +120,7 @@
 <p class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>k</kbd> <kbd>j</kbd> step through, <kbd>Esc</kbd> goes back to the list, <kbd>/</kbd> filters the steps.</p>
 </aside>
 </div>
+{{- template "setup" .Setup }}
 <section class="cards" aria-label="Every step of {{ .Root.Name }}">
 <h2 class="cardshead">Steps{{ if $.Folder }} of {{ .Root.Name }}{{ end }}</h2>
 {{- range .Cards }}{{ template "card" . }}{{ end }}
@@ -316,6 +320,107 @@
 </div>
 {{- end }}
 </article>
+{{- end }}
+{{- define "setup" }}
+<section class="setup" aria-label="How the looprail is set up to run">
+<h2>Setup</h2>
+<p class="desc">The agents and decision models the looprail and the looprails it runs use, and the limits that cap how many of its steps run at once.</p>
+<div class="group sagents">
+<h3>Named agents</h3>
+{{- if .Agents }}
+<ul class="list">
+{{- range $a := .Agents }}
+<li class="sitem" data-agent="{{ .Name }}">
+<div class="inhead"><code class="inname">{{ .Name }}</code><span class="type">lifetime {{ .Lifetime }}</span><span class="type">counts against {{ if .Key }}<code>{{ .Key }}</code>{{ else }}no limit key: it runs over HTTP{{ end }}</span></div>
+{{- template "where" .Where }}
+{{- with .Pins }}
+<p class="from">Pinned for this run by <code>--set @{{ $a.Name }}</code>: {{ range $i, $p := . }}{{ if $i }}, {{ end }}<code>{{ $p }}</code>{{ end }}</p>
+{{- end }}
+<ol class="llm">
+{{- range .LLM }}
+<li{{ if .Pinned }} class="pinned"{{ end }}><h4>llm {{ .Index }}{{ if .Pinned }} <span class="note">pinned</span>{{ end }}</h4>{{ template "rows" .Rows }}</li>
+{{- end }}
+</ol>
+{{- template "users" .Steps }}
+</li>
+{{- end }}
+</ul>
+{{- else }}
+<p class="empty">Defines no named agent.</p>
+{{- end }}
+</div>
+<div class="group smodels">
+<h3>Decision models</h3>
+{{- if .Models }}
+<ul class="list">
+{{- range .Models }}
+<li class="sitem" data-model="{{ .Name }}">
+<div class="inhead"><code class="inname">{{ .Name }}</code>{{ with .Key }}<span class="type">counts against <code>{{ . }}</code></span>{{ end }}</div>
+{{- template "where" .Where }}
+<dl>
+{{- range $i, $l := .LLM }}
+<dt>llm {{ $i }}</dt><dd><code>{{ $l.Name }}</code> <span class="note">model</span> <code>{{ $l.Value }}</code></dd>
+{{- end }}
+</dl>
+{{- template "users" .Steps }}
+</li>
+{{- end }}
+</ul>
+{{- else }}
+<p class="empty">Uses no decision model.</p>
+{{- end }}
+</div>
+<div class="group sinline">
+<h3>Inline agents</h3>
+{{- if .Inline }}
+<div class="stable"><table>
+<thead><tr><th>Step</th><th>Provider</th><th>Command</th><th>Model</th><th>Limit key</th></tr></thead>
+<tbody>
+{{- range .Inline }}
+<tr><td><a href="#{{ .Step.ID }}"><code>{{ .Step.Name }}</code></a> <span class="note">{{ .Kind }}</span></td><td>{{ with .Provider }}<code>{{ . }}</code>{{ else }}<span class="note">none</span>{{ end }}</td><td><code>{{ .Command }}</code></td><td>{{ .Model }}</td><td>{{ with .Key }}<code>{{ . }}</code>{{ end }}</td></tr>
+{{- end }}
+</tbody>
+</table></div>
+{{- else }}
+<p class="empty">No step writes its agent inline.</p>
+{{- end }}
+</div>
+<div class="group slimits">
+<h3>Limits</h3>
+{{- if .Limits }}
+<div class="stable"><table class="limits">
+<thead><tr><th>Key</th><th>max_parallel</th><th>Where it comes from</th><th>Steps</th>{{ if .Live }}<th>In use</th><th>Waiting</th>{{ end }}</tr></thead>
+<tbody>
+{{- range .Limits }}
+<tr data-limit="{{ .Key }}" data-max="{{ .Max }}"><td><code>{{ .Key }}</code></td><td class="lmax">{{ if .Max }}{{ .Max }}{{ else }}no cap{{ end }}</td><td class="lsrc">{{ .Source }}{{ with .From }} <a href="#{{ .ID }}"><code>{{ .Name }}</code></a>{{ end }}{{ .After }}</td><td>{{ range $i, $l := .Steps }}{{ if $i }}, {{ end }}<a href="#{{ $l.ID }}"><code>{{ $l.Name }}</code></a>{{ else }}<span class="note">none</span>{{ end }}</td>{{ if $.Live }}<td class="luse">0</td><td class="lwait">0</td>{{ end }}</tr>
+{{- end }}
+</tbody>
+</table></div>
+<p class="from">A key with no cap lets every step that counts against it run at once.</p>
+{{- else }}
+<p class="empty">No step takes a limit's slot.</p>
+{{- end }}
+</div>
+{{- with .Kinds }}
+<div class="group skinds">
+<h3>Kind limits of the home</h3>
+<div class="stable"><table>
+<thead><tr><th>Kind</th><th>At once, across every run in the home</th></tr></thead>
+<tbody>
+{{- range . }}
+<tr><td><code>{{ .Name }}</code></td><td>{{ .Value }}</td></tr>
+{{- end }}
+</tbody>
+</table></div>
+</div>
+{{- end }}
+</section>
+{{- end }}
+{{- define "where" }}
+<p class="from">Defined in {{ range $i, $w := . }}{{ if $i }} and {{ end }}{{ if $w.Own }}this looprail{{ else }}<code>{{ $w.Name }}</code>{{ end }}{{ with $w.Path }} <span class="path">{{ . }}</span>{{ end }}{{ end }}</p>
+{{- end }}
+{{- define "users" }}
+<p class="used">{{ if . }}Used by {{ range $i, $l := . }}{{ if $i }}, {{ end }}<a href="#{{ $l.ID }}"><code>{{ $l.Name }}</code></a>{{ end }}{{ else }}Used by no step.{{ end }}</p>
 {{- end }}
 {{- define "rows" }}
 <dl>

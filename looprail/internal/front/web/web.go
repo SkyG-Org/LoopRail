@@ -39,8 +39,10 @@ const (
 
 // Web is the front end. Its zero value is not usable: make one with New.
 type Web struct {
-	// design draws the page.
+	// design draws the page, and uses is what the run uses beyond its
+	// files, which the page's Setup shows.
 	design render.Design
+	uses   render.RunLimits
 	token  string
 	hosts  []string
 	// ready is called once the page is up, with its address.
@@ -233,7 +235,12 @@ type request struct {
 	// Choices and Failure are a question's, as engine.Question has them.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *engine.Failure `json:"failure,omitempty"`
+	// Elsewhere marks a question a page that follows a run from its folder
+	// shows but cannot answer: it is answered where the run was started.
+	Elsewhere bool `json:"elsewhere,omitempty"`
 
+	// asked is the id the run's record gives an Elsewhere question.
+	asked  string
 	answer chan answer
 	// gone is closed once the request is no longer open.
 	gone chan struct{}
@@ -284,7 +291,7 @@ func stepPath(name string) string {
 // steps are loaded from base, and calls ready. The run calls it before it
 // asks anything.
 func (w *Web) Begin(f *spec.File, base string) error {
-	page, err := w.design.Live(f, base)
+	page, err := w.design.LiveRun(f, base, w.uses)
 	if err != nil {
 		return err
 	}
@@ -298,6 +305,12 @@ func (w *Web) Begin(f *spec.File, base string) error {
 		w.ready(w.url)
 	}
 	return nil
+}
+
+// Uses takes what the run uses beyond its files: its --limit overrides and
+// the home's kind limits. The run calls it before Begin.
+func (w *Web) Uses(l render.RunLimits) {
+	w.uses = l
 }
 
 // Located takes the run folder, once the run knows it, so the page shows
@@ -737,6 +750,28 @@ func (w *Web) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 	return engine.Answer{Action: a.Action, Text: a.Text}, err
 }
 
+// Asked shows a question the run asks where it was started, which its
+// record names id, for a page that follows the run from its folder. The
+// page cannot answer it.
+func (w *Web) Asked(id string, q engine.Question) {
+	w.open(&request{Kind: kindQuestion, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure, Elsewhere: true, asked: id})
+}
+
+// Answered closes the question Asked showed as id, once its answer is
+// recorded.
+func (w *Web) Answered(id string) {
+	w.mu.Lock()
+	i := slices.IndexFunc(w.requests, func(r *request) bool { return r.Elsewhere && r.asked == id })
+	var r *request
+	if i >= 0 {
+		r = w.requests[i]
+	}
+	w.mu.Unlock()
+	if r != nil {
+		w.close(r)
+	}
+}
+
 // Resume asks on the page whether to continue from the checkpoint.
 func (w *Web) Resume(ctx context.Context, cp flow.CheckpointInfo) (bool, error) {
 	saved := cp.Saved
@@ -906,4 +941,7 @@ func verdict(exit int) string {
 	return "the run stopped"
 }
 
-var errNotWaiting = errors.New("the run is not waiting for that: it was answered already, or the run moved on")
+var (
+	errNotWaiting = errors.New("the run is not waiting for that: it was answered already, or the run moved on")
+	errElsewhere  = errors.New("this page follows the run from its folder: answer it where the run was started")
+)

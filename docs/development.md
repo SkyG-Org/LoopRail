@@ -103,6 +103,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | `docs/spec/proposals/`, `docs/spec/migrations/`, `docs/spec/CHANGELOG.md` | The LRPs in `internal/spec/lrp/proposals/` and the guides in `internal/spec/lrp/migrations/` |
 | The marked tables of `looprail/PROTOCOL.md` | The types in `internal/front/std` and the field descriptions in `protocol.go` |
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
+| The marked tables of `docs/telemetry.md` | The event structs, `Envelope` and `ErrorClasses` in `internal/telemetry/events.go` |
 | `docs/looprail.html` | The user docs and the files above. `looprail-dev gen pages` writes only this page |
 
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. Run it before you push.
@@ -133,6 +134,7 @@ Update the matching doc in the same change.
 | What a run shows or how it is answered | [Running a looprail](running.md) |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](run-folder.md) |
 | Install or upgrade | [Installing looprail](looprail-install.md) |
+| A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
 | A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in `AGENTS.md` when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
 | A rule for agents | `AGENTS.md` |
