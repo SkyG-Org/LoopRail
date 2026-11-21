@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
 )
 
 // asCLIEnv makes the test binary the looprail command itself, so a run that
@@ -16,10 +18,13 @@ const asCLIEnv = "LR_TEST_AS_CLI"
 // TestMain keeps the runs of tests that do not pick their own folder out of
 // the source tree. A test binary that an MCP test starts again inherits the
 // folder its parent made, so only the process that made it removes it.
+// Telemetry stays off unless a test turns it on with telemetrytest.
 func TestMain(m *testing.M) {
 	if os.Getenv(asCLIEnv) != "" {
+		telemetrytest.ApplyVersion()
 		os.Exit(Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
+	os.Setenv(telemetry.EnvTelemetry, "off")
 	if _, ok := os.LookupEnv(rundir.RunDirEnv); ok {
 		os.Exit(m.Run())
 	}

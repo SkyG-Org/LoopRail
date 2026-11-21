@@ -31,6 +31,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
 | `looprail/internal/systemone` | The client for the System One API. |
+| `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
 | `nix/`, `flake.nix` | The Nix files. |
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
@@ -41,6 +42,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Shared test waits go in `internal/waitfor`.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
+- Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`.
 
 ### The packages looprail-dev runs
 
