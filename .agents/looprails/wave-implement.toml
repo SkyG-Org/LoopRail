@@ -21,9 +21,9 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 # merge-main.toml merges origin/main into the branch. With land (the
 # default), land merges the branch into main with a merge commit, pushes main
 # and deletes the branch on origin, a push main moved under going back to
-# merge-main at most twice, and cleanup brings the local main up and removes
-# the worktree and branch; without it, both are left for the looprail that
-# runs this one, as single-ticket-wave does. With push_remote, the branch is
+# merge-main at most twice, and cleanup removes the worktree and branch,
+# leaving the main checkout alone; without it, both are left for the
+# looprail that runs this one, as single-ticket-wave does. With push_remote, the branch is
 # pushed after each wave, after the fixes and after the merge with main. No
 # pull request is opened.
 
@@ -189,7 +189,7 @@ max_loops = 2
 
 [[step.cleanup]]
 kind = "shell"
-description = "Brings the local main up to the merge, and removes the worktree and its branch, with land."
+description = "Removes the worktree and its branch, with land, leaving the main checkout alone."
 needs = ["land"]
 when = "{{ inputs.land }}"
 run = ["looprail-dev worktree remove {{ steps.start.outputs.worktree }}"]

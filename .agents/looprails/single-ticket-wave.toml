@@ -49,15 +49,10 @@ branch = { type = "string", description = "The branch of the change.", min_lengt
 worktree = { type = "string", description = "The worktree's folder, relative to the main checkout.", min_length = 1 }
 items = { type = "list", description = "One item with the branch, the worktrees root, the worktree, the task, an empty against, base origin/main, push_remote true and land false, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" }, against = { type = "string" }, base = { type = "string" }, push_remote = { type = "bool" }, land = { type = "bool" } } }
 
-[[step.main]]
-kind = "shell"
-description = "Brings the local main up to origin/main."
-run = ["looprail-dev branch update-main"]
-
 [[step.setup]]
 kind = "looprail"
 description = "Makes the worktree and branch from an up-to-date origin/main."
-needs = ["ticket", "main"]
+needs = ["ticket"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/worktree.toml"
 
@@ -106,6 +101,6 @@ url = { type = "string", description = "The follow-up issue's URL, empty when th
 
 [[step.cleanup]]
 kind = "shell"
-description = "Brings the local main up to the merge, and removes the worktree and its branch."
+description = "Removes the worktree and its branch, once the branch is merged into origin/main, leaving the main checkout alone."
 needs = ["followups"]
 run = ["looprail-dev worktree remove {{ steps.ticket.outputs.worktree }}"]

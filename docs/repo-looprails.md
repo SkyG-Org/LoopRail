@@ -7,6 +7,7 @@ This page covers the looprails in `.agents/looprails/`, which do the work on thi
 - Run them from the main checkout, inside `nix develop`.
 - Their shell steps call only `looprail-dev`. [Development](development.md#environment) says when to re-enter the shell.
 - Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
+- Only `release.toml` moves the local main or the main checkout. The others work from origin/main, and remove a worktree once its branch is merged into origin/main, so a run in the main checkout is never moved under. Run `looprail-dev branch update-main` to bring the local main up.
 - The coder agents keep one session per ticket or task, with `lifetime = "item"`, and wave-implement's fixer one per run. The other agents get one per step.
 
 ```
