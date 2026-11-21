@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -21,6 +22,37 @@ func claimPath(dir string, pid int) string {
 
 func isClaim(name string) bool {
 	return strings.HasPrefix(name, "queue.") && strings.HasSuffix(name, ".sending")
+}
+
+// lockPath is the queue's lock file. Its name keeps removeOld off it, so no
+// process deletes a lock another holds.
+func lockPath(dir string) string { return filepath.Join(dir, "lock") }
+
+// lockQueue takes the queue's lock, which every process holds while it adds
+// to, rewrites or claims the queue, and never across a send. Without it a
+// Record that opened the queue just before a sender claimed it writes into
+// the claim after the sender read it, and the event is lost. It waits at
+// most lockWait, and reports false when it could not take the lock.
+func lockQueue(dir string) (unlock func(), ok bool) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, false
+	}
+	f, err := os.OpenFile(lockPath(dir), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, false
+	}
+	for deadline := time.Now().Add(lockWait); ; {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
+			f.Close()
+			return nil, false
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return func() { f.Close() }, true
 }
 
 // readLines reads a queue file. A missing file is an empty queue.
@@ -77,9 +109,9 @@ func appendQueue(dir string, line []byte) error {
 	return writeLines(dir, path, append(lines, string(line)))
 }
 
-// requeue puts lines back at the head of the queue, as the oldest. A Record
-// of another process that lands between the read and the rename is lost,
-// which telemetry accepts over a lock every Record would wait on.
+// requeue puts lines back at the head of the queue, as the oldest. Its
+// caller holds the queue's lock, so no Record lands between the read and
+// the rename.
 func requeue(dir string, lines []string) error {
 	if len(lines) == 0 {
 		return nil
