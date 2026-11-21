@@ -15,7 +15,7 @@ func TestRedoRunsAStepAndWhatFollowsAgain(t *testing.T) {
 	text := "[metadata]\nspec_version = \"0.1.0\"\nname = \"redo\"\n"
 	marker := filepath.Join(dir, "failed-once")
 	for _, s := range []struct{ name, needs, then string }{{"a", "", ""}, {"b", `needs = ["a"]`, ""}, {"side", `needs = ["a"]`, ""},
-		{"c", `needs = ["b"]`, `, "test -f ` + marker + ` || { touch ` + marker + `; exit 1; }"`}} {
+		{"c", `needs = ["b", "side"]`, `, "test -f ` + marker + ` || { touch ` + marker + `; exit 1; }"`}} {
 		text += "\n[[step." + s.name + "]]\nkind = \"shell\"\ndescription = \"Logs " + s.name + ".\"\n" + s.needs + "\nrun = [\"echo " + s.name + " >> " + log + "\"" + s.then + "]\n"
 	}
 	if err := os.WriteFile(wf, []byte(text), 0o644); err != nil {
@@ -42,6 +42,8 @@ func TestRedoRunsAStepAndWhatFollowsAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Fields(string(got))
+	// side is not downstream of b, so the redo leaves it; c needs it too, so
+	// the first run logs it before c fails.
 	if len(lines) != 6 || strings.Join(lines[3:], " ") != "c b c" {
 		t.Errorf("steps ran %v", lines)
 	}

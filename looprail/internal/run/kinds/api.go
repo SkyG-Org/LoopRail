@@ -75,10 +75,9 @@ func request(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	line := sec.Hide(method + " " + target)
-	t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindCall, Text: method + " " + target})
-	if t.Command != nil {
-		t.Command(line)
-	}
+	call := logs.Entry{Source: logs.SourceAPI, Kind: logs.KindCall, Text: line}
+	t.Log.Write(call)
+	t.Hear(call)
 	resp, err := (&http.Client{CheckRedirect: noRedirects}).Do(req)
 	if err != nil {
 		t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Text: err.Error()})

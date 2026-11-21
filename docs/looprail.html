@@ -1000,6 +1000,7 @@ mark {
 <li><a href="#doctor">doctor</a></li>
 <li><a href="#render">render</a></li>
 <li><a href="#spec">spec</a></li>
+<li><a href="#telemetry">telemetry</a></li>
 <li><a href="#version">version</a></li>
 </ol>
 <p class="group">Looprail file format</p>
@@ -1815,7 +1816,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><th>Path</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, and every step&#39;s status. Replaced after every change.</td></tr>
+<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <code>for_each</code> steps run over, and the limits in use. Replaced after every change.</td></tr>
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
@@ -1964,7 +1965,8 @@ accept = &#34;clean&#34;</code></pre>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> and <code>--web2</code> exit the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
 <li><code>--web</code> and <code>--web2</code> read the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
-<li>On <code>--web</code> and <code>--web2</code>, a <code>for_each</code> step&#39;s rows have no item names, and an item is timed only from when the page read its records.</li>
+<li><code>--web2</code> shows what <code>run --web2</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
+<li><code>--web2</code> shows a question where <code>run --web2</code> does, marked to be answered where the run was started. <code>--web</code> shows it as a line under its step.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
 <li>Answer a question where the run was started.</li>
 </ul>
@@ -1996,6 +1998,7 @@ looprail install [--json] [--dir path] [--global]
 looprail statusline
 looprail hook post-tool-use
 looprail spec [&lt;page&gt; | --all | --json]
+looprail telemetry &lt;off|on|status|show&gt;
 looprail version</code></pre>
 <p><code>looprail help &lt;command&gt;</code>, or <code>--help</code>, lists a command&#39;s flags.</p>
 <div class="tablewrap"><table>
@@ -2045,6 +2048,7 @@ looprail version</code></pre>
 <tr><td>2</td><td>The invocation was wrong.</td><td>The invocation was wrong.</td><td>No such page, or the invocation was wrong.</td></tr>
 </tbody>
 </table></div>
+<p><code>telemetry</code> exits 2 on a usage error: a missing or bad subcommand or flag.</p>
 <p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
 
 </section>
@@ -2161,6 +2165,29 @@ looprail version</code></pre>
 </tbody>
 </table></div>
 <p>The error for a page that does not exist names the pages.</p>
+
+</section>
+<section id="telemetry" data-title="telemetry">
+<h2>telemetry</h2>
+<p><code>telemetry</code> controls the usage telemetry.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Call</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>telemetry off</code></td><td>Sets the switch in <code>~/.looprail/telemetry/config.json</code> and prints the resulting state.</td></tr>
+<tr><td><code>telemetry on</code></td><td>Does the same. It prints <code>Telemetry is still off: &lt;reason&gt;.</code> when another switch keeps it off: a non-release build, <code>LOOPRAIL_TELEMETRY=off</code>, <code>DO_NOT_TRACK=1</code>, or the collector disabling the version.</td></tr>
+<tr><td><code>telemetry status</code></td><td>Prints whether telemetry is on, the switch that decided it and the install&#39;s ID.</td></tr>
+<tr><td><code>telemetry show</code></td><td>Prints the queued events as they would be sent.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>Exit 0 on success, 1 when the config can&#39;t be written, 2 for a missing or bad subcommand or flag.</li>
+<li><code>hook</code>, <code>statusline</code> and <code>telemetry</code> start no sender and record nothing.</li>
+<li>Every other command records a <code>command</code> event: its name, exit code and duration, and the page for <code>spec</code>.</li>
+<li>Invalid files and invocations record <code>error</code> events. Panics are recorded too.</li>
+<li>No arguments or file contents are recorded.</li>
+</ul>
 
 </section>
 <section id="version" data-title="version">
