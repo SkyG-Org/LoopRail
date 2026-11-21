@@ -5,17 +5,17 @@ import (
 	"strings"
 )
 
-// Design is how the page looks: its template, styles and scripts, and the
-// shape its graph gives each step. Both designs draw the same model, laid
-// out by the same code.
+// Design is how the page looks: its template, styles and scripts. Both
+// designs draw the same model, laid out by the same code.
 type Design int
 
 const (
 	// Classic is the page render and run --web have always drawn: a
 	// rounded box per step, and an Overview, a Graph and a Detail view.
 	Classic Design = iota
-	// V2 is the autumn page: a shape per step kind, a Line view that draws
-	// a looprail top to bottom, a chooser to move between a folder's
+	// V2 is the autumn page: a Line view that draws a looprail top to
+	// bottom, with a shape per step kind, the detail of each step beside
+	// the list of its steps, a chooser to move between a folder's
 	// looprails, and a light and dark theme.
 	V2
 )
@@ -26,13 +26,13 @@ const (
 var v2Files embed.FS
 
 // v2Styles and v2Scripts are the order the page carries them in. Kit draws
-// the step shapes the other scripts use, and page.js comes last, so the
+// the step kinds the other scripts use, and page.js comes last, so the
 // views it routes to are ready when it routes the first time. A file whose
 // name starts with live is a live asset instead, carried by the live page
 // only: live.css and live.js first, then the rest by name.
 var (
 	v2Styles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css"}
-	v2Scripts = []string{"kit.js", "markdown.js", "theme.js", "door.js", "line.js", "chooser.js", "page.js"}
+	v2Scripts = []string{"kit.js", "markdown.js", "theme.js", "line.js", "chooser.js", "page.js"}
 )
 
 type assets struct {
