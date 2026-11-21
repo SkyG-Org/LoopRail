@@ -11,7 +11,7 @@ import (
 // The trail's frame on the live V2 page stays hidden until something is
 // mounted in it, then sits right of the Line on a desktop, resized by its
 // grip and its keys, and at the bottom on a phone, as a sheet whose handle
-// snaps it to peek, half or full; both collapse, leave the Graph view and
+// snaps it to peek, half or full; both collapse, leave a step's details and
 // keep their width and collapse over a reload, as testdata/v2-live-panel.js
 // checks.
 func TestV2LivePanel(t *testing.T) {
