@@ -14,7 +14,9 @@ name = "x"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
@@ -42,7 +44,9 @@ name = "child"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 
 [agents.coder]
 lifetime = "step"
@@ -77,7 +81,9 @@ name = "child"
 kind = "decision-model"
 description = "Decides."
 state = "s"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 
 [step.d.questions.ok]
 type = "yes-no"
@@ -157,7 +163,15 @@ kind = "shell"
 description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
-changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
+changes = {
+  type = "list",
+  description = "The changes.",
+  items = {
+    hard = {
+      type = "bool"
+    }
+  }
+}
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
@@ -165,8 +179,12 @@ looprail = "child.toml"
 needs = ["plan"]
 for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
-match = { hard = true }
-agent = { command = ["claude-agent-acp"] }
+match = {
+  hard = true
+}
+agent = {
+  command = ["claude-agent-acp"]
+}
 ```
 
 `child.toml`:
@@ -194,7 +212,15 @@ kind = "shell"
 description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
-changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
+changes = {
+  type = "list",
+  description = "The changes.",
+  items = {
+    hard = {
+      type = "bool"
+    }
+  }
+}
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
@@ -202,7 +228,9 @@ looprail = "child.toml"
 needs = ["plan"]
 for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
-match = { hard = true }
+match = {
+  hard = true
+}
 ```
 
 `child.toml`:
@@ -226,7 +254,9 @@ kind = "looprail"
 description = "Runs the child."
 looprail = "child.toml"
 [[step.c.override]]
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 ```
 
 `child.toml`:
@@ -250,7 +280,15 @@ kind = "shell"
 description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
-changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
+changes = {
+  type = "list",
+  description = "The changes.",
+  items = {
+    hard = {
+      type = "bool"
+    }
+  }
+}
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
@@ -258,8 +296,12 @@ looprail = "child.toml"
 needs = ["plan"]
 for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
-match = { hard = [true] }
-agent = { command = ["claude-agent-acp"] }
+match = {
+  hard = [true]
+}
+agent = {
+  command = ["claude-agent-acp"]
+}
 ```
 
 `child.toml`:
@@ -286,7 +328,15 @@ kind = "shell"
 description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
-changes = { type = "list", description = "The changes.", items = { hard = { type = "bool" } } }
+changes = {
+  type = "list",
+  description = "The changes.",
+  items = {
+    hard = {
+      type = "bool"
+    }
+  }
+}
 [[step.c]]
 kind = "looprail"
 description = "Runs the child."
@@ -294,8 +344,12 @@ looprail = "child.toml"
 needs = ["plan"]
 for_each = "{{ steps.plan.outputs.changes }}"
 [[step.c.override]]
-match = { hard = true }
-agent = { command = ["codex-acp"] }
+match = {
+  hard = true
+}
+agent = {
+  command = ["codex-acp"]
+}
 [agents.coder]
 lifetime = "item"
 [[agents.coder.llm]]
@@ -319,7 +373,9 @@ name = "child"
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 ```
 
 <a id="override-step"></a>**`override-step`**: An override sets anything but `match` and `agent`. The example [`looprail-override-step`](../kinds/looprail.md#example-looprail-override-step) fails with `step.change.override.kind: an override can only replace an agent; it cannot add, remove or reorder a step`.

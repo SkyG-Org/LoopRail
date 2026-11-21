@@ -27,7 +27,11 @@ name = "tidy"
 description = "Formats a folder, then has an agent check the result."
 
 [inputs.static]
-target = { type = "string", description = "The folder to tidy.", min_length = 1 }
+target = {
+  type = "string",
+  description = "The folder to tidy.",
+  min_length = 1
+}
 
 [[step.format]]
 kind = "shell"
@@ -38,7 +42,10 @@ run = ["gofmt -w {{ inputs.target }}"]
 kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "briefs/check.md"
 accept = "clean"
 ```

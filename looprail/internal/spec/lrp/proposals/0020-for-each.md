@@ -30,7 +30,10 @@ kind = "agent"
 description = "An agent fixes one finding."
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
-agent = { provider = "claude", model = "opus" }
+agent = {
+  provider = "claude",
+  model = "opus"
+}
 brief = "briefs/fix.md"
 ```
 

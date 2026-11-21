@@ -109,30 +109,59 @@ description = "Lists the open issues."
 run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $LOOPRAIL_OUTPUTS"]
 
 [step.fetch.outputs]
-issues = { type = "list", description = "The open issues.", items = { number = { type = "int" }, title = { type = "string" }, body = { type = "string" } } }
+issues = {
+  type = "list",
+  description = "The open issues.",
+  items = {
+    number = {
+      type = "int"
+    },
+    title = {
+      type = "string"
+    },
+    body = {
+      type = "string"
+    }
+  }
+}
 
 [[step.categorise]]
 kind = "decision-model"
 description = "Gives one issue a category."
 needs = ["fetch"]
 for_each = "{{ steps.fetch.outputs.issues }}"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 state = "{{ each }}"
 
 [step.categorise.questions.category]
 type = "choice"
 instructions = "Which category fits the issue in `title` and `body` best?"
-criteria = { bug = "Something that worked is broken.", feature = "A new capability.", docs = "Documentation only.", chore = "Upkeep with no behaviour change.", other = "None of the others." }
+criteria = {
+  bug = "Something that worked is broken.",
+  feature = "A new capability.",
+  docs = "Documentation only.",
+  chore = "Upkeep with no behaviour change.",
+  other = "None of the others."
+}
 
 [[step.report]]
 kind = "agent"
 description = "An agent writes the report from the categorised issues."
 needs = ["categorise"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "briefs/report.md"
 
 [step.report.outputs]
-report = { type = "string", description = "The report, as Markdown.", min_length = 1 }
+report = {
+  type = "string",
+  description = "The report, as Markdown.",
+  min_length = 1
+}
 ```
 
 `briefs/report.md`:

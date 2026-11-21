@@ -28,7 +28,10 @@ The full text is [`agent-gate` steps](#agent-gate-steps).
 kind = "agent-gate"
 description = "An agent reviews the change."
 needs = ["code"]
-agent = { provider = "claude", model = "sonnet" }
+agent = {
+  provider = "claude",
+  model = "sonnet"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"

@@ -24,7 +24,12 @@ description = "Fixes main's CI when its latest run is red: the code loop fixes i
 # deletes the branch on origin, and the worktree is then removed.
 
 [inputs.static]
-worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
 
 [[step.check]]
 kind = "shell"
@@ -32,7 +37,21 @@ description = "Checks main's latest CI run, and names the branch and worktree fo
 run = ["looprail-dev ci check main {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.check.outputs]
-fix = { type = "list", description = "One item when main's latest CI run is red, with the branch, the worktrees root and the worktree; empty when it is green.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" } } }
+fix = {
+  type = "list",
+  description = "One item when main's latest CI run is red, with the branch, the worktrees root and the worktree; empty when it is green.",
+  items = {
+    branch = {
+      type = "string"
+    },
+    worktrees_root = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    }
+  }
+}
 
 [[step.setup]]
 kind = "looprail"
@@ -49,9 +68,19 @@ for_each = "{{ steps.check.outputs.fix }}"
 run = ["looprail-dev ci diagnose {{ each.branch }} {{ each.worktree }} > $LOOPRAIL_OUTPUTS"]
 
 [step.diagnose.outputs]
-branch = { type = "string", description = "The branch, carried through for the steps after this one." }
-worktree = { type = "string", description = "The worktree, carried through for the steps after this one." }
-task = { type = "string", description = "What the coder must fix, from the failing run's jobs and logs.", min_length = 1 }
+branch = {
+  type = "string",
+  description = "The branch, carried through for the steps after this one."
+}
+worktree = {
+  type = "string",
+  description = "The worktree, carried through for the steps after this one."
+}
+task = {
+  type = "string",
+  description = "What the coder must fix, from the failing run's jobs and logs.",
+  min_length = 1
+}
 
 [[step.code]]
 kind = "looprail"
@@ -77,9 +106,19 @@ cwd = "{{ each.worktree }}"
 run = ["looprail-dev ci pr-open {{ each.branch }} {{ each.worktree }} > $LOOPRAIL_OUTPUTS"]
 
 [step.pr.outputs]
-branch = { type = "string", description = "The branch, carried through for the steps after this one." }
-worktree = { type = "string", description = "The worktree, carried through for the steps after this one." }
-url = { type = "string", description = "The pull request's URL.", min_length = 1 }
+branch = {
+  type = "string",
+  description = "The branch, carried through for the steps after this one."
+}
+worktree = {
+  type = "string",
+  description = "The worktree, carried through for the steps after this one."
+}
+url = {
+  type = "string",
+  description = "The pull request's URL.",
+  min_length = 1
+}
 
 [[step.watch]]
 kind = "shell"
@@ -89,8 +128,15 @@ for_each = "{{ steps.pr.outputs }}"
 run = ["looprail-dev ci run {{ each.branch }} > $LOOPRAIL_OUTPUTS"]
 
 [step.watch.outputs]
-run = { type = "string", description = "The workflow run's URL.", min_length = 1 }
-problems = { type = "string", description = "The run's failing jobs, empty when every job ran and passed." }
+run = {
+  type = "string",
+  description = "The workflow run's URL.",
+  min_length = 1
+}
+problems = {
+  type = "string",
+  description = "The run's failing jobs, empty when every job ran and passed."
+}
 
 [[step.green]]
 kind = "shell-gate"

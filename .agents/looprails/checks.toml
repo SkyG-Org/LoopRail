@@ -12,7 +12,12 @@ description = "Runs every repository check at once and lists the ones that faile
 # asks a person.
 
 [inputs.static]
-worktree = { type = "string", description = "The checkout to check, relative to the directory looprail runs in.", min_length = 1, default = "." }
+worktree = {
+  type = "string",
+  description = "The checkout to check, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
 
 [[step.list]]
 kind = "shell"
@@ -21,7 +26,15 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev check list > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-checks = { type = "list", description = "The checks, by name.", items = { name = { type = "string" } } }
+checks = {
+  type = "list",
+  description = "The checks, by name.",
+  items = {
+    name = {
+      type = "string"
+    }
+  }
+}
 
 [[step.check]]
 kind = "shell-gate"
@@ -40,4 +53,15 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev check list --failed > $LOOPRAIL_OUTPUTS"]
 
 [step.failures.outputs]
-failures = { type = "list", description = "The failed checks, each with the path of its .tmp/checks/<name>.failure file; empty when every check passed.", items = { name = { type = "string" }, file = { type = "string" } } }
+failures = {
+  type = "list",
+  description = "The failed checks, each with the path of its .tmp/checks/<name>.failure file; empty when every check passed.",
+  items = {
+    name = {
+      type = "string"
+    },
+    file = {
+      type = "string"
+    }
+  }
+}

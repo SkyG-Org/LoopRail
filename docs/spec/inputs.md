@@ -52,11 +52,35 @@ spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
-title = { type = "string", description = "The pull request's title.", min_length = 1, max_length = 80 }
-label = { type = "enum", description = "The label the pull request gets.", values = ["bug", "chore"], default = "bug" }
-draft = { type = "bool", description = "Whether the pull request opens as a draft.", default = false }
-issue = { type = "int", description = "The number of the issue it fixes.", min = 1 }
-ratio = { type = "float", description = "How much of the work to sample.", min = 0, max = 1, default = 0.5 }
+title = {
+  type = "string",
+  description = "The pull request's title.",
+  min_length = 1,
+  max_length = 80
+}
+label = {
+  type = "enum",
+  description = "The label the pull request gets.",
+  values = ["bug", "chore"],
+  default = "bug"
+}
+draft = {
+  type = "bool",
+  description = "Whether the pull request opens as a draft.",
+  default = false
+}
+issue = {
+  type = "int",
+  description = "The number of the issue it fixes.",
+  min = 1
+}
+ratio = {
+  type = "float",
+  description = "How much of the work to sample.",
+  min = 0,
+  max = 1,
+  default = 0.5
+}
 
 [inputs.derived]
 branch = "{{ inputs.label }}/{{ inputs.issue }}"
@@ -75,7 +99,10 @@ spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
-issues = { type = "list", description = "The issues." }
+issues = {
+  type = "list",
+  description = "The issues."
+}
 
 [[step.show]]
 kind = "shell"
@@ -95,7 +122,12 @@ spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
-slug = { type = "string", description = "The slug.", max_length = 4, default = "too long" }
+slug = {
+  type = "string",
+  description = "The slug.",
+  max_length = 4,
+  default = "too long"
+}
 
 [[step.show]]
 kind = "shell"

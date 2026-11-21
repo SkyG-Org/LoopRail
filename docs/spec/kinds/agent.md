@@ -41,9 +41,15 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "code.md"
-env = { ANTHROPIC_BASE_URL = "http://localhost:1985", ANTHROPIC_API_KEY = "" }
+env = {
+  ANTHROPIC_BASE_URL = "http://localhost:1985",
+  ANTHROPIC_API_KEY = ""
+}
 ```
 
 `code.md`:
@@ -62,7 +68,9 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 idle_limit = "3h"
 
@@ -70,7 +78,9 @@ idle_limit = "3h"
 kind = "agent-gate"
 description = "Reviews the code."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 accept = "pass"
 idle_limit = "unlimited"
@@ -92,7 +102,9 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 idle_limit = "90"
 ```
@@ -117,9 +129,13 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
-env = { PATH = "/opt/bin" }
+env = {
+  PATH = "/opt/bin"
+}
 ```
 
 `code.md`:

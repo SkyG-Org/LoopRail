@@ -33,7 +33,9 @@ provider = "jev"
 kind = "decision-model"
 description = "Judges how risky the change is."
 needs = ["code"]
-decision-model = { name = "judge" }
+decision-model = {
+  name = "judge"
+}
 state = "{{ steps.code.outputs.summary }}"
 
 [step.route.questions.risk]

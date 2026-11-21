@@ -20,10 +20,27 @@ description = "Implements a list of tasks at once, each in its own worktree with
 # else is pushed.
 
 [inputs.static]
-tasks = { type = "string", description = "The tasks, as a JSON list of {\"task\", \"category\": \"easy\" or \"hard\", \"id\"?}, in the order they merge.", min_length = 2 }
-branch = { type = "string", description = "The branch every task merges into, made from origin/main when it does not exist.", min_length = 1 }
-worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
-push_remote = { type = "bool", description = "Whether to push the branch to origin once every task is merged into it.", default = false }
+tasks = {
+  type = "string",
+  description = "The tasks, as a JSON list of {\"task\", \"category\": \"easy\" or \"hard\", \"id\"?}, in the order they merge.",
+  min_length = 2
+}
+branch = {
+  type = "string",
+  description = "The branch every task merges into, made from origin/main when it does not exist.",
+  min_length = 1
+}
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
+push_remote = {
+  type = "bool",
+  description = "Whether to push the branch to origin once every task is merged into it.",
+  default = false
+}
 
 # One coder per task, each holding its slot while its checks run. Each harness
 # the agents' llm rows name gets the same cap. A looprail that runs this one
@@ -45,25 +62,79 @@ max_parallel = 4
 [agents.hard-coder]
 lifetime = "item"
 llm = [
-  { provider = "claude", model = "opus", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.7", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "opus",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [agents.easy-coder]
 lifetime = "item"
 llm = [
-  { provider = "claude", model = "sonnet", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "sonnet",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [agents.merge-resolve]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "opus", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.7", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "opus",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [[step.plan]]
@@ -72,8 +143,41 @@ description = "Checks the tasks, makes the branch's worktree, and names a branch
 run = ["looprail-dev parallel plan {{ inputs.tasks }} {{ inputs.branch }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
-worktree = { type = "string", description = "The branch's worktree, relative to the main checkout.", min_length = 1 }
-items = { type = "list", description = "The tasks in the order they merge, each with its id, title, task, category, branch, base, worktrees root and worktree.", items = { id = { type = "string" }, title = { type = "string" }, task = { type = "string" }, category = { type = "string" }, branch = { type = "string" }, base = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" } } }
+worktree = {
+  type = "string",
+  description = "The branch's worktree, relative to the main checkout.",
+  min_length = 1
+}
+items = {
+  type = "list",
+  description = "The tasks in the order they merge, each with its id, title, task, category, branch, base, worktrees root and worktree.",
+  items = {
+    id = {
+      type = "string"
+    },
+    title = {
+      type = "string"
+    },
+    task = {
+      type = "string"
+    },
+    category = {
+      type = "string"
+    },
+    branch = {
+      type = "string"
+    },
+    base = {
+      type = "string"
+    },
+    worktrees_root = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    }
+  }
+}
 
 [[step.setup]]
 kind = "looprail"
@@ -90,12 +194,20 @@ for_each = "{{ steps.plan.outputs.items }}"
 looprail = ".agents/looprails/implement.toml"
 
 [[step.implement.override]]
-match = { category = "hard" }
-agent = { name = "hard-coder" }
+match = {
+  category = "hard"
+}
+agent = {
+  name = "hard-coder"
+}
 
 [[step.implement.override]]
-match = { category = "easy" }
-agent = { name = "easy-coder" }
+match = {
+  category = "easy"
+}
+agent = {
+  name = "easy-coder"
+}
 
 [[step.merge]]
 kind = "shell"
@@ -105,9 +217,18 @@ cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel merge > $LOOPRAIL_OUTPUTS"]
 
 [step.merge.outputs]
-conflicted = { type = "bool", description = "Whether a task's merge conflicted and is left open." }
-task = { type = "string", description = "The id and title of the task whose merge conflicted, empty when none did." }
-files = { type = "list", description = "The conflicted files, empty when no merge conflicted." }
+conflicted = {
+  type = "bool",
+  description = "Whether a task's merge conflicted and is left open."
+}
+task = {
+  type = "string",
+  description = "The id and title of the task whose merge conflicted, empty when none did."
+}
+files = {
+  type = "list",
+  description = "The conflicted files, empty when no merge conflicted."
+}
 
 [[step.resolve]]
 kind = "agent"
@@ -115,12 +236,20 @@ description = "The merge-resolve agent resolves the open merge's conflicts, keep
 needs = ["merge"]
 when = "{{ steps.merge.outputs.conflicted }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
-agent = { name = "merge-resolve" }
-env = { ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5" }
+agent = {
+  name = "merge-resolve"
+}
+env = {
+  ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5"
+}
 brief = "briefs/merge-resolve.md"
 
 [step.resolve.outputs]
-summary = { type = "string", description = "How the conflicts were resolved and why.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "How the conflicts were resolved and why.",
+  min_length = 1
+}
 
 # The cap is above the most tasks plan takes, so a past-the-cap ask can only
 # mean a merge that does not move on.
