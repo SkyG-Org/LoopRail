@@ -115,7 +115,10 @@ looprail = "child.toml"
 	}
 	for _, size := range []string{"360,800", "390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			// The deadline only catches a hung browser. It matches browse's:
+			// under go test -race the CI runner is starved enough that one
+			// size can take over 25 s to dump a page that passes in 2 s.
+			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			// On the CI runner the zygote's children never ping the browser, so
 			// without --no-zygote Chromium can't start its GPU process and aborts.
