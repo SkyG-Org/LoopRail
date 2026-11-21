@@ -1,81 +1,9 @@
-// LooprailKit draws the step shapes, so the graph, the Line view, lists and
-// chips all draw a kind the same way. size and node follow box in graph.go
-// and the "shape" template, so a step drawn here matches its box in the
-// server-drawn graph; the v2 browser test checks one against the other.
-// A step is { id, name, kind, note, forEach, nest }: nest marks a looprail
-// step that holds the picture of its looprail.
+// LooprailKit draws the step kinds, so the Line view, lists and chips all
+// draw a kind the same way.
 window.LooprailKit = (function () {
   'use strict';
-  var NODE_MIN_W = 132, NODE_H = 48, NOTE_H = 15, PAD_X = 12, NAME_SIZE = 13, KIND_SIZE = 11, KIND_DOT = 20,
-    FOR_EACH_DOT = 20, TOGGLE_W = 28, AGENT_W = 108, AGENT_H = 74, AGENT_NOTE_H = 82, AGENT_PAD_X = 10, EYE_W = 28,
-    SHIELD_W = 100, SHIELD_H = 86, BADGE_W = 24, DOOR_W = 72, DOOR_H = 96, FOR_EACH_FROM_RIGHT = 34;
-  var PLATE = 'M118 6.5l7.5 2.6v5.4c0 4.8-3.2 8-7.5 9.6-4.3-1.6-7.5-4.8-7.5-9.6v-5.4z', TICK = 'M114.6 15.2l2.5 2.5 4.3-4.8';
-
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
-  }
-  function textW(text, px) { return Math.trunc(Array.from(text || '').length * px * 3 / 5); }
-  function shapeOf(kind) { return kind === 'agent' ? 'agent' : kind === 'shell-gate' ? 'shield' : kind === 'inputs' ? 'door' : ''; }
-  function badged(kind) { return kind === 'shell-gate' || kind === 'agent-gate'; }
-
-  // size(step) -> { w, h }: the box node(step) draws, with its picture
-  // closed. Edges meet it at mid height.
-  function size(step) {
-    var name = textW(step.name, NAME_SIZE), kind = textW(step.kind, KIND_SIZE), note = textW(step.note, KIND_SIZE);
-    var fe = step.forEach ? FOR_EACH_DOT : 0, w;
-    switch (shapeOf(step.kind)) {
-      case 'agent':
-        w = Math.max(AGENT_W, name + 2 * AGENT_PAD_X, AGENT_PAD_X + KIND_DOT + kind + fe + EYE_W);
-        return step.note ? { w: Math.max(w, AGENT_PAD_X + note + EYE_W), h: AGENT_NOTE_H } : { w: w, h: AGENT_H };
-      case 'shield':
-        w = Math.max(SHIELD_W, name + PAD_X + BADGE_W, PAD_X + KIND_DOT + kind, note + 2 * PAD_X);
-        if (fe) w = Math.max(w, note + PAD_X + FOR_EACH_FROM_RIGHT + 2);
-        return { w: w, h: SHIELD_H };
-      case 'door':
-        return { w: Math.max(DOOR_W, name + 2 * PAD_X, PAD_X + KIND_DOT + kind), h: DOOR_H };
-    }
-    var pad = (step.nest ? TOGGLE_W : 0) + (badged(step.kind) ? BADGE_W : 0);
-    w = Math.max(NODE_MIN_W, name + pad + 2 * PAD_X, kind + KIND_DOT + fe + 2 * PAD_X, note + 2 * PAD_X);
-    return { w: w, h: step.note ? NODE_H + NOTE_H : NODE_H };
-  }
-
-  function shield(w) {
-    return 'M3 0H' + (w - 3) + 'Q' + w + ' 0 ' + w + ' 3V52C' + w + ' 72 ' + Math.trunc(w * 74 / 100) + ' 78 ' + Math.trunc(w / 2) +
-      ' 86C' + Math.trunc(w * 26 / 100) + ' 78 0 72 0 52V3Q0 0 3 0z';
-  }
-
-  function outline(step, w, h) {
-    switch (shapeOf(step.kind)) {
-      case 'agent':
-        var ex = w - 18, ey = Math.trunc(h / 2) + 17;
-        return '<rect class="box" width="' + w + '" height="' + h + '" rx="2"/><path class="cap" d="M2 0H' + (w - 2) + 'Q' + w + ' 0 ' + w + ' 2V20L0 10V2Q0 0 2 0z"/>' +
-          '<g class="eye"><circle class="white" cx="' + ex + '" cy="' + ey + '" r="10"/><circle class="pupil" cx="' + (ex - 2) + '" cy="' + (ey + 2) + '" r="4.2"/></g>';
-      case 'shield':
-        return '<path class="box" d="' + shield(w) + '"/>';
-      case 'door':
-        return '<rect class="box" width="' + w + '" height="' + h + '" rx="2"/><rect class="door-panel" x="10" y="44" width="' + (w - 20) + '" height="18" rx="3"/>' +
-          '<rect class="door-panel" x="10" y="72" width="' + (w - 20) + '" height="18" rx="3"/><circle class="door-knob" cx="' + (w - 12) + '" cy="67" r="3.5"/>' +
-          '<rect class="door-step" x="-7" y="' + h + '" width="' + (w + 14) + '" height="5" rx="2.5"/>';
-    }
-    return '<rect class="box" width="' + w + '" height="' + h + '" rx="' + (step.kind === 'looprail' ? 4 : 3) + '"/>';
-  }
-
-  // node(step, attrs) -> { svg, w, h }: a <g class="node k-KIND"> with its
-  // top left at 0,0, as the graph draws the step; place it with a
-  // transform. attrs is a string of extra attributes for the <g>.
-  function node(step, attrs) {
-    var s = size(step), shape = shapeOf(step.kind), tx = shape === 'agent' ? AGENT_PAD_X : PAD_X, y = shape === 'agent' ? 34 : 21;
-    var out = outline(step, s.w, s.h);
-    if (badged(step.kind)) out += '<g class="shield" transform="translate(' + (s.w - NODE_MIN_W) + ',0)"><path class="plate" d="' + PLATE + '"/><path class="tick" d="' + TICK + '"/></g>';
-    out += '<a' + (step.id ? ' href="#' + esc(step.id) + '" tabindex="-1"' : '') + '><text class="nname" x="' + tx + '" y="' + y + '">' + esc(step.name) + '</text></a>' +
-      '<use class="ic kic" href="#icon-' + esc(step.kind) + '" x="' + tx + '" y="' + (y + 5) + '" width="13" height="13"/>' +
-      '<text class="nkind" x="' + tx + '" dx="18" y="' + (y + 16) + '">' + esc(step.kind) + '</text>';
-    if (step.forEach) {
-      var fx = shape === 'shield' ? s.w - FOR_EACH_FROM_RIGHT : tx + KIND_DOT + textW(step.kind, KIND_SIZE), fy = shape === 'shield' ? y + 20 : y + 5;
-      out += '<use class="ic fic" href="#icon-foreach" x="' + fx + '" y="' + fy + '" width="13" height="13"><title>for_each ' + esc(step.forEach) + '</title></use>';
-    }
-    if (step.note) out += '<text class="nnote" x="' + tx + '" y="' + (y + 31) + '">' + esc(step.note) + '</text>';
-    return { svg: '<g class="node k-' + esc(step.kind) + (step.nest ? ' nest' : '') + '" ' + (attrs || '') + '>' + out + '</g>', w: s.w, h: s.h };
   }
 
   // mini(kind, px) -> a small square picture of the kind, for lists, stops
@@ -100,5 +28,5 @@ window.LooprailKit = (function () {
     return '<defs>' + m('-arrow', '') + m('-arrow-fail', ' fail') + m('-arrow-hot', ' hot') + '</defs>';
   }
 
-  return { size: size, node: node, mini: mini, icon: icon, defs: defs, esc: esc };
+  return { mini: mini, icon: icon, defs: defs, esc: esc };
 })();

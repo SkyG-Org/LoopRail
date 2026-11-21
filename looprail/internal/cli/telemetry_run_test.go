@@ -21,30 +21,10 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
 )
 
-// telemetryOn turns telemetry on for the test. The collector refuses every
-// batch, so whatever a background send claims goes back to the queue.
-func telemetryOn(t *testing.T) {
-	t.Helper()
-	telemetrytest.On(t).Reply(telemetrytest.Fail)
-}
-
-// queued returns the queued events named event.
-func queued(t *testing.T, event string) []map[string]any {
-	t.Helper()
-	telemetry.WaitForTest()
-	var out []map[string]any
-	for _, ev := range telemetrytest.Queued(t) {
-		if ev["event"] == event {
-			out = append(out, ev)
-		}
-	}
-	return out
-}
-
 // runEnd is the one run_end event the test's runs queued.
 func runEnd(t *testing.T) map[string]any {
 	t.Helper()
-	evs := queued(t, "run_end")
+	evs := eventsNamed(queued(t), "run_end")
 	if len(evs) != 1 {
 		t.Fatalf("%d run_end events, want 1: %v", len(evs), evs)
 	}
@@ -103,7 +83,7 @@ func TestRunEndOfAStdRun(t *testing.T) {
 	if _, ok := ev["ms"].(float64); !ok {
 		t.Errorf("ms is %#v", ev["ms"])
 	}
-	if errs := queued(t, "error"); len(errs) != 0 {
+	if errs := eventsNamed(queued(t), "error"); len(errs) != 0 {
 		t.Errorf("a passed run queued errors: %v", errs)
 	}
 	noContent(t, wf, "zebraloop", "zebrawrite", "zebracheck", "inputvalue42")
@@ -248,7 +228,7 @@ func TestRunEndOfLoopsUsedUp(t *testing.T) {
 		"outcome": "failed", "exit": 1.0, "failed_kind": "shell-gate",
 		"gate_rejects": 2.0, "loops_used": 1.0, "loops_exhausted": true,
 	})
-	errs := queued(t, "error")
+	errs := eventsNamed(queued(t), "error")
 	if len(errs) != 1 {
 		t.Fatalf("errors %v, want one step_failed", errs)
 	}
@@ -284,7 +264,7 @@ run = ["test -f %s"]
 	if code, stderr := stdRun(t, "--continue", "--dir", dir, wf, "{}"); code != 0 {
 		t.Fatalf("continued run exit %d: %s", code, stderr)
 	}
-	evs := queued(t, "run_end")
+	evs := eventsNamed(queued(t), "run_end")
 	if len(evs) != 2 {
 		t.Fatalf("%d run_end events, want 2", len(evs))
 	}
@@ -310,7 +290,7 @@ run = ["true"]
 		t.Fatalf("exit %d, want 2", code)
 	}
 	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
-	errs := queued(t, "error")
+	errs := eventsNamed(queued(t), "error")
 	if len(errs) != 1 {
 		t.Fatalf("errors %v, want one invalid_file", errs)
 	}
@@ -335,7 +315,7 @@ func TestRunErrorsOfBadArguments(t *testing.T) {
 		t.Fatalf("exit %d, want 2", code)
 	}
 	var got []string
-	for _, e := range queued(t, "error") {
+	for _, e := range eventsNamed(queued(t), "error") {
 		got = append(got, fmt.Sprint(e["class"], " ", e["where"]))
 	}
 	want := []string{"invalid_invocation run", "invalid_invocation run", "invalid_invocation status", "run_dir_unreadable status"}
@@ -362,7 +342,7 @@ func TestTelemetryLeavesTheStdRunAlone(t *testing.T) {
 	offCode, off, offErr := run()
 	telemetryOn(t)
 	onCode, on, onErr := run()
-	if len(queued(t, "run_end")) != 1 {
+	if len(eventsNamed(queued(t), "run_end")) != 1 {
 		t.Fatal("the run with telemetry on queued no run_end")
 	}
 	if offCode != onCode || !slices.Equal(off, on) || offErr != onErr {
