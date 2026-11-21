@@ -7,6 +7,8 @@ import (
 	"os/signal"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 // holdRunEnv makes the test binary a run that holds the record in the
@@ -32,10 +34,12 @@ func holdRun(dir string) int {
 // TestMain keeps the runs of tests that do not pick their own folder out of
 // the source tree. A test binary that an MCP test starts again inherits the
 // folder its parent made, so only the process that made it removes it.
+// Telemetry stays off unless a test turns it on with telemetrytest.
 func TestMain(m *testing.M) {
 	if dir := os.Getenv(holdRunEnv); dir != "" {
 		os.Exit(holdRun(dir))
 	}
+	os.Setenv(telemetry.EnvTelemetry, "off")
 	if _, ok := os.LookupEnv(RunDirEnv); ok {
 		os.Exit(m.Run())
 	}

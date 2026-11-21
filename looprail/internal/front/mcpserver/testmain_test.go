@@ -6,12 +6,15 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 // TestMain keeps the runs of tests that do not pick their own folder out of
 // the source tree. A test binary that an MCP test starts again inherits the
 // folder its parent made, so only the process that made it removes it.
+// Telemetry stays off unless a test turns it on with telemetrytest.
 func TestMain(m *testing.M) {
+	os.Setenv(telemetry.EnvTelemetry, "off")
 	if _, ok := os.LookupEnv(rundir.RunDirEnv); ok {
 		os.Exit(m.Run())
 	}
