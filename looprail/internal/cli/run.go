@@ -351,6 +351,8 @@ func runFront(ctx context.Context, opts runOptions, t *tui.TUI, stderr io.Writer
 type runFolder struct {
 	dir, path string
 	static    map[string]any
+	// killed is set when a person killed the run.
+	killed bool
 }
 
 // resumeCommand is the command that continues the run: runs resume when its
@@ -491,15 +493,30 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 	if l, ok := front.(locator); ok {
 		l.Located(dir)
 	}
+	ctx, kill := context.WithCancelCause(ctx)
+	defer kill(nil)
+	ctl := &runControl{gate: &engine.Gate{}, kill: kill}
+	defer ctl.listen(dir, stderr)()
+	if c, ok := front.(controllable); ok {
+		c.SetControl(ctl.do)
+		defer c.SetControl(nil)
+	}
 	code, err := flow.Run(ctx, flow.Config{
 		File: f, Static: static, Dir: dir, Mode: opts.mode, Force: opts.force, Redo: opts.redo,
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.limits),
 		KindSlots: kindSlots(opts.kinds),
+		Gate:      ctl.gate,
 		Front:     front, Output: output,
 		Report: &tel.report,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
+	}
+	if ctl.killed.Load() {
+		fmt.Fprintln(stderr, "looprail: a person killed the run")
+		if ran != nil {
+			ran.killed = true
+		}
 	}
 	return code
 }

@@ -67,23 +67,47 @@ func recordPID(lock *os.File) error {
 	return err
 }
 
+// Owner is the PID of the looprail process running the run in dir. It is
+// an error unless that process holds RunLock, so a PID left behind is never
+// named.
+func Owner(dir string) (int, error) {
+	if !held(dir, RunLock) {
+		return 0, fmt.Errorf("no looprail process is running the run in %s", dir)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, RunLock))
+	if err != nil {
+		return 0, err
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		return 0, fmt.Errorf("the process running the run in %s recorded no PID", dir)
+	}
+	return pid, nil
+}
+
 // Stop asks the process running the run in dir to stop, as Ctrl-C would, so
 // the run keeps its checkpoint. It sends SIGINT only while that process
 // holds RunLock, so a PID left behind is never signalled.
 func Stop(dir string) error {
-	if !held(dir, RunLock) {
-		return fmt.Errorf("no looprail process is running the run in %s", dir)
-	}
-	b, err := os.ReadFile(filepath.Join(dir, RunLock))
+	pid, err := Owner(dir)
 	if err != nil {
 		return err
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil || pid <= 0 {
-		return fmt.Errorf("the process running the run in %s recorded no PID to stop", dir)
-	}
 	if err := syscall.Kill(pid, syscall.SIGINT); err != nil {
 		return fmt.Errorf("stopping process %d: %w", pid, err)
+	}
+	return nil
+}
+
+// KillOwner kills the process running the run in dir with SIGKILL, only
+// while it holds RunLock. The run's step processes outlive it.
+func KillOwner(dir string) error {
+	pid, err := Owner(dir)
+	if err != nil {
+		return err
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		return fmt.Errorf("killing process %d: %w", pid, err)
 	}
 	return nil
 }

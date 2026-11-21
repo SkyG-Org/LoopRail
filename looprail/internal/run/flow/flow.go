@@ -67,6 +67,12 @@ type LimitsObserver interface {
 	Limits(map[string]engine.Usage)
 }
 
+// PauseObserver is a Front that hears the run's pause state, as
+// engine.Gate.State says it, each time it changes. Paused must not block.
+type PauseObserver interface {
+	Paused(state string)
+}
+
 // ChildObserver is a Front that takes, with a child run's step event, the
 // step's own state, such as its outputs, which Changed leaves out for a
 // child run. st is nil when the run did not pass it.
@@ -110,6 +116,9 @@ type Config struct {
 	// KindSlots cap the steps of each kind running in the home, shared with
 	// every run there. Nil caps nothing.
 	KindSlots *engine.KindSlots
+	// Gate holds the run's new units while a person has it paused, shared
+	// with the looprails it runs. Nil never pauses.
+	Gate *engine.Gate
 	// Tally is the parent run's, which the run's own tally adds to. Nil
 	// for a run no looprail step runs.
 	Tally *engine.Tally
@@ -206,7 +215,11 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if pool == nil {
 		pool = engine.NewPool()
 		defer func() {
-			if err := pool.Close(); err != nil {
+			end := pool.Close
+			if engine.Killed(ctx) {
+				end = pool.Kill
+			}
+			if err := end(); err != nil {
 				fmt.Fprintf(cfg.Output, "looprail: closing the agent sessions: %v\n", err)
 			}
 		}()
@@ -243,12 +256,21 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 				lo.Limits(usage)
 			}
 		})
+		if cfg.Gate != nil {
+			po, _ := cfg.Front.(PauseObserver)
+			cfg.Gate.Observe(func(state string) {
+				rec.Pause(state)
+				if po != nil {
+					po.Paused(state)
+				}
+			})
+		}
 	}
 	runners := kinds.Runners()
 	maps.Copy(runners, cfg.Runners)
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
-		slots: slots, kinds: cfg.KindSlots, tally: tally, runners: cfg.Runners,
+		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.Runners,
 		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track,
 	}
 	ended := &last{}
@@ -258,6 +280,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Runners:   runners,
 		Slots:     slots,
 		KindSlots: cfg.KindSlots,
+		Gate:      cfg.Gate,
 		Tally:     tally,
 		Pool:      pool,
 		Within:    cfg.Within,

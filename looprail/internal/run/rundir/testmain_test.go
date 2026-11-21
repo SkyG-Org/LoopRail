@@ -8,23 +8,46 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 // holdRunEnv makes the test binary a run that holds the record in the
-// folder it names until SIGINT, as looprail run does.
+// folder it names until SIGINT, as looprail run does. It takes each control
+// request as it is signalled: pause and resume set the state's pause, and
+// kill finishes the record with exit 137.
 const holdRunEnv = "LR_TEST_HOLD_RUN"
 
 func holdRun(dir string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	controls := make(chan os.Signal, 1)
+	signal.Notify(controls, ControlSignal)
 	rec, err := Open(dir, State{Looprail: "wf", Started: time.Now().UTC()}, false)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	<-ctx.Done()
-	if err := rec.Finish(130); err != nil {
+	exit := 130
+	for exit == 130 && ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-controls:
+			action, err := TakeControl(dir)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+			}
+			switch action {
+			case ActionPause:
+				rec.Pause(engine.Paused)
+			case ActionResume:
+				rec.Pause("")
+			case ActionKill:
+				exit = 137
+			}
+		}
+	}
+	if err := rec.Finish(exit); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -111,6 +112,15 @@ type Pool struct {
 	entries map[string]*entry
 	locks   map[string]chan struct{}
 	waiting map[string]int
+	// killed is set once a person killed the run, so every session closed
+	// from then on ends at once.
+	killed atomic.Bool
+}
+
+// Killer is a Session that can end at once, with no grace for its harness
+// to exit, for a run a person killed.
+type Killer interface {
+	Kill() error
 }
 
 type entry struct {
@@ -246,10 +256,24 @@ func (p *Pool) close(keep func(key string, e *entry) bool) error {
 	var errs []error
 	for _, e := range done {
 		if e.sess != nil {
-			errs = append(errs, e.sess.Close())
+			errs = append(errs, p.end(e.sess))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// end closes s, or kills it once the run was killed.
+func (p *Pool) end(s Session) error {
+	if k, ok := s.(Killer); ok && p.killed.Load() {
+		return k.Kill()
+	}
+	return s.Close()
+}
+
+// Kill marks the run killed and kills every session the pool holds.
+func (p *Pool) Kill() error {
+	p.killed.Store(true)
+	return p.Close()
 }
 
 // Close closes every session the pool holds.
@@ -325,7 +349,7 @@ func (l *Lease) Session(sessSpec SessionSpec) Session {
 	}
 	l.pool.mu.Unlock()
 	if old != nil {
-		old.Close()
+		l.pool.end(old)
 		if l.renewed != nil {
 			l.renewed(why)
 		}
@@ -343,10 +367,10 @@ func (l *Lease) Keep(sessSpec SessionSpec, s Session) {
 	}
 	l.pool.mu.Unlock()
 	if old != nil && old != s {
-		old.Close()
+		l.pool.end(old)
 	}
 	if e == nil {
-		s.Close()
+		l.pool.end(s)
 	}
 }
 
@@ -359,7 +383,7 @@ func (l *Lease) Drop() {
 	}
 	l.pool.mu.Unlock()
 	if old != nil {
-		old.Close()
+		l.pool.end(old)
 	}
 }
 
@@ -549,6 +573,9 @@ func settled(n *node) bool {
 // endSessions closes the sessions this run owns when it ends, and every
 // session when the pool is its own.
 func (r *run) endSessions() {
+	if Killed(r.ctx) {
+		r.pool.killed.Store(true)
+	}
 	if r.e.Pool == nil {
 		r.pool.Close()
 		return

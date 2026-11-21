@@ -70,7 +70,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		return engine.Result{Err: err}
 	}
 	if own {
-		defer s.Close()
+		defer func() { s.end(ctx) }()
 	} else {
 		defer s.b.bind(nil)
 	}
@@ -111,6 +111,24 @@ type outputsPrompter interface {
 type live struct {
 	conversation
 	b *binding
+}
+
+// Kill ends the session at once, when its conversation can, else closes it.
+// It makes live an engine.Killer.
+func (l *live) Kill() error {
+	if k, ok := l.conversation.(engine.Killer); ok {
+		return k.Kill()
+	}
+	return l.Close()
+}
+
+// end closes the session a unit owns, or kills it when a person killed the
+// run.
+func (l *live) end(ctx context.Context) error {
+	if engine.Killed(ctx) {
+		return l.Kill()
+	}
+	return l.Close()
 }
 
 // Talk prompts the session between units, for a person deciding about a

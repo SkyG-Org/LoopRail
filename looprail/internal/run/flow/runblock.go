@@ -21,6 +21,7 @@ import (
 type runBlock struct {
 	slots   *engine.Slots
 	kinds   *engine.KindSlots
+	gate    *engine.Gate
 	tally   *engine.Tally
 	runners map[string]engine.Runner
 	rec     *rundir.Record
@@ -54,7 +55,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 	dir := filepath.Join(t.Dir, "run")
 	code, err := Run(ctx, Config{
 		File: child, Static: static, Dir: dir, Mode: mode,
-		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Tally: b.tally,
+		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), Runners: b.runners, track: b.track,
 	})
 	if err != nil {

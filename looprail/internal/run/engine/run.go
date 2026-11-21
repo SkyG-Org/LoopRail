@@ -381,25 +381,39 @@ func (r *run) do(ctx context.Context, n *node, t *Task, started, release func())
 	return res
 }
 
-// acquire takes the step's slot of the run's limit key, then its slot of
-// the home's kind limit, and returns the function that gives both back.
+// acquire waits while the run is paused, takes the step's slot of the run's
+// limit key, then its slot of the home's kind limit, and returns the
+// function that gives both back. A pause that came while it waited for a
+// slot sends it back to wait, its slots given back, so a paused run holds
+// none of the home's.
 func (r *run) acquire(ctx context.Context, s *spec.Step, key string) (func(), error) {
-	release, err := r.slots.Acquire(ctx, key)
-	if err != nil {
-		return nil, err
-	}
-	kind := s.KindLimit()
-	releaseKind, err := r.e.KindSlots.Acquire(ctx, kind, func(max int) {
-		fmt.Fprintf(r.output, "looprail: step %s waits for a free %s slot: %d %s steps already run in this home\n", s.Name, kind, max, kind)
-	})
-	if err != nil {
-		release()
-		return nil, err
-	}
-	return func() {
+	for {
+		if err := r.e.Gate.Wait(ctx); err != nil {
+			return nil, err
+		}
+		release, err := r.slots.Acquire(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		kind := s.KindLimit()
+		releaseKind, err := r.e.KindSlots.Acquire(ctx, kind, func(max int) {
+			fmt.Fprintf(r.output, "looprail: step %s waits for a free %s slot: %d %s steps already run in this home\n", s.Name, kind, max, kind)
+		})
+		if err != nil {
+			release()
+			return nil, err
+		}
+		leave, ok := r.e.Gate.enter(s.Kind != spec.KindLooprail)
+		if ok {
+			return func() {
+				leave()
+				releaseKind()
+				release()
+			}, nil
+		}
 		releaseKind()
 		release()
-	}, nil
+	}
 }
 
 // each runs a for_each step: every item whose when holds runs as its own

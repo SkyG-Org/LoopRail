@@ -540,6 +540,9 @@ type Engine struct {
 	// KindSlots cap the steps of each kind running at once in the home,
 	// shared with every other run there. Nil caps nothing.
 	KindSlots *KindSlots
+	// Gate holds the run's new units while a person has it paused, shared
+	// with the looprails this run runs. Nil never pauses.
+	Gate *Gate
 	// Tally counts what the run's agents change and read, under the tally
 	// of the run whose looprail step runs this one. Nil makes one.
 	Tally *Tally

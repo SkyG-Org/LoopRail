@@ -129,6 +129,9 @@ func TestStatusWeb2ShowsWhatRunWeb2Shows(t *testing.T) {
 	if code, body := (&webRun{t: t, url: p.status.url}).post(map[string]any{"id": reqs[0].(map[string]any)["id"], "text": "yes"}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(body["error"]), "where the run was started") {
 		t.Errorf("an answer posted to the status page: %d %v", code, body)
 	}
+	if run, _ := statusSnap["run"].(map[string]any); run["controls"] != true || run["control_note"] == nil {
+		t.Errorf("the status page offers controls %v, note %v", run["controls"], run["control_note"])
+	}
 	kept := keptLines(records)
 	comparePages(t, "while the run asks", pageOf(runSnap, kept), pageOf(statusSnap, kept))
 	compareTrails(t, "while the run asks", trailOf(runSnap, kept), trailOf(statusSnap, kept))
@@ -229,7 +232,13 @@ func pageOf(snap map[string]any, kept map[string]bool) any {
 		reqs = append(reqs, r)
 	}
 	sort.Slice(reqs, func(i, j int) bool { return fmt.Sprint(reqs[i]) < fmt.Sprint(reqs[j]) })
-	return trim(map[string]any{"run": snap["run"], "steps": steps, "requests": reqs, "limits": snap["limits"]}, kept)
+	// The status page alone says what its Kill does to another process.
+	run, _ := snap["run"].(map[string]any)
+	if run != nil {
+		run = maps.Clone(run)
+		delete(run, "control_note")
+	}
+	return trim(map[string]any{"run": run, "steps": steps, "requests": reqs, "limits": snap["limits"]}, kept)
 }
 
 // heard adds the live line l of step to trail, joining a chunk of thought

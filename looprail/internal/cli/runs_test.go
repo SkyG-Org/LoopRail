@@ -167,3 +167,24 @@ func TestRunsTableColumnOrder(t *testing.T) {
 		t.Errorf("inputs are not under INPUTS:\n%s\n%s", header, strings.Join(blocks[0], "\n"))
 	}
 }
+
+// A paused run shows as paused while a process holds it, and as unfinished
+// once none does.
+func TestRunsShowAPausedRun(t *testing.T) {
+	p := t.TempDir()
+	projectRuns(t, p)
+	writeRun(t, p, "x-1", `{"loop":"x","started":"2026-11-09T09:00:00Z","pause":"paused","steps":[]}`, false)
+	dir := filepath.Join(p, ".looprail", "runs", "x-1")
+	lock, err := rundir.Hold(dir, rundir.RunLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := listRuns(p)
+	if err != nil || len(runs) != 1 || runs[0].State != "paused" {
+		t.Fatalf("a held paused run lists as %+v, %v", runs, err)
+	}
+	lock.Close()
+	if runs, err = listRuns(p); err != nil || len(runs) != 1 || runs[0].State != "unfinished" {
+		t.Errorf("a paused run nobody holds lists as %+v, %v", runs, err)
+	}
+}
