@@ -5,19 +5,29 @@ use ticket.nu [issue-text]
 # Commands for scoping a task into waves of parallel tasks.
 export def "main scope" [] { help main scope }
 
-export def scope-dir [top: path] { $top | path join .tmp scope }
+# The folder that holds the task and the plan: DIR when given, else the scope
+# folder of the run it is a step of, else .tmp/scope. A run of its own keeps
+# runs started at the same time from reading or clearing each other's plan.
+export def scope-dir [dir: string = ""] {
+  if ($dir | is-not-empty) { return ($dir | path expand) }
+  let run = $env.LOOPRAIL_CURRENT_RUN_DIR? | default ""
+  if ($run | is-not-empty) { return ($run | path join scope) }
+  root | path join .tmp scope
+}
 
 const types = { feature: "Feature", bug: "Bug", chore: "Task" }
 
 # Read the task to scope: TASK as text, or --issue, an open GitHub issue with
 # its comments. Give one of them.
 #
-# Writes it to .tmp/scope/task.md and removes the plan of an earlier run.
-# Prints {"source": "text" or "#<n>", "title": <the issue's title, or the
-# task's first line>}.
+# Writes it to task.md in the scope folder (--dir, else the run's own, else
+# .tmp/scope) and removes the plan of an earlier run there. Prints {"source":
+# "text" or "#<n>", "title": <the issue's title, or the task's first line>,
+# "dir": <the scope folder's absolute path>}.
 export def "main scope read" [
   task: string = "" # the task, as text
   --issue: int = 0 # the number of an open GitHub issue to scope instead
+  --dir: string = "" # the scope folder; empty uses the run's own
 ] {
   if ($task | str trim | is-empty) == ($issue == 0) {
     error make --unspanned { msg: "Give the task as text, or --issue <n>: one of them, not both." }
@@ -32,11 +42,11 @@ export def "main scope read" [
     }
     { source: $"#($found.number)", title: $found.title, text: (issue-text $found) }
   }
-  let dir = scope-dir (root)
+  let dir = scope-dir $dir
   mkdir $dir
   $work.text | save --raw --force ($dir | path join task.md)
   for name in [plan.json plan.md plan.failure] { rm --force ($dir | path join $name) }
-  $work | reject text | to json --raw
+  $work | reject text | insert dir $dir | to json --raw
 }
 
 def text-of [value: any] {
@@ -107,9 +117,9 @@ export def plan-problems [plan: any] {
   $problems
 }
 
-# The plan the planner wrote to .tmp/scope/plan.json, checked.
-export def load-plan [top: path] {
-  let file = scope-dir $top | path join plan.json
+# The plan the planner wrote to plan.json in the scope folder DIR, checked.
+export def load-plan [dir: path] {
+  let file = $dir | path join plan.json
   if not ($file | path exists) {
     error make --unspanned { msg: $"($file) is missing: the planner did not write the plan." }
   }
@@ -138,19 +148,19 @@ export def plan-markdown [plan: record, source: string] {
   [$"# ($plan.title)" $plan.summary $from $count ...$waves] | where {|p| $p | is-not-empty } | str join "\n\n"
 }
 
-# Check the plan the planner wrote to .tmp/scope/plan.json and print it.
+# Check the plan the planner wrote to plan.json in the scope folder and print it.
 #
-# Writes it as Markdown to .tmp/scope/plan.md and prints it. A plan that is
-# missing or wrong fails, and what is wrong goes to .tmp/scope/plan.failure
-# for the planner's next turn. Prints {"file": <path>, "waves": <n>,
+# Writes it as Markdown to plan.md beside it and prints it. A plan that is
+# missing or wrong fails, and what is wrong goes to plan.failure there for
+# the planner's next turn. Prints {"file": <path>, "waves": <n>,
 # "tasks": <n>, "plan": <the Markdown>}.
 export def "main scope print" [
   source: string = "text" # where the task came from: text, or #<issue>
+  --dir: string = "" # the scope folder; empty uses the run's own
 ] {
-  let top = root
-  let dir = scope-dir $top
+  let dir = scope-dir $dir
   let failure = $dir | path join plan.failure
-  let plan = try { load-plan $top } catch {|e|
+  let plan = try { load-plan $dir } catch {|e|
     mkdir $dir
     $e.msg | save --raw --force $failure
     error make --unspanned { msg: $e.msg }
@@ -179,7 +189,7 @@ def sections [...parts: string] {
   $parts | where {|p| $p | is-not-empty } | str join "\n\n"
 }
 
-# File the plan in .tmp/scope/plan.json as GitHub issues: a parent issue, a
+# File the plan in the scope folder's plan.json as GitHub issues: a parent issue, a
 # sub-issue of it per wave, and a sub-issue of the wave's per task.
 #
 # A task's issue gets its type as label and issue type (feature, bug or
@@ -188,8 +198,9 @@ def sections [...parts: string] {
 # issues as wave-tickets takes them, such as 16,17;19,20,21>}.
 export def "main scope issues" [
   source: string = "text" # where the task came from: text, or #<issue>, which the parent names
+  --dir: string = "" # the scope folder; empty uses the run's own
 ] {
-  let plan = load-plan (root)
+  let plan = load-plan (scope-dir $dir)
   let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
   let parent = file-issue $plan.title (sections "## Summary" $plan.summary $from) "feature"
   print --stderr $"Filed ($parent.url)."

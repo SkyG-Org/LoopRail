@@ -11,6 +11,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/std"
 	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
@@ -119,7 +120,7 @@ var usageGroups = []lrinfo.Nav{
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
 		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "validate"}, {ID: "list"},
-		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "version"},
+		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "telemetry"}, {ID: "version"},
 	}},
 }
 
@@ -256,6 +257,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, protocol, mcp []byte
 		Brand:   "LoopRail",
 		Lead:    "Put a job's steps in a file and let a program run them. This guide covers how to run one, the file format, the MCP tools and the stdio protocol.",
 		Icon:    icon,
+		Favicon: render.Favicon,
 		Picture: large,
 		Starts:  starts,
 		Nav:     nav,

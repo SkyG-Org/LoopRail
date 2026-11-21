@@ -50,8 +50,8 @@ looprail run .agents/looprails/release.toml
 | `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. |
 | `review.toml` | Writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`. Posts nothing to GitHub. |
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
-| `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `.tmp/waves/report.md`. |
-| `plan-waves.toml` | Prints its plan to `.tmp/scope/plan.md`. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. Gives back the `waves` string `wave-tickets.toml` takes. |
+| `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `report.md` in its run folder. |
+| `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. Gives back the `waves` string `wave-tickets.toml` takes. |
 | `release.toml` | Fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main. |
 
 `single-ticket.toml`:
@@ -79,7 +79,7 @@ looprail run .agents/looprails/release.toml
 `wave-implement.toml`:
 
 1. Takes `task` as plain text, `base`, the branch on origin to start from (origin/main by default), and `worktrees_root`. A looprail that runs it may also give `branch`, `push_remote` and `land`.
-2. Has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`.
+2. Has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`. The planner works in `scope/` in this run's folder, so two runs at once each build their own plan.
 3. Merges each wave into `branch`, by default `feature/<the plan's title>`, made from `base`, before the next wave starts from it.
 4. Sends the review's must_fix findings to an Opus 5.5 fixer at most twice, then asks a person.
 5. Runs `merge-main.toml`, then merges the branch into main with a merge commit and pushes main, with no pull request. Then it removes the worktree and branch.
