@@ -72,6 +72,11 @@ type beginner interface {
 	Begin(f *spec.File, base string) error
 }
 
+// user is a front end that shows what the run uses beyond its files.
+type user interface {
+	Uses(render.RunLimits)
+}
+
 // locator is a front end that shows where the run folder is.
 type locator interface {
 	Located(dir string)
@@ -444,6 +449,13 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
+	}
+	if u, ok := front.(user); ok {
+		uses := render.RunLimits{Overrides: opts.limits}
+		if ks := kindSlots(opts.kinds); ks != nil {
+			uses.Kinds = ks.Limits
+		}
+		u.Uses(uses)
 	}
 	if b, ok := front.(beginner); ok {
 		if err := b.Begin(f, "."); err != nil {
