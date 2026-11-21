@@ -7257,7 +7257,7 @@ max_parallel = 4</code></pre>
 <ul>
 <li><code>cancel_looprail</code> sends SIGINT to the run&#39;s process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.</li>
 <li>A run found at startup that stopped before it finished is <code>interrupted</code>. It is never started again on its own.</li>
-<li>If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with <code>LOOPRAIL_KILL_AFTER</code>, which the run unsets so its steps never inherit it.</li>
+<li>If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with <code>LOOPRAIL_KILL_AFTER</code> and <code>LOOPRAIL_VIA=mcp</code>, which the run unsets so its steps never inherit them.</li>
 </ul>
 <p>A run waits on a pending request of one of three kinds:</p>
 <div class="tablewrap"><table>
