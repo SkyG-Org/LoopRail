@@ -1,0 +1,80 @@
+[metadata]
+spec_version = "0.1.0"
+name = "setup"
+description = "Builds a change with a named coder, sorts it, triages it and has it reviewed."
+
+[inputs.static]
+task = { type = "string", description = "What to build." }
+
+[harnesses.amp]
+command = ["amp-acp", "--stdio"]
+
+[agents.coder]
+lifetime = "item"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
+config = { effort = "high" }
+
+[[agents.coder.llm]]
+provider = "amp"
+
+[[agents.coder.llm]]
+provider = "openai-compatible"
+endpoint = "https://api.groq.com/openai/v1"
+auth_env = "GROQ_API_KEY"
+model = "llama-3.3-70b-versatile"
+
+[decision-models.triage]
+llm = [{ provider = "jev" }]
+
+[limits.shell]
+max_parallel = 4
+
+[limits.agent.claude-agent-acp]
+max_parallel = 2
+
+[[step.code]]
+kind = "agent"
+description = "The coder builds the change."
+agent = { name = "coder" }
+brief = "briefs/code.md"
+
+[[step.lint]]
+kind = "shell"
+description = "Lints the change."
+needs = ["code"]
+run = ["echo lint"]
+
+[[step.probe]]
+kind = "agent-gate"
+description = "Probes the change."
+needs = ["lint"]
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/review.md"
+accept = "accept"
+
+[[step.sort]]
+kind = "agent"
+description = "Sorts what the change touches."
+needs = ["probe"]
+agent = { provider = "grok" }
+brief = "briefs/code.md"
+
+[[step.stale]]
+kind = "decision-model"
+description = "Decides whether the change makes the docs stale."
+needs = ["sort"]
+decision-model = { name = "triage" }
+state = "the change"
+
+[step.stale.questions.stale]
+type = "yes-no"
+instructions = "Does the change make the docs stale?"
+
+[[step.review]]
+kind = "looprail"
+description = "Has the change reviewed."
+needs = ["stale"]
+looprail = "setup-review.toml"

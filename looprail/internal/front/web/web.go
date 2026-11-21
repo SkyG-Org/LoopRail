@@ -39,8 +39,10 @@ const (
 
 // Web is the front end. Its zero value is not usable: make one with New.
 type Web struct {
-	// design draws the page.
+	// design draws the page, and uses is what the run uses beyond its
+	// files, which the page's Setup shows.
 	design render.Design
+	uses   render.RunLimits
 	token  string
 	hosts  []string
 	// ready is called once the page is up, with its address.
@@ -289,7 +291,7 @@ func stepPath(name string) string {
 // steps are loaded from base, and calls ready. The run calls it before it
 // asks anything.
 func (w *Web) Begin(f *spec.File, base string) error {
-	page, err := w.design.Live(f, base)
+	page, err := w.design.LiveRun(f, base, w.uses)
 	if err != nil {
 		return err
 	}
@@ -303,6 +305,12 @@ func (w *Web) Begin(f *spec.File, base string) error {
 		w.ready(w.url)
 	}
 	return nil
+}
+
+// Uses takes what the run uses beyond its files: its --limit overrides and
+// the home's kind limits. The run calls it before Begin.
+func (w *Web) Uses(l render.RunLimits) {
+	w.uses = l
 }
 
 // Located takes the run folder, once the run knows it, so the page shows

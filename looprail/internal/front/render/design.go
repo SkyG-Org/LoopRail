@@ -31,7 +31,7 @@ var v2Files embed.FS
 // name starts with live is a live asset instead, carried by the live page
 // only: live.css and live.js first, then the rest by name.
 var (
-	v2Styles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css"}
+	v2Styles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
 	v2Scripts = []string{"kit.js", "markdown.js", "theme.js", "line.js", "chooser.js", "page.js"}
 )
 

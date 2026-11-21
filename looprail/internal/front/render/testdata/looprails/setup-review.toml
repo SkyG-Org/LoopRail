@@ -1,0 +1,21 @@
+[metadata]
+spec_version = "0.1.0"
+name = "setup-review"
+description = "Reviews a change with a reviewer of its own."
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "codex"
+model = "gpt-5.1-codex"
+
+[limits.agent.codex-acp]
+max_parallel = 3
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+agent = { name = "reviewer" }
+brief = "briefs/review.md"
+accept = "accept"
