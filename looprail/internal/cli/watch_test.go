@@ -198,3 +198,25 @@ func TestStatusTakesARunID(t *testing.T) {
 		t.Errorf("an unknown run id exits %d, want 2", code)
 	}
 }
+
+// A pause shows as a line when it comes and when it goes, and in the header.
+func TestWatchShowsAPausedRun(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := startWatch(t, dir)
+	waitfor.WaitFor(t, "the watch to start", func() bool { return strings.Contains(w.out.String(), "watching wf") })
+	rec.Pause(engine.Paused)
+	waitfor.WaitFor(t, "the pause", func() bool { return strings.Contains(w.out.String(), "the run is paused") })
+	if st, _ := rundir.Read(dir); !strings.Contains(watchHeader(dir, st, rundir.Activity{}, time.Now()), engine.Paused) {
+		t.Errorf("the header of a paused run: %q", watchHeader(dir, st, rundir.Activity{}, time.Now()))
+	}
+	rec.Pause("")
+	waitfor.WaitFor(t, "the resume", func() bool { return strings.Contains(w.out.String(), "the run is resumed") })
+	if err := rec.Finish(0); err != nil {
+		t.Fatal(err)
+	}
+	w.exit(t)
+}

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 )
 
 // message is one server-sent event. Type says which of the other fields it
@@ -104,8 +105,9 @@ func (w *Web) send(m message, to func(*client) bool) {
 }
 
 // Handler serves the page at /token/, its events at /token/events, the
-// run's log records at /token/search and /token/search/events, and takes
-// answers at /token/answer. It refuses a request whose Host is not this
+// run's log records at /token/search and /token/search/events, takes
+// answers at /token/answer and a person's pause, resume or kill at
+// /token/control. It refuses a request whose Host is not this
 // server's loopback address, and a post from another site.
 func (w *Web) Handler() http.Handler {
 	return http.HandlerFunc(w.serve)
@@ -131,11 +133,13 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		w.serveEvents(rw, r)
 	case sub == "answer" && r.Method == http.MethodPost:
 		w.serveAnswer(rw, r)
+	case sub == "control" && r.Method == http.MethodPost:
+		w.serveControl(rw, r)
 	case sub == "search" && r.Method == http.MethodGet:
 		w.serveSearch(rw, r)
 	case sub == "search/events" && r.Method == http.MethodGet:
 		w.serveSearchEvents(rw, r)
-	case slices.Contains([]string{"", "events", "answer", "search", "search/events"}, sub):
+	case slices.Contains([]string{"", "events", "answer", "control", "search", "search/events"}, sub):
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	default:
 		http.NotFound(rw, r)
@@ -393,6 +397,38 @@ func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 	}
 	if len(bad) > 0 {
 		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
+		return
+	}
+	respond(rw, http.StatusOK, reply{OK: true})
+}
+
+// serveControl does the action a page posts as {"action": "pause" |
+// "resume" | "kill"}, refused as an answer is from anywhere but the page.
+// It is a conflict once the run is over, while the page offers no control,
+// or when the action does not apply, as resume to a run that goes.
+func (w *Web) serveControl(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
+		return
+	}
+	var p struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil {
+		respond(rw, http.StatusBadRequest, reply{Error: `a control is posted as {"action": "pause", "resume" or "kill"}`})
+		return
+	}
+	if !slices.Contains(rundir.Actions, p.Action) {
+		respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not an action: use pause, resume or kill", p.Action)})
+		return
+	}
+	do := w.controlFor()
+	if do == nil {
+		respond(rw, http.StatusConflict, reply{Error: "the run takes no control from this page: it is over, or no looprail process runs it"})
+		return
+	}
+	if err := do(p.Action); err != nil {
+		respond(rw, http.StatusConflict, reply{Error: err.Error()})
 		return
 	}
 	respond(rw, http.StatusOK, reply{OK: true})

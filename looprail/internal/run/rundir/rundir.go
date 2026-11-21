@@ -33,13 +33,16 @@ type State struct {
 	File     string `json:"file,omitempty"`
 	// Project is the absolute folder the run started in, which File and
 	// the looprail steps' paths are relative to.
-	Project  string             `json:"project,omitempty"`
-	Hash     string             `json:"hash"`
-	Inputs   map[string]any     `json:"inputs"`
-	Started  time.Time          `json:"started"`
-	Finished *time.Time         `json:"finished,omitempty"`
-	Exit     *int               `json:"exit,omitempty"`
-	Steps    []engine.StepState `json:"steps"`
+	Project  string         `json:"project,omitempty"`
+	Hash     string         `json:"hash"`
+	Inputs   map[string]any `json:"inputs"`
+	Started  time.Time      `json:"started"`
+	Finished *time.Time     `json:"finished,omitempty"`
+	Exit     *int           `json:"exit,omitempty"`
+	// Pause is engine.Pausing or engine.Paused while a person has the run
+	// paused, and empty otherwise.
+	Pause string             `json:"pause,omitempty"`
+	Steps []engine.StepState `json:"steps"`
 	// Changes is what the run's agents changed and read, those of its
 	// looprail steps included.
 	Changes *engine.Changes `json:"changes,omitempty"`
@@ -197,6 +200,18 @@ func (r *Record) Limits(usage map[string]engine.Usage) {
 	r.limits = usage
 }
 
+// Pause records the run's pause state, as engine.Gate.State says it. It
+// makes Record a flow.PauseObserver.
+func (r *Record) Pause(state string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.st.Finished != nil || r.st.Pause == state {
+		return
+	}
+	r.st.Pause = state
+	r.keep(r.write())
+}
+
 // stepData is the data of ev's step record.
 func stepData(ev engine.Event) logs.StepData {
 	d := logs.StepData{Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
@@ -282,7 +297,7 @@ func (r *Record) Finish(exit int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now().UTC()
-	r.st.Finished, r.st.Exit = &now, &exit
+	r.st.Finished, r.st.Exit, r.st.Pause = &now, &exit, ""
 	r.keep(r.write())
 	r.run.Close()
 	r.keep(r.log.Close())

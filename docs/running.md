@@ -68,6 +68,7 @@ Every mode runs the same file through the same code. The difference is who answe
 - `count` is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says `capped: true`.
 - Two of `before`, `after` and `around`, a value that is no record `id`, or an `item`, `loop` or `count` that is not a number is status 400 with `{"error": "..."}`.
 - `GET <address>search/events` takes `q`, `step`, `item`, `loop`, `source` and `kind` the same way, and sends each new record it matches as a `record` event.
+- `POST <address>control` takes `{"action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes. The classic page draws no button for it.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - Ctrl-C stops the run and keeps its checkpoint.
 
@@ -83,6 +84,14 @@ Every mode runs the same file through the same code. The difference is who answe
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. |
 | Failure modal | The error, the `summary`, and a button per choice. |
 | Theme | The light and dark switch, as on `render --v2`'s page. |
+| Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
+
+How the controls differ from Ctrl-C:
+
+- Pause lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
+- Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's harness is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
+- Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
+- The controls also work from `status --web2` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
 
 ## From an agent
 

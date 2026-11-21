@@ -25,7 +25,9 @@ import (
 // fed from its record and the logs of it and its looprail steps' runs, until
 // the run ends. It never answers what the run asks: the V2 page shows a
 // question where the run page does, marked to be answered where the run was
-// started, and the classic page as a line under its step.
+// started, and the classic page as a line under its step. While a looprail
+// process holds the run's folder, the page may pause, resume and kill the
+// run through rundir.Control.
 func statusWeb(ctx context.Context, dir, project, addr string, design render.Design, stderr io.Writer, h webHooks, poll time.Duration) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -65,6 +67,7 @@ func statusWeb(ctx context.Context, dir, project, addr string, design render.Des
 			}
 			fd.poll(dir)
 			w.SetChanges(st.Changes)
+			offerControl(w, dir, st)
 			switch {
 			case st.Exit != nil:
 				w.Done(*st.Exit)
