@@ -3,6 +3,7 @@ package kinds
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -136,19 +137,31 @@ max_loops = 1
 }
 
 func TestAGoinferModelIsFoundFromTheStepsCwd(t *testing.T) {
-	var got string
-	a := Agent{load: func(path string, _ map[string]string) (localagent.Model, error) {
-		got = path
-		return nil, errors.New("stop here")
-	}}
-	r := Runners()
-	r[spec.KindAgent] = a
-	res := runAgentsOn(t, r, goinferCoder+namedCode, nil, nil)
-	if st := res.st.get("code"); !strings.Contains(st.Error, "goinfer: stop here") {
-		t.Fatalf("code %+v", st)
-	}
-	if !filepath.IsAbs(got) || !strings.HasSuffix(got, filepath.Join("models", "coder.gguf")) {
-		t.Errorf("loaded %q", got)
+	cwd, home, abs := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "abs.gguf")
+	t.Setenv("HOME", home)
+	for _, tc := range []struct{ name, model, want string }{
+		{"relative", "models/coder.gguf", filepath.Join(cwd, "models", "coder.gguf")},
+		{"home", "~/models/coder.gguf", filepath.Join(home, "models", "coder.gguf")},
+		{"absolute", abs, abs},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			a := Agent{load: func(path string, _ map[string]string) (localagent.Model, error) {
+				got = path
+				return nil, errors.New("stop here")
+			}}
+			r := Runners()
+			r[spec.KindAgent] = a
+			text := strings.Replace(goinferCoder, `"models/coder.gguf"`, fmt.Sprintf("%q", tc.model), 1)
+			step := strings.Replace(namedCode, `brief = "brief.md"`, fmt.Sprintf("brief = \"brief.md\"\ncwd = %q", cwd), 1)
+			res := runAgentsOn(t, r, text+step, nil, nil)
+			if st := res.st.get("code"); !strings.Contains(st.Error, "goinfer: stop here") {
+				t.Fatalf("code %+v", st)
+			}
+			if got != tc.want {
+				t.Errorf("loaded %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
