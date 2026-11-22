@@ -229,6 +229,27 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
 | `failure.log` | string | The absolute path of the failed step run's log folder, logs/<session>/<step>~<loop>[~<item>]/, whose records hold the failed command's whole output, the records of a failed api or mcp call, or the failed agent's thoughts, messages and tool calls. |
+| `failure.operator` | object | The run's operator's response once it investigated the failure, in the fixed sections of LRP-0025. It recommends; a person decides. Absent with no operator and before its response. |
+| `failure.operator.access_missing` | array | The access the operator did not have, one entry per request. Absent when it had all it needed, which shows as none. |
+| `failure.operator.access_missing.what` | string | What the operator could not reach. |
+| `failure.operator.access_missing.why` | string | Why it would have helped. |
+| `failure.operator.confidence` | string | How sure the operator is of the likely cause: high, medium or low. |
+| `failure.operator.fix` | object | A fix step the operator proposes, which the choice fix runs as the step fix-<number> of this run only. Absent when it proposes none. |
+| `failure.operator.fix.brief` | string | The brief an agent fix step runs. Absent for a shell fix step. |
+| `failure.operator.fix.commands` | array of string | The commands a shell fix step runs. Absent for an agent fix step. |
+| `failure.operator.fix.description` | string | What the fix step does. |
+| `failure.operator.fix.kind` | string | shell for a step that runs commands, agent for one that runs a brief. |
+| `failure.operator.fix.number` | integer | The proposal's number, as in operator/proposals/<number>.toml. |
+| `failure.operator.likely_cause` | string | The likely cause. Absent when the operator gave up. |
+| `failure.operator.looked_at` | array of string | What the operator looked at, when it gave up. |
+| `failure.operator.recommended` | object | The answer the operator recommends. Absent when it recommends none. |
+| `failure.operator.recommended.choice` | string | One of the question's choices. |
+| `failure.operator.recommended.evidence` | string | What the recommendation rests on, such as log lines. |
+| `failure.operator.recommended.text` | string | The feedback text to answer with. Absent when none. |
+| `failure.operator.ruled_out` | array of string | What the operator ruled out, when it gave up. |
+| `failure.operator.verdict` | string | answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved. |
+| `failure.operator.what_happened` | string | What happened, in the operator's words. |
+| `failure.operator.would_help` | array of string | What else would help find the cause. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
 | `failure.reply` | string | What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any. |
 | `failure.session_error` | string | Why the last ask or feedback to the agent's live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |
