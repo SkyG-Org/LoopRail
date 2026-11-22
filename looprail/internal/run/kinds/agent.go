@@ -132,10 +132,9 @@ func (l *live) end(ctx context.Context) error {
 }
 
 // Talk prompts the session between units, for a person deciding about a
-// failure.
-func (l *live) Talk(ctx context.Context, text string) (string, error) {
-	turn, err := l.Prompt(ctx, text)
-	return turn.Text, err
+// failure, bound to t as a unit is.
+func (l *live) Talk(ctx context.Context, t *engine.Task, text string) (string, error) {
+	return l.ask(ctx, t, text)
 }
 
 // session gives the unit its session. own says the unit closes it: an

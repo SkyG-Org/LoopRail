@@ -25,9 +25,9 @@ type Session interface {
 }
 
 // Talker is a Session a person can talk to about a failure: Talk prompts it
-// with text and returns its reply.
+// with text, reporting what it does to t, and returns its reply.
 type Talker interface {
-	Talk(ctx context.Context, text string) (string, error)
+	Talk(ctx context.Context, t *Task, text string) (string, error)
 }
 
 // SessionSpec is what a session was started with. A step whose spec differs
@@ -104,8 +104,9 @@ func placeName(p Place) string {
 // Pool holds the live sessions of a run's named agents, shared with the
 // looprails the run runs. One unit at a time uses a key, and holds its slots
 // only while it runs: a session idle between steps holds none, so paused
-// sessions cannot starve the steps that would let them end. The checkpoint
-// keeps no session: a resumed run starts fresh ones.
+// sessions cannot starve the steps that would let them end. A person's talk
+// with a session about a failure holds the key and the step's slots too.
+// The checkpoint keeps no session: a resumed run starts fresh ones.
 type Pool struct {
 	mu      sync.Mutex
 	agents  map[string]*spec.NamedAgent
@@ -149,13 +150,13 @@ func (p *Pool) Define(agents map[string]*spec.NamedAgent) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for name, a := range agents {
-		have, ok := p.agents[name]
-		if !ok {
-			p.agents[name] = a
-			continue
-		}
-		if have.Lifetime != a.Lifetime || !reflect.DeepEqual(have.LLM, a.LLM) {
+		if have, ok := p.agents[name]; ok && (have.Lifetime != a.Lifetime || !reflect.DeepEqual(have.LLM, a.LLM)) {
 			return fmt.Errorf("agent %q has a different llm or lifetime than the looprail that runs this one", name)
+		}
+	}
+	for name, a := range agents {
+		if p.agents[name] == nil {
+			p.agents[name] = a
 		}
 	}
 	return nil
@@ -196,44 +197,45 @@ func (p *Pool) lock(ctx context.Context, key string) (func(), error) {
 	}
 }
 
-// talker is key's live session when a person can talk to it, or nil.
 func (p *Pool) talker(key string) Talker {
 	t, _ := p.live(key).(Talker)
 	return t
 }
 
-// talk prompts key's live session with text once no unit uses it.
-func (p *Pool) talk(ctx context.Context, key, text string) (string, error) {
+// talk prompts key's live session with text, bound to t, once no unit uses
+// it. Like a unit, it takes its slots only after the key.
+func (p *Pool) talk(ctx context.Context, key string, t *Task, text string, slots func(context.Context) (func(), error)) (string, error) {
 	unlock, err := p.lock(ctx, key)
 	if err != nil {
 		return "", err
 	}
 	defer unlock()
-	t := p.talker(key)
-	if t == nil {
+	s := p.talker(key)
+	if s == nil {
 		return "", errNoSession
 	}
-	return t.Talk(ctx, text)
+	release, err := slots(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	return s.Talk(ctx, t, text)
 }
 
-// Waiting counts the units waiting for key while another uses it, and the
-// one taking it.
 func (p *Pool) Waiting(key string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.waiting[key]
 }
 
-// hold makes the key's entry unless it has one.
-func (p *Pool) hold(key string, make func() *entry) {
+func (p *Pool) hold(key string, fill func() *entry) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.entries[key] == nil {
-		p.entries[key] = make()
+		p.entries[key] = fill()
 	}
 }
 
-// settle forgets a key whose session is not live.
 func (p *Pool) settle(key string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -242,7 +244,6 @@ func (p *Pool) settle(key string) {
 	}
 }
 
-// close closes the sessions of the keys keep picks.
 func (p *Pool) close(keep func(key string, e *entry) bool) error {
 	p.mu.Lock()
 	var done []*entry
@@ -276,7 +277,6 @@ func (p *Pool) Kill() error {
 	return p.Close()
 }
 
-// Close closes every session the pool holds.
 func (p *Pool) Close() error {
 	return p.close(func(string, *entry) bool { return true })
 }
@@ -301,7 +301,6 @@ func ItemPath(within []Place, step string, item *int) string {
 	return strings.Join(parts, "/")
 }
 
-// live returns key's session while its harness runs, or nil.
 func (p *Pool) live(key string) Session {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -357,7 +356,6 @@ func (l *Lease) Session(sessSpec SessionSpec) Session {
 	return nil
 }
 
-// Keep puts the session the runner started for sessSpec in the pool.
 func (l *Lease) Keep(sessSpec SessionSpec, s Session) {
 	l.pool.mu.Lock()
 	e := l.pool.entries[l.Key]
@@ -438,33 +436,72 @@ func (r *run) lease(ctx context.Context, n *node, t *Task) (*Lease, func(), erro
 	}, nil
 }
 
-// talkKeys are the session keys a person may talk to about gate n's
-// failure: of its on_fail target's named agent, then of its own. None when
-// n is not a gate.
-func (r *run) talkKeys(n *node) []string {
+// talkKey is a session a person may talk to about a gate's failure, and the
+// agent step whose session it is. It is read on the engine's goroutine, so
+// it may be used on any.
+type talkKey struct {
+	key   string
+	node  *node
+	agent *spec.NamedAgent
+	item  *int
+	loop  int
+	dir   string
+	cwd   string
+}
+
+// talkKeys are the sessions a person may talk to about gate n's failure: of
+// its on_fail target's named agent, then of its own. A for_each step whose
+// agent's lifetime is not the run has a session per item, so it gives those
+// of the items that failed, in item order: the failure names the first.
+// The on_fail target's items are taken to be n's, by index, as when both
+// iterate one list. None when n is not a gate.
+func (r *run) talkKeys(n *node, sc *scope) []talkKey {
 	if n.step.Kind != spec.KindShellGate && n.step.Kind != spec.KindAgentGate {
 		return nil
 	}
-	var keys []string
+	var failed []*int
+	for i, it := range n.st.Items {
+		if it.Status == Failed {
+			failed = append(failed, &i)
+		}
+	}
+	var keys []talkKey
 	for _, m := range []*node{r.byName[n.step.OnFail], n} {
 		if m == nil {
 			continue
 		}
-		if a := namedAgent(r.e.File, m.step); a != nil {
-			keys = append(keys, SessionKey(a.Lifetime, a.Name, r.e.Within, m.step.Name, nil))
+		a := namedAgent(r.e.File, m.step)
+		if a == nil {
+			continue
+		}
+		items := []*int{nil}
+		if m.step.ForEachRef != nil && a.Lifetime != spec.LifetimeRun {
+			items = failed
+		}
+		for _, item := range items {
+			keys = append(keys, r.talkKey(m, a, sc, item))
 		}
 	}
 	return keys
 }
 
-// liveKey is the first of keys whose session a person can talk to, or "".
-func (p *Pool) liveKey(keys []string) string {
+func (r *run) talkKey(m *node, a *spec.NamedAgent, sc *scope, item *int) talkKey {
+	if item != nil && *item < len(m.st.Each) {
+		sc = sc.withEach(m.st.Each[*item], *item)
+	}
+	cwd, _ := m.step.CwdT.Plain(sc)
+	return talkKey{key: SessionKey(a.Lifetime, a.Name, r.e.Within, m.step.Name, item), node: m, agent: a, item: item,
+		loop: m.st.Loops, dir: r.lastDir(m), cwd: cwd}
+}
+
+// liveKey is the first of keys whose session a person can talk to, or none.
+func (p *Pool) liveKey(keys []talkKey) talkKey {
 	for _, k := range keys {
-		if p.talker(k) != nil {
+		if p.talker(k.key) != nil {
 			return k
 		}
 	}
-	return ""
+	return talkKey{}
 }
 
 func namedAgent(f *spec.File, s *spec.Step) *spec.NamedAgent {
@@ -513,8 +550,6 @@ func (r *run) ended(e *entry) bool {
 	return false
 }
 
-// usesItemAgent reports that n names agent with lifetime item, or runs a
-// looprail that does.
 func (r *run) usesItemAgent(n *node, agent string) bool {
 	if n.step.Child != nil {
 		a := n.step.Child.NamedAgent(agent)

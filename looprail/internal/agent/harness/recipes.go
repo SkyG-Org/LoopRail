@@ -43,9 +43,14 @@ func ResolveCommand(provider string, command []string, extra map[string][]string
 			return slices.Clone(r.Command), nil
 		}
 	}
+	return nil, fmt.Errorf("provider %q has no harness: use one of %s, or add [harnesses.%s] with a command", provider, strings.Join(Providers(), ", "), provider)
+}
+
+// Providers are the provider names of the built-in recipes, in recipe order.
+func Providers() []string {
 	names := make([]string, len(recipes))
 	for i, r := range recipes {
 		names[i] = r.Provider
 	}
-	return nil, fmt.Errorf("provider %q has no harness: use one of %s, or add [harnesses.%s] with a command", provider, strings.Join(names, ", "), provider)
+	return names
 }

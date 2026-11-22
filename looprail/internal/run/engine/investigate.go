@@ -68,7 +68,7 @@ func (r *run) fix(ctx context.Context, n *node, h *helper, f *Failure, feedback 
 	if err != nil {
 		return err
 	}
-	t := r.failureTask(h.agent, h.loop, dir)
+	t := r.failureTask(h.agent, h.loop, nil, dir)
 	defer t.Log.Close()
 	t.Cwd = h.cwd
 	absCwd, _ := filepath.Abs(h.cwd)

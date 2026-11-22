@@ -2325,7 +2325,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li>The page&#39;s buttons each post <code>{&#34;id&#34;, &#34;action&#34;}</code>.</li>
 <li>The agent&#39;s answer to an <code>ask</code> comes back in the next question&#39;s <code>reply</code>.</li>
 <li>If a fix, an ask or a feedback fails or times out, <code>session_error</code> says so and you are asked again. The step does not run again.</li>
-<li>A fix&#39;s prompt and reply go in <code>fix-&lt;n&gt;/</code>, and an upstream agent&#39;s summary prompt and reply in <code>summary-&lt;n&gt;/</code>.</li>
+<li>A fix&#39;s prompt and reply go in <code>fix-&lt;n&gt;/</code>, and an upstream agent&#39;s summary prompt and reply in <code>summary-&lt;n&gt;/</code>, in the failed step&#39;s folder. An ask&#39;s or a feedback&#39;s go in <code>ask-&lt;n&gt;/</code> or <code>feedback-&lt;n&gt;/</code>, in the folder of the agent step whose session answers.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#examples"><span>Previous</span>Worked examples</a><a class="next" href="#changing-a-step-for-one-run"><span>Next</span>Changing a step for one run</a></nav>
@@ -5708,7 +5708,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre>
 <li>The error, the end of a failed command&#39;s output and the path of the step run&#39;s log folder, which holds all of that output, or the records of a failed api or mcp call.</li>
 <li>A <code>summary</code>, if any: see <a href="#format-the-failure-summary">The failure summary</a>.</li>
 <li>The actions <code>retry</code>, <code>skip</code> and <code>stop</code>.</li>
-<li><code>feedback</code> (while retries are left) and <code>ask</code>, when a failed gate&#39;s <code>on_fail</code> target, or the gate itself, names an agent with a live session.</li>
+<li><code>feedback</code> (while retries are left) and <code>ask</code>, when a failed gate&#39;s <code>on_fail</code> target, or the gate itself, names an agent with a live session. A <code>for_each</code> step whose agent&#39;s lifetime is not <code>run</code> has a session per item, so that is the session of the first failed item that still has one.</li>
 </ul>
 <h4 id="format-the-actions">The actions</h4>
 <ul>
@@ -5722,7 +5722,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre>
 <li><strong><code>ask</code></strong> prompts the live session with the error and the question, or asks why it failed when the text is empty. The person is asked again with the answer in <code>failure.reply</code>. Costs no retry and may be repeated.</li>
 <li><strong>Anything else</strong> is refused with a line on the run&#39;s output, and the question is asked again.</li>
 </ul>
-<p>Neither <code>feedback</code> nor <code>ask</code> starts a new session.</p>
+<p>Neither <code>feedback</code> nor <code>ask</code> starts a new session. Each is a turn of the agent step whose session it is: it takes that step&#39;s slots, as <a href="#format-named-agents-and-slots">Limits</a> says, and its tokens, changes and log records are that step&#39;s.</p>
 <h4 id="format-retries">Retries</h4>
 <ul>
 <li><code>max_retries</code> per loop, 3 by default. After that only <code>skip</code> and <code>stop</code> are offered.</li>
@@ -5865,6 +5865,7 @@ max_loops = 3</code></pre>
 <li>A step that names an agent takes its slot when it starts and gives it back when it settles, as any step does.</li>
 <li>Its session stays live between steps for as long as its lifetime (<code>step</code>, <code>item</code> or <code>run</code>) says, but holds no slot while idle.</li>
 <li>A step that resumes a live session waits for a free slot like any other step, then gets the same session, with its conversation. One step at a time uses a session.</li>
+<li>A person&#39;s <code>feedback</code> or <code>ask</code> on a failed gate takes the slots of the step whose session answers, waiting for them as that step would, within its time limit.</li>
 </ul>
 <h3 id="format-limits-across-looprail-steps">Limits across looprail steps</h3>
 <p>Limits are worked out per key before anything runs:</p>
