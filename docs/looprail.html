@@ -2120,9 +2120,10 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <h3 id="usage-limits">Usage limits</h3>
 <p>A usage or rate limit fails the step with the outcome <code>limited</code>. <code>on_fail</code> does not loop on it, and the step goes to its failover. A turn is <code>limited</code> when:</p>
 <ul>
-<li>the harness&#39;s error has the <code>errorKind</code> <code>rate_limit</code>, <code>overloaded</code>, <code>billing_error</code> or <code>account_on_hold</code>, or</li>
-<li>its message starts with <code>API Error: 429</code> or <code>API Error: 529</code>, or</li>
-<li>its last line starts like a limit notice, such as <code>You&#39;ve hit your limit</code>.</li>
+<li>the harness&#39;s error has the <code>errorKind</code> <code>rate_limit</code>, <code>overloaded</code>, <code>billing_error</code> or <code>account_on_hold</code>,</li>
+<li>its message starts with <code>API Error: 429</code> or <code>API Error: 529</code>,</li>
+<li>its last line starts like a limit notice, such as <code>You&#39;ve hit your limit</code>, or</li>
+<li>an HTTP provider answers <code>429</code>, or <code>403</code> with the code <code>upgrade_required</code> (see <a href="#format-providers">providers</a>).</li>
 </ul>
 <p>The last case applies to an error with no <code>errorKind</code>, and to a turn with any stop reason except <code>refusal</code>, <code>end_turn</code> included. claude-agent-acp sends a 529 with the kind <code>server_error</code>. An error that only mentions a 429, a quota or a rate limit further in is still a crash.</p>
 <h3 id="background-tasks">Background tasks</h3>
