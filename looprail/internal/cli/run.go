@@ -549,7 +549,8 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 	ctx, kill := context.WithCancelCause(ctx)
 	defer kill(nil)
 	ctl := &runControl{gate: &engine.Gate{}, kill: kill}
-	defer ctl.listen(dir, stderr)()
+	answers := &flow.Answers{}
+	defer ctl.listen(dir, answers, stderr)()
 	if c, ok := front.(controllable); ok {
 		c.SetControl(ctl.do)
 		defer c.SetControl(nil)
@@ -560,7 +561,8 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 		KindSlots: kindSlots(opts.kinds),
 		Gate:      ctl.gate,
 		Front:     front, Output: output,
-		Report: &tel.report,
+		Report:  &tel.report,
+		Answers: answers,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -745,13 +747,31 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	waiting, err := waitingOn(found, st)
+	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	if *asJSON {
-		return statusJSON(found, st, stdout, stderr)
+		return statusJSON(found, st, waiting, stdout, stderr)
 	}
 	var b bytes.Buffer
 	rundir.Format(&b, st)
+	rundir.Waiting(&b, found, waiting)
 	stdout.Write(b.Bytes())
 	return 0
+}
+
+// waitingOn is the questions the run in dir waits on: those its log has
+// open while a looprail process runs it, and none once nothing can take an
+// answer.
+func waitingOn(dir string, st rundir.State) ([]rundir.Question, error) {
+	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil {
+		return nil, nil
+	}
+	act, err := rundir.ReadActivity(dir)
+	return act.Open, err
 }
 
 func moreThanOne(flags ...bool) bool {
@@ -765,11 +785,13 @@ func moreThanOne(flags ...bool) bool {
 }
 
 // statusReport is what status --json prints: the record as state.json holds
-// it, and the checkpoint, null when the folder has none.
+// it, the checkpoint, null when the folder has none, and the questions the
+// run waits on while a looprail process runs it.
 type statusReport struct {
 	Version    string            `json:"version"`
 	State      rundir.State      `json:"state"`
 	Checkpoint *checkpointReport `json:"checkpoint"`
+	Waiting    []rundir.Question `json:"waiting"`
 }
 
 type checkpointReport struct {
@@ -777,8 +799,11 @@ type checkpointReport struct {
 	Finished []string  `json:"finished"`
 }
 
-func statusJSON(dir string, st rundir.State, stdout, stderr io.Writer) int {
-	report := statusReport{Version: version, State: st}
+func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout, stderr io.Writer) int {
+	report := statusReport{Version: version, State: st, Waiting: waiting}
+	if report.Waiting == nil {
+		report.Waiting = []rundir.Question{}
+	}
 	if report.State.Steps == nil {
 		report.State.Steps = []engine.StepState{}
 	}
