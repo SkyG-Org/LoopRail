@@ -35,6 +35,7 @@ const (
 // counts are recorded when the session ends and on a timer while it runs.
 type usage struct {
 	aliases *aliases
+	ticked  func()
 	stop    chan struct{}
 	done    chan struct{}
 	ended   sync.Once
@@ -59,12 +60,14 @@ type pendingCall struct {
 }
 
 // newUsage starts counting a session, recording every interval until end.
-func newUsage(a *aliases, every time.Duration) *usage {
+// ticked, when not nil, is called after each interval's record.
+func newUsage(a *aliases, every time.Duration, ticked func()) *usage {
 	if every <= 0 {
 		every = telemetryEvery
 	}
 	u := &usage{
 		aliases: a,
+		ticked:  ticked,
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
 		erred:   map[string]bool{},
@@ -90,6 +93,9 @@ func (u *usage) tick(every time.Duration) {
 		case <-t.C:
 			if u.record() {
 				telemetry.Flush()
+			}
+			if u.ticked != nil {
+				u.ticked()
 			}
 		}
 	}
