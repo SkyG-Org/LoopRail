@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
@@ -153,17 +155,21 @@ func (t *runTelemetry) runEnd(ctx context.Context, code int) telemetry.RunEndEve
 
 func (t *runTelemetry) outcome(ctx context.Context, code int) telemetry.Outcome {
 	started := t.report.Ran && slices.ContainsFunc(t.report.Steps, func(st engine.StepState) bool { return st.Status != engine.Pending })
-	switch {
-	case !started:
+	if !started {
 		return telemetry.OutcomeNotStarted
-	case code == 0:
-		return telemetry.OutcomePassed
-	case serverGone(ctx):
-		return telemetry.OutcomeInterrupted
-	case ctx.Err() != nil || t.report.Stopped:
+	}
+	end := endOf(ctx, t.report, code)
+	if end == rundir.EndFailed && t.report.Stopped {
 		return telemetry.OutcomeCancelled
 	}
-	return telemetry.OutcomeFailed
+	return telemetry.Outcome(end)
+}
+
+// endOf is how a run that returned code ended: as its record says, so the
+// record and telemetry never disagree, or by the same rule when the report
+// holds none.
+func endOf(ctx context.Context, report flow.Report, code int) string {
+	return cmp.Or(report.End, flow.End(ctx, code, serverGone(ctx)))
 }
 
 // exhausted says whether st, a step of s, failed with all its loops used: a

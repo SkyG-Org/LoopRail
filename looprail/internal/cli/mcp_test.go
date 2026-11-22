@@ -665,8 +665,8 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 	}
 }
 
-// A run stopped with its server, as when pi exits, ends failed with its
-// checkpoint: the next server must still be able to resume it.
+// A run stopped by a signal ends cancelled with its checkpoint, as its
+// record says: the next server must still be able to resume it.
 func TestMCPResumesARunThatEndedWithItsCheckpoint(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	shared := t.TempDir()
@@ -690,7 +690,7 @@ func TestMCPResumesARunThatEndedWithItsCheckpoint(t *testing.T) {
 		Runs []supervisor.Status `json:"runs"`
 	}
 	text := h.ok("get_looprail_status", map[string]any{}, &all)
-	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-stopped" || all.Runs[0].State != supervisor.Failed || !all.Runs[0].Resumable {
+	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-stopped" || all.Runs[0].State != supervisor.Cancelled || !all.Runs[0].Resumable {
 		t.Fatalf("runs %+v\n%s", all.Runs, text)
 	}
 	var st supervisor.Status

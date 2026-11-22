@@ -83,7 +83,7 @@ func TestWatchPrintsALinePerChange(t *testing.T) {
 				rec.Log().Step(c.step, 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "a record of " + c.step})
 				waitfor.WaitFor(t, c.step+" "+c.status, func() bool { return strings.Contains(w.out.String(), stepLine(c.step, c.status)) })
 			}
-			if err := rec.Finish(tc.exit); err != nil {
+			if err := rec.Finish(tc.exit, tc.name); err != nil {
 				t.Fatal(err)
 			}
 			if got := w.exit(t); got != tc.want {
@@ -124,10 +124,10 @@ func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
 		}
 		w.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: fmt.Sprintf("record %02d\nmore", i)})
 	}
-	if err := child.Finish(0); err != nil {
+	if err := child.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
-	if err := rec.Finish(0); err != nil {
+	if err := rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	var out lockedBuffer
@@ -215,7 +215,7 @@ func TestWatchShowsAPausedRun(t *testing.T) {
 	}
 	rec.Pause("")
 	waitfor.WaitFor(t, "the resume", func() bool { return strings.Contains(w.out.String(), "the run is resumed") })
-	if err := rec.Finish(0); err != nil {
+	if err := rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	w.exit(t)

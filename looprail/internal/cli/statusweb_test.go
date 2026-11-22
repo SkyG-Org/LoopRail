@@ -183,7 +183,7 @@ func openRecord(t *testing.T, dir string, st rundir.State) *statusRecord {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { rec.Finish(0) })
+	t.Cleanup(func() { rec.Finish(0, rundir.EndPassed) })
 	return &statusRecord{rec: rec, steps: st.Steps}
 }
 
@@ -249,7 +249,7 @@ func followARunToItsEnd(t *testing.T, flag string) {
 	if out, _ := probe["outputs"].(map[string]any); probe["kind"] != "shell" || out["verdict"] != "fine" {
 		t.Errorf("the looprail step's step %v", probe)
 	}
-	if err := child.rec.Finish(0); err != nil {
+	if err := child.rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	parent.set("checks", engine.Passed, nil)
@@ -264,7 +264,7 @@ func followARunToItsEnd(t *testing.T, flag string) {
 		t.Fatalf("status --web exited %d before the run finished", code)
 	default:
 	}
-	if err := parent.rec.Finish(0); err != nil {
+	if err := parent.rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.exit(t); got != 0 {
@@ -401,10 +401,10 @@ func TestStatusWebServesAFinishedRunsWholeTrail(t *testing.T) {
 		}
 		w.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: text})
 	}
-	if err := child.rec.Finish(0); err != nil {
+	if err := child.rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
-	if err := parent.rec.Finish(0); err != nil {
+	if err := parent.rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	hold := make(chan struct{})
@@ -503,7 +503,7 @@ func TestStatusWebFollowsAContinuedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	page.find(t, "the second session's last record", recordIs("command 06"))
-	if err := parent.rec.Finish(0); err != nil {
+	if err := parent.rec.Finish(0, rundir.EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.exit(t); got != 0 {
