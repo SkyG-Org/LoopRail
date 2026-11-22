@@ -254,4 +254,5 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0024: Outputs of a looprail](proposals/0024.md) | `proposals/0024` | `looprail://spec/proposals/0024` | An implemented feature proposal, since 0.2.0. |
 | [LRP-0025: The operator](proposals/0025.md) | `proposals/0025` | `looprail://spec/proposals/0025` | An implemented feature proposal, since 0.3.0. |
 | [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026` | `looprail://spec/proposals/0026` | A draft feature proposal. |
+| [LRP-0028: Switch llm rows on a usage limit](proposals/0028.md) | `proposals/0028` | `looprail://spec/proposals/0028` | A draft change proposal. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

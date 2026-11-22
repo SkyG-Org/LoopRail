@@ -38,7 +38,7 @@
     --banner-ink: #40200a;
     --banner-soft: #6b4012;
     --button: #b4470a;
-    --rails: rgba(176, 72, 8, 0.12);
+    --rails: rgba(176, 72, 8, 0.25);
     --bar: 3.5rem;
 }
 @media (prefers-color-scheme: dark) {
@@ -74,7 +74,7 @@
         --banner-ink: #ffe9c2;
         --banner-soft: #e6c595;
         --button: #f5912a;
-        --rails: rgba(245, 145, 42, 0.08);
+        --rails: rgba(245, 145, 42, 0.16);
     }
 }
 :root[data-theme="dark"] {
@@ -109,7 +109,7 @@
     --banner-ink: #ffe9c2;
     --banner-soft: #e6c595;
     --button: #f5912a;
-    --rails: rgba(245, 145, 42, 0.08);
+    --rails: rgba(245, 145, 42, 0.16);
 }
 * {
     box-sizing: border-box;
@@ -142,7 +142,7 @@ body::before {
     background: var(--rails);
     -webkit-mask: var(--rails-mask) center / cover no-repeat;
     mask: var(--rails-mask) center / cover no-repeat;
-    --rails-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1.8'/%3E%3C/filter%3E%3Cpath id='a' d='M-100 950C400 900 700 700 1000 560S1500 420 1700 380'/%3E%3Cpath id='b' d='M-100 120C400 180 800 60 1100 140S1500 280 1700 240'/%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='-200' y='-200' width='2000' height='1400'%3E%3Crect x='-200' y='-200' width='2000' height='1400' fill='white'/%3E%3Cg fill='none' stroke='black' stroke-width='14'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill='none' stroke='white' filter='url(%23f)'%3E%3Cg stroke-width='30' stroke-dasharray='3 17' opacity='0.6'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3Cg stroke-width='18' mask='url(%23g)'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    --rails-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1.3'/%3E%3C/filter%3E%3Cpath id='a' d='M-100 950C400 900 700 700 1000 560S1500 420 1700 380'/%3E%3Cpath id='b' d='M-100 120C400 180 800 60 1100 140S1500 280 1700 240'/%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='-200' y='-200' width='2000' height='1400'%3E%3Crect x='-200' y='-200' width='2000' height='1400' fill='white'/%3E%3Cg fill='none' stroke='black' stroke-width='14'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill='none' stroke='white' filter='url(%23f)'%3E%3Cg stroke-width='30' stroke-dasharray='3 17' opacity='0.6'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3Cg stroke-width='18' mask='url(%23g)'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 ::selection {
     background: var(--mark);
@@ -1599,6 +1599,14 @@ details.fields > summary:focus-visible {
 <li><a href="#format-examples-lrp-0026">Examples (LRP-0026)</a></li>
 <li><a href="#format-compatibility-lrp-0026">Compatibility (LRP-0026)</a></li>
 <li><a href="#format-open-questions-lrp-0026">Open questions (LRP-0026)</a></li>
+</ol>
+</li>
+<li><a href="#format-lrp-0028-switch-llm-rows-on-a-usage-limit">LRP-0028: Switch llm rows on a usage limit</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0028">Motivation (LRP-0028)</a></li>
+<li><a href="#format-specification-lrp-0028">Specification (LRP-0028)</a></li>
+<li><a href="#format-examples-lrp-0028">Examples (LRP-0028)</a></li>
+<li><a href="#format-compatibility-lrp-0028">Compatibility (LRP-0028)</a></li>
 </ol>
 </li>
 <li><a href="#format-changelog">Changelog</a>
@@ -4547,6 +4555,12 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <td><code>proposals/0026</code></td>
 <td><code>looprail://spec/proposals/0026</code></td>
 <td>A draft feature proposal.</td>
+</tr>
+<tr>
+<td><a href="#format-lrp-0028-switch-llm-rows-on-a-usage-limit">LRP-0028: Switch llm rows on a usage limit</a></td>
+<td><code>proposals/0028</code></td>
+<td><code>looprail://spec/proposals/0028</code></td>
+<td>A draft change proposal.</td>
 </tr>
 <tr>
 <td><a href="#format-changelog">Changelog</a></td>
@@ -11507,6 +11521,14 @@ stuck_after = &#34;unlimited&#34;</code></pre>
 <td></td>
 <td><code>proposals/0026</code></td>
 </tr>
+<tr>
+<td><a href="#format-lrp-0028-switch-llm-rows-on-a-usage-limit">LRP-0028</a></td>
+<td>Switch llm rows on a usage limit</td>
+<td>draft</td>
+<td>change</td>
+<td></td>
+<td><code>proposals/0028</code></td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -13768,7 +13790,112 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li>Whether <code>mcp</code> steps, which share <code>url</code> and <code>headers</code> with api steps, should get the same fields. This LRP keeps to the three kinds the issue names.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-lrp-0028-switch-llm-rows-on-a-usage-limit"><span>Next</span>LRP-0028: Switch llm rows on a usage limit</a></nav>
+</section>
+<section id="format-lrp-0028-switch-llm-rows-on-a-usage-limit" data-title="LRP-0028: Switch llm rows on a usage limit">
+<h2>LRP-0028: Switch llm rows on a usage limit</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LRP</td>
+<td>0028</td>
+</tr>
+<tr>
+<td>Author</td>
+<td>Ariel Sosnovsky</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>draft</td>
+</tr>
+<tr>
+<td>Type</td>
+<td>change</td>
+</tr>
+<tr>
+<td>Source</td>
+<td><code>looprail/internal/spec/lrp/proposals/0028-llm-usage-limit-switch.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0028">Motivation (LRP-0028)</h3>
+<p>Named agents list models in order so a coder can fall back when the first will not start (<a href="#format-lrp-0016-agents">LRP-0016</a>). Once a session is live, a usage, rate or billing limit fails the step and asks a person, even when a later row would run. <code>failover = &quot;agent&quot;</code> starts a new session that tries row 0 again, the exhausted one.</p>
+<p>The row list should keep the work going when the live model runs out of usage, and only then ask a person.</p>
+<h3 id="format-specification-lrp-0028">Specification (LRP-0028)</h3>
+<p>This LRP changes the meaning of a named agent's <code>llm</code> rows and of a usage-limit failure on an agent or agent-gate step. It adds no field. Detection of a usage-limit failure is unchanged (<a href="#format-lrp-0022-failure">LRP-0022</a>, Running a looprail): <code>errorKind</code> <code>rate_limit</code>, <code>overloaded</code>, <code>billing_error</code> or <code>account_on_hold</code>; a message that starts <code>API Error: 429</code> or <code>API Error: 529</code>; or a last line that starts like a limit notice. A crash that only mentions a quota further in is still a crash, and does not switch.</p>
+<h4 id="format-start-and-pin-lrp-0028">Start and pin (LRP-0028)</h4>
+<p>A session still starts on the first llm row that starts, in order. <code>--set @&lt;name&gt; llm=&lt;index&gt;</code> still pins one row for the run. A pinned agent never switches; a usage-limit failure on that row goes to failover as today. Exhaustion of that row is still recorded, so other agents skip it.</p>
+<h4 id="format-switching-lrp-0028">Switching (LRP-0028)</h4>
+<p>When a named-agent step's live session returns a usage-limit failure:</p>
+<ol>
+<li>The session closes.</li>
+<li>The live row is exhausted for the rest of the run. The key is the row as written: <code>provider</code>, <code>model</code>, and <code>command</code> when set. Every named agent in the run skips a row whose key matches an exhausted row, when starting a session and when switching.</li>
+<li>The next of this agent's rows that is not exhausted, that <code>LOOPRAIL_MODELS</code> allows, and that starts, is started, in list order. A row <code>LOOPRAIL_MODELS</code> refuses is skipped, as at start.</li>
+<li>That session is prompted with the original brief plus a note that the previous model hit a usage limit, in the same shape <code>failover = &quot;agent&quot;</code> uses for a failure. The new session has none of the previous session's conversation. Files already written on disk remain.</li>
+<li>The new session is the live session for the agent's remaining lifetime.</li>
+<li>If that turn is also a usage-limit failure, repeat from step 1.</li>
+</ol>
+<p>A turn that completes without a usage-limit failure is the step's result. Usage of every attempt is counted on the step.</p>
+<p>If no remaining row starts, the step fails as <code>limited</code> with the last usage-limit error. Only then do <code>on_fail</code> (which still does not loop on limited) and <code>failover</code> apply. The failure is <code>limited</code>, not a start failure, so <code>on_fail</code> does not loop.</p>
+<p>Switching is inside one run of the step. It counts toward neither <code>steps.&lt;name&gt;.loops</code> nor <code>max_retries</code>.</p>
+<h4 id="format-later-steps-and-failover-lrp-0028">Later steps and failover (LRP-0028)</h4>
+<p>A later step that names the agent starts on the first of its rows that is not exhausted and that starts. So a <code>lifetime = &quot;run&quot;</code> agent whose first row was limited on <code>code</code> starts a later step on the next row.</p>
+<p><code>failover = &quot;agent&quot;</code>, once every row of that agent is exhausted, starts no session; the failover fails as <code>limited</code> with the last error.</p>
+<h4 id="format-human-retry-lrp-0028">Human retry (LRP-0028)</h4>
+<p>A person's <code>retry</code> after a limited failure runs the last limited row again, lifting its exhaustion for that one attempt. If it is limited again, the row is exhausted again and any remaining non-exhausted rows of the agent are walked, then failover. A transient rate limit can succeed on retry; a quota that is still empty still walks away.</p>
+<h4 id="format-what-does-not-switch-lrp-0028">What does not switch (LRP-0028)</h4>
+<ul>
+<li>An inline agent, which has no llm list: a usage-limit failure goes to failover as today.</li>
+<li>A decision-model step's llm rows.</li>
+<li>A crash, a JSON mismatch, a gate rejection, or any failure that is not a usage-limit failure.</li>
+</ul>
+<h4 id="format-observability-lrp-0028">Observability (LRP-0028)</h4>
+<p>The implementing pull request updates:</p>
+<ul>
+<li><a href="#format-agents">Agents</a>: a session starts on the first row that starts, and stays on it until a usage-limit failure, then the next row.</li>
+<li><a href="#format-failure">Failure</a>: a usage-limit failure walks remaining llm rows before failover.</li>
+<li>Running a looprail, the usage-limits section, with the same rule.</li>
+<li>The <code>--std</code> <code>step</code> event: <code>model</code> is the live row; <code>session</code> names a usage-limit switch when the live session was replaced for that reason.</li>
+<li>The run log records each skipped row and why.</li>
+</ul>
+<h3 id="format-examples-lrp-0028">Examples (LRP-0028)</h3>
+<p>A coder that prefers Claude and falls back to Codex:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[agents.coder]
+lifetime = &#34;run&#34;
+
+[[agents.coder.llm]]
+provider = &#34;claude&#34;
+model = &#34;claude-opus-5-5&#34;
+
+[[agents.coder.llm]]
+provider = &#34;codex&#34;
+model = &#34;gpt-5.1-codex&#34;
+
+[[step.code]]
+kind = &#34;agent&#34;
+description = &#34;Implements the task.&#34;
+agent = { name = &#34;coder&#34; }
+brief = &#34;briefs/code.md&#34;
+
+[[step.review]]
+kind = &#34;agent-gate&#34;
+description = &#34;Reviews the change.&#34;
+needs = [&#34;code&#34;]
+agent = { name = &#34;coder&#34; }
+brief = &#34;briefs/review.md&#34;
+accept = &#34;accept&#34;</code></pre>
+<p>If <code>code</code>'s Claude turn hits a usage limit, looprail closes that session, marks <code>claude</code> / <code>claude-opus-5-5</code> exhausted, starts the Codex row, and prompts it with the code brief plus the usage-limit note. <code>review</code> then uses the Codex session. A second named agent whose first row is <code>claude</code> / <code>claude-opus-5-5</code> starts on its next row.</p>
+<p><code>--set @coder llm=0</code> keeps the coder on Claude. A usage limit on that row goes to failover. The reviewer, if it names <code>coder</code>, is also pinned; another agent with the same Claude row still skips it.</p>
+<h3 id="format-compatibility-lrp-0028">Compatibility (LRP-0028)</h3>
+<p>Every file that loads today still loads. A named agent with one llm row, an inline agent, and <code>--set @&lt;name&gt; llm=&lt;index&gt;</code> still go to failover on a usage limit. A named agent with two or more rows that hits a usage limit on an earlier row now continues on a later row instead of asking a person. That is the change. The implementing pull request is a MINOR spec bump.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0026-step-timeouts-and-retries"><span>Previous</span>LRP-0026: Step timeouts and retries</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
@@ -13809,7 +13936,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0026-step-timeouts-and-retries"><span>Previous</span>LRP-0026: Step timeouts and retries</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0028-switch-llm-rows-on-a-usage-limit"><span>Previous</span>LRP-0028: Switch llm rows on a usage limit</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
