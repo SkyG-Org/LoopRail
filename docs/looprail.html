@@ -197,9 +197,9 @@ a:hover {
 img.mark {
     width: 1.8rem;
     height: 1.8rem;
-    border-radius: 50%;
-    object-fit: cover;
-    box-shadow: 0 0 0 2px var(--gold);
+    border-radius: 0;
+    background: none;
+    object-fit: contain;
 }
 .face {
     width: 4.4rem;
@@ -1090,7 +1090,7 @@ details.fields > summary:focus-visible {
 <a class="skip" href="#content">Skip to content</a>
 <header class="bar">
 <button id="menu" class="icon" type="button" aria-label="Contents" aria-expanded="false">&#9776;</button>
-<a class="brand" href="#top"><img class="mark" src="data:image/jpeg;base64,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" alt="">LoopRail</a>
+<a class="brand" href="#top"><img class="mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K" alt="">LoopRail</a>
 <div class="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search this guide" aria-controls="results"><kbd>/</kbd>
 <div id="results" role="listbox" hidden></div></div>
 <a class="other" href="#quickstart">Quickstart</a>
@@ -1107,6 +1107,7 @@ details.fields > summary:focus-visible {
 <li><a href="#quickstart">Quickstart</a>
 <ol class="sub">
 <li><a href="#quickstart-before-you-start">Before you start</a></li>
+<li><a href="#quickstart-write-the-file">Write the file</a></li>
 <li><a href="#quickstart-check-the-file">Check the file</a></li>
 <li><a href="#quickstart-run-it-in-a-terminal">Run it in a terminal</a></li>
 <li><a href="#quickstart-run-it-as-a-program">Run it as a program</a></li>
@@ -1667,15 +1668,62 @@ details.fields > summary:focus-visible {
 </section>
 <section id="quickstart" data-title="Quickstart">
 <h2>Quickstart</h2>
-<p>This page runs one small <a href="#glossary-looprail">looprail</a>, <code>tidy</code>, from the repo's <a href="#examples">examples</a>: first in a terminal, then as a program would. It formats a folder of Go code, then has an agent check the result. The file itself is explained in <a href="#how-a-looprail-runs">How a looprail runs</a>.</p>
 <h3 id="quickstart-before-you-start">Before you start</h3>
 <ul>
-<li><strong>looprail</strong>, from the <a href="#install">install guide</a>.</li>
-<li><strong>Go</strong>, for <code>gofmt</code>, which the first step runs.</li>
-<li><strong>Claude Code's ACP adapter</strong>, <code>claude-agent-acp</code>, signed in. It is the <a href="#glossary-harness">harness</a> of the second step.</li>
-<li><strong>A clone of this repo</strong>, so the example files are there. Run every command below from its top folder.</li>
+<li>
+<p><strong>looprail</strong>, from the <a href="#install">install guide</a>.</p>
+</li>
+<li>
+<p><a href="https://agentcommunicationprotocol.dev"><strong>ACP Capable Harness</strong></a>, Looprails relies heavily on the <a href="https://agentcommunicationprotocol.dev">ACP Protocol</a> for integration with other harnesses. Here are some out-of-the-box harnesses or adapters you will want to have:</p>
+<ul>
+<li><a href="https://github.com/agentclientprotocol/claude-agent-acp">Claude ACP Adapter</a></li>
+<li><a href="https://github.com/agentclientprotocol/codex-acp">Codex ACP Adapter</a></li>
+<li><a href="https://github.com/svkozak/pi-acp">Pi ACP Adapter</a></li>
+<li><a href="https://goose-docs.ai/">Goose</a></li>
+<li><a href="https://docs.x.ai/build/cli/headless-scripting#acp">Grok Agent Stdio</a></li>
 </ul>
-<p><code>looprail doctor docs/examples/tidy/tidy.toml</code> checks that the harness starts and offers the model the file names.</p>
+</li>
+<li>
+<p>Run <code>looprail install</code> or <code>looprail install --global</code> these will install the MCP server and a helpful skill to get all your agents to know about Looprails natively.</p>
+</li>
+</ul>
+<h3 id="quickstart-write-the-file">Write the file</h3>
+<p>Write up (or get an agent to write one) your first looprail!</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml"># tidy.toml
+[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;tidy&#34;
+description = &#34;Formats a folder, then has an agent check the result.&#34;
+
+[inputs.static]
+target = {
+  type = &#34;string&#34;,
+  description = &#34;The folder to tidy.&#34;,
+  min_length = 1
+}
+
+[[step.format]]
+kind = &#34;shell&#34;
+description = &#34;Runs the formatter over the folder.&#34;
+run = [&#34;gofmt -w {{ inputs.target }}&#34;]
+
+[[step.check]]
+kind = &#34;agent-gate&#34;
+description = &#34;An agent reads the change and accepts it when it is clean.&#34;
+needs = [&#34;format&#34;]
+agent = {
+  command = [&#34;claude-agent-acp&#34;],
+  model = &#34;sonnet&#34;
+}
+brief = &#34;briefs/check.md&#34;
+accept = &#34;clean&#34;</code></pre>
+<pre role="figure" aria-label="md code"><code class="language-md"># briefs/check.md
+
+The Go files in `{{ inputs.target }}` were just formatted with `gofmt -w`.
+
+Read them, and change nothing. Look for what a formatter cannot fix: unused imports, names that do not follow Go&#39;s conventions, and comments that no longer match the code.
+
+End your reply with a JSON object whose `verdict` is `clean` when you found nothing, and `dirty` when you found something. Say what you found before the JSON.</code></pre>
 <h3 id="quickstart-check-the-file">Check the file</h3>
 <pre><code>looprail validate docs/examples/tidy/tidy.toml</code></pre>
 <p>It prints <code>docs/examples/tidy/tidy.toml is valid</code> and exits 0. Nothing runs. A broken file lists each error by field and exits 2, as in <a href="#validate">validate</a>.</p>
@@ -2776,7 +2824,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <ul>
 <li>It is not a step: it is outside the step order and has no <code>on_fail</code>.</li>
 <li>The run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.</li>
-<li>One operator covers a run and every looprail step in it.</li>
+<li>One operator covers a run and every looprail step in it, and it is the top file's. An <code>[operator]</code> table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as <a href="#format-how-the-operator-runs">the spec</a> says.</li>
 <li>It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first.</li>
 <li>When it fails, the run records <code>operator.failed</code>, the status shows why, and the failure's question stands as it did without it.</li>
 </ul>
@@ -8118,7 +8166,7 @@ run = [&#34;true&#34;]</code></pre>
 <p>An operator is one more agent in a run. It watches the run, writes a short note after each step, investigates each failure, recommends an answer, can propose a fix as a new step, answers a person's questions, and reflects on the loop when the run ends. It proposes; a person decides. It never answers a question, cancels or resumes on its own.</p>
 <p>A file opts in with a top-level <code>[operator]</code> table, and a file without it has no operator. Nothing is added to a step: the operator sees every step the same way, and every event wakes it.</p>
 <h4 id="format-operator-fields">Operator fields</h4>
-<p>Written as <code>[operator]</code>. The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.</p>
+<p>Written as <code>[operator]</code>. The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget. Only the top run's file's table runs; a looprail a looprail step runs keeps its table for when it is run on its own.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -8244,7 +8292,8 @@ run = [&#34;make test&#34;]</code></pre>
 <li>It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run's events and does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.</li>
 <li>It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.</li>
 <li>It is not a step and has no <code>on_fail</code>. When it fails, the run writes one <code>operator.failed</code> event, the status shows it, and the failure question stands as it would without an operator (see <a href="#format-failure">Failure</a>).</li>
-<li>One operator covers a run and every looprail step in it. A looprail a looprail step runs may have an <code>[operator]</code> table, and loads with it, but only the top run's operator ever runs.</li>
+<li>One operator covers a run and every looprail step in it, however deep: the one the <code>[operator]</code> table of the top run's file declares.</li>
+<li>A looprail a looprail step runs may have an <code>[operator]</code> table, and loads with it, but that table never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.</li>
 <li>It never investigates the failure of a fix step it proposed.</li>
 <li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything the run writes, so from everything the operator reads.</li>
 </ul>
@@ -13333,7 +13382,8 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <li>Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, the operator's <code>give_up</code> is called for it with what it has so far.</li>
 <li>It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run's events; it does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.</li>
 <li>It takes one turn at a time. Events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.</li>
-<li>It is not a step and has no <code>on_fail</code>. When it fails, the run writes one <code>operator.failed</code> event, the status shows it, and the failure question stands as it does today. It never investigates the failure of a fix step it proposed, and one operator covers a run and every looprail step in it: a child looprail starts none of its own.</li>
+<li>It is not a step and has no <code>on_fail</code>. When it fails, the run writes one <code>operator.failed</code> event, the status shows it, and the failure question stands as it does today. It never investigates the failure of a fix step it proposed.</li>
+<li>One operator covers a run and every looprail step in it, however deep: the one the <code>[operator]</code> table of the top run's file declares. A child looprail, one a looprail step runs, starts none of its own. Its <code>[operator]</code> table is checked at load but never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.</li>
 <li>Secrets are handled as today: <code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything the run writes, so from everything the operator reads.</li>
 </ul>
 <h4 id="format-what-it-does-on-each-event-lrp-0025">What it does on each event (LRP-0025)</h4>

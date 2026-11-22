@@ -1,15 +1,62 @@
 # Your first looprail
 
-This page runs one small [looprail](glossary.md#looprail), [`tidy`](examples/tidy/tidy.toml), from the repo's [examples](examples.md): first in a terminal, then as a program would. It formats a folder of Go code, then has an agent check the result. The file itself is explained in [How a looprail runs](../README.md#how-a-looprail-runs).
-
 ## Before you start
 
 - **looprail**, from the [install guide](looprail-install.md).
-- **Go**, for `gofmt`, which the first step runs.
-- **Claude Code's ACP adapter**, `claude-agent-acp`, signed in. It is the [harness](glossary.md#harness) of the second step.
-- **A clone of this repo**, so the example files are there. Run every command below from its top folder.
+- [**ACP Capable Harness**](https://agentcommunicationprotocol.dev), Looprails relies heavily on the [ACP Protocol](https://agentcommunicationprotocol.dev) for integration with other harnesses. Here are some out-of-the-box harnesses or adapters you will want to have:
 
-`looprail doctor docs/examples/tidy/tidy.toml` checks that the harness starts and offers the model the file names.
+  - [Claude ACP Adapter](https://github.com/agentclientprotocol/claude-agent-acp)
+  - [Codex ACP Adapter](https://github.com/agentclientprotocol/codex-acp)
+  - [Pi ACP Adapter](https://github.com/svkozak/pi-acp)
+  - [Goose](https://goose-docs.ai/)
+  - [Grok Agent Stdio](https://docs.x.ai/build/cli/headless-scripting#acp)
+
+- Run `looprail install` or `looprail install --global` these will install the MCP server and a helpful skill to get all your agents to know about Looprails natively.
+
+## Write the file
+
+Write up (or get an agent to write one) your first looprail!
+
+```toml
+# tidy.toml
+[metadata]
+spec_version = "0.1.0"
+name = "tidy"
+description = "Formats a folder, then has an agent check the result."
+
+[inputs.static]
+target = {
+  type = "string",
+  description = "The folder to tidy.",
+  min_length = 1
+}
+
+[[step.format]]
+kind = "shell"
+description = "Runs the formatter over the folder."
+run = ["gofmt -w {{ inputs.target }}"]
+
+[[step.check]]
+kind = "agent-gate"
+description = "An agent reads the change and accepts it when it is clean."
+needs = ["format"]
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
+brief = "briefs/check.md"
+accept = "clean"
+```
+
+```md
+# briefs/check.md
+
+The Go files in `{{ inputs.target }}` were just formatted with `gofmt -w`.
+
+Read them, and change nothing. Look for what a formatter cannot fix: unused imports, names that do not follow Go's conventions, and comments that no longer match the code.
+
+End your reply with a JSON object whose `verdict` is `clean` when you found nothing, and `dirty` when you found something. Say what you found before the JSON.
+```
 
 ## Check the file
 
@@ -76,10 +123,10 @@ The [stdio protocol](../looprail/PROTOCOL.md) lists every event and reply, and t
 
 ## Next
 
-| To | Read |
-| -- | ---- |
-| See a coder, checks and a review loop | [Worked examples](examples.md) |
-| Write your own looprail | [The format](spec/README.md) |
-| Watch and answer a run in a browser | [In a browser](running.md#in-a-browser) |
-| Let an agent run looprails | [Let an agent run looprails](looprail-install.md#let-an-agent-run-looprails) |
-| Look a word up | [Glossary](glossary.md) |
+| To                                    | Read                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| See a coder, checks and a review loop | [Worked examples](examples.md)                                               |
+| Write your own looprail               | [The format](spec/README.md)                                                 |
+| Watch and answer a run in a browser   | [In a browser](running.md#in-a-browser)                                      |
+| Let an agent run looprails            | [Let an agent run looprails](looprail-install.md#let-an-agent-run-looprails) |
+| Look a word up                        | [Glossary](glossary.md)                                                      |

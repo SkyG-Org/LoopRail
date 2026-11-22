@@ -8,6 +8,7 @@ This page covers the looprails in `.agents/looprails/`, which do the work on thi
 - Their shell steps call only `looprail-dev`. [Development](development.md#environment) says when to re-enter the shell.
 - Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
 - The coder agents keep one session per ticket or task, with `lifetime = "item"`, and wave-implement's fixer one per run. The other agents get one per step.
+- Each turns on an [operator](operator.md) that runs on Haiku, or on Grok 4.5 when Haiku does not start. A run gets only the operator of the file it was started from.
 
 ```
 looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/named-agents"}'
