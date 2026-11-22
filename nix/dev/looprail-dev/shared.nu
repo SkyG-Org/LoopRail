@@ -103,6 +103,28 @@ export def failure-dir [top: path] { $top | path join .tmp checks }
 
 export def findings-file [top: path] { $top | path join .tmp review findings.md }
 
+export def tests-failure-file [top: path] { $top | path join .tmp tests.failure }
+
+# The checkout's own temp folder, which `task init` makes: on disk under the
+# user's cache folder rather than in the /tmp tmpfs, and short enough for
+# Chromium's socket path, one per checkout.
+export def scratch-dir [top: path] {
+  let cache = $env.XDG_CACHE_HOME? | default ($env.HOME | path join .cache)
+  $cache | path join lrt ($top | hash md5 | str substring 0..7)
+}
+
+# Points TMPDIR and GOTMPDIR at the scratch folder of the checkout the command
+# runs in, when `task init` made one.
+export def --env use-scratch-dir [] {
+  let top = ^git rev-parse --show-toplevel | complete
+  if $top.exit_code != 0 { return }
+  let dir = scratch-dir ($top.stdout | str trim)
+  if ($dir | path exists) {
+    $env.TMPDIR = $dir
+    $env.GOTMPDIR = $dir
+  }
+}
+
 # The branch as one folder name: every run of characters other than letters,
 # digits, dots, dashes and underscores becomes a dash, with no dashes or dots
 # at either end, so feature/123/live-trace becomes feature-123-live-trace.

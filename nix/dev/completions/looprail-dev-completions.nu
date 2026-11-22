@@ -42,6 +42,9 @@ export extern "looprail-dev task init" [
   task: string
   --feedback: string
 ]
+export extern "looprail-dev task failures" [
+  --exit-code
+]
 export extern "looprail-dev review" []
 export extern "looprail-dev review findings" [
   --clear

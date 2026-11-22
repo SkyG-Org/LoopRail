@@ -35,13 +35,14 @@ def affected-packages [] {
 #   affected  go test of the packages the branch's changes reach
 #   race      go test -race of the affected packages
 #   all       go test ./... with -count=1, so nothing comes from the cache
-#             (--failure-file also saves a failure's output to .tmp/tests.failure)
+#             (--failure-file also saves a failure's output to .tmp/tests.failure,
+#             which stays until go test passes, so a run that dies keeps it)
 export def "main test" [
   mode: string = "unit"
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)
-  --failure-file # all mode: on failure also write the output to .tmp/tests.failure, which a pass removes
+  --failure-file # all mode: write the output to .tmp/tests.failure, which only a pass removes
   ...pkgs: string # go packages instead of the mode's own selection
 ] {
   let extra = [
@@ -68,8 +69,10 @@ export def "main test" [
         ^go test -count=1 ...$extra ...$sel
         return
       }
-      let file = root | path join .tmp tests.failure
+      let file = tests-failure-file (root)
       mkdir ($file | path dirname)
+      # Written first, so a run that dies before go test ends still fails the gate.
+      $"tests: go test -count=1 ($sel | str join ' ') did not finish\n" | save --raw --force $file
       let result = ^go test -count=1 ...$extra ...$sel | complete
       print --no-newline $result.stdout
       print --stderr --no-newline $result.stderr
