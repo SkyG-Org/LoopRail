@@ -2121,6 +2121,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>A step on a model that is not listed fails before its harness starts.</li>
 <li>A step that names no model gets the first on the list.</li>
 <li>A model a person picks must be on the list too.</li>
+<li>On a claude-agent-acp row, the list is checked against the versioned id as written, not the alias the session selects.</li>
 <li>A server&#39;s <code>env</code> names variables of looprail&#39;s environment to pass on, so their values stay out of the array.</li>
 </ul>
 
@@ -2321,6 +2322,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>env.NAME</code> comes last in its <code>--set</code>, because the value may contain a comma. Each variable takes its own flag.</li>
 <li><code>PATH</code>, <code>PWD</code> and names starting with <code>LOOPRAIL_</code> are refused.</li>
 <li>A step that names a named agent takes no <code>model</code> or <code>command</code> of its own.</li>
+<li><code>--set @&lt;agent&gt; model=</code> takes a versioned Claude id, <code>claude-opus-5-5</code> or <code>opus-5-5</code>, on a claude-agent-acp row. See <a href="#format-agents">named agents</a>.</li>
 <li><code>looprail validate --set ...</code> checks the sets without running anything.</li>
 <li>The checkpoint does not record the <code>--set</code>s, so a continue may pass different ones.</li>
 <li>looprail writes no <code>env.*</code> value into the run folder.</li>
@@ -9434,7 +9436,7 @@ max_parallel = 4</code></pre>
 <tr><td><code>input</code></td><td>string</td><td>One line on what the step is given.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, from 0. Absent for a step that does not run per item.</td></tr>
 <tr><td><code>loops</code></td><td>integer</td><td>How many times the step has run, counting the one in flight.</td></tr>
-<tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step.</td></tr>
+<tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as <code>claude-agent-acp claude-opus-5-5</code>.</td></tr>
 <tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise.</td></tr>
 <tr><td><code>output</code></td><td>string</td><td>One line on what the step produced.</td></tr>
 <tr><td><code>retry</code></td><td>integer</td><td>Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops.</td></tr>
