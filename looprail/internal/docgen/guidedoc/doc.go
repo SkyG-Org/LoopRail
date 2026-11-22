@@ -5,6 +5,7 @@ package guidedoc
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ const (
 	telemetryMD  = "../docs/telemetry.md"
 	pageFile     = "../docs/looprail.html"
 	installFile  = "../docs/looprail-install.md"
-	iconFile     = "../assets/looprails.jpg"
+	iconFile     = "../assets/looprails.svg"
 	examplesDir  = "../docs/examples"
 	picturesDir  = "../assets/diagrams"
 )
@@ -335,13 +336,13 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	}
 	add("Stdio protocol", append([]lrinfo.Block{{ID: "protocol", Title: "The stdio protocol", HTML: protoIntro}}, protoBlocks...))
 
-	picture, err := os.ReadFile(iconFile)
+	logo, err := os.ReadFile(iconFile)
 	if err != nil {
 		return nil, err
 	}
-	large, err := lrinfo.Picture(picture, 480)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", iconFile, err)
+	icon := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(logo)
+	if icon != render.Favicon {
+		return nil, fmt.Errorf("%s differs from internal/front/render/v2/favicon.svg, the icon the binary embeds: copy one over the other", iconFile)
 	}
 	ids := map[string]bool{}
 	for _, b := range blocks {
@@ -356,8 +357,8 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 		Title:   "LoopRail guide",
 		Brand:   "LoopRail",
 		Lead:    lead,
-		Icon:    render.Favicon,
-		Picture: large,
+		Icon:    icon,
+		Picture: icon,
 		Starts:  starts,
 		Bar:     bar,
 		Nav:     nav,

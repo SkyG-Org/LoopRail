@@ -10,7 +10,7 @@ generator = "./cmd/looprail-gen"
 page_sources = [
   "README.md", "docs/quickstart.md", "docs/glossary.md", "docs/examples.md", "docs/examples",
   "docs/running.md", "docs/cli.md", "docs/operator.md", "docs/run-folder.md",
-  "docs/looprail-install.md", "docs/telemetry.md", "assets/diagrams", "assets/looprails.jpg",
+  "docs/looprail-install.md", "docs/telemetry.md", "assets/diagrams", "assets/looprails.svg",
   "looprail/PROTOCOL.md", "looprail/MCP.md", "looprail/go.mod", "looprail/go.sum",
   "looprail/cmd/looprail-gen", "looprail/internal/docgen", "looprail/internal/spec",
   "looprail/internal/agent/harness/recipes.go", "looprail/internal/run/kinds/shell.go",
@@ -84,5 +84,5 @@ web = [
 "docs/examples/" = ["looprail/internal/docgen/guidedoc", "looprail/internal/docgen/specdoc"]
 "docs/spec/" = ["looprail/internal/cli"]
 "README.md" = ["looprail/internal/docgen/guidedoc"]
-"assets/looprails.jpg" = ["looprail/internal/docgen/guidedoc"]
+"assets/looprails.svg" = ["looprail/internal/docgen/guidedoc"]
 "assets/diagrams/" = ["looprail/internal/docgen/guidedoc"]

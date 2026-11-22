@@ -153,7 +153,7 @@ export def write-sums [dir: path] {
 
 # The release's text: the LoopRails picture at COMMIT, then the notes.
 export def release-body [repo: string, commit: string, notes: string] {
-  $"![LoopRails]\(($repo)/raw/($commit)/assets/looprails.jpg\)\n\n($notes)"
+  $"![LoopRails]\(($repo)/raw/($commit)/assets/looprails.svg\)\n\n($notes)"
 }
 
 # Publish the GitHub release looprail-<version> on HEAD, with the binaries.
