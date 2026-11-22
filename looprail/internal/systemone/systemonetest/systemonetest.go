@@ -35,7 +35,6 @@ type Reply struct {
 	Body   string
 }
 
-// Call is one request the server received.
 type Call struct {
 	Method        string
 	Path          string
@@ -128,7 +127,6 @@ func (s *Server) FailModel(model string, reply Reply) {
 	s.modelFailures[model] = reply
 }
 
-// Calls returns every request so far, oldest first.
 func (s *Server) Calls() []Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -143,7 +141,6 @@ func (s *Server) InFlight() int {
 	return s.inFlight
 }
 
-// MaxInFlight returns the most calls handled at once.
 func (s *Server) MaxInFlight() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -159,7 +156,6 @@ func (s *Server) Hold() {
 	}
 }
 
-// Release lets the held calls go on and ends Hold.
 func (s *Server) Release() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -2,6 +2,7 @@ package spec
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -51,6 +52,12 @@ func TestMetadataRules(t *testing.T) {
 		{"name at the top and no metadata", "name = \"x\"\ndescription = \"d\"\n" + metaStep, "metadata", "metadata-required", "is required"},
 		{"no metadata and no name", "description = \"d\"\n" + metaStep, "metadata", "metadata-required", "is required"},
 		{"no metadata at all", metaStep, "metadata", "metadata-required", "is required"},
+		{"no metadata and a type error", "name = \"x\"\n" + strings.Replace(metaStep, `run = ["true"]`, `run = "true"`, 1), "metadata", "metadata-required", "is required"},
+		{"newer major and a type error", meta(name, `spec_version = "1.0.0"`, `owner = 1`) + strings.Replace(metaStep, `run = ["true"]`, `run = "true"`, 1), "metadata.spec_version", "spec-major", "this file is spec 1.0.0"},
+		{"too new and a fraction", meta(name, `spec_version = "0.3.0"`) + metaStep + "max_loops = 2.5\n", "metadata.spec_version", "spec-too-new", "this file needs spec 0.3.0"},
+		{"same major and a type error", meta(name, `spec_version = "0.1.0"`) + strings.Replace(metaStep, `run = ["true"]`, `run = "true"`, 1), "step.a.run", "toml-type", "is a string"},
+		{"wrong value in metadata", meta(name, `spec_version = 1`) + metaStep, "metadata.spec_version", "toml-type", ""},
+		{"syntax error and no metadata", "name = \n" + metaStep, "", "toml-syntax", ""},
 	} {
 		_, err := parse(t, tt.text)
 		var errs Errors
@@ -78,6 +85,9 @@ func TestMetadataRulesJSON(t *testing.T) {
 		{"name at the top", `{"name": "x", ` + step + `}`, "metadata", "metadata-required"},
 		{"no metadata", `{` + step + `}`, "metadata", "metadata-required"},
 		{"unknown key", `{"metadata": {"spec_version": "0.1.0", "name": "x", "owner": "me"}, ` + step + `}`, "metadata.owner", "metadata-unknown-key"},
+		{"no metadata and a type error", `{"step": {"a": {"kind": "shell", "description": "Runs a.", "run": "true"}}}`, "metadata", "metadata-required"},
+		{"newer major and a type error", `{"metadata": {"spec_version": "1.0.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": "true"}}}`, "metadata.spec_version", "spec-major"},
+		{"same major and a type error", `{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": "true"}}}`, "step.a.run", "toml-type"},
 	} {
 		_, err := Parse([]byte(tt.text), Source{JSON: true})
 		var errs Errors
@@ -88,6 +98,15 @@ func TestMetadataRulesJSON(t *testing.T) {
 		if !hasError(errs, tt.field, tt.rule) {
 			t.Errorf("%s: %v, want %s from %s", tt.name, errs, tt.field, tt.rule)
 		}
+	}
+}
+
+func TestConfigKeys(t *testing.T) {
+	if !slices.Equal(configKeys, []string{"enable_nix"}) {
+		t.Errorf("config keys %v; a field of Config needs a toml tag", configKeys)
+	}
+	if !slices.Equal(metadataKeys, []string{"spec_version", "name", "description"}) {
+		t.Errorf("metadata keys %v", metadataKeys)
 	}
 }
 
