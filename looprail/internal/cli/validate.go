@@ -40,7 +40,7 @@ func validateCmd(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("validate", stderr)
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	sets := spec.Sets{}
-	parseSets := setFlag(fs, sets)
+	parseSets := setFlag(fs, sets, nil)
 	args, err := pairSets(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)

@@ -39,11 +39,13 @@ type runOptions struct {
 	limits map[string]int
 	kinds  map[string]int
 	sets   spec.Sets
-	path   string
-	inputs string
-	mode   flow.Mode
-	force  bool
-	redo   []string
+	// setFiles are the --set-file paths, read once the flags are parsed.
+	setFiles []string
+	path     string
+	inputs   string
+	mode     flow.Mode
+	force    bool
+	redo     []string
 	// picked is the bare name the person chose a file for.
 	picked string
 	// loaded is the looprail when it was already read, as it may not be
@@ -108,7 +110,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		opts.kinds[kind] = n
 		return err
 	})
-	parseSets := setFlag(fs, opts.sets)
+	parseSets := setFlag(fs, opts.sets, &opts.setFiles)
 	args, err := pairSets(args)
 	if err != nil {
 		return opts, err
@@ -164,18 +166,40 @@ const (
 	setArgs = 2
 )
 
-// setFlag takes each --set as it is, and the func it returns parses them
-// into sets once the flags are parsed. The flag package would print a value
-// it refuses in full, and an env value may be a secret.
-func setFlag(fs *flag.FlagSet, sets spec.Sets) func() error {
-	var raw []string
+// setFlag takes each --set and --set-file as it is, and the func it returns
+// parses them into sets once the flags are parsed, in the order they were
+// given, a later one winning. The flag package would print a value it
+// refuses in full, and an env value may be a secret. Each --set-file's path
+// is added to files, when it is not nil.
+func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
+	type given struct{ set, file string }
+	var raw []given
 	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION (repeatable)", func(s string) error {
-		raw = append(raw, s)
+		raw = append(raw, given{set: s})
+		return nil
+	})
+	fs.Func("set-file", "`path` read --sets from a JSON file, {\"step\": [\"key=V,...\", ...]}, so a secret env value stays out of the arguments (repeatable)", func(s string) error {
+		switch s {
+		case "":
+			return errors.New("name a file")
+		case "-":
+			return errors.New("stdin carries the looprail or the answers; pass a file, or a pipe as /dev/fd/<n>")
+		}
+		raw = append(raw, given{file: s})
+		if files != nil {
+			*files = append(*files, s)
+		}
 		return nil
 	})
 	return func() error {
-		for _, s := range raw {
-			step, text, _ := strings.Cut(s, setSep)
+		for _, g := range raw {
+			if g.file != "" {
+				if err := addSetFile(sets, g.file); err != nil {
+					return err
+				}
+				continue
+			}
+			step, text, _ := strings.Cut(g.set, setSep)
 			a, err := spec.ParseSet(step, text)
 			if err != nil {
 				return err
@@ -184,6 +208,22 @@ func setFlag(fs *flag.FlagSet, sets spec.Sets) func() error {
 		}
 		return nil
 	}
+}
+
+// addSetFile adds the sets of the --set-file at path to sets.
+func addSetFile(sets spec.Sets, path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("--set-file: %w", err)
+	}
+	file, err := spec.ParseSetFile(data)
+	if err != nil {
+		return fmt.Errorf("--set-file %s: %w", path, err)
+	}
+	for step, a := range file {
+		sets.Add(step, a)
+	}
+	return nil
 }
 
 // pairSets joins each --set and the two arguments after it, the step and

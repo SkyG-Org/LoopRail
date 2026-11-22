@@ -5,9 +5,9 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
-looprail doctor [--json] [--set step|*|@agent key=V,...]... [looprail]
-looprail validate [--json] [--set step|@agent key=V,...]... looprail
+looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
+looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>
@@ -65,7 +65,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 
 `validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.
 
-- `--set`, for steps and `@agent`, is checked against the file, and its errors are listed too.
+- `--set` and `--set-file`, for steps and `@agent`, are checked against the file, and their errors are listed too.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
 - A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`.
 - A warning for a file a looprail step runs starts with that file's path.
