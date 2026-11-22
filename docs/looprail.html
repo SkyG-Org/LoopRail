@@ -1838,14 +1838,15 @@ looprail install --global   # your home directory</code></pre>
 <tbody>
 <tr><td>Claude Code</td><td><code>.mcp.json</code></td><td><code>~/.claude.json</code></td><td><code>.claude/skills/</code></td></tr>
 <tr><td>Codex</td><td><code>.codex/config.toml</code></td><td><code>$CODEX_HOME/config.toml</code></td><td><code>.agents/skills/</code></td></tr>
-<tr><td>Grok</td><td><code>.grok/config.toml</code></td><td><code>$GROK_HOME/config.toml</code></td><td><code>.claude/skills/</code></td></tr>
+<tr><td>Grok</td><td><code>.grok/config.toml</code></td><td><code>$GROK_HOME/config.toml</code></td><td><code>.grok/skills/</code>, global <code>$GROK_HOME/skills/</code></td></tr>
 <tr><td>goose</td><td>none</td><td><code>~/.config/goose/config.yaml</code></td><td><code>.agents/skills/</code></td></tr>
 <tr><td>pi</td><td><code>.pi/mcp.json</code></td><td><code>&lt;agent-dir&gt;/mcp.json</code></td><td><code>.agents/skills/</code></td></tr>
 </tbody>
 </table></div>
 <ul>
 <li><strong>Defaults.</strong> <code>$CODEX_HOME</code> is <code>~/.codex</code> and <code>$GROK_HOME</code> is <code>~/.grok</code> when unset. pi&#39;s <code>&lt;agent-dir&gt;</code> is <code>$PI_CODING_AGENT_DIR</code>, or <code>~/.pi/agent</code>.</li>
-<li><strong>Grok&#39;s entry</strong> is a <code>[mcp_servers.looprail]</code> table, as Codex&#39;s is.</li>
+<li><strong>Grok&#39;s entry</strong> is a <code>[mcp_servers.looprail]</code> table, as Codex&#39;s is. In Grok, a project <code>.grok/config.toml</code> wins over <code>~/.grok/config.toml</code>.</li>
+<li><strong>Grok&#39;s skill</strong> goes in Grok&#39;s own skills folder, so it does not rely on Grok reading <code>.claude/skills/</code> through its Claude compatibility switch. Grok&#39;s user guide (<code>07-mcp-servers.md</code> and <code>08-skills.md</code>) is where these paths were checked.</li>
 <li><strong>Finding Grok.</strong> <code>install</code> writes for Grok only when it finds <code>grok</code> on <code>PATH</code> or its folder (<code>$GROK_HOME</code> or <code>~/.grok/</code>). Otherwise it says <code>Grok not found, skipped</code> (the <code>skipped</code> list in <code>--json</code>). pi is found the same way (<a href="#install-pi">below</a>).</li>
 <li><strong>Project scope</strong> runs <code>looprail</code> from <code>PATH</code>, so start the harness from the project root.</li>
 <li><strong>From your home directory,</strong> a project config can also be the global one: Codex&#39;s <code>~/.codex/config.toml</code>, Grok&#39;s <code>~/.grok/config.toml</code>. <code>install</code> leaves it to <code>install --global</code>, and says so.</li>
@@ -1890,8 +1891,9 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <p>In pi, the extension:</p>
 <ul>
 <li>registers the <code>looprail mcp</code> server for the session, unless an <code>mcp.json</code> entry of that name exists</li>
+<li>runs once when both a project and a global install are loaded: the other copy steps aside</li>
 <li>shows active runs and their steps above the editor, in at most 16 lines, and counts them in the footer, as in <code>lr: 1 running · 1 needs input</code></li>
-<li>follows the runs the looprail tools report, and unfinished runs in the runs folder (<code>LOOPRAIL_RUN_DIR</code>, by default <code>.tmp/agents/looprail/runs</code>) that changed in the last 15 minutes</li>
+<li>follows the runs the looprail tools report, and unfinished runs in the runs folder (<code>LOOPRAIL_RUN_DIR</code>, by default <code>.tmp/agents/looprail/runs</code>) that changed in the last 15 minutes, or that wait for an answer, however old the question, while the looprail process named in their <code>run.lock</code> lives</li>
 <li>draws <code>start_looprail</code>, <code>resume_looprail</code> and <code>get_looprail_status</code> calls as step tables, and <code>cancel_looprail</code> and <code>provide_looprail_input</code> as one line each</li>
 <li>tells the model when a run it started or resumed in this session ends, so it need not long-poll <code>get_looprail_status</code></li>
 <li>tells you and the model when a run asks a question. The model asks you in the chat, then answers with <code>provide_looprail_input</code></li>
