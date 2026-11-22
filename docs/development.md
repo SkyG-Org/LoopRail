@@ -109,6 +109,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | The marked copies in `README.md` and `docs/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
 | `docs/looprail.html` | The user docs, the diagrams in `assets/diagrams/` and the files above, laid out by `internal/docgen/guidedoc` and drawn by `lrinfo`. `looprail-dev gen pages` writes only this page |
 
+- Run `looprail-dev gen pages --watch` to build `docs/looprail.html` and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. Run it before you push.
 - The generator writes every page of `docs/spec/` and removes one it no longer writes. Add a new page to Git, and commit a removed one.
 - `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when a file is stale. The first also fails on a missing or extra page of `docs/spec/`.
