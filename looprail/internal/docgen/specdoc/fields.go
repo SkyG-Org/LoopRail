@@ -89,6 +89,10 @@ var tables = map[string]tableInfo{
 	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
 	"item":     {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
+	"looprail-output": {
+		Title: "Looprail output", Where: "`[outputs.<name>]`",
+		Desc: "A value the looprail hands back to the looprail step that runs it, taken from one of its steps.",
+	},
 }
 
 var anyScalar = map[string]any{"type": []string{"string", "number", "boolean"}}
@@ -135,6 +139,10 @@ var fields = map[string]field{
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
+	"outputs": {
+		Key: "name", Def: "looprail-output",
+		Desc: "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](#looprail-outputs).",
+	},
 	"config": {Desc: "Settings for the whole file. See [Config](#config)."},
 
 	"config.enable_nix": {Desc: "Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
@@ -434,6 +442,17 @@ var fields = map[string]field{
 		Schema: map[string]any{"minProperties": 1},
 	},
 	"input.items": {Desc: "Inputs cannot be lists, so they have no items.", Not: "only a list has items"},
+
+	"looprail-output.description": {
+		Required: true,
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+		Desc:     "One sentence on what the output holds. The calling step shows it as one of its outputs.",
+	},
+	"looprail-output.from": {
+		Required: true,
+		Desc:     "The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed.",
+	},
 
 	"override.match": {
 		Required: true, Key: "field",

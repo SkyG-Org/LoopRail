@@ -52,6 +52,7 @@ func validate(f *File) Errors {
 	for _, s := range f.Steps {
 		v.refs(s)
 	}
+	v.fileOutputs()
 	return v.errs
 }
 
@@ -199,8 +200,8 @@ func (v *validator) choices(s *Step) {
 }
 
 // HasOutputs tells whether a step of the kind may declare outputs. A human
-// or decision-model step's outputs are set by its kind, and a looprail step
-// has none.
+// or decision-model step's outputs are set by its kind, and a looprail
+// step's are the [outputs] of the looprail it runs.
 func HasOutputs(kind string) bool {
 	return kind != KindDecisionModel && kind != KindHuman && kind != KindLooprail
 }
