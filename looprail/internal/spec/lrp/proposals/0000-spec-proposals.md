@@ -59,7 +59,7 @@ The generator writes each LRP and guide into the spec's pages, with an index of 
 - a `since` that names an LRP that is missing, or is neither implemented nor accepted;
 - a `since` whose version differs from the LRP's `since`;
 - a `spec.Version` lower than the highest `since`;
-- an LRP that supersedes itself, or one whose status is not `superseded`;
+- an LRP that supersedes itself, or names in `supersedes` an LRP whose status is not `superseded`;
 - a `superseded` LRP that no LRP names in `supersedes`;
 - a breaking LRP whose guide does not list it;
 - a guide that lists an LRP that is not breaking, or whose `migration` is another version;
