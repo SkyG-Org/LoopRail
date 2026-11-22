@@ -1,0 +1,446 @@
+package oprun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+)
+
+// The reasons a turn ran out of its budget.
+var (
+	errTurnTime   = errors.New("the turn ran out of time")
+	errTurnTokens = errors.New("the investigation ran out of tokens")
+)
+
+// turnResult is what a turn left: its last message, what its tools
+// journalled, what it spent, and, for an investigation, the response.
+type turnResult struct {
+	text    string
+	entries []operator.Entry
+	tokens  engine.Tokens
+	seconds float64
+	// ranOut says why the budget ended the turn, nil when it did not.
+	ranOut error
+	// cancelled is a turn whose caller or run stopped waiting for it.
+	cancelled bool
+	// err is an error of the operator itself, which stops it.
+	err      error
+	response *engine.OperatorResponse
+}
+
+// open starts the operator's session.
+func (o *Operator) open(ctx context.Context) error {
+	o.turnMu.Lock()
+	defer o.turnMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, o.turnLimit)
+	defer cancel()
+	if err := os.MkdirAll(o.folder.Root(), 0o755); err != nil {
+		return err
+	}
+	stderr, err := os.OpenFile(filepath.Join(o.folder.Root(), "harness.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	s, err := kinds.StartOutside(ctx, kinds.OutsideSpec{
+		File: o.cfg.File, Agent: o.cfg.File.Operator.Agent, Name: "operator", Cwd: o.cwd, RunDir: o.dir,
+		Servers: []harness.MCPServer{operator.ToolServer(o.cfg.Self, o.dir)},
+		Thought: func(text string) { o.hear("thought", text, true) },
+		Message: func(text string) { o.hear("message", text, true) },
+		Tool:    func(text string) { o.hear("tool", text, false) },
+		OnTool: func(e harness.ToolEvent) {
+			if e.State == harness.ToolEnded || e.State == harness.ToolFailed {
+				if t := o.current(); t != nil {
+					t.read()
+				}
+			}
+		},
+		OnContext: func(used int) {
+			if t := o.current(); t != nil && t.tokens > 0 && used > t.tokens {
+				t.cancel(errTurnTokens)
+			}
+		},
+		Stderr: stderr,
+	})
+	if err != nil {
+		stderr.Close()
+		return fmt.Errorf("the operator's agent: %w", err)
+	}
+	o.sess, o.stderr = s, stderr
+	return nil
+}
+
+func (o *Operator) closeSession() {
+	o.turnMu.Lock()
+	defer o.turnMu.Unlock()
+	if o.sess != nil {
+		o.sess.Close()
+		o.stderr.Close()
+		o.sess, o.stderr = nil, nil
+	}
+}
+
+func (o *Operator) current() *turnState {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.cur
+}
+
+func (o *Operator) setCurrent(t *turnState) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.cur = t
+}
+
+func (o *Operator) hear(kind, text string, chunk bool) {
+	if t := o.current(); t != nil {
+		t.tr.add(kind, text, chunk)
+	}
+}
+
+// take runs j as one turn of the session: it holds the operator's slot,
+// makes turns/<n>/ with the prompt, marks the turn current before sending
+// it, and reads the journal as each tool call ends and as the turn ends.
+func (o *Operator) take(ctx context.Context, j *job) turnResult {
+	o.turnMu.Lock()
+	defer o.turnMu.Unlock()
+	if o.sess == nil {
+		return turnResult{err: errStopped}
+	}
+	if j.ctx != nil {
+		var stop context.CancelFunc
+		ctx, stop = context.WithCancel(ctx)
+		defer stop()
+		defer context.AfterFunc(j.ctx, stop)()
+	}
+	if o.cfg.Slots != nil {
+		release, err := o.cfg.Slots.Acquire(ctx, LimitKey)
+		if err != nil {
+			return turnResult{cancelled: true}
+		}
+		defer release()
+	}
+	turn, err := o.folder.NewTurn(j.kind)
+	if err != nil {
+		return turnResult{err: err}
+	}
+	dir := o.folder.TurnDir(turn.N)
+	prompt := o.sess.Hide(o.brief() + "\n" + j.prompt)
+	if err := os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
+		return turnResult{err: err}
+	}
+	journal, err := o.folder.Journal(turn.N)
+	if err != nil {
+		return turnResult{err: err}
+	}
+	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), o.sess.Hide)
+	if err != nil {
+		return turnResult{err: err}
+	}
+	defer tr.close()
+	if err := o.folder.SetCurrent(turn); err != nil {
+		return turnResult{err: err}
+	}
+	tctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	t := &turnState{o: o, j: j, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: o.sess.Hide}
+	o.setCurrent(t)
+	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
+	start := time.Now()
+	reply, err := o.sess.Prompt(tctx, prompt)
+	limit.Stop()
+	o.setCurrent(nil)
+	t.read()
+	res := turnResult{text: o.sess.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(),
+		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}}
+	cause := context.Cause(tctx)
+	switch {
+	case errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens):
+		res.ranOut = cause
+	case ctx.Err() != nil:
+		res.cancelled = true
+	case err != nil:
+		res.err = fmt.Errorf("turn %d: %w", turn.N, err)
+	case j.tokens > 0 && res.tokens.In+res.tokens.Out > j.tokens && !concluded(res.entries):
+		res.ranOut = errTurnTokens
+	}
+	return res
+}
+
+// concluded says the entries hold a respond or a give_up.
+func concluded(entries []operator.Entry) bool {
+	return slices.ContainsFunc(entries, func(e operator.Entry) bool {
+		return e.Kind == operator.EntryResponse || e.Kind == operator.EntryGiveUp
+	})
+}
+
+// settle records how a turn ended: give_up for one that ran out, and the
+// investigation with its tokens, time and verdict, whose response it
+// builds.
+func (o *Operator) settle(j *job, res turnResult) turnResult {
+	if res.cancelled || res.err != nil {
+		return res
+	}
+	gaveUp := slices.ContainsFunc(res.entries, func(e operator.Entry) bool { return e.Kind == operator.EntryGiveUp })
+	if res.ranOut != nil && !gaveUp {
+		o.emit(engine.OperatorEvent{Kind: engine.OperatorGaveUp, Step: j.step, Item: j.item, Verdict: engine.VerdictGiveUp,
+			Text: "no answer: " + res.ranOut.Error() + journalSoFar(res.entries), Tokens: &res.tokens, Seconds: res.seconds})
+	}
+	if j.kind != operator.TurnInvestigation {
+		return res
+	}
+	res.response = o.response(j.q, res)
+	text := res.response.WhatHappened
+	if res.response.Verdict == engine.VerdictGiveUp {
+		text = "no answer: " + text
+	}
+	o.emit(engine.OperatorEvent{Kind: engine.OperatorInvestigation, Step: j.step, Item: j.item, Verdict: res.response.Verdict,
+		Text: text, Tokens: &res.tokens, Seconds: res.seconds})
+	return res
+}
+
+// journalSoFar says what a turn that ran out had journalled.
+func journalSoFar(entries []operator.Entry) string {
+	if len(entries) == 0 {
+		return "; it journalled nothing"
+	}
+	kinds := make([]string, len(entries))
+	for i, e := range entries {
+		kinds[i] = string(e.Kind)
+	}
+	return "; it journalled " + strings.Join(kinds, ", ")
+}
+
+// response builds an investigation's response from its journal: its
+// sections when it responded within its budget, else no answer with what
+// it looked at.
+func (o *Operator) response(q *engine.Question, res turnResult) *engine.OperatorResponse {
+	r := &engine.OperatorResponse{Verdict: engine.VerdictGiveUp}
+	var resp *operator.Response
+	var give *operator.GiveUp
+	var rec *operator.Recommendation
+	fix := 0
+	for _, e := range res.entries {
+		switch e.Kind {
+		case operator.EntryResponse:
+			resp = e.Response
+		case operator.EntryGiveUp:
+			give = e.GiveUp
+		case operator.EntryAnswer:
+			rec = e.Answer
+		case operator.EntryFixProposal:
+			fix = e.Proposal.N
+		case operator.EntryAccessRequest:
+			r.AccessMissing = append(r.AccessMissing, engine.AccessRequest{What: e.Access.What, Why: e.Access.Why})
+		}
+	}
+	switch {
+	case res.ranOut != nil:
+		r.WhatHappened = fmt.Sprintf("The investigation was stopped before it ended: %v.", res.ranOut)
+	case give != nil:
+		r.WhatHappened = "The investigation found no answer."
+	case resp == nil:
+		r.WhatHappened = "The investigation ended its turn without a response."
+	default:
+		r.Verdict, r.WhatHappened, r.LikelyCause, r.Confidence = engine.VerdictAnswer, resp.WhatHappened, resp.LikelyCause, resp.HowSure
+		if resp.WouldHelp != "" {
+			r.WouldHelp = []string{resp.WouldHelp}
+		}
+		if resp.Fix != 0 {
+			fix = resp.Fix
+		}
+		if rec == nil && resp.Answer != "" {
+			rec = &operator.Recommendation{Choice: resp.Answer, Feedback: resp.Feedback}
+		}
+	}
+	if give != nil {
+		r.LookedAt, r.RuledOut, r.WouldHelp = give.LookedAt, give.RuledOut, append(r.WouldHelp, give.WouldHelp...)
+	}
+	if r.Verdict != engine.VerdictAnswer {
+		return r
+	}
+	if fix != 0 {
+		if p, err := o.folder.ReadProposal(fix); err == nil {
+			r.Fix = &engine.FixProposal{Number: fix, Kind: string(p.Kind), Description: p.Description, Commands: p.Commands, Brief: p.Brief}
+		}
+	}
+	if rec != nil && (q != nil && slices.Contains(q.Choices, rec.Choice) || rec.Choice == engine.ActionFix && r.Fix != nil) {
+		r.Recommended = &engine.Recommendation{Choice: rec.Choice, Text: rec.Feedback, Evidence: rec.Evidence}
+	}
+	return r
+}
+
+// answerText is the answer to a person's question: its respond sections,
+// or its last message.
+func answerText(res turnResult) string {
+	for _, e := range slices.Backward(res.entries) {
+		if e.Kind != operator.EntryResponse {
+			continue
+		}
+		r := e.Response
+		var b strings.Builder
+		section := func(head, text string) {
+			if strings.TrimSpace(text) != "" {
+				fmt.Fprintf(&b, "## %s\n\n%s\n\n", head, strings.TrimSpace(text))
+			}
+		}
+		section("What happened", r.WhatHappened)
+		section("Likely cause", strings.TrimSpace(r.LikelyCause+" "+parens(r.HowSure)))
+		section("Recommended answer", strings.TrimSpace(r.Answer+" "+r.Feedback))
+		section("What else would help", r.WouldHelp)
+		return b.String()
+	}
+	return res.text
+}
+
+func parens(s string) string {
+	if s == "" {
+		return ""
+	}
+	return "(" + s + ")"
+}
+
+// reflectionText is a reflection's last message, with the loop changes it
+// proposed that the message does not already hold.
+func reflectionText(res turnResult) string {
+	var b strings.Builder
+	b.WriteString(strings.TrimSpace(res.text))
+	for _, e := range res.entries {
+		if e.Kind != operator.EntryLoopChange || strings.Contains(res.text, strings.TrimSpace(e.LoopChange.Diff)) {
+			continue
+		}
+		fmt.Fprintf(&b, "\n\n## Proposed loop change\n\n%s\n\n```diff\n%s\n```", e.LoopChange.Reason, strings.TrimRight(e.LoopChange.Diff, "\n"))
+	}
+	return b.String()
+}
+
+// turnState is the turn in progress, as the session's hooks reach it.
+type turnState struct {
+	o       *Operator
+	j       *job
+	journal *operator.Journal
+	tr      *transcript
+	cancel  context.CancelCauseFunc
+	tokens  int
+	hide    func(string) string
+
+	mu      sync.Mutex
+	offset  int64
+	entries []operator.Entry
+}
+
+// read records the entries the tools journalled since the last read.
+func (t *turnState) read() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	entries, next, err := t.journal.Since(t.offset)
+	t.offset = next
+	if err != nil {
+		t.tr.add("looprail", "reading the journal: "+err.Error(), false)
+	}
+	for _, e := range entries {
+		t.entries = append(t.entries, e)
+		if ev, ok := t.event(e); ok {
+			t.o.emit(ev)
+		}
+	}
+}
+
+func (t *turnState) all() []operator.Entry {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.entries)
+}
+
+// event is the operator event a journal entry records, when it records
+// one.
+func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
+	hide := t.hide
+	switch e.Kind {
+	case operator.EntryNote:
+		text := e.Note.Text
+		if len(e.Note.Issues) > 0 {
+			text += " Issues: " + strings.Join(e.Note.Issues, "; ")
+		}
+		return engine.OperatorEvent{Kind: engine.OperatorNote, Step: e.Note.Step, Text: hide(text)}, true
+	case operator.EntryScriptWritten:
+		return engine.OperatorEvent{Kind: engine.OperatorScript, Step: t.j.step, Item: t.j.item, Text: "wrote script " + e.Script.Name}, true
+	case operator.EntryScriptRun:
+		return engine.OperatorEvent{Kind: engine.OperatorScript, Step: t.j.step, Item: t.j.item, Text: fmt.Sprintf("ran script %s (run %d)", e.Script.Name, e.Script.Run)}, true
+	case operator.EntryFixProposal:
+		text := fmt.Sprintf("proposed fix %d", e.Proposal.N)
+		if p, err := t.o.folder.ReadProposal(e.Proposal.N); err == nil {
+			text += ": " + p.Description
+		}
+		return engine.OperatorEvent{Kind: engine.OperatorProposal, Step: t.j.step, Item: t.j.item, Text: hide(text)}, true
+	case operator.EntryGiveUp:
+		text := "no answer"
+		if len(e.GiveUp.WouldHelp) > 0 {
+			text += ": would help: " + strings.Join(e.GiveUp.WouldHelp, "; ")
+		}
+		return engine.OperatorEvent{Kind: engine.OperatorGaveUp, Step: t.j.step, Item: t.j.item, Verdict: engine.VerdictGiveUp, Text: hide(text)}, true
+	}
+	return engine.OperatorEvent{}, false
+}
+
+// transcript writes what a turn's session said and did to its turn folder,
+// a block at a time, with the secrets hidden.
+type transcript struct {
+	mu    sync.Mutex
+	f     *os.File
+	hide  func(string) string
+	kind  string
+	block strings.Builder
+}
+
+func newTranscript(path string, hide func(string) string) (*transcript, error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return nil, err
+	}
+	return &transcript{f: f, hide: hide}, nil
+}
+
+// add adds a chunk of a block of kind, or, when chunk is false, a line of
+// its own.
+func (t *transcript) add(kind, text string, chunk bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.f == nil {
+		return
+	}
+	if kind != t.kind || !chunk {
+		t.flush()
+	}
+	t.kind = kind
+	t.block.WriteString(text)
+	if !chunk {
+		t.flush()
+	}
+}
+
+// flush writes the block so far. t.mu must be held.
+func (t *transcript) flush() {
+	if t.block.Len() > 0 {
+		fmt.Fprintf(t.f, "### %s\n\n%s\n\n", t.kind, strings.TrimRight(t.hide(t.block.String()), "\n"))
+		t.block.Reset()
+	}
+}
+
+func (t *transcript) close() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.flush()
+	t.f.Close()
+	t.f = nil
+}

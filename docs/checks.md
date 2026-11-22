@@ -64,10 +64,12 @@ A contract test checks that an outside tool still behaves as looprail expects.
 | `TestACPContractGrok`    | `grok agent stdio`   |
 | `TestACPContractGoose`   | `goose acp`          |
 | `TestACPContractPi`      | `pi-acp`             |
+| `TestACPContractClaudeServerTools` | `claude-agent-acp` |
 
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
-- The claude test also sends one prompt, to a fake Anthropic API. The others call no model.
+- The claude tests also send one prompt, to a fake Anthropic API. The others call no model.
+- `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 

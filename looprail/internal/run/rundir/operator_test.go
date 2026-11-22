@@ -72,6 +72,9 @@ func TestOperatorEventsAreRecords(t *testing.T) {
 	if op := st.Operator; op.State != OperatorFailed || op.Error != "the harness exited" {
 		t.Errorf("a failed operator's state %+v", op)
 	}
+	if rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Text: "too late"}) {
+		t.Error("a finished record took an operator event")
+	}
 	recs, err := logs.Tail(dir, 10)
 	if err != nil || len(recs) != 5 {
 		t.Fatalf("records %+v %v", recs, err)
