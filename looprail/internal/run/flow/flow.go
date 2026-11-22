@@ -201,16 +201,6 @@ func (l *last) get() []engine.StepState {
 	return l.steps
 }
 
-// finished is when the step last ended, zero when it has not.
-func (l *last) finished(step string) time.Time {
-	for _, s := range l.get() {
-		if s.Name == step && s.Finished != nil {
-			return *s.Finished
-		}
-	}
-	return time.Time{}
-}
-
 // SetupError is a run that could not start: exit 2, before any step.
 type SetupError struct {
 	Err error
@@ -338,7 +328,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Tally:     tally,
 		Pool:      pool,
 		Within:    cfg.Within,
-		Attention: &recorded{a: cfg.Front, rec: rec, track: track, answers: cfg.Answers, resolved: rec.Resolution, failed: ended.finished},
+		Attention: &recorded{a: cfg.Front, rec: rec, track: track, answers: cfg.Answers},
 		Limits:    cfg.Limits,
 		Observer:  obs,
 		RunDir:    cfg.Dir,
@@ -487,16 +477,13 @@ func (o observers) Live(step string, item *int, kind engine.LiveKind, text strin
 
 // recorded writes each question, its revisions and its answer into the run
 // record, and takes the answer from the front end or from answers, which
-// ever comes first. It reports how each failure question was resolved to
-// resolved, with the answer reaching the engine as the run moving again,
-// and failed telling when the step failed.
+// ever comes first. The engine reports how each failure was resolved, to
+// the record's Resolution.
 type recorded struct {
-	a        engine.Attention
-	rec      *rundir.Record
-	track    *tracker
-	answers  *Answers
-	resolved func(engine.Resolution)
-	failed   func(step string) time.Time
+	a       engine.Attention
+	rec     *rundir.Record
+	track   *tracker
+	answers *Answers
 
 	mu sync.Mutex
 	// revised holds the latest revision of each open question, by id.
@@ -506,7 +493,6 @@ type recorded struct {
 func (r *recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	id := r.rec.Question(q)
 	r.track.asked.Add(1)
-	asked := time.Now()
 	answer, err := r.answer(ctx, id, q)
 	r.mu.Lock()
 	if rq, ok := r.revised[id]; ok {
@@ -517,7 +503,6 @@ func (r *recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, e
 	if err == nil {
 		r.rec.Answer(id, q, answer)
 		r.track.answered(answer)
-		r.resolve(q, asked, answer)
 	}
 	return answer, err
 }
@@ -567,31 +552,4 @@ func (r *recorded) Revise(q engine.Question) {
 	if rv, ok := r.a.(engine.Reviser); ok {
 		rv.Revise(q)
 	}
-}
-
-// resolve reports the resolution of the failure question q, when a moves
-// the run on: retry, skip or feedback with text, as q offers them, or stop.
-func (r *recorded) resolve(q engine.Question, asked time.Time, a engine.Answer) {
-	if q.Failure == nil || r.resolved == nil {
-		return
-	}
-	action := a.Action
-	switch {
-	case a.Stops():
-		action = engine.ActionStop
-	case !slices.Contains(q.Choices, action):
-		return
-	case action == engine.ActionFeedback && strings.TrimSpace(a.Text) != "":
-	case action != engine.ActionRetry && action != engine.ActionSkip:
-		return
-	}
-	now := time.Now()
-	res := engine.Resolution{Step: q.Step, Item: q.Item, Failed: r.failed(q.Step), Asked: asked, Answered: now, Moving: now, Answer: action}
-	if res.Failed.IsZero() || res.Failed.After(asked) {
-		res.Failed = asked
-	}
-	if op := q.Failure.Operator; op != nil && op.Recommended != nil {
-		res.Recommended = op.Recommended.Choice
-	}
-	r.resolved(res)
 }

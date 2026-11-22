@@ -45,7 +45,7 @@ var errNoSession = errors.New("the agent's session is no longer live")
 // summaryWait is how long n's own agent may take to summarise its failure:
 // zero when the failure would not reach a person, or n runs no agent.
 func (r *run) summaryWait(n *node) time.Duration {
-	if !isAgent(n.step) || !r.asks(n) {
+	if !isAgent(n.step) || n.fixOf != nil || !r.asks(n) {
 		return 0
 	}
 	return cmp.Or(r.e.SummaryWait, DefaultSummaryWait)
