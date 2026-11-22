@@ -21,6 +21,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -68,6 +69,22 @@ type TUI struct {
 	live   map[string]*live
 	seq    uint64
 	liveAt time.Time
+	// asks are the questions Ask holds open, by the name the screen gives
+	// them, so Revise can reach them.
+	asks map[string]*asking
+	// op is what the screen shows of the run's operator.
+	op opView
+	// handle is the run's operator, which a person can ask and have reflect;
+	// nil for none. opCtx ends what is asked of it when the screen ends.
+	handle   operator.Handle
+	opCtx    context.Context
+	opCancel context.CancelFunc
+	// questioning is set while the next line typed is a question to the
+	// operator, when prog does not draw the screen.
+	questioning bool
+	// readKey reads one key once the run ended, nil when stdin is not a
+	// terminal.
+	readKey func() (string, error)
 }
 
 // New starts reading lines from in. title heads the screen, with version at
@@ -81,6 +98,7 @@ func New(in io.Reader, out io.Writer, title, version string) *TUI {
 	if inOK && outOK && IsTerminal(inF) && IsTerminal(outF) {
 		t.color, t.drawn = os.Getenv("NO_COLOR") == "", true
 		t.prog = tea.NewProgram(newModel(t.color), tea.WithInput(inF), tea.WithOutput(outF), tea.WithAltScreen(), tea.WithoutSignalHandler())
+		t.readKey = func() (string, error) { return readKey(inF, outF) }
 		go func() {
 			t.prog.Run()
 			close(t.eof)
@@ -104,9 +122,23 @@ func (t *TUI) read(in io.Reader) {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
+		text := strings.TrimSpace(sc.Text())
 		t.mu.Lock()
-		if t.want != nil {
-			t.want <- strings.TrimSpace(sc.Text())
+		switch {
+		case t.questioning:
+			t.questioning = false
+			t.askOperator(text)
+		case t.handle != nil && strings.HasPrefix(text, operatorKey):
+			// A line that starts with the key is a question to the operator,
+			// never an answer, so asking it holds no question up.
+			if question := strings.TrimSpace(strings.TrimPrefix(text, operatorKey)); question != "" {
+				t.askOperator(question)
+			} else {
+				t.questioning = true
+				t.opShow(nil)
+			}
+		case t.want != nil:
+			t.want <- text
 			t.want = nil
 		}
 		t.mu.Unlock()
@@ -153,6 +185,13 @@ func (t *TUI) refresh() {
 
 // line takes the prompt, shows it and returns the next line typed.
 func (t *TUI) line(ctx context.Context, prompt string) (string, error) {
+	return t.lineOf(ctx, func() promptMsg { return promptMsg{text: prompt} }, nil)
+}
+
+// lineOf takes the prompt, shows it and returns the next line typed. Each
+// time changed receives, the prompt is shown again as prompt now makes it,
+// keeping what is being typed. prompt is called with t.mu held.
+func (t *TUI) lineOf(ctx context.Context, prompt func() promptMsg, changed <-chan struct{}) (string, error) {
 	select {
 	case t.turn <- struct{}{}:
 	case <-ctx.Done():
@@ -160,11 +199,12 @@ func (t *TUI) line(ctx context.Context, prompt string) (string, error) {
 	}
 	defer func() { <-t.turn }()
 	if t.prog != nil {
-		return t.ask(ctx, prompt)
+		return t.ask(ctx, prompt, changed)
 	}
 	ch := make(chan string, 1)
 	t.mu.Lock()
-	t.prompt, t.want = prompt, ch
+	t.prompt, t.want = prompt().text, ch
+	drain(changed)
 	t.showPrompt()
 	t.mu.Unlock()
 	defer func() {
@@ -172,33 +212,61 @@ func (t *TUI) line(ctx context.Context, prompt string) (string, error) {
 		t.prompt, t.want = "", nil
 		t.mu.Unlock()
 	}()
+	for {
+		select {
+		case l := <-ch:
+			return l, nil
+		case <-changed:
+			t.mu.Lock()
+			t.prompt = prompt().text
+			t.showPrompt()
+			t.mu.Unlock()
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-t.eof:
+			return "", errClosed
+		}
+	}
+}
+
+// drain takes a change already signalled, which the prompt about to be
+// shown holds.
+func drain(changed <-chan struct{}) {
 	select {
-	case l := <-ch:
-		return l, nil
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case <-t.eof:
-		return "", errClosed
+	case <-changed:
+	default:
 	}
 }
 
 // ask shows the prompt under the screen prog draws and returns the line
 // typed at it.
-func (t *TUI) ask(ctx context.Context, prompt string) (string, error) {
+func (t *TUI) ask(ctx context.Context, prompt func() promptMsg, changed <-chan struct{}) (string, error) {
 	ch := make(chan string, 1)
-	t.prog.Send(promptMsg{text: prompt, reply: ch})
-	select {
-	case l := <-ch:
+	send := func() {
 		t.mu.Lock()
-		t.notes = nil
-		t.refresh()
+		msg := prompt()
+		drain(changed)
 		t.mu.Unlock()
-		return l, nil
-	case <-ctx.Done():
-		t.prog.Send(promptMsg{})
-		return "", ctx.Err()
-	case <-t.eof:
-		return "", errClosed
+		msg.reply = ch
+		t.prog.Send(msg)
+	}
+	send()
+	for {
+		select {
+		case l := <-ch:
+			t.mu.Lock()
+			t.notes = nil
+			t.refresh()
+			t.mu.Unlock()
+			return l, nil
+		case <-changed:
+			send()
+		case <-ctx.Done():
+			t.prog.Send(promptMsg{})
+			return "", ctx.Err()
+		case <-t.eof:
+			return "", errClosed
+		}
 	}
 }
 
@@ -347,8 +415,38 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 		}
 		t.mu.Unlock()
 	}()
+	a := &asking{q: q, changed: make(chan struct{}, 1)}
+	t.mu.Lock()
+	if t.asks == nil {
+		t.asks = map[string]*asking{}
+	}
+	t.asks[name] = a
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		if t.asks[name] == a {
+			delete(t.asks, name)
+		}
+		t.mu.Unlock()
+	}()
+	text, err := t.lineOf(ctx, func() promptMsg { return t.questionPrompt(name, a.q) }, a.changed)
+	if err != nil {
+		return engine.Answer{}, err
+	}
+	t.mu.Lock()
+	q = a.q
+	t.mu.Unlock()
+	return choose(q.Choices, text), nil
+}
+
+// questionPrompt is the prompt that asks q, which the screen names name:
+// the question or the failure, the operator's response to it, and the
+// choices, and the fix step's command or brief to edit when it offers fix.
+func (t *TUI) questionPrompt(name string, q engine.Question) promptMsg {
 	prompt := fmt.Sprintf("%s asks: %s\n", name, q.Ask)
+	var response *engine.OperatorResponse
 	if q.Failure != nil {
+		response = q.Failure.Operator
 		prompt = fmt.Sprintf("%s failed: %s\n", name, q.Failure.Error)
 		if q.Failure.Output != "" {
 			prompt += strings.TrimRight(q.Failure.Output, "\n") + "\n"
@@ -365,29 +463,37 @@ func (t *TUI) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 		if q.Failure.SessionError != "" {
 			prompt += q.Failure.SessionError + "\n"
 		}
+		for _, l := range OperatorLines(response) {
+			prompt += l + "\n"
+		}
 	}
+	var edit string
 	if len(q.Choices) > 0 {
-		prompt += "Choose " + strings.Join(q.Choices, ", ") + ", or type an answer.\n"
+		prompt += "Choose " + strings.Join(markRecommended(q.Choices, response), ", ") + ", or type an answer.\n"
 		if slices.Contains(q.Choices, engine.ActionFeedback) {
 			prompt += "Type feedback: and your feedback to send it to the agent that did the work and run the step again.\n"
 		}
 		if slices.Contains(q.Choices, engine.ActionAsk) {
 			prompt += "Type ask: and your question to ask the agent that did the work.\n"
 		}
+		if fix := fixOf(response); fix != nil && slices.Contains(q.Choices, engine.ActionFix) {
+			prompt += fixHint(fix, t.prog != nil)
+			edit = fixText(fix)
+		}
 	}
-	text, err := t.line(ctx, prompt+"> ")
-	if err != nil {
-		return engine.Answer{}, err
+	if t.handle != nil && !t.drawn {
+		prompt += "Type " + operatorKey + " and your question to ask the operator.\n"
 	}
-	return choose(q.Choices, text), nil
+	return promptMsg{text: prompt + "> ", edit: edit}
 }
 
 // choose is the answer text typed: the choice it names, in any case, or
 // plain text. "feedback: <text>" and "ask: <text>" send the text with the
-// action, when it is a choice.
+// action, when it is a choice, and so does "fix: <text>", whose text runs in
+// place of the fix step's command or brief.
 func choose(choices []string, text string) engine.Answer {
 	if head, rest, ok := strings.Cut(text, ":"); ok {
-		for _, a := range []string{engine.ActionFeedback, engine.ActionAsk} {
+		for _, a := range []string{engine.ActionFeedback, engine.ActionAsk, engine.ActionFix} {
 			if slices.Contains(choices, a) && strings.EqualFold(strings.TrimSpace(head), a) {
 				return engine.Answer{Action: a, Text: strings.TrimSpace(rest)}
 			}
@@ -484,6 +590,9 @@ func (t *TUI) redraw() {
 	if t.prompt != "" {
 		text += "\n" + t.prompt
 	}
+	if t.questioning {
+		text += "\n" + operatorPrompt
+	}
 	io.WriteString(t.out, text)
 }
 
@@ -500,6 +609,7 @@ type snapshot struct {
 	detail  *detail
 	notes   []string
 	waiting []string
+	op      opView
 }
 
 func (t *TUI) snap() snapshot {
@@ -509,7 +619,7 @@ func (t *TUI) snap() snapshot {
 		steps[i].Items = slices.Clone(s.Items)
 	}
 	return snapshot{title: t.title, version: t.version, steps: steps, children: slices.Clone(t.children), changes: t.changes, tail: slices.Clone(t.tail),
-		detail: t.detail(), notes: slices.Clone(t.notes), waiting: slices.Clone(t.waiting)}
+		detail: t.detail(), notes: slices.Clone(t.notes), waiting: slices.Clone(t.waiting), op: t.op.clone()}
 }
 
 // tokensNote is the run's tokens for the title line, or nothing before an
@@ -557,13 +667,22 @@ func (s snapshot) frame(width int, color bool) (top, bottom []string) {
 	paint := painter(color)
 	top = append(top, s.titleLine(width, paint), "")
 	if len(s.steps) > 0 {
-		top = append(top, renderTable(s.steps, time.Now(), tableOpts{color: color, width: width})...)
+		top = append(top, renderTable(s.steps, time.Now(), tableOpts{color: color, width: width, notes: s.op.notes})...)
 	}
 	for _, c := range s.children {
 		top = append(top, "    "+eventLine(c))
+		if note := s.op.notes[c.Step]; note != "" {
+			top = append(top, noteLine(note, width, paint))
+		}
+	}
+	if s.op.note != "" {
+		top = append(top, paint(cyan, fit("  operator: "+noteText(s.op.note), width)))
 	}
 	for _, e := range stepErrors(s.steps) {
 		top = append(top, paint(red, fit("  ! "+e, width)))
+	}
+	if s.op.failed != "" {
+		top = append(top, paint(red, fit("  ! the operator failed: "+cut(s.op.failed), width)))
 	}
 	if len(s.waiting) > 1 {
 		bottom = append(bottom, "", paint(yellow, "Waiting for an answer: "+strings.Join(s.waiting, ", ")))
@@ -574,6 +693,7 @@ func (s snapshot) frame(width int, color bool) (top, bottom []string) {
 			bottom = append(bottom, wrap(n, width)...)
 		}
 	}
+	bottom = append(bottom, s.op.render(width, paint)...)
 	if p := s.pane(); p != nil {
 		bottom = append(bottom, p.render(width, paint)...)
 	}
@@ -640,7 +760,17 @@ func eventLine(ev engine.Event) string {
 }
 
 func cut(s string) string {
-	s = strings.Map(func(r rune) rune {
+	s = clean(s)
+	if len(s) > lineWidth {
+		return s[:lineWidth] + "..."
+	}
+	return s
+}
+
+// clean turns tabs and newlines into spaces and drops other control
+// characters, so s stays on one line.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r == '\t' || r == '\n' {
 			return ' '
 		}
@@ -649,10 +779,6 @@ func cut(s string) string {
 		}
 		return r
 	}, s)
-	if len(s) > lineWidth {
-		return s[:lineWidth] + "..."
-	}
-	return s
 }
 
 // Write keeps the last lines that commands and harnesses wrote, shown in the
@@ -680,8 +806,20 @@ func (t *TUI) Write(p []byte) (int, error) {
 }
 
 // Done ends the screen with the exit code, below the last step list, and a
-// run that passed with its outputs and the banner.
+// run that passed with its outputs and the banner. With an operator and a
+// terminal, it then offers Self-reflect. A question to the operator still
+// unanswered is dropped, so its answer never draws over the end.
 func (t *TUI) Done(exit int) {
+	t.mu.Lock()
+	if t.opCancel != nil {
+		t.opCancel()
+	}
+	t.mu.Unlock()
+	t.done(exit)
+	t.offerReflect()
+}
+
+func (t *TUI) done(exit int) {
 	close(t.stop)
 	if t.prog != nil {
 		t.prog.Quit()
