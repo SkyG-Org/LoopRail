@@ -69,15 +69,16 @@ A row sets `provider`, `command` or both.
 - **Start.** The first llm row that starts, in order.
 - **Config.** Right after `session/new`, the row's `config` options are set through `session/set_config_option`.
 - **Next row.** A model or option the harness does not offer moves on to the next row.
+- **Usage limit.** A usage-limit failure closes the session, marks that row exhausted for the rest of the run, and starts the next row that `LOOPRAIL_MODELS` allows, with the original brief plus the failure. Files on disk remain. Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row. Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again. After the last row, the step fails as `limited` and failover applies.
 - **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
-- **Failover.** `failover = "agent"` closes the session and starts a new one, which stays.
-- **Inline.** An inline agent's session closes when its step ends.
+- **Failover.** `failover = "agent"` closes the session and starts a new one, which stays. Once every row is exhausted, it starts no session and fails as `limited`.
+- **Inline.** An inline agent's session closes when its step ends. A usage-limit failure on it goes to failover.
 - **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](failure.md). An inline session is gone by then.
 
 ### Pinning an agent for a run
 
 - `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent.
-- `llm=<index>` starts only that row.
+- `llm=<index>` starts only that row. A usage-limit failure on it goes to failover.
 - `--set <step> model=...` fails on a step that names an agent.
 
 ### Named agent fields
@@ -87,7 +88,7 @@ Written as `[agents.<name>]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. A session that outlives its step keeps its conversation, so an agent that `on_fail` sends back, or a later step that names it, already knows what it did and why. Must be one of `step`, `item` or `run`. |
-| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run. Must not be empty. |
+| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. `--set @<name> llm=<index>` pins one for a run, with no switch. Must not be empty. |
 
 ### LLM fields
 
