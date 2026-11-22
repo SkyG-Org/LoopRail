@@ -307,6 +307,8 @@ type inputsEvent struct {
 type doneEvent struct {
 	Event string `json:"event"`
 	Exit  int    `json:"exit"`
+	// End is how the run ended, one of the rundir End values.
+	End string `json:"end,omitempty"`
 	// Changes is what the run's agents changed and read.
 	Changes *engine.Changes `json:"changes,omitempty"`
 }
@@ -445,8 +447,9 @@ func tokensOf(ev engine.Event) engine.Tokens {
 }
 
 // Done sends the last limits event, if the numbers changed since the one
-// before, and then the done event.
-func (s *Std) Done(exit int) {
+// before, and then the done event, with the exit code and how the run
+// ended.
+func (s *Std) Done(exit int, end string) {
 	s.flushLive()
 	s.lmu.Lock()
 	s.done = true
@@ -459,7 +462,7 @@ func (s *Std) Done(exit int) {
 	s.smu.Lock()
 	changes := s.changes
 	s.smu.Unlock()
-	s.emit(doneEvent{Event: "done", Exit: exit, Changes: changes})
+	s.emit(doneEvent{Event: "done", Exit: exit, End: end, Changes: changes})
 }
 
 // Limits takes the slots' usage after a change. It makes Std a

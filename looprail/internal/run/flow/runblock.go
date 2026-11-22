@@ -29,6 +29,7 @@ type runBlock struct {
 	front   Front
 	output  io.Writer
 	track   *tracker
+	gone    func() bool
 	// operator is the run's, which the looprail's runs share.
 	operator Operator
 }
@@ -63,7 +64,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 	code, err := Run(ctx, Config{
 		File: child, Static: static, Dir: dir, Mode: mode,
 		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
-		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Report: &report,
+		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Gone: b.gone, Report: &report,
 		operator: op, child: true,
 	})
 	if err != nil {

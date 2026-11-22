@@ -28,14 +28,14 @@ func TestAFreshRunArchivesTheOperatorFolder(t *testing.T) {
 	if err := os.WriteFile(notes, []byte("a note\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := rec.Finish(1); err != nil {
+	if err := rec.Finish(1, EndFailed); err != nil {
 		t.Fatal(err)
 	}
 	rec, err = Open(dir, State{Looprail: "w", Started: first.Add(time.Hour)}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.Finish(0)
+	rec.Finish(0, EndPassed)
 	if b, err := os.ReadFile(filepath.Join(dir, "previous", "20261107T100000Z", OperatorDir, "notes.md")); err != nil || string(b) != "a note\n" {
 		t.Errorf("the previous notes %q %v", b, err)
 	}
@@ -65,7 +65,7 @@ func TestOperatorEventsAreRecords(t *testing.T) {
 		t.Errorf("operator state %+v", st.Operator)
 	}
 	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: "the harness exited"})
-	if err := rec.Finish(1); err != nil {
+	if err := rec.Finish(1, EndFailed); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = Read(dir)
@@ -92,7 +92,7 @@ func TestARunWithNoOperatorKeepsNoOperatorState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.Finish(0)
+	rec.Finish(0, EndPassed)
 	b, err := os.ReadFile(filepath.Join(dir, StateFile))
 	if err != nil || bytes.Contains(b, []byte(`"operator"`)) {
 		t.Errorf("state %s %v", b, err)
@@ -137,7 +137,7 @@ func TestARevisedQuestionKeepsItsID(t *testing.T) {
 	now := time.Now()
 	rec.Resolution(engine.Resolution{Step: "ci", Failed: now.Add(-time.Minute), Asked: now.Add(-50 * time.Second), Answered: now, Moving: now,
 		Answer: engine.ActionSkip, Recommended: engine.ActionFix})
-	rec.Finish(0)
+	rec.Finish(0, EndPassed)
 	recs, _ := logs.Tail(dir, 1)
 	var d logs.ResolutionData
 	if len(recs) != 1 || recs[0].Kind != logs.KindResolution || json.Unmarshal(recs[0].Data, &d) != nil ||
@@ -197,7 +197,7 @@ func TestAnOperatorRecordJoinsAnEndedRun(t *testing.T) {
 		t.Errorf("the continued run: checkpoint %v, session %d", HasCheckpoint(dir), rec.Log().Session())
 	}
 	rec.Changed(engine.Event{Step: "ci", Status: engine.Running, Loops: 1}, nil)
-	if err := rec.Finish(0); err != nil {
+	if err := rec.Finish(0, EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	recs, _ = logs.Tail(dir, 1)

@@ -16,13 +16,13 @@ Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
 - `runs resume`, `status --web` and `status --web2` find a run's project from its `state.json`.
-- An `mcp` server lists only its own project's interrupted runs. A global one, with `--global`, lists them all.
+- An `mcp` server lists only its own project's runs that left a checkpoint, [as they ended](../looprail/MCP.md). A global one, with `--global`, lists them all.
 
 ## What a run folder holds
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), and [`operator`](#the-operator-folder) for a run with an operator. Replaced after every change. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |

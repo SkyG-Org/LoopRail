@@ -85,6 +85,24 @@ func TestRunsDirEnv(t *testing.T) {
 	}
 }
 
+func TestFinishRecordsHowTheRunEnded(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Finish(130, EndCancelled); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.End != EndCancelled || st.Exit == nil || *st.Exit != 130 || st.Finished == nil {
+		t.Errorf("record %+v", st)
+	}
+}
+
 func TestOpenKeepsThePreviousRecord(t *testing.T) {
 	dir := t.TempDir()
 	first := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
@@ -96,7 +114,7 @@ func TestOpenKeepsThePreviousRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec.Changed(engine.Event{Step: "a", Kind: "shell", Status: engine.Failed, Loops: 1, Error: "boom"}, []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Failed, Loops: 1, Error: "boom"}})
-	if err := rec.Finish(1); err != nil {
+	if err := rec.Finish(1, EndFailed); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,7 +122,7 @@ func TestOpenKeepsThePreviousRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.Finish(0)
+	rec.Finish(0, EndPassed)
 	old, err := Read(filepath.Join(dir, "previous", "20261107T100000Z"))
 	if err != nil || *old.Exit != 1 || old.Steps[0].Error != "boom" {
 		t.Fatalf("previous record %+v %v", old, err)
@@ -157,7 +175,7 @@ func TestQuestionsAndAnswersAreRecords(t *testing.T) {
 	if len(act.Open) != 1 || act.Open[0].Step != "review" || *act.Open[0].Item != 1 || act.Open[0].Ask != "Ship it?" || act.Last.IsZero() {
 		t.Errorf("activity %+v", act)
 	}
-	if err := rec.Finish(1); err != nil {
+	if err := rec.Finish(1, EndFailed); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := logs.Tail(dir, 10)
@@ -191,7 +209,7 @@ func TestQuestionsAndAnswersAreRecords(t *testing.T) {
 	if len(act.Open) != 1 || act.Open[0].Ask != "Ship it now?" {
 		t.Errorf("a continued run's activity %+v", act)
 	}
-	if err := rec.Finish(0); err != nil {
+	if err := rec.Finish(0, EndPassed); err != nil {
 		t.Fatal(err)
 	}
 	recs, err = logs.Tail(dir, 10)
