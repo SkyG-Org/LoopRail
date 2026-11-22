@@ -203,6 +203,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [Providers](providers.md) | `providers` | `looprail://spec/providers` | Who runs an agent's model: extra ACP harnesses, HTTP backends and local models. |
 | [Briefs](briefs.md) | `briefs` | `looprail://spec/briefs` | The file an agent step's prompt comes from, and how a changed brief stops a run from continuing. |
 | [Outputs](outputs.md) | `outputs` | `looprail://spec/outputs` | What a step sets for later steps to read, and how each kind sets it. |
+| [Looprail outputs](looprail-outputs.md) | `looprail-outputs` | `looprail://spec/looprail-outputs` | What a looprail hands back to the looprail step that runs it: the top-level `[outputs]` table. |
 | [References](references.md) | `references` | `looprail://spec/references` | References in templates, `when` and `for_each`. |
 | [Shell quoting](shell-quoting.md) | `shell-quoting` | `looprail://spec/shell-quoting` | How a reference becomes one word of a shell command, and the forms that fail. |
 | [Failure](failure.md) | `failure` | `looprail://spec/failure` | What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead. |

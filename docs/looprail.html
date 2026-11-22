@@ -1254,6 +1254,7 @@ details.fields > summary:focus-visible {
 <li><a href="#format-how-a-step-writes-its-outputs">How a step writes its outputs</a></li>
 </ol>
 </li>
+<li><a href="#format-looprail-outputs">Looprail outputs</a></li>
 <li><a href="#format-references">References</a>
 <ol class="sub">
 <li><a href="#format-when">when</a></li>
@@ -3245,6 +3246,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-providers">Providers</a></td><td><code>providers</code></td><td><code>looprail://spec/providers</code></td><td>Who runs an agent&#39;s model: extra ACP harnesses, HTTP backends and local models.</td></tr>
 <tr><td><a href="#format-briefs">Briefs</a></td><td><code>briefs</code></td><td><code>looprail://spec/briefs</code></td><td>The file an agent step&#39;s prompt comes from, and how a changed brief stops a run from continuing.</td></tr>
 <tr><td><a href="#format-outputs">Outputs</a></td><td><code>outputs</code></td><td><code>looprail://spec/outputs</code></td><td>What a step sets for later steps to read, and how each kind sets it.</td></tr>
+<tr><td><a href="#format-looprail-outputs">Looprail outputs</a></td><td><code>looprail-outputs</code></td><td><code>looprail://spec/looprail-outputs</code></td><td>What a looprail hands back to the looprail step that runs it: the top-level <code>[outputs]</code> table.</td></tr>
 <tr><td><a href="#format-references">References</a></td><td><code>references</code></td><td><code>looprail://spec/references</code></td><td>References in templates, <code>when</code> and <code>for_each</code>.</td></tr>
 <tr><td><a href="#format-shell-quoting">Shell quoting</a></td><td><code>shell-quoting</code></td><td><code>looprail://spec/shell-quoting</code></td><td>How a reference becomes one word of a shell command, and the forms that fail.</td></tr>
 <tr><td><a href="#format-failure">Failure</a></td><td><code>failure</code></td><td><code>looprail://spec/failure</code></td><td>What happens when a step fails: <code>on_fail</code>, failover, retries, and gates that send a rejection ahead.</td></tr>
@@ -3317,6 +3319,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><code>harnesses</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-harness-fields">harness</a></td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>Extra ACP harnesses, by name, which an inline agent&#39;s or an llm row&#39;s <code>provider</code> may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold <code>&#34;</code>, <code>{</code> or <code>}</code>.</td></tr>
 <tr><td><code>decision-models</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-decision-model-fields">decision model</a></td><td></td><td><a href="#format-lrp-0011-decision-model-steps">0.1.0</a></td><td>Decision models, by name, which decision-model steps use with <code>decision-model = { name = &#34;&lt;name&gt;&#34; }</code>. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See <a href="#format-decision-models">Decision models</a>. A name must not be empty or hold <code>&#34;</code>, <code>{</code> or <code>}</code>.</td></tr>
 <tr><td><code>step</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-step-fields">step</a></td><td>yes</td><td><a href="#format-lrp-0006-steps">0.1.0</a></td><td>The steps, by name. In TOML a step is <code>[[step.&lt;name&gt;]]</code>, an array of tables that holds exactly one element; in JSON, <code>step.&lt;name&gt;</code> is an object, or a list holding one object. The order in the file is only the order of the list: <code>needs</code> gives the run order. Must not be empty. A name must not be empty or hold <code>&#34;</code>, <code>{</code> or <code>}</code>.</td></tr>
+<tr><td><code>outputs</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-looprail-output-fields">looprail output</a></td><td></td><td><a href="#format-lrp-0015-looprail-steps">0.1.0</a></td><td>What the looprail hands back to the looprail step that runs it, by name, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>. A file no looprail step runs may set them too, and they go unread. See <a href="#format-looprail-outputs">Looprail outputs</a>.</td></tr>
 <tr><td><code>limits</code></td><td><a href="#format-limits-fields">limits</a></td><td></td><td><a href="#format-lrp-0023-limits">0.1.0</a></td><td>How many steps of each sort run at once. A key nobody sets has no cap. See <a href="#format-limits">Limits</a>.</td></tr>
 <tr><td><code>config</code></td><td><a href="#format-config-fields">config</a></td><td></td><td><a href="#format-lrp-0003-config">0.1.0</a></td><td>Settings for the whole file. See <a href="#format-config">Config</a>.</td></tr>
 </tbody>
@@ -4385,7 +4388,8 @@ tool = &#34;slack_post&#34;</code></pre>
 <li><strong>Paths.</strong> <code>looprail</code> is relative to the directory looprail was started in, not to the file that names it. The looprail&#39;s briefs are relative to the looprail itself.</li>
 <li><strong>Failure.</strong> A looprail that fails fails its item.</li>
 <li><strong>Limits.</strong> The step takes no slot of the <a href="#format-limits">limits</a>. The looprail&#39;s steps share this run&#39;s slots.</li>
-<li><strong>Not allowed:</strong> <code>when</code>, <code>cwd</code>, <code>failover</code>, <code>on_fail</code>, <code>max_loops</code> or <code>max_retries</code>, and outputs.</li>
+<li><strong>Outputs.</strong> The step declares none. Its outputs are the <code>[outputs]</code> of the looprail it runs: see <a href="#format-looprail-outputs">Looprail outputs</a>.</li>
+<li><strong>Not allowed:</strong> <code>when</code>, <code>cwd</code>, <code>failover</code>, <code>on_fail</code>, <code>max_loops</code> or <code>max_retries</code>, and <code>outputs</code>.</li>
 </ul>
 <h3 id="format-inputs-of-the-looprail">Inputs of the looprail</h3>
 <ul>
@@ -4889,6 +4893,7 @@ accept = &#34;ok&#34;</code></pre>
 <li>Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in <code>[step.&lt;name&gt;.outputs]</code>.</li>
 <li>A step must set exactly those. A missing or undeclared output, a wrong type or a value out of bounds fails the step.</li>
 <li>An api or mcp step picks them out of an answer that may hold more.</li>
+<li>A looprail step declares no outputs of its own: it gets them from the looprail it runs. See <a href="#format-looprail-outputs">Looprail outputs</a>.</li>
 </ul>
 <h3 id="format-outputs-a-kind-sets">Outputs a kind sets</h3>
 <div class="tablewrap"><table>
@@ -4900,6 +4905,7 @@ accept = &#34;ok&#34;</code></pre>
 <tr><td>agent-gate</td><td><code>verdict</code>, a string, besides those it declares</td></tr>
 <tr><td>api</td><td><code>status_code</code>, an int, and <code>body</code>, a string, besides those it declares: see <a href="#format-api-steps"><code>api</code> steps</a></td></tr>
 <tr><td>mcp</td><td><code>text</code>, a string, besides those it declares: see <a href="#format-mcp-steps"><code>mcp</code> steps</a></td></tr>
+<tr><td>looprail</td><td>the <code>[outputs]</code> of the looprail it runs: see <a href="#format-looprail-outputs">Looprail outputs</a></td></tr>
 <tr><td>decision-model</td><td>one per question, of the same name: see <a href="#format-questions">Questions</a></td></tr>
 </tbody>
 </table></div>
@@ -5072,7 +5078,136 @@ verdict = {
 <p>The load rules are in <a href="#format-rules-for-types">Rules for types</a> and <a href="#format-rules-for-steps">Rules for steps</a>.</p>
 <p>What this page sets out was brought in by <a href="#format-lrp-0017-outputs">LRP-0017</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-briefs"><span>Previous</span>Briefs</a><a class="next" href="#format-references"><span>Next</span>References</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-briefs"><span>Previous</span>Briefs</a><a class="next" href="#format-looprail-outputs"><span>Next</span>Looprail outputs</a></nav>
+</section>
+<section id="format-looprail-outputs" data-title="Looprail outputs">
+<h2>Looprail outputs</h2>
+<p>A looprail hands values back to the step that runs it through its top-level <code>[outputs]</code> table. Each entry names a value and takes it, with <code>from</code>, from an output of one of its steps.</p>
+<ul>
+<li><strong>Reading them.</strong> The caller reads <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>, like any step&#39;s output. With <code>for_each</code>, each entry of <code>{{ steps.&lt;step&gt;.outputs }}</code> holds the item&#39;s fields and these outputs.</li>
+<li><strong>Types.</strong> An output has the type of what <code>from</code> references, with its <code>values</code> or <code>items</code>, so the caller&#39;s <code>when</code> and <code>for_each</code> are checked against it.</li>
+<li><strong>Checked twice.</strong> Each <code>from</code> is checked when the looprail loads. The caller&#39;s references to them are checked once the looprail it runs has loaded too, so an output it does not declare fails at load.</li>
+<li><strong>Set when its step passed.</strong> An output whose step was skipped, failed or never ran has no value. A reference to it fails the step that uses it, and in <code>when</code> it equals nothing.</li>
+<li><strong>A failed looprail</strong> still hands back the outputs its passed steps set. The looprail step fails, and its state shows them.</li>
+</ul>
+<h4 id="format-looprail-output-fields">Looprail output fields</h4>
+<p>Written as <code>[outputs.&lt;name&gt;]</code>. A value the looprail hands back to the looprail step that runs it, taken from one of its steps.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>description</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0015-looprail-steps">0.1.0</a></td><td>One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank.</td></tr>
+<tr><td><code>from</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0015-looprail-steps">0.1.0</a></td><td>The step output the value is taken from: one reference, <code>{{ steps.&lt;name&gt;.outputs.&lt;output&gt; }}</code>, or a for_each step&#39;s <code>{{ steps.&lt;name&gt;.outputs }}</code>. Its type is the type of what it references. It needs no <code>needs</code>, since the looprail ends only once every step has settled. The value is set only when that step passed.</td></tr>
+</tbody>
+</table></div>
+<p><a id="format-example-looprail-outputs"></a><strong>build.toml hands back what it built, and the caller reads it as an output of its looprail step.</strong> (<code>looprail-outputs</code>) Loads.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;release&#34;
+
+[[step.build]]
+kind = &#34;looprail&#34;
+description = &#34;Runs the build looprail.&#34;
+looprail = &#34;build.toml&#34;
+
+[[step.publish]]
+kind = &#34;shell&#34;
+description = &#34;Publishes what was built.&#34;
+needs = [&#34;build&#34;]
+run = [&#34;upload {{ steps.build.outputs.artifact }}&#34;]</code></pre>
+<p><code>build.toml</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;build&#34;
+
+[[step.compile]]
+kind = &#34;shell&#34;
+description = &#34;Compiles.&#34;
+run = [&#34;go build -o out/app . &amp;&amp; echo path=out/app &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
+
+[step.compile.outputs]
+path = {
+  type = &#34;string&#34;,
+  description = &#34;The binary.&#34;
+}
+
+[outputs.artifact]
+description = &#34;The binary it built.&#34;
+from = &#34;{{ steps.compile.outputs.path }}&#34;</code></pre>
+<p><a id="format-example-looprail-output-missing"></a><strong>An entry of <code>[outputs]</code> whose <code>from</code> names an output its step does not have fails, listing the ones it has.</strong> (<code>looprail-output-missing</code>) Fails to load, breaking <a href="#format-no-such-output"><code>no-such-output</code></a>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;build&#34;
+
+[[step.compile]]
+kind = &#34;shell&#34;
+description = &#34;Compiles.&#34;
+run = [&#34;go build -o out/app . &amp;&amp; echo path=out/app &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
+
+[step.compile.outputs]
+path = {
+  type = &#34;string&#34;,
+  description = &#34;The binary.&#34;
+}
+
+[outputs.artifact]
+description = &#34;The binary it built.&#34;
+from = &#34;{{ steps.compile.outputs.binary }}&#34;</code></pre>
+<pre><code>outputs.artifact.from: {{ steps.compile.outputs.binary }}: step &#34;compile&#34; has no output &#34;binary&#34; (it has path)</code></pre>
+<p><a id="format-example-looprail-output-unknown"></a><strong>Once build.toml loads, the caller&#39;s reference to an output it does not hand back fails.</strong> (<code>looprail-output-unknown</code>) Fails to load, breaking <a href="#format-no-such-output"><code>no-such-output</code></a>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;release&#34;
+
+[[step.build]]
+kind = &#34;looprail&#34;
+description = &#34;Runs the build looprail.&#34;
+looprail = &#34;build.toml&#34;
+
+[[step.publish]]
+kind = &#34;shell&#34;
+description = &#34;Publishes what was built.&#34;
+needs = [&#34;build&#34;]
+run = [&#34;upload {{ steps.build.outputs.binary }}&#34;]</code></pre>
+<p><code>build.toml</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;build&#34;
+
+[[step.compile]]
+kind = &#34;shell&#34;
+description = &#34;Compiles.&#34;
+run = [&#34;go build -o out/app . &amp;&amp; echo path=out/app &gt;&gt; $LOOPRAIL_OUTPUTS&#34;]
+
+[step.compile.outputs]
+path = {
+  type = &#34;string&#34;,
+  description = &#34;The binary.&#34;
+}
+
+[outputs.artifact]
+description = &#34;The binary it built.&#34;
+from = &#34;{{ steps.compile.outputs.path }}&#34;</code></pre>
+<pre><code>step.publish.run[0]: {{ steps.build.outputs.binary }}: step &#34;build&#34; has no output &#34;binary&#34; (it has artifact)</code></pre>
+<p><a id="format-example-looprail-output-from"></a><strong><code>from</code> is one reference to a step&#39;s outputs, with nothing around it.</strong> (<code>looprail-output-from</code>) Fails to load, breaking <a href="#format-looprail-output-from"><code>looprail-output-from</code></a>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;build&#34;
+
+[[step.compile]]
+kind = &#34;shell&#34;
+description = &#34;Compiles.&#34;
+run = [&#34;go build -o out/app .&#34;]
+
+[outputs.passed]
+description = &#34;Whether it compiled.&#34;
+from = &#34;{{ steps.compile.status }}&#34;</code></pre>
+<pre><code>outputs.passed.from: must be one reference to a step&#39;s outputs, such as {{ steps.build.outputs.path }}</code></pre>
+<p>The load rule of <code>from</code> is in <a href="#format-rules-for-looprail-steps">Rules for looprail steps</a>.</p>
+<p>What this page sets out was brought in by <a href="#format-lrp-0015-looprail-steps">LRP-0015</a>.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-outputs"><span>Previous</span>Outputs</a><a class="next" href="#format-references"><span>Next</span>References</a></nav>
 </section>
 <section id="format-references" data-title="References">
 <h2>References</h2>
@@ -5308,7 +5443,7 @@ run = [&#34;echo {{ each.path }}&#34;]</code></pre>
 <p>The load rules are in <a href="#format-rules-for-templates">Rules for templates</a>, <a href="#format-rules-for-references">Rules for references</a>, <a href="#format-rules-for-when">Rules for <code>when</code></a> and <a href="#format-rules-for-for_each">Rules for <code>for_each</code></a>.</p>
 <p>What this page sets out was brought in by <a href="#format-lrp-0018-templates-and-references">LRP-0018</a>, <a href="#format-lrp-0019-conditional-steps">LRP-0019</a> and <a href="#format-lrp-0020-for-each">LRP-0020</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-outputs"><span>Previous</span>Outputs</a><a class="next" href="#format-shell-quoting"><span>Next</span>Shell quoting</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-looprail-outputs"><span>Previous</span>Looprail outputs</a><a class="next" href="#format-shell-quoting"><span>Next</span>Shell quoting</a></nav>
 </section>
 <section id="format-shell-quoting" data-title="Shell quoting">
 <h2>Shell quoting</h2>
@@ -5802,7 +5937,7 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><a href="#format-command-empty-arg"><code>command-empty-arg</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>An entry of an agent&#39;s or an llm row&#39;s <code>command</code> is empty.</td><td>yes</td></tr>
 <tr><td><a href="#format-command-required"><code>command-required</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>An inline agent&#39;s or an llm row&#39;s <code>command</code> is an empty list.</td><td>yes</td></tr>
 <tr><td><a href="#format-criteria-not-choice"><code>criteria-not-choice</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>A question that is not a <code>choice</code> sets <code>criteria</code>.</td><td>yes</td></tr>
-<tr><td><a href="#format-description-required"><code>description-required</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>A static input, a step or a declared output has no <code>description</code>, or a blank one. The outputs a kind sets itself (<code>answer</code>, <code>verdict</code>, a decision-model step&#39;s questions) are never declared, so they carry none.</td><td>yes</td></tr>
+<tr><td><a href="#format-description-required"><code>description-required</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>A static input, a step, a declared output or an entry of <code>[outputs]</code> has no <code>description</code>, or a blank one. The outputs a kind sets itself (<code>answer</code>, <code>verdict</code>, a decision-model step&#39;s questions) are never declared, so they carry none.</td><td>yes</td></tr>
 <tr><td><a href="#format-env-name"><code>env-name</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>A name in a step&#39;s <code>env</code> is not letters, digits and <code>_</code>, or starts with a digit.</td><td>yes</td></tr>
 <tr><td><a href="#format-env-nul"><code>env-nul</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>A value in a step&#39;s <code>env</code> holds a NUL character.</td><td>yes</td></tr>
 <tr><td><a href="#format-env-reserved"><code>env-reserved</code></a></td><td><a href="#format-rules-for-steps">steps</a></td><td>A step&#39;s <code>env</code> sets a variable looprail uses itself.</td><td>yes</td></tr>
@@ -5901,6 +6036,7 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><a href="#format-decision-models-redefine"><code>decision-models-redefine</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different <code>llm</code> rows.</td><td>no</td></tr>
 <tr><td><a href="#format-looprail-invalid"><code>looprail-invalid</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>The looprail a looprail step names does not load.</td><td>no</td></tr>
 <tr><td><a href="#format-looprail-nested"><code>looprail-nested</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>A looprail step of the looprail a looprail step names fails.</td><td>no</td></tr>
+<tr><td><a href="#format-looprail-output-from"><code>looprail-output-from</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>An entry of <code>[outputs]</code> has no <code>from</code>, or one that is not one reference to a step&#39;s outputs.</td><td>no</td></tr>
 <tr><td><a href="#format-looprail-override-no-agent"><code>looprail-override-no-agent</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>A looprail step has overrides, but its looprail has no agent or agent-gate step.</td><td>no</td></tr>
 <tr><td><a href="#format-looprail-path"><code>looprail-path</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>A looprail step&#39;s looprail path cannot be made absolute.</td><td>not known: no example</td></tr>
 <tr><td><a href="#format-looprail-self"><code>looprail-self</code></a></td><td><a href="#format-rules-for-looprail-steps">looprail steps</a></td><td>A looprail step runs the file it is in, directly or through other looprails.</td><td>no</td></tr>
@@ -6246,7 +6382,7 @@ criteria = {
 }
 [[decision-models.triage.llm]]
 provider = &#34;jev&#34;</code></pre>
-<p><a id="format-description-required"></a><strong><code>description-required</code></strong>: A static input, a step or a declared output has no <code>description</code>, or a blank one. The outputs a kind sets itself (<code>answer</code>, <code>verdict</code>, a decision-model step&#39;s questions) are never declared, so they carry none. The example <a href="#format-example-description-required"><code>description-required</code></a> fails with <code>step.count.outputs.n.description: is required</code>.</p>
+<p><a id="format-description-required"></a><strong><code>description-required</code></strong>: A static input, a step, a declared output or an entry of <code>[outputs]</code> has no <code>description</code>, or a blank one. The outputs a kind sets itself (<code>answer</code>, <code>verdict</code>, a decision-model step&#39;s questions) are never declared, so they carry none. The example <a href="#format-example-description-required"><code>description-required</code></a> fails with <code>step.count.outputs.n.description: is required</code>.</p>
 <p><a id="format-env-name"></a><strong><code>env-name</code></strong>: A name in a step&#39;s <code>env</code> is not letters, digits and <code>_</code>, or starts with a digit. This file, with the files below, fails with <code>step.a.env.1A: a variable&#39;s name is letters, digits and _, not starting with a digit</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -7063,7 +7199,7 @@ name = &#34;x&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;echo {{ inputs.title }}&#34;]</code></pre>
-<p><a id="format-no-such-output"></a><strong><code>no-such-output</code></strong>: A reference names an output the step does not have. The example <a href="#format-example-no-such-output"><code>no-such-output</code></a> fails with <code>step.b.run[0]: {{ steps.a.outputs.name }}: step &#34;a&#34; has no output &#34;name&#34; (it has answer)</code>.</p>
+<p><a id="format-no-such-output"></a><strong><code>no-such-output</code></strong>: A reference names an output the step does not have. The example <a href="#format-example-no-such-output"><code>no-such-output</code></a> fails with <code>step.b.run[0]: {{ steps.a.outputs.name }}: step &#34;a&#34; has no output &#34;name&#34; (it has answer)</code>. The example <a href="#format-example-looprail-output-missing"><code>looprail-output-missing</code></a> fails with <code>outputs.artifact.from: {{ steps.compile.outputs.binary }}: step &#34;compile&#34; has no output &#34;binary&#34; (it has path)</code>. The example <a href="#format-example-looprail-output-unknown"><code>looprail-output-unknown</code></a> fails with <code>step.publish.run[0]: {{ steps.build.outputs.binary }}: step &#34;build&#34; has no output &#34;binary&#34; (it has artifact)</code>.</p>
 <p><a id="format-output-ref-form"></a><strong><code>output-ref-form</code></strong>: A reference to a step&#39;s outputs does not name exactly one output. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.b.run[0]: {{ steps.a.outputs }}: name one output: steps.a.outputs.&lt;output&gt;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[[step.b]]
 kind = &#34;shell&#34;
@@ -7348,6 +7484,7 @@ looprail = &#34;child.toml&#34;</code></pre>
 <pre><code>step.m.looprail: middle.toml:
 step.c.looprail: child.toml is not valid:
 step: the file has no steps</code></pre>
+<p><a id="format-looprail-output-from"></a><strong><code>looprail-output-from</code></strong>: An entry of <code>[outputs]</code> has no <code>from</code>, or one that is not one reference to a step&#39;s outputs. The example <a href="#format-example-looprail-output-from"><code>looprail-output-from</code></a> fails with <code>outputs.passed.from: must be one reference to a step&#39;s outputs, such as {{ steps.build.outputs.path }}</code>.</p>
 <p><a id="format-looprail-override-no-agent"></a><strong><code>looprail-override-no-agent</code></strong>: A looprail step has overrides, but its looprail has no agent or agent-gate step. Adding this to the end of the <a href="#format-base-file">base file</a>, with the files below, fails with <code>step.c.override: child.toml has no agent or agent-gate step for an override to replace</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[[step.plan]]
 kind = &#34;shell&#34;
@@ -8335,13 +8472,15 @@ arguments = {
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0015">Motivation (LRP-0015)</h3>
-<p>Loops are built from loops: a wave of tickets runs the single-ticket loop once per ticket. A file needs to run another looprail as one of its nodes, once or once per item, and to swap the agents it uses without copying it.</p>
+<p>Loops are built from loops: a wave of tickets runs the single-ticket loop once per ticket. A file needs to run another looprail as one of its nodes, once or once per item, to swap the agents it uses without copying it, and to read back what it produced without passing files through the worktree.</p>
 <h3 id="format-specification-lrp-0015">Specification (LRP-0015)</h3>
 <ul>
-<li><code>kind = &#34;looprail&#34;</code> needs <code>looprail</code>, the path of the file it runs, relative to the directory looprail was started in. It may set <code>override</code>, and of the common fields only <code>needs</code> and <code>for_each</code>. It declares no outputs.</li>
+<li><code>kind = &#34;looprail&#34;</code> needs <code>looprail</code>, the path of the file it runs, relative to the directory looprail was started in. It may set <code>override</code>, and of the common fields only <code>needs</code> and <code>for_each</code>. It declares no outputs: its outputs are the <code>[outputs]</code> of the looprail it runs.</li>
 <li>The looprail, and every file it runs, is loaded and validated before anything runs, and a file may not run itself, directly or through others. Each is checked against its own <code>spec_version</code>. Its steps show as <code>&lt;step&gt;/&lt;its step&gt;</code>, or <code>&lt;step&gt;[&lt;item&gt;]/&lt;its step&gt;</code> with <code>for_each</code>.</li>
 <li>Without <code>for_each</code>, the looprail gets this run&#39;s inputs of the same names. With it, it runs once per item, and an item&#39;s fields named as the looprail&#39;s static inputs are its inputs; an item that is not an object is the field <code>item</code>.</li>
 <li><code>[[step.&lt;name&gt;.override]]</code> has only <code>match</code>, the fields of the <code>for_each</code> item it applies to, and <code>agent</code>, which replaces the agent of every agent and agent-gate step of the looprail for the items it matches. <code>match</code> reads the item, which comes from the list <code>for_each</code> goes over, never the looprail it runs, so an item may carry fields that are not that looprail&#39;s inputs for <code>match</code> alone. Without <code>for_each</code> there is no item, and an override never applies. A later override that matches wins. An override on a looprail with no agent step fails at load.</li>
+<li>A file&#39;s top-level <code>[outputs.&lt;name&gt;]</code> hands a value back to the looprail step that runs it, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>, or in each entry of a for_each step&#39;s <code>steps.&lt;step&gt;.outputs</code>. Each has a <code>description</code> and a <code>from</code>: one reference to a step&#39;s outputs, <code>{{ steps.&lt;name&gt;.outputs.&lt;output&gt; }}</code> or a for_each step&#39;s <code>{{ steps.&lt;name&gt;.outputs }}</code>, whose type the output takes. Each <code>from</code> is checked when the file loads, and the caller&#39;s references to the outputs once the looprail it runs has loaded.</li>
+<li>An output is set only when its step passed. One whose step was skipped, failed or never ran has no value, as any reference with no value, and has no default. A looprail that fails still hands back the outputs its passed steps set, on the failed looprail step.</li>
 <li>A looprail step takes no slot of the limits, but the looprail&#39;s steps share this run&#39;s slots. It passes when every run of the looprail passes.</li>
 </ul>
 <p>The full text is <a href="#format-looprail-steps"><code>looprail</code> steps</a> and <a href="#format-rules-for-looprail-steps">Rules for looprail steps</a>.</p>
@@ -8360,6 +8499,10 @@ agent = {
   provider = &#34;claude&#34;,
   model = &#34;sonnet&#34;
 }</code></pre>
+<p>The looprail a step runs hands back a value from one of its steps:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[outputs.pr]
+description = &#34;The pull request it opened.&#34;
+from = &#34;{{ steps.open.outputs.url }}&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0015">Compatibility (LRP-0015)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
