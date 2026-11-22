@@ -1,9 +1,11 @@
 package httpagent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -134,18 +136,85 @@ func TestTheKeyGoesAsABearerToken(t *testing.T) {
 }
 
 func TestAMissingKeyFailsTheStartWithItsName(t *testing.T) {
-	for _, spec := range []Spec{
-		{Provider: "openrouter", Model: "m", Getenv: env(nil)},
-		{Provider: "openai-compatible", Model: "m", Endpoint: "http://127.0.0.1:1/v1", AuthEnv: "GROQ_API_KEY", Getenv: env(map[string]string{"GROQ_API_KEY": ""})},
+	for _, tc := range []struct {
+		spec Spec
+		want string
+	}{
+		{Spec{Provider: "openrouter", Model: "m", Getenv: env(nil)}, "OPENROUTER_API_KEY"},
+		{Spec{Provider: "commandcode", Model: "m", Getenv: env(nil)}, "COMMAND_CODE_API_KEY"},
+		{Spec{Provider: "openai-compatible", Model: "m", Endpoint: "http://127.0.0.1:1/v1", AuthEnv: "GROQ_API_KEY", Getenv: env(map[string]string{"GROQ_API_KEY": ""})}, "GROQ_API_KEY"},
 	} {
-		_, err := Start(spec)
-		want := "OPENROUTER_API_KEY"
-		if spec.AuthEnv != "" {
-			want = spec.AuthEnv
+		_, err := Start(tc.spec)
+		if want := "auth_env " + tc.want + " is not set"; err == nil || err.Error() != want {
+			t.Errorf("%s: err %v, want %q", tc.spec.Provider, err, want)
 		}
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err %v, want one naming %s", spec.Provider, err, want)
-		}
+	}
+}
+
+// fakeTransport answers every request with reply and records it, so a test
+// sees the default host a provider posts to.
+type fakeTransport struct {
+	reply []byte
+	mu    sync.Mutex
+	got   []*http.Request
+	body  []request
+}
+
+func (f *fakeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	var req request
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	f.got, f.body = append(f.got, r), append(f.body, req)
+	f.mu.Unlock()
+	return &http.Response{
+		StatusCode: http.StatusOK, Status: "200 OK", Request: r,
+		Header: http.Header{"Content-Type": {"application/json"}},
+		Body:   io.NopCloser(bytes.NewReader(f.reply)),
+	}, nil
+}
+
+func TestEachProviderPostsToItsHost(t *testing.T) {
+	keys := env(map[string]string{"OPENROUTER_API_KEY": "sk-or", "COMMAND_CODE_API_KEY": "sk-cc", "OPENAI_API_KEY": "sk-oa", "CC_KEY": "sk-proxy"})
+	for _, tc := range []struct {
+		name, fixture, url, auth string
+		spec                     Spec
+		usage                    Usage
+	}{
+		{"openrouter", "openrouter_reply.json", "https://openrouter.ai/api/v1/chat/completions", "Bearer sk-or", Spec{Provider: "openrouter", Model: "anthropic/claude-haiku-5-5"}, Usage{InputTokens: 100, OutputTokens: 14, CachedRead: 20}},
+		{"commandcode", "commandcode_reply.json", "https://api.commandcode.ai/provider/v1/chat/completions", "Bearer sk-cc", Spec{Provider: "commandcode", Model: "recursive/flint-v1.0:free"}, Usage{InputTokens: 56, OutputTokens: 7, CachedRead: 8}},
+		{"openai", "openai_compatible_reply.json", "https://api.openai.com/v1/chat/completions", "Bearer sk-oa", Spec{Provider: "openai", Model: "gpt-4o-mini"}, Usage{InputTokens: 26, OutputTokens: 6}},
+		{"commandcode overridden", "commandcode_reply.json", "https://proxy.example/cc/v1/chat/completions", "Bearer sk-proxy", Spec{Provider: "commandcode", Model: "m", Endpoint: "https://proxy.example/cc/v1", AuthEnv: "CC_KEY"}, Usage{InputTokens: 56, OutputTokens: 7, CachedRead: 8}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeTransport{reply: fixture(t, tc.fixture)}
+			tc.spec.Getenv, tc.spec.transport = keys, f
+			s, err := Start(tc.spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			turn, err := s.Prompt(context.Background(), "hi")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if turn.Usage != tc.usage {
+				t.Errorf("usage %+v, want %+v", turn.Usage, tc.usage)
+			}
+			if len(f.got) != 1 {
+				t.Fatalf("%d requests", len(f.got))
+			}
+			r := f.got[0]
+			if r.Method != http.MethodPost || r.URL.String() != tc.url {
+				t.Errorf("request %s %s, want POST %s", r.Method, r.URL, tc.url)
+			}
+			if a := r.Header.Get("Authorization"); a != tc.auth {
+				t.Errorf("Authorization %q, want %q", a, tc.auth)
+			}
+			if m := f.body[0].Model; m != tc.spec.Model {
+				t.Errorf("model %q, want %q", m, tc.spec.Model)
+			}
+		})
 	}
 }
 
