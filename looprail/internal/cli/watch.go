@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -115,8 +116,65 @@ func (w *watcher) changes(st rundir.State, act rundir.Activity, seen map[string]
 			asked[key] = true
 			fmt.Fprintf(w.out, "%s  %s asks: %s (answer it in the harness)\n", now.Format(time.TimeOnly), questionLabel(q), firstLine(q.Ask))
 		}
+		// The response comes with a revision of the question, under its id.
+		if r := responseOf(q); r != nil && !asked["\x00response\x00"+q.ID] {
+			asked["\x00response\x00"+q.ID] = true
+			fmt.Fprintf(w.out, "%s  %s  operator: %s\n", now.Format(time.TimeOnly), questionLabel(q), responseLine(r))
+		}
 	}
+	w.operatorChanges(st, now, seen)
 	return seen
+}
+
+// operatorChanges prints a line for each new note of the operator, and one
+// when it failed. Their keys in seen start with a byte no step name can.
+func (w *watcher) operatorChanges(st rundir.State, now time.Time, seen map[string]string) {
+	op := st.Operator
+	if op == nil {
+		return
+	}
+	// The run's own note goes under the empty name, which sorts first.
+	notes := maps.Clone(op.Notes)
+	if notes == nil {
+		notes = map[string]string{}
+	}
+	notes[""] = op.Note
+	for _, step := range slices.Sorted(maps.Keys(notes)) {
+		note, key := notes[step], "\x00note\x00"+step
+		if note == "" || seen[key] == note {
+			continue
+		}
+		seen[key] = note
+		fmt.Fprintf(w.out, "%s  %s  operator: %s\n", now.Format(time.TimeOnly), cmp.Or(step, "run"), note)
+	}
+	if op.State == rundir.OperatorFailed && seen["\x00operator"] != op.Error {
+		seen["\x00operator"] = op.Error
+		fmt.Fprintf(w.out, "%s  the operator failed: %s\n", now.Format(time.TimeOnly), op.Error)
+	}
+}
+
+// responseOf is the operator's response to q, nil before it responded.
+func responseOf(q rundir.Question) *engine.OperatorResponse {
+	if q.Failure == nil {
+		return nil
+	}
+	return q.Failure.Operator
+}
+
+// responseLine is the operator's response on one line: what happened and
+// the answer it recommends, or that it found none.
+func responseLine(r *engine.OperatorResponse) string {
+	var parts []string
+	if what := firstLine(strings.TrimSpace(r.WhatHappened)); what != "" {
+		parts = append(parts, what)
+	}
+	switch {
+	case r.Verdict == engine.VerdictGiveUp:
+		parts = append(parts, "it found no answer")
+	case r.Recommended != nil && r.Recommended.Choice != "":
+		parts = append(parts, "it recommends "+r.Recommended.Choice)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // keep reads the records written since the last poll and keeps the last
@@ -138,11 +196,24 @@ func (w *watcher) draw(st rundir.State, act rundir.Activity) {
 	b.WriteString("\x1b[H\x1b[J")
 	b.WriteString(watchHeader(w.dir, st, act, time.Now()))
 	b.WriteString("\n\n")
-	b.WriteString(tui.Table(st.Steps, time.Now()))
+	var notes map[string]string
+	if op := st.Operator; op != nil {
+		notes = op.Notes
+	}
+	b.WriteString(tui.TableNotes(st.Steps, notes, time.Now()))
+	if op := st.Operator; op != nil && op.Note != "" {
+		fmt.Fprintf(&b, "  operator: %s\n", op.Note)
+	}
+	if op := st.Operator; op != nil && op.State == rundir.OperatorFailed {
+		fmt.Fprintf(&b, "  ! the operator failed: %s\n", op.Error)
+	}
 	if qs := openQuestions(st, act); len(qs) > 0 {
 		b.WriteString("\nWaiting for an answer (answer it in the harness):\n")
 		for _, q := range qs {
 			fmt.Fprintf(&b, "  %s: %s\n", questionLabel(q), q.Ask)
+			for _, l := range tui.OperatorLines(responseOf(q)) {
+				b.WriteString("    " + l + "\n")
+			}
 		}
 	}
 	if len(w.recent) > 0 {

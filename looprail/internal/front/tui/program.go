@@ -7,15 +7,25 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 )
 
 type (
-	stateMsg  snapshot
-	tickMsg   time.Time
+	stateMsg snapshot
+	tickMsg  time.Time
+	// promptMsg opens the prompt text, whose line typed goes to reply. A
+	// promptMsg with the reply already open revises its text and keeps what
+	// is being typed. edit is the fix step's command or brief to edit, when
+	// the prompt offers one.
 	promptMsg struct {
 		text  string
+		edit  string
 		reply chan<- string
 	}
+	// operatorMsg gives the screen the run's operator: ask puts a question
+	// to it.
+	operatorMsg struct{ ask func(string) }
 )
 
 // model is the screen on a terminal: the step list, what goes under it, and
@@ -25,8 +35,13 @@ type model struct {
 	color         bool
 	width, height int
 	prompt        string
+	edit          string
 	reply         chan<- string
 	input         textinput.Model
+	// askOperator puts a question to the operator, nil with none.
+	// questioning is set while the input holds such a question.
+	askOperator func(string)
+	questioning bool
 }
 
 func newModel(color bool) model {
@@ -54,10 +69,28 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		return m, tick()
 	case promptMsg:
-		m.prompt, m.reply = msg.text, msg.reply
-		m.input.Reset()
+		revised := msg.reply != nil && msg.reply == m.reply
+		m.prompt, m.edit, m.reply = msg.text, msg.edit, msg.reply
+		if !revised && !m.questioning {
+			m.input.Reset()
+		}
+		return m, nil
+	case operatorMsg:
+		m.askOperator = msg.ask
 		return m, nil
 	case tea.KeyMsg:
+		if m.questioning {
+			return m.question(msg)
+		}
+		switch {
+		case m.askOperator != nil && msg.String() == operatorKey && m.input.Value() == "":
+			m.questioning = true
+			return m, nil
+		case msg.Type == tea.KeyCtrlE && m.reply != nil && m.edit != "":
+			m.input.SetValue(engine.ActionFix + ": " + m.edit)
+			m.input.CursorEnd()
+			return m, nil
+		}
 		switch msg.Type {
 		case tea.KeyCtrlC:
 			// The run's context ends on SIGINT, as it does without the screen.
@@ -82,9 +115,41 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// question handles a key while the input holds a question to the operator:
+// Enter puts it, Esc goes back to the prompt.
+func (m model) question(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyCtrlC:
+		syscall.Kill(syscall.Getpid(), syscall.SIGINT)
+		return m, nil
+	case tea.KeyEnter:
+		if q := strings.TrimSpace(m.input.Value()); q != "" {
+			// The TUI repaints through Send, which waits on this loop.
+			go m.askOperator(q)
+		}
+		fallthrough
+	case tea.KeyEsc:
+		m.questioning = false
+		m.input.Reset()
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
 func (m model) View() string {
 	top, bottom := m.s.frame(m.width, m.color)
-	if m.reply != nil {
+	switch {
+	case m.questioning:
+		if m.reply != nil {
+			lines := m.askLines()
+			bottom = append(bottom, lines[:len(lines)-1]...)
+		}
+		in := m.input
+		in.Prompt = operatorPrompt + "(Esc to go back) "
+		bottom = append(bottom, "", in.View())
+	case m.reply != nil:
 		bottom = append(bottom, m.askLines()...)
 	}
 	if room := m.height - 1 - len(bottom); m.height > 0 && len(top) > room {
