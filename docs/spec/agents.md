@@ -23,7 +23,7 @@ See [Providers](providers.md) for `[harnesses.<name>]` and the backends looprail
 
 ### Agent fields
 
-Written as `agent = { ... }`, on a step or an override. An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.
+Written as `agent = { ... }`, on a step, an override or `[operator]`. An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|

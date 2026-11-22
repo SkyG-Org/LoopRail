@@ -71,7 +71,7 @@ var tables = map[string]tableInfo{
 	"config": {Title: "Config", Where: "`[config]`"},
 	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
-		Title: "Agent", Where: "`agent = { ... }`, on a step or an override",
+		Title: "Agent", Where: "`agent = { ... }`, on a step, an override or `[operator]`",
 		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
 	},
 	"named-agent":    {Title: "Named agent", Where: "`[agents.<name>]`"},
@@ -89,6 +89,14 @@ var tables = map[string]tableInfo{
 	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
 	"item":     {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
+	"operator": {
+		Title: "Operator", Where: "`[operator]`",
+		Desc: "The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.",
+	},
+	"operator-budget": {
+		Title: "Operator budget", Where: "`[operator.budget]`",
+		Desc: "Caps on one turn of the operator.",
+	},
 	"looprail-output": {
 		Title: "Looprail output", Where: "`[outputs.<name>]`",
 		Desc: "A value the looprail hands back to the looprail step that runs it, taken from one of its steps.",
@@ -143,7 +151,31 @@ var fields = map[string]field{
 		Key: "name", Def: "looprail-output",
 		Desc: "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](#looprail-outputs).",
 	},
-	"config": {Desc: "Settings for the whole file. See [Config](#config)."},
+	"config":   {Desc: "Settings for the whole file. See [Config](#config)."},
+	"operator": {Desc: "An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See [Operator](#operator)."},
+
+	"operator.enabled": {Desc: "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out."},
+	"operator.agent": {
+		Required: true, Def: "agent",
+		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn. `--set '" + spec.OperatorSet + "' model=<model>,command=<command>` changes an inline one for a run.",
+	},
+	"operator.brief": {
+		Desc: "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
+	},
+	"operator.stuck_after": {
+		Desc:   "How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`.",
+		Schema: map[string]any{"pattern": `^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`}, Blank: true,
+		Rules: []string{"A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."},
+	},
+	"operator.budget": {Def: "operator-budget", Desc: "Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields)."},
+	"operator-budget.max_turn_seconds": {
+		Desc:   "The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300.",
+		Schema: map[string]any{"minimum": 1},
+	},
+	"operator-budget.max_tokens_per_investigation": {
+		Desc:   "The tokens one investigation may spend. Unset, it is 200000.",
+		Schema: map[string]any{"minimum": 1},
+	},
 
 	"config.enable_nix": {Desc: "Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
 
@@ -528,6 +560,7 @@ var groupDescs = map[string]string{
 	"looprail-steps":  "Looprail steps, the files they run, and their overrides.",
 	"limits":          "The `[limits]` table.",
 	"briefs":          "Reading a step's brief.",
+	"operator":        "The `[operator]` table: its agent, its `stuck_after` and its budget.",
 }
 
 var providerDescs = map[string]string{

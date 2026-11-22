@@ -1281,6 +1281,18 @@ details.fields > summary:focus-visible {
 <li><a href="#format-limits-across-looprail-steps">Limits across looprail steps</a></li>
 </ol>
 </li>
+<li><a href="#format-operator">Operator</a>
+<ol class="sub">
+<li><a href="#format-how-the-operator-runs">How the operator runs</a></li>
+<li><a href="#format-what-it-does-on-each-event">What it does on each event</a></li>
+<li><a href="#format-fix-steps">Fix steps</a></li>
+<li><a href="#format-reflection">Reflection</a></li>
+<li><a href="#format-asking-the-operator">Asking the operator</a></li>
+<li><a href="#format-operator-tools">Operator tools</a></li>
+<li><a href="#format-analysis-in-a-sandbox">Analysis in a sandbox</a></li>
+<li><a href="#format-on-the-record">On the record</a></li>
+</ol>
+</li>
 </ol>
 </details>
 <details class="group" data-group="load-rules">
@@ -1307,6 +1319,7 @@ details.fields > summary:focus-visible {
 <li><a href="#format-rules-for-looprail-steps">Rules for looprail steps</a></li>
 <li><a href="#format-rules-for-limits">Rules for limits</a></li>
 <li><a href="#format-rules-for-briefs">Rules for briefs</a></li>
+<li><a href="#format-rules-for-the-operator">Rules for the operator</a></li>
 </ol>
 </details>
 <details class="group" data-group="proposals-and-changelog">
@@ -1536,6 +1549,7 @@ details.fields > summary:focus-visible {
 </li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
+<li><a href="#format-version-030">Version 0.3.0</a></li>
 <li><a href="#format-version-020">Version 0.2.0</a></li>
 <li><a href="#format-version-010">Version 0.1.0</a></li>
 </ol>
@@ -1778,6 +1792,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td><a id="glossary-derived-input"></a>Derived input</td><td>An input worked out from the static ones before any step runs, such as a branch name built from an issue number.</td><td><a href="#format-inputs">Inputs</a></td></tr>
 <tr><td><a id="glossary-lifetime"></a>Lifetime</td><td>How long a named agent&#39;s session lives: one <code>step</code>, one <code>for_each</code> <code>item</code>, or the whole <code>run</code>. A longer one keeps the agent&#39;s conversation across steps.</td><td><a href="#format-named-agents">Named agents</a></td></tr>
 <tr><td><a id="glossary-limits"></a><code>[limits]</code></td><td>The caps on how many steps of each sort run at once, such as two agents of one harness. A run also has caps shared with every other run on the machine.</td><td><a href="#format-limits">Limits</a>, <a href="#limits-across-runs">Limits across runs</a></td></tr>
+<tr><td><a id="glossary-operator"></a>Operator</td><td>One more agent of a run, declared in the file&#39;s <code>[operator]</code> table, that watches the run, investigates each failure and proposes an answer. It proposes; a person decides.</td><td><a href="#format-operator">Operator</a></td></tr>
 <tr><td><a id="glossary-slot"></a>Slot</td><td>One place under a limit. A step takes a slot when it starts and gives it back when it settles.</td><td><a href="#format-named-agents-and-slots">Named agents and slots</a></td></tr>
 <tr><td><a id="glossary-step-state"></a>Step state</td><td>Where a step is: <code>pending</code>, <code>running</code>, <code>passed</code>, <code>failed</code> or <code>skipped</code>. The <a href="#quickstart-run-it-as-a-program">quickstart</a> draws how a step moves between them.</td><td><a href="#protocol-events">Events</a></td></tr>
 <tr><td><a id="glossary-checkpoint"></a>Checkpoint</td><td>A run&#39;s record of what finished, kept in its run folder.</td><td><a href="#checkpoints">Checkpoints</a></td></tr>
@@ -2342,6 +2357,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><td><code>--set &lt;step&gt; model=&lt;model&gt;,command=&lt;command&gt;,idle_limit=&lt;limit&gt;</code></td><td>An agent step&#39;s harness, model or <a href="#format-agent-steps"><code>idle_limit</code></a></td></tr>
 <tr><td><code>--set &lt;step&gt; env.NAME=value</code></td><td>One variable of the step&#39;s <code>env</code></td></tr>
 <tr><td><code>--set @&lt;agent&gt; model=&lt;model&gt;,provider=&lt;provider&gt;,command=&lt;command&gt;,llm=&lt;index&gt;,config.&lt;option&gt;=&lt;value&gt;</code></td><td>Pins a named agent for the whole run</td></tr>
+<tr><td><code>--set &#39;[operator]&#39; model=&lt;model&gt;,command=&lt;command&gt;</code></td><td>The inline agent of the file&#39;s <a href="#glossary-operator">operator</a></td></tr>
 </tbody>
 </table></div>
 <p>Examples: <code>--set code idle_limit=10m</code>, <code>--set &#39;*&#39; idle_limit=unlimited</code>, <code>--set @coder llm=1</code>.</p>
@@ -2351,13 +2367,14 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>env.NAME</code> comes last in its <code>--set</code>, because the value may contain a comma. Each variable takes its own flag.</li>
 <li><code>PATH</code>, <code>PWD</code> and names starting with <code>LOOPRAIL_</code> are refused.</li>
 <li>A step that names a named agent takes no <code>model</code> or <code>command</code> of its own.</li>
+<li><code>[operator]</code> takes <code>model</code> and <code>command</code> alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with <code>--set @&lt;agent&gt;</code>. <code>*</code> does not reach it.</li>
 <li><code>--set @&lt;agent&gt; model=</code> takes a versioned Claude id, <code>claude-opus-5-5</code> or <code>opus-5-5</code>, on a claude-agent-acp row. See <a href="#format-agents">named agents</a>.</li>
 <li><code>looprail validate --set ...</code> checks the sets without running anything.</li>
 <li>The checkpoint does not record the <code>--set</code>s, so a continue may pass different ones.</li>
 <li>looprail writes no <code>env.*</code> value into the run folder.</li>
 </ul>
 <h3 id="keeping-a-secret-out-of-the-arguments">Keeping a secret out of the arguments</h3>
-<p>Any user of the machine can read a process&#39;s arguments, so a token in <code>--set &lt;step&gt; env.TOKEN=...</code> is not private. <code>--set-file &lt;path&gt;</code> reads the same sets from a JSON file instead: each key is a step, <code>*</code> or <code>@&lt;agent&gt;</code>, and each value a list of settings, each as one <code>--set</code> takes them.</p>
+<p>Any user of the machine can read a process&#39;s arguments, so a token in <code>--set &lt;step&gt; env.TOKEN=...</code> is not private. <code>--set-file &lt;path&gt;</code> reads the same sets from a JSON file instead: each key is a step, <code>*</code>, <code>@&lt;agent&gt;</code> or <code>[operator]</code>, and each value a list of settings, each as one <code>--set</code> takes them.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{ &#34;*&#34;: [&#34;env.RELAY_TOKEN=...&#34;], &#34;code&#34;: [&#34;model=opus&#34;, &#34;env.RELAY_URL=https://relay/u/a,b&#34;] }</code></pre>
 <ul>
 <li><code>run</code>, <code>doctor</code> and <code>validate</code> all take it, and it may be repeated.</li>
@@ -2804,7 +2821,7 @@ looprail version</code></pre>
 </section>
 <section id="version" data-title="version">
 <h2>version</h2>
-<p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.2.0)</code>.</p>
+<p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.3.0)</code>.</p>
 <ul>
 <li>The version is <code>YYYY.MM.DD-HHMMSS-&lt;short commit&gt;</code>, from the commit&#39;s UTC time.</li>
 <li>A Nix build of a tree with uncommitted changes ends in <code>-dirty</code>.</li>
@@ -3107,7 +3124,7 @@ looprail version</code></pre>
 <li>Steps run in the order their <code>needs</code> give.</li>
 <li>Each passes typed outputs to later steps.</li>
 </ul>
-<p>This is spec 0.2.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
+<p>This is spec 0.3.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#telemetry-environment-variables"><span>Previous</span>Environment variables</a><a class="next" href="#format-about-these-pages"><span>Next</span>About these pages</a></nav>
 </section>
@@ -3314,6 +3331,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-shell-quoting">Shell quoting</a></td><td><code>shell-quoting</code></td><td><code>looprail://spec/shell-quoting</code></td><td>How a reference becomes one word of a shell command, and the forms that fail.</td></tr>
 <tr><td><a href="#format-failure">Failure</a></td><td><code>failure</code></td><td><code>looprail://spec/failure</code></td><td>What happens when a step fails: <code>on_fail</code>, failover, retries, and gates that send a rejection ahead.</td></tr>
 <tr><td><a href="#format-limits">Limits</a></td><td><code>limits</code></td><td><code>looprail://spec/limits</code></td><td>How many steps of each sort run at once.</td></tr>
+<tr><td><a href="#format-operator">Operator</a></td><td><code>operator</code></td><td><code>looprail://spec/operator</code></td><td>The agent that watches a run, investigates its failures and proposes answers: the top-level <code>[operator]</code> table.</td></tr>
 <tr><td><a href="#format-load-rules">Load rules</a></td><td><code>rules</code></td><td><code>looprail://spec/rules</code></td><td>Every load rule, the file most of their examples build on, and what the schema can&#39;t check.</td></tr>
 <tr><td><a href="#format-rules-for-the-file">Rules for the file</a></td><td><code>rules/file</code></td><td><code>looprail://spec/rules/file</code></td><td>Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.</td></tr>
 <tr><td><a href="#format-rules-for-inputs">Rules for inputs</a></td><td><code>rules/inputs</code></td><td><code>looprail://spec/rules/inputs</code></td><td>Derived inputs, and the defaults of static ones.</td></tr>
@@ -3330,6 +3348,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-rules-for-looprail-steps">Rules for looprail steps</a></td><td><code>rules/looprail-steps</code></td><td><code>looprail://spec/rules/looprail-steps</code></td><td>Looprail steps, the files they run, and their overrides.</td></tr>
 <tr><td><a href="#format-rules-for-limits">Rules for limits</a></td><td><code>rules/limits</code></td><td><code>looprail://spec/rules/limits</code></td><td>The <code>[limits]</code> table.</td></tr>
 <tr><td><a href="#format-rules-for-briefs">Rules for briefs</a></td><td><code>rules/briefs</code></td><td><code>looprail://spec/rules/briefs</code></td><td>Reading a step&#39;s brief.</td></tr>
+<tr><td><a href="#format-rules-for-the-operator">Rules for the operator</a></td><td><code>rules/operator</code></td><td><code>looprail://spec/rules/operator</code></td><td>The <code>[operator]</code> table: its agent, its <code>stuck_after</code> and its budget.</td></tr>
 <tr><td><a href="#format-proposals">Proposals</a></td><td><code>proposals</code></td><td><code>looprail://spec/proposals</code></td><td>Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions.</td></tr>
 <tr><td><a href="#format-lrp-0000-spec-proposals">LRP-0000: Spec proposals</a></td><td><code>proposals/0000</code></td><td><code>looprail://spec/proposals/0000</code></td><td>An implemented clarification proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0001-spec-versioning">LRP-0001: Spec versioning</a></td><td><code>proposals/0001</code></td><td><code>looprail://spec/proposals/0001</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
@@ -3356,7 +3375,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022: Failure</a></td><td><code>proposals/0022</code></td><td><code>looprail://spec/proposals/0022</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a></td><td><code>proposals/0024</code></td><td><code>looprail://spec/proposals/0024</code></td><td>An implemented feature proposal, since 0.2.0.</td></tr>
-<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>A draft feature proposal.</td></tr>
+<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>An implemented feature proposal, since 0.3.0.</td></tr>
 <tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a></td><td><code>proposals/0026</code></td><td><code>looprail://spec/proposals/0026</code></td><td>A draft feature proposal.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
@@ -3388,6 +3407,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><code>outputs</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-looprail-output-fields">looprail output</a></td><td></td><td><a href="#format-lrp-0024-outputs-of-a-looprail">0.2.0</a></td><td>What the looprail hands back to the looprail step that runs it, by name, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>. A file no looprail step runs may set them too, and they go unread. See <a href="#format-looprail-outputs">Looprail outputs</a>.</td></tr>
 <tr><td><code>limits</code></td><td><a href="#format-limits-fields">limits</a></td><td></td><td><a href="#format-lrp-0023-limits">0.1.0</a></td><td>How many steps of each sort run at once. A key nobody sets has no cap. See <a href="#format-limits">Limits</a>.</td></tr>
 <tr><td><code>config</code></td><td><a href="#format-config-fields">config</a></td><td></td><td><a href="#format-lrp-0003-config">0.1.0</a></td><td>Settings for the whole file. See <a href="#format-config">Config</a>.</td></tr>
+<tr><td><code>operator</code></td><td><a href="#format-operator-fields">operator</a></td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See <a href="#format-operator">Operator</a>.</td></tr>
 </tbody>
 </table></div>
 <h3 id="format-metadata">Metadata</h3>
@@ -3403,7 +3423,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>spec_version</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 0, no higher than 0.2.0: no leading <code>v</code>, no pre-release and no part left out.</td></tr>
+<tr><td><code>spec_version</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 0, no higher than 0.3.0: no leading <code>v</code>, no pre-release and no part left out.</td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The looprail&#39;s name. A looprail read from stdin names its run folder with it. Must not be blank.</td></tr>
 <tr><td><code>description</code></td><td>string</td><td></td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>One sentence on what the looprail does. <code>looprail list</code> shows it.</td></tr>
 </tbody>
@@ -3425,7 +3445,7 @@ run = [&#34;echo hello&#34;]</code></pre>
 <li><strong>Minor.</strong> Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.</li>
 <li><strong>Major.</strong> A change that makes some valid file fail, or mean something else.</li>
 </ul>
-<p><strong>What loads.</strong> This looprail reads spec 0.2.0.</p>
+<p><strong>What loads.</strong> This looprail reads spec 0.3.0.</p>
 <ul>
 <li>It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.</li>
 <li>A higher version or a newer major needs a newer looprail.</li>
@@ -4647,7 +4667,7 @@ run = [&#34;true&#34;]</code></pre>
 </ul>
 <p>See <a href="#format-providers">Providers</a> for <code>[harnesses.&lt;name&gt;]</code> and the backends looprail calls itself.</p>
 <h4 id="format-agent-fields">Agent fields</h4>
-<p>Written as <code>agent = { ... }</code>, on a step or an override. An agent sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both.</p>
+<p>Written as <code>agent = { ... }</code>, on a step, an override or <code>[operator]</code>. An agent sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
@@ -5936,7 +5956,150 @@ run = [&#34;true&#34;]</code></pre>
 <p>The load rules are in <a href="#format-rules-for-limits">Rules for limits</a>.</p>
 <p>What this page sets out was brought in by <a href="#format-lrp-0023-limits">LRP-0023</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-failure"><span>Previous</span>Failure</a><a class="next" href="#format-load-rules"><span>Next</span>Load rules</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-failure"><span>Previous</span>Failure</a><a class="next" href="#format-operator"><span>Next</span>Operator</a></nav>
+</section>
+<section id="format-operator" data-title="Operator">
+<h2>Operator</h2>
+<p>An operator is one more agent in a run. It watches the run, writes a short note after each step, investigates each failure, recommends an answer, can propose a fix as a new step, answers a person&#39;s questions, and reflects on the loop when the run ends. It proposes; a person decides. It never answers a question, cancels or resumes on its own.</p>
+<p>A file opts in with a top-level <code>[operator]</code> table, and a file without it has no operator. Nothing is added to a step: the operator sees every step the same way, and every event wakes it.</p>
+<h4 id="format-operator-fields">Operator fields</h4>
+<p>Written as <code>[operator]</code>. The run&#39;s operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>enabled</code></td><td>true or false</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td><code>false</code> turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out.</td></tr>
+<tr><td><code>agent</code></td><td><a href="#format-agent-fields">agent</a></td><td>yes</td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The harness and model the operator runs on, in the shape of a step&#39;s <code>agent</code>: an inline agent, or <code>{ name = &#34;&lt;name&gt;&#34; }</code> for a named agent, which then counts as used. One agent runs every turn. <code>--set &#39;[operator]&#39; model=&lt;model&gt;,command=&lt;command&gt;</code> changes an inline one for a run.</td></tr>
+<tr><td><code>brief</code></td><td>string</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step&#39;s brief is.</td></tr>
+<tr><td><code>stuck_after</code></td><td>string</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>How long a running step may go without an event before the operator checks on it: a duration such as <code>30m</code> or <code>2h</code>, more than zero. Unset, it is <code>30m</code>. A duration is a number and a unit, <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code> or <code>h</code>, or several, as <code>1h30m</code>, and more than zero. Empty is the same as unset.</td></tr>
+<tr><td><code>budget</code></td><td><a href="#format-operator-budget-fields">operator budget</a></td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>Caps on one turn of the operator. See <a href="#format-operator-budget-fields">Operator budget fields</a>.</td></tr>
+</tbody>
+</table></div>
+<h4 id="format-operator-budget-fields">Operator budget fields</h4>
+<p>Written as <code>[operator.budget]</code>. Caps on one turn of the operator.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>max_turn_seconds</code></td><td>whole number</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300. At least 1.</td></tr>
+<tr><td><code>max_tokens_per_investigation</code></td><td>whole number</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The tokens one investigation may spend. Unset, it is 200000. At least 1.</td></tr>
+</tbody>
+</table></div>
+<p><a id="format-example-operator"></a><strong>An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.</strong> (<code>operator</code>) Loads.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;tests&#34;
+
+[operator]
+agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+brief = &#34;briefs/operator.md&#34;
+stuck_after = &#34;15m&#34;
+
+[operator.budget]
+max_turn_seconds = 600
+max_tokens_per_investigation = 100000
+
+[[step.test]]
+kind = &#34;shell&#34;
+description = &#34;Runs the tests.&#34;
+run = [&#34;make test&#34;]</code></pre>
+<p><code>briefs/operator.md</code>:</p>
+<pre role="figure" aria-label="Markdown code"><code class="language-markdown">The tests need the fixtures in testdata/.</code></pre>
+<p><a id="format-example-operator-named"></a><strong>An operator on a named agent, which no step names: the operator&#39;s use counts. <code>enabled = false</code> turns it off for now, and the table is still checked.</strong> (<code>operator-named</code>) Loads.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;tests&#34;
+
+[agents.watcher]
+lifetime = &#34;run&#34;
+
+[[agents.watcher.llm]]
+provider = &#34;claude&#34;
+model = &#34;haiku&#34;
+
+[operator]
+enabled = false
+agent = { name = &#34;watcher&#34; }
+
+[[step.test]]
+kind = &#34;shell&#34;
+description = &#34;Runs the tests.&#34;
+run = [&#34;make test&#34;]</code></pre>
+<h3 id="format-how-the-operator-runs">How the operator runs</h3>
+<ul>
+<li>It is declared like a step&#39;s agent and runs like one: in the run&#39;s working folder, with the run&#39;s environment. It is not in the step order, it has its own slot, and it writes only to its own folder, <code>operator/</code> in the run folder.</li>
+<li>It takes a slot of its own limit key, <code>operator</code>, one per run. It takes none of the agent slots the steps share (see <a href="#format-limits">Limits</a>), and its tokens are not added to the run&#39;s totals or limits.</li>
+<li>Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.</li>
+<li>It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run&#39;s events and does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.</li>
+<li>It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.</li>
+<li>It is not a step and has no <code>on_fail</code>. When it fails, the run writes one <code>operator.failed</code> event, the status shows it, and the failure question stands as it would without an operator (see <a href="#format-failure">Failure</a>).</li>
+<li>One operator covers a run and every looprail step in it. A looprail a looprail step runs may have an <code>[operator]</code> table, and loads with it, but only the top run&#39;s operator ever runs.</li>
+<li>It never investigates the failure of a fix step it proposed.</li>
+<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything the run writes, so from everything the operator reads.</li>
+</ul>
+<h3 id="format-what-it-does-on-each-event">What it does on each event</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Event</th><th>What the operator does</th></tr>
+</thead>
+<tbody>
+<tr><td>run started</td><td>Reads the file and briefs. Writes a &#34;run started&#34; note.</td></tr>
+<tr><td>step ended</td><td>Reads the step&#39;s log. Writes one short paragraph and a list of issues it saw to <code>operator/notes.md</code>, and emits <code>operator.note</code> with the step&#39;s name. Status shows the note on the step&#39;s line, up to 300 characters. No note when a step starts.</td></tr>
+<tr><td>failure question posted</td><td>Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question.</td></tr>
+<tr><td>step outcome <code>limited</code></td><td>Writes a note with the reset time and recommends resume once it has passed.</td></tr>
+<tr><td>no event for <code>stuck_after</code></td><td>Checks capacity and the log tail. Writes a note if the step is stuck. It never cancels.</td></tr>
+<tr><td>a person asks a question</td><td>Answers from status, notes and logs.</td></tr>
+<tr><td>run ended</td><td>Writes a final note. A reflection becomes available.</td></tr>
+</tbody>
+</table></div>
+<p>&#34;Stuck&#34; is judged from the live run only: the time since the step&#39;s last event, whether it waits for a slot, whether its agent session is idle or still producing output, and the log tail. No history is kept across runs.</p>
+<h3 id="format-fix-steps">Fix steps</h3>
+<ul>
+<li>The operator proposes a fix by writing <code>operator/proposals/&lt;n&gt;.toml</code>: a <code>shell</code> step with its commands, or an <code>agent</code> step with its brief, and a description. The open question gains the choice <code>fix</code>, and the full command or brief is part of the question.</li>
+<li>Answering <code>fix</code> adds a step <code>fix-&lt;n&gt;</code> to this run only. It is written to the run&#39;s state and log and gets its own log folder. The file is unchanged, so the checkpoint stays valid.</li>
+<li>Answering <code>fix</code> with text runs an edited version: the text replaces the command or brief, and the run records it as edited by a person.</li>
+<li>The fix step runs like any step, in the same working folder and environment. If it passes, the failure question is asked again with <code>retry</code> recommended, and a person answers it; nothing retries on its own. If it fails, the person gets its log.</li>
+</ul>
+<h3 id="format-reflection">Reflection</h3>
+<ul>
+<li>On any ended run whose folder still exists, <code>looprail reflect &lt;run&gt;</code> and the MCP tool <code>reflect</code> run one turn of the operator over its notes and the run folder.</li>
+<li>It writes <code>operator/reflection.md</code> and returns it: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, proposed edits to the file and briefs as a diff, and which fix steps of this run to promote into the file. Fix steps are proposed for promotion only here.</li>
+<li>It needs no git and opens no pull request. A loop change always means a new run, since a resume is refused when the file changed, and the reflection says so.</li>
+</ul>
+<h3 id="format-asking-the-operator">Asking the operator</h3>
+<p><code>looprail ask &lt;run&gt; &#34;&lt;question&gt;&#34;</code> and the MCP tool <code>ask_operator</code> put a question to the operator of a running or ended run. The answer is written to <code>operator/answers/&lt;n&gt;.md</code> and returned. Each way of running a looprail shows the notes, the response to a failure, the <code>fix</code> choice, the question and the reflection in its own way; the files in the run folder are the one source.</p>
+<h3 id="format-operator-tools">Operator tools</h3>
+<p>The operator gets every tool below, and a file cannot narrow the list. Every result is capped in size: a tool returns a page, never a whole file. It has no shell. <code>read</code> tools read the run or the working folder, <code>own</code> tools write only inside <code>operator/</code>, and <code>propose</code> tools attach something to the run for a person to see.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Tool</th><th>Kind</th><th>Returns</th></tr>
+</thead>
+<tbody>
+<tr><td><code>run.status</code>, <code>run.events</code>, <code>run.question</code>, <code>run.capacity</code>, <code>run.inputs</code>, <code>run.outputs</code>, <code>run.file</code>, <code>run.brief</code></td><td>read</td><td>The run&#39;s state and steps, its events, the open question, slots in use, inputs as recorded, a step&#39;s outputs, the file as loaded, a step&#39;s brief.</td></tr>
+<tr><td><code>log.read</code>, <code>log.search</code>, <code>log.summary</code>, <code>log.fix</code></td><td>read</td><td>Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step&#39;s log.</td></tr>
+<tr><td><code>repo.list</code>, <code>repo.read</code></td><td>read</td><td>Files under a path; a file&#39;s lines by range.</td></tr>
+<tr><td><code>repo.git_status</code>, <code>repo.git_log</code>, <code>repo.git_diff</code></td><td>read</td><td>Only when the working folder is a git repo; absent otherwise, and the brief says so. Nothing that changes the repo.</td></tr>
+<tr><td><code>session.transcript</code></td><td>read</td><td>What a step&#39;s agent said and did, from the harness&#39;s transcript.</td></tr>
+<tr><td><code>notes.read</code>, <code>notes.write</code></td><td>own</td><td>The notes so far; append a note for a step.</td></tr>
+<tr><td><code>script.write</code>, <code>script.run</code>, <code>script.list</code></td><td>own</td><td>Validate and save a script to <code>operator/scripts/&lt;name&gt;.star</code>; run it with a JSON input; list scripts and their past runs.</td></tr>
+<tr><td><code>propose.answer</code></td><td>propose</td><td>Marks one of the question&#39;s choices as recommended, with feedback text and evidence.</td></tr>
+<tr><td><code>propose.fix_step</code></td><td>propose</td><td>Writes a proposal and adds the <code>fix</code> choice.</td></tr>
+<tr><td><code>propose.loop_change</code></td><td>propose</td><td>In a reflection only: a diff and its reason.</td></tr>
+<tr><td><code>request_access</code></td><td>propose</td><td>One line in the response&#39;s &#34;access I did not have&#34;. The section always appears, &#34;none&#34; when empty.</td></tr>
+<tr><td><code>give_up</code></td><td>propose</td><td>Ends an investigation as &#34;no answer&#34;: what it looked at, ruled out, and what would help. Not counted as resolved.</td></tr>
+<tr><td><code>respond</code></td><td>propose</td><td>Ends an investigation or answer with the fixed sections.</td></tr>
+</tbody>
+</table></div>
+<h3 id="format-analysis-in-a-sandbox">Analysis in a sandbox</h3>
+<p>For analysis of what it collected, the operator writes Starlark scripts and runs them. No modules are registered: a script sees only the language&#39;s built-ins, and the data arrives as the one argument of <code>main(input)</code>, so it can reach no file, network or clock. <code>script.write</code> validates a script first and returns its problems with line and column. <code>script.run</code> runs it in looprail&#39;s process within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints, and records the input and result next to the script.</p>
+<h3 id="format-on-the-record">On the record</h3>
+<p>Everything the operator does is an event in the run&#39;s log: <code>operator.started</code>, <code>operator.note</code>, <code>operator.investigation</code> with tokens, time and verdict, <code>operator.script</code>, <code>operator.proposal</code>, <code>operator.gave_up</code>, <code>operator.reflect</code> and <code>operator.failed</code>. Its transcripts are under <code>operator/turns/&lt;n&gt;/</code>. Status marks text the operator wrote. Two times are recorded per failure, from the question being posted to the answer, and from the failure to the run moving again, with whether the recommended answer was the one given.</p>
+<p>The load rules are in <a href="#format-rules-for-the-operator">Rules for the operator</a>.</p>
+<p>What this page sets out was brought in by <a href="#format-lrp-0025-the-operator">LRP-0025</a>.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-limits"><span>Previous</span>Limits</a><a class="next" href="#format-load-rules"><span>Next</span>Load rules</a></nav>
 </section>
 <section id="format-load-rules" data-title="Load rules">
 <h2>Load rules</h2>
@@ -6126,6 +6289,9 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><a href="#format-limit-required"><code>limit-required</code></a></td><td><a href="#format-rules-for-limits">limits</a></td><td>A limit has no <code>max_parallel</code>.</td><td>yes</td></tr>
 <tr><td><a href="#format-provider"><code>provider</code></a></td><td><a href="#format-rules-for-limits">limits</a></td><td>A decision-model limit names a provider looprail does not have.</td><td>yes</td></tr>
 <tr><td><a href="#format-brief-read"><code>brief-read</code></a></td><td><a href="#format-rules-for-briefs">briefs</a></td><td>A brief cannot be read.</td><td>no</td></tr>
+<tr><td><a href="#format-operator-agent-required"><code>operator-agent-required</code></a></td><td><a href="#format-rules-for-the-operator">the operator</a></td><td><code>[operator]</code> has no <code>agent</code>.</td><td>yes</td></tr>
+<tr><td><a href="#format-operator-budget-low"><code>operator-budget-low</code></a></td><td><a href="#format-rules-for-the-operator">the operator</a></td><td>A field of <code>[operator.budget]</code> is below 1.</td><td>yes</td></tr>
+<tr><td><a href="#format-operator-stuck-after"><code>operator-stuck-after</code></a></td><td><a href="#format-rules-for-the-operator">the operator</a></td><td>The operator&#39;s <code>stuck_after</code> is not a duration above zero, such as <code>30m</code> or <code>2h</code>.</td><td>no</td></tr>
 </tbody>
 </table></div>
 <h3 id="format-the-base-file">The base file</h3>
@@ -6145,7 +6311,7 @@ run = [&#34;true&#34;]</code></pre>
 <li><strong>Which rules</strong> the schema lets through is in the last column above.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-limits"><span>Previous</span>Limits</a><a class="next" href="#format-rules-for-the-file"><span>Next</span>Rules for the file</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-operator"><span>Previous</span>Operator</a><a class="next" href="#format-rules-for-the-file"><span>Next</span>Rules for the file</a></nav>
 </section>
 <section id="format-rules-for-the-file" data-title="Rules for the file">
 <h2>Rules for the file</h2>
@@ -6210,15 +6376,23 @@ from = &#34;{{ steps.a.outputs.o }}&#34;</code></pre>
 <pre><code>outputs: needs spec_version 0.2.0; this file declares 0.1.0
 outputs.o.description: needs spec_version 0.2.0; this file declares 0.1.0
 outputs.o.from: needs spec_version 0.2.0; this file declares 0.1.0</code></pre>
-<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 0.3.0; this looprail supports up to 0.2.0, so upgrade looprail</code>:</p>
+<p>Adding this to the end of the <a href="#format-base-file">base file</a>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}</code></pre>
+<p>It fails with:</p>
+<pre><code>operator: needs spec_version 0.3.0; this file declares 0.1.0
+operator.agent: needs spec_version 0.3.0; this file declares 0.1.0</code></pre>
+<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 0.4.0; this looprail supports up to 0.3.0, so upgrade looprail</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
-spec_version = &#34;0.3.0&#34;
+spec_version = &#34;0.4.0&#34;
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &#34;v0.1&#34; is not MAJOR.MINOR.PATCH, such as &#34;0.2.0&#34;</code>:</p>
+<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &#34;v0.1&#34; is not MAJOR.MINOR.PATCH, such as &#34;0.3.0&#34;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
 spec_version = &#34;v0.1&#34;
@@ -6226,7 +6400,7 @@ spec_version = &#34;v0.1&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &#34;0.2.0&#34;</code>:</p>
+<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &#34;0.3.0&#34;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
 [[step.a]]
@@ -6263,6 +6437,23 @@ enable_nix = &#34;yes&#34;</code></pre>
 <p><a id="format-whole-number"></a><strong><code>whole-number</code></strong>: A field that takes a whole number holds a fraction, such as <code>max_loops = 2.5</code>, an infinity or NaN, or a value that is not a number. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.max_loops: line 11: 2.5 is not a whole number</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">on_fail = &#34;a&#34;
 max_loops = 2.5</code></pre>
+<p>This file fails with <code>operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+
+[operator.budget]
+max_turn_seconds = 2.5</code></pre>
 <p><a id="format-whole-number-range"></a><strong><code>whole-number-range</code></strong>: A field that takes a whole number holds a float of 2^53 or more, such as <code>max_loops = 1e300</code>, which the loader cannot hold exactly. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.max_loops: line 11: 1e+300 is not a whole number</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">on_fail = &#34;a&#34;
 max_loops = 1e300</code></pre>
@@ -6731,6 +6922,18 @@ agent = {
 }</code></pre>
 <p><code>brief.md</code>:</p>
 <pre role="figure" aria-label="Markdown code"><code class="language-markdown">Do it.</code></pre>
+<p>This file fails with <code>operator.agent.name: no named agent is named &#34;watcher&#34;</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  name = &#34;watcher&#34;
+}</code></pre>
 <p><a id="format-agent-name-or-command"></a><strong><code>agent-name-or-command</code></strong>: A step&#39;s or an override&#39;s <code>agent</code> sets <code>name</code> with <code>provider</code> or <code>command</code>, or none of them. This file, with the files below, fails with <code>step.code.agent: set name, or provider or command, not both</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6750,6 +6953,18 @@ provider = &#34;claude&#34;
 model = &#34;opus&#34;</code></pre>
 <p><code>brief.md</code>:</p>
 <pre role="figure" aria-label="Markdown code"><code class="language-markdown">Do it.</code></pre>
+<p>This file fails with <code>operator.agent: set name, for a named agent, or provider or command</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  model = &#34;sonnet&#34;
+}</code></pre>
 <p><a id="format-agent-provider"></a><strong><code>agent-provider</code></strong>: An inline agent names a <code>provider</code> that is neither a built-in harness nor one of the file&#39;s <code>[harnesses]</code>, and has no <code>command</code>. This file, with the files below, fails with <code>step.a.agent.provider: provider &#34;nosuch&#34; has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -7796,8 +8011,91 @@ agent = {
   command = [&#34;claude-agent-acp&#34;]
 }
 brief = &#34;briefs/missing.md&#34;</code></pre>
+<p>This file fails with <code>operator.brief: open briefs/operator.md: &lt;the system&#39;s error&gt;</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+brief = &#34;briefs/operator.md&#34;</code></pre>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-limits"><span>Previous</span>Rules for limits</a><a class="next" href="#format-proposals"><span>Next</span>Proposals</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-limits"><span>Previous</span>Rules for limits</a><a class="next" href="#format-rules-for-the-operator"><span>Next</span>Rules for the operator</a></nav>
+</section>
+<section id="format-rules-for-the-operator" data-title="Rules for the operator">
+<h2>Rules for the operator</h2>
+<p>The <code>[operator]</code> table: its agent, its <code>stuck_after</code> and its budget. Every rule is in the <a href="#format-load-rules">index of load rules</a>.</p>
+<p><a id="format-operator-agent-required"></a><strong><code>operator-agent-required</code></strong>: <code>[operator]</code> has no <code>agent</code>. This file fails with <code>operator.agent: is required; the operator runs on an agent, inline or { name = &#34;&lt;agent&gt;&#34; }</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+stuck_after = &#34;30m&#34;</code></pre>
+<p><a id="format-operator-budget-low"></a><strong><code>operator-budget-low</code></strong>: A field of <code>[operator.budget]</code> is below 1. This file fails with <code>operator.budget.max_turn_seconds: 0 is below 1</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+[operator.budget]
+max_turn_seconds = 0</code></pre>
+<p>This file fails with <code>operator.budget.max_tokens_per_investigation: -5 is below 1</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+[operator.budget]
+max_tokens_per_investigation = -5</code></pre>
+<p><a id="format-operator-stuck-after"></a><strong><code>operator-stuck-after</code></strong>: The operator&#39;s <code>stuck_after</code> is not a duration above zero, such as <code>30m</code> or <code>2h</code>. This file fails with <code>operator.stuck_after: &#34;0s&#34; is not a duration above zero, such as 30m or 2h</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+stuck_after = &#34;0s&#34;</code></pre>
+<p>This file fails with <code>operator.stuck_after: &#34;unlimited&#34; is not a duration above zero, such as 30m or 2h</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+stuck_after = &#34;unlimited&#34;</code></pre>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-briefs"><span>Previous</span>Rules for briefs</a><a class="next" href="#format-proposals"><span>Next</span>Proposals</a></nav>
 </section>
 <section id="format-proposals" data-title="Proposals">
 <h2>Proposals</h2>
@@ -7832,7 +8130,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022</a></td><td>Failure</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0022</code></td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023</a></td><td>Limits</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0023</code></td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a></td><td>Outputs of a looprail</td><td>implemented</td><td>feature</td><td>0.2.0</td><td><code>proposals/0024</code></td></tr>
-<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0025</code></td></tr>
+<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>implemented</td><td>feature</td><td>0.3.0</td><td><code>proposals/0025</code></td></tr>
 <tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026</a></td><td>Step timeouts and retries</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0026</code></td></tr>
 </tbody>
 </table></div>
@@ -7840,7 +8138,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <p>A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.</p>
 <p>No version has a guide yet.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-briefs"><span>Previous</span>Rules for briefs</a><a class="next" href="#format-lrp-0000-spec-proposals"><span>Next</span>LRP-0000: Spec proposals</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-the-operator"><span>Previous</span>Rules for the operator</a><a class="next" href="#format-lrp-0000-spec-proposals"><span>Next</span>LRP-0000: Spec proposals</a></nav>
 </section>
 <section id="format-lrp-0000-spec-proposals" data-title="LRP-0000: Spec proposals">
 <h2>LRP-0000: Spec proposals</h2>
@@ -9048,8 +9346,9 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <tbody>
 <tr><td>LRP</td><td>0025</td></tr>
 <tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
-<tr><td>Status</td><td>draft</td></tr>
+<tr><td>Status</td><td>implemented</td></tr>
 <tr><td>Type</td><td>feature</td></tr>
+<tr><td>Since</td><td>0.3.0</td></tr>
 <tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0025-operator.md</code></td></tr>
 </tbody>
 </table></div>
@@ -9331,6 +9630,10 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
 <p>The LRPs each version of the spec implemented, the newest version first. <a href="#format-proposals">Proposals</a> lists every LRP, whatever its status.</p>
+<h3 id="format-version-030">Version 0.3.0</h3>
+<ul>
+<li><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a>, feature.</li>
+</ul>
 <h3 id="format-version-020">Version 0.2.0</h3>
 <ul>
 <li><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a>, feature.</li>

@@ -132,6 +132,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | `--set <step> model=<model>,command=<command>,idle_limit=<limit>`                                        | An agent step's harness, model or [`idle_limit`](spec/kinds/agent.md) |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
+| `--set '[operator]' model=<model>,command=<command>`                                                     | The inline agent of the file's [operator](glossary.md#operator)       |
 
 Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set @coder llm=1`.
 
@@ -140,6 +141,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - A step that names a named agent takes no `model` or `command` of its own.
+- `[operator]` takes `model` and `command` alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with `--set @<agent>`. `*` does not reach it.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones.
@@ -147,7 +149,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 
 ### Keeping a secret out of the arguments
 
-Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*` or `@<agent>`, and each value a list of settings, each as one `--set` takes them.
+Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*`, `@<agent>` or `[operator]`, and each value a list of settings, each as one `--set` takes them.
 
 ```json
 { "*": ["env.RELAY_TOKEN=..."], "code": ["model=opus", "env.RELAY_URL=https://relay/u/a,b"] }
