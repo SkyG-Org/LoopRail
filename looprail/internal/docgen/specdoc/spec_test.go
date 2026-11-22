@@ -455,8 +455,8 @@ func TestProposalsArePages(t *testing.T) {
 }
 
 func TestABreakingProposalNeedsItsGuide(t *testing.T) {
-	const breaking = "---\nlrp: 24\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 1.0.0\n---\n\n## Motivation\n\nBecause.\n"
-	const guide = "---\nto: 1.0.0\nfrom: 0.1.0\nlrp: 24\n---\n\n## Steps\n\n1. Do it.\n"
+	const breaking = "---\nlrp: 25\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 1.0.0\n---\n\n## Motivation\n\nBecause.\n"
+	const guide = "---\nto: 1.0.0\nfrom: 0.2.0\nlrp: 25\n---\n\n## Steps\n\n1. Do it.\n"
 	files := fstest.MapFS{}
 	dir := filepath.Join("..", "..", "spec", "lrp")
 	for _, pattern := range []string{"proposals/*.md", "migrations/*.md"} {
@@ -472,7 +472,7 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 			files[f] = &fstest.MapFile{Data: data}
 		}
 	}
-	files["proposals/0024-a-break.md"] = &fstest.MapFile{Data: []byte(breaking)}
+	files["proposals/0025-a-break.md"] = &fstest.MapFile{Data: []byte(breaking)}
 	set, err := lrp.Load(files)
 	if err != nil {
 		t.Fatal(err)
@@ -481,7 +481,7 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "LRP-0024 (proposals/0024-a-break.md) is breaking, and its migration guide migrations/1.0.0.md does not exist"
+	want := "LRP-0025 (proposals/0025-a-break.md) is breaking, and its migration guide migrations/1.0.0.md does not exist"
 	if _, err := m.pages(templates, examples, set); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("want %q, got %v", want, err)
 	}
@@ -516,7 +516,7 @@ func TestEverySinceIsChecked(t *testing.T) {
 		{"no such place", func(m map[string]spec.Since) { m["step.owner"] = spec.Since{Version: "0.1.0", LRP: 1} }, "SinceTable in spec/since.go has step.owner, which is no field or kind"},
 		{"no such LRP", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.0", LRP: 999} }, "the since of step.when names LRP-0999, which does not exist"},
 		{"a bad version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1", LRP: 1} }, `the since of step.when: "0.1" is not MAJOR.MINOR.PATCH`},
-		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.3", LRP: 1} }, "spec.Version is " + spec.Version + ", lower than 0.1.3, the since of step.when; raise it"},
+		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.3.0", LRP: 1} }, "spec.Version is " + spec.Version + ", lower than 0.3.0, the since of step.when; raise it"},
 	} {
 		table := maps.Clone(spec.SinceTable)
 		tt.edit(table)

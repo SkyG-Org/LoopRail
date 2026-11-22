@@ -12,4 +12,4 @@ description: Use when a change to the LoopRail repo touches the looprail file fo
 
 The telemetry events, their fields and the error classes are a generated table too, in `docs/telemetry.md`: change the structs and `desc` tags in `internal/telemetry/events.go`.
 
-A change to the file format also needs a proposal: see "Which doc to update" in the same doc.
+A change to the file format needs an LRP first, under the rule in "Behaviour you must not break" in `AGENTS.md`, which the `lrp` check enforces. "Which doc to update" in the same doc says where it goes.

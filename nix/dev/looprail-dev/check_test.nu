@@ -5,7 +5,7 @@ use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use shared.nu [merge-base merging go-packages packages_file snapshot failure-dir tests-failure-file scratch-dir use-scratch-dir sanitize-branch nix-files]
+use shared.nu [merge-base merging go-packages packages_file snapshot failure-dir tests-failure-file blocked-file scratch-dir use-scratch-dir sanitize-branch nix-files]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
@@ -294,6 +294,100 @@ def "test task failures lists failed checks and tests and fails the gate" [] {
   assert str contains $gate.stderr "vet broke"
   assert str contains $gate.stderr "go test broke"
   rm --recursive --force $top
+}
+
+def "test task blocked fails the gate with the coder note and task init clears it" [] {
+  let top = repo
+  let gate = {|| do { cd $top; ^nu --no-config-file -c $"use ($looprail_dev)/task.nu *; main task blocked" } | complete }
+  let clear = do $gate
+  assert equal $clear.exit_code 0
+  assert equal $clear.stderr ""
+  mkdir ($top | path join .tmp task)
+  "Needs an LRP for step timeouts.\n" | save (blocked-file $top)
+  let stopped = do $gate
+  assert equal $stopped.exit_code 1
+  assert str contains $stopped.stderr "Needs an LRP for step timeouts."
+  do { cd $top; main task init "the task" } | ignore
+  assert not (blocked-file $top | path exists)
+  assert equal (do $gate).exit_code 0
+  rm --recursive --force $top (scratch-dir $top)
+}
+
+# A repo whose origin/main holds the format's files at 0.1.0, on a branch.
+def format-repo [] {
+  let top = repo
+  let files = {
+    "looprail/internal/spec/version.go": "package spec\n\nconst Version = \"0.1.0\"\n"
+    "looprail/internal/spec/since.go": "package spec\n\n// The table.\nvar SinceTable = map[int][]string{1: {\"metadata\"}}\n"
+    "looprail/looprail.schema.json": "{\"description\": \"A file.\", \"properties\": {\"description\": {\"type\": \"string\", \"description\": \"What it does.\"}}}\n"
+    "docs/spec/rules/file.md": "# Rules\n\n<a id=\"name-required\"></a>**`name-required`**: The name is missing.\n"
+    "docs/spec/file.md": "# The file\n"
+    "looprail/internal/spec/lrp/proposals/0000-proposals.md": "---\nlrp: 0\nsince: 0.1.0\n---\n"
+  }
+  for f in ($files | transpose path text) {
+    mkdir ($top | path join $f.path | path dirname)
+    $f.text | save ($top | path join $f.path)
+  }
+  ^git -C $top add -A
+  ^git -C $top commit -q -m format
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top fetch -q origin
+  ^git -C $top switch -q -c feature/x
+  { top: $top, origin: $origin }
+}
+
+def edit [top: path, file: string, from: string, to: string] {
+  let path = $top | path join $file
+  open --raw $path | str replace $from $to | save --raw --force $path
+}
+
+def "test the lrp check needs a new LRP and a bump for a format change" [] {
+  let r = format-repo
+  let top = $r.top
+  let problems = {|| lrp-problems $top $top false | str join "\n" }
+  assert equal (do $problems) ""
+  edit $top docs/spec/file.md "file" "looprail file"
+  edit $top docs/spec/rules/file.md "is missing" "is not set"
+  edit $top looprail/looprail.schema.json "What it does." "One sentence on what it does."
+  edit $top looprail/internal/spec/since.go "The table." "The since table."
+  assert equal (do $problems) "" "a change to wording alone is no format change"
+  edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
+  let none = do $problems
+  assert str contains $none "These files changed the looprail file format:\n  looprail/internal/spec/since.go"
+  assert str contains $none "spec.Version in looprail/internal/spec/version.go is still 0.1.0"
+  assert str contains $none "No new LRP was added"
+  edit $top docs/spec/rules/file.md "<a id" "<a id=\"timeout-range\"></a>**`timeout-range`**: Out of range.\n\n<a id"
+  assert str contains (do $problems) "  docs/spec/rules/file.md"
+  edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
+  let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
+  "---\nlrp: 1\nsince: 0.1.1\n---\n" | save $lrp
+  assert str contains (do $problems) "No new LRP has since: 0.2.0, the new spec.Version: looprail/internal/spec/lrp/proposals/0001-timeouts.md has since: 0.1.1"
+  "---\nlrp: 1\nsince: 0.2.0\n---\n" | save --force $lrp
+  assert equal (do $problems) "" "a format change with a new LRP and the bump passes, untracked or not"
+  ^git -C $top add -A
+  ^git -C $top commit -q -m timeouts
+  assert equal (do $problems) ""
+  assert equal (lrp-problems $top $top true) [] "the staged index is compared with the merge-base too"
+  ^git -C $top switch -q main
+  ^git -C $top merge -q --ff-only feature/x
+  assert equal (lrp-problems $top $top false) [] "main passes"
+  rm --recursive --force $top $r.origin
+}
+
+def "test the lrp check fails a version bump with no LRP and points to the rule" [] {
+  let r = format-repo
+  let top = $r.top
+  edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
+  let found = lrp-problems $top $top false
+  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/internal/spec/lrp/proposals/."]
+  let failed = run-checks $top [lrp]
+  assert equal $failed [lrp]
+  let failure = open --raw (failure-dir $top | path join lrp.failure)
+  assert str contains $failure "changed from 0.1.0 to 0.2.0"
+  assert str contains $failure "Behaviour you must not break\" in AGENTS.md"
+  rm --recursive --force $top $r.origin
 }
 
 def "test worktree add makes an untracked branch from origin/main and reuses only its own" [] {
@@ -625,7 +719,7 @@ def "test every command is nested under its use and no flat name is left" [] {
   let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
   let nested = [
     "check" "check list" "lint" "test" "gen" "run" "demo"
-    "diff compute" "task init" "task failures" "review findings" "review followup"
+    "diff compute" "task init" "task failures" "task blocked" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
@@ -793,6 +887,9 @@ def main [] {
     { name: "task init takes over the review findings as feedback", run: { test task init takes over the review findings as feedback } }
     { name: "task init empties a scratch folder in the cache that looprail-dev then uses", run: { test task init empties a scratch folder in the cache that looprail-dev then uses } }
     { name: "task failures lists failed checks and tests and fails the gate", run: { test task failures lists failed checks and tests and fails the gate } }
+    { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
+    { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
+    { name: "task blocked fails the gate with the coder note and task init clears it", run: { test task blocked fails the gate with the coder note and task init clears it } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }

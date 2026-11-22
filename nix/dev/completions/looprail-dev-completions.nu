@@ -3,7 +3,7 @@ def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel foreach] }
 
-def "nu-complete looprail-dev check" [] { [all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
+def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev check" [
@@ -45,6 +45,7 @@ export extern "looprail-dev task init" [
 export extern "looprail-dev task failures" [
   --exit-code
 ]
+export extern "looprail-dev task blocked" []
 export extern "looprail-dev review" []
 export extern "looprail-dev review findings" [
   --clear
