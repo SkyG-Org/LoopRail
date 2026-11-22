@@ -392,7 +392,7 @@
     drawFailure(r);
     if (c.busy) busy(c, true);
     if (!wasOpen) {
-      inerted = Array.from(document.body.children).filter(function (e) { return e !== ov && !e.inert; });
+      inerted = Array.from(document.body.children).filter(function (/** @type {HTMLElement} */ e) { return e !== ov && !e.inert; });
       inerted.forEach(function (e) { e.inert = true; });
       ov.hidden = false;
       document.body.classList.add('lrq-open');
@@ -429,10 +429,10 @@
   }
 
   document.addEventListener('click', function (e) {
-    var b = e.target instanceof Element && e.target.closest('[data-lrq]');
+    var b = /** @type {HTMLButtonElement} */ (e.target instanceof Element && e.target.closest('[data-lrq]'));
     if (!b) return;
     if (b.dataset.lrq === 'dismiss') { e.preventDefault(); closeFailure(); return; }
-    var holder = b.closest('[data-lrq-id]'), c = holder && cards.get(holder.dataset.lrqId);
+    var holder = /** @type {HTMLElement} */ (b.closest('[data-lrq-id]')), c = holder && cards.get(holder.dataset.lrqId);
     if (!c || b.disabled) return;
     e.preventDefault();
     if (b.dataset.lrq === 'open') { openFailure(c.r, b); return; }
@@ -441,7 +441,7 @@
   });
 
   document.addEventListener('submit', function (e) {
-    var form = e.target instanceof Element && e.target.closest('form[data-lrq-id]'), c = form && cards.get(form.dataset.lrqId);
+    var form = /** @type {HTMLFormElement} */ (e.target instanceof Element && e.target.closest('form[data-lrq-id]')), c = form && cards.get(form.dataset.lrqId);
     if (!c) return;
     e.preventDefault();
     submit(c);
@@ -450,7 +450,7 @@
   // Ctrl or Cmd with Enter sends a form from a text box.
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !(e.target instanceof Element)) return;
-    var form = e.target.closest('form[data-lrq-id]');
+    var form = /** @type {HTMLFormElement} */ (e.target.closest('form[data-lrq-id]'));
     if (!form || e.target.tagName !== 'TEXTAREA') return;
     e.preventDefault();
     if (form.requestSubmit) form.requestSubmit(); else submit(cards.get(form.dataset.lrqId));

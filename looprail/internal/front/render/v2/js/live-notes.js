@@ -29,7 +29,7 @@
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var L = window.looprailLive, R = window.looprailRecords, N = window.looprailNodes, M = window.looprailItems, line = window.looprailLine;
-  var Kit = window.LooprailKit, root = document.querySelector('.railhost .line');
+  var Kit = window.LooprailKit, root = /** @type {HTMLElement} */ (document.querySelector('.railhost .line'));
   if (!L || !R || !N || !M || !line || !Kit || !root) return;
   var E = Kit.esc, scroller = root.querySelector('.rl-scroll'), head = root.querySelector('.rl-hin'), body = root.querySelector('.rl-body');
   // The column runs CMIN to CMAX wide beside a note NMIN to NMAX wide,
@@ -224,8 +224,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (to) to.focus({ preventScroll: true });
   }
   root.addEventListener('focusin', function (e) {
-    var b = e.target.closest && e.target.closest('.ln-l');
-    focused = b ? { note: b.closest('.ln-note').dataset.noteKey, record: b.dataset.record || '' } : null;
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.ln-l'));
+    focused = b ? { note: /** @type {HTMLElement} */ (b.closest('.ln-note')).dataset.noteKey, record: b.dataset.record || '' } : null;
   });
 
   // ---- asking for what a node in view lacks
@@ -312,11 +312,11 @@ document.addEventListener('DOMContentLoaded', function () {
   // ---- a click on a note line opens its node
 
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.railhost .line .ln-l');
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.railhost .line .ln-l'));
     if (!b) return;
     e.stopPropagation();
     e.preventDefault();
-    var note = b.closest('.ln-note'), k = b.dataset.rowKey, loop = +b.dataset.rowLoop || null, what = b.dataset.what || 'detail';
+    var note = /** @type {HTMLElement} */ (b.closest('.ln-note')), k = b.dataset.rowKey, loop = +b.dataset.rowLoop || null, what = b.dataset.what || 'detail';
     if (!N.open(k, loop, what, b.dataset.file) && note.dataset.noteKey !== k) N.open(note.dataset.noteKey, +note.dataset.noteLoop || null, 'detail');
     document.dispatchEvent(new CustomEvent('looprail-note', { detail: { key: k, loop: loop, record: b.dataset.record || '', note: note, line: b } }));
   }, true);
@@ -344,7 +344,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
   root.addEventListener('animationend', function (e) {
-    if (/^ln-ping/.test(e.animationName)) { var n = e.target.closest('.ln-ping'); if (n) n.classList.remove('ln-ping'); }
+    if (/^ln-ping/.test(e.animationName)) { var n = /** @type {HTMLElement} */ (e.target).closest('.ln-ping'); if (n) n.classList.remove('ln-ping'); }
   });
   L.onRecord(function (r) {
     if (r.source === 'looprail' && r.kind === 'step') return;

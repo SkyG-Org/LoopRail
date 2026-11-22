@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
@@ -11,8 +13,8 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
 )
 
-// asCLIEnv makes the test binary the looprail command itself, so a run that
-// re-executes os.Executable() reaches the command line again.
+// asCLIEnv makes the test binary the looprail command itself, as main is,
+// so a run that re-executes os.Executable() reaches the command line again.
 const asCLIEnv = "LR_TEST_AS_CLI"
 
 // TestMain keeps the runs of tests that do not pick their own folder out of
@@ -22,7 +24,10 @@ const asCLIEnv = "LR_TEST_AS_CLI"
 func TestMain(m *testing.M) {
 	if os.Getenv(asCLIEnv) != "" {
 		telemetrytest.ApplyVersion()
-		os.Exit(Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := Run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
 	}
 	os.Setenv(telemetry.EnvTelemetry, "off")
 	if _, ok := os.LookupEnv(rundir.RunDirEnv); ok {

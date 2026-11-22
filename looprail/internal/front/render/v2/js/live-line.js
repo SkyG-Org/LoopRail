@@ -159,13 +159,13 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('looprail-line-drawn', paint);
   document.addEventListener('looprail-notes', refollow);
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.rl-answer'), it = b && b.closest('[data-path]');
+    var t = /** @type {HTMLElement} */ (e.target), b = t.closest && t.closest('.rl-answer'), it = /** @type {HTMLElement} */ (b && b.closest('[data-path]'));
     if (!it) return;
     var path = it.dataset.path, r = request(path);
     L.answerAt(path, r && r.item != null ? r.item : null);
   });
   setInterval(function () {
-    root.querySelectorAll('.rl-time[data-started]').forEach(function (t) { t.textContent = L.elapsed(t.dataset.started); });
+    root.querySelectorAll('.rl-time[data-started]').forEach(function (/** @type {HTMLElement} */ t) { t.textContent = L.elapsed(t.dataset.started); });
   }, 1000);
   paint();
 });

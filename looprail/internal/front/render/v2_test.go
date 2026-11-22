@@ -188,9 +188,63 @@ func TestV2CarriesEveryAsset(t *testing.T) {
 	}
 }
 
-// TestV2ScriptsParse type-checks nothing but finds a syntax error in any
-// v2 script, with the TypeScript compiler nix develop provides.
-func TestV2ScriptsParse(t *testing.T) {
+// TestV2ScriptsTypeCheck type-checks the v2 scripts with --checkJs, with
+// the TypeScript compiler nix develop provides and the globals
+// testdata/v2-globals.d.ts declares. Each test script is checked as the
+// browser loads it: on a page with every v2 script and, for a live one,
+// the live prelude, but never with another test's script.
+func TestV2ScriptsTypeCheck(t *testing.T) {
+	tsc := lookTSC(t)
+	page, err := filepath.Glob("v2/js/*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = append([]string{"testdata/v2-globals.d.ts"}, page...)
+	if out, err := typeCheck(tsc, page); err != nil {
+		t.Fatalf("tsc on the v2 scripts: %v\n%s", err, out)
+	}
+	tests, err := filepath.Glob("testdata/v2*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range tests {
+		name := filepath.Base(test)
+		if name == "v2-live-prelude.js" {
+			continue
+		}
+		files := slices.Clone(page)
+		if strings.HasPrefix(name, "v2-live-") {
+			files = append(files, "testdata/v2-live-prelude.js")
+		}
+		if out, err := typeCheck(tsc, append(files, test)); err != nil {
+			t.Errorf("tsc on %s: %v\n%s", name, err, out)
+		}
+	}
+}
+
+// The type check fails a script that calls what LooprailKit does not have,
+// which a check for syntax alone passes.
+func TestV2ScriptsTypeCheckCatchesAnUnknownCall(t *testing.T) {
+	tsc := lookTSC(t)
+	kit, err := os.ReadFile("v2/js/kit.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(t.TempDir(), "kit.js")
+	if err := os.WriteFile(bad, append(kit, []byte("\nLooprailKit.nope();\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := typeCheck(tsc, []string{"testdata/v2-globals.d.ts", bad})
+	if err == nil {
+		t.Fatal("tsc passed a script that calls LooprailKit.nope")
+	}
+	if !strings.Contains(string(out), "nope") {
+		t.Errorf("tsc failed for another reason:\n%s", out)
+	}
+}
+
+func lookTSC(t *testing.T) string {
+	t.Helper()
 	tsc, err := exec.LookPath("tsc")
 	if err != nil {
 		if os.Getenv("CI") != "" {
@@ -198,20 +252,16 @@ func TestV2ScriptsParse(t *testing.T) {
 		}
 		t.Skip("tsc not found; run the test in nix develop")
 	}
-	files, err := filepath.Glob("v2/js/*.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tests, err := filepath.Glob("testdata/v2*.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, tests...)
-	args := append([]string{"--allowJs", "--noEmit", "--noResolve", "--skipLibCheck", "--target", "es2020", "--lib", "es2020,dom,dom.iterable", "--types", ""}, files...)
-	out, err := exec.Command(tsc, args...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("tsc: %v\n%s", err, out)
-	}
+	return tsc
+}
+
+// typeCheck runs tsc on files as one program of browser scripts. Strict
+// mode stays off: the scripts are plain JavaScript, so an implicit any is
+// not an error, but a wrong property, call or argument is.
+func typeCheck(tsc string, files []string) ([]byte, error) {
+	args := append([]string{"--allowJs", "--checkJs", "--strict", "false", "--noEmit", "--noResolve", "--skipLibCheck",
+		"--target", "es2020", "--lib", "es2020,dom,dom.iterable", "--types", ""}, files...)
+	return exec.Command(tsc, args...).CombinedOutput()
 }
 
 func TestV2PageInTheBrowser(t *testing.T) {
@@ -245,6 +295,38 @@ func TestV2PageInTheBrowser(t *testing.T) {
 			browse(t, browser, profile, size, "file://"+folder)
 			browse(t, browser, profile, size, "file://"+folder+"?phase=reload")
 			browse(t, browser, filepath.Join(dir, "profile-file-"+size), size, "file://"+file+"?page=file")
+		})
+	}
+}
+
+// The Line view draws the on_fail paths v2.js does not meet: a gate that
+// sends its rejection on to a later step, and gates and on_fail steps
+// around and inside a split.
+func TestV2LineReturnPaths(t *testing.T) {
+	browser, err := exec.LookPath("chromium")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("chromium not found; nix develop provides it")
+		}
+		t.Skip("chromium not found; run the test in nix develop")
+	}
+	script, err := os.ReadFile("testdata/v2-returns.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"ahead", "lanes"} {
+		t.Run(name, func(t *testing.T) {
+			page, err := V2.HTML(loadFixture(t, name+".toml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(dir, name+".html")
+			page = bytes.Replace(page, []byte("<head>"), []byte("<head><script>"+string(script)+"</script>"), 1)
+			if err := os.WriteFile(file, page, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			browse(t, browser, filepath.Join(dir, "profile-"+name), "1440,1000", "file://"+file+"?page="+name)
 		})
 	}
 }

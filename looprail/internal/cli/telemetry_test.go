@@ -216,7 +216,7 @@ func TestTelemetryRecordsTheSpecPage(t *testing.T) {
 		page string
 	}{
 		{[]string{"spec", "kinds/api"}, "kinds/api"},
-		{[]string{"spec", "nosuchpage"}, "unknown"},
+		{[]string{"spec", "zebrapagename42"}, "unknown"},
 		{[]string{"spec"}, "index"},
 		{[]string{"spec", "--all"}, "all"},
 		{[]string{"spec", "--json"}, "json"},
@@ -227,6 +227,7 @@ func TestTelemetryRecordsTheSpecPage(t *testing.T) {
 			if cmd := onlyCommand(t, queued(t)); cmd["command"] != "spec" || cmd["page"] != tt.page {
 				t.Errorf("command %v", cmd)
 			}
+			noContent(t, "zebrapagename42")
 		})
 	}
 }
