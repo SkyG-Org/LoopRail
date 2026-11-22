@@ -21,6 +21,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/nixshell"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
 
 const missingNix = "Missing Nix installation but enable_nix is on"
@@ -453,7 +454,12 @@ func TestNixMCPServer(t *testing.T) {
 	}
 }
 
+// TestEveryStepKindRunsInsideTheEnteredShell also runs as an MCP server's
+// run, so it checks LOOPRAIL_VIA survives the re-execution into the shell
+// and reaches no step.
 func TestEveryStepKindRunsInsideTheEnteredShell(t *testing.T) {
+	telemetryOn(t)
+	t.Setenv(telemetry.EnvVia, string(telemetry.ViaMCP))
 	f := newNixFixture(t, nixOn)
 	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
 	writeFile(t, filepath.Join(f.dir, "brief.md"), "Say done.\n")
@@ -513,7 +519,11 @@ tool = "ping"
 		if !slices.Contains(strings.Split(string(data), "\n"), "IN_NIX_SHELL=impure") {
 			t.Errorf("%s step did not see IN_NIX_SHELL=impure:\n%s", step, data)
 		}
+		if bytes.Contains(data, []byte(telemetry.EnvVia+"=")) {
+			t.Errorf("%s step saw %s:\n%s", step, telemetry.EnvVia, data)
+		}
 	}
+	wantFields(t, runEnd(t), map[string]any{"via": "mcp", "outcome": "passed"})
 }
 
 func TestRunReadsAPipedLooprailOnce(t *testing.T) {

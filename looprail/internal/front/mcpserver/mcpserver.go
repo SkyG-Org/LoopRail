@@ -81,6 +81,9 @@ type Options struct {
 	// TelemetryEvery is how often a session records its counts for
 	// telemetry while it runs; ten minutes when zero.
 	TelemetryEvery time.Duration
+	// onTelemetryTick, when set, is called after each interval's record,
+	// so a test can wait for intervals to pass instead of sleeping.
+	onTelemetryTick func()
 }
 
 const (

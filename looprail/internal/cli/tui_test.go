@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
 )
 
 // terminal stands in for the terminal the TUI draws on.
@@ -99,5 +101,28 @@ func TestTUINeedsATerminal(t *testing.T) {
 	code := Run(context.Background(), []string{"run", "wf.toml"}, strings.NewReader(""), io.Discard, &stderr)
 	if code != 2 || !strings.Contains(stderr.String(), "pass --std") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	}
+}
+
+// TestTUIPrintsTheNoticeOnce checks the terminal UI prints the telemetry
+// notice to a terminal before its first run, and never again.
+func TestTUIPrintsTheNoticeOnce(t *testing.T) {
+	telemetryOn(t)
+	var stderr lockedBuffer
+	telemetrytest.Terminal(t, &stderr)
+	wf := writeLooprail(t, tinyLooprail)
+	for i := range 2 {
+		inR, inW := io.Pipe()
+		term := &terminal{t: t, changed: make(chan struct{}, 1)}
+		dir := filepath.Join(t.TempDir(), "run")
+		code := runFront(context.Background(), runOptions{path: wf, inputs: `{"word":"w"}`, dir: dir}, tui.New(inR, term, wf, version), &stderr)
+		inW.Close()
+		if code != 0 {
+			t.Fatalf("run %d: exit %d\nstderr: %s", i, code, stderr.String())
+		}
+		got := stderr.String()
+		if !strings.HasPrefix(got, telemetry.NoticeText()) || strings.Count(got, telemetry.NoticeText()) != 1 {
+			t.Fatalf("after run %d stderr is %q, want the notice once, first", i, got)
+		}
 	}
 }
