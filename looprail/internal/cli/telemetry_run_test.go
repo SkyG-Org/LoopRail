@@ -115,7 +115,7 @@ func TestRunEndViaMCPKeepsTheVariableFromTheSteps(t *testing.T) {
 	t.Setenv(telemetry.EnvVia, string(telemetry.ViaMCP))
 	dir := t.TempDir()
 	shellEnv, agentEnv := filepath.Join(dir, "shell.env"), filepath.Join(dir, "agent.env")
-	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Do it.\n"), 0o644)
+	writeFile(t, filepath.Join(dir, "brief.md"), "Do it.\n")
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
 [metadata]
@@ -266,7 +266,7 @@ run = ["test -f %s"]
 		t.Fatalf("first run exit %d, want 1", code)
 	}
 	wantFields(t, runEnd(t), map[string]any{"mode": "fresh", "outcome": "failed", "failed_kind": "shell"})
-	os.WriteFile(marker, nil, 0o644)
+	writeFile(t, marker, "")
 	if code, stderr := stdRun(t, "--continue", "--dir", dir, wf, "{}"); code != 0 {
 		t.Fatalf("continued run exit %d: %s", code, stderr)
 	}
@@ -290,7 +290,7 @@ func TestRunEndOfAContinuedGate(t *testing.T) {
 	wantFields(t, runEnd(t), map[string]any{
 		"mode": "fresh", "outcome": "failed", "gate_rejects": 2.0, "loops_used": 1.0, "loops_exhausted": true,
 	})
-	os.WriteFile(marker, nil, 0o644)
+	writeFile(t, marker, "")
 	if code, stderr := stdRun(t, "--continue", "--dir", dir, wf, "{}"); code != 0 {
 		t.Fatalf("continued run exit %d: %s", code, stderr)
 	}
@@ -681,4 +681,159 @@ func TestRunEndClassification(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, want)
 		}
 	}
+}
+
+func TestRunEndOfAMissingHarness(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "zebraloop"
+
+[[step.zebraagent]]
+kind = "agent"
+description = "Runs an agent."
+agent = { command = ["looprail-no-such-harness"] }
+brief = "brief.md"
+`)
+	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Do it.\n")
+	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 2 {
+		t.Fatalf("exit %d, want 2: %s", code, stderr)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
+	errs := eventsNamed(queued(t), "error")
+	if len(errs) != 1 {
+		t.Fatalf("errors %v, want one harness_missing", errs)
+	}
+	wantFields(t, errs[0], map[string]any{"class": "harness_missing", "where": "run"})
+	noContent(t, "looprail-no-such-harness", "zebraloop", "zebraagent", wf)
+}
+
+func TestRunEndOfARefusedModel(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "pick"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = %s, model = "huge" }
+brief = "brief.md"
+`, agentVector(t, "-models", "small,big")))
+	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "x\n")
+	s := start(t, strings.NewReader(""), "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
+	if code := s.exit(); code != 2 {
+		t.Fatalf("exit %d, want 2\nstderr: %s", code, s.stderr)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
+	errs := eventsNamed(queued(t), "error")
+	if len(errs) != 1 {
+		t.Fatalf("errors %v, want one model_refused", errs)
+	}
+	wantFields(t, errs[0], map[string]any{"class": "model_refused", "where": "run"})
+	noContent(t, "huge", "small", "big")
+}
+
+// TestRunEndOfAChildThatDoesNotLoad checks a run whose looprail step names
+// a looprail that is not valid records invalid_file under the rule the
+// parent breaks, and nothing of either file.
+func TestRunEndOfAChildThatDoesNotLoad(t *testing.T) {
+	telemetryOn(t)
+	dir := t.TempDir()
+	child := filepath.Join(dir, "secret-child.toml")
+	writeFile(t, child, "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"private words\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	wf := filepath.Join(dir, "secret-parent.toml")
+	writeFile(t, wf, fmt.Sprintf("[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = %q\n", relative(t, child)))
+	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 2 {
+		t.Fatalf("exit %d, want 2: %s", code, stderr)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
+	errs := eventsNamed(queued(t), "error")
+	if len(errs) != 1 {
+		t.Fatalf("errors %v, want one invalid_file", errs)
+	}
+	wantFields(t, errs[0], map[string]any{"class": "invalid_file", "where": "run", "rule": "looprail-invalid"})
+	noContent(t, dir, "secret", "private words", "parent")
+}
+
+func TestRunTelemetryCapsInvalidFileRules(t *testing.T) {
+	var errs spec.Errors
+	for i := range 12 {
+		rule := fmt.Sprintf("rule-%d", i)
+		errs = append(errs, spec.FieldError{Rule: rule}, spec.FieldError{Rule: rule}, spec.FieldError{Rule: "rule-0"})
+	}
+	tel := &runTelemetry{}
+	tel.invalidFile(errs)
+	var rules []string
+	for _, e := range tel.errors {
+		if e.Class != telemetry.ClassInvalidFile || e.Where != whereRun {
+			t.Errorf("error %+v", e)
+		}
+		rules = append(rules, e.Rule)
+	}
+	want := []string{"rule-0", "rule-1", "rule-2", "rule-3", "rule-4", "rule-5", "rule-6", "rule-7", "rule-8", "rule-9"}
+	if !slices.Equal(rules, want) {
+		t.Errorf("rules %v, want %v", rules, want)
+	}
+}
+
+// sleepLooprail runs one step that touches work/waiting and then sleeps.
+const sleepLooprail = `
+[metadata]
+spec_version = "0.1.0"
+name = "sleeps"
+
+[inputs.static]
+work = { type = "string", description = "The work." }
+
+[[step.wait]]
+kind = "shell"
+description = "Sleeps."
+cwd = "{{ inputs.work }}"
+run = ["touch waiting; sleep 30"]
+`
+
+// TestRunEndOfACancelledRun checks a run whose context is cancelled while a
+// step runs is cancelled, with no failed_kind and no step_failed.
+func TestRunEndOfACancelledRun(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, sleepLooprail)
+	work := t.TempDir()
+	inputs, _ := json.Marshal(map[string]any{"work": work})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := startCtx(t, ctx, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, string(inputs))
+	waitFile(t, filepath.Join(work, "waiting"))
+	cancel()
+	if code := s.exit(); code != 1 {
+		t.Fatalf("exit %d, want 1\nstderr: %s", code, s.stderr)
+	}
+	ev := runEnd(t)
+	wantFields(t, ev, map[string]any{"outcome": "cancelled", "exit": 1.0})
+	if _, ok := ev["failed_kind"]; ok {
+		t.Errorf("a cancelled run has failed_kind: %v", ev)
+	}
+	if errs := eventsNamed(queued(t), "error"); len(errs) != 0 {
+		t.Errorf("a cancelled run queued errors: %v", errs)
+	}
+}
+
+// TestRunEndOfAnInterruptedRun checks a run an MCP server started, whose
+// stdin ends while a step runs, is interrupted and via mcp.
+func TestRunEndOfAnInterruptedRun(t *testing.T) {
+	telemetryOn(t)
+	t.Setenv(telemetry.EnvVia, string(telemetry.ViaMCP))
+	t.Setenv(supervisor.EnvKillAfter, "1h")
+	wf := writeLooprail(t, sleepLooprail)
+	work := t.TempDir()
+	inputs, _ := json.Marshal(map[string]any{"work": work})
+	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, string(inputs))
+	waitFile(t, filepath.Join(work, "waiting"))
+	s.in.Close()
+	if code := s.exit(); code == 0 {
+		t.Fatalf("exit 0 after the end of stdin\nstderr: %s", s.stderr)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "interrupted", "via": "mcp"})
 }

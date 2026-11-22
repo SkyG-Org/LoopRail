@@ -53,7 +53,7 @@ func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, usage: newUsage(t.a, t.h.o.TelemetryEvery)}
+	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, usage: newUsage(t.a, t.h.o.TelemetryEvery, t.h.o.onTelemetryTick)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	return c, nil
 }
