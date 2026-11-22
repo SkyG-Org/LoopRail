@@ -268,7 +268,7 @@ var protocolFields = map[string]wireField{
 	"step.loops":                    {Type: "integer", What: "How many times the step has run, counting the one in flight."},
 	"step.accepted":                 {Type: "boolean", What: "Set on a gate: whether it accepted."},
 	"step.error":                    {Type: "string", What: "Why a failed step failed."},
-	"step.outcome":                  {Type: "string", What: "limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise."},
+	"step.outcome":                  {Type: "string", What: "limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise."},
 	"step.started_at":               {Type: "string", What: "When the step started, RFC 3339."},
 	"step.finished_at":              {Type: "string", What: "When the step ended, RFC 3339. Absent while it runs."},
 	"step.model":                    {Type: "string", What: "The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`."},

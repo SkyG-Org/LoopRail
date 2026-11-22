@@ -96,10 +96,10 @@ A top-level run ends.
 | `exit` | integer | The run's exit code. |
 | `ms` | integer | How long the run took, in milliseconds. |
 | `steps` | counts by name | How many steps of each kind the top-level file has. |
-| `failed_kind` | string | The kind of the step that failed the run. |
-| `gate_rejects` | integer | How many times a gate rejected. |
-| `loops_used` | integer | How many on_fail loops ran. |
-| `loops_exhausted` | boolean | Whether a loop ran out of max_loops. |
+| `failed_kind` | string | The kind of the step that failed the run, only when outcome is failed. |
+| `gate_rejects` | integer | How many times a gate rejected in this invocation, a gate that crashed not counting. |
+| `loops_used` | integer | How many on_fail loops ran in this invocation. |
+| `loops_exhausted` | boolean | Whether the run failed with a step that had used all its max_loops. |
 | `questions` | integer | How many questions a person answered. |
 | `nested` | integer | How many looprail steps the top-level file has. |
 | `harnesses` | list of names | The harnesses the file's agents start. |
@@ -133,7 +133,7 @@ looprail install ends.
 | Field | Type | What |
 | --- | --- | --- |
 | `scope` | enum | project or global. |
-| `harnesses` | list of names | The harnesses install wrote files for. |
+| `harnesses` | list of names | The harnesses install wrote files for, or found already right. |
 | `failed` | integer | How many files it failed to write. |
 
 <!-- END generated events -->
@@ -142,8 +142,9 @@ What each event names:
 
 - **`command`.** The first argument when it is a command, `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, or `unknown` for a page that does not exist.
 - **`run_end`.** Only the top-level run sends it, so a looprail a step runs counts in `nested` and never sends its own. `via` is `mcp` for a `--std` run the MCP server started, and otherwise the front end the flags pick. `harnesses` holds each built-in harness's provider name, or `custom` for any other agent command.
+- **`run_end` counts.** On `--continue`, `loops_used` and `gate_rejects` count only what this invocation ran, while `loops_exhausted` measures `max_loops` across every invocation, as the cap does. A gate rejects when its verdict or exit is not accepted, not when it crashes. `loops_exhausted` and `failed_kind` are set only when `outcome` is `failed`, so a passed, cancelled or interrupted run never has them.
 - **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`. `calls` and `errors` count by built-in tool name, one key `looprail_<file>` for every looprail's own tool, and `unknown` for a tool the server does not have. `pages` counts the spec pages read through `get_looprail_file_spec` and the `looprail://spec` resources, and `guide`, `migration` and `cli` (`get_looprail_cli` and `looprail://cli`), with `unknown` for a page the server does not have.
-- **`install`.** `harnesses` is the harnesses whose files `install` wrote or found already right: `claude`, `codex`, `grok`, `goose` and `pi`.
+- **`install`.** `harnesses` names `claude`, `codex`, `grok`, `goose` and `pi`.
 - **`error`.** `where` is the command, `run`, `status` and `validate` among them, or the MCP tool. Run and `validate` send at most 10 `invalid_file` events for one file, one per rule.
 
 ### Error classes
@@ -151,7 +152,7 @@ What each event names:
 <!-- BEGIN generated errors -->
 | Class | When |
 | --- | --- |
-| `invalid_invocation` | A command, flag, argument, --set or inputs were wrong, or run had no terminal for its UI. |
+| `invalid_invocation` | A command, flag, argument, --set or inputs were wrong, the looprail file could not be read, or run had no terminal for its UI. |
 | `invalid_file` | run or validate found a looprail file not valid, with each spec rule it breaks in rule. |
 | `harness_missing` | A harness an agent step names did not start, so the run did not. |
 | `model_refused` | A harness does not offer the model an agent step asks for, so the run did not start. |
@@ -159,7 +160,7 @@ What each event names:
 | `mcp_tool_error` | An MCP tool call failed, once per tool and session, with the tool in where. |
 | `run_dir_unreadable` | status could not find or read a run folder. |
 | `panic` | A command panicked. |
-| `other` | Any other error. No command records it yet. |
+| `other` | Any other error, such as run's front end failing to start. |
 
 <!-- END generated errors -->
 

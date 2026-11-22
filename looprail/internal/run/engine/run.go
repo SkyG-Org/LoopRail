@@ -430,11 +430,12 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 	var mu sync.Mutex
 	var first error
 	var summary string
+	firstAt := -1
 	failed := func(i int, err error, said string) {
 		mu.Lock()
 		defer mu.Unlock()
 		if first == nil {
-			first, summary = fmt.Errorf("item %d: %w", i, err), said
+			first, summary, firstAt = fmt.Errorf("item %d: %w", i, err), said, i
 		}
 		icancel()
 	}
@@ -498,7 +499,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 		}(i)
 	}
 	wg.Wait()
-	out := collect(list, results, first)
+	out := collect(list, results, first, firstAt)
 	out.res.Summary = summary
 	return out
 }
@@ -516,9 +517,13 @@ func forEachList(s *spec.Step, sc *scope) ([]any, error) {
 }
 
 // collect builds a for_each step's entries: each item's fields plus the
-// outputs the step added for it.
-func collect(list []any, results []*Result, first error) outcome {
+// outputs the step added for it. The step is rejected when the item that
+// failed first, at firstAt, was: the others it stopped did not crash.
+func collect(list []any, results []*Result, first error, firstAt int) outcome {
 	out := outcome{entries: make([]any, len(list)), skipped: true, res: Result{Accepted: true, Err: first}}
+	if firstAt >= 0 && results[firstAt] != nil {
+		out.res.Rejected = results[firstAt].Rejected
+	}
 	for i, item := range list {
 		entry := map[string]any{}
 		if m, ok := item.(map[string]any); ok {
@@ -603,6 +608,7 @@ func (r *run) finish(n *node, out outcome) {
 	switch {
 	case res.Err != nil && res.Rejected && n.step.Ahead && !r.stopping:
 		n.st.Status, n.st.Error, n.st.Outcome = Passed, res.Err.Error(), Rejected
+		n.st.Rejections++
 		r.emit(n, nil)
 	case res.Err != nil:
 		r.fail(n, res)
@@ -638,6 +644,9 @@ func (r *run) fail(n *node, res Result) {
 	}
 	n.st.Status, n.st.Error, n.st.Accepted = Failed, res.Err.Error(), false
 	n.st.Outcome = outcomeOf(res)
+	if n.st.Outcome == Rejected {
+		n.st.Rejections++
+	}
 	if res.Outputs != nil {
 		n.st.Outputs = res.Outputs
 	}
@@ -658,8 +667,11 @@ func (r *run) fail(n *node, res Result) {
 }
 
 func outcomeOf(res Result) string {
-	if res.Limited {
+	switch {
+	case res.Limited:
 		return Limited
+	case res.Rejected:
+		return Rejected
 	}
 	return ""
 }
@@ -681,7 +693,7 @@ func (r *run) reset(target *node) {
 			n.stale = true
 			n.cancel()
 		}
-		n.st = StepState{Name: n.st.Name, Kind: n.st.Kind, Status: Pending, Loops: n.st.Loops, Returns: n.st.Returns,
+		n.st = StepState{Name: n.st.Name, Kind: n.st.Kind, Status: Pending, Loops: n.st.Loops, Returns: n.st.Returns, Rejections: n.st.Rejections,
 			Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Changes: n.st.Changes, Files: n.st.Files}
 		r.emit(n, nil)
 	}
@@ -718,7 +730,7 @@ func (r *run) failover(n *node, failed Result) {
 	go func() {
 		res, note, retry := r.takeOver(ctx, n, sc, loop, failed.Err, canRetry, summarise, h, talk)
 		if n.step.Failover != "agent" && res.Err != nil {
-			res.Limited = failed.Limited
+			res.Limited, res.Rejected = failed.Limited, failed.Rejected
 		}
 		if retry != nil {
 			retry.Summary = cmp.Or(retry.Summary, summary)
