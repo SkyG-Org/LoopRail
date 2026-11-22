@@ -10,6 +10,14 @@ let
     };
   };
   staticcheck = import ../packages/staticcheck.nix { inherit pkgs; };
+  # Each test's headless Chromium stays off the desktop's session bus: thousands
+  # of launches leak memory in xdg-desktop-portal (flatpak/xdg-desktop-portal#1416).
+  chromium = pkgs.symlinkJoin {
+    name = "chromium";
+    paths = [ pkgs.chromium ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = "wrapProgram $out/bin/chromium --set DBUS_SESSION_BUS_ADDRESS disabled:";
+  };
 in
 pkgs.mkShell {
   packages = with pkgs; [
