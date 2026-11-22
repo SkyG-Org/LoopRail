@@ -127,8 +127,10 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Its button.                    |
 | `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. |
 | `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. |
+| `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
 
 - The page's buttons each post `{"id", "action"}`.
+- With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
 - A fix's prompt and reply go in `fix-<n>/`, and an upstream agent's summary prompt and reply in `summary-<n>/`, in the failed step's folder. An ask's or a feedback's go in `ask-<n>/` or `feedback-<n>/`, in the folder of the agent step whose session answers.
