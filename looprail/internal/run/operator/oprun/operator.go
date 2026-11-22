@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
@@ -109,11 +110,15 @@ func New(cfg Config) (*Operator, error) {
 	return o, nil
 }
 
-// Open opens the operator of the run in dir, which no live run holds, for a
-// person's question or a reflection. Each of its turns starts its own
-// session, and records through rundir.AppendOperator.
-func Open(dir string, f *spec.File, self []string) (*Operator, error) {
-	o, err := newOperator(Config{Dir: dir, File: f, Self: self, Emit: func(ev engine.OperatorEvent) { rundir.AppendOperator(dir, ev) }})
+// Open opens the operator of the run in cfg.Dir, which no live run holds,
+// for a person's question or a reflection. Each of its turns starts its own
+// session, and records through rundir.AppendOperator when cfg.Emit is nil.
+func Open(cfg Config) (*Operator, error) {
+	if cfg.Emit == nil {
+		dir := cfg.Dir
+		cfg.Emit = func(ev engine.OperatorEvent) { rundir.AppendOperator(dir, ev) }
+	}
+	o, err := newOperator(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -533,6 +538,11 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 	}
 	o.offline.Lock()
 	defer o.offline.Unlock()
+	unlock, err := o.holdTurn(ctx)
+	if err != nil {
+		return turnResult{}, err
+	}
+	defer unlock()
 	if err := o.open(ctx); err != nil {
 		return turnResult{}, fmt.Errorf("starting the operator: %w", err)
 	}
@@ -542,4 +552,36 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 		return res, res.err
 	}
 	return o.settle(j, res), nil
+}
+
+// turnLock is the file of the operator folder an offline turn holds, so the
+// run's operator takes one turn at a time across processes, as its slot
+// holds it to one in a run.
+const turnLock = ".turn.lock"
+
+// turnLockPoll is how often holdTurn tries the lock again while another
+// process holds it.
+const turnLockPoll = 100 * time.Millisecond
+
+// holdTurn waits for the operator folder's turn lock, or for ctx, and
+// returns its release.
+func (o *Operator) holdTurn(ctx context.Context) (func(), error) {
+	if err := os.MkdirAll(o.folder.Root(), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(o.folder.Root(), turnLock), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	tick := time.NewTicker(turnLockPoll)
+	defer tick.Stop()
+	for syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, fmt.Errorf("waiting for the operator's turn: %w", ctx.Err())
+		case <-tick.C:
+		}
+	}
+	return func() { f.Close() }, nil
 }

@@ -1,0 +1,276 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+)
+
+// operatorPlays writes the plays of a fake operator for the run in dir to
+// plays: its answer to a question, which it journals as respond does, and
+// its reflection.
+func operatorPlays(t *testing.T, dir, plays, answer, reflection string) {
+	t.Helper()
+	line, err := json.Marshal(operator.Entry{Kind: operator.EntryResponse, Response: &operator.Response{WhatHappened: answer}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	respond := acptest.PlayCall{Tool: "mcp__" + operator.ToolsServerName + "__respond", Append: filepath.Join(dir, operator.Dir, "turns", "{turn}", "journal.jsonl"), Line: string(line)}
+	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current.json"), Plays: []acptest.Play{
+		{When: "## Question", Calls: []acptest.PlayCall{respond}},
+		{When: "## Reflection", Reply: reflection},
+	}})
+}
+
+// sessions counts the sessions the fake harness logging to log started.
+func sessions(t *testing.T, log string) int {
+	t.Helper()
+	n := 0
+	for _, c := range acptest.Calls(t, log) {
+		if c == "session/new" {
+			n++
+		}
+	}
+	return n
+}
+
+func readText(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestAskAndReflectOnARunAndAfterIt(t *testing.T) {
+	shared, project, work := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv(rundir.RunDirEnv, shared)
+	dir := filepath.Join(shared, "flaky-1")
+	plays, log := filepath.Join(work, "plays.json"), filepath.Join(work, "agent.log")
+	const reflection = "# Reflection\n\n| step | time |\n| --- | --- |\n| ci | 1s |\n"
+	operatorPlays(t, dir, plays, "ci failed on its first try.", reflection)
+	path := filepath.Join(project, "flaky.toml")
+	writeFile(t, path, fmt.Sprintf(`
+[metadata]
+spec_version = "0.3.0"
+name = "flaky"
+
+[operator]
+agent = { command = %s }
+
+[[step.ci]]
+kind = "shell"
+description = "Fails the first time."
+run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; exit 1; fi"]
+`, agentVector(t, "-play", plays, "-log", log), work))
+	_, wait := runInAnotherAt(t, dir, project, path)
+	waitOpen(t, dir, 1)
+
+	code, out, errOut := cli("ask", dir, "What", "is", "going", "on?")
+	if code != 0 || !strings.Contains(out, "ci failed on its first try.") {
+		harness, _ := os.ReadFile(filepath.Join(dir, operator.Dir, "harness.log"))
+		t.Fatalf("ask the live run: exit %d, %q %s\nthe operator's harness: %s", code, out, errOut, harness)
+	}
+	answer := filepath.Join(dir, operator.Dir, "answers", "1.md")
+	if got := readText(t, answer); got != out || !strings.Contains(errOut, answer) {
+		t.Errorf("answers/1.md %q, printed %q, stderr %s", got, out, errOut)
+	}
+	if n := sessions(t, log); n != 1 {
+		t.Errorf("the live run's question started %d harness sessions in all, want the run's own one", n)
+	}
+	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
+		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
+	}
+	if exists(filepath.Join(dir, operator.Dir, "reflection.md")) {
+		t.Error("reflect on the live run wrote a reflection")
+	}
+
+	if code, out, errOut := cli("answer", dir, "stop"); code != 0 {
+		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
+	}
+	wait()
+
+	code, out, errOut = cli("ask", dir, "And now?")
+	if code != 0 || !strings.Contains(out, "ci failed on its first try.") {
+		t.Fatalf("ask the ended run: exit %d, %q %s", code, out, errOut)
+	}
+	if got := readText(t, filepath.Join(dir, operator.Dir, "answers", "2.md")); got != out {
+		t.Errorf("answers/2.md %q, printed %q", got, out)
+	}
+	if n := sessions(t, log); n != 2 {
+		t.Errorf("%d harness sessions after the ended run's question, want 2", n)
+	}
+
+	code, out, errOut = cli("reflect", dir)
+	written := filepath.Join(dir, operator.Dir, "reflection.md")
+	if code != 0 || out != reflection || !strings.Contains(errOut, written) || !strings.Contains(errOut, "new run") {
+		t.Fatalf("reflect on the ended run: exit %d, %q %s", code, out, errOut)
+	}
+	if got := readText(t, written); got != reflection {
+		t.Errorf("reflection.md %q", got)
+	}
+	page, err := logs.Search(dir, logs.Query{}, logs.OnlyProducer(logs.OperatorProducer))
+	if err != nil || !slices.ContainsFunc(page.Records, func(r logs.Record) bool {
+		var d logs.OperatorData
+		return json.Unmarshal(r.Data, &d) == nil && d.Event == engine.OperatorReflect
+	}) {
+		t.Errorf("the run's log holds no operator.reflect: %+v %v", page.Records, err)
+	}
+
+	t.Chdir(t.TempDir())
+	var errb bytes.Buffer
+	if code := Run(t.Context(), []string{"runs", "resume", "--std", "flaky-1"}, strings.NewReader(""), io.Discard, &errb); code != 0 {
+		t.Errorf("runs resume after the reflection: exit %d: %s", code, errb.String())
+	}
+	if !exists(filepath.Join(work, "passed")) {
+		t.Error("the resumed run did not run ci again")
+	}
+}
+
+func TestAskAndReflectNeedAnOperator(t *testing.T) {
+	dir, _, wait := runInAnother(t, `
+[metadata]
+spec_version = "0.3.0"
+name = "plain"
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+`)
+	if err := wait(); err != nil {
+		t.Fatalf("the run: %v", err)
+	}
+	for _, args := range [][]string{{"ask", dir, "Why?"}, {"reflect", dir}} {
+		if code, _, errOut := cli(args...); code != 1 || !strings.Contains(errOut, "no enabled operator") {
+			t.Errorf("%s with no operator: exit %d, %s", args[0], code, errOut)
+		}
+	}
+	for _, args := range [][]string{{"ask", dir}, {"reflect"}, {"reflect", dir, "extra"}} {
+		if code, _, errOut := cli(args...); code != 2 || !strings.Contains(errOut, "usage") {
+			t.Errorf("%v: exit %d, %s", args, code, errOut)
+		}
+	}
+	if code, _, _ := cli("ask", filepath.Join(t.TempDir(), "none"), "Why?"); code != 2 {
+		t.Errorf("ask a folder that is no run: exit %d", code)
+	}
+}
+
+func TestHelpDescribesAskAndReflect(t *testing.T) {
+	for name, want := range map[string][]string{
+		"ask":     {"looprail ask", "<question>", "--project", "operator/answers/<n>.md"},
+		"reflect": {"looprail reflect", "--project", "operator/reflection.md", "resume is refused"},
+	} {
+		code, out, _ := cli("help", name)
+		for _, w := range want {
+			if code != 0 || !strings.Contains(out, w) {
+				t.Errorf("help %s: exit %d, no %q in:\n%s", name, code, w, out)
+			}
+		}
+		code, out, _ = cli("help", "--json", name)
+		var got struct {
+			Commands []struct {
+				Arguments []struct {
+					Name string `json:"name"`
+				} `json:"arguments"`
+				ExitCodes []struct {
+					Code int `json:"code"`
+				} `json:"exit_codes"`
+			} `json:"commands"`
+		}
+		if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || len(got.Commands) != 1 {
+			t.Fatalf("help --json %s: exit %d, %v\n%s", name, code, err, out)
+		}
+		var codes []int
+		for _, e := range got.Commands[0].ExitCodes {
+			codes = append(codes, e.Code)
+		}
+		if fmt.Sprint(codes) != "[0 1 2]" || got.Commands[0].Arguments[0].Name != "run" {
+			t.Errorf("help --json %s: %+v", name, got.Commands[0])
+		}
+	}
+}
+
+func TestMCPAskOperatorAndReflect(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project, work := t.TempDir(), t.TempDir()
+	plays, log := filepath.Join(work, "plays.json"), filepath.Join(work, "agent.log")
+	acptest.WritePlays(t, plays, acptest.Plays{})
+	writeProjectLooprail(t, project, "op.toml", fmt.Sprintf(`
+[metadata]
+spec_version = "0.3.0"
+name = "op"
+
+[operator]
+agent = { command = %s }
+
+[[step.approve]]
+kind = "human"
+description = "Asks for approval."
+ask = "Ship it?"
+`, agentVector(t, "-play", plays, "-log", log)))
+	h := startMCP(t, project)
+	st := h.start(map[string]any{"file": ".agents/looprails/op.toml"})
+	const reflection = "# Reflection\n\nThe run asked once and passed.\n"
+	// The run folder is known only now: the plays are swapped in whole, as
+	// the run's first turn may be reading them.
+	next := filepath.Join(work, "plays.next")
+	operatorPlays(t, st.Dir, next, "The run waits on approve.", reflection)
+	if err := os.Rename(next, plays); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the question", func() bool {
+		st = h.status(st.ID)
+		return len(st.Pending) == 1
+	})
+
+	res := h.call("ask_operator", map[string]any{"run_id": st.ID, "question": "What is going on?"})
+	answer := resultText(res, 0)
+	if res.IsError || !strings.Contains(answer, "The run waits on approve.") {
+		t.Fatalf("ask_operator on the live run: %v %q\nstderr: %s", res.IsError, answer, h.stderr)
+	}
+	path := filepath.Join(st.Dir, operator.Dir, "answers", "1.md")
+	if got := readText(t, path); got != answer || !strings.Contains(resultText(res, 1), path) {
+		t.Errorf("answers/1.md %q, the tool said %q and %q", got, answer, resultText(res, 1))
+	}
+	if n := sessions(t, log); n != 1 {
+		t.Errorf("%d harness sessions, want the run's own one", n)
+	}
+	if msg := h.fails("reflect", map[string]any{"run_id": st.ID}); !strings.Contains(msg, "still going") {
+		t.Errorf("reflect on the live run: %s", msg)
+	}
+
+	h.provide(map[string]any{"run_id": st.ID, "id": st.Pending[0].ID, "text": "yes"})
+	st = h.waitState(st.ID, supervisor.Passed)
+	next = h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}, nil)
+	if !strings.Contains(next, "call reflect "+`{"run_id":"`+st.ID+`"}`) {
+		t.Errorf("the ended run's Next names no reflect:\n%s", next)
+	}
+	res = h.call("reflect", map[string]any{"run_id": st.ID})
+	written := filepath.Join(st.Dir, operator.Dir, "reflection.md")
+	if res.IsError || resultText(res, 0) != reflection || !strings.Contains(resultText(res, 1), written) {
+		t.Fatalf("reflect on the ended run: %v %q %q", res.IsError, resultText(res, 0), resultText(res, 1))
+	}
+	if got := readText(t, written); got != reflection {
+		t.Errorf("reflection.md %q", got)
+	}
+	res = h.call("ask_operator", map[string]any{"run_id": st.ID, "question": "And now?"})
+	if res.IsError || readText(t, filepath.Join(st.Dir, operator.Dir, "answers", "2.md")) != resultText(res, 0) {
+		t.Errorf("ask_operator on the ended run: %v %q", res.IsError, resultText(res, 0))
+	}
+}

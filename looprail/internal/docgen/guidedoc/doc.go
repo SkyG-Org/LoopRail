@@ -176,7 +176,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
-		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "answer"}, {ID: "validate"}, {ID: "list"},
+		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "list"},
 		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }
@@ -650,7 +650,10 @@ func toolsTable(tools []mcpserver.Tool) string {
 	}
 	b.WriteString("\n")
 	for _, t := range tools {
-		fmt.Fprintf(&b, "### `%s`\n\n%s\n\n", t.Name, t.Description)
+		fmt.Fprintf(&b, "### `%s`\n\n", t.Name)
+		if oneLine(t.Description) != t.Description {
+			fmt.Fprintf(&b, "%s\n\n", t.Description)
+		}
 		if len(t.Args) > 0 {
 			b.WriteString("| Argument | Required | Type | What |\n| --- | --- | --- | --- |\n")
 			for _, a := range t.Args {
