@@ -250,4 +250,5 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0022: Failure](proposals/0022.md) | `proposals/0022` | `looprail://spec/proposals/0022` | An implemented feature proposal, since 0.1.0. |
 | [LRP-0023: Limits](proposals/0023.md) | `proposals/0023` | `looprail://spec/proposals/0023` | An implemented feature proposal, since 0.1.0. |
 | [LRP-0024: Outputs of a looprail](proposals/0024.md) | `proposals/0024` | `looprail://spec/proposals/0024` | An implemented feature proposal, since 0.2.0. |
+| [LRP-0025: Step timeouts and retries](proposals/0025.md) | `proposals/0025` | `looprail://spec/proposals/0025` | A draft feature proposal. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

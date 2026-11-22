@@ -31,6 +31,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0022](0022.md) | Failure | implemented | feature | 0.1.0 | `proposals/0022` |
 | [LRP-0023](0023.md) | Limits | implemented | feature | 0.1.0 | `proposals/0023` |
 | [LRP-0024](0024.md) | Outputs of a looprail | implemented | feature | 0.2.0 | `proposals/0024` |
+| [LRP-0025](0025.md) | Step timeouts and retries | draft | feature |  | `proposals/0025` |
 
 ## Migration guides
 
