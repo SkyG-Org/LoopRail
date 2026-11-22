@@ -61,12 +61,12 @@ These lines come from a real run, with timestamps, paths and token counts trimme
 {"event":"step","step":"check","status":"running","loops":1,"accepted":false,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]"}
 {"event":"live","step":"check","kind":"tool","text":"done: Read hello/hello.go"}
 {"event":"step","step":"check","status":"passed","loops":1,"accepted":true,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]","output":"verdict=clean"}
-{"event":"done","exit":0,"changes":{"added":0,"removed":0,"files_read":1}}
+{"event":"done","exit":0,"end":"passed","changes":{"added":0,"removed":0,"files_read":1}}
 ```
 
 - A `step` event comes each time a step changes. Its `status` is `pending`, `running`, `passed`, `failed` or `skipped`, as below.
 - A `live` event is what a running agent is doing.
-- `done` is the last line, with the exit code.
+- `done` is the last line, with the exit code and `end`, how the run ended.
 - A failure is a `question` event with an `id`. A program answers it by that id with a line on stdin, such as `{"answer": "q1", "action": "stop"}`.
 - Stdout carries nothing but events: commands' output and looprail's own messages go to stderr.
 

@@ -65,7 +65,6 @@ func (o runOptions) served() bool { return o.web || o.web2 }
 type frontend interface {
 	flow.Front
 	Collect(ctx context.Context, inputs []spec.Input, given map[string]any, initial []spec.InputError, try func(map[string]any) []spec.InputError) error
-	Done(exit int)
 }
 
 // beginner is a front end that shows the looprail before the run asks
@@ -298,8 +297,8 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		defer stop()
 	}
 	front := std.New(answers, stdout)
-	code := runLooprail(ctx, opts, stdin, front, stderr, stderr, nil)
-	front.Done(code)
+	code, end := runLooprail(ctx, opts, stdin, front, stderr, stderr, nil)
+	front.Done(code, end)
 	return code
 }
 
@@ -387,7 +386,7 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 func runFront(ctx context.Context, opts runOptions, t *tui.TUI, stderr io.Writer) int {
 	telemetry.Notice(stderr)
 	var ran runFolder
-	code := runLooprail(ctx, opts, nil, t, stderr, t, &ran)
+	code, _ := runLooprail(ctx, opts, nil, t, stderr, t, &ran)
 	t.Done(code)
 	if ctx.Err() != nil && ran.dir != "" && rundir.HasCheckpoint(ran.dir) {
 		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", resumeCommand(ran))
@@ -466,11 +465,13 @@ func parseInputs(text string) (map[string]any, error) {
 // runLooprail is the run itself, whichever front end shows it.
 // ran, when not nil, is set to the run folder once the run starts. It
 // records the run's run_end event, and its error events, as it returns.
-func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder) int {
+// It returns the exit code and how the run ended, one of the rundir End
+// values.
+func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder) (int, string) {
 	tel := newRunTelemetry(opts)
 	code := runFile(ctx, opts, stdin, front, stderr, output, ran, tel)
 	tel.end(ctx, code)
-	return code
+	return code, endOf(ctx, tel.report, code)
 }
 
 func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder, tel *runTelemetry) int {
@@ -561,6 +562,7 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 		Gate:      ctl.gate,
 		Front:     front, Output: output,
 		Report: &tel.report,
+		Gone:   func() bool { return serverGone(ctx) },
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)

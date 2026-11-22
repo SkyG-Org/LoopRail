@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -119,10 +120,10 @@ func (c *extConn) watchTasks() {
 	})
 }
 
-func (c *extConn) taskCall(method string, params json.RawMessage) (any, error) {
+func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	sup := c.h.o.Supervisor
 	if method == "tasks/list" {
-		all, err := sup.Status(c.ctx, "", 0)
+		all, err := sup.Status(ctx, "", 0)
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +150,7 @@ func (c *extConn) taskCall(method string, params json.RawMessage) (any, error) {
 		if !d.State.Live() {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("task %s is already %s, so it cannot be cancelled", p.ID, TaskStatus(d.State))}
 		}
-		if _, err := sup.Cancel(c.ctx, p.ID); err != nil {
+		if _, err := sup.Cancel(ctx, p.ID); err != nil {
 			return nil, err
 		}
 		if d, err = sup.Detail(p.ID, 0); err != nil {
@@ -157,20 +158,20 @@ func (c *extConn) taskCall(method string, params json.RawMessage) (any, error) {
 		}
 		return taskOf(d, d.State, d.Updated), nil
 	case "tasks/result":
-		return c.taskResult(p.ID)
+		return c.taskResult(ctx, p.ID)
 	}
 	t := taskOf(d, d.State, d.Updated)
 	t.Meta[MetaRun] = d
 	return t, nil
 }
 
-// taskResult waits for the run to end and answers what get_looprail_status
-// would say about it.
-func (c *extConn) taskResult(id string) (any, error) {
+// taskResult waits for the run to end, or for ctx to, and answers what
+// get_looprail_status would say about it.
+func (c *extConn) taskResult(ctx context.Context, id string) (any, error) {
 	sup := c.h.o.Supervisor
 	for {
-		_, _, wake := sup.Changes(0)
-		all, err := sup.Status(c.ctx, id, 0)
+		wake := sup.Changed()
+		all, err := sup.Status(ctx, id, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -181,8 +182,8 @@ func (c *extConn) taskResult(id string) (any, error) {
 		}
 		select {
 		case <-wake:
-		case <-c.ctx.Done():
-			return nil, c.ctx.Err()
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 	}
 }
