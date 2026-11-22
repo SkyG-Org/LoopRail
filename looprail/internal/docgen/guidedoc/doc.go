@@ -134,7 +134,6 @@ var files = func() map[string]lrinfo.File {
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
-		"telemetry.md":        {Home: "usage-telemetry", Prefix: "telemetry-"},
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
@@ -205,7 +204,7 @@ var bar = []lrinfo.Link{
 
 // lead is the banner's first words: what a looprail is, in plain words. The
 // first paragraph of README.md's Summary says the same.
-const lead = "Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you: a file of steps that a runner executes in order, enforcing every check and resuming where it stopped."
+const lead = "Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you! Enforcing every check and resume where it stopped."
 
 // specGroup is the group of the contents a section of the file format goes
 // in: the load rules and the proposals fold away, as most readers want
@@ -267,7 +266,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	var blocks []lrinfo.Block
 	placed := map[string]bool{}
 	for _, g := range usageGroups {
-		group := lrinfo.Nav{Label: g.Label}
+		group := lrinfo.Nav{Label: g.Label, Closed: true}
 		for _, e := range g.Sub {
 			b, ok := byID[e.ID]
 			if !ok {
@@ -284,17 +283,14 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 			return nil, fmt.Errorf("the guides' section %q is not in the page's contents (usageGroups in internal/docgen/guidedoc)", b.Title)
 		}
 	}
-	add := func(label string, closed bool, group []lrinfo.Block) {
-		g := lrinfo.Nav{Label: label, Closed: closed}
+	add := func(label string, group []lrinfo.Block) {
+		g := lrinfo.Nav{Label: label, Closed: true}
 		for _, b := range group {
 			g.Sub = append(g.Sub, lrinfo.Nav{ID: b.ID, Label: b.Title})
 		}
 		nav = append(nav, g)
 		blocks = append(blocks, group...)
 	}
-
-	telemetryIntro, telemetryBlocks := lrinfo.MD{Files: files, Prefix: "telemetry-"}.Sections(stripTitle(string(g.telemetry)))
-	add("Telemetry", false, append([]lrinfo.Block{{ID: "usage-telemetry", Title: "Usage telemetry", HTML: telemetryIntro}}, telemetryBlocks...))
 
 	nav = append(nav, lrinfo.Nav{Part: "Specification"})
 	formatMD := lrinfo.MD{Files: files, Prefix: "format-", Pictures: pictures}
@@ -303,9 +299,9 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	for _, b := range formatBlocks {
 		parts[specGroup(b.ID)] = append(parts[specGroup(b.ID)], b)
 	}
-	add("Looprail file format", false, parts[0])
-	add("Load rules", true, parts[1])
-	add("Proposals and changelog", true, parts[2])
+	add("Looprail file format", parts[0])
+	add("Load rules", parts[1])
+	add("Proposals and changelog", parts[2])
 
 	mcpMD := lrinfo.MD{Files: files, Prefix: "mcp-", Slots: map[string]string{
 		"tools":  toolCards(tools),
@@ -319,7 +315,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 			}
 		}
 	}
-	add("MCP server", false, append([]lrinfo.Block{{ID: "mcp", Title: "The MCP server", HTML: mcpIntro}}, mcpBlocks...))
+	add("MCP server", append([]lrinfo.Block{{ID: "mcp", Title: "The MCP server", HTML: mcpIntro}}, mcpBlocks...))
 
 	protoMD := lrinfo.MD{Files: files, Prefix: "protocol-", Slots: map[string]string{
 		"events":  messageCards(proto, "event"),
@@ -337,7 +333,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 			}
 		}
 	}
-	add("Stdio protocol", false, append([]lrinfo.Block{{ID: "protocol", Title: "The stdio protocol", HTML: protoIntro}}, protoBlocks...))
+	add("Stdio protocol", append([]lrinfo.Block{{ID: "protocol", Title: "The stdio protocol", HTML: protoIntro}}, protoBlocks...))
 
 	picture, err := os.ReadFile(iconFile)
 	if err != nil {
