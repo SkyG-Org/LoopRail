@@ -4,7 +4,7 @@
 
 `looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail's own messages go to stderr.
 
-A file that fails validation prints its errors on stderr, and stdout gets only `{"event":"done","exit":2}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
+A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 
 Answer a question by its id, or by the step's name when no question with that id is waiting. A line that is not a JSON object, or holds none of `inputs`, `continue` and `answer`, gets `bad input`.
 

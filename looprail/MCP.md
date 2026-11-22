@@ -26,7 +26,7 @@ The server runs until stdin ends, then cancels every run it owns and exits 0. A 
 Each run is a child process, `looprail run --std`, in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>` (`.tmp/agents/looprail/runs` when that is unset).
 
 - `cancel_looprail` sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.
-- A run found at startup that stopped before it finished is `interrupted`. It is never started again on its own.
+- A run found at startup is listed as its record says it ended: `interrupted` when it stopped before it finished, `cancelled` when a signal or the client stopped it, or else `failed`, with its exit code and an error naming it. Its note says where it was found. It is never started again on its own.
 - If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with `LOOPRAIL_KILL_AFTER` and `LOOPRAIL_VIA=mcp`, which the run unsets so its steps never inherit them.
 
 A run waits on a pending request of one of three kinds:
