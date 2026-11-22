@@ -53,7 +53,8 @@ func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, usage: newUsage(t.a, t.h.o.TelemetryEvery)}
+	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, calls: map[jsonrpc.ID]context.CancelFunc{},
+		usage: newUsage(t.a, t.h.o.TelemetryEvery)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	return c, nil
 }
@@ -78,6 +79,9 @@ type extConn struct {
 	textOnly bool
 	// extend holds the calls whose answer the layers add to, by method.
 	extend map[jsonrpc.ID]string
+	// calls cancels each call a layer is answering, by its id, when the
+	// client sends notifications/cancelled for it.
+	calls map[jsonrpc.ID]context.CancelFunc
 }
 
 // Close ends the session, once every call it was answering is done.
@@ -106,6 +110,10 @@ func (c *extConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 func (c *extConn) take(req *jsonrpc.Request) bool {
 	c.declared(req.Params)
 	c.client(req.Params)
+	if req.Method == "notifications/cancelled" {
+		// The SDK still sees it, for the calls it answers itself.
+		c.cancelCall(req.Params)
+	}
 	if !req.IsCall() {
 		return false
 	}
@@ -124,13 +132,13 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 			return false
 		}
 		c.watchTasks()
-		go c.answer(req, c.taskCall)
+		c.answer(req, c.taskCall)
 		return true
 	case "resources/read":
 		if !ui || !strings.HasPrefix(uriOf(req.Params), appScheme) {
 			return false
 		}
-		go c.answer(req, c.readApp)
+		c.answer(req, c.readApp)
 		return true
 	case "tools/call":
 		if !ui || toolOf(req.Params) != EventsTool {
@@ -141,7 +149,7 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 			c.mu.Unlock()
 			return false
 		}
-		go c.answer(req, c.eventsCall)
+		c.answer(req, c.eventsCall)
 		return true
 	}
 	return false
@@ -325,10 +333,54 @@ func (c *extConn) extendResult(method string, raw json.RawMessage, tasks, ui boo
 	return json.Marshal(res)
 }
 
-// answer writes the answer of a call a layer takes.
-func (c *extConn) answer(req *jsonrpc.Request, call func(method string, params json.RawMessage) (any, error)) {
+// cancelCall cancels the call a layer is answering that the params of
+// notifications/cancelled name.
+func (c *extConn) cancelCall(params json.RawMessage) {
+	var p struct {
+		RequestID any `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	id, err := jsonrpc.MakeID(p.RequestID)
+	if err != nil || !id.IsValid() {
+		return
+	}
+	c.mu.Lock()
+	cancel := c.calls[id]
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// answer answers a call a layer takes, apart from the connection's reads.
+// The call's context ends when the client cancels it, and then no answer is
+// written, as the spec asks. It is registered before Read reads on, so a
+// notifications/cancelled right behind the call finds it.
+func (c *extConn) answer(req *jsonrpc.Request, call func(ctx context.Context, method string, params json.RawMessage) (any, error)) {
+	ctx, cancel := context.WithCancel(c.ctx)
+	c.mu.Lock()
+	c.calls[req.ID] = cancel
+	c.mu.Unlock()
+	go func() {
+		defer func() {
+			c.mu.Lock()
+			delete(c.calls, req.ID)
+			c.mu.Unlock()
+			cancel()
+		}()
+		c.respond(ctx, req, call)
+	}()
+}
+
+func (c *extConn) respond(ctx context.Context, req *jsonrpc.Request, call func(ctx context.Context, method string, params json.RawMessage) (any, error)) {
 	resp := &jsonrpc.Response{ID: req.ID}
-	res, err := call(req.Method, req.Params)
+	res, err := call(ctx, req.Method, req.Params)
+	if ctx.Err() != nil && c.ctx.Err() == nil {
+		c.usage.cancelled(req.ID)
+		return
+	}
 	if err == nil {
 		resp.Result, err = json.Marshal(res)
 	}

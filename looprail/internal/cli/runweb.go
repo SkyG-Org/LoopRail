@@ -50,7 +50,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		design = render.V2
 	}
 	code := serveWeb(design, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
-		code := runLooprail(ctx, opts, stdin, w, stderr, stderr, &ran)
+		code, _ := runLooprail(ctx, opts, stdin, w, stderr, stderr, &ran)
 		stopped = (ctx.Err() != nil || ran.killed) && ran.dir != "" && rundir.HasCheckpoint(ran.dir)
 		if stopped {
 			w.Stopped(resumeCommand(ran))

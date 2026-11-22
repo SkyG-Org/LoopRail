@@ -204,7 +204,9 @@ type run struct {
 	finished  *time.Time
 	lastEvent *time.Time
 	exit      *int
-	sawDone   bool
+	// end is how the run ended, as its done event or its record says.
+	end     string
+	sawDone bool
 	// version counts the changes worth waking a long poll for.
 	version uint64
 	// reported is the state the change log last has for the run, and
@@ -357,6 +359,7 @@ type event struct {
 	Message  string           `json:"message"`
 	Limits   map[string]Limit `json:"limits"`
 	Exit     *int             `json:"exit"`
+	End      string           `json:"end"`
 	Saved    time.Time        `json:"saved"`
 	Finished []string         `json:"finished"`
 	// The step event's own fields.
@@ -459,7 +462,7 @@ func (r *run) handle(ev event, line []byte) {
 		r.limits = ev.Limits
 	case "done":
 		r.sawDone = true
-		r.exit = ev.Exit
+		r.exit, r.end = ev.Exit, ev.End
 		r.changes = engine.Latest(r.changes, ev.Changes)
 	}
 	r.settleState()

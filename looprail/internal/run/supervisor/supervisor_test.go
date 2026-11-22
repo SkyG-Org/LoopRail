@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
@@ -150,5 +151,96 @@ func TestSpawnTellsTheChildItRunsForMCP(t *testing.T) {
 	lines := strings.Split(string(got), "\n")
 	if !slices.Contains(lines, telemetry.EnvVia+"=mcp") || !slices.Contains(lines, EnvKillAfter+"="+killAfter.String()) {
 		t.Errorf("the child's env holds no %s=mcp beside %s:\n%s", telemetry.EnvVia, EnvKillAfter, got)
+	}
+}
+
+func TestDiscoverKeepsHowTheRunEnded(t *testing.T) {
+	scope, runs := t.TempDir(), t.TempDir()
+	t.Setenv(rundir.RunDirEnv, runs)
+	one, cancelled := 1, 130
+	finished := time.Now().UTC()
+	for id, st := range map[string]rundir.State{
+		"failed":    {Looprail: "x", File: "x.toml", Finished: &finished, Exit: &one},
+		"cancelled": {Looprail: "x", File: "x.toml", Finished: &finished, Exit: &cancelled, End: rundir.EndCancelled},
+		"died":      {Looprail: "x", File: "x.toml"},
+	} {
+		dir := filepath.Join(runs, id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(st)
+		if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rundir.CheckpointFile), []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(Config{Scope: scope, Cwd: scope})
+	all, err := s.Status(context.Background(), "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Status{}
+	for _, st := range all {
+		got[st.ID] = st
+		if !strings.Contains(st.Note, "found in "+runs+" when the server started") || !st.Resumable {
+			t.Errorf("%s: note %q, resumable %v", st.ID, st.Note, st.Resumable)
+		}
+	}
+	if st := got["failed"]; st.State != Failed || st.Exit == nil || *st.Exit != 1 || len(st.Errors) != 1 || !strings.Contains(st.Errors[0], "exited 1") {
+		t.Errorf("failed: %s exit %v errors %q", st.State, st.Exit, st.Errors)
+	}
+	if st := got["cancelled"]; st.State != Cancelled || st.Exit == nil || *st.Exit != 130 || len(st.Errors) != 0 {
+		t.Errorf("cancelled: %s exit %v errors %q", st.State, st.Exit, st.Errors)
+	}
+	if st := got["died"]; st.State != Interrupted || st.Exit != nil {
+		t.Errorf("died: %s exit %v", st.State, st.Exit)
+	}
+}
+
+func TestARunStoppedFromOutsideEndsCancelled(t *testing.T) {
+	for _, tc := range []struct {
+		end  string
+		want State
+	}{{rundir.EndCancelled, Cancelled}, {rundir.EndInterrupted, Interrupted}, {rundir.EndFailed, Failed}, {"", Failed}} {
+		s := New(Config{Scope: t.TempDir()})
+		s.discover.Do(func() {})
+		lock, err := os.Create(filepath.Join(t.TempDir(), "lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := newRun("x-1", t.TempDir(), "/wf.toml")
+		p := &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stdin: brokenPipe{}, lock: lock, exited: make(chan struct{})}
+		r.proc = p
+		s.add(r)
+		feed(t, r, `{"event":"done","exit":1,"end":"`+tc.end+`"}`)
+		s.exited(r, p, nil, nil)
+		if r.state != tc.want {
+			t.Errorf("end %q: %s, want %s", tc.end, r.state, tc.want)
+		}
+	}
+}
+
+func TestChangedClosesOnTheNextChange(t *testing.T) {
+	s := New(Config{Scope: t.TempDir()})
+	ch := s.Changed()
+	select {
+	case <-ch:
+		t.Fatal("closed before any change")
+	default:
+	}
+	s.mu.Lock()
+	s.add(newRun("x-1", t.TempDir(), "/wf.toml"))
+	s.runs["x-1"].state = Running
+	s.notify()
+	s.mu.Unlock()
+	select {
+	case <-ch:
+	default:
+		t.Fatal("still open after a change")
+	}
+	if next := s.Changed(); next == ch {
+		t.Error("Changed returned the closed channel")
 	}
 }

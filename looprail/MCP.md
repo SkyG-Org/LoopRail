@@ -231,7 +231,7 @@ The server checks the looprail folders every two seconds, and before each `tools
 | `needs_input` | A step asks a person a question, or the run asks whether to continue from a checkpoint. |
 | `passed` | Every step passed or was skipped. |
 | `failed` | A step failed, the file was not valid, or the run could not start. The last output says why. |
-| `cancelled` | cancel_looprail, or the client closing, stopped it. Its checkpoint is kept. |
+| `cancelled` | cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept. |
 | `interrupted` | Its process stopped before it finished and left a checkpoint. It is never started again on its own. |
 
 <!-- END generated states -->
@@ -275,7 +275,7 @@ Every task's `_meta` carries `looprail/state`, the run's own state, and `looprai
 - **`tasks/list`** lists every run the server owns or found.
 - **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: its status, its static `inputs` and its last 50 `events`, oldest first.
 - **`tasks/cancel`** works like `cancel_looprail` and keeps the checkpoint. A run that has ended is refused.
-- **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says, with `_meta."io.modelcontextprotocol/related-task"`.
+- **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says, with `_meta."io.modelcontextprotocol/related-task"`. A `notifications/cancelled` naming the request ends the wait, and the request gets no answer.
 - **`notifications/tasks/status`** comes once for each state a run enters.
 
 A run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`. The server does not take task-augmented `tools/call`.
@@ -291,4 +291,4 @@ A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) get
 
 The tools that report runs carry `_meta.ui.resourceUri`: `list_looprails` points to the runs app, and `start_looprail`, `resume_looprail`, `cancel_looprail`, `get_looprail_status`, `provide_looprail_input` and each looprail's tool point to the run app.
 
-The apps call the same tools, plus one only they see: `get_looprail_events` (`run_id`, `limit`), with `_meta.ui.visibility` `["app"]`. The run view asks for the run every two seconds while it is live. An open app never keeps a run going after the server ends.
+The apps call the same tools, plus one only they see: `get_looprail_events` (`run_id`, `limit`), with `_meta.ui.visibility` `["app"]`. The run view asks for the run every two seconds while it is live, and keeps the focus and caret of a field being typed in. An open app never keeps a run going after the server ends.

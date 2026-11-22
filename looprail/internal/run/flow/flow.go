@@ -128,6 +128,9 @@ type Config struct {
 	Within []engine.Place
 	// Report, when not nil, is filled in as the run ends.
 	Report *Report
+	// Gone says whether the server that started the run went away, so the
+	// run ended interrupted. Nil never says so.
+	Gone func() bool
 
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
@@ -154,6 +157,24 @@ type Report struct {
 	// Before holds, by step name, the returns the checkpoint a continued run
 	// started from had counted, so this invocation's own are Returns less it.
 	Before map[string]int
+	// End is how the run ended, as its record says, one of the rundir End
+	// values. It is empty when the run never got to its steps.
+	End string
+}
+
+// End is how a run that returned code ended: interrupted when its server
+// went away, cancelled when ctx ended, as a signal or the client ends it,
+// and failed otherwise, a person's stop after a failure included.
+func End(ctx context.Context, code int, gone bool) string {
+	switch {
+	case code == 0:
+		return rundir.EndPassed
+	case gone:
+		return rundir.EndInterrupted
+	case ctx.Err() != nil:
+		return rundir.EndCancelled
+	}
+	return rundir.EndFailed
 }
 
 type tracker struct {
@@ -276,7 +297,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
-		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track,
+		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, gone: cfg.Gone,
 	}
 	ended := &last{}
 	e := &engine.Engine{
@@ -304,8 +325,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		e.Resume = &resume.Checkpoint
 	}
 	code := e.Run(ctx)
+	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
 	if rp := cfg.Report; rp != nil {
-		rp.Ran, rp.Continued, rp.Steps = true, resume != nil, ended.get()
+		rp.Ran, rp.Continued, rp.Steps, rp.End = true, resume != nil, ended.get(), end
 		if resume != nil {
 			rp.Before = map[string]int{}
 			for name, c := range resume.Checkpoint.Steps {
@@ -321,7 +343,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	rec.SetChanges(tally.Total())
-	if err := rec.Finish(code); err != nil {
+	if err := rec.Finish(code, end); err != nil {
 		return max(code, 1), fmt.Errorf("writing the run record: %w", err)
 	}
 	return code, nil

@@ -39,6 +39,9 @@ type State struct {
 	Started  time.Time      `json:"started"`
 	Finished *time.Time     `json:"finished,omitempty"`
 	Exit     *int           `json:"exit,omitempty"`
+	// End is how the run ended, one of the End values. A record an older
+	// looprail wrote has none.
+	End string `json:"end,omitempty"`
 	// Pause is engine.Pausing or engine.Paused while a person has the run
 	// paused, and empty otherwise.
 	Pause string             `json:"pause,omitempty"`
@@ -52,6 +55,14 @@ type State struct {
 	// Each is the list each for_each step's current loop runs over, by step.
 	Each map[string][]any `json:"each,omitempty"`
 }
+
+// How a run ended, as State.End and the std done event say it.
+const (
+	EndPassed      = "passed"
+	EndFailed      = "failed"
+	EndCancelled   = "cancelled"
+	EndInterrupted = "interrupted"
+)
 
 // Record writes a run's record as it happens.
 type Record struct {
@@ -291,13 +302,13 @@ func (r *Record) SetChanges(c *engine.Changes) {
 	}
 }
 
-// Finish records the exit code and closes the record. It returns the first
-// error writing the record met.
-func (r *Record) Finish(exit int) error {
+// Finish records the exit code and how the run ended, and closes the
+// record. It returns the first error writing the record met.
+func (r *Record) Finish(exit int, end string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now().UTC()
-	r.st.Finished, r.st.Exit, r.st.Pause = &now, &exit, ""
+	r.st.Finished, r.st.Exit, r.st.End, r.st.Pause = &now, &exit, end, ""
 	r.keep(r.write())
 	r.run.Close()
 	r.keep(r.log.Close())

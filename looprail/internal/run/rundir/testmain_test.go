@@ -47,7 +47,7 @@ func holdRun(dir string) int {
 			}
 		}
 	}
-	if err := rec.Finish(exit); err != nil {
+	if err := rec.Finish(exit, EndCancelled); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
