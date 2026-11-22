@@ -127,7 +127,7 @@ func (t *runTelemetry) runEnd(ctx context.Context, code int) telemetry.RunEndEve
 		ev.Harnesses = harnesses(t.file)
 	}
 	ev.Outcome = t.outcome(ctx, code)
-	cancelled := ctx.Err() != nil
+	failed := ev.Outcome == telemetry.OutcomeFailed
 	byName := map[string]*spec.Step{}
 	if t.file != nil {
 		for _, s := range t.file.Steps {
@@ -136,23 +136,16 @@ func (t *runTelemetry) runEnd(ctx context.Context, code int) telemetry.RunEndEve
 	}
 	var first *engine.StepState
 	for i, st := range t.report.Steps {
-		ev.LoopsUsed += st.Returns
-		failed := st.Status == engine.Failed
-		rejected := st.Outcome == engine.Rejected
-		if isGate(st.Kind) {
-			ev.GateRejects += st.Returns
-			if rejected || failed && st.Outcome != engine.Limited && !cancelled {
-				ev.GateRejects++
-			}
-		}
-		if s := byName[st.Name]; s != nil && s.OnFail != "" && s.MaxLoops != nil && st.Returns >= int(*s.MaxLoops) && (failed || rejected) {
+		ev.LoopsUsed += max(st.Returns-t.report.Before[st.Name], 0)
+		ev.GateRejects += st.Rejections
+		if failed && exhausted(byName[st.Name], st) {
 			ev.LoopsExhausted = true
 		}
-		if failed && (first == nil || earlier(st, *first)) {
+		if st.Status == engine.Failed && (first == nil || earlier(st, *first)) {
 			first = &t.report.Steps[i]
 		}
 	}
-	if first != nil && !cancelled {
+	if first != nil && failed {
 		ev.FailedKind = first.Kind
 	}
 	return ev
@@ -171,6 +164,19 @@ func (t *runTelemetry) outcome(ctx context.Context, code int) telemetry.Outcome 
 		return telemetry.OutcomeCancelled
 	}
 	return telemetry.OutcomeFailed
+}
+
+// exhausted says whether st, a step of s, failed with all its loops used: a
+// gate that rejected, or any other step that failed with no usage limit.
+// The cap spans invocations, so it counts every return.
+func exhausted(s *spec.Step, st engine.StepState) bool {
+	if s == nil || s.OnFail == "" || s.MaxLoops == nil || st.Returns < int(*s.MaxLoops) {
+		return false
+	}
+	if isGate(st.Kind) {
+		return st.Outcome == engine.Rejected
+	}
+	return st.Status == engine.Failed && st.Outcome != engine.Limited
 }
 
 // earlier says whether a finished before b, a step with no finish time

@@ -767,6 +767,33 @@ func TestAheadGateCrashGoesToFailover(t *testing.T) {
 	}
 }
 
+// A gate that rejected is told apart from one that crashed, through on_fail
+// and the failover after it.
+func TestFailedGateSaysWhetherItRejected(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		res        Result
+		outcome    string
+		rejections int
+	}{
+		{"rejected", Result{Err: errors.New("exit 1 is not in accept_exit"), Rejected: true}, Rejected, 2},
+		{"crashed", Result{Err: errors.New("the harness exited")}, "", 0},
+		{"limited", Result{Err: errors.New("usage limit"), Limited: true, Rejected: true}, Limited, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, shell("code", "")+shell("checks", "needs = [\"code\"]\non_fail = \"code\"\nmax_loops = 1"))
+			h.fake.fn["checks"] = func(context.Context, *Task, int) Result { return c.res }
+			h.ask = func(context.Context, Question) (string, error) { return "stop", nil }
+			if code := h.run(); code != 1 {
+				t.Fatalf("exit %d", code)
+			}
+			if s := h.state("checks"); s.Status != Failed || s.Outcome != c.outcome || s.Rejections != c.rejections {
+				t.Errorf("checks %+v", s)
+			}
+		})
+	}
+}
+
 // The context reported after a turn ended is stale and dropped; each step
 // event after that carries the totals too.
 func TestTokensAddUpOverLoopsAndShowWhileRunning(t *testing.T) {

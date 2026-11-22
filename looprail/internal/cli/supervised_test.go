@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"testing"
 	"time"
 
@@ -54,5 +56,33 @@ func TestUnsupervisedRunIsLeftAlone(t *testing.T) {
 	io.Copy(io.Discard, answers)
 	if ctx.Err() != nil || answers != io.Reader(r) {
 		t.Error("an unsupervised run is watched")
+	}
+}
+
+// TestSupervisedSIGTERMMarksTheServerGoneFirst checks SIGTERM reaches only
+// the supervised run's handler, which marks the server gone before it
+// cancels the run. The parent stands in for main's handler, and keeps the
+// test binary alive should the signal reach it.
+func TestSupervisedSIGTERMMarksTheServerGoneFirst(t *testing.T) {
+	t.Setenv(supervisor.EnvKillAfter, "1h")
+	parent, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer cancel()
+	r, w := io.Pipe()
+	defer w.Close()
+	ctx, _, stop := supervised(parent, r, io.Discard, func() {})
+	defer stop()
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("SIGTERM did not interrupt the run")
+	}
+	if !serverGone(ctx) {
+		t.Error("the run was cancelled before the server was marked gone")
+	}
+	if parent.Err() != nil {
+		t.Error("main's handler heard SIGTERM too")
 	}
 }
