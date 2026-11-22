@@ -212,7 +212,7 @@ func readPID(t *testing.T, path string) int {
 }
 
 var toolNames = []string{
-	"cancel_looprail", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide", "get_looprail_migration", "get_looprail_status",
+	"cancel_looprail", "get_looprail_capacity", "get_looprail_cli", "get_looprail_file_spec", "get_looprail_guide", "get_looprail_migration", "get_looprail_status",
 	"list_looprails", "provide_looprail_input", "resume_looprail", "start_looprail", "validate_looprail",
 }
 
@@ -248,7 +248,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	pages := lrinfo.SpecPages()
-	if len(resources.Resources) != 1+len(pages) {
+	if len(resources.Resources) != 2+len(pages) {
 		t.Errorf("resources %v", resources.Resources)
 	}
 
@@ -258,6 +258,23 @@ func TestMCPToolsAndResources(t *testing.T) {
 	}
 	if twin := h.ok("get_looprail_guide", map[string]any{}, nil); guide.Contents[0].Text != twin || twin == "" {
 		t.Errorf("%s and get_looprail_guide differ", mcpserver.GuideURI)
+	}
+	var help strings.Builder
+	Run(context.Background(), []string{"help", "--json"}, nil, &help, io.Discard)
+	cli, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpserver.CLIURI})
+	if err != nil {
+		t.Fatalf("%s: %v", mcpserver.CLIURI, err)
+	}
+	if twin := h.ok("get_looprail_cli", map[string]any{}, nil); cli.Contents[0].Text != twin || twin != help.String() {
+		t.Errorf("%s and get_looprail_cli differ, or are not what looprail help --json prints", mcpserver.CLIURI)
+	}
+	help.Reset()
+	Run(context.Background(), []string{"help", "--json", "runs", "resume"}, nil, &help, io.Discard)
+	if text := h.ok("get_looprail_cli", map[string]any{"command": "runs resume"}, nil); text != help.String() {
+		t.Errorf("get_looprail_cli runs resume is not what looprail help --json runs resume prints: %q", text)
+	}
+	if text := h.fails("get_looprail_cli", map[string]any{"command": "nope"}); !strings.Contains(text, `"nope" is not a command; the commands are run, runs,`) {
+		t.Errorf("an unknown command: %q", text)
 	}
 	for _, p := range pages {
 		want, err := lrinfo.SpecPageText(p.Name)

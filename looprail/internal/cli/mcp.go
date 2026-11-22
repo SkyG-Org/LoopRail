@@ -70,7 +70,7 @@ func serveMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		scope = home
 	}
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: kinds, SlotsDir: rundir.SlotsDir(home), Log: stderr})
-	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, Log: stderr})
+	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	telemetry.Flush()
 	sup.Shutdown()
