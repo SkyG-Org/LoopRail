@@ -104,7 +104,8 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | The marked tables of `looprail/PROTOCOL.md` | The types in `internal/front/std` and the field descriptions in `protocol.go` |
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
 | The marked tables of `docs/telemetry.md` | The event structs, `Envelope` and `ErrorClasses` in `internal/telemetry/events.go` |
-| `docs/looprail.html` | The user docs and the files above. `looprail-dev gen pages` writes only this page |
+| The marked copies in `README.md` and `docs/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
+| `docs/looprail.html` | The user docs, the diagrams in `assets/diagrams/` and the files above, laid out by `internal/docgen/guidedoc` and drawn by `lrinfo`. `looprail-dev gen pages` writes only this page |
 
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. Run it before you push.
 - The generator writes every page of `docs/spec/` and removes one it no longer writes. Add a new page to Git, and commit a removed one.
@@ -137,6 +138,8 @@ Update the matching doc in the same change.
 | A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
 | A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in `AGENTS.md` when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
+| A term the docs use | [Glossary](glossary.md) |
+| A looprail in `docs/examples/`, or what the quickstart runs | [Worked examples](examples.md), and [Your first looprail](quickstart.md) when it changes what `tidy` prints |
 | A rule for agents | `AGENTS.md` |
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.

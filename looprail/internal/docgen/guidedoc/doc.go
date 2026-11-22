@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/std"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
 )
 
@@ -24,7 +26,14 @@ const (
 	pageFile     = "../docs/looprail.html"
 	installFile  = "../docs/looprail-install.md"
 	iconFile     = "../assets/looprails.jpg"
+	examplesDir  = "../docs/examples"
+	picturesDir  = "../assets/diagrams"
 )
+
+// shownFiles are the hand-written Markdown files that show a file of
+// docs/examples between generated markers, so the page and the file never
+// differ.
+var shownFiles = []string{"../README.md", "../docs/examples.md"}
 
 // Write regenerates the protocol, MCP and telemetry tables and the
 // interactive guide.
@@ -49,7 +58,11 @@ func Files() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string][]byte{protocolFile: g.protocol, mcpFile: g.mcp, telemetryMD: g.telemetry, pageFile: g.page}, nil
+	out := map[string][]byte{protocolFile: g.protocol, mcpFile: g.mcp, telemetryMD: g.telemetry, pageFile: g.page}
+	for path, data := range g.shown {
+		out[path] = data
+	}
+	return out, nil
 }
 
 // WritePage regenerates only the interactive looprail guide, docs/looprail.html.
@@ -65,6 +78,8 @@ func WritePage() error {
 // generated is what build makes: the filled Markdown files and the page.
 type generated struct {
 	protocol, mcp, telemetry, page []byte
+	// shown are the shownFiles, with the example files they show filled in.
+	shown map[string][]byte
 }
 
 func build() (generated, error) {
@@ -93,6 +108,15 @@ func build() (generated, error) {
 	if err != nil {
 		return g, err
 	}
+	if err := loadExamples(); err != nil {
+		return g, err
+	}
+	g.shown = map[string][]byte{}
+	for _, path := range shownFiles {
+		if g.shown[path], err = showFiles(path); err != nil {
+			return g, err
+		}
+	}
 	g.page, err = pageBytes(proto, tools, g)
 	return g, err
 }
@@ -102,6 +126,9 @@ func build() (generated, error) {
 var files = func() map[string]lrinfo.File {
 	out := map[string]lrinfo.File{
 		"README.md":           {Home: "summary"},
+		"quickstart.md":       {Home: "quickstart", Prefix: "quickstart-"},
+		"glossary.md":         {Home: "glossary", Prefix: "glossary-"},
+		"examples.md":         {Home: "examples", Prefix: "examples-"},
 		"running.md":          {Home: "ways-to-run-one"},
 		"cli.md":              {Home: "commands"},
 		"run-folder.md":       {Home: "the-runs-folder"},
@@ -123,14 +150,26 @@ var files = func() map[string]lrinfo.File {
 // usageFiles are the hand-written guides whose sections the page shows.
 var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/run-folder.md", "../docs/cli.md"}
 
-// usageGroups places the sections of usageFiles in the page's contents. A
-// section that is neither here nor in usageLeftOut fails the build of the page.
+// wholeFiles are the hand-written guides the page shows as one section
+// each, their headings one level down.
+var wholeFiles = []struct{ path, id, title string }{
+	{"../docs/quickstart.md", "quickstart", "Quickstart"},
+	{"../docs/glossary.md", "glossary", "Glossary"},
+	{installFile, "install", "Install"},
+	{"../docs/examples.md", "examples", "Worked examples"},
+}
+
+// usageGroups places the sections of usageFiles and wholeFiles in the page's
+// contents, under the user guide. A section that is neither here nor in
+// usageLeftOut fails the build of the page.
 var usageGroups = []lrinfo.Nav{
-	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "install"}, {ID: "how-a-looprail-runs"}}},
+	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "from-an-agent"},
-		{ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"}, {ID: "limits-across-runs"},
-		{ID: "agent-steps-during-a-run"},
+		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},
+	}},
+	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
+		{ID: "examples"}, {ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"},
 	}},
 	{Label: "The run folder", Sub: []lrinfo.Nav{
 		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "checkpoints"},
@@ -144,10 +183,34 @@ var usageGroups = []lrinfo.Nav{
 
 // starts are the banner's links, the first one the main one.
 var starts = []lrinfo.Link{
+	{Label: "Quickstart", Href: "#quickstart"},
+	{Label: "Glossary", Href: "#glossary"},
 	{Label: "Install", Href: "#install"},
-	{Label: "A first looprail", Href: "#format-a-first-looprail"},
 	{Label: "MCP tools", Href: "#mcp-tools"},
 	{Label: "Stdio protocol", Href: "#protocol"},
+}
+
+// bar are the top bar's links, there in every section.
+var bar = []lrinfo.Link{
+	{Label: "Quickstart", Href: "#quickstart"},
+	{Label: "Glossary", Href: "#glossary"},
+}
+
+// lead is the banner's first words: what a looprail is, in plain words. The
+// first paragraph of README.md's Summary says the same.
+const lead = "Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you: a file of steps that a runner executes in order, enforcing every check and resuming where it stopped."
+
+// specGroup is the group of the contents a section of the file format goes
+// in: the load rules and the proposals fold away, as most readers want
+// neither.
+func specGroup(id string) int {
+	switch {
+	case id == "format-load-rules" || strings.HasPrefix(id, "format-rules-for-"):
+		return 1
+	case id == "format-proposals" || strings.HasPrefix(id, "format-lrp-") || id == "format-changelog":
+		return 2
+	}
+	return 0
 }
 
 // usageLeftOut are the README sections that list files a reader of the page
@@ -155,7 +218,7 @@ var starts = []lrinfo.Link{
 var usageLeftOut = map[string]bool{"getting-started": true, "docs": true, "working-on-this-repo": true}
 
 func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte, error) {
-	install, err := os.ReadFile(installFile)
+	pictures, err := readPictures()
 	if err != nil {
 		return nil, err
 	}
@@ -167,11 +230,13 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	var usageBlocks []lrinfo.Block
 	byID := map[string]lrinfo.Block{}
 	for _, path := range usageFiles {
-		usage, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
+		usage, ok := g.shown[path]
+		if !ok {
+			if usage, err = os.ReadFile(path); err != nil {
+				return nil, err
+			}
 		}
-		_, sections := lrinfo.MD{Files: files}.Sections(string(usage))
+		_, sections := lrinfo.MD{Files: files, Pictures: pictures}.Sections(string(usage))
 		for _, b := range sections {
 			if _, shared := byID[b.ID]; shared {
 				return nil, fmt.Errorf("%s section %q shares its anchor with a section of another guide", path, b.Title)
@@ -180,10 +245,18 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 		}
 		usageBlocks = append(usageBlocks, sections...)
 	}
-	installHTML, installNav := lrinfo.MD{Files: files, Prefix: "install-", Demote: 1}.HTML(stripTitle(string(install)))
-	byID["install"] = lrinfo.Block{ID: "install", Title: "Install", HTML: installHTML, Sub: installNav}
+	for _, w := range wholeFiles {
+		text, ok := g.shown[w.path]
+		if !ok {
+			if text, err = os.ReadFile(w.path); err != nil {
+				return nil, err
+			}
+		}
+		body, sub := lrinfo.MD{Files: files, Prefix: w.id + "-", Demote: 1, Pictures: pictures}.HTML(stripTitle(string(text)))
+		byID[w.id] = lrinfo.Block{ID: w.id, Title: w.title, HTML: body, Sub: sub}
+	}
 
-	var nav []lrinfo.Nav
+	nav := []lrinfo.Nav{{Part: "User guide"}}
 	var blocks []lrinfo.Block
 	placed := map[string]bool{}
 	for _, g := range usageGroups {
@@ -204,8 +277,8 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 			return nil, fmt.Errorf("the guides' section %q is not in the page's contents (usageGroups in internal/docgen/guidedoc)", b.Title)
 		}
 	}
-	add := func(label string, group []lrinfo.Block) {
-		g := lrinfo.Nav{Label: label}
+	add := func(label string, closed bool, group []lrinfo.Block) {
+		g := lrinfo.Nav{Label: label, Closed: closed}
 		for _, b := range group {
 			g.Sub = append(g.Sub, lrinfo.Nav{ID: b.ID, Label: b.Title})
 		}
@@ -214,11 +287,18 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	}
 
 	telemetryIntro, telemetryBlocks := lrinfo.MD{Files: files, Prefix: "telemetry-"}.Sections(stripTitle(string(g.telemetry)))
-	add("Telemetry", append([]lrinfo.Block{{ID: "usage-telemetry", Title: "Usage telemetry", HTML: telemetryIntro}}, telemetryBlocks...))
+	add("Telemetry", false, append([]lrinfo.Block{{ID: "usage-telemetry", Title: "Usage telemetry", HTML: telemetryIntro}}, telemetryBlocks...))
 
-	formatMD := lrinfo.MD{Files: files, Prefix: "format-"}
+	nav = append(nav, lrinfo.Nav{Part: "Specification"})
+	formatMD := lrinfo.MD{Files: files, Prefix: "format-", Pictures: pictures}
 	formatIntro, formatBlocks := formatMD.Sections(stripTitle(string(format)))
-	add("Looprail file format", append([]lrinfo.Block{{ID: "format", Title: "The format", HTML: formatIntro}}, formatBlocks...))
+	parts := [3][]lrinfo.Block{{{ID: "format", Title: "The format", HTML: formatIntro}}}
+	for _, b := range formatBlocks {
+		parts[specGroup(b.ID)] = append(parts[specGroup(b.ID)], b)
+	}
+	add("Looprail file format", false, parts[0])
+	add("Load rules", true, parts[1])
+	add("Proposals and changelog", true, parts[2])
 
 	mcpMD := lrinfo.MD{Files: files, Prefix: "mcp-", Slots: map[string]string{
 		"tools":  toolCards(tools),
@@ -232,7 +312,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 			}
 		}
 	}
-	add("MCP server", append([]lrinfo.Block{{ID: "mcp", Title: "The MCP server", HTML: mcpIntro}}, mcpBlocks...))
+	add("MCP server", false, append([]lrinfo.Block{{ID: "mcp", Title: "The MCP server", HTML: mcpIntro}}, mcpBlocks...))
 
 	protoMD := lrinfo.MD{Files: files, Prefix: "protocol-", Slots: map[string]string{
 		"events":  messageCards(proto, "event"),
@@ -250,7 +330,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 			}
 		}
 	}
-	add("Stdio protocol", append([]lrinfo.Block{{ID: "protocol", Title: "The stdio protocol", HTML: protoIntro}}, protoBlocks...))
+	add("Stdio protocol", false, append([]lrinfo.Block{{ID: "protocol", Title: "The stdio protocol", HTML: protoIntro}}, protoBlocks...))
 
 	picture, err := os.ReadFile(iconFile)
 	if err != nil {
@@ -276,11 +356,12 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	page := lrinfo.Page(lrinfo.Doc{
 		Title:   "LoopRail guide",
 		Brand:   "LoopRail",
-		Lead:    "Put a job's steps in a file and let a program run them. This guide covers how to run one, the file format, the MCP tools and the stdio protocol.",
+		Lead:    lead,
 		Icon:    icon,
 		Favicon: render.Favicon,
 		Picture: large,
 		Starts:  starts,
+		Bar:     bar,
 		Nav:     nav,
 		Blocks:  blocks,
 	})
@@ -288,6 +369,84 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 		return nil, err
 	}
 	return []byte(page), nil
+}
+
+// loadExamples loads every looprail of docs/examples with its briefs, as
+// looprail validate does, so a page never shows one that fails.
+func loadExamples() error {
+	paths, err := filepath.Glob(filepath.Join(examplesDir, "*", "*.toml"))
+	if err != nil {
+		return err
+	}
+	if len(paths) == 0 {
+		return fmt.Errorf("%s holds no looprail", examplesDir)
+	}
+	for _, path := range paths {
+		if _, err := spec.Load(path); err != nil {
+			return fmt.Errorf("the example %s does not load:\n%w", path, err)
+		}
+	}
+	return nil
+}
+
+var shownRE = regexp.MustCompile(`<!-- BEGIN generated file ([^ ]+) -->\n`)
+
+// showFiles fills each "generated file" marker of a Markdown file with the
+// file it names, relative to the Markdown file, as a fenced code block.
+func showFiles(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	s := string(b)
+	var out strings.Builder
+	for {
+		loc := shownRE.FindStringSubmatchIndex(s)
+		if loc == nil {
+			out.WriteString(s)
+			return []byte(out.String()), nil
+		}
+		name := s[loc[2]:loc[3]]
+		end := "<!-- END generated file " + name + " -->"
+		_, tail, ok := strings.Cut(s[loc[1]:], end)
+		if !ok {
+			return nil, fmt.Errorf("%s has no %q marker", path, end)
+		}
+		shown, err := os.ReadFile(filepath.Join(filepath.Dir(path), name))
+		if err != nil {
+			return nil, fmt.Errorf("%s shows %s: %w", path, name, err)
+		}
+		if strings.Contains(string(shown), "```") {
+			return nil, fmt.Errorf("%s shows %s, which holds a code fence of its own", path, name)
+		}
+		lang := strings.TrimPrefix(filepath.Ext(name), ".")
+		if lang == "md" {
+			lang = "markdown"
+		}
+		out.WriteString(s[:loc[1]] + "```" + lang + "\n" + strings.TrimRight(string(shown), "\n") + "\n```\n" + end)
+		s = tail
+	}
+}
+
+// readPictures reads the SVG diagrams the guides draw, by file name.
+func readPictures() (map[string]string, error) {
+	paths, err := filepath.Glob(filepath.Join(picturesDir, "*.svg"))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		svg := string(b)
+		if i := strings.Index(svg, "<svg "); i >= 0 {
+			svg = svg[i:]
+		}
+		out[filepath.Base(path)] = svg
+	}
+	return out, nil
 }
 
 var (
@@ -364,7 +523,7 @@ func toolCards(tools []mcpserver.Tool) string {
 			b.WriteString("</tbody>\n</table></div>\n")
 		}
 		if t.Example != "" {
-			fmt.Fprintf(&b, "<pre><code class=\"language-json\">%s</code></pre>\n", lrinfo.Esc(t.Example))
+			fmt.Fprintf(&b, "%s%s</code></pre>\n", lrinfo.CodeOpen("json"), lrinfo.Esc(t.Example))
 		}
 		b.WriteString("</div>\n</article>\n")
 	}
@@ -401,12 +560,17 @@ func messageCards(msgs []std.Message, dir string) string {
 		}
 		fmt.Fprintf(&b, "<article class=\"card\" id=\"%s-%s\" data-kind=\"%s\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"also\">%s</span><span class=\"badge %s\">%s</span></header>\n<div class=\"body\">\n<p>%s</p>\n",
 			dir, lrinfo.Esc(m.Name), kind, lrinfo.Esc(m.Name), lrinfo.Esc(m.Name), flow, dir, kind, text.Inline(m.When))
-		fmt.Fprintf(&b, "<pre><code class=\"language-json\">%s</code></pre>\n", lrinfo.Esc(m.Example))
+		fmt.Fprintf(&b, "%s%s</code></pre>\n", lrinfo.CodeOpen("json"), lrinfo.Esc(m.Example))
+		fields := "fields"
+		if len(m.Fields) == 1 {
+			fields = "field"
+		}
+		fmt.Fprintf(&b, "<details class=\"fields\"><summary>%d %s</summary>\n", len(m.Fields), fields)
 		b.WriteString("<div class=\"tablewrap\"><table>\n<thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>\n<tbody>\n")
 		for _, f := range m.Fields {
 			fmt.Fprintf(&b, "<tr><td><code>%s</code></td><td>%s</td><td>%s</td></tr>\n", lrinfo.Esc(f.Name), lrinfo.Esc(f.Type), text.Inline(f.Description))
 		}
-		b.WriteString("</tbody>\n</table></div>\n</div>\n</article>\n")
+		b.WriteString("</tbody>\n</table></div>\n</details>\n</div>\n</article>\n")
 	}
 	return b.String()
 }

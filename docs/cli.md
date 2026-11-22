@@ -36,7 +36,7 @@ looprail version
 
 Flags and the two arguments can come in any order.
 
-- An argument that starts with `{` is the inputs, and the looprail is read from stdin. `-` also means stdin.
+- An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
 - A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory.
@@ -46,7 +46,7 @@ Flags and the two arguments can come in any order.
 
 | Exit | `run`                                                             | `validate`                                 | `doctor`                              |
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
-| 0    | Every step passed or was skipped.                                 | The file and every file it runs are valid. | Every harness and model checked out.  |
+| 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid.   | The invocation or the file was wrong. |
 
@@ -111,7 +111,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 
 - The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
 - The page has an Overview and a Graph. Without JavaScript it shows every step's card.
-- Picking a step shows what it reads and writes, its `needs`, `when`, `for_each` and `on_fail`, and its brief with `{{ }}` references as written.
+- Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written.
 - The address names the step, so you can link to it.
 - `--raw` and `--out` together are exit 2.
 - A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written.
@@ -125,20 +125,20 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 
 `render --v2` draws the same looprails in an autumn palette, on a Line view and a Setup view, with no graph.
 
-- **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a `shell-gate` is a shield, and the inputs are a door.
+- **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a [`shell-gate`](glossary.md#gate) is a shield, and the inputs are a door.
 - **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
   - Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
   - A `for_each` step is tagged "repeats per item".
 - **Setup.** The header's Line and Setup switch opens `#<looprail>~setup`: what the looprail, and each looprail it runs, runs with. Each entry names the file that defines it and links to the steps that use it. Without JavaScript it is part of the plain page.
-  - Named agents: the `lifetime`, each `llm` row in order with its provider, model, endpoint, `auth_env` (the variable's name, never its value), command, `config` and the harness it starts, the limit key the agent counts against, and what `--set @<name>` pins.
+  - Named agents: the [`lifetime`](glossary.md#lifetime), each `llm` row in order with its provider, model, endpoint, `auth_env` (the variable's name, never its value), command, `config` and the harness it starts, the [limit](glossary.md#limits) key the agent counts against, and what `--set @<name>` pins.
   - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
-  - Inline agents: each agent and agent-gate step's provider, command, model and limit key `agent.<command[0]>`.
+  - Inline agents: each agent and [agent-gate](glossary.md#agent-gate) step's provider, command, model and limit key `agent.<command[0]>`.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
-- **Setup, live.** On `run --web2` the Limits table holds the run's `--limit` as well, each key's slots in use and waiting as the run goes, and the home's kind limits. On `status --web2` a key the run's `--limit` set shows once the run reports its slots.
+- **Setup, live.** On `run --web2` the Limits table holds the run's `--limit` as well, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and the home's kind limits. On `status --web2` a key the run's `--limit` set shows once the run reports its slots.
 - **Line, live.** On `run --web2` and `status --web2` the Line also shows the run.
-- **Controls, live.** On `run --web2`, and on `status --web2` while a process holds `run.lock`, the run bar offers Pause/Resume and Kill. See [in a browser](running.md#in-a-browser).
+- **Controls, live.** On `run --web2`, and on `status --web2` while a process holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line. Clicking it opens the item's stream.
   - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. A stop on the track opens that step's detail, and the label opens the item's own line in place, to any depth.
@@ -157,7 +157,7 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 
 ## spec
 
-`spec` prints the looprail file format. The MCP tool `get_looprail_file_spec` serves the same pages.
+`spec` prints the looprail file format. The [MCP](glossary.md#mcp) tool `get_looprail_file_spec` serves the same pages.
 
 | Call          | Prints                                                         |
 | ------------- | -------------------------------------------------------------- |
