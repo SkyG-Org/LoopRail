@@ -54,7 +54,7 @@ Keep the rules in the testing skill.
 
 A contract test checks that an outside tool still behaves as looprail expects.
 
-- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory.
+- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment.
 - They check that initialize agrees on the ACP version and that `session/new` returns a session id.
 
 | Test                     | Binary and arguments |
@@ -68,10 +68,10 @@ A contract test checks that an outside tool still behaves as looprail expects.
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
 - The claude test also sends one prompt, to a fake Anthropic API. The others call no model.
-- A harness that is not logged in may refuse `session/new` with ACP's auth_required error, which passes.
-- A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails rather than hangs.
+- With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
+- A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 
-They use your own environment and configuration, so the `acp` check leaves them out. Run them with `looprail-dev test`.
+They run the tools on your PATH, so the `acp` check leaves them out. Run them with `looprail-dev test`.
 
 ## pi extension tests
 
@@ -99,9 +99,10 @@ Every client reads `choices[0].message.content`. The Command Code reply is writt
 `TestLiveOllama` (in `live_test.go`) asks the ollama at `OLLAMA_HOST`, or `127.0.0.1:11434`, for its tags, then asks its models of 4 GiB or less, smallest first, for `{}`.
 
 - A model that cannot run passes the turn to the next one.
-- It skips when nothing answers `/api/tags` with a tag list, no small model can run, or a model takes over two minutes.
+- It skips when nothing answers `/api/tags` with a tag list, the daemon stops answering, or no small model can run.
+- It also skips when a model takes over five minutes to reply, its load included.
 - Any other error from `/v1/chat/completions` fails it, which means ollama changed the API.
-- `go test -short` skips it. With `LOOPRAIL_HARNESS_TESTS=1`, every other skip is a failure.
+- `go test -short` skips it. With `LOOPRAIL_HARNESS_TESTS=1`, every skip but the slow reply is a failure: a slow machine never tried the API, so it proves no break.
 
 Nothing calls api.openai.com, OpenRouter or Command Code.
 
@@ -125,7 +126,8 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 
 `.github/workflows/contract-tests.yml` runs the contract tests.
 
-- Weekly, or by hand with `gh workflow run contract-tests`. Never on a push or pull request.
+- Weekly, or by hand with `gh workflow run contract-tests`, and `-f tool=<job>` for one job. Never on a push or pull request.
+- Its `attributes` job, on a GitHub-hosted runner, evaluates each nixpkgs-unstable attribute the jobs install. It also runs on a pull request that changes the workflow.
 - Each job installs a tool's latest release, deliberately unpinned. The `goinfer` job installs nothing: goinfer is a module of looprail.
 - It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
 
@@ -140,7 +142,8 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 | `goinfer` | nothing; it fetches Qwen2.5-0.5B-Instruct's Q4_K_M GGUF, pinned by revision and sha256, and caches it | the `internal/agent/localagent` tests matching `Goinfer` |
 
 - The jobs need no API keys.
-- A failed job opens the issue `Contract test failed: <tool>` with the end of its log, or comments on it if it is already open.
+- A job whose tests failed opens the issue `Contract test failed: <tool>` with the end of its log, labelled `contract-test`, or comments on it if it is already open.
+- A job that failed before its tests ran opens `Contract test setup failed: <tool>` the same way, naming the step that failed.
 
 ## Failure files
 
