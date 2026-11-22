@@ -190,14 +190,17 @@ type OperatorData struct {
 }
 
 // ResolutionData is the data of a resolution record: the question's id, the
-// answer given and the one the operator recommended, whether they match, the
-// four times, and the two spans measured, in seconds: from the question to
-// the answer, and from the failure to the run moving again.
+// answer given and the one the operator recommended, whether they match, how
+// the operator's investigation ended, whether a fix step ran, the four
+// times, and the two spans measured, in seconds: from the question to the
+// answer, and from the failure to the run moving again.
 type ResolutionData struct {
 	ID          string    `json:"id"`
 	Answer      string    `json:"answer"`
 	Recommended string    `json:"recommended,omitempty"`
 	Matched     bool      `json:"matched"`
+	Verdict     string    `json:"verdict,omitempty"`
+	Fixed       bool      `json:"fixed,omitempty"`
 	Failed      time.Time `json:"failed_at"`
 	Asked       time.Time `json:"asked_at"`
 	Answered    time.Time `json:"answered_at"`

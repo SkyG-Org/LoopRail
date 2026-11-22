@@ -105,6 +105,9 @@ type harness struct {
 	fixWait time.Duration
 	// out holds what the run wrote to its output.
 	out bytes.Buffer
+	// operator and resolved are the engine's Operator and Resolved.
+	operator Operator
+	resolved func(Resolution)
 }
 
 func newHarness(t *testing.T, text string) *harness {
@@ -122,6 +125,11 @@ func (s snapshotObserver) Changed(ev Event, st []StepState) {
 }
 
 func (h *harness) run() int {
+	return h.engine().Run(context.Background())
+}
+
+// engine is the engine run runs, its run folder made.
+func (h *harness) engine() *Engine {
 	runners := map[string]Runner{spec.KindShell: h.fake, spec.KindShellGate: h.fake, spec.KindAgent: h.fake, spec.KindHuman: h.fake}
 	for k, r := range h.extra {
 		runners[k] = r
@@ -134,7 +142,7 @@ func (h *harness) run() int {
 	e := &Engine{
 		File: h.f, Inputs: map[string]any{}, Runners: runners, Limits: limits,
 		Observer: snapshotObserver{h.ev, &h.states}, RunDir: h.runDir, SummaryWait: h.summaryWait,
-		FixWait: h.fixWait, Output: &h.out,
+		FixWait: h.fixWait, Output: &h.out, Operator: h.operator, Resolved: h.resolved,
 	}
 	if h.ask != nil {
 		e.Attention = h.ask
@@ -142,7 +150,7 @@ func (h *harness) run() int {
 	if h.att != nil {
 		e.Attention = h.att
 	}
-	return e.Run(context.Background())
+	return e
 }
 
 func (h *harness) state(name string) StepState {
