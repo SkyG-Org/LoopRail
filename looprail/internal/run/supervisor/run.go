@@ -84,6 +84,8 @@ type Step struct {
 	// Retries holds what each person who answered a failure of the step's
 	// current loop with retry said, in order, "" for one who said nothing.
 	Retries []string `json:"retries,omitempty"`
+	// OperatorNote is the latest note the run's operator wrote on the step.
+	OperatorNote string `json:"operator_note,omitempty"`
 
 	items map[int]string
 }
@@ -131,6 +133,16 @@ type Status struct {
 	// Resumable says resume_looprail can continue the run from its
 	// checkpoint.
 	Resumable bool `json:"resumable"`
+	// Operator is the run's operator, absent for a run with none.
+	Operator *Operator `json:"operator,omitempty"`
+}
+
+// Operator is a run's operator as its events tell it: its state, why it
+// failed, and its latest note on the run.
+type Operator struct {
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
+	Note  string `json:"note,omitempty"`
 }
 
 type proc struct {
@@ -223,6 +235,10 @@ type run struct {
 	events  []json.RawMessage
 	nEvents int
 	changes *engine.Changes
+	// asked holds the id of every question the child asked, so a question
+	// sent again after its answer went out is not waited on again.
+	asked    map[string]bool
+	operator *Operator
 }
 
 func newRun(id, dir, file string) *run {
@@ -335,6 +351,10 @@ func (r *run) status() Status {
 	if r.proc != nil {
 		st.PID = r.proc.cmd.Process.Pid
 	}
+	if r.operator != nil {
+		op := *r.operator
+		st.Operator = &op
+	}
 	st.Resumable = r.proc == nil && r.state != Passed && r.file != "" && rundir.HasCheckpoint(r.dir)
 	return st
 }
@@ -374,6 +394,9 @@ type event struct {
 	Waiting    string          `json:"waiting"`
 	Retry      int             `json:"retry"`
 	Feedback   string          `json:"feedback"`
+	// The operator event's own fields.
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 }
 
 func (s *Supervisor) readEvents(r *run, out io.Reader) {
@@ -445,7 +468,7 @@ func (r *run) handle(ev event, line []byte) {
 	case "error":
 		r.handleError(ev)
 	case "question":
-		r.pending = append(r.pending, Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: ev.Failure})
+		r.handleQuestion(ev)
 	case "checkpoint":
 		finished := "nothing"
 		if len(ev.Finished) > 0 {
@@ -457,12 +480,58 @@ func (r *run) handle(ev event, line []byte) {
 		r.handleStep(ev)
 	case "limits":
 		r.limits = ev.Limits
+	case "operator":
+		r.handleOperator(ev)
 	case "done":
+		if r.operator != nil && r.operator.State == rundir.OperatorRunning {
+			r.operator.State = rundir.OperatorStopped
+		}
 		r.sawDone = true
 		r.exit = ev.Exit
 		r.changes = engine.Latest(r.changes, ev.Changes)
 	}
 	r.settleState()
+}
+
+// handleQuestion waits on a new question, and puts a question sent again
+// under the id of one still waiting in its place. A question sent again
+// once it was answered waits on nothing.
+func (r *run) handleQuestion(ev event) {
+	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: ev.Failure}
+	if i := slices.IndexFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == ev.ID }); i >= 0 {
+		r.pending[i] = req
+		return
+	}
+	if r.asked[ev.ID] {
+		return
+	}
+	if r.asked == nil {
+		r.asked = map[string]bool{}
+	}
+	r.asked[ev.ID] = true
+	r.pending = append(r.pending, req)
+}
+
+// handleOperator keeps the operator's state, why it failed, and its latest
+// note on the run and on each step.
+func (r *run) handleOperator(ev event) {
+	if r.operator == nil {
+		r.operator = &Operator{State: rundir.OperatorRunning}
+	}
+	switch ev.Kind {
+	case engine.OperatorStarted:
+		r.operator.State, r.operator.Error = rundir.OperatorRunning, ""
+	case engine.OperatorFailed:
+		r.operator.State, r.operator.Error = rundir.OperatorFailed, ev.Text
+	case engine.OperatorReflect:
+		r.operator.State = rundir.OperatorReflected
+	case engine.OperatorNote:
+		if ev.Step == "" {
+			r.operator.Note = ev.Text
+			return
+		}
+		r.stepAt(ev.Step).OperatorNote = ev.Text
+	}
 }
 
 func (r *run) handleError(ev event) {
