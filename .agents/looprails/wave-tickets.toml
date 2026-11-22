@@ -23,8 +23,17 @@ description = "Takes tickets in waves, runs single-ticket on every ticket of a w
 # and the report names the open tickets.
 
 [inputs.static]
-waves = { type = "string", description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.", min_length = 1 }
-worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+waves = {
+  type = "string",
+  description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.",
+  min_length = 1
+}
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
 
 # Up to 8 agents work at once. A ticket's coder session stays live while its
 # reviewer runs but holds no slot while idle, so a wave of any size only waits
@@ -48,8 +57,23 @@ description = "Finds the first wave with an open ticket and turns its open ticke
 run = ["looprail-dev wave plan {{ inputs.waves }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
-wave = { type = "int", description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.", min = 0 }
-items = { type = "list", description = "The open tickets of the wave, with what single-ticket takes as inputs.", items = { issue = { type = "int" }, worktrees_root = { type = "string" } } }
+wave = {
+  type = "int",
+  description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
+  min = 0
+}
+items = {
+  type = "list",
+  description = "The open tickets of the wave, with what single-ticket takes as inputs.",
+  items = {
+    issue = {
+      type = "int"
+    },
+    worktrees_root = {
+      type = "string"
+    }
+  }
+}
 
 [[step.w]]
 kind = "looprail"
@@ -76,5 +100,13 @@ needs = ["more"]
 run = ["looprail-dev wave report {{ inputs.waves }} > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
-file = { type = "string", description = "The path of the report file.", min_length = 1 }
-open = { type = "int", description = "How many tickets are still open when the run ends, 0 when every wave merged.", min = 0 }
+file = {
+  type = "string",
+  description = "The path of the report file.",
+  min_length = 1
+}
+open = {
+  type = "int",
+  description = "How many tickets are still open when the run ends, 0 when every wave merged.",
+  min = 0
+}

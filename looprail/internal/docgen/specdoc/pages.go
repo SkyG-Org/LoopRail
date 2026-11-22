@@ -55,7 +55,8 @@ var subjects = []Page{
 }
 
 var subjectsAfterKinds = []Page{
-	{Name: "agents", Title: "Agents", Summary: "Inline agents, named agents, llm rows and harnesses."},
+	{Name: "agents", Title: "Agents", Summary: "Inline agents, named agents, their llm rows and sessions."},
+	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: extra ACP harnesses, HTTP backends and local models."},
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},
 	{Name: "outputs", Title: "Outputs", Summary: "What a step sets for later steps to read, and how each kind sets it."},
 	{Name: "references", Title: "References", Summary: "References in templates, `when` and `for_each`."},

@@ -2,7 +2,7 @@
 
 <img src="../assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
-This page covers getting the `looprail` binary and wiring it into a harness so an agent can run looprails. Its commands are in [Command line](cli.md).
+This page covers getting the `looprail` binary and wiring it into a [harness](glossary.md#harness) so an agent can run looprails. Its commands are in [Command line](cli.md).
 
 The binary stands alone: a machine that only runs looprails needs no systemd-nspawn, btrfs or Slack.
 
@@ -50,7 +50,7 @@ looprail install --global   # your home directory
 
 `install`:
 
-- registers the MCP server.
+- registers the [MCP](glossary.md#mcp) server.
 - writes the `looprail` skill for each harness below.
 - for Claude Code, also adds a progress hook and a status line ([below](#claude-code)).
 - records an anonymous `install` event, and prints the [telemetry notice](telemetry.md#the-first-run-notice) on stderr every time, unless `--json` is set.

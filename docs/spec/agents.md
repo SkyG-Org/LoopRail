@@ -19,7 +19,7 @@ Set `agent.provider`, `agent.command` or both.
 - **Wrong model.** One the harness does not offer or apply fails the step, naming it.
 - **Check.** `looprail doctor <looprail>` tries each harness and model a file names.
 
-See [Named agents](#named-agents) for `[harnesses.<name>]`.
+See [Providers](providers.md) for `[harnesses.<name>]` and the backends looprail calls itself.
 
 ### Agent fields
 
@@ -57,7 +57,7 @@ A row sets `provider`, `command` or both.
 - A provider is:
   - an ACP harness looprail knows,
   - a `[harnesses.<name>]` of the file, or
-  - a backend looprail calls itself, over HTTP or on local weights.
+  - a backend looprail calls itself, over [HTTP](providers.md#http-providers) or on [local weights](providers.md#local-models).
 - `command` replaces the provider's own harness and arguments.
 
 ### Sessions
@@ -76,40 +76,13 @@ A row sets `provider`, `command` or both.
 - `llm=<index>` starts only that row.
 - `--set <step> model=...` fails on a step that names an agent.
 
-### HTTP providers
-
-With no `command`, these are called through their chat completions API:
-
-| Provider | Default endpoint | Default key variable |
-|---|---|---|
-| `ollama` | `http://127.0.0.1:11434/v1` | none |
-| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
-| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
-| `commandcode` | `https://api.commandcode.ai/provider` | `COMMAND_CODE_API_KEY` |
-| `openai-compatible` | none: set `endpoint` | none |
-
-- `endpoint` and `auth_env` replace the defaults.
-- The key is sent as a bearer token. An unset key fails the session's start, naming the variable.
-- No tools and no `config`.
-- looprail holds the conversation. Closing the session drops it.
-- The reply must end with the step's JSON object.
-
-### Local models
-
-`goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
-
-- No harness and no network.
-- The conversation lives in memory and unloads with the session.
-- Each reply is held to the JSON object of the step's outputs.
-- One `config` option: `max_tokens`, the most tokens in a reply. Default 2048.
-
 ### Named agent fields
 
 Written as `[agents.<name>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. Must be one of `step`, `item` or `run`. |
+| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. A session that outlives its step keeps its conversation, so an agent that `on_fail` sends back, or a later step that names it, already knows what it did and why. Must be one of `step`, `item` or `run`. |
 | `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run. Must not be empty. |
 
 ### LLM fields
@@ -125,14 +98,6 @@ Written as `[[agents.<name>.llm]]`.
 | `command` | list of strings |  | [0.1.0](proposals/0016.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
 | `config` | table of `<option>` to any value |  | [0.1.0](proposals/0016.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
 
-### Harness fields
-
-Written as `[harnesses.<name>]`.
-
-| Field | Type | Required | Since | Description |
-|---|---|---|---|---|
-| `command` | list of strings | yes | [0.1.0](proposals/0016.md) | The harness and its arguments. `command[0]` is found on `PATH`. Must not be empty. Each entry: must not be empty. |
-
 <a id="example-named-agents"></a>**A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.** (`named-agents`) Loads.
 
 ```toml
@@ -146,7 +111,9 @@ lifetime = "step"
 [[agents.coder.llm]]
 provider = "codex"
 model = "gpt-5.1-codex"
-config = { effort = "high" }
+config = {
+  effort = "high"
+}
 
 [[agents.coder.llm]]
 provider = "claude"
@@ -162,7 +129,9 @@ model = "sonnet"
 [[step.code]]
 kind = "agent"
 description = "Implements the task."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "briefs/code.md"
 
 [[step.ci]]
@@ -178,7 +147,9 @@ max_loops = 5
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["ci"]
-agent = { name = "reviewer" }
+agent = {
+  name = "reviewer"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"
@@ -197,49 +168,6 @@ Implement the task.
 Review the change.
 ```
 
-<a id="example-harnesses"></a>**An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.** (`harnesses`) Loads.
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "triage"
-
-[harnesses.amp]
-command = ["amp-acp"]
-
-[agents.triager]
-lifetime = "run"
-
-[[agents.triager.llm]]
-provider = "amp"
-
-[[agents.triager.llm]]
-provider = "openai-compatible"
-endpoint = "https://api.groq.com/openai/v1"
-auth_env = "GROQ_API_KEY"
-model = "llama-3.3-70b-versatile"
-
-[[step.triage]]
-kind = "agent"
-description = "Sorts the issues."
-agent = { name = "triager" }
-brief = "brief.md"
-
-[[step.second]]
-kind = "agent-gate"
-description = "Checks the sorting."
-needs = ["triage"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
-brief = "brief.md"
-accept = "ok"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
-```
-
 <a id="example-nested-agents"></a>**A looprail step whose looprail names the coder of the file that runs it: with `lifetime = "item"`, each item has one coder session, shared with the steps it runs.** (`nested-agents`) Loads.
 
 ```toml
@@ -255,7 +183,10 @@ provider = "claude"
 model = "opus"
 
 [inputs.static]
-tickets = { type = "string", description = "The tickets, as a JSON list." }
+tickets = {
+  type = "string",
+  description = "The tickets, as a JSON list."
+}
 
 [[step.list]]
 kind = "shell"
@@ -263,7 +194,10 @@ description = "Lists the tickets."
 run = ["echo {{ inputs.tickets }}"]
 
 [step.list.outputs]
-tickets = { type = "list", description = "The tickets." }
+tickets = {
+  type = "list",
+  description = "The tickets."
+}
 
 [[step.each]]
 kind = "looprail"
@@ -289,7 +223,9 @@ name = "implement"
 [[step.code]]
 kind = "agent"
 description = "Implements the ticket."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "code.md"
 ```
 

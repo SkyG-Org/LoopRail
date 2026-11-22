@@ -28,12 +28,19 @@ The full text is [`agent` steps](#agent-steps).
 [[step.code]]
 kind = "agent"
 description = "An agent fixes the issue."
-agent = { provider = "claude", model = "opus" }
+agent = {
+  provider = "claude",
+  model = "opus"
+}
 brief = "briefs/code.md"
 idle_limit = "2h"
 
 [step.code.outputs]
-summary = { type = "string", description = "What the agent changed.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the agent changed.",
+  min_length = 1
+}
 ```
 
 ## Compatibility

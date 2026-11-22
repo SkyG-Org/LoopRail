@@ -24,8 +24,17 @@ description = "Takes one GitHub issue from a worktree through the code loop, a d
 # twice, without syncing the docs again.
 
 [inputs.static]
-issue = { type = "int", description = "The number of the open GitHub issue to implement.", min = 1 }
-worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+issue = {
+  type = "int",
+  description = "The number of the open GitHub issue to implement.",
+  min = 1
+}
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
 
 # Up to two agents work at once. The coder session stays live while the
 # reviewer runs but holds no slot while idle. Unset, a key would take
@@ -47,11 +56,49 @@ description = "Reads the open issue, with its comments, as the task, and names i
 run = ["looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.ticket.outputs]
-issue = { type = "int", description = "The issue's number." }
-title = { type = "string", description = "The issue's title.", min_length = 1 }
-branch = { type = "string", description = "The branch of the change.", min_length = 1 }
-worktree = { type = "string", description = "The worktree's folder, relative to the main checkout.", min_length = 1 }
-items = { type = "list", description = "One item with the branch, the worktrees root, the worktree, the task, an empty against and merge_main, the commit message for the work, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" }, against = { type = "string" }, merge_main = { type = "string" } } }
+issue = {
+  type = "int",
+  description = "The issue's number."
+}
+title = {
+  type = "string",
+  description = "The issue's title.",
+  min_length = 1
+}
+branch = {
+  type = "string",
+  description = "The branch of the change.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The worktree's folder, relative to the main checkout.",
+  min_length = 1
+}
+items = {
+  type = "list",
+  description = "One item with the branch, the worktrees root, the worktree, the task, an empty against and merge_main, the commit message for the work, which the looprail steps take as inputs.",
+  items = {
+    branch = {
+      type = "string"
+    },
+    worktrees_root = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    },
+    task = {
+      type = "string"
+    },
+    against = {
+      type = "string"
+    },
+    merge_main = {
+      type = "string"
+    }
+  }
+}
 
 [[step.main]]
 kind = "shell"
@@ -87,7 +134,11 @@ cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} > $LOOPRAIL_OUTPUTS"]
 
 [step.pr.outputs]
-url = { type = "string", description = "The pull request's URL.", min_length = 1 }
+url = {
+  type = "string",
+  description = "The pull request's URL.",
+  min_length = 1
+}
 
 [[step.docs]]
 kind = "looprail"
@@ -127,7 +178,10 @@ cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev review followup {{ inputs.issue }} {{ steps.ticket.outputs.title }} {{ steps.pr.outputs.url }} > $LOOPRAIL_OUTPUTS"]
 
 [step.followups.outputs]
-url = { type = "string", description = "The follow-up issue's URL, empty when the reviews left no findings." }
+url = {
+  type = "string",
+  description = "The follow-up issue's URL, empty when the reviews left no findings."
+}
 
 [[step.cleanup]]
 kind = "shell"

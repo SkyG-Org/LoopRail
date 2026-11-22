@@ -36,20 +36,34 @@ name = "post"
 kind = "mcp"
 description = "Posts the summary to Slack through a team's tools."
 url = "http://127.0.0.1:1985/mcp"
-headers = { Authorization = "Bearer {{ env.MCP_TOKEN }}" }
+headers = {
+  Authorization = "Bearer {{ env.MCP_TOKEN }}"
+}
 tool = "slack_post"
-arguments = { channel = "C0123", text = "The nightly run passed." }
+arguments = {
+  channel = "C0123",
+  text = "The nightly run passed."
+}
 
 [step.post.outputs]
-ts = { type = "string", description = "The message's timestamp." }
+ts = {
+  type = "string",
+  description = "The message's timestamp."
+}
 
 [[step.list]]
 kind = "mcp"
 description = "Lists the open issues with a server started for the step."
 command = ["github-mcp-server", "stdio"]
-env = { GITHUB_TOOLSETS = "issues" }
+env = {
+  GITHUB_TOOLSETS = "issues"
+}
 tool = "list_issues"
-arguments = { owner = "SkyG-Org", repo = "LoopRail", state = "OPEN" }
+arguments = {
+  owner = "SkyG-Org",
+  repo = "LoopRail",
+  state = "OPEN"
+}
 ```
 
 <a id="example-mcp-server"></a>**An mcp step reaches its server at `url` or starts it with `command`, never both.** (`mcp-server`) Fails to load, breaking [`mcp-server`](../rules/steps.md#mcp-server):

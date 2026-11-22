@@ -1,0 +1,136 @@
+# Worked examples
+
+This page walks through the looprails in [`docs/examples/`](examples/), each in a folder with its [briefs](glossary.md#brief). Every one loads: `looprail-dev gen` fails on one that does not, and copies each file into this page, so what you read here is the file.
+
+## tidy
+
+[`tidy`](examples/tidy/tidy.toml) formats a folder, then has an [agent-gate](glossary.md#agent-gate) check the result. Its file is shown in [How a looprail runs](../README.md#how-a-looprail-runs), and [Your first looprail](quickstart.md) runs it. Its brief asks for a verdict:
+
+<!-- BEGIN generated file examples/tidy/briefs/check.md -->
+```markdown
+The Go files in `{{ inputs.target }}` were just formatted with `gofmt -w`.
+
+Read them, and change nothing. Look for what a formatter cannot fix: unused imports, names that do not follow Go's conventions, and comments that no longer match the code.
+
+End your reply with a JSON object whose `verdict` is `clean` when you found nothing, and `dirty` when you found something. Say what you found before the JSON.
+```
+<!-- END generated file examples/tidy/briefs/check.md -->
+
+- **When it passes.** Both steps pass and the run exits 0. The quickstart shows [the lines `--std` prints](quickstart.md#run-it-as-a-program).
+- **When it fails.** Give it a file with an unused import, which `gofmt` leaves alone. The agent answers `dirty`, so `check` fails with `verdict=dirty`. The step names no [`on_fail`](glossary.md#on_fail), so its [failover](glossary.md#failover), a person by default, is asked to retry it, skip it or stop. `stop` exits 1.
+- **When it cannot start.** Without `gofmt` on `PATH`, `format` fails with `run[0] (gofmt -w {{ inputs.target }}) exited 127` and `check` never starts. With a harness that is not signed in, `check` fails on its first prompt with `Authentication required`. `looprail doctor docs/examples/tidy/tidy.toml` finds that before a run.
+- **Changing it.** Add `on_fail = "format"` and `max_loops = 2` to `check`, and a rejection runs the formatter and the check again, at most twice, before the run fails.
+
+## implement-review
+
+[`implement-review`](examples/implement-review/implement-review.toml) is a cut-down version of the loops this repo builds itself with, [`implement`, `review` and `code`](repo-looprails.md). A coder implements a task. Tests that fail send it back to the coder. A reviewer's must-fix findings send it back once more, and after that a person decides.
+
+<img src="../assets/diagrams/implement-review.svg" alt="The implement-review steps: code, then checks, then review, each needing the one before. Failed tests go back to code up to 5 times, must-fix findings go back once, and a second rejection asks a person.">
+
+<!-- BEGIN generated file examples/implement-review/implement-review.toml -->
+```toml
+[metadata]
+spec_version = "0.1.0"
+name = "implement-review"
+description = "A coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
+
+[inputs.static]
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
+
+# One coder session for the whole run: when a check or the review sends the
+# run back, the coder still remembers what it did.
+[agents.coder]
+lifetime = "run"
+llm = [{
+  provider = "claude",
+  model = "opus"
+}]
+
+# A fresh reviewer for each review, so it judges the change and not its own
+# earlier verdict.
+[agents.reviewer]
+lifetime = "step"
+llm = [{
+  provider = "claude",
+  model = "sonnet"
+}]
+
+[[step.code]]
+kind = "agent"
+description = "The coder implements the task, or fixes what the checks or the review left in .looprail/."
+agent = {
+  name = "coder"
+}
+brief = "briefs/code.md"
+
+[step.code.outputs]
+summary = {
+  type = "string",
+  description = "What the coder changed and why.",
+  min_length = 1
+}
+
+[[step.checks]]
+kind = "shell-gate"
+description = "Runs the tests, keeps their output for the coder when they fail, and sends a failure back to it up to 5 times."
+needs = ["code"]
+run = ["mkdir -p .looprail", "go test ./... > .looprail/checks.log 2>&1 && rm .looprail/checks.log"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 5
+
+[[step.review]]
+kind = "agent-gate"
+description = "A reviewer reads the change, writes its must-fix findings to .looprail/findings.md, and sends them back to the coder once; a second rejection asks a person."
+needs = ["checks"]
+agent = {
+  name = "reviewer"
+}
+brief = "briefs/review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 1
+```
+<!-- END generated file examples/implement-review/implement-review.toml -->
+
+The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review:
+
+<!-- BEGIN generated file examples/implement-review/briefs/code.md -->
+```markdown
+Your task: {{ inputs.task }}
+
+- If `.looprail/findings.md` exists, the task is already done and a review found problems. Fix only what it names, then delete the file.
+- If `.looprail/checks.log` exists, the tests failed. Fix what it reports.
+- Otherwise, implement the task.
+
+Never weaken or delete a test to make it pass. End your reply with a JSON object holding `summary`: a sentence or two on what you changed and why.
+```
+<!-- END generated file examples/implement-review/briefs/code.md -->
+
+<!-- BEGIN generated file examples/implement-review/briefs/review.md -->
+```markdown
+A coder worked on this task: {{ inputs.task }}
+
+The coder says: {{ steps.code.outputs.summary }}
+
+Review the uncommitted change (`git diff`) and change no file but `.looprail/findings.md`. A finding is must-fix when it breaks the change or what it is for; leave out matters of taste.
+
+- With no must-fix finding, end your reply with `{"verdict": "accept"}`.
+- Otherwise, write each must-fix finding to `.looprail/findings.md`, with a title and what to change, and end your reply with `{"verdict": "reject"}`.
+```
+<!-- END generated file examples/implement-review/briefs/review.md -->
+
+Run it in a Go project, from its top folder, with the example's path:
+
+```
+looprail run path/to/docs/examples/implement-review/implement-review.toml '{"task": "Add a --json flag to the list command"}'
+```
+
+- **When it passes.** `code`, `checks` and `review` each pass once, and the run exits 0. The change is left uncommitted for you.
+- **When the tests fail.** `checks` fails and the run goes back to `code`, which reads `.looprail/checks.log`. After five returns, the next failure goes to failover, which asks a person.
+- **When the review rejects.** The run goes back to `code` once, which fixes what `.looprail/findings.md` names, then `checks` and `review` run again. A second rejection has used up `max_loops`, so failover, a person by default, is asked to retry the review, skip it, or stop.
+- **Why the lifetimes differ.** The coder's [lifetime](glossary.md#lifetime) is `run`, so each return lands in the same conversation. The reviewer's is `step`, so each review starts fresh.

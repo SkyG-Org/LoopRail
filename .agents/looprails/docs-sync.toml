@@ -11,8 +11,17 @@ description = "Checks a checkout's change against the docs and updates the ones 
 # It edits files only; nothing is committed or pushed.
 
 [inputs.static]
-against = { type = "string", description = "What the change is taken from: HEAD for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag such as the last release's.", default = "HEAD" }
-worktree = { type = "string", description = "The checkout that holds the change, relative to the directory looprail runs in.", min_length = 1, default = "." }
+against = {
+  type = "string",
+  description = "What the change is taken from: HEAD for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag such as the last release's.",
+  default = "HEAD"
+}
+worktree = {
+  type = "string",
+  description = "The checkout that holds the change, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
 
 [limits.agent.claude-agent-acp]
 max_parallel = 1
@@ -22,17 +31,54 @@ max_parallel = 1
 [agents.investigator]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
-  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+  {
+    provider = "claude",
+    model = "sonnet",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
 ]
 
 [agents.updater]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "sonnet", config = { effort = "low" } },
-  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "low", fast-mode = "on" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "low" } },
+  {
+    provider = "claude",
+    model = "sonnet",
+    config = {
+      effort = "low"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "low",
+      fast-mode = "on"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "low"
+    }
+  },
 ]
 
 [[step.diff]]
@@ -42,20 +88,44 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev diff compute --fetch {{ inputs.against }} > $LOOPRAIL_OUTPUTS"]
 
 [step.diff.outputs]
-file = { type = "string", description = "The absolute path of the diff file.", min_length = 1 }
-files = { type = "list", description = "The paths the change touches." }
+file = {
+  type = "string",
+  description = "The absolute path of the diff file.",
+  min_length = 1
+}
+files = {
+  type = "list",
+  description = "The paths the change touches."
+}
 
 [[step.investigate]]
 kind = "agent"
 description = "An agent reads the diff and lists the docs it makes out of date."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
-agent = { name = "investigator" }
-env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
+agent = {
+  name = "investigator"
+}
+env = {
+  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
+}
 brief = "briefs/docs-investigate.md"
 
 [step.investigate.outputs]
-changes = { type = "list", description = "The doc changes needed, empty when the docs are current.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+changes = {
+  type = "list",
+  description = "The doc changes needed, empty when the docs are current.",
+  items = {
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    body = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}
 
 [[step.update]]
 kind = "agent"
@@ -63,12 +133,20 @@ description = "An agent makes one doc change."
 needs = ["investigate", "diff"]
 for_each = "{{ steps.investigate.outputs.changes }}"
 cwd = "{{ inputs.worktree }}"
-agent = { name = "updater" }
-env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
+agent = {
+  name = "updater"
+}
+env = {
+  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
+}
 brief = "briefs/docs-update.md"
 
 [step.update.outputs]
-done = { type = "string", description = "What the agent changed in the docs.", min_length = 1 }
+done = {
+  type = "string",
+  description = "What the agent changed in the docs.",
+  min_length = 1
+}
 
 [[step.regen]]
 kind = "shell"
