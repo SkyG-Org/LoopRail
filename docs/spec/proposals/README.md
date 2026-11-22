@@ -32,6 +32,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0023](0023.md) | Limits | implemented | feature | 0.1.0 | `proposals/0023` |
 | [LRP-0024](0024.md) | Outputs of a looprail | implemented | feature | 0.2.0 | `proposals/0024` |
 | [LRP-0025](0025.md) | The operator | draft | feature |  | `proposals/0025` |
+| [LRP-0027](0027.md) | Rows looprail runs itself | draft | change |  | `proposals/0027` |
 
 ## Migration guides
 

@@ -1525,6 +1525,14 @@ details.fields > summary:focus-visible {
 <li><a href="#format-compatibility-lrp-0025">Compatibility (LRP-0025)</a></li>
 </ol>
 </li>
+<li><a href="#format-lrp-0027-rows-looprail-runs-itself">LRP-0027: Rows looprail runs itself</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0027">Motivation (LRP-0027)</a></li>
+<li><a href="#format-specification-lrp-0027">Specification (LRP-0027)</a></li>
+<li><a href="#format-examples-lrp-0027">Examples (LRP-0027)</a></li>
+<li><a href="#format-compatibility-lrp-0027">Compatibility (LRP-0027)</a></li>
+</ol>
+</li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
 <li><a href="#format-version-020">Version 0.2.0</a></li>
@@ -3344,6 +3352,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a></td><td><code>proposals/0024</code></td><td><code>looprail://spec/proposals/0024</code></td><td>An implemented feature proposal, since 0.2.0.</td></tr>
 <tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>A draft feature proposal.</td></tr>
+<tr><td><a href="#format-lrp-0027-rows-looprail-runs-itself">LRP-0027: Rows looprail runs itself</a></td><td><code>proposals/0027</code></td><td><code>looprail://spec/proposals/0027</code></td><td>A draft change proposal.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
 </table></div>
@@ -7813,6 +7822,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023</a></td><td>Limits</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0023</code></td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a></td><td>Outputs of a looprail</td><td>implemented</td><td>feature</td><td>0.2.0</td><td><code>proposals/0024</code></td></tr>
 <tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0025</code></td></tr>
+<tr><td><a href="#format-lrp-0027-rows-looprail-runs-itself">LRP-0027</a></td><td>Rows looprail runs itself</td><td>draft</td><td>change</td><td></td><td><code>proposals/0027</code></td></tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -7850,7 +7860,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><code>title</code></td><td>A few words on what it changes.</td></tr>
 <tr><td><code>author</code></td><td>Who wrote it.</td></tr>
 <tr><td><code>status</code></td><td><code>draft</code>, <code>accepted</code>, <code>implemented</code>, <code>rejected</code> or <code>superseded</code>.</td></tr>
-<tr><td><code>type</code></td><td><code>feature</code> (adds to the format), <code>change</code> (changes it, and every file that loaded still loads), <code>breaking</code> (a file that loaded may fail, or mean something else) or <code>clarification</code> (says what the format already does).</td></tr>
+<tr><td><code>type</code></td><td><code>feature</code> (adds to the format), <code>change</code> (changes it, and every file that loaded and could run still loads, and a field that did nothing may now do what it names), <code>breaking</code> (a file that ran may fail, or mean something else) or <code>clarification</code> (says what the format already does).</td></tr>
 <tr><td><code>since</code></td><td>The spec version that implemented it. Required once it is <code>implemented</code>.</td></tr>
 <tr><td><code>supersedes</code></td><td>The numbers of the LRPs it replaces, separated by commas.</td></tr>
 <tr><td><code>migration</code></td><td>The version of the migration guide it needs. Required for a <code>breaking</code> LRP.</td></tr>
@@ -9164,7 +9174,54 @@ is a setup problem, not a code problem.</code></pre>
 <h3 id="format-compatibility-lrp-0025">Compatibility (LRP-0025)</h3>
 <p>Adds a top-level table and changes the meaning of no 0.2.0 file. A file without <code>[operator]</code> runs exactly as before. A file with it fails to load on a looprail older than the version that implements this LRP, naming the field, as any newer field does.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#format-lrp-0027-rows-looprail-runs-itself"><span>Next</span>LRP-0027: Rows looprail runs itself</a></nav>
+</section>
+<section id="format-lrp-0027-rows-looprail-runs-itself" data-title="LRP-0027: Rows looprail runs itself">
+<h2>LRP-0027: Rows looprail runs itself</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>LRP</td><td>0027</td></tr>
+<tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
+<tr><td>Status</td><td>draft</td></tr>
+<tr><td>Type</td><td>change</td></tr>
+<tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0027-rows-looprail-runs-itself.md</code></td></tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0027">Motivation (LRP-0027)</h3>
+<p>An <code>llm</code> row with no <code>command</code> whose provider is an HTTP provider (<code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code>, <code>commandcode</code>) or <code>goinfer</code> is a row looprail runs itself, with no harness. Two things about such rows are only found out at run time, or never.</p>
+<p>A step whose agent uses such a row takes no limit slot, because the slot key comes from the harness command and these rows have none. So <code>[limits.agent.ollama] max_parallel = 1</code> loads, and every step on a local Ollama still runs at once.</p>
+<p>Such a row&#39;s <code>config</code> is only checked when its session starts. A goinfer row takes one option, <code>max_tokens</code>, a positive whole number, and an HTTP row takes none, but <code>looprail validate</code> accepts <code>config = { max_token = 64 }</code> and the step fails later.</p>
+<h3 id="format-specification-lrp-0027">Specification (LRP-0027)</h3>
+<ul>
+<li>A step that names an agent counts against <code>agent.&lt;provider&gt;</code> when its agent&#39;s pinned <code>llm</code> row, or its first row, is a row looprail runs itself: no <code>command</code>, a provider in the HTTP providers or <code>goinfer</code>, and no <code>[harnesses.&lt;provider&gt;]</code> of the same name. Any other row counts against <code>agent.&lt;command[0]&gt;</code>, as before. A <code>--set @&lt;agent&gt;=provider=&lt;p&gt;</code> pin moves the step to the pinned row&#39;s key.</li>
+<li><code>[limits.agent.&lt;provider&gt;]</code> caps those steps as any agent limit does. A key nobody sets has no cap.</li>
+<li>A <code>goinfer</code> row with no <code>command</code> takes only <code>config.max_tokens</code>, a positive whole number: an integer, a whole-number float, or a string of one. Another key, or another value, fails the load rule <code>llm-config-option</code>.</li>
+<li>A row of an HTTP provider with no <code>command</code> takes no <code>config</code>. Any key fails <code>llm-config-option</code>.</li>
+<li>A row with a <code>command</code> runs a harness and takes any <code>config</code>, as before. A <code>config</code> given through <code>--set</code> is checked when the session starts.</li>
+</ul>
+<h3 id="format-examples-lrp-0027">Examples (LRP-0027)</h3>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[agents.local]
+lifetime = &#34;step&#34;
+
+[[agents.local.llm]]
+provider = &#34;ollama&#34;
+model = &#34;qwen3:8b&#34;
+
+[limits.agent.ollama]
+max_parallel = 1</code></pre>
+<p>A for_each of 10 items whose steps use <code>local</code> now runs one item at a time, where before all 10 started at once.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[[agents.small.llm]]
+provider = &#34;goinfer&#34;
+model = &#34;models/small.gguf&#34;
+config = { max_token = 64 }</code></pre>
+<p>fails at load: <code>agents.small.llm[0].config.max_token: goinfer has no option &#34;max_token&#34;; it takes max_tokens</code>. <code>config = { max_tokens = 0 }</code> fails with <code>max_tokens 0 is not a positive whole number</code>.</p>
+<h3 id="format-compatibility-lrp-0027">Compatibility (LRP-0027)</h3>
+<p>Every file that could run still loads. One whose row looprail runs itself sets a <code>config</code> it never took, which failed when its session started, now fails at load instead. A file that sets <code>[limits.agent.&lt;provider&gt;]</code> for such a provider now gets the cap it names.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
@@ -9201,7 +9258,7 @@ is a setup problem, not a code problem.</code></pre>
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0027-rows-looprail-runs-itself"><span>Previous</span>LRP-0027: Rows looprail runs itself</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
