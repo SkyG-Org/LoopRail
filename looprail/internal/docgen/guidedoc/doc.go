@@ -177,7 +177,7 @@ var usageGroups = []lrinfo.Nav{
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
 		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "validate"}, {ID: "list"},
-		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "version"},
+		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }
 

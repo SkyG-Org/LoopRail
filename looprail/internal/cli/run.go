@@ -159,6 +159,13 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 // argument can hold it.
 const setSep = "\x00"
 
+// --set, named setName, takes setArgs arguments after it: the step and its
+// settings. pairSets joins them, and help --json says so.
+const (
+	setName = "set"
+	setArgs = 2
+)
+
 // setFlag takes each --set and --set-file as it is, and the func it returns
 // parses them into sets once the flags are parsed, in the order they were
 // given, a later one winning. The flag package would print a value it
@@ -167,7 +174,7 @@ const setSep = "\x00"
 func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
 	type given struct{ set, file string }
 	var raw []given
-	fs.Func("set", "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION (repeatable)", func(s string) error {
+	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION (repeatable)", func(s string) error {
 		raw = append(raw, given{set: s})
 		return nil
 	})
@@ -229,13 +236,13 @@ func pairSets(args []string) ([]string, error) {
 			return append(out, args[i:]...), nil
 		}
 		name, step, inline := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
-		if !strings.HasPrefix(a, "-") || name != "set" {
+		if !strings.HasPrefix(a, "-") || name != setName {
 			out = append(out, a)
 			continue
 		}
-		need := 2
+		need := setArgs
 		if inline {
-			need = 1
+			need--
 		}
 		if i+need >= len(args) {
 			return nil, errors.New("--set needs a step, or '*' for every agent step, then its settings: --set code model=opus")

@@ -7,6 +7,8 @@ When anything to do with looprails comes up, use the looprail MCP tools; if they
 
 The `get_looprail_guide` tool explains how to find, run, watch, answer, stop, resume, write and update a looprail.
 
+Before you call a `looprail` command you have not used, run `looprail help --json <command>`: it gives the command's arguments, flags, exit codes and the shape of its `--json` output.
+
 ## Report progress while a run goes
 
 `start_looprail` returns after a few seconds, long before the run ends, so the run is yours to follow and report. Do not go quiet until it ends. Every status answer starts with `## Show the user`, the part to show the user after each call, and ends with `## Next`, the one call to make next: follow it.

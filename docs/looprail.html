@@ -1149,6 +1149,7 @@ details.fields > summary:focus-visible {
 <li><a href="#doctor">doctor</a></li>
 <li><a href="#render">render</a></li>
 <li><a href="#spec">spec</a></li>
+<li><a href="#help---json">help --json</a></li>
 <li><a href="#version">version</a></li>
 </ol>
 </details>
@@ -2554,8 +2555,9 @@ looprail statusline
 looprail hook post-tool-use
 looprail spec [&lt;page&gt; | --all | --json]
 looprail telemetry &lt;off | on | status | show&gt;
+looprail help [--json] [command]
 looprail version</code></pre>
-<p><code>looprail help &lt;command&gt;</code>, or <code>--help</code>, lists a command&#39;s flags.</p>
+<p><code>looprail help &lt;command&gt;</code>, or <code>--help</code>, lists a command&#39;s flags. <a href="#help---json"><code>help --json</code></a> gives every command as JSON.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Command</th><th>Described in</th></tr>
@@ -2738,7 +2740,25 @@ looprail version</code></pre>
 </table></div>
 <p>The error for a page that does not exist names the pages.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#render"><span>Previous</span>render</a><a class="next" href="#version"><span>Next</span>version</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#render"><span>Previous</span>render</a><a class="next" href="#help---json"><span>Next</span>help --json</a></nav>
+</section>
+<section id="help---json" data-title="help --json">
+<h2>help --json</h2>
+<p><code>looprail help --json</code> prints every command as one JSON object, for agents and programs. <code>looprail help --json &lt;command&gt;</code>, such as <code>run</code> or <code>runs resume</code>, prints only that command.</p>
+<ul>
+<li>The top level has <code>schema_version</code>, <code>version</code>, <code>spec_version</code> and <code>commands</code>.</li>
+<li>Each command has <code>name</code>, <code>group</code>, <code>summary</code>, <code>description</code>, <code>usage</code>, <code>arguments</code>, <code>flags</code>, <code>exit_codes</code> and <code>json_output</code>.</li>
+<li>An argument has <code>name</code>, <code>required</code>, <code>variadic</code>, <code>choices</code> and <code>description</code>.</li>
+<li>A flag has <code>name</code>, such as <code>--web</code>, <code>value</code> (<code>bool</code>, <code>string</code> or <code>int</code>), <code>value_name</code>, <code>repeatable</code>, <code>default</code>, <code>description</code>, <code>deprecated</code>, <code>conflicts_with</code> and <code>requires</code>. <code>requires</code> lists the flags it needs one of.</li>
+<li><code>value_count</code> is how many arguments follow the flag, and <code>value_names</code> names each: 0 for a <code>bool</code>, 2 for <code>--set</code>&#39;s step and settings, as in <code>--set code model=opus</code>, and 1 for the rest.</li>
+<li><code>exit_codes</code> lists each <code>code</code> the command exits with and its <code>meaning</code>.</li>
+<li><code>json_output</code> is a JSON Schema of what the command prints with <code>--json</code>, and <code>null</code> for a command without it.</li>
+<li>The flags come from the command&#39;s own flag set, as <code>--help</code>&#39;s do.</li>
+<li>Fields may be added later. None is renamed or removed without a new <code>schema_version</code>. An empty array is <code>[]</code>, never <code>null</code>.</li>
+<li>A name that is no command exits 2, and prints <code>error</code> and the <code>commands</code> there are.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#spec"><span>Previous</span>spec</a><a class="next" href="#version"><span>Next</span>version</a></nav>
 </section>
 <section id="version" data-title="version">
 <h2>version</h2>
@@ -2750,7 +2770,7 @@ looprail version</code></pre>
 <li>Static and live HTML pages show the version at the top right.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#spec"><span>Previous</span>spec</a><a class="next" href="#usage-telemetry"><span>Next</span>Usage telemetry</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#help---json"><span>Previous</span>help --json</a><a class="next" href="#usage-telemetry"><span>Next</span>Usage telemetry</a></nav>
 </section>
 <section id="usage-telemetry" data-title="Usage telemetry">
 <h2>Usage telemetry</h2>
