@@ -1,5 +1,6 @@
 # Setting up a checkout for a coding task.
 use shared.nu *
+use check.nu [failures]
 
 # Commands for the coder's task.
 export def "main task" [] { help main task }
@@ -9,9 +10,11 @@ export def "main task" [] { help main task }
 # Writes TASK to .tmp/task/task.md. The feedback, written to
 # .tmp/task/feedback.md, is FEEDBACK followed by the must_fix findings of the
 # last review (.tmp/review/findings.md), which it takes over; with neither,
-# an old feedback.md is removed. It also removes the check failure files of
-# earlier runs. Prints {"base": <tree>}, the checkout's tree before the coder
-# starts, for `looprail-dev diff compute`.
+# an old feedback.md is removed. It also removes the check and test failure
+# files of earlier runs, and empties the checkout's scratch folder, which
+# looprail-dev then uses as TMPDIR and GOTMPDIR. Prints {"base": <tree>,
+# "tmpdir": <folder>}: the checkout's tree before the coder starts, for
+# `looprail-dev diff compute`, and the scratch folder.
 export def "main task init" [
   task: string # what to build or fix
   --feedback: string = "" # review feedback on work already done in the checkout
@@ -27,6 +30,30 @@ export def "main task init" [
   if ($notes | is-empty) { rm --force $file } else { $notes | save --raw --force $file }
   rm --force $findings
   rm --force (failure-dir $top | path join "*.failure" | into glob)
-  rm --force ($top | path join .tmp tests.failure)
-  { base: (snapshot $top) } | to json --raw
+  rm --force (tests-failure-file $top)
+  let scratch = scratch-dir $top
+  rm --recursive --force $scratch
+  mkdir $scratch
+  { base: (snapshot $top), tmpdir: $scratch } | to json --raw
+}
+
+# List what failed on the coder's last change, for the implement loop's gate.
+#
+# Prints {"failures": [{"name": ..., "file": ...}]}: each check whose
+# .tmp/checks/<name>.failure exists, and "tests" when .tmp/tests.failure
+# does. With --exit-code it also prints each failure file on stderr and exits
+# 1 when anything failed.
+export def "main task failures" [
+  --exit-code # exit 1 when a check or the tests failed
+] {
+  let top = root
+  let tests = tests-failure-file $top
+  let found = (failures $top) ++ (if ($tests | path exists) { [{ name: tests, file: $tests }] } else { [] })
+  let json = { failures: $found } | to json --raw
+  if $exit_code and ($found | is-not-empty) {
+    print $json
+    $found | each {|f| print --stderr (open --raw $f.file) }
+    exit 1
+  }
+  $json
 }

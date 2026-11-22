@@ -11,6 +11,7 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 looprail-dev check <name>|all [--staged]
 looprail-dev check list [--failed [--exit-code]]
 looprail-dev task init <task> [--feedback <text>]
+looprail-dev task failures [--exit-code]
 looprail-dev diff compute [base] [--fetch]
 looprail-dev review findings [--clear] [--exit-code]
 looprail-dev review followup <issue> <title> <pr>
@@ -50,7 +51,8 @@ looprail-dev <use> --help
 
 - `check` runs read-only named checks: `conflicts`, `docs`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `web`, `tooling`, `nix-build`, `security`, or `all`. `--staged` checks an isolated index export. All are pre-commit hooks; setup, selection and coverage limits are in `docs/checks.md`. No hook installation or staging happens automatically.
 - `check list` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A failed check writes that file with its output and exits 1; a passing one removes it. `--exit-code` also exits 1 when any check failed, printing the failure files on stderr.
-- `task init` writes `.tmp/task/task.md`, and `.tmp/task/feedback.md` from `--feedback` followed by the last review's must_fix findings (`.tmp/review/findings.md`, which it takes over), only when there is either; it removes old `.tmp/checks/*.failure` files, and prints `{"base": <tree>}`: the checkout before the coder starts.
+- `task init` writes `.tmp/task/task.md`, and `.tmp/task/feedback.md` from `--feedback` followed by the last review's must_fix findings (`.tmp/review/findings.md`, which it takes over), only when there is either; it removes old `.tmp/checks/*.failure` files and `.tmp/tests.failure`, empties the checkout's scratch folder (`$XDG_CACHE_HOME` or `~/.cache`, then `lrt/<hash of the checkout path>`), and prints `{"base": <tree>, "tmpdir": <folder>}`: the checkout before the coder starts, and that folder. While the folder exists, every `looprail-dev` command run in that checkout sets `TMPDIR` and `GOTMPDIR` to it.
+- `task failures` prints `{"failures":[{"name":...,"file":...}]}`: the failed checks, as `check list --failed` does, and `tests` when `.tmp/tests.failure` exists. `--exit-code` prints the files on stderr and exits 1 when any is there, for the implement loop's gate. `test all --failure-file` writes `.tmp/tests.failure` before it starts and removes it only when the tests pass.
 - `diff compute` writes the change since `base` (by default, or when empty, the merge-base with origin/main; `--fetch` fetches main and the tags first), uncommitted and untracked files included, to `.tmp/diff/changes.diff`, and prints `{"file": ..., "files": [...]}`. It snapshots the checkout through a copy of the index, so the real one is never touched.
 - `review findings` prints the review's must_fix findings (`.tmp/review/findings.md`), nothing when there are none. `--clear` removes them before a review; `--exit-code` exits 1 when there are any, for the code loop's gate.
 - `review followup` files one follow-up issue (`chore`, type Task) with every finding the reviews left in `.tmp/review/`, by category: `findings.md` (must_fix left unfixed), `optional-findings.md` and `ignored-findings.md`. It files nothing when all are empty, and prints `{"url": ...}`.

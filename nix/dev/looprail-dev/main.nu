@@ -20,6 +20,11 @@ use wave.nu *
 use parallel.nu *
 use scope.nu *
 use release.nu *
+use shared.nu [use-scratch-dir]
+
+# In a checkout `task init` set up, every command and what it runs keep their
+# temp files in its scratch folder.
+use-scratch-dir
 
 # Dev tooling for the LoopRail repo.
 def main [] {

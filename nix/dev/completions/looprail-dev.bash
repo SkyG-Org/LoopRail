@@ -10,7 +10,7 @@ _looprail_dev() {
       gen) opts="spec pages all --check" ;;
       demo) opts="home parallel foreach" ;;
       diff) opts="compute" ;;
-      task) opts="init" ;;
+      task) opts="init failures" ;;
       review) opts="findings followup" ;;
       worktree) opts="add remove" ;;
       merge) opts="main broken commit" ;;
@@ -31,6 +31,7 @@ _looprail_dev() {
       test\ *) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen\ *) opts="spec pages all --check" ;;
       "task init") opts="--feedback" ;;
+      "task failures") opts="--exit-code" ;;
       "diff compute") opts="--fetch" ;;
       "review findings") opts="--clear --exit-code --json" ;;
       "worktree add") opts="--base" ;;

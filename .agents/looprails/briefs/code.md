@@ -5,10 +5,10 @@ The task is in `.tmp/task/task.md`.
 - If `.tmp/task/feedback.md` exists, the task is already implemented in this checkout and a review found problems with it. Do not start over or redo what is there. Read the change (`git status`, `git diff`), then fix only the issues the feedback names.
 - Otherwise, implement the task.
 
-If `.tmp/checks/` holds `*.failure` files, the repository checks failed on your last change: each file is named after its check and holds its output, and `looprail-dev check list --failed` lists them. Fix what they report. Never weaken, skip or delete a check or a test to make it pass.
+If `.tmp/checks/` holds `*.failure` files, or `.tmp/tests.failure` exists, your last change failed: each check failure file is named after its check and holds its output, `.tmp/tests.failure` holds the output of `looprail-dev test all`, and `looprail-dev task failures` lists them all. Fix what each reports. Never weaken, skip or delete a check or a test to make it pass.
 
-If `.tmp/tests.failure` exists, every check passed but `looprail-dev test all` failed on your last change: the file holds its output. Fix the code or the test it names, and never skip or delete a test to pass.
+You already run inside the dev shell: call `looprail-dev`, `go` and the other tools directly, never through `nix develop -c`. Your temp folder is `{{ steps.init.outputs.tmpdir }}`, on disk and short enough for Chromium's socket path, and `looprail-dev` uses it on its own. Run `go` with `TMPDIR={{ steps.init.outputs.tmpdir }} GOTMPDIR={{ steps.init.outputs.tmpdir }}`, and never point TMPDIR at `/tmp`, whose tmpfs fills up.
 
-When you finish, every check runs (`looprail-dev check all` runs them, `looprail-dev check <name>` runs one), and what fails comes back to you. While you work, run what helps: `looprail-dev lint all`, `looprail-dev gen` and `looprail-dev test affected`.
+While you work, run only what targets your change: the tests it touches (`go test -run <pattern> ./internal/<pkg>/` from `looprail/`, or `looprail-dev test unit -r <pattern> ./internal/<pkg>/`), `looprail-dev check <name>` for a check it touches, `looprail-dev lint all` and `looprail-dev gen`. Do not run the full suite as a last pass: when you finish, lint, every check and all the tests run, and what fails comes back to you.
 
 End with a JSON object holding `summary`: a few sentences on what you changed and why.
