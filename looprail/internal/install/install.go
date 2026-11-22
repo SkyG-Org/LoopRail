@@ -138,7 +138,7 @@ When anything to do with looprails comes up, use the looprail MCP tools; if they
 
 The ` + "`get_looprail_guide`" + ` tool explains how to find, run, watch, answer, stop, resume, write and update a looprail.
 
-Before you call a ` + "`looprail`" + ` command you have not used, run ` + "`looprail help --json <command>`" + `: it gives the command's arguments, flags, exit codes and the shape of its ` + "`--json`" + ` output.
+Before you call a ` + "`looprail`" + ` command you have not used, read its schema first: call ` + "`get_looprail_cli`" + ` with that command (the resource ` + "`looprail://cli`" + ` holds every command), or run ` + "`looprail help --json <command>`" + ` when the MCP tools are not available. It gives the command's arguments, flags, exit codes and the shape of its ` + "`--json`" + ` output.
 
 ## Report progress while a run goes
 

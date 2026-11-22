@@ -106,21 +106,29 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.migration)
 			}},
+		{"Return the looprail command line as JSON, the same as looprail help --json: each command's arguments, flags, exit codes and the JSON Schema of its --json output. With command, such as run or runs resume, only that command; a command that does not exist is an error that lists the commands. Every command is the resource " + CLIURI + ".",
+			`{"command":"runs resume"}`, cliIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cli)
+			}},
 	}
 }
 
 var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
 	"get_looprail_status", "provide_looprail_input", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
-	"get_looprail_migration",
+	"get_looprail_migration", "get_looprail_cli",
 }
 
-const guideDesc = "How to run, write, update, stop and resume a looprail."
+const (
+	guideDesc = "How to run, write, update, stop and resume a looprail."
+	cliDesc   = "Every command of the looprail command line as JSON: its arguments, flags, exit codes and the shape of its --json output."
+)
 
-// Resources the server serves: the guide, the spec's index and each page of
-// the spec.
+// Resources the server serves: the guide, the command line, the spec's
+// index and each page of the spec.
 func Resources() []Resource {
-	out := []Resource{{GuideURI, guideDesc}}
+	out := []Resource{{GuideURI, guideDesc}, {CLIURI, cliDesc}}
 	for _, p := range lrinfo.SpecPages() {
 		out = append(out, Resource{SpecPageURI(p.Name), p.Title + ": " + p.Summary})
 	}
