@@ -251,12 +251,27 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 	s.conn = acp.NewClientSideConnection(s.client, stdin, gate)
 	s.conn.SetLogger(slog.New(slog.NewTextHandler(stderr, nil)))
 	close(gate.open)
-	if err := s.open(ctx, cwd); err != nil {
+	if stage, err := s.open(ctx, cwd); err != nil {
 		s.Close()
-		return nil, err
+		return nil, &StartError{Stage: stage, Agent: s.Agent, Version: s.Version, Protocol: s.Protocol, Err: err}
 	}
 	return s, nil
 }
+
+// StartError is why Start failed: the stage that failed, "initialize",
+// "session/new", "model" or "config", and what initialize had agreed by
+// then, which is empty when initialize failed.
+type StartError struct {
+	Stage    string
+	Agent    string
+	Version  string
+	Protocol int
+	Err      error
+}
+
+func (e *StartError) Error() string { return e.Err.Error() }
+
+func (e *StartError) Unwrap() error { return e.Err }
 
 // call runs one request, and fails it when the harness exits first.
 func call[T any](ctx context.Context, s *Session, what string, f func(context.Context) (T, error)) (T, error) {
@@ -288,7 +303,7 @@ func call[T any](ctx context.Context, s *Session, what string, f func(context.Co
 	return v, fmt.Errorf("%s: %w", what, err)
 }
 
-func (s *Session) open(ctx context.Context, cwd string) error {
+func (s *Session) open(ctx context.Context, cwd string) (string, error) {
 	init, err := call(ctx, s, "initialize", func(ctx context.Context) (acp.InitializeResponse, error) {
 		return s.conn.Initialize(ctx, acp.InitializeRequest{
 			ProtocolVersion: acp.ProtocolVersionNumber,
@@ -300,7 +315,7 @@ func (s *Session) open(ctx context.Context, cwd string) error {
 		})
 	})
 	if err != nil {
-		return err
+		return "initialize", err
 	}
 	if init.AgentInfo != nil {
 		s.Agent, s.Version = init.AgentInfo.Name, init.AgentInfo.Version
@@ -311,7 +326,7 @@ func (s *Session) open(ctx context.Context, cwd string) error {
 		return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers()})
 	})
 	if err != nil {
-		return err
+		return "session/new", err
 	}
 	s.id = sess.SessionId
 	if opt := modelOption(sess.ConfigOptions); opt != nil {
@@ -320,10 +335,10 @@ func (s *Session) open(ctx context.Context, cwd string) error {
 	options := sess.ConfigOptions
 	if s.spec.Model != "" {
 		if options, err = s.setModel(ctx, options); err != nil {
-			return err
+			return "model", err
 		}
 	}
-	return s.setConfig(ctx, options)
+	return "config", s.setConfig(ctx, options)
 }
 
 // ConfigNotOfferedError is the error of a config option, or a value of one,

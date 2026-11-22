@@ -8,9 +8,13 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 type answerFunc func(context.Context, Question) (Answer, error)
@@ -288,6 +292,11 @@ func TestAGateWithALiveAgentTakesAsksAndFeedback(t *testing.T) {
 		!strings.Contains(heard[1], "A person reviewed the failure and says: fix the nil check") {
 		t.Errorf("the session heard %q", heard)
 	}
+	for i, task := range p.runner.sessions[0].tasks {
+		if task == nil || task.Step.Name != "code" || task.Log == nil {
+			t.Errorf("talk %d was bound to %+v, want a task of the code step", i+1, task)
+		}
+	}
 	if p.runner.calls["code"] != 2 || p.shell.calls["ci"] != 3 || p.shell.calls["after"] != 1 {
 		t.Errorf("code ran %d times, calls %v", p.runner.calls["code"], p.shell.calls)
 	}
@@ -316,6 +325,151 @@ func TestAnAskWithNoTextAsksAboutTheError(t *testing.T) {
 	}
 	if len(asked) != 3 || p.shell.calls["ci"] != 2 {
 		t.Errorf("asked %d times, ci ran %d times", len(asked), p.shell.calls["ci"])
+	}
+}
+
+// perItemGate is a for_each step code of the named agent coder and a
+// for_each gate ci over the same list, sending the run back to it once:
+// gate is ci's kind and the rest of its table, and after any steps that
+// follow it.
+func perItemGate(lifetime, gate, after string) string {
+	return named(lifetime) + shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+		coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"") +
+		"\n[[step.ci]]\ndescription = \"Runs it.\"\nneeds = [\"code\"]\nfor_each = \"{{ steps.src.outputs.l }}\"\non_fail = \"code\"\nmax_loops = 1\n" + gate + "\n" + after
+}
+
+// A failed item's session lives on while its gate asks about it: the gate's
+// own, under "step", and the one a later step of the item still needs,
+// under "item". The person talks to that item's session.
+func TestAPerItemGateOffersAskAndFeedback(t *testing.T) {
+	each := "for_each = \"{{ steps.src.outputs.l }}\""
+	for name, c := range map[string]struct {
+		text   string
+		talker string
+	}{
+		"step": {text: perItemGate("step", "kind = \"agent-gate\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\naccept = \"it passes\"", ""), talker: "ci"},
+		"item": {text: perItemGate("item", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0]", coderStep("fix", "needs = [\"ci\"]\n"+each)), talker: "code"},
+		"run":  {text: perItemGate("run", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0]", ""), talker: "code"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPoolRun(t, c.text)
+			p.e.Runners[spec.KindAgentGate] = p.runner
+			p.shell.fn["src"] = func(context.Context, *Task, int) Result {
+				return Result{Outputs: map[string]any{"l": []any{"a", "b", "c"}}}
+			}
+			var mu sync.Mutex
+			sessions := map[int]*fakeSession{}
+			ci := func(_ context.Context, task *Task, _ int) Result {
+				if task.Index == 1 {
+					return Result{Err: errors.New("tests failed")}
+				}
+				return Result{Accepted: true}
+			}
+			record := func(next func(context.Context, *Task, int) Result) func(context.Context, *Task, int) Result {
+				return func(ctx context.Context, task *Task, call int) Result {
+					s, _ := task.Session.Session(SessionSpec{Cwd: task.Cwd}).(*fakeSession)
+					mu.Lock()
+					sessions[task.Index] = s
+					mu.Unlock()
+					return next(ctx, task, call)
+				}
+			}
+			pass := func(context.Context, *Task, int) Result { return Result{} }
+			if c.talker == "ci" {
+				p.runner.fn["ci"] = record(ci)
+			} else {
+				p.shell.fn["ci"], p.runner.fn["code"] = ci, record(pass)
+			}
+			var asked []Question
+			p.e.Attention = answering(&asked, Answer{Action: ActionAsk, Text: "why?"})
+			if code := p.run(); code != 1 {
+				t.Fatalf("exit %d", code)
+			}
+			if len(asked) != 2 || !slices.Contains(asked[0].Choices, ActionAsk) || !slices.Contains(asked[0].Choices, ActionFeedback) || asked[1].Failure.Reply != "reply 1" {
+				t.Fatalf("asked %+v", asked)
+			}
+			if name == "run" {
+				if len(p.runner.sessions) != 1 || len(p.runner.sessions[0].heard) != 1 {
+					t.Errorf("the run's one coder did not hear the question")
+				}
+				return
+			}
+			for i, s := range sessions {
+				if want := map[bool]int{true: 1}[i == 1]; len(s.heard) != want {
+					t.Errorf("item %d's session heard %q", i, s.heard)
+				}
+			}
+			if task := sessions[1].tasks[0]; task.Step.Name != c.talker || !task.HasItem || task.Index != 1 {
+				t.Errorf("the talk was bound to %s item %d, want %s item 1", task.Step.Name, task.Index, c.talker)
+			}
+		})
+	}
+}
+
+// coderSession makes the code step's fn record its session's talks with
+// onTalk.
+func coderSession(p *poolRun, onTalk func()) {
+	p.runner.fn["code"] = func(_ context.Context, task *Task, _ int) Result {
+		s, _ := task.Session.Session(SessionSpec{Cwd: task.Cwd}).(*fakeSession)
+		s.onTalk = onTalk
+		return Result{}
+	}
+}
+
+func TestATalkHoldsTheAgentsSlots(t *testing.T) {
+	const key = "agent.claude-agent-acp"
+	p := newPoolRun(t, gateAfterCoder("step", ""))
+	p.e.Slots = NewSlots(map[string]int{key: 1})
+	p.e.KindSlots = &KindSlots{Dir: t.TempDir(), Limits: map[string]int{spec.KindLimitAgent: 1}, Poll: 5 * time.Millisecond}
+	p.shell.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("tests failed")} }
+	var during Usage
+	var duringKind int
+	coderSession(p, func() {
+		during = p.e.Slots.Usage()[key]
+		duringKind = p.e.KindSlots.Running(spec.KindLimitAgent, 1)
+	})
+	var asked []Question
+	p.e.Attention = answering(&asked, Answer{Action: ActionAsk}, Answer{Action: ActionSkip})
+	if code := p.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if during.InUse != 1 || duringKind != 1 {
+		t.Errorf("the talk held %d limit slots and %d agent kind slots, want 1 each", during.InUse, duringKind)
+	}
+	if after := p.e.Slots.Usage()[key]; after.InUse != 0 || p.e.KindSlots.Running(spec.KindLimitAgent, 1) != 0 {
+		t.Errorf("the run ended holding %d limit slots", after.InUse)
+	}
+}
+
+func TestATalkWaitsForAFreeSlot(t *testing.T) {
+	const key = "agent.claude-agent-acp"
+	p := newPoolRun(t, gateAfterCoder("step", ""))
+	p.e.Slots = NewSlots(map[string]int{key: 1})
+	p.shell.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("tests failed")} }
+	var freed, talkedAfter atomic.Bool
+	coderSession(p, func() { talkedAfter.Store(freed.Load()) })
+	answers := []Answer{{Action: ActionAsk}, {Action: ActionSkip}}
+	var asks int
+	p.e.Attention = answerFunc(func(ctx context.Context, _ Question) (Answer, error) {
+		asks++
+		if asks == 1 {
+			release, err := p.e.Slots.Acquire(ctx, key)
+			if err != nil {
+				return Answer{}, err
+			}
+			go func() {
+				waitfor.WaitFor(t, "the talk to wait for the slot", func() bool { return p.e.Slots.Usage()[key].Waiting == 1 })
+				freed.Store(true)
+				release()
+			}()
+		}
+		return answers[min(asks, len(answers))-1], nil
+	})
+	if code := p.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if !talkedAfter.Load() {
+		t.Error("the talk ran while another held the agent's only slot")
 	}
 }
 
