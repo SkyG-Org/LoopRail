@@ -6,8 +6,9 @@ description = "Runs every repository check at once and lists the ones that faile
 # Run inside nix develop, on the checkout looprail starts in or on worktree:
 #   looprail run .agents/looprails/checks.toml
 #   looprail run .agents/looprails/checks.toml '{"worktree": ".worktrees/named-agents"}'
-# A failed check leaves .tmp/checks/<name>.failure with its output. A check
-# that fails exits 1, which the gate accepts so the other checks and the
+# A failed check runs once more on its own; failing both runs leaves
+# .tmp/checks/<name>.failure with its output, and passing only the rerun
+# leaves .tmp/checks/<name>.flaky instead. A check that fails exits 1, which the gate accepts so the other checks and the
 # failures step still run; any other exit means the check itself broke, and
 # asks a person.
 

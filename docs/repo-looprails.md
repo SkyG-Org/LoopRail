@@ -98,7 +98,7 @@ looprail run .agents/looprails/release.toml
 `checks.toml` runs every check at once. Its optional input `worktree` is the checkout to check, `.` by default. [Repository checks](checks.md) lists the checks themselves.
 
 1. `looprail-dev check list` prints `{"checks":[{"name":"go-format"}, ...]}`.
-2. `looprail-dev check {{ each.name }}` runs once per name, with `for_each`.
+2. `looprail-dev check {{ each.name }}` runs once per name, with `for_each`. A check that fails is rerun once before it counts as failed, as [Failure files](checks.md#failure-files) says.
 3. `looprail-dev check list --failed` outputs `failures`: each failed check's name and failure file, empty when all passed.
 
 The looprail's gate accepts exit 1, so one failure does not stop the others. Any other exit asks a person.

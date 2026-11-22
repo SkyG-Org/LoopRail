@@ -122,8 +122,10 @@ Nothing calls api.openai.com or OpenRouter.
 
 ## Failure files
 
-- A failed `looprail-dev check <name>` exits 1 and writes its output to `.tmp/checks/<name>.failure`, also with `--staged`.
-- A passing check removes that file.
+- A check that fails runs once more on its own, and passes if that rerun passes. A check passes only when a run of it passes; nothing is skipped.
+- A check that fails both runs exits 1 and writes the rerun's output to `.tmp/checks/<name>.failure`, also with `--staged`.
+- A check that passes only on the rerun is flaky: it writes the first failure's output to `.tmp/checks/<name>.flaky`, says so on stderr and exits 0. `check list --failed` does not list it, so the checks looprail sends it to no coder.
+- A check that passes removes the file it did not write: a first-run pass removes both.
 - `.tmp/` is ignored by Git. Two runs of the same check in one checkout share the file.
 - `check all` runs the checks one after another and exits 1 if any failed.
 - [The checks looprail](repo-looprails.md#the-checks-looprail) runs them all at once.

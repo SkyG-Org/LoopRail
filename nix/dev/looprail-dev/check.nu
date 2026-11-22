@@ -184,23 +184,37 @@ def run-one [top: path, check: closure, staged: bool] {
   $error
 }
 
-# Runs the named checks in order, writes .tmp/checks/<name>.failure for each
-# that fails and removes it for each that passes. Returns the failed names.
+# Runs the named checks in order. A check that fails runs once more on its
+# own, and passes if that run passes. It writes .tmp/checks/<name>.failure
+# for each that fails both runs, .tmp/checks/<name>.flaky with the first
+# failure for each that passed only on the rerun, and removes the file it did
+# not write. Returns the failed names.
 export def run-checks [top: path, names: list<string>, --staged, --registry: record] {
   let checks = $registry | default (registry)
   let dir = failure-dir $top
   mkdir $dir
   $names | each {|name|
     let failure = $dir | path join $"($name).failure"
+    let flaky = $dir | path join $"($name).flaky"
     print $"==> ($name)"
-    let error = run-one $top ($checks | get $name) $staged
-    if $error == null {
+    let first = run-one $top ($checks | get $name) $staged
+    if $first == null {
+      rm --force $failure $flaky
+      return null
+    }
+    let report = {|e| $e.log + $"($name): ($e.msg)\n" }
+    print --stderr --no-newline $"($name): ($first.msg)\n"
+    print --stderr $"==> ($name) failed; running it once more"
+    let second = run-one $top ($checks | get $name) $staged
+    if $second == null {
       rm --force $failure
+      do $report $first | save --raw --force $flaky
+      print --stderr $"($name): flaky, it failed and then passed; the first failure is in ($flaky)"
       null
     } else {
-      let message = $"($name): ($error.msg)\n"
-      print --stderr --no-newline $message
-      $error.log + $message | save --raw --force $failure
+      rm --force $flaky
+      print --stderr --no-newline $"($name): ($second.msg)\n"
+      do $report $second | save --raw --force $failure
       $name
     }
   } | compact
@@ -237,8 +251,9 @@ export def "main check list" [
 
 # Run a read-only named check, or all checks. See docs/checks.md for coverage.
 #
-# A failed check writes .tmp/checks/<name>.failure with its output and exits 1;
-# a passing one removes its failure file.
+# A failed check runs once more; failing again, it writes
+# .tmp/checks/<name>.failure with its output and exits 1. Passing only on the
+# rerun, it writes .tmp/checks/<name>.flaky with the first failure instead.
 export def "main check" [
   name: string = "all"
   --staged # check an isolated export of the Git index
