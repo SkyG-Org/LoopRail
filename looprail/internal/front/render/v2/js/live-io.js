@@ -78,19 +78,19 @@ window.looprailIO = (function () {
     var root = document.querySelector('.railhost .line'), line = window.looprailLine, M = window.looprailItems;
     if (!root || !line || !M) return;
     function paint() {
-      root.querySelectorAll('.rl-item[data-path]').forEach(function (it) {
+      root.querySelectorAll('.rl-item[data-path]').forEach(function (/** @type {HTMLElement} */ it) {
         var path = it.dataset.path, x = L.executions(path), row = it.querySelector(':scope > .rl-row'), tx = row.querySelector('.rl-tx');
-        var key = 'io|' + path, open = M.on(key, false), s = line.step(it.dataset.id), b = tx.querySelector('.rl-iob');
+        var key = 'io|' + path, open = M.on(key, false), s = line.step(it.dataset.id), b = /** @type {HTMLElement} */ (tx.querySelector('.rl-iob'));
         if (!x.length || !s) { if (b) b.remove(); return; }
         if (!b) {
           var acts = tx.querySelector(':scope > .rl-acts');
           if (!acts) { acts = document.createElement('div'); acts.className = 'rl-acts'; tx.append(acts); }
           acts.insertAdjacentHTML('beforeend', button(key, open));
-          b = acts.lastChild;
+          b = /** @type {HTMLElement} */ (acts.lastChild);
         }
-        b.dataset.on = open ? 1 : 0;
+        b.dataset.on = open ? '1' : '0';
         b.setAttribute('aria-expanded', open);
-        var p = it.querySelector(':scope > .rl-iop');
+        var p = /** @type {HTMLElement} */ (it.querySelector(':scope > .rl-iop'));
         if (!open) { if (p) p.remove(); return; }
         var v = x[x.length - 1], html = step(s, v.name, M.record(v, M.sel.get(v.name)));
         if (x.length > 1) html = '<p class="lv-more">The last of ' + x.length + ' executions, ' + E(v.name) + '.</p>' + html;

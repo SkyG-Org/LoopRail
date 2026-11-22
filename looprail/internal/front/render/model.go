@@ -438,7 +438,11 @@ func (b *builder) cards(f *spec.File, prefix, path string, crumbs []link, sc *sc
 			cards[i].Path = path + s.Name
 		}
 		if s.Brief != "" {
-			cards[i].Brief = &brief{Path: b.shown(s.Brief, f.Dir), Text: s.BriefText}
+			text := s.BriefText
+			if strings.TrimSpace(text) == "" {
+				text = ""
+			}
+			cards[i].Brief = &brief{Path: b.shown(s.Brief, f.Dir), Text: text}
 		}
 		sc.cards[s.Name] = cards[i]
 	}

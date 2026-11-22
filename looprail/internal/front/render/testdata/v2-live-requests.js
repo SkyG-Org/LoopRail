@@ -23,11 +23,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  // reply makes the next answer get status and body from the server.
  const reply = (status, body) => {
   const real = window.fetch;
-  window.fetch = (url, init) => {
+  window.fetch = /** @type {any} */ ((url, /** @type {{ body: string }} */ init) => {
    window.fetch = real;
    answers.push(JSON.parse(init.body));
    return Promise.resolve({ ok: false, status, json: () => Promise.resolve(body) });
-  };
+  });
  };
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
