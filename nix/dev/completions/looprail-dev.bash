@@ -13,7 +13,7 @@ _looprail_dev() {
       task) opts="init" ;;
       review) opts="findings followup" ;;
       worktree) opts="add remove" ;;
-      merge) opts="main broken commit" ;;
+      merge) opts="main broken commit early settle" ;;
       branch) opts="update-main commit push land" ;;
       ticket) opts="read" ;;
       pr) opts="open merge" ;;
@@ -34,7 +34,7 @@ _looprail_dev() {
       "diff compute") opts="--fetch" ;;
       "review findings") opts="--clear --exit-code --json" ;;
       "worktree add") opts="--base" ;;
-      "merge broken") opts="true false" ;;
+      "merge broken" | "merge settle") opts="true false" ;;
       "branch commit") opts="--issue --push" ;;
       "ticket read") opts="--wave" ;;
       "pr open") opts="--start" ;;

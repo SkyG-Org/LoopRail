@@ -10,8 +10,10 @@ description = "Merges origin/main into the checkout's branch, has the code loop 
 # and code.toml on what they find broken. code.toml keeps its rules: failed
 # checks (conflict markers and unmerged files among them) go back to the coder
 # at most 20 times, and must_fix review findings back to implement at most
-# once. A fast-forward or a branch already holding main runs neither. Nothing
-# is pushed.
+# once. It runs code.toml without merge_main, so the code loop merges no
+# main of its own and this looprail never runs again inside itself. A
+# fast-forward or a branch already holding main runs neither. Nothing is
+# pushed.
 
 [inputs.static]
 worktree = { type = "string", description = "The checkout whose branch main is merged into, relative to the directory looprail runs in.", min_length = 1, default = "." }

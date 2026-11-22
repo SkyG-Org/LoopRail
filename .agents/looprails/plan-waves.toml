@@ -11,8 +11,10 @@ description = "Scopes a task, given as text or as a GitHub issue, into tasks and
 # runs at the same time never share one. The planner reads the code and
 # writes plan.json there: tasks, each the work of one
 # single-ticket run naming the files it touches, in waves. The tasks of a
-# wave touch no file in common and can run at the same time; a wave starts
-# once the one before it is on main. print checks the plan, writes it as
+# wave touch no file in common, a folder a task names counting as every file
+# in it, and can run at the same time; tasks whose files overlap go in
+# successive waves or become one task, and the plan's summary says why. A
+# wave starts once the one before it is on main. print checks the plan, writes it as
 # Markdown to plan.md beside it and prints it; a plan that breaks a rule goes
 # back to the planner, with what is wrong, at most 3 times. With
 # create_issue, issues files it: a parent issue, a sub-issue per wave and a

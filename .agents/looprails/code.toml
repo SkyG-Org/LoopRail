@@ -1,30 +1,67 @@
 [metadata]
 spec_version = "0.1.0"
 name = "code"
-description = "Implements a task, reviews it, and sends the review's must_fix findings back to implement at most once."
+description = "Implements a task, merges origin/main in when asked, reviews the result, and sends the review's must_fix findings back to implement at most once."
 
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
-# implement and review get this run's inputs of the same names. A review that
-# leaves .tmp/review/findings.md sends the run back to implement, whose
-# task init takes the findings over as feedback, so the coder only fixes them.
-# That happens once: findings the second review leaves ask a person.
-# Nothing is committed or pushed.
+# implement and review get this run's inputs of the same names. With
+# merge_main, the commit message single-ticket gives, sync commits the work
+# and merges origin/main in once implement passes, when the branch does not
+# hold it yet, so the review sees the merged code. checks runs on a clean
+# merge, and merged commits it, or sends its conflicts or the checks it broke
+# back to implement as feedback, at most twice; implement's checks and tests
+# then run on the resolution, and sync commits it. Without merge_main, as
+# for a quick ask and for merge-main's own code runs, sync and merged do
+# nothing, so nothing is merged or committed and merge-main never runs
+# itself again. A review that leaves .tmp/review/findings.md sends the run
+# back to implement, whose task init takes the findings over as feedback, so
+# the coder only fixes them. That happens once: findings the second review
+# leaves ask a person. Nothing is pushed.
 
 [inputs.static]
 task = { type = "string", description = "What to build or fix.", min_length = 1 }
 worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
 feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
+merge_main = { type = "string", description = "The message the work is committed with before origin/main is merged in, between implement and review; empty merges and commits nothing.", default = "" }
 
 [[step.implement]]
 kind = "looprail"
 description = "Implements the task, or fixes the feedback, until every check passes."
 looprail = ".agents/looprails/implement.toml"
 
+[[step.sync]]
+kind = "shell"
+description = "With merge_main, commits the work and merges origin/main in without committing when main moved, or commits a merge the coder finished."
+needs = ["implement"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev merge early {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
+
+[step.sync.outputs]
+conflicted = { type = "bool", description = "Whether the merge conflicted." }
+clean = { type = "list", description = "One item, the checkout, when the merge went through and is open; otherwise empty.", items = { worktree = { type = "string" } } }
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs every check on a clean merge."
+needs = ["sync"]
+for_each = "{{ steps.sync.outputs.clean }}"
+looprail = ".agents/looprails/checks.toml"
+
+[[step.merged]]
+kind = "shell-gate"
+description = "Commits a clean merge every check passed on, and sends a conflicted merge or the checks a clean one broke back to implement."
+needs = ["checks"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev merge settle {{ inputs.merge_main }} {{ steps.sync.outputs.conflicted }}"]
+accept_exit = [0]
+on_fail = "implement"
+max_loops = 2
+
 [[step.review]]
 kind = "looprail"
 description = "Reviews the change against main and writes its must_fix findings."
-needs = ["implement"]
+needs = ["merged"]
 looprail = ".agents/looprails/review.toml"
 
 [[step.reviewed]]
