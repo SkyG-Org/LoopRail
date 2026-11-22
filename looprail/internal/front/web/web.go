@@ -23,6 +23,7 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/tui"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -35,6 +36,12 @@ const (
 	trailLines   = 10
 	clientBuffer = 1024
 	keepAlive    = 15 * time.Second
+	// noteLimit is how much of an operator's note a step's row shows, as
+	// status does. The page reads the whole note from operator/notes.md.
+	noteLimit = 300
+	// reflectWait is how long the page stays up after the run ended for a
+	// person to ask the operator for a Self-reflect.
+	reflectWait = 2 * time.Minute
 )
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -51,6 +58,9 @@ type Web struct {
 	// flushWait bounds how long Done waits for the pages to get the last
 	// event.
 	flushWait time.Duration
+	// reflectWait is how long Linger waits for a Self-reflect to be asked
+	// for.
+	reflectWait time.Duration
 
 	mu       sync.Mutex
 	page     []byte
@@ -71,6 +81,20 @@ type Web struct {
 	// control does what a person asks of the run from the page, nil while
 	// the page offers no control.
 	control func(action string) error
+	// handle is the run's operator, nil while the page offers no ask or
+	// reflect. runNote is its latest note on the run, whole.
+	handle  operator.Handle
+	runNote string
+	// watching counts the pages following the events, and heard says some
+	// page was following when the run ended.
+	watching int
+	heard    bool
+	// reflecting is closed when the running reflection returns, nil while
+	// none runs; begun is closed once the first one starts, and lingered
+	// once Linger stopped waiting for one.
+	reflecting chan struct{}
+	begun      chan struct{}
+	lingered   bool
 }
 
 // New makes the front end for a server listening on addr, a loopback
@@ -81,7 +105,7 @@ func New(design render.Design, addr, token string, ready func(url string)) *Web 
 	w := &Web{
 		design: design, token: token, ready: ready, url: "http://" + addr + "/" + token + "/", flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{},
-		finished: make(chan struct{}), run: runView{State: "starting"},
+		finished: make(chan struct{}), run: runView{State: "starting"}, reflectWait: reflectWait, begun: make(chan struct{}),
 	}
 	return w
 }
@@ -112,6 +136,23 @@ type runView struct {
 	// ControlNote what the page says about them.
 	Controls    bool   `json:"controls,omitempty"`
 	ControlNote string `json:"control_note,omitempty"`
+	// Operator is the run's operator, nil while the page heard of none.
+	Operator *operatorView `json:"operator,omitempty"`
+}
+
+// operatorView is the run's operator as the page shows it.
+type operatorView struct {
+	// State is running, stopped, failed or reflected, as rundir has it, and
+	// Error why it failed.
+	State string `json:"state,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Note is its latest note on the run itself, cut as a step's.
+	Note string `json:"note,omitempty"`
+	// Ask says the page may ask the operator, and have it reflect once the
+	// run ended.
+	Ask bool `json:"ask,omitempty"`
+	// Reflecting says a reflection runs.
+	Reflecting bool `json:"reflecting,omitempty"`
 }
 
 type attemptView struct {
@@ -181,6 +222,10 @@ type stepView struct {
 	Begun map[int]time.Time `json:"begun,omitempty"`
 	// Tools counts the tool calls the step's agents started.
 	Tools int `json:"tools,omitempty"`
+	// Note is the operator's latest note on the step, cut to noteLimit,
+	// and note the whole of it.
+	Note string `json:"note,omitempty"`
+	note string
 	// each is the list the labels were made from.
 	each []any
 	// again is when the page heard an item's first line after it settled:
@@ -760,10 +805,36 @@ func (w *Web) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 	return engine.Answer{Action: a.Action, Text: a.Text}, err
 }
 
+// Revise replaces the open question of q's step and item with q, under
+// the same id, so the page shows the operator's response and the fix
+// choice without losing what was typed. It makes Web an engine.Reviser.
+func (w *Web) Revise(q engine.Question) {
+	w.revise(func(r *request) bool { return !r.Elsewhere && r.Step == q.Step && sameItem(r.Item, q.Item) }, q)
+}
+
+// revise replaces the open question which picks with q and sends it again,
+// and reports whether one was open.
+func (w *Web) revise(which func(*request) bool, q engine.Question) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	i := slices.IndexFunc(w.requests, func(r *request) bool { return r.Kind == kindQuestion && which(r) })
+	if i < 0 {
+		return false
+	}
+	r := w.requests[i]
+	r.Ask, r.Choices, r.Failure = q.Ask, q.Choices, q.Failure
+	w.broadcast(message{Type: "request", Request: r})
+	return true
+}
+
 // Asked shows a question the run asks where it was started, which its
 // record names id, for a page that follows the run from its folder. The
-// page cannot answer it.
+// page cannot answer it. A question asked again under an id that is open
+// is its revision, and replaces it.
 func (w *Web) Asked(id string, q engine.Question) {
+	if w.revise(func(r *request) bool { return r.Elsewhere && r.asked == id }, q) {
+		return
+	}
 	w.open(&request{Kind: kindQuestion, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure, Elsewhere: true, asked: id})
 }
 
@@ -967,6 +1038,10 @@ func (w *Web) end(exit *int, why string) {
 	w.run.State = "done"
 	w.run.Exit = exit
 	w.run.Verdict = why
+	w.heard = w.watching > 0
+	if exit == nil && w.run.Operator != nil {
+		w.run.Operator.Ask = false
+	}
 	w.run.Pause, w.run.Controls, w.run.ControlNote, w.control = "", false, "", nil
 	for _, r := range w.requests {
 		close(r.gone)

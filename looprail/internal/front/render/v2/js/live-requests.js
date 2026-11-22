@@ -6,8 +6,13 @@
 // failure modal, as does looprail-answer for its path; looprail-answer for
 // the path of any other request brings its card into view. A question
 // marked elsewhere, as status --web2 shows one, is drawn with no way to
-// answer it: it is answered where the run was started. Every answer goes
-// through looprailLive.answer, and clicks bind by delegation on document.
+// answer it: it is answered where the run was started. Once the run's
+// operator investigated a failure, its card and modal show the operator's
+// response, marked as the operator's, with the recommended answer marked
+// on its choice, and a fix step's command or brief in a field a person may
+// edit: Fix posts the fix action, with the field's text when it was
+// edited. Every answer goes through looprailLive.answer, and clicks bind
+// by delegation on document.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -62,7 +67,7 @@
   // choicesOf is what a failure offers: each usable choice of the request,
   // posted as its action, or Continue and Stop the run, posted as the text
   // the question takes. A choice that is not a non-empty string is left out.
-  var choiceLabels = { retry: 'Retry Step', skip: 'Skip', stop: 'Stop', feedback: 'Feedback', ask: 'Ask' };
+  var choiceLabels = { retry: 'Retry Step', skip: 'Skip', stop: 'Stop', feedback: 'Feedback', ask: 'Ask', fix: 'Fix' };
   function choicesOf(r) {
     var offered = Array.isArray(r.choices) ? r.choices.filter(function (c) { return typeof c === 'string' && c !== ''; }) : [];
     if (!offered.length) return [{ how: 'say', value: 'continue', label: 'Continue' }, { how: 'say', value: 'stop', label: 'Stop the run' }];
@@ -84,12 +89,76 @@
     return ta;
   }
 
+  // responseOf is the operator's response to a failure, null before it
+  // investigated or with no operator.
+  function responseOf(r) { var o = r.failure && r.failure.operator; return o && typeof o === 'object' ? o : null; }
+  function recommended(r) { var o = responseOf(r); return o && o.recommended && o.recommended.choice || ''; }
+
   function choiceButtons(r, acts, holder) {
-    var choices = choicesOf(r);
+    var choices = choicesOf(r), best = recommended(r);
     if (choices.some(function (c) { return c.how === 'action' && takesText(c.value); })) {
       textBox('To the agent that did the work: Feedback runs the step again with it, Ask gets its reply here', holder);
     }
-    choices.forEach(function (c, i) { acts.append(button(c.label, i === 0 && !acts.children.length ? 'primary' : '', c.how, c.value)); });
+    choices.forEach(function (c, i) {
+      var b = button(c.label, i === 0 && !acts.children.length ? 'primary' : '', c.how, c.value);
+      if (best && c.how === 'action' && c.value === best) {
+        b.classList.add('is-recommended');
+        b.title = 'The operator recommends this answer';
+        b.append(el('span', 'lrq-rec', 'recommended'));
+      }
+      acts.append(b);
+    });
+  }
+
+  // fixText is what the operator's fix step runs: its commands, a line
+  // each, or its brief.
+  function fixText(fix) { return Array.isArray(fix.commands) && fix.commands.length ? fix.commands.join('\n') : String(fix.brief || ''); }
+
+  function bullets(items) {
+    var ul = el('ul', 'lrq-oplist');
+    items.forEach(function (t) { ul.append(el('li', '', t)); });
+    return ul;
+  }
+
+  // operatorPanel adds the operator's response to a failure to holder, its
+  // fix in a field when edit is set and as text otherwise.
+  function operatorPanel(holder, r, edit) {
+    var o = responseOf(r);
+    if (!o) return;
+    var p = el('section', 'lrq-op'), gave = o.verdict === 'give_up';
+    p.setAttribute('aria-label', 'The operator\'s response');
+    var by = el('p', 'lrq-opby');
+    by.append(el('span', 'op-mark', 'operator'), gave ? ' looked into it and found no answer' : ' looked into it');
+    p.append(by);
+    function part(title, text) { if (text) p.append(el('h4', '', title), el('p', 'lrq-optext', text)); }
+    function many(title, items) { if (Array.isArray(items) && items.length) p.append(el('h4', '', title), bullets(items.map(String))); }
+    part('What happened', o.what_happened);
+    part('Likely cause' + (o.confidence ? ', ' + o.confidence + ' confidence' : ''), o.likely_cause);
+    many('Looked at', o.looked_at);
+    many('Ruled out', o.ruled_out);
+    if (o.recommended && o.recommended.choice) {
+      var rec = el('p', 'lrq-optext lrq-oprec');
+      rec.append(el('strong', '', o.recommended.choice), o.recommended.text ? ': ' + o.recommended.text : '');
+      p.append(el('h4', '', 'Recommended answer'), rec);
+      if (o.recommended.evidence) p.append(el('p', 'lrq-meta', 'Evidence: ' + o.recommended.evidence));
+    }
+    if (o.fix) {
+      var what = o.fix.kind === 'agent' ? 'brief' : 'command';
+      p.append(el('h4', '', 'Fix step fix-' + o.fix.number + (o.fix.description ? ': ' + o.fix.description : '')));
+      if (edit && (r.choices || []).indexOf('fix') >= 0) {
+        var id = 'lrq-fix-' + (++seq), lab = el('label', 'lrq-label', 'Its ' + what + ', which Fix runs as a step of this run: edit it first if it needs to'), ta = el('textarea', 'lrq-fix');
+        ta.id = id;
+        lab.htmlFor = id;
+        ta.rows = Math.min(8, fixText(o.fix).split('\n').length + 1);
+        ta.value = ta.dataset.orig = fixText(o.fix);
+        ta.spellcheck = false;
+        p.append(lab, ta);
+      } else p.append(el('pre', 'lrq-pre', fixText(o.fix)));
+    }
+    var access = Array.isArray(o.access_missing) && o.access_missing.length ? o.access_missing.map(function (a) { return a.what + (a.why ? ': ' + a.why : ''); }) : ['none'];
+    many('Access it did not have', access);
+    many('What else would help', o.would_help);
+    holder.append(p);
   }
 
   function message() {
@@ -107,12 +176,14 @@
       if (isFailure(r)) {
         e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
         failureDetails(e, r.failure || {});
+        operatorPanel(e, r, false);
       } else e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
       return;
     }
     if (isFailure(r)) {
       e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
+      operatorPanel(e, r, true);
       acts.append(button('Answer the failure', 'primary', 'open'));
       choiceButtons(r, acts, e);
     } else if (r.kind === 'question') {
@@ -250,8 +321,9 @@
     var v = b.dataset.value;
     switch (b.dataset.lrq) {
       case 'action':
-        var body = { action: v }, t = textIn(holder);
+        var body = { action: v }, t = textIn(holder), fix = /** @type {HTMLTextAreaElement} */ (holder.querySelector('textarea.lrq-fix'));
         if (takesText(v) && t.trim()) body.text = t;
+        if (v === 'fix' && fix && fix.value !== fix.dataset.orig && fix.value.trim()) body.text = fix.value;
         return body;
       case 'say': return { text: v };
       case 'continue': return { continue: v === 'true' };
@@ -290,18 +362,32 @@
     c.r = r;
     if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
     if (r.kind !== kindWas || isFailure(r) !== failureWas || answerable(r) !== answerableWas) return true;
-    var text = textIn(c.el);
+    var text = textIn(c.el), fixed = fixIn(c.el);
     fill(c);
     var ta = c.el.querySelector('textarea.lrq-box');
     if (ta) ta.value = text;
+    keepFix(c.el, fixed);
     if (failing && failing.id === r.id) {
-      var said = textIn(sheet);
+      var said = textIn(sheet), mfixed = fixIn(sheet);
       drawFailure(r);
       var mta = sheet.querySelector('textarea.lrq-box');
       if (mta) mta.value = said;
+      keepFix(sheet, mfixed);
       if (!sheet.contains(document.activeElement) && focusables()[0]) focusables()[0].focus();
     }
     return false;
+  }
+
+  // fixIn is the edit a person made to the fix field in holder, null when
+  // none; keepFix puts it back once the card is drawn again, unless the fix
+  // it edited changed.
+  function fixIn(holder) {
+    var f = /** @type {HTMLTextAreaElement} */ (holder.querySelector('textarea.lrq-fix'));
+    return f && f.value !== f.dataset.orig ? { orig: f.dataset.orig, value: f.value } : null;
+  }
+  function keepFix(holder, fixed) {
+    var f = /** @type {HTMLTextAreaElement} */ (holder.querySelector('textarea.lrq-fix'));
+    if (f && fixed && f.dataset.orig === fixed.orig) f.value = fixed.value;
   }
 
   function paint() {
@@ -371,6 +457,7 @@
     err.id = 'lrq-error';
     body.append(err);
     failureDetails(body, f);
+    operatorPanel(body, r, true);
     var acts = el('div', 'lrq-acts');
     choiceButtons(r, acts, body);
     body.append(acts, message());
