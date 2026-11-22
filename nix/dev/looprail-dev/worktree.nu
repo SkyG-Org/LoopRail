@@ -15,6 +15,13 @@ export def worktrees [] {
   }
 }
 
+# The worktrees of the repo in the folder PATH, however PATH is spelled: both
+# sides are compared with links resolved, as git reports the real path.
+export def worktrees-at [path: string] {
+  let target = $path | path expand
+  worktrees | where {|w| ($w.path | path expand) == $target }
+}
+
 # Makes the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from BASE,
 # or keeps the one an earlier run made, and returns its path. Fetches main, and
 # BASE's branch too when it is another origin/<branch>.
@@ -26,7 +33,7 @@ export def add-worktree [branch: string, root: string, base: string] {
   }
   let target = $path | path expand
   if ($target | path exists) {
-    let found = worktrees | where path == $target
+    let found = worktrees-at $target
     if ($found | is-empty) {
       error make --unspanned { msg: $"($path) exists and is not a worktree of this repo" }
     }
@@ -63,8 +70,7 @@ export def "main worktree add" [
 export def "main worktree remove" [
   path: string # the worktree's folder
 ] {
-  let target = $path | path expand
-  let found = worktrees | where path == $target
+  let found = worktrees-at $path
   if ($found | is-empty) {
     error make --unspanned { msg: $"($path) is not a worktree of this repo" }
   }
