@@ -348,6 +348,36 @@ func TestRunWithNixOnRefusesStdinOutsideTheShell(t *testing.T) {
 	}
 }
 
+// A --set-file that is a pipe is read once, so the run refuses to enter the
+// shell, as it does for a looprail from stdin.
+func TestRunWithNixOnRefusesAPipedSetFile(t *testing.T) {
+	f := newNixFixture(t, nixOn)
+	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
+	f.tool(t, "nix", recordingTool)
+	pipe := filepath.Join(f.dir, "sets.json")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wrote := make(chan error, 1)
+	go func() { wrote <- os.WriteFile(pipe, []byte(`{"*": ["env.TOKEN=x"]}`), 0o600) }()
+	_, stderr, code, err := f.process(nil, f.runArgs("--set-file", pipe, f.file, "{}")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if code != 2 || !strings.Contains(stderr, errNixSetFile(pipe).Error()) {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+	if calls := f.recorded(t); calls != nil {
+		t.Errorf("nix ran: %q", calls)
+	}
+	if f.marked() {
+		t.Error("a step ran")
+	}
+}
+
 func TestRunWithNixOnStaysPutInsideAShell(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -528,6 +558,7 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		(&nixshell.NoShellFileError{Dir: dir}).Error(),
 		(&nixshell.InspectError{Dir: dir, Err: errors.New("<reason>")}).Error(),
 		errNixStdin.Error(),
+		errNixSetFile("<file>").Error(),
 	}
 	doc := filepath.Join("..", "..", specdoc.Dir, "file.md")
 	data, err := os.ReadFile(doc)

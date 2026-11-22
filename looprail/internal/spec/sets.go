@@ -168,6 +168,32 @@ func ParseSet(step, text string) (AgentSet, error) {
 	return a, nil
 }
 
+// ParseSetFile parses a --set-file: a JSON object of a step, '*' or
+// @<agent>, to a list of settings, each one --set's as ParseSet takes them,
+// applied in turn. It lets a caller pass an env value, such as a token,
+// without putting it in the arguments, which other users can read. An
+// error never shows the text, since it may hold a secret.
+func ParseSetFile(data []byte) (Sets, error) {
+	var raw map[string][]string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		if syntax, ok := errors.AsType[*json.SyntaxError](err); ok {
+			return nil, fmt.Errorf("not JSON, at byte %d", syntax.Offset)
+		}
+		return nil, errors.New(`write it as a JSON object of a step to a list of its settings, as {"code": ["model=opus", "env.TOKEN=…"]}`)
+	}
+	sets := Sets{}
+	for _, step := range slices.Sorted(maps.Keys(raw)) {
+		for _, text := range raw[step] {
+			a, err := ParseSet(step, text)
+			if err != nil {
+				return nil, err
+			}
+			sets.Add(step, a)
+		}
+	}
+	return sets, nil
+}
+
 // parseAgentSet parses the settings of a --set @<agent>:
 // model=<model>,provider=<provider>,command=<command>,llm=<index> and
 // config.<option>=<value>, any of them.

@@ -144,6 +144,19 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - The checkpoint does not record the `--set`s, so a continue may pass different ones.
 - looprail writes no `env.*` value into the run folder.
 
+### Keeping a secret out of the arguments
+
+Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*` or `@<agent>`, and each value a list of settings, each as one `--set` takes them.
+
+```json
+{ "*": ["env.RELAY_TOKEN=..."], "code": ["model=opus", "env.RELAY_URL=https://relay/u/a,b"] }
+```
+
+- `run`, `doctor` and `validate` all take it, and it may be repeated.
+- The file's sets apply where the flag stands among the `--set`s, a later one winning.
+- Write the file readable only by you, or pass a pipe such as `--set-file /dev/fd/3`. Stdin is not taken, as it may carry the looprail or the answers.
+- An error names the file and the step, never the text after `env.`.
+
 ## Limits across runs
 
 All runs in your home share a limit per step kind, whoever started them, counted in [slots](glossary.md#slot). A looprail's own [`limits` table](glossary.md#limits), or `--limit`, also cap its run.
