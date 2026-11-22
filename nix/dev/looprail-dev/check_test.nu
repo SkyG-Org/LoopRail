@@ -68,6 +68,52 @@ def "test a failure writes its file and a pass removes it" [] {
   rm --recursive --force $top
 }
 
+def "test a check that fails once and passes its rerun is flaky, not failed" [] {
+  let top = repo
+  let dir = failure-dir $top
+  mkdir $dir
+  "stale" | save ($dir | path join vet.failure)
+  let marker = $top | path join ran
+  let fake = {
+    vet: {|c|
+      if not ($marker | path exists) {
+        "" | save $marker
+        "first output\n" | save --raw --append $c.log
+        error make --unspanned { msg: "boom" }
+      }
+    }
+  }
+  assert equal (run-checks $top [vet] --registry $fake) []
+  assert not ($dir | path join vet.failure | path exists)
+  assert equal (open --raw ($dir | path join vet.flaky)) "first output\nvet: boom\n"
+  assert equal (failures $top) []
+  assert equal (run-checks $top [vet] --registry $fake) []
+  assert not ($dir | path join vet.flaky | path exists)
+  rm --recursive --force $top
+}
+
+def "test a check that fails twice writes its failure from the rerun" [] {
+  let top = repo
+  let dir = failure-dir $top
+  mkdir $dir
+  "stale" | save ($dir | path join vet.flaky)
+  let count = $top | path join count
+  "0" | save $count
+  let fake = {
+    vet: {|c|
+      let n = (open --raw $count | into int) + 1
+      $n | into string | save --force $count
+      $"run ($n)\n" | save --raw --append $c.log
+      error make --unspanned { msg: "boom" }
+    }
+  }
+  assert equal (run-checks $top [vet] --registry $fake) [vet]
+  assert equal (open --raw $count) "2"
+  assert equal (open --raw ($dir | path join vet.failure)) "run 2\nvet: boom\n"
+  assert not ($dir | path join vet.flaky | path exists)
+  rm --recursive --force $top
+}
+
 def "test a staged export holds only the index" [] {
   let top = repo
   "staged\n" | save --force ($top | path join file.txt)
@@ -660,6 +706,8 @@ def main [] {
   let tests = [
     { name: "check list names every registered check", run: { test check list names every registered check } }
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
+    { name: "a check that fails once and passes its rerun is flaky, not failed", run: { test a check that fails once and passes its rerun is flaky, not failed } }
+    { name: "a check that fails twice writes its failure from the rerun", run: { test a check that fails twice writes its failure from the rerun } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "a long Markdown file fails the docs check unless it is let off", run: { test a long Markdown file fails the docs check unless it is let off } }
     { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
