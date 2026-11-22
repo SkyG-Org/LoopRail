@@ -561,8 +561,9 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 		KindSlots: kindSlots(opts.kinds),
 		Gate:      ctl.gate,
 		Front:     front, Output: output,
-		Report:  &tel.report,
-		Answers: answers,
+		Report:       &tel.report,
+		Answers:      answers,
+		HoldOperator: ctl.holdOperator,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)

@@ -134,6 +134,9 @@ type Config struct {
 	// front end, whichever of the two answers first. Nil takes them from the
 	// front end alone.
 	Answers *Answers
+	// HoldOperator, when set, is handed the run's operator once it is made,
+	// to put the questions of a person outside the front end to it.
+	HoldOperator func(operator.Handle)
 
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
@@ -304,6 +307,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if h, ok := op.(operator.Handle); ok {
 		if of, ok := cfg.Front.(OperatorFront); ok {
 			of.SetOperator(h)
+		}
+		if cfg.HoldOperator != nil {
+			cfg.HoldOperator(h)
 		}
 	}
 	runners := kinds.Runners()

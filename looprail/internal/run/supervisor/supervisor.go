@@ -127,6 +127,11 @@ func New(cfg Config) *Supervisor {
 	return &Supervisor{cfg: cfg, runs: map[string]*run{}, changed: make(chan struct{})}
 }
 
+// Command is the command that starts looprail, which the children run.
+func (s *Supervisor) Command() []string {
+	return slices.Clone(s.cfg.Command)
+}
+
 // RunsDir is the folder that holds the run folders.
 func (s *Supervisor) RunsDir() string {
 	return rundir.RunsDir(s.cfg.Scope)

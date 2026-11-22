@@ -584,7 +584,7 @@ run = ["true"]
 		t.Errorf("the operator producer's records %+v %v", page.Records, err)
 	}
 
-	opened, err := oprun.Open(r.dir, f, nil)
+	opened, err := oprun.Open(oprun.Config{Dir: r.dir, File: f})
 	if err != nil {
 		t.Fatal(err)
 	}

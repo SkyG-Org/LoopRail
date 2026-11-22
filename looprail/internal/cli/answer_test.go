@@ -26,10 +26,31 @@ func runInAnother(t *testing.T, text string) (dir string, stdout *lockedBuffer, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	stdout = &lockedBuffer{}
-	var stderr lockedBuffer
 	cmd := exec.Command(self, "run", "--std", "--dir", dir, writeLooprail(t, text))
 	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
+	stdout, wait = startAnother(t, cmd)
+	return dir, stdout, wait
+}
+
+// runInAnotherAt starts looprail run --std on the looprail file path in
+// another process, as runInAnother does, in the run folder dir and the
+// working folder cwd. The process is looprail through TestLooprailProcess,
+// so the test binary a harness of the run starts is the test binary again,
+// not the command line.
+func runInAnotherAt(t *testing.T, dir, cwd, path string) (stdout *lockedBuffer, wait func() error) {
+	t.Helper()
+	argv := append(selfCommand(t), "run", "--std", "--dir", dir, path)
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = cwd
+	return startAnother(t, cmd)
+}
+
+// startAnother starts cmd, a looprail run, with its stdin open until the
+// test ends, and returns its stdout and a wait for its exit.
+func startAnother(t *testing.T, cmd *exec.Cmd) (stdout *lockedBuffer, wait func() error) {
+	t.Helper()
+	stdout = &lockedBuffer{}
+	var stderr lockedBuffer
 	cmd.Stdout, cmd.Stderr = stdout, &stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -49,7 +70,7 @@ func runInAnother(t *testing.T, text string) (dir string, stdout *lockedBuffer, 
 			t.Logf("stderr of the run: %s", stderr.String())
 		}
 	})
-	return dir, stdout, func() error {
+	return stdout, func() error {
 		t.Helper()
 		select {
 		case <-done:

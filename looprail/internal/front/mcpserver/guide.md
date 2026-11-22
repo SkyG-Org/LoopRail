@@ -132,6 +132,22 @@ A checkpoint, of kind `checkpoint`: `true` continues from it, `false` starts fro
 
 Give one kind of answer: `inputs`, `text` or `action` (or both) for a question, or `continue`. `id` may be left out when only one request of that kind is open.
 
+## Ask the operator
+
+A looprail with an `[operator]` table has an operator beside its run. When the user asks what is going on, `ask_operator` puts their question to it, on a running run or an ended one, and answers with what it says. The answer is also written to `operator/answers/<n>.md` in the run folder:
+
+```json
+{"run_id": "release-3f9a01c2", "question": "Why is review slow?"}
+```
+
+Once the run ended, `reflect` has the operator look back at it, when the user asks for that. It answers with the reflection, a table per step, what went well, what was slow or broke, and the changes it proposes to the looprail as a diff, and writes it to `operator/reflection.md`. It is refused while the run goes. A change it proposes takes a new run, since a resume is refused once the file changed:
+
+```json
+{"run_id": "release-3f9a01c2"}
+```
+
+The operator only answers. Its recommended answer to a question is the user's to give.
+
 ## Stop and resume a run
 
 `cancel_looprail` interrupts the run's process and everything it started, and keeps its checkpoint. The run is then `cancelled`.

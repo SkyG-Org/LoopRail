@@ -150,3 +150,20 @@ func TestStatusShowsAFailedOperatorAndTheQuestionStands(t *testing.T) {
 		t.Errorf("a question with no response shows a recommendation:\n%s", got)
 	}
 }
+
+func TestAnEndedRunWithAnOperatorNamesReflect(t *testing.T) {
+	for _, state := range []supervisor.State{supervisor.Passed, supervisor.Failed, supervisor.Cancelled, supervisor.Interrupted} {
+		st := supervisor.Status{ID: "r1", State: state, Operator: &supervisor.Operator{State: "stopped"}}
+		if next := nextStep(st); !strings.Contains(next, `call reflect {"run_id":"r1"}`) || strings.Contains(next, "nothing more to call") {
+			t.Errorf("%s: %s", state, next)
+		}
+		st.Operator = nil
+		if next := nextStep(st); strings.Contains(next, "reflect") {
+			t.Errorf("%s with no operator: %s", state, next)
+		}
+	}
+	live := supervisor.Status{ID: "r1", State: supervisor.Running, Operator: &supervisor.Operator{State: "running"}}
+	if next := nextStep(live); strings.Contains(next, "reflect") {
+		t.Errorf("a live run: %s", next)
+	}
+}

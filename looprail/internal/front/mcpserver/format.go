@@ -129,9 +129,12 @@ func readableOutput(lines []string) []string {
 // nextStep is the one thing to do after this answer, with the call to make.
 func nextStep(st supervisor.Status) string {
 	run := call(map[string]any{"run_id": st.ID})
-	resume := ""
+	after := ""
 	if st.Resumable {
-		resume = fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)
+		after = fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)
+	}
+	if st.Operator != nil && !st.State.Live() {
+		after += fmt.Sprintf(" Its operator can look back at it: when the user asks for a reflection, call reflect %s.", run)
 	}
 	switch st.State {
 	case supervisor.Running:
@@ -146,17 +149,17 @@ func nextStep(st supervisor.Status) string {
 		}
 		return next
 	case supervisor.Passed:
-		return "The run passed. Show the user the final table above, the tokens spent and the changes. There is nothing more to call."
+		return "The run passed. Show the user the final table above, the tokens spent and the changes." + cmp.Or(after, " There is nothing more to call.")
 	case supervisor.Interrupted:
-		return "It stopped before it finished. Show the user the final table above." + cmp.Or(resume, " There is nothing more to call.")
+		return "It stopped before it finished. Show the user the final table above." + cmp.Or(after, " There is nothing more to call.")
 	case supervisor.Failed, supervisor.Cancelled:
 		what := "The run failed. Show the user the final table above, the step that failed and its last output."
 		if st.State == supervisor.Cancelled {
 			what = "The run was cancelled. Show the user the final table above."
 		}
-		return what + cmp.Or(resume, " There is nothing more to call.")
+		return what + cmp.Or(after, " There is nothing more to call.")
 	}
-	return "Show the user the table above." + resume
+	return "Show the user the table above." + after
 }
 
 func answerCall(runID string, req supervisor.Request) string {
