@@ -3,12 +3,10 @@ package web
 import (
 	"encoding/json"
 	"testing"
-
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 )
 
 func TestRunInputsReachThePage(t *testing.T) {
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	c := &client{ch: make(chan []byte, 8)}
 	w.clients[c] = true
 	given := map[string]any{"issue": float64(12)}

@@ -38,13 +38,12 @@ func TestFaviconIsTheAgentBot(t *testing.T) {
 
 func TestEveryPageHasTheFavicon(t *testing.T) {
 	link := `<link rel="icon" href="` + Favicon + `">`
-	for _, design := range []Design{Classic, V2} {
-		page, err := execute(&doc{design: design})
-		if err != nil {
-			t.Fatalf("design %v: %v", design, err)
-		}
-		if !strings.Contains(html.UnescapeString(string(page)), link) {
-			t.Errorf("the page of design %v has no favicon link", design)
-		}
+
+	page, err := execute(&doc{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html.UnescapeString(string(page)), link) {
+		t.Error("the page has no favicon link")
 	}
 }

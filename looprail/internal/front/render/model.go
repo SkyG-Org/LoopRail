@@ -66,8 +66,6 @@ type doc struct {
 	LiveJS  template.JS
 	// ThemeJS applies a V2 page's saved theme before it paints.
 	ThemeJS template.JS
-
-	design Design
 }
 
 type folder struct {
@@ -143,7 +141,6 @@ type card struct {
 	Kind        string
 	Class       string
 	Description string
-	Order       int
 	Crumbs      []link
 	Reads       []*read
 	Env         []string
@@ -166,10 +163,6 @@ type card struct {
 	// and, in a looprail step's looprail, the inputs of the looprails above
 	// that the block passes on.
 	Keys []string
-	// Inputs names the inputs of its own looprail the step reads, whose
-	// values the live page shows on its box.
-	Inputs []string
-
 	step *spec.Step
 	// file is the looprail the step is in, and where its path within the
 	// looprail shown, as docs/stale.
@@ -253,31 +246,24 @@ func newBuilder(base string) *builder {
 	return b
 }
 
-func newDoc(f *spec.File, d Design) *doc {
+func newDoc(f *spec.File) *doc {
 	b := newBuilder(".")
-	out := d.doc(f.Name)
+	out := pageDoc(f.Name)
 	out.Views = []*view{b.view(f, overviewID, "step-")}
 	return out
 }
 
-// doc is an empty page in the design, with its styles and scripts.
-func (d Design) doc(title string) *doc {
-	if d == V2 {
-		return &doc{CSS: template.CSS(v2.CSS), JS: template.JS(v2.JS), ThemeJS: template.JS(v2.ThemeJS), Title: title, design: V2}
-	}
-	return &doc{CSS: template.CSS(pageCSS), JS: template.JS(pageJS), Title: title}
+func pageDoc(title string) *doc {
+	return &doc{CSS: template.CSS(v2.CSS), JS: template.JS(v2.JS), ThemeJS: template.JS(v2.ThemeJS), Title: title}
 }
 
-func newLiveDoc(f *spec.File, base string, d Design, run RunLimits) *doc {
+func newLiveDoc(f *spec.File, base string, run RunLimits) *doc {
 	b := newBuilder(base)
 	b.live, b.run = true, run
-	out := d.doc(f.Name)
+	out := pageDoc(f.Name)
 	out.Views = []*view{b.view(f, overviewID, "step-")}
 	out.Live = true
-	out.LiveCSS, out.LiveJS = template.CSS(liveCSS), template.JS(liveJS)
-	if d == V2 {
-		out.LiveCSS, out.LiveJS = template.CSS(v2.LiveCSS), template.JS(v2.LiveJS)
-	}
+	out.LiveCSS, out.LiveJS = template.CSS(v2.LiveCSS), template.JS(v2.LiveJS)
 	return out
 }
 
@@ -289,7 +275,7 @@ type Entry struct {
 	Errors string
 }
 
-func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
+func newFolderDoc(path, base string, entries []Entry) *doc {
 	b := newBuilder(base)
 	ids := make([]string, len(entries))
 	for i, e := range entries {
@@ -305,7 +291,7 @@ func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
 			b.views[abs] = ids[i]
 		}
 	}
-	d := design.doc(path)
+	d := pageDoc(path)
 	d.Folder = &folder{Path: path}
 	byID := map[string]*view{}
 	for i, e := range entries {
@@ -332,7 +318,7 @@ func newFolderDoc(path, base string, entries []Entry, design Design) *doc {
 
 func (b *builder) view(f *spec.File, id, stepPrefix string) *view {
 	u := b.looprail(f, stepPrefix, "", []link{{ID: id, Name: f.Name}})
-	v := &view{ID: id, Root: u.Info, Flow: u.Flow.frame(), Outline: u.Items, Setup: b.setupOf(f, u)}
+	v := &view{ID: id, Root: u.Info, Flow: u.Flow, Outline: u.Items, Setup: b.setupOf(f, u)}
 	v.number(u.Items)
 	for _, c := range v.Cards {
 		if c.Kind == inputsKind {
@@ -355,7 +341,6 @@ func (b *builder) view(f *spec.File, id, stepPrefix string) *view {
 func (v *view) number(items []*item) {
 	for _, it := range items {
 		v.Cards = append(v.Cards, it.card)
-		it.Order = len(v.Cards)
 		v.number(it.Kids)
 	}
 }
@@ -512,16 +497,14 @@ func picture(f *spec.File, inputs *card, cards []*card, children []*unit) (*flow
 	owner := make(map[*gnode]int, len(cards)+1)
 	if inputs != nil {
 		steps = withInputs(f.Steps)
-		n := &gnode{ID: inputs.ID, Name: inputs.Name, Kind: inputs.Kind, Class: inputs.Class, Card: inputs}
+		n := &gnode{card: inputs}
 		nodes = append(nodes, n)
 		owner[n] = -1
 	}
 	for i, cd := range cards {
-		n := &gnode{ID: cd.ID, Name: cd.Name, Kind: cd.Kind, Class: cd.Class, Card: cd, Note: marks(cd.step)}
+		n := &gnode{card: cd, Note: marks(cd.step)}
 		if children[i] != nil {
 			n.Flow = children[i].Flow
-		} else if cd.ForEach != "" && cd.Path != "" {
-			n.Flow = &flow{}
 		}
 		nodes = append(nodes, n)
 		owner[n] = i
@@ -529,7 +512,7 @@ func picture(f *spec.File, inputs *card, cards []*card, children []*unit) (*flow
 	fl := layout(steps, nodes)
 	var items []*item
 	for _, n := range inOrder(nodes) {
-		it := &item{card: n.Card}
+		it := &item{card: n.card}
 		if i := owner[n]; i >= 0 && children[i] != nil {
 			it.Kids = children[i].Items
 		}
@@ -758,9 +741,6 @@ func (sc *scope) inputRead(c *card, r tmpl.Ref, keys map[string]bool) {
 		return
 	}
 	name := r.Parts[1]
-	if sc.static[name] != nil || sc.derived[name] != nil {
-		c.Inputs = append(c.Inputs, name)
-	}
 	switch {
 	case sc.static[name] != nil:
 		in := sc.static[name]

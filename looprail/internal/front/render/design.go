@@ -5,21 +5,6 @@ import (
 	"strings"
 )
 
-// Design is how the page looks: its template, styles and scripts. Both
-// designs draw the same model, laid out by the same code.
-type Design int
-
-const (
-	// Classic is the page render and run --web have always drawn: a
-	// rounded box per step, and an Overview, a Graph and a Detail view.
-	Classic Design = iota
-	// V2 is the autumn page: a Line view that draws a looprail top to
-	// bottom, with a shape per step kind, the detail of each step beside
-	// the list of its steps, a chooser to move between a folder's
-	// looprails, and a light and dark theme.
-	V2
-)
-
 // v2Files are the template, styles and scripts of the V2 page, in v2/.
 //
 //go:embed v2/page.html.tmpl v2/css/*.css v2/js/*.js

@@ -40,8 +40,6 @@ func (o runOptions) via() telemetry.Via {
 		return telemetry.ViaStd
 	case o.web:
 		return telemetry.ViaWeb
-	case o.web2:
-		return telemetry.ViaWeb2
 	}
 	return telemetry.ViaTUI
 }

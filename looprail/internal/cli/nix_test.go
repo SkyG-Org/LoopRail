@@ -250,34 +250,31 @@ func TestRunServedInABrowserReentersWithItsFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, flag := range []string{"--web", "--web2"} {
-		t.Run(flag, func(t *testing.T) {
-			f := newNixFixture(t, nixOn)
-			writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
-			f.tool(t, "nix", recordingTool)
-			args := []string{"run", flag, "--dir", filepath.Join(f.dir, "rd"), f.file, "{}"}
-			if _, stderr, code, err := f.process(nil, args...); err != nil || code != 0 {
-				t.Fatalf("exit %d, %v; stderr: %s", code, err, stderr)
-			}
-			want := [][]string{slices.Concat([]string{"develop", f.dir, "-c", self}, args)}
-			if got := f.recorded(t); !reflect.DeepEqual(got, want) {
-				t.Errorf("calls = %q, want %q", got, want)
-			}
-			if f.marked() {
-				t.Error("a step ran outside the shell")
-			}
-			os.Remove(f.calls)
-			_, stderr, code, err := f.process(strings.NewReader(f.text(nixOn)), "run", flag, "{}")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if code != 2 || !strings.Contains(stderr, "cannot be read again inside the Nix shell") {
-				t.Errorf("a looprail from stdin: exit %d, stderr %q", code, stderr)
-			}
-			if calls := f.recorded(t); calls != nil {
-				t.Errorf("nix ran for a looprail from stdin: %q", calls)
-			}
-		})
+	const flag = "--web"
+	f := newNixFixture(t, nixOn)
+	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
+	f.tool(t, "nix", recordingTool)
+	args := []string{"run", flag, "--dir", filepath.Join(f.dir, "rd"), f.file, "{}"}
+	if _, stderr, code, err := f.process(nil, args...); err != nil || code != 0 {
+		t.Fatalf("exit %d, %v; stderr: %s", code, err, stderr)
+	}
+	want := [][]string{slices.Concat([]string{"develop", f.dir, "-c", self}, args)}
+	if got := f.recorded(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+	if f.marked() {
+		t.Error("a step ran outside the shell")
+	}
+	os.Remove(f.calls)
+	_, stderr, code, err := f.process(strings.NewReader(f.text(nixOn)), "run", flag, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 2 || !strings.Contains(stderr, "cannot be read again inside the Nix shell") {
+		t.Errorf("a looprail from stdin: exit %d, stderr %q", code, stderr)
+	}
+	if calls := f.recorded(t); calls != nil {
+		t.Errorf("nix ran for a looprail from stdin: %q", calls)
 	}
 }
 

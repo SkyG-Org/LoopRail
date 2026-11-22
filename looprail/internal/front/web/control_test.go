@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 )
 
@@ -34,7 +33,7 @@ func (w *Web) view() runView {
 }
 
 func TestControlDoesTheActionThePagePosts(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	var did []string
 	w.SetControlNote(func(action string) error {
 		if action == "resume" {
@@ -64,7 +63,7 @@ func TestControlDoesTheActionThePagePosts(t *testing.T) {
 }
 
 func TestControlRefusesWhatIsNotThePage(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	did := 0
 	w.SetControl(func(string) error { did++; return nil })
 	for _, tt := range []struct {
@@ -93,7 +92,7 @@ func TestControlRefusesWhatIsNotThePage(t *testing.T) {
 }
 
 func TestControlIsAConflictWithNoHookOrOnceTheRunIsOver(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	if rec := postControl(w, "test", `{"action":"pause"}`, nil); rec.Code != http.StatusConflict {
 		t.Errorf("with no hook: %d", rec.Code)
 	}

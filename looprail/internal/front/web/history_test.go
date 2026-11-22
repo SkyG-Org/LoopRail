@@ -5,12 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 )
 
 func TestAttemptHistoryRetainsOutputAcrossRetry(t *testing.T) {
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	first, second := time.Now(), time.Now().Add(time.Second)
 	w.Changed(engine.Event{Step: "w[0]/ticket[711]/ci", Status: engine.Running, Started: &first}, nil)
 	w.Live("w[0]/ticket[711]/ci", nil, engine.LiveLog, "original output")
@@ -38,7 +37,7 @@ func TestAttemptHistoryRetainsOutputAcrossRetry(t *testing.T) {
 }
 
 func TestAttemptHistoryKeepsLoopsAndResetsApart(t *testing.T) {
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	first, second, third := time.Now(), time.Now().Add(time.Second), time.Now().Add(2*time.Second)
 	w.Changed(engine.Event{Step: "loop", Status: engine.Running, Started: &first, Loops: 1}, nil)
 	w.Changed(engine.Event{Step: "loop", Status: engine.Passed, Started: &first, Finished: &second, Output: "iteration one", Loops: 1}, nil)
@@ -62,7 +61,7 @@ func TestAttemptHistoryKeepsLoopsAndResetsApart(t *testing.T) {
 }
 
 func TestAttemptHistoryKeepsFirstAndLatest(t *testing.T) {
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	start := time.Now()
 	const runs = 200
 	for i := range runs {
@@ -87,7 +86,7 @@ func TestAttemptHistoryKeepsFirstAndLatest(t *testing.T) {
 }
 
 func TestStepKeepsTheLastFilesAnEventCarried(t *testing.T) {
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	files := &engine.Files{Read: []string{"a.go"}, Edited: []string{"a.go"}, Commands: []string{"go test ./..."}}
 	w.Changed(engine.Event{Step: "code", Status: engine.Running, Files: files}, nil)
 	w.Changed(engine.Event{Step: "code", Status: engine.Running, Tokens: &engine.Tokens{In: 1}}, nil)

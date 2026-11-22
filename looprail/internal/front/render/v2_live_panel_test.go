@@ -28,7 +28,7 @@ func TestV2LivePanel(t *testing.T) {
 		}
 		t.Skip("chromium not found; run the test in nix develop")
 	}
-	page, err := V2.Live(loadFixture(t, "ship.toml"), fixtures)
+	page, err := Live(loadFixture(t, "ship.toml"), fixtures)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,7 @@ export def --wrapped "main run" [
 #   parallel  a haiku agent splits one request into six sub-asks, each runs
 #             through two agent steps and a shell gate at once, and one gate
 #             fails on purpose so a person has to answer (13 haiku turns)
-#   foreach   a dummy rollout of for_each steps on the v2 page (--web2): wide
+#   foreach   a dummy rollout of for_each steps: wide
 #             and narrow fan-outs under a shell cap, for_each on shell, gate and
 #             looprail steps three levels deep, and a probe that loops back once
 #             (shell steps only, no agent turns)
@@ -43,13 +43,13 @@ export def "main demo" [
   name: string = "home" # home, parallel or foreach
 ] {
   let demo = match $name {
-    "home" => { file: "demo.toml", web: "--web" }
-    "parallel" => { file: "parallel.toml", web: "--web" }
-    "foreach" => { file: "foreach.toml", web: "--web2" }
+    "home" => "demo.toml"
+    "parallel" => "parallel.toml"
+    "foreach" => "foreach.toml"
     _ => { error make --unspanned { msg: $"unknown demo ($name): use home, parallel or foreach" } }
   }
   let bin = lr-bin
   let dir = ^mktemp -d -t looprail-demo.XXXXXX | str trim
   cd (go-dir | path join (go-packages (root) demo))
-  ^$bin run $demo.web --dir $dir $demo.file
+  ^$bin run --web --dir $dir $demo
 }

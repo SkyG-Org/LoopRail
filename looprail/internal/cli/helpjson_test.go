@@ -189,7 +189,7 @@ func TestHelpJSONNamesOneCommand(t *testing.T) {
 	if f := byName["--force"]; !slices.Equal(f.Requires, []string{"--continue"}) || f.Value != "bool" || f.Default != false {
 		t.Errorf("--force: %+v", f)
 	}
-	if f := byName["--web"]; !slices.Equal(f.ConflictsWith, []string{"--std", "--web2"}) {
+	if f := byName["--web"]; !slices.Equal(f.ConflictsWith, []string{"--std"}) {
 		t.Errorf("--web: %+v", f)
 	}
 	if f := byName["--set"]; !f.Repeatable || f.Value != "string" || f.ValueName != "step|*|@agent key=V,..." || f.ValueCount != 2 || !slices.Equal(f.ValueNames, []string{"step|*|@agent", "key=V,..."}) {
