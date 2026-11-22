@@ -62,6 +62,13 @@ jobs:
             packages: ./internal/agent/httpagent/
             run: Contract|Live
             model: qwen2.5:0.5b
+          # goinfer is a Go module of looprail, so nothing installs; the job
+          # fetches a GGUF file pinned to a revision and checks its sha256.
+          - tool: goinfer
+            packages: ./internal/agent/localagent/
+            run: Goinfer
+            gguf: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf
+            gguf_sha256: 74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -70,6 +77,7 @@ jobs:
       # Each tool goes into tools/bin, which the test step puts first on PATH,
       # ahead of the dev shell's own claude-agent-acp and pi.
       - name: Install the latest ${{ matrix.tool }}
+        if: matrix.npm != '' || matrix.nix != ''
         env:
           NPM_PACKAGES: ${{ matrix.npm }}
           NIX_PACKAGE: ${{ matrix.nix }}
@@ -105,6 +113,28 @@ jobs:
             sleep 1
           done
           "$RUNNER_TEMP/tools/bin/ollama" pull "$MODEL"
+
+      - name: Restore the GGUF fixture
+        if: matrix.gguf != ''
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/models
+          key: gguf-${{ matrix.gguf_sha256 }}
+
+      - name: Fetch the GGUF fixture
+        if: matrix.gguf != ''
+        env:
+          GGUF_URL: ${{ matrix.gguf }}
+          GGUF_SHA256: ${{ matrix.gguf_sha256 }}
+        run: |
+          file="$RUNNER_TEMP/models/$(basename "$GGUF_URL")"
+          mkdir -p "$RUNNER_TEMP/models"
+          if [ ! -f "$file" ]; then
+            nix shell "$UNSTABLE#curl" --command curl -fL --retry 3 -o "$file.part" "$GGUF_URL"
+            mv "$file.part" "$file"
+          fi
+          echo "$GGUF_SHA256  $file" | sha256sum -c -
+          echo "LOOPRAIL_TEST_GOINFER_MODEL=$file" >> "$GITHUB_ENV"
 
       - name: Contract tests
         env:
