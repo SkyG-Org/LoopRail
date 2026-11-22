@@ -220,7 +220,7 @@ type Harness struct {
 // ACPProviders run through an ACP harness, and HTTPProviders in looprail
 // itself, over HTTP or on local weights.
 var (
-	ACPProviders  = []string{"claude", "codex", "grok", "goose", "pi"}
+	ACPProviders  = harness.Providers()
 	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", ProviderGoinfer, "commandcode"}
 )
 

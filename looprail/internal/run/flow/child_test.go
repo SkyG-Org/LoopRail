@@ -223,7 +223,7 @@ for_each = "{{ steps.list.outputs.items }}"
 	front := &childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}
 	code, err := Run(context.Background(), Config{
 		File: f, Static: map[string]any{}, Dir: filepath.Join(dir, "run"), Mode: Fresh, Front: front, Output: io.Discard,
-		Runners: map[string]engine.Runner{spec.KindAgent: agent},
+		runners: map[string]engine.Runner{spec.KindAgent: agent},
 	})
 	if err != nil || code != 0 {
 		t.Fatalf("run: exit %d, %v", code, err)

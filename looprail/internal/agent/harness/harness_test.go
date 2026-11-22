@@ -560,6 +560,17 @@ func TestResolveCommandDoesNotShareRecipes(t *testing.T) {
 	}
 }
 
+func TestProvidersAreACopy(t *testing.T) {
+	got := Providers()
+	if len(got) != len(Recipes()) || got[0] != Recipes()[0].Provider {
+		t.Fatalf("providers %v, recipes %v", got, Recipes())
+	}
+	got[0] = "changed"
+	if Providers()[0] != Recipes()[0].Provider {
+		t.Errorf("providers changed: %v", Providers())
+	}
+}
+
 // Kill ends a harness that ignores session/cancel and the end of its stdin
 // at once, with no closeWait, and the turn it was in ends with it.
 func TestKillEndsAHangingHarnessAtOnce(t *testing.T) {

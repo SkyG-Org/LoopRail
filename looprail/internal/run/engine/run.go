@@ -298,15 +298,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 		t.Done, t.Prefill = u.Commands, u.Outputs
 	}
 	t.CommandDone = func(i int, outputs string) { r.ck.command(name, loop, key, i, outputs) }
-	if live, ok := r.e.Observer.(LiveObserver); ok {
-		item := itemOf(sc)
-		t.Output = &liveWriter{w: r.output, line: func(l string) { live.Live(name, item, LiveLog, l) }}
-		t.Thought = func(c string) { live.Live(name, item, LiveThought, c) }
-		t.Message = func(c string) { live.Live(name, item, LiveMessage, c) }
-		t.Command = func(c string) { live.Live(name, item, LiveCommand, c) }
-		t.Tool = func(c string) { live.Live(name, item, LiveTool, c) }
-		t.FileText = func(c string) { live.Live(name, item, LiveFile, c) }
-	}
+	r.liveHooks(t, name, itemOf(sc))
 	t.Spent = func(s Spend) {
 		select {
 		case r.msgs <- msg{kind: msgSpent, n: n, unit: dir, spend: s}:
@@ -331,6 +323,21 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 }
 
 // itemOf is the index of sc's for_each item, nil outside one.
+// liveHooks send what t's session writes, thinks and does to the live feed
+// of step name, when the observer keeps one.
+func (r *run) liveHooks(t *Task, name string, item *int) {
+	live, ok := r.e.Observer.(LiveObserver)
+	if !ok {
+		return
+	}
+	t.Output = &liveWriter{w: r.output, line: func(l string) { live.Live(name, item, LiveLog, l) }}
+	t.Thought = func(c string) { live.Live(name, item, LiveThought, c) }
+	t.Message = func(c string) { live.Live(name, item, LiveMessage, c) }
+	t.Command = func(c string) { live.Live(name, item, LiveCommand, c) }
+	t.Tool = func(c string) { live.Live(name, item, LiveTool, c) }
+	t.FileText = func(c string) { live.Live(name, item, LiveFile, c) }
+}
+
 func itemOf(sc *scope) *int {
 	if !sc.hasEach {
 		return nil
@@ -726,7 +733,7 @@ func (r *run) failover(n *node, failed Result) {
 	if n.step.Failover != "agent" && r.e.Attention != nil {
 		h = r.helper(n, sc)
 	}
-	talk := r.talkKeys(n)
+	talk := r.talkKeys(n, sc)
 	go func() {
 		res, note, retry := r.takeOver(ctx, n, sc, loop, failed.Err, canRetry, summarise, h, talk)
 		if n.step.Failover != "agent" && res.Err != nil {
@@ -746,7 +753,7 @@ func (r *run) failover(n *node, failed Result) {
 // the person may also ask it about the failure, as often as they like, or,
 // while canRetry, give it feedback and run the step again. An answer that
 // names no offered action is refused, and the person asked again.
-func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []string) (Result, string, *Retry) {
+func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []talkKey) (Result, string, *Retry) {
 	if n.step.Failover == "agent" {
 		res, note := r.handOver(ctx, n, sc, loop, failure)
 		return res, note, nil
@@ -758,7 +765,7 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 	f.Summary = summarise(ctx, failure)
 	for {
 		key := r.pool.liveKey(talk)
-		choices := failureChoices(canRetry, key != "")
+		choices := failureChoices(canRetry, key.key != "")
 		shown := *f
 		// The ask still ends in "Continue, or stop?", which a client that
 		// reads neither failure nor choices goes by.
@@ -780,7 +787,7 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 			}
 			return Result{}, note, nil
 		case answer.Action == ActionAsk:
-			reply, err := r.talk(ctx, key, askPrompt(n.step.Name, failure, text))
+			reply, err := r.talk(ctx, key, "ask", askPrompt(n.step.Name, failure, text))
 			f.SessionError = ""
 			if err != nil {
 				f.SessionError = fmt.Sprintf("the agent's session did not answer: %v", err)
@@ -793,7 +800,7 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 				fmt.Fprintf(r.output, "looprail: step %s: feedback needs text for the agent; asking again\n", n.step.Name)
 				continue
 			}
-			if _, err := r.talk(ctx, key, feedbackPrompt(n.step.Name, failure, text)); err != nil {
+			if _, err := r.talk(ctx, key, "feedback", feedbackPrompt(n.step.Name, failure, text)); err != nil {
 				f.SessionError = fmt.Sprintf("the agent's session did not take the feedback, so the step did not run again: %v", err)
 				fmt.Fprintf(r.output, "looprail: step %s: %s\n", n.step.Name, f.SessionError)
 				continue
@@ -837,16 +844,46 @@ func (r *run) refuse(n *node, answer Answer, choices []string) {
 	fmt.Fprintf(r.output, "looprail: step %s: %s; choose %s. Asking again.\n", n.step.Name, what, strings.Join(choices, ", "))
 }
 
-// talk prompts the live session at key, waiting no longer than a fix
-// session may take.
-func (r *run) talk(ctx context.Context, key, text string) (string, error) {
+// talk prompts the live session of k, waiting no longer than a fix session
+// may take, slot waits included. The turn is a unit of k's agent step, in a
+// <kind>-<i> folder of its last unit: it takes the step's slots and its
+// tokens, changes and live feed are the step's.
+func (r *run) talk(ctx context.Context, k talkKey, kind, text string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(r.e.FixWait, DefaultFixWait))
 	defer cancel()
-	reply, err := r.pool.talk(ctx, key, text)
+	dir, err := sessionDir(k.dir, kind)
+	if err != nil {
+		return "", err
+	}
+	t := r.talkTask(k, dir)
+	defer t.Log.Close()
+	reply, err := r.pool.talk(ctx, k.key, t, text, func(ctx context.Context) (func(), error) {
+		return r.acquire(ctx, k.node.step, r.e.File.AgentLimitKey(k.agent))
+	})
 	if err != nil && ctx.Err() == context.DeadlineExceeded {
 		err = fmt.Errorf("it timed out: %w", err)
 	}
 	return strings.TrimSpace(reply), err
+}
+
+func (r *run) talkTask(k talkKey, dir string) *Task {
+	n := k.node
+	t := r.failureTask(n, k.loop, k.item, dir)
+	t.Output, t.Cwd = r.output, k.cwd
+	if k.item != nil {
+		t.Index, t.HasItem = *k.item, true
+	}
+	r.liveHooks(t, n.step.Name, k.item)
+	if k.cwd != "" {
+		absCwd, _ := filepath.Abs(k.cwd)
+		t.Changed = func(c Change) {
+			select {
+			case r.msgs <- msg{kind: msgChanged, n: n, change: c, cwd: absCwd}:
+			case <-r.ctx.Done():
+			}
+		}
+	}
+	return t
 }
 
 func askPrompt(step string, failure error, question string) string {
