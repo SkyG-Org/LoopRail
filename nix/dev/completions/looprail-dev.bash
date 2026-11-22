@@ -30,6 +30,12 @@ _looprail_dev() {
       check\ *) opts="--staged" ;;
       lint\ *) opts="go nix all --watch -w" ;;
       test\ *) opts="unit affected race all --run --count --verbose -r -n -v" ;;
+      "gen pages")
+        if [ "$COMP_CWORD" -eq 3 ]; then
+          opts="--check --watch -w"
+        else
+          opts=""
+        fi ;;
       gen\ *) opts="spec pages all --check" ;;
       "task init") opts="--feedback" ;;
       "task failures") opts="--exit-code" ;;

@@ -6,6 +6,20 @@
 # looprail-dev gen runs this package.
 generator = "./cmd/looprail-gen"
 
+# Inputs of the HTML guide, relative to the checkout. A directory includes its descendants.
+page_sources = [
+  "README.md", "docs/quickstart.md", "docs/glossary.md", "docs/examples.md", "docs/examples",
+  "docs/running.md", "docs/cli.md", "docs/operator.md", "docs/run-folder.md",
+  "docs/looprail-install.md", "docs/telemetry.md", "assets/diagrams", "assets/looprails.jpg",
+  "looprail/PROTOCOL.md", "looprail/MCP.md", "looprail/go.mod", "looprail/go.sum",
+  "looprail/cmd/looprail-gen", "looprail/internal/docgen", "looprail/internal/spec",
+  "looprail/internal/agent/harness/recipes.go", "looprail/internal/run/kinds/shell.go",
+  "looprail/internal/run/engine/engine.go", "looprail/internal/run/supervisor/supervisor.go",
+  "looprail/internal/front/std", "looprail/internal/front/mcpserver", "looprail/internal/telemetry",
+  "looprail/internal/front/render/favicon.go", "looprail/internal/front/render/v2/favicon.svg",
+  "looprail/lrinfo",
+]
+
 # looprail-dev run, demo and release build build the looprail binary from this target.
 binary = "./cmd/looprail"
 

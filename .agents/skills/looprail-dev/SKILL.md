@@ -51,6 +51,7 @@ looprail-dev release publish <version> <notes>
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all
 looprail-dev gen spec|pages|all [--check]
+looprail-dev gen pages --watch
 looprail-dev run <looprail args>
 looprail-dev demo [home|parallel|foreach]
 looprail-dev <use> --help
