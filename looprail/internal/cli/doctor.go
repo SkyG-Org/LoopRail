@@ -34,14 +34,15 @@ func knownHarnesses() [][]string {
 // doctorReport is what doctor --json prints. Its field names are stable:
 // docs/cli.md documents them, and other programs read them.
 type doctorReport struct {
-	Version   string           `json:"version"`
-	Looprail  string           `json:"loop,omitempty"`
-	OK        bool             `json:"ok"`
-	Exit      int              `json:"exit"`
-	Harnesses []harnessReport  `json:"harnesses"`
-	Steps     []stepReport     `json:"steps"`
-	Providers []providerReport `json:"providers"`
-	Nix       []nixToolReport  `json:"nix"`
+	Version   string             `json:"version"`
+	Looprail  string             `json:"loop,omitempty"`
+	OK        bool               `json:"ok"`
+	Exit      int                `json:"exit"`
+	Harnesses []harnessReport    `json:"harnesses"`
+	Steps     []stepReport       `json:"steps"`
+	Agents    []namedAgentReport `json:"named_agents"`
+	Providers []providerReport   `json:"providers"`
+	Nix       []nixToolReport    `json:"nix"`
 }
 
 type nixToolReport struct {
@@ -127,7 +128,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if !*asJSON {
 		telemetry.Notice(stderr)
 	}
-	r := doctorReport{Version: version, Steps: []stepReport{}}
+	r := doctorReport{Version: version, Steps: []stepReport{}, Agents: []namedAgentReport{}}
 	var f *spec.File
 	if fs.NArg() == 1 {
 		path := fs.Arg(0)
@@ -146,15 +147,16 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		}
 	}
 	var checks []*check
-	var named []*namedCheck
+	var named []*namedUse
 	if f != nil {
 		checks = checkSteps(ctx, f, stderr)
 		named = checkNamed(ctx, f, stderr)
 		r.Steps = stepReports(f, checks, named)
+		r.Agents = namedAgentReports(named)
 	}
 	r.Harnesses = []harnessReport{}
 	if *asJSON || f == nil {
-		r.Harnesses = harnessReports(ctx, f, stderr)
+		r.Harnesses = harnessReports(ctx, f, named, stderr)
 	}
 	for _, p := range spec.Providers {
 		r.Providers = append(r.Providers, providerReport{Name: p, Note: providerNote(p)})
@@ -176,7 +178,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return r.Exit
 	}
 	if f != nil {
-		printSteps(stdout, checks, named, r.Steps)
+		printSteps(stdout, checks, named, r)
 	} else {
 		printHarnesses(stdout, r)
 	}
@@ -239,7 +241,7 @@ func checkSteps(ctx context.Context, f *spec.File, stderr io.Writer) []*check {
 	return out
 }
 
-func stepReports(f *spec.File, checks []*check, named []*namedCheck) []stepReport {
+func stepReports(f *spec.File, checks []*check, named []*namedUse) []stepReport {
 	out := []stepReport{}
 	for _, c := range checks {
 		for _, sa := range c.steps {
@@ -263,7 +265,7 @@ func stepReports(f *spec.File, checks []*check, named []*namedCheck) []stepRepor
 	return out
 }
 
-func printSteps(w io.Writer, checks []*check, named []*namedCheck, steps []stepReport) {
+func printSteps(w io.Writer, checks []*check, named []*namedUse, r doctorReport) {
 	for _, c := range checks {
 		var names []string
 		for _, sa := range c.steps {
@@ -276,8 +278,8 @@ func printSteps(w io.Writer, checks []*check, named []*namedCheck, steps []stepR
 		}
 		fmt.Fprintf(w, "ok    %s\n", line)
 	}
-	printNamed(w, named)
-	for _, s := range steps {
+	printNamed(w, named, r.Agents)
+	for _, s := range r.Steps {
 		if s.Kind == spec.KindDecisionModel {
 			fmt.Fprintf(w, "FAIL  %s: %s\n", s.Step, s.Error)
 		}
@@ -343,9 +345,9 @@ func nixToolReports() []nixToolReport {
 }
 
 // harnessReports starts each known harness and each one the looprail
-// names, in a step or under [harnesses], with no model and no env, and
-// reports what it offers.
-func harnessReports(ctx context.Context, f *spec.File, stderr io.Writer) []harnessReport {
+// names, in a step, a named agent's row or under [harnesses], with no model
+// and no env, and reports what it offers.
+func harnessReports(ctx context.Context, f *spec.File, named []*namedUse, stderr io.Writer) []harnessReport {
 	commands := knownHarnesses()
 	add := func(cmd []string) {
 		if len(cmd) > 0 && !slices.ContainsFunc(commands, func(c []string) bool { return slices.Equal(c, cmd) }) {
@@ -355,6 +357,11 @@ func harnessReports(ctx context.Context, f *spec.File, stderr io.Writer) []harne
 	if f != nil {
 		for _, sa := range f.Agents() {
 			add(sa.Agent.Command)
+		}
+		for _, u := range named {
+			for _, i := range slices.Sorted(maps.Keys(u.rows)) {
+				add(u.rows[i].command)
+			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(f.Harnesses)) {
 			add(f.Harnesses[name].Command)

@@ -2646,7 +2646,11 @@ looprail version</code></pre>
 <p><code>doctor</code> checks that the harnesses and models a looprail names can start. It runs no step, and exits 1 when a line fails.</p>
 <ul>
 <li>With a looprail, it validates the file and applies any <code>--set</code>. Then it starts each harness and model the file names, and checks the model is offered.</li>
-<li>It starts a named agent as a run does: its <code>llm</code> rows in order, until one starts. The line names the row, and a Claude row&#39;s pinned version with its alias. A row looprail calls over HTTP is not started.</li>
+<li>It checks every <code>llm</code> row of each named agent the file, its overrides and the looprails it runs name, after <code>--set @&lt;name&gt;</code> pins. A row pinned out by <code>llm=&lt;index&gt;</code> is not checked.</li>
+<li>Each harness, model, config and env is started once, however many rows and steps share it.</li>
+<li>A step&#39;s line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias.</li>
+<li>One line per named agent then gives each row&#39;s result.</li>
+<li>An <code>openrouter</code> or <code>commandcode</code> row passes when its <code>auth_env</code> is set and the provider&#39;s <code>GET &lt;endpoint&gt;/models</code> lists its model. Any other row looprail calls over HTTP is not checked.</li>
 <li>With none, it checks the five built-in providers: <code>claude-agent-acp</code>, <code>codex-acp</code>, <code>grok agent stdio</code>, <code>goose acp</code> and <code>pi-acp</code>.</li>
 <li>A harness that is not installed is not a failure. One that is installed and does not start is.</li>
 <li>It says whether <code>nix</code> and <code>nix-shell</code> are on <code>PATH</code>. A missing tool never fails <code>doctor</code>. They are the tools of <a href="#format-the-nix-dev-shell"><code>enable_nix</code></a>.</li>
@@ -2656,6 +2660,9 @@ looprail version</code></pre>
 <ul>
 <li><code>harnesses</code> lists the built-in providers, then each harness the file names.</li>
 <li>A step that names an agent has <code>agent</code>, and once a row starts, <code>llm</code>, its index, and <code>pinned</code>, the Claude version it runs on.</li>
+<li><code>named_agents</code> lists each named agent by name, with <code>lifetime</code>, <code>steps</code> (as <code>--set</code> names them, <code>run/fix</code> for a child&#39;s step), <code>ok</code>, <code>error</code>, and <code>row</code>, the row its first step starts on.</li>
+<li>Its <code>llm</code> lists every row, <code>--set</code> applied: <code>index</code>, <code>provider</code>, <code>model</code>, <code>pinned</code>, <code>endpoint</code>, <code>auth_env</code>, <code>command</code> (the harness it resolves to), <code>config</code>, <code>checked</code>, <code>ok</code>, <code>error</code> and <code>note</code>.</li>
+<li>A row has <code>ok</code> only when <code>checked</code> is true. A row <code>--set @&lt;name&gt; llm=&lt;index&gt;</code> leaves out has no <code>ok</code> and no <code>error</code>, and its <code>note</code> names the pin.</li>
 <li><code>nix</code> has one entry per tool, with <code>tool</code>, <code>found</code> and, when found, <code>path</code>.</li>
 <li>Fields may be added later. None is renamed or removed.</li>
 <li>An empty array is <code>[]</code>, never <code>null</code>.</li>
