@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "0.3.0"
 name = "wave-tickets"
 description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it is merged and closed."
 
@@ -53,6 +53,25 @@ max_parallel = 8
 
 [limits.shell]
 max_parallel = 4
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
 
 [[step.plan]]
 kind = "shell"

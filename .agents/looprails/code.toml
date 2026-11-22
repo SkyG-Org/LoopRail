@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "0.3.0"
 name = "code"
 description = "Implements a task, merges origin/main in when asked, reviews the result, and sends the review's must_fix findings back to implement at most once."
 
@@ -44,6 +44,25 @@ merge_main = {
   description = "The message the work is committed with before origin/main is merged in, between implement and review; empty merges and commits nothing.",
   default = ""
 }
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
 
 [[step.implement]]
 kind = "looprail"
