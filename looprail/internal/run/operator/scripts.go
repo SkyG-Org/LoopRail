@@ -1,0 +1,142 @@
+package operator
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+const scriptExt = ".star"
+
+var scriptName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
+func checkScriptName(name string) error {
+	if !scriptName.MatchString(name) {
+		return fmt.Errorf("script name %q: %w: a name is letters, digits, - and _", name, ErrEscapes)
+	}
+	return nil
+}
+
+// ScriptPath is the path of scripts/<name>.star.
+func (f *Folder) ScriptPath(name string) (string, error) {
+	if err := checkScriptName(name); err != nil {
+		return "", err
+	}
+	return f.Path(scriptsDir + "/" + name + scriptExt)
+}
+
+// ScriptRunPath is the path of scripts/<name>.<n>.json, the record of the
+// script's run n.
+func (f *Folder) ScriptRunPath(name string, n int) (string, error) {
+	if err := checkScriptName(name); err != nil {
+		return "", err
+	}
+	return f.Path(scriptsDir + "/" + runsOf(name).name(n))
+}
+
+func runsOf(name string) numbered { return numbered{prefix: name + ".", suffix: ".json"} }
+
+// WriteScript saves a script's source to scripts/<name>.star, replacing an
+// earlier one of that name, and returns its path.
+func (f *Folder) WriteScript(name, source string) (string, error) {
+	p, err := f.ScriptPath(name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.mkdir(scriptsDir); err != nil {
+		return "", err
+	}
+	return p, writeAtomic(p, []byte(source))
+}
+
+// ReadScript reads scripts/<name>.star.
+func (f *Folder) ReadScript(name string) (string, error) {
+	p, err := f.ScriptPath(name)
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(p)
+	return string(b), err
+}
+
+// ScriptRun is one run of a script: the input it was given and its result,
+// or the error that ended it.
+type ScriptRun struct {
+	Input  json.RawMessage `json:"input"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  string          `json:"error,omitempty"`
+}
+
+// RecordScriptRun writes a run of the script name to the next
+// scripts/<name>.<n>.json, and returns n.
+func (f *Folder) RecordScriptRun(name string, run ScriptRun) (int, error) {
+	if err := checkScriptName(name); err != nil {
+		return 0, err
+	}
+	b, err := json.Marshal(run)
+	if err != nil {
+		return 0, err
+	}
+	dir, err := f.mkdir(scriptsDir)
+	if err != nil {
+		return 0, err
+	}
+	return createNumbered(dir, runsOf(name), append(b, '\n'))
+}
+
+// ReadScriptRun reads scripts/<name>.<n>.json.
+func (f *Folder) ReadScriptRun(name string, n int) (ScriptRun, error) {
+	p, err := f.ScriptRunPath(name, n)
+	if err != nil {
+		return ScriptRun{}, err
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return ScriptRun{}, err
+	}
+	var run ScriptRun
+	if err := json.Unmarshal(b, &run); err != nil {
+		return ScriptRun{}, fmt.Errorf("%s: %w", filepath.Base(p), err)
+	}
+	return run, nil
+}
+
+// Script is a saved script and the numbers of its recorded runs, in order.
+type Script struct {
+	Name string `json:"name"`
+	Runs []int  `json:"runs,omitempty"`
+}
+
+// Scripts lists the saved scripts by name, each with its runs.
+func (f *Folder) Scripts() ([]Script, error) {
+	entries, err := os.ReadDir(filepath.Join(f.root, scriptsDir))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), scriptExt); ok && scriptName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	out := make([]Script, 0, len(names))
+	for _, name := range names {
+		s := Script{Name: name}
+		for _, e := range entries {
+			if n, ok := runsOf(name).number(e.Name()); ok {
+				s.Runs = append(s.Runs, n)
+			}
+		}
+		slices.Sort(s.Runs)
+		out = append(out, s)
+	}
+	return out, nil
+}
