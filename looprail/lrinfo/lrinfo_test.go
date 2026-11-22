@@ -66,14 +66,21 @@ func TestSpecIsStable(t *testing.T) {
 }
 
 func TestRewriteChangesProseAndNotCode(t *testing.T) {
-	const doc = "## old title\n\nold text `old`\n\n### old heading\n"
+	const doc = "## old title\n\nold text `old`\n\n### old heading\n\n- *old* [old](#old)\n\n```\nold\n```\n"
 	rewrite := func(s string) string { return strings.ReplaceAll(s, "old", "new") }
 	_, blocks := MD{Rewrite: rewrite}.Sections(doc)
 	if len(blocks) != 1 || blocks[0].Title != "new title" || len(blocks[0].Sub) != 1 || blocks[0].Sub[0].Label != "new heading" {
 		t.Fatalf("blocks %+v", blocks)
 	}
-	if !strings.Contains(blocks[0].HTML, "<p>new text <code>old</code></p>") {
-		t.Errorf("html %q", blocks[0].HTML)
+	for _, want := range []string{
+		"<p>new text <code>old</code></p>",
+		`<h3 id="old-heading">new heading</h3>`,
+		`<li><em>new</em> <a href="#old">new</a></li>`,
+		"<pre><code>old</code></pre>",
+	} {
+		if !strings.Contains(blocks[0].HTML, want) {
+			t.Errorf("no %q in %q", want, blocks[0].HTML)
+		}
 	}
 	_, blocks = MD{}.Sections(doc)
 	if blocks[0].Title != "old title" || blocks[0].Sub[0].Label != "old heading" || !strings.Contains(blocks[0].HTML, "<p>old text ") {
