@@ -31,12 +31,19 @@ const TICK_MS = 1000;
 const COLLAPSE_MS = 60_000;
 const FORGET_MS = 15 * 60_000;
 // A run found in the folder, not through a tool call, counts as active only
-// while its record changed this recently: an interrupted run never ends.
+// while its record changed this recently, or while it waits for an answer:
+// an interrupted run never ends.
 const STALE_MS = 15 * 60_000;
 const LOG_TAIL = 30;
 const MAX_WIDGET_LINES = 16;
 const MAX_RUN_STEPS = 8;
 const LOOPRAILS_TTL_MS = 10_000;
+// LOADED marks the copy of this extension that runs in this process. With
+// both a project and a global install pi loads two copies, and keeps both:
+// the first claims it and the other steps aside, so nothing is registered,
+// drawn or told the model twice. It lives on globalThis because the two
+// copies are two modules.
+const LOADED = Symbol.for("looprail.pi.extension");
 
 type Tokens = { in: number; out: number; context?: number };
 
@@ -108,11 +115,13 @@ const ENDED = new Set(["passed", "failed", "cancelled", "interrupted"]);
 const ACTIVE = new Set(["running", "needs_input", "awaiting_inputs"]);
 
 export default function looprailExtension(pi: ExtensionAPI) {
+	const marks = globalThis as unknown as Record<symbol, unknown>;
+	if (marks[LOADED]) return;
+	marks[LOADED] = true;
 	try {
 		pi.registerMcpServer(SERVER, { command: "looprail", args: ["mcp"], exposure: "direct" });
 	} catch {
-		// Another copy of this extension (the global and a project install)
-		// registered it already.
+		// An mcp.json entry of the same name registered it already.
 	}
 
 	const runs = new Map<string, Run>();
@@ -326,7 +335,10 @@ export default function looprailExtension(pi: ExtensionAPI) {
 				const changedAt = mtime(stateFile);
 				if (seen.get(dir) === changedAt) continue;
 				seen.set(dir, changedAt);
-				if (now - Math.max(changedAt, logTime(dir)) > STALE_MS) continue;
+				// A run that waits for an answer writes nothing until it gets one,
+				// so it counts as active however old its question, while the
+				// looprail running it lives.
+				if (now - Math.max(changedAt, logTime(dir)) > STALE_MS && !(alive(dir) && openQuestion(dir))) continue;
 				const st = readJSON(stateFile);
 				// The home folder holds a global server's runs of every project.
 				if (!st || typeof st.exit === "number" || (root !== runsDir() && !inProject(st.file))) continue;
@@ -421,6 +433,9 @@ export default function looprailExtension(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", (_event, c) => {
+		// pi loads the extensions again after a shutdown, for /reload and for
+		// a new session: the copy it loads then claims the process.
+		marks[LOADED] = undefined;
 		if (ticker) clearInterval(ticker);
 		ticker = undefined;
 		for (const r of runs.values()) {
@@ -888,9 +903,11 @@ function questionKey(step: string, item: number | undefined, ask: string): strin
 	return `${step}\u0000${item ?? ""}\u0000${ask}`;
 }
 
-// LOG_READ is how much of the end of a log file is read: a file can be
-// large, and what is wanted is at its end.
+// LOG_READ is how much of a log file is read at a time, from its end: a
+// file can be large, and what is wanted is near its end. LOG_MAX bounds how
+// much of one file is read, so a huge file cannot stall the ticker.
 const LOG_READ = 256 * 1024;
+const LOG_MAX = 64 * 1024 * 1024;
 
 // A LogRecord is the part of a line of the run's logs that the extension
 // reads. Every line of every file under logs/ holds the other keys too.
@@ -925,25 +942,46 @@ function logTime(dir: string): number {
 	return mtime(runLogFiles(dir).at(-1) ?? "");
 }
 
-// readRecords is the records at the end of a log file. A line that does not
-// parse is skipped, and so is the first line of a file read from its middle.
-function readRecords(file: string): LogRecord[] {
-	let text: string;
+// chunks is a log file's whole lines, read from its end LOG_READ bytes at a
+// time, newest first. It cuts the file at newline bytes, so a character is
+// never split, and a line that starts in an earlier chunk goes with it.
+function* chunks(file: string): Generator<string> {
+	let fd: number;
 	try {
-		const fd = fs.openSync(file, "r");
-		try {
-			const size = fs.fstatSync(fd).size;
-			const start = Math.max(0, size - LOG_READ);
-			const buf = Buffer.alloc(size - start);
+		fd = fs.openSync(file, "r");
+	} catch {
+		return;
+	}
+	try {
+		const size = fs.fstatSync(fd).size;
+		let end = size;
+		let head = Buffer.alloc(0);
+		while (end > 0 && size - end < LOG_MAX) {
+			const start = Math.max(0, end - LOG_READ);
+			const buf = Buffer.alloc(end - start);
 			fs.readSync(fd, buf, 0, buf.length, start);
-			text = buf.toString("utf8");
-			if (start > 0) text = text.slice(text.indexOf("\n") + 1);
-		} finally {
-			fs.closeSync(fd);
+			end = start;
+			const text = Buffer.concat([buf, head]);
+			if (start === 0) {
+				yield text.toString("utf8");
+				return;
+			}
+			// What comes before the first newline is the end of a line that
+			// starts earlier.
+			const nl = text.indexOf(10);
+			head = nl < 0 ? text : text.subarray(0, nl);
+			if (nl >= 0) yield text.subarray(nl + 1).toString("utf8");
 		}
 	} catch {
-		return [];
+		return;
+	} finally {
+		fs.closeSync(fd);
 	}
+}
+
+// parse is the records of some lines. A line that does not parse, as the
+// last one is while it is written, is skipped.
+function parse(text: string): LogRecord[] {
 	const out: LogRecord[] = [];
 	for (const line of text.split("\n")) {
 		if (!line.trim()) continue;
@@ -957,30 +995,48 @@ function readRecords(file: string): LogRecord[] {
 	return out;
 }
 
-// openQuestion is the last question of the run's newest session that no
+// readRecords is the records at the end of a log file: the last LOG_READ
+// bytes of it, or its last line when that is longer.
+function readRecords(file: string): LogRecord[] {
+	for (const text of chunks(file)) return parse(text);
+	return [];
+}
+
+// backward is a log file's records, newest first, read only as far as the
+// caller goes.
+function* backward(file: string): Generator<LogRecord> {
+	for (const text of chunks(file)) {
+		const recs = parse(text);
+		for (let i = recs.length - 1; i >= 0; i--) yield recs[i];
+	}
+}
+
+// openQuestion is the newest question of the run's newest session that no
 // answer followed. An answer names its question by the id in its data, or
-// by its step and item when it has none. A question of an earlier session
-// can no longer be answered.
+// by its step and item when it has none, and a later question in the same
+// place replaces an earlier one. A question of an earlier session can no
+// longer be answered. The session's logs are read from their end, only as
+// far as that question: without one, all of them, which the run's own logs,
+// holding no step's output, keep small.
 function openQuestion(dir: string): Question | undefined {
-	const open = new Map<string, Question>();
-	let session = "";
-	for (const file of runLogFiles(dir)) {
-		const of = path.dirname(path.dirname(file));
-		if (of !== session) open.clear();
-		session = of;
-		for (const rec of readRecords(file)) {
+	const files = runLogFiles(dir).reverse();
+	const session = path.dirname(path.dirname(files[0] ?? ""));
+	const settled = new Set<string>();
+	for (const file of files) {
+		if (path.dirname(path.dirname(file)) !== session) break;
+		for (const rec of backward(file)) {
 			if (rec.kind !== "question" && rec.kind !== "answer") continue;
 			const step = rec.step ?? "";
 			const item = typeof rec.item === "number" ? rec.item : undefined;
 			const where = rec.data?.id ? `id\u0000${rec.data.id}` : `${step}\u0000${item ?? ""}`;
-			if (rec.kind === "question") {
+			if (rec.kind === "question" && !settled.has(where)) {
 				const ask = rec.text ?? "";
-				open.delete(where);
-				open.set(where, { key: questionKey(step, item, ask), step, item, ask });
-			} else open.delete(where);
+				return { key: questionKey(step, item, ask), step, item, ask };
+			}
+			settled.add(where);
 		}
 	}
-	return [...open.values()].at(-1);
+	return undefined;
 }
 
 // logTail is the end of the step's records in the newest session: its
@@ -1024,6 +1080,27 @@ function mtime(file: string): number {
 		return fs.statSync(file).mtimeMs;
 	} catch {
 		return 0;
+	}
+}
+
+// alive says the looprail process running the run still lives: run.lock
+// holds its PID, and keeps it after the process dies.
+function alive(dir: string): boolean {
+	const pid = parseInt(readText(path.join(dir, "run.lock")), 10);
+	if (!(pid > 0)) return false;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (err) {
+		return (err as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+function readText(file: string): string {
+	try {
+		return fs.readFileSync(file, "utf8");
+	} catch {
+		return "";
 	}
 }
 

@@ -35,6 +35,10 @@ type Harness struct {
 	GlobalConfig string
 	Format       Format
 	Skills       string
+	// GlobalSkills, when set, is the skills folder of a global install,
+	// relative to the harness's own folder, in place of Skills in the
+	// home directory: it moves with HomeEnv.
+	GlobalSkills string
 	// Extension is an extension install writes into a folder named
 	// looprail under ProjectExtensions or GlobalExtensions; nil for none.
 	Extension         fs.FS
@@ -55,7 +59,8 @@ var Harnesses = []Harness{
 	{Name: "Claude Code", ProjectConfig: ".mcp.json", GlobalConfig: ".claude.json", Format: MCPServersJSON, Skills: ".claude/skills",
 		Settings: ".claude/settings.json", SettingsFormat: ClaudeSettings},
 	{Name: "Codex", ProjectConfig: ".codex/config.toml", GlobalDir: ".codex", HomeEnv: "CODEX_HOME", GlobalConfig: "config.toml", Format: CodexTOML, Skills: ".agents/skills"},
-	{Name: "Grok", ProjectConfig: ".grok/config.toml", GlobalDir: ".grok", HomeEnv: "GROK_HOME", GlobalConfig: "config.toml", Format: CodexTOML, Skills: ".claude/skills", Found: foundAs("grok")},
+	{Name: "Grok", ProjectConfig: ".grok/config.toml", GlobalDir: ".grok", HomeEnv: "GROK_HOME", GlobalConfig: "config.toml", Format: CodexTOML,
+		Skills: ".grok/skills", GlobalSkills: "skills", Found: foundAs("grok")},
 	{Name: "goose", GlobalDir: ".config/goose", GlobalConfig: "config.yaml", Format: GooseYAML, Skills: ".agents/skills"},
 	{Name: "pi", ProjectConfig: ".pi/mcp.json", GlobalDir: ".pi/agent", HomeEnv: "PI_CODING_AGENT_DIR", GlobalConfig: "mcp.json", Format: PiMCPJSON, Skills: ".agents/skills",
 		Extension: pi.Files, ProjectExtensions: ".pi/extensions", GlobalExtensions: "extensions", Found: foundAs("pi")},
@@ -304,7 +309,11 @@ func Install(o Options) Report {
 		add(path, KindMCP, h.Name, func(old []byte) ([]byte, error) { return format(old, e) })
 	}
 	for _, h := range found {
-		add(filepath.Join(base, h.Skills, ServerName, "SKILL.md"), KindSkill, h.Name, fixed([]byte(Skill)))
+		dir := filepath.Join(base, h.Skills)
+		if o.Global && h.GlobalSkills != "" {
+			dir = filepath.Join(o.globalDir(h), h.GlobalSkills)
+		}
+		add(filepath.Join(dir, ServerName, "SKILL.md"), KindSkill, h.Name, fixed([]byte(Skill)))
 	}
 	for _, h := range found {
 		if h.Extension == nil {

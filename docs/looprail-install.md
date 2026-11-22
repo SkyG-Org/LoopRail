@@ -57,16 +57,17 @@ looprail install --global   # your home directory
 
 Restart the harness session afterwards. `--dir path` installs into another project, and `--json` prints what was written.
 
-| Harness     | Project config       | Global config                 | Skills folder     |
-| ----------- | -------------------- | ----------------------------- | ----------------- |
-| Claude Code | `.mcp.json`          | `~/.claude.json`              | `.claude/skills/` |
-| Codex       | `.codex/config.toml` | `$CODEX_HOME/config.toml`     | `.agents/skills/` |
-| Grok        | `.grok/config.toml`  | `$GROK_HOME/config.toml`      | `.claude/skills/` |
-| goose       | none                 | `~/.config/goose/config.yaml` | `.agents/skills/` |
-| pi          | `.pi/mcp.json`       | `<agent-dir>/mcp.json`        | `.agents/skills/` |
+| Harness     | Project config       | Global config                 | Skills folder                                |
+| ----------- | -------------------- | ----------------------------- | -------------------------------------------- |
+| Claude Code | `.mcp.json`          | `~/.claude.json`              | `.claude/skills/`                            |
+| Codex       | `.codex/config.toml` | `$CODEX_HOME/config.toml`     | `.agents/skills/`                            |
+| Grok        | `.grok/config.toml`  | `$GROK_HOME/config.toml`      | `.grok/skills/`, global `$GROK_HOME/skills/` |
+| goose       | none                 | `~/.config/goose/config.yaml` | `.agents/skills/`                            |
+| pi          | `.pi/mcp.json`       | `<agent-dir>/mcp.json`        | `.agents/skills/`                            |
 
 - **Defaults.** `$CODEX_HOME` is `~/.codex` and `$GROK_HOME` is `~/.grok` when unset. pi's `<agent-dir>` is `$PI_CODING_AGENT_DIR`, or `~/.pi/agent`.
-- **Grok's entry** is a `[mcp_servers.looprail]` table, as Codex's is.
+- **Grok's entry** is a `[mcp_servers.looprail]` table, as Codex's is. In Grok, a project `.grok/config.toml` wins over `~/.grok/config.toml`.
+- **Grok's skill** goes in Grok's own skills folder, so it does not rely on Grok reading `.claude/skills/` through its Claude compatibility switch. Grok's user guide (`07-mcp-servers.md` and `08-skills.md`) is where these paths were checked.
 - **Finding Grok.** `install` writes for Grok only when it finds `grok` on `PATH` or its folder (`$GROK_HOME` or `~/.grok/`). Otherwise it says `Grok not found, skipped` (the `skipped` list in `--json`). pi is found the same way ([below](#pi)).
 - **Project scope** runs `looprail` from `PATH`, so start the harness from the project root.
 - **From your home directory,** a project config can also be the global one: Codex's `~/.codex/config.toml`, Grok's `~/.grok/config.toml`. `install` leaves it to `install --global`, and says so.
@@ -119,8 +120,9 @@ echo "$mine${runs:+  $runs}"
 In pi, the extension:
 
 - registers the `looprail mcp` server for the session, unless an `mcp.json` entry of that name exists
+- runs once when both a project and a global install are loaded: the other copy steps aside
 - shows active runs and their steps above the editor, in at most 16 lines, and counts them in the footer, as in `lr: 1 running · 1 needs input`
-- follows the runs the looprail tools report, and unfinished runs in the runs folder (`LOOPRAIL_RUN_DIR`, by default `.tmp/agents/looprail/runs`) that changed in the last 15 minutes
+- follows the runs the looprail tools report, and unfinished runs in the runs folder (`LOOPRAIL_RUN_DIR`, by default `.tmp/agents/looprail/runs`) that changed in the last 15 minutes, or that wait for an answer, however old the question, while the looprail process named in their `run.lock` lives
 - draws `start_looprail`, `resume_looprail` and `get_looprail_status` calls as step tables, and `cancel_looprail` and `provide_looprail_input` as one line each
 - tells the model when a run it started or resumed in this session ends, so it need not long-poll `get_looprail_status`
 - tells you and the model when a run asks a question. The model asks you in the chat, then answers with `provide_looprail_input`
