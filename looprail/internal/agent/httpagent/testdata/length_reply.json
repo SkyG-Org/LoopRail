@@ -1,0 +1,21 @@
+{
+  "id": "chatcmpl-B9MS0aZt",
+  "object": "chat.completion",
+  "created": 1763337600,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {"role": "assistant", "content": "Done.\n{\"verdict\":\"o", "refusal": null, "annotations": []},
+      "logprobs": null,
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 30,
+    "completion_tokens": 16,
+    "total_tokens": 46,
+    "prompt_tokens_details": {"cached_tokens": 0},
+    "completion_tokens_details": {"reasoning_tokens": 0}
+  }
+}

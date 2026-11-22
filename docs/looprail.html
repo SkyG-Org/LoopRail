@@ -4870,7 +4870,7 @@ brief = &#34;code.md&#34;</code></pre>
 <tr><td><code>ollama</code></td><td><code>http://127.0.0.1:11434/v1</code></td><td>none</td></tr>
 <tr><td><code>openai</code></td><td><code>https://api.openai.com/v1</code></td><td><code>OPENAI_API_KEY</code></td></tr>
 <tr><td><code>openrouter</code></td><td><code>https://openrouter.ai/api/v1</code></td><td><code>OPENROUTER_API_KEY</code></td></tr>
-<tr><td><code>commandcode</code></td><td><code>https://api.commandcode.ai/provider</code></td><td><code>COMMAND_CODE_API_KEY</code></td></tr>
+<tr><td><code>commandcode</code></td><td><code>https://api.commandcode.ai/provider/v1</code></td><td><code>COMMAND_CODE_API_KEY</code></td></tr>
 <tr><td><code>openai-compatible</code></td><td>none: set <code>endpoint</code></td><td>none</td></tr>
 </tbody>
 </table></div>
@@ -4880,6 +4880,7 @@ brief = &#34;code.md&#34;</code></pre>
 <li>No tools and no <code>config</code>.</li>
 <li>looprail holds the conversation. Closing the session drops it.</li>
 <li>The reply must end with the step&#39;s JSON object.</li>
+<li>A refusal with no content fails the turn, naming the refusal.</li>
 </ul>
 <h3 id="format-local-models">Local models</h3>
 <p><code>goinfer</code>, with no <code>command</code>, loads the GGUF file its <code>model</code> names into looprail&#39;s own process.</p>
@@ -7893,7 +7894,12 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <li>a field or kind with no <code>since</code> entry;</li>
 <li>a <code>since</code> that names an LRP that is missing, or is neither implemented nor accepted;</li>
 <li>a <code>since</code> whose version differs from the LRP&#39;s <code>since</code>;</li>
-<li>a <code>spec.Version</code> lower than the highest <code>since</code>.</li>
+<li>a <code>spec.Version</code> lower than the highest <code>since</code>;</li>
+<li>an LRP that supersedes itself, or names in <code>supersedes</code> an LRP whose status is not <code>superseded</code>;</li>
+<li>a <code>superseded</code> LRP that no LRP names in <code>supersedes</code>;</li>
+<li>a breaking LRP whose guide does not list it;</li>
+<li>a guide that lists an LRP that is not breaking, or whose <code>migration</code> is another version;</li>
+<li>a guide whose <code>from</code> is not below its <code>to</code>.</li>
 </ul>
 <p>The generator adds the LRP&#39;s number to each heading of its body, and a guide&#39;s version to each of its headings, so their anchors stay unique across the spec.</p>
 <h3 id="format-examples-lrp-0000">Examples (LRP-0000)</h3>
