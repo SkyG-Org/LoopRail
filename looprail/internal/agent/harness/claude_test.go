@@ -144,13 +144,7 @@ func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
 	home, work := t.TempDir(), t.TempDir()
-	var env []string
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); !strings.HasPrefix(k, "CLAUDE") && !strings.HasPrefix(k, "ANTHROPIC") {
-			env = append(env, kv)
-		}
-	}
-	env = append(env, "HOME="+home, "IS_SANDBOX=1", "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"),
+	env := append(isolatedEnv(home), "IS_SANDBOX=1", "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"),
 		"ANTHROPIC_BASE_URL="+srv.URL, "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-dummy", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "CLAUDE_CODE_MAX_RETRIES=0")
 	stderr := &syncBuffer{}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

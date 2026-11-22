@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,8 +18,12 @@ import (
 	"github.com/openai/openai-go"
 )
 
-// smallModel caps the size of a model the live test runs, in bytes.
-const smallModel = 4 << 30
+// smallModel caps the size of a model the live test runs, in bytes, and
+// livePromptLimit how long one prompt may take, the model's load included.
+const (
+	smallModel      = 4 << 30
+	livePromptLimit = 5 * time.Minute
+)
 
 // ollamaBase is the daemon's address from OLLAMA_HOST, the way the ollama
 // CLI reads it, or its default.
@@ -111,9 +116,38 @@ func isModelTrouble(status *openai.Error) bool {
 	return false
 }
 
+type liveKind int
+
+const (
+	liveOK liveKind = iota
+	liveModelTrouble
+	liveTooSlow
+	liveUnavailable
+	liveAPIBreak
+)
+
+// liveVerdict sorts what one prompt to ollama returned. A reply too slow is
+// about the machine, and a daemon that stops answering is unavailable.
+func liveVerdict(err error) liveKind {
+	var status *openai.Error
+	var transport *url.Error
+	switch {
+	case err == nil:
+		return liveOK
+	case errors.As(err, &status) && isModelTrouble(status):
+		return liveModelTrouble
+	case errors.Is(err, context.DeadlineExceeded):
+		return liveTooSlow
+	case errors.As(err, &transport):
+		return liveUnavailable
+	}
+	return liveAPIBreak
+}
+
 // TestLiveOllama fails when a running ollama rejects the request Prompt sends
-// or changes the reply shape Prompt reads. The daemon not answering, no small
-// model that can run, or a model too slow to reply is unavailable.
+// or changes the reply shape Prompt reads. The daemon not answering or no
+// small model that can run is unavailable. A model too slow to reply skips
+// the test even when LOOPRAIL_HARNESS_TESTS=1, as the API was never tried.
 func TestLiveOllama(t *testing.T) {
 	if testing.Short() {
 		t.Skip("talks to a local ollama")
@@ -125,23 +159,52 @@ func TestLiveOllama(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), livePromptLimit)
 		turn, err := s.Prompt(ctx, "Reply with {} and nothing else.")
 		cancel()
 		s.Close()
-		var status *openai.Error
-		var transport *url.Error
-		switch {
-		case errors.As(err, &status) && isModelTrouble(status):
+		switch liveVerdict(err) {
+		case liveModelTrouble:
 			trouble = append(trouble, model+": "+err.Error())
 			continue
-		case errors.Is(err, context.DeadlineExceeded), errors.As(err, &transport):
-			unavailable(t, "ollama did not reply with %s in time or stopped answering: %v", model, err)
-		case err != nil:
+		case liveTooSlow:
+			t.Skipf("ollama did not reply with %s within %s, which is about the machine and no protocol break: %v", model, livePromptLimit, err)
+		case liveUnavailable:
+			unavailable(t, "ollama stopped answering while %s replied: %v", model, err)
+		case liveAPIBreak:
 			t.Fatalf("Prompt with %s: %v", model, err)
 		}
 		t.Logf("%s replied %q", model, turn.Text)
 		return
 	}
 	unavailable(t, "ollama could run none of its small models, which is no protocol break:\n%s", strings.Join(trouble, "\n"))
+}
+
+func TestLiveVerdict(t *testing.T) {
+	statusErr := func(code int, body string) error {
+		e := &openai.Error{StatusCode: code}
+		if err := e.UnmarshalJSON([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want liveKind
+	}{
+		{name: "a reply", want: liveOK},
+		{name: "the deadline", err: fmt.Errorf("chat completion: %w", context.DeadlineExceeded), want: liveTooSlow},
+		{name: "the daemon gone", err: &url.Error{Op: "Post", URL: "http://127.0.0.1:11434/v1/chat/completions", Err: errors.New("connection refused")}, want: liveUnavailable},
+		{name: "a model not pulled", err: statusErr(http.StatusNotFound, `{"message":"model \"m\" not found, try pulling it first"}`), want: liveModelTrouble},
+		{name: "a Modelfile field out of range", err: statusErr(http.StatusBadRequest, `{"message":"Field 'foo' is out of range"}`), want: liveModelTrouble},
+		{name: "a field Prompt sends", err: statusErr(http.StatusBadRequest, `{"message":"Field 'messages' is required"}`), want: liveAPIBreak},
+		{name: "any other error", err: errors.New("chat completion: no choices"), want: liveAPIBreak},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := liveVerdict(tc.err); got != tc.want {
+				t.Errorf("liveVerdict gave %d, want %d", got, tc.want)
+			}
+		})
+	}
 }

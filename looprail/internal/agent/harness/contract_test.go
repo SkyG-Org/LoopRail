@@ -3,8 +3,10 @@ package harness
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -39,14 +41,35 @@ func recipeCommand(t *testing.T, provider string) []string {
 	return command
 }
 
+// isolatedEnv is the environment with home as HOME and the XDG directories
+// under it, and no harness's key or setting, so a test sees neither the
+// developer's login nor their configuration. PATH stays as it is.
+func isolatedEnv(home string) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if slices.Contains(homeVars, k) || slices.ContainsFunc(harnessPrefixes, func(p string) bool { return strings.HasPrefix(k, p) }) {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(env, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
+}
+
+var (
+	homeVars        = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
+	harnessPrefixes = []string{"ANTHROPIC", "CLAUDE", "OPENAI", "CODEX", "GOOSE", "GROK", "XAI", "PI_"}
+)
+
 // handshake starts command as Start does for a step, in a temporary
-// directory, and returns the open session or the error that stopped it.
+// directory with an empty home, and returns the open session or the error
+// that stopped it.
 func handshake(t *testing.T, command []string, wait time.Duration) (*Session, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	t.Cleanup(cancel)
 	stderr := &syncBuffer{}
-	s, err := Start(ctx, Spec{Command: command, Cwd: t.TempDir(), Stderr: stderr})
+	s, err := Start(ctx, Spec{Command: command, Cwd: t.TempDir(), Env: isolatedEnv(t.TempDir()), Stderr: stderr})
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("%s output:\n%s", strings.Join(command, " "), stderr.String())
@@ -62,17 +85,36 @@ func handshake(t *testing.T, command []string, wait time.Duration) (*Session, er
 	return s, nil
 }
 
+// notLoggedIn reports whether err is how a harness with no login or no
+// provider refuses session/new: ACP's auth_required, or goose's internal
+// error for a missing GOOSE_PROVIDER, which names it in its data. The text
+// matters, as -32603 is every internal error's code.
+func notLoggedIn(err error) bool {
+	var rerr *acp.RequestError
+	if !errors.As(err, &rerr) {
+		return false
+	}
+	if rerr.Code == acp.NewAuthRequired(nil).Code {
+		return true
+	}
+	return rerr.Code == acp.NewInternalError(nil).Code && strings.Contains(rerr.Error(), "Configuration value not found")
+}
+
 // checkContract runs the built-in recipe of provider and asserts the part
 // of ACP every step needs: initialize agrees on the SDK's protocol version
-// and session/new returns a session id. A harness that is not logged in
-// may refuse session/new with ACP's auth_required error, which still shows
-// initialize worked.
+// and session/new returns a session id. With handshake's empty home every
+// harness is not logged in, so what it proves is initialize and that
+// session/new is refused the way notLoggedIn knows. TestACPContractClaude
+// is the one that runs a turn, against its fake API.
 func checkContract(t *testing.T, provider string) {
 	t.Helper()
 	s, err := handshake(t, recipeCommand(t, provider), contractWait)
-	var rerr *acp.RequestError
-	if errors.As(err, &rerr) && rerr.Code == acp.NewAuthRequired(nil).Code && strings.HasPrefix(err.Error(), "session/new: ") {
-		t.Logf("%s is not logged in: %v", provider, err)
+	var serr *StartError
+	if errors.As(err, &serr) && serr.Stage == "session/new" && notLoggedIn(serr.Err) {
+		if serr.Protocol != acp.ProtocolVersionNumber {
+			t.Errorf("%s agreed to ACP version %d, the SDK speaks %d", provider, serr.Protocol, acp.ProtocolVersionNumber)
+		}
+		t.Logf("%s %s, ACP %d, is not logged in: %v", serr.Agent, serr.Version, serr.Protocol, err)
 		return
 	}
 	if err != nil {
@@ -121,10 +163,63 @@ func TestACPContractPi(t *testing.T) { checkContract(t, "pi") }
 func TestACPContractFailsOnABrokenCommand(t *testing.T) {
 	command := recipeCommand(t, "grok")
 	start := time.Now()
-	if _, err := handshake(t, command[:1], brokenWait); err == nil {
+	_, err := handshake(t, command[:1], brokenWait)
+	var serr *StartError
+	switch {
+	case err == nil:
 		t.Fatal("grok with no agent stdio opened a session")
+	case !errors.As(err, &serr) || serr.Stage != "initialize":
+		t.Errorf("grok with no agent stdio failed past initialize: %v", err)
+	case serr.Protocol != 0:
+		t.Errorf("grok with no agent stdio agreed to ACP version %d", serr.Protocol)
 	}
 	if took := time.Since(start); took > brokenWait+closeWait+killWait {
 		t.Errorf("the broken handshake took %s", took)
+	}
+}
+
+func TestNotLoggedIn(t *testing.T) {
+	goose := acp.NewInternalError("Failed to resolve provider: Configuration value not found: GOOSE_PROVIDER")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "auth_required", err: fmt.Errorf("session/new: %w", acp.NewAuthRequired(nil)), want: true},
+		{name: "goose with no provider", err: fmt.Errorf("session/new: %w", goose), want: true},
+		{name: "another internal error", err: fmt.Errorf("session/new: %w", acp.NewInternalError("usage limit reached"))},
+		{name: "another request error", err: fmt.Errorf("session/new: %w", acp.NewInvalidParams(nil))},
+		{name: "no request error", err: errors.New("session/new: the harness exited")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := notLoggedIn(tc.err); got != tc.want {
+				t.Errorf("notLoggedIn(%v) = %t, want %t", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsolatedEnvHidesTheDevelopersHome(t *testing.T) {
+	t.Setenv("HOME", "/home/dev")
+	t.Setenv("XDG_DATA_HOME", "/home/dev/.local/share")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant")
+	t.Setenv("GOOSE_PROVIDER", "anthropic")
+	t.Setenv("PI_CODING_AGENT_DIR", "/home/dev/.pi")
+	home := t.TempDir()
+	env := isolatedEnv(home)
+	vars := map[string][]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		vars[k] = append(vars[k], v)
+	}
+	for k, want := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"), "PATH": os.Getenv("PATH")} {
+		if !slices.Equal(vars[k], []string{want}) {
+			t.Errorf("%s is %q, want %q", k, vars[k], want)
+		}
+	}
+	for _, k := range []string{"XDG_DATA_HOME", "ANTHROPIC_API_KEY", "GOOSE_PROVIDER", "PI_CODING_AGENT_DIR"} {
+		if v, ok := vars[k]; ok {
+			t.Errorf("%s survived as %q", k, v)
+		}
 	}
 }
