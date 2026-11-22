@@ -117,7 +117,7 @@ The operator has a slot of its own, under the limit key `operator`, one per run.
 | One investigation, answer or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
 | Tokens of one investigation | 200000 | `operator.budget.max_tokens_per_investigation` |
 
-- Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure.
+- Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure. A step that fails again after a person's retry has a new failure.
 - A turn that runs out of budget is ended with a give-up that holds what it has so far.
 
 ## What it can read and write
@@ -128,7 +128,7 @@ It gets every tool, and a file cannot narrow the list. [The spec](spec/operator.
 - The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.
 - It writes only inside `operator/`: its notes, scripts, proposals, answers and reflection.
 - Its scripts run in a [sandbox](spec/operator.md#analysis-in-a-sandbox) with no file, network or clock, and only the data handed to it.
-- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads.
+- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, proposals, answers and reflection.
 
 ## Measuring time to resolution
 

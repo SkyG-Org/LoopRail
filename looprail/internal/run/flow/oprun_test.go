@@ -593,6 +593,53 @@ run = ["true"]
 	}
 }
 
+// TestTheOperatorHidesTheRunsSecrets has the operator quote a secret the
+// file's steps take from the environment in its answer and its reflection,
+// and finds it hidden in what the run writes.
+func TestTheOperatorHidesTheRunsSecrets(t *testing.T) {
+	t.Setenv("OPRUN_TOKEN", "s3cret-value")
+	r := newOpRun(t)
+	r.play(
+		acptest.Play{When: "## Question", Calls: []acptest.PlayCall{r.journal("respond", operator.Entry{Kind: operator.EntryResponse,
+			Response: &operator.Response{WhatHappened: "post sent s3cret-value.", LikelyCause: "The token s3cret-value."}})}},
+		acptest.Play{When: "## Reflection", Reply: "# Reflection\n\nThe token was s3cret-value.\n", Calls: []acptest.PlayCall{
+			r.journal("propose_loop_change", operator.Entry{Kind: operator.EntryLoopChange, LoopChange: &operator.LoopChange{Diff: "-s3cret-value", Reason: "Leaks s3cret-value."}}),
+		}},
+	)
+	f := r.file(`
+[operator]
+agent = { command = %OPERATOR }
+
+[[step.post]]
+kind = "api"
+description = "Posts."
+method = "POST"
+url = "https://example.com/notes"
+headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
+`)
+	got := make(chan *oprun.Operator, 1)
+	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: newOperatorFront(), Output: io.Discard,
+		runners: map[string]engine.Runner{spec.KindAPI: ok}, operator: seatOperator(oprun.Config{}, got)}); err != nil {
+		t.Fatal(err)
+	}
+	op := <-got
+	ctx := context.Background()
+	answer, answerPath, err := op.Ask(ctx, "What was sent?")
+	if err != nil || strings.Contains(answer, "s3cret-value") || !strings.Contains(answer, "[env.OPRUN_TOKEN]") {
+		t.Errorf("answer %q, %v", answer, err)
+	}
+	reflection, reflectionPath, err := op.Reflect(ctx)
+	if err != nil || strings.Contains(reflection, "s3cret-value") || !strings.Contains(reflection, "Leaks [env.OPRUN_TOKEN].") {
+		t.Errorf("reflection %q, %v", reflection, err)
+	}
+	for _, path := range []string{answerPath, reflectionPath} {
+		if b, err := os.ReadFile(path); err != nil || strings.Contains(string(b), "s3cret-value") {
+			t.Errorf("%s: %q %v", path, b, err)
+		}
+	}
+}
+
 func TestNoOperatorStartsWithoutAnEnabledTable(t *testing.T) {
 	for name, table := range map[string]string{
 		"no table":        "",

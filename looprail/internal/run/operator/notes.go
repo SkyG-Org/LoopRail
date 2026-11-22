@@ -53,11 +53,18 @@ func (n Note) markdown() string {
 	return b.String()
 }
 
-// AppendNote adds a note to the end of notes.md.
+// Hidden is n with hide applied to its text.
+func (n Note) Hidden(hide func(string) string) Note {
+	n.Text, n.Issues = hide(n.Text), hideAll(hide, n.Issues)
+	return n
+}
+
+// AppendNote adds a note, its secrets hidden, to the end of notes.md.
 func (f *Folder) AppendNote(n Note) error {
 	if oneLine(n.Text) == "" {
 		return errors.New("a note needs text")
 	}
+	n = n.Hidden(f.hidden)
 	if err := os.MkdirAll(f.root, 0o755); err != nil {
 		return err
 	}

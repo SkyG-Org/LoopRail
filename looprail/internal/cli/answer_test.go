@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -200,6 +201,28 @@ run = ["exit 1"]
 	}
 	if err := wait(); err != nil {
 		t.Errorf("the run: %v", err)
+	}
+}
+
+// TestAnAnswerRecordedAsTheRunEndsIsNotLost has the run take the answer
+// and end between the read of its reply and the check that it still runs,
+// as the last answer of a run does, and finds the answer reported taken.
+func TestAnAnswerRecordedAsTheRunEndsIsNotLost(t *testing.T) {
+	dir := t.TempDir()
+	const reply = ".answer-test.json"
+	a := rundir.AnswerRequest{ID: "1-1", Action: "skip", Reply: reply}
+	gone := func(dir string) error {
+		if err := rundir.ReplyAnswer(dir, a, nil); err != nil {
+			t.Fatal(err)
+		}
+		return errors.New("no process holds the run")
+	}
+	if err := awaitAnswer(context.Background(), dir, a.ID, reply, gone); err != nil {
+		t.Errorf("an answer the run recorded: %v", err)
+	}
+	stillGone := func(string) error { return errors.New("no process holds the run") }
+	if err := awaitAnswer(context.Background(), dir, a.ID, ".answer-never.json", stillGone); err == nil || !strings.Contains(err.Error(), "ended before it recorded the answer") {
+		t.Errorf("an answer the run never took: %v", err)
 	}
 }
 

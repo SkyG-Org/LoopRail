@@ -18,7 +18,7 @@ func (f *Folder) WriteAnswer(text string) (int, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	n, err := createNumbered(dir, numbered{suffix: ".md"}, []byte(withNewline(text)))
+	n, err := createNumbered(dir, numbered{suffix: ".md"}, []byte(withNewline(f.hidden(text))))
 	if err != nil {
 		return 0, "", fmt.Errorf("answer: %w", err)
 	}
@@ -37,7 +37,7 @@ func (f *Folder) WriteReflection(text string) (string, error) {
 	if err := os.MkdirAll(f.root, 0o755); err != nil {
 		return "", err
 	}
-	if err := writeAtomic(f.ReflectionPath(), []byte(withNewline(text))); err != nil {
+	if err := writeAtomic(f.ReflectionPath(), []byte(withNewline(f.hidden(text)))); err != nil {
 		return "", fmt.Errorf("reflection: %w", err)
 	}
 	return f.ReflectionPath(), nil
@@ -98,12 +98,32 @@ func (p Proposal) check() error {
 	return nil
 }
 
-// WriteProposal writes p to the next proposals/<n>.toml, numbered from 1,
-// and returns n.
+// Hidden is p with hide applied to its text.
+func (p Proposal) Hidden(hide func(string) string) Proposal {
+	p.Description, p.Brief = hide(p.Description), hide(p.Brief)
+	p.Commands = hideAll(hide, p.Commands)
+	return p
+}
+
+// hideAll is lines with hide applied to each, nil for none.
+func hideAll(hide func(string) string, lines []string) []string {
+	if lines == nil {
+		return nil
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = hide(l)
+	}
+	return out
+}
+
+// WriteProposal writes p, its secrets hidden, to the next
+// proposals/<n>.toml, numbered from 1, and returns n.
 func (f *Folder) WriteProposal(p Proposal) (int, error) {
 	if err := p.check(); err != nil {
 		return 0, err
 	}
+	p = p.Hidden(f.hidden)
 	var b bytes.Buffer
 	if err := toml.NewEncoder(&b).Encode(p); err != nil {
 		return 0, err

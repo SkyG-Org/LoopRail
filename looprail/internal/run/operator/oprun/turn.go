@@ -54,7 +54,7 @@ func (o *Operator) open(ctx context.Context) error {
 	}
 	s, err := kinds.StartOutside(ctx, kinds.OutsideSpec{
 		File: o.cfg.File, Agent: o.cfg.File.Operator.Agent, Name: "operator", Cwd: o.cwd, RunDir: o.dir,
-		Servers: []harness.MCPServer{operator.ToolServer(o.cfg.Self, o.dir)},
+		Servers: []harness.MCPServer{operator.ToolServer(o.cfg.Self, o.dir, kinds.SecretEnv(o.cfg.File))},
 		Thought: func(text string) { o.hear("thought", text, true) },
 		Message: func(text string) { o.hear("message", text, true) },
 		Tool:    func(text string) { o.hear("tool", text, false) },
@@ -271,6 +271,7 @@ func (o *Operator) response(q *engine.Question, res turnResult) *engine.Operator
 	}
 	if fix != 0 {
 		if p, err := o.folder.ReadProposal(fix); err == nil {
+			p = p.Hidden(o.hide)
 			r.Fix = &engine.FixProposal{Number: fix, Kind: string(p.Kind), Description: p.Description, Commands: p.Commands, Brief: p.Brief}
 		}
 	}
@@ -349,6 +350,7 @@ func (t *turnState) read() {
 		t.tr.add("looprail", "reading the journal: "+err.Error(), false)
 	}
 	for _, e := range entries {
+		e = e.Hidden(t.o.hide)
 		t.entries = append(t.entries, e)
 		if ev, ok := t.event(e); ok {
 			t.o.emit(ev)

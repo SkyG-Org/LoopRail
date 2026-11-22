@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
@@ -99,28 +101,46 @@ func (o *Outside) Kill() error { return o.s.Kill() }
 // [env.<NAME>], as a step's log does.
 func (o *Outside) Hide(text string) string { return o.hide(text) }
 
-func fileSecrets(f *spec.File, servers []harness.MCPServer) func(string) string {
-	var names []string
-	add := func(n string) {
-		if _, ok := os.LookupEnv(n); ok {
-			names = append(names, n)
-		}
+// SecretEnv is the values the file's steps take as {{ env.<NAME> }}, by
+// name, of those set in looprail's environment: what Hide hides, for a
+// process of looprail's own, such as the operator's tool server, to hide
+// too.
+func SecretEnv(f *spec.File) map[string]string {
+	out := map[string]string{}
+	if f == nil {
+		return out
 	}
-	if f != nil {
-		for _, s := range f.Steps {
-			for _, n := range s.EnvRefs {
-				add(n)
+	for _, s := range f.Steps {
+		for _, n := range s.EnvRefs {
+			if v, ok := os.LookupEnv(n); ok {
+				out[n] = v
 			}
 		}
 	}
-	for _, m := range servers {
-		for n := range m.Env {
-			add(n)
+	return out
+}
+
+// HideEnv hides the values of the variables names from looprail's
+// environment, with [env.<NAME>], as Hide does. A name not set hides
+// nothing.
+func HideEnv(names []string) func(string) string {
+	var set []string
+	for _, n := range names {
+		if _, ok := os.LookupEnv(n); ok {
+			set = append(set, n)
 		}
 	}
-	sec, err := lookupSecrets(names)
-	if err != nil || len(names) == 0 {
+	sec, err := lookupSecrets(set)
+	if err != nil || len(set) == 0 {
 		return func(s string) string { return s }
 	}
 	return sec.Hide
+}
+
+func fileSecrets(f *spec.File, servers []harness.MCPServer) func(string) string {
+	names := slices.Collect(maps.Keys(SecretEnv(f)))
+	for _, m := range servers {
+		names = slices.AppendSeq(names, maps.Keys(m.Env))
+	}
+	return HideEnv(names)
 }

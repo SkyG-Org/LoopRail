@@ -1,10 +1,12 @@
 package oprun
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
@@ -58,5 +60,35 @@ func TestALimitedStepsPromptGivesTheResetTime(t *testing.T) {
 	}
 	if p := stepLimitedPrompt(engine.Event{Step: "code", Error: "rate limited"}); !strings.Contains(p, "unknown") {
 		t.Errorf("prompt with no reset time:\n%s", p)
+	}
+}
+
+// TestARetrysFailureIsInvestigatedAgain asks about one failure twice, then
+// about the failure of a person's retry of the same loop, and counts the
+// investigations queued.
+func TestARetrysFailureIsInvestigatedAgain(t *testing.T) {
+	o := &Operator{loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	q := engine.Question{Step: "ci", Failure: &engine.Failure{Error: "exit 1"}}
+	queued := func() int {
+		n := 0
+		for _, j := range o.queue {
+			if j.kind == operator.TurnInvestigation {
+				n++
+			}
+		}
+		return n
+	}
+	o.Changed(engine.Event{Step: "ci", Status: engine.Failed, Loops: 1}, nil)
+	o.Investigate(gone, q)
+	o.Investigate(gone, q)
+	if n := queued(); n != 1 {
+		t.Fatalf("%d investigations of one failure", n)
+	}
+	o.Changed(engine.Event{Step: "ci", Status: engine.Failed, Loops: 1, Retry: 1}, nil)
+	o.Investigate(gone, q)
+	if n := queued(); n != 2 {
+		t.Errorf("%d investigations after the retry failed, want 2", n)
 	}
 }

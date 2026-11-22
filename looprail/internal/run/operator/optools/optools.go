@@ -14,6 +14,7 @@ package optools
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/scripting"
@@ -53,6 +55,7 @@ func New(ctx context.Context, runDir string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	folder.HideWith(kinds.HideEnv(operator.SecretNames(os.Getenv(operator.SecretsEnv))))
 	st, err := rundir.Read(abs)
 	if err != nil {
 		return nil, fmt.Errorf("run record: %w", err)
