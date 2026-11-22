@@ -203,6 +203,14 @@ func OnAt(t testing.TB, url string) {
 	SetSendTimeout(t, SendTimeout)
 }
 
+// Terminal makes the notice take w, and only w, for a terminal until the
+// test ends, so a test can see the notice a person would.
+func Terminal(t testing.TB, w io.Writer) {
+	t.Helper()
+	telemetry.SetTerminalForTest(func(x io.Writer) bool { return x == w })
+	t.Cleanup(telemetry.ResetForTest)
+}
+
 // SetSendTimeout bounds each send of the test, and of the test binaries it
 // runs again as the CLI, to d.
 func SetSendTimeout(t testing.TB, d time.Duration) {

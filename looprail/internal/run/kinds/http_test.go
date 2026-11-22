@@ -199,3 +199,50 @@ func TestAnHTTPRowFailsOverToANewSession(t *testing.T) {
 		t.Errorf("the failure went to the old session: %v", prev)
 	}
 }
+
+// commandcodeCoder is ollamaCoder's row on commandcode, posting to endpoint.
+func commandcodeCoder(endpoint string) string {
+	return strings.Replace(fmt.Sprintf(ollamaCoder, endpoint), `provider = "ollama"`, `provider = "commandcode"`, 1)
+}
+
+func refusingChat(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestAProviderLimitIsTheLimitedOutcome: Command Code's 403
+// upgrade_required and any 429 end the step limited, with the provider's
+// message in its error; another refusal is a plain failure.
+func TestAProviderLimitIsTheLimitedOutcome(t *testing.T) {
+	t.Setenv("COMMAND_CODE_API_KEY", "sk-cc")
+	const plan = "You're on the Go plan, which has no API access. Upgrade to GOAT or higher to use the API."
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    string
+		want    string
+		outcome string
+	}{
+		{"403 upgrade_required", http.StatusForbidden, `{"error":{"message":"` + plan + `","type":"permission_error","code":"upgrade_required"}}`, "commandcode refused the request: Forbidden: " + plan + " (upgrade_required)", engine.Limited},
+		{"429", http.StatusTooManyRequests, `{"error":{"message":"Rate limit exceeded.","type":"rate_limit_error"}}`, "commandcode refused the request: Too Many Requests: Rate limit exceeded. (rate_limit_error)", engine.Limited},
+		{"422 cmd_zdr_no_providers", http.StatusUnprocessableEntity, `{"error":{"message":"No zero data retention provider serves this model.","code":"cmd_zdr_no_providers"}}`, "commandcode answered 422 Unprocessable Entity: No zero data retention provider serves this model. (cmd_zdr_no_providers)", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := refusingChat(t, tc.status, tc.body)
+			r := runAgents(t, commandcodeCoder(srv.URL+"/v1")+namedCode, nil)
+			st := r.st.get("code")
+			if st.Status != engine.Failed || st.Outcome != tc.outcome || !strings.Contains(st.Error, tc.want) {
+				t.Fatalf("%+v, want a failure with outcome %q and an error with %q\n%s", st, tc.outcome, tc.want, r.output)
+			}
+			if strings.Contains(st.Error, "POST") {
+				t.Errorf("the error dumps the request: %s", st.Error)
+			}
+		})
+	}
+}

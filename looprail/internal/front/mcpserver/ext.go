@@ -54,7 +54,7 @@ func (t *extTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 		return nil, err
 	}
 	c := &extConn{Connection: conn, h: t.h, extend: map[jsonrpc.ID]string{}, calls: map[jsonrpc.ID]context.CancelFunc{},
-		usage: newUsage(t.a, t.h.o.TelemetryEvery)}
+		usage: newUsage(t.a, t.h.o.TelemetryEvery, t.h.o.onTelemetryTick)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	return c, nil
 }
