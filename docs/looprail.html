@@ -2083,6 +2083,8 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
 <tr><td>Theme</td><td>The light and dark switch, as on <code>render --v2</code>&#39;s page.</td></tr>
 <tr><td>Controls</td><td>Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads <code>pausing</code>, then <code>paused</code>.</td></tr>
+<tr><td>Operator</td><td>With an <a href="#glossary-operator">operator</a>, a line under a stop holds its latest <a href="#glossary-note">note</a> on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked <code>operator</code>.</td></tr>
+<tr><td>Operator&#39;s response</td><td>Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a <a href="#glossary-fix-step">fix step</a>, the access it did not have and what else would help. The fix&#39;s command or brief is in a field you can edit, and Fix posts the answer <code>fix</code>, with the field&#39;s text as its text when you edited it.</td></tr>
 </tbody>
 </table></div>
 <p>How the controls differ from Ctrl-C:</p>
@@ -2091,6 +2093,14 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent&#39;s <a href="#glossary-harness">harness</a> is killed with no grace for <code>session/cancel</code>. looprail prints <code>looprail: a person killed the run</code> on stderr and exits with the run&#39;s exit code, as <a href="#exit-codes"><code>run</code></a> gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.</li>
 <li>Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.</li>
 <li>The controls also work from <code>status --web2</code> (see <a href="#watching-a-run">watching a run</a>), for a run another process runs.</li>
+</ul>
+<p>The operator&#39;s endpoints, each refused from elsewhere as an answer is:</p>
+<ul>
+<li><code>POST &lt;address&gt;ask</code> takes <code>{&#34;question&#34;: &#34;...&#34;}</code>, puts it to the operator and answers <code>{&#34;answer&#34;: &#34;...&#34;, &#34;path&#34;: &#34;...&#34;}</code>, <code>path</code> the <code>operator/answers/&lt;n&gt;.md</code> it was written to. It is status 400 with no question, and 409 when the page offers no ask.</li>
+<li><code>POST &lt;address&gt;reflect</code> takes <code>{}</code> and answers <code>{&#34;reflection&#34;: &#34;...&#34;, &#34;path&#34;: &#34;...&#34;}</code>. It is status 409 while the run goes, while a reflection runs, and with no operator.</li>
+<li><code>GET &lt;address&gt;note?step=&lt;name&gt;</code> answers the operator&#39;s latest note on the step, the run&#39;s with no step, as <code>{&#34;note&#34;: &#34;...&#34;, &#34;issues&#34;: [...]}</code>, read from <code>operator/notes.md</code>. It is status 404 when there is none.</li>
+<li>Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.</li>
+<li><code>status --web2</code> shows the notes, the operator&#39;s state and its responses from the run&#39;s record, and offers no ask and no Self-reflect.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#in-a-terminal"><span>Previous</span>In a terminal</a><a class="next" href="#from-an-agent"><span>Next</span>From an agent</a></nav>

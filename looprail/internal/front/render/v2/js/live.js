@@ -1,15 +1,20 @@
 // live.js is the core of the live V2 page: it follows the run's events from
 // events, beside the page, holds the run's state, paints the run bar and
 // the run folder, and posts answers to answer and a person's pause, resume
-// or kill to control. It paints no node, row,
-// request or card: the other live scripts do, through window.looprailLive,
+// or kill to control. It posts a question to the run's operator to ask
+// and a Self-reflect to reflect, and reads the operator's whole note on a
+// step from note. It paints no node, row, request or card: the other live scripts do, through window.looprailLive,
 // which is defined as this file is read, so they can register at once.
 //
 //   run()                 The run view: state, loop, dir, checkpoint, exit,
 //                         verdict, resume, changes, inputs, pause (pausing
 //                         or paused while a person has the run paused),
 //                         controls (whether the page may pause, resume and
-//                         kill the run) and control_note.
+//                         kill the run), control_note and operator: the
+//                         run's operator, with its state, error, note on
+//                         the run, ask (whether the page may ask it and,
+//                         once the run ended, have it reflect) and
+//                         reflecting.
 //   step(name)            The step view an event named, as checks[1]/probe.
 //   all()                 Every step view, in the order they arrived.
 //   executions(path)      The step views drawn at a page path, as
@@ -30,6 +35,14 @@
 //                         resolves to { status, body }. It never throws.
 //   control(action)       Posts { action } to control, as pause, resume or
 //                         kill, and resolves to { status, body }. It never
+//                         throws.
+//   ask(question)         Posts { question } to ask, and resolves to
+//                         { status, body }, body.answer the operator's.
+//   reflect()             Posts to reflect, and resolves to { status, body },
+//                         body.reflection the operator's.
+//   note(step)            Gets the operator's whole note on step, the run's
+//                         for '', and resolves to { status, body }, with
+//                         body.note and body.issues. None of the three
 //                         throws.
 //   answerAt(path, item)  Dispatches the cancellable looprail-answer on
 //                         document with { path, item }, for the script that
@@ -183,6 +196,14 @@
     touch(v.path);
   }
 
+  // noted puts the operator's latest note on a step on its view.
+  function noted(name, note) {
+    var v = steps.get(name);
+    if (!v) return;
+    v.note = note;
+    touch(v.path);
+  }
+
   function addRequest(r) {
     var had = open.get(r.id);
     open.set(r.id, r);
@@ -253,6 +274,7 @@
       case 'snapshot': snapshot(m); break;
       case 'step': if (m.step) keep(m.step); break;
       case 'live': live(m.name, m.line); break;
+      case 'note': noted(m.name, m.note); break;
       case 'request': if (m.request) addRequest(m.request); break;
       case 'closed': closeRequest(m.id); break;
       case 'limits': limits = m.limits || {}; repaint(); break;
@@ -358,6 +380,19 @@
 
   function control(action) { return post('control', { action: action }, action); }
 
+  function ask(question) { return post('ask', { question: question }, 'question'); }
+
+  function reflect() { return post('reflect', {}, 'Self-reflect'); }
+
+  function note(step) {
+    return Promise.resolve()
+      .then(function () { return fetch('note?step=' + encodeURIComponent(step)); })
+      .then(function (res) {
+        return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
+      })
+      .catch(function (e) { return { status: 0, body: { error: 'Could not read the note: ' + e } }; });
+  }
+
   function answerAt(path, item) {
     return !document.dispatchEvent(new CustomEvent('looprail-answer', { cancelable: true, detail: { path: path, item: item } }));
   }
@@ -375,6 +410,9 @@
     onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },
     answer: answer,
     control: control,
+    ask: ask,
+    reflect: reflect,
+    note: note,
     answerAt: answerAt,
     says: says,
     again: again,
