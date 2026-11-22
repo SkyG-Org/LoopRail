@@ -498,7 +498,8 @@ def "test every command is nested under its use and no flat name is left" [] {
 
 # A gh on PATH that answers from the files in DIR and records every call in
 # DIR/calls: run list from list-<branch>.json, run view from view-<id>.json or
-# log.txt, and workflow run by copying dispatch-<branch>.json over the list.
+# log.txt, and workflow run by copying dispatch-<branch>.json over the list and
+# printing the new run's URL, as gh does.
 def fake-gh [dir: path] {
   let script = '#!/bin/sh
 echo "$*" >> "$FAKE_GH/calls"
@@ -506,7 +507,7 @@ arg() { echo "$*" | sed "s/.*$1 \\([^ ]*\\).*/\\1/" | tr / -; }
 case "$1 $2" in
   "run list") cat "$FAKE_GH/list-$(arg --branch "$@").json" 2>/dev/null || echo "[]" ;;
   "run view") case "$*" in *--log-failed*) cat "$FAKE_GH/log.txt" ;; *) cat "$FAKE_GH/view-$3.json" ;; esac ;;
-  "workflow run") b=$(arg --ref "$@"); cp "$FAKE_GH/dispatch-$b.json" "$FAKE_GH/list-$b.json" ;;
+  "workflow run") b=$(arg --ref "$@"); cp "$FAKE_GH/dispatch-$b.json" "$FAKE_GH/list-$b.json"; echo "https://github.com/o/r/actions/runs/dispatched" ;;
   *) echo "unexpected gh $*" >&2; exit 3 ;;
 esac
 '
@@ -552,7 +553,9 @@ def "test ci check names a fix only for a red run and diagnose prefers the failu
   rm --recursive --force $dir
 }
 
-def "test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict" [] {
+# A repo with an origin, on the branch fix/ci/abcdef1 pushed to it with one
+# commit beyond main: { top, origin, sha }.
+def ci-branch [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   ^git clone -q --bare $top $origin
@@ -561,7 +564,30 @@ def "test ci run reports a red run as problems and fails when it cannot tell, an
   "fixed\n" | save --force ($top | path join file.txt)
   ^git -C $top commit -q -am fix
   ^git -C $top push -q origin fix/ci/abcdef1:refs/heads/fix/ci/abcdef1
-  let sha = ^git -C $top rev-parse HEAD | str trim
+  { top: $top, origin: $origin, sha: (^git -C $top rev-parse HEAD | str trim) }
+}
+
+def "test ci run prints only its JSON on stdout and what gh prints on stderr" [] {
+  let branch = ci-branch
+  let sha = $branch.sha
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  [(gh-run 7 $sha "success" --status "queued")] | to json | save ($dir | path join dispatch-fix-ci-abcdef1.json)
+  gh-run 7 $sha "success" --jobs [{ name: "checks", status: "completed", conclusion: "success" }] | to json | save ($dir | path join view-7.json)
+  let main = $looprail_dev | path join main.nu
+  let run = with-gh $dir { cd $branch.top; ^nu --no-config-file $main ci run fix/ci/abcdef1 --interval 0sec | complete }
+  assert equal $run.exit_code 0 $run.stderr
+  assert ("workflow run main-checks.yml --ref fix/ci/abcdef1" in (open --raw ($dir | path join calls) | lines)) "the workflow was not dispatched"
+  assert equal ($run.stdout | lines) [({ run: "https://ci/7", problems: "" } | to json --raw)] "ci run's stdout holds more than its JSON"
+  assert str contains $run.stderr "https://github.com/o/r/actions/runs/dispatched"
+  rm --recursive --force $branch.top $branch.origin $dir
+}
+
+def "test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict" [] {
+  let branch = ci-branch
+  let top = $branch.top
+  let origin = $branch.origin
+  let sha = $branch.sha
   let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
   fake-gh $dir
   let passed = [{ name: "checks", status: "completed", conclusion: "success" }]
@@ -618,6 +644,7 @@ def main [] {
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
     { name: "ci check names a fix only for a red run and diagnose prefers the failure of the branch", run: { test ci check names a fix only for a red run and diagnose prefers the failure of the branch } }
+    { name: "ci run prints only its JSON on stdout and what gh prints on stderr", run: { test ci run prints only its JSON on stdout and what gh prints on stderr } }
     { name: "ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict", run: { test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict } }
   ]
   let failed = $tests | each {|t|
