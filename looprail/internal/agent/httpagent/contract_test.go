@@ -17,6 +17,7 @@ import (
 	"github.com/openai/openai-go"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
 )
 
 const chatPath = "/v1/chat/completions"
@@ -57,6 +58,23 @@ func fixtureServer(t *testing.T, reply []byte) (*httptest.Server, <-chan capture
 	}))
 	t.Cleanup(srv.Close)
 	return srv, got
+}
+
+// received waits for the next request the fixture server got. The server
+// records every request, the ones it answers 404 too, so a test that never
+// reaches it fails with a message instead of hanging.
+func received(t *testing.T, got <-chan captured) captured {
+	t.Helper()
+	var c captured
+	waitfor.WaitFor(t, "the fixture server to get a request", func() bool {
+		select {
+		case c = <-got:
+			return true
+		default:
+			return false
+		}
+	})
+	return c
 }
 
 func noEnv(t *testing.T) func(string) (string, bool) {
@@ -167,7 +185,7 @@ func TestContractReadsEachFixture(t *testing.T) {
 			if turn.Usage != tc.usage {
 				t.Errorf("usage %+v, want %+v", turn.Usage, tc.usage)
 			}
-			req := <-got
+			req := received(t, got)
 			assertRequest(t, req, "m", asked)
 			if req.auth != tc.auth {
 				t.Errorf("Authorization %q, want %q", req.auth, tc.auth)
@@ -184,8 +202,8 @@ func TestContractSendsTheConversation(t *testing.T) {
 	s := start(t, Spec{Provider: "ollama", Model: "qwen2.5:0.5b", Endpoint: srv.URL + "/v1", Getenv: noEnv(t)})
 	first := reply(t, s)
 	reply(t, s)
-	assertRequest(t, <-got, "qwen2.5:0.5b", asked)
-	assertRequest(t, <-got, "qwen2.5:0.5b", []message{{Role: "user", Content: prompt}, {Role: "assistant", Content: first}, {Role: "user", Content: prompt}})
+	assertRequest(t, received(t, got), "qwen2.5:0.5b", asked)
+	assertRequest(t, received(t, got), "qwen2.5:0.5b", []message{{Role: "user", Content: prompt}, {Role: "assistant", Content: first}, {Role: "user", Content: prompt}})
 }
 
 func TestEachProviderHasItsDefaults(t *testing.T) {
@@ -230,7 +248,7 @@ func TestPromptFailsOnABrokenReply(t *testing.T) {
 			if turn, err := s.Prompt(context.Background(), prompt); err == nil {
 				t.Errorf("Prompt returned %q, want an error", turn.Text)
 			}
-			<-got
+			received(t, got)
 		})
 	}
 }
@@ -244,14 +262,14 @@ func TestAnEmptyReplyIsATurn(t *testing.T) {
 	if err != nil || turn.Text != "" || turn.Usage != (Usage{InputTokens: 5}) {
 		t.Errorf("Prompt gave %+v, %v; want an empty turn", turn, err)
 	}
-	<-got
+	received(t, got)
 }
 
 func TestPromptReportsTheStatus(t *testing.T) {
 	srv, got := fixtureServer(t, nil)
 	s := start(t, Spec{Provider: "ollama", Model: "m", Endpoint: srv.URL + "/v2", Getenv: noEnv(t)})
 	_, err := s.Prompt(context.Background(), prompt)
-	<-got
+	received(t, got)
 	var status *openai.Error
 	if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
 		t.Fatalf("err %v, want a 404 openai.Error", err)
