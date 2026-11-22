@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 const deprecatedWarning = "warning: step.hello.run is deprecated since 0.1.0 (LRP-0007); use a script\n"

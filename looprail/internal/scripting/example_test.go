@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/scripting"
+	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
 )
 
 func ExampleCompile() {

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // runInAnother starts looprail run --std on the looprail text in another process,

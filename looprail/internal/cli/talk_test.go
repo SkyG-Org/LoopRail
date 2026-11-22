@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // talkReply is what the fake coder says once its two turns of work are

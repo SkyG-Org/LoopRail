@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 const head = "[metadata]\nspec_version = \"0.1.0\"\nname = \"%s\"\n"

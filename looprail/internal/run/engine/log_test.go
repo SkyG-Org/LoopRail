@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
 // heardLogs runs the harness with each unit writing a record named after

@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/web"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 // controllable is a front end that offers a person the run's controls:

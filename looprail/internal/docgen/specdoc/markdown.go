@@ -8,10 +8,10 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
 )
 
 type renderer struct {

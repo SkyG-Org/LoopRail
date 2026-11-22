@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/systemone"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/systemone/systemonetest"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone/systemonetest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 const model = "jev-latest"

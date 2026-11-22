@@ -9,8 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // wait is Supervisor.Status with wait. While it waits, a request that

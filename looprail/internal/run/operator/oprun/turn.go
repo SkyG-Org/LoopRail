@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
 
 // The reasons a turn ran out of its budget.

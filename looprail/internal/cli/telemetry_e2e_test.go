@@ -19,11 +19,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // The telemetry end-to-end tests run whole commands against every kind of

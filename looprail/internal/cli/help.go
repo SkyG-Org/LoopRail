@@ -9,7 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 type command struct {

@@ -1,6 +1,6 @@
 ---
 name: looprail-codegen
-description: Use when a change to the LoopRail repo touches the looprail file format, its load rules, the --std protocol, the MCP tools, or the telemetry events. These files are generated, never edited by hand; this skill points to the doc that says which generator rewrites which.
+description: Use when a change to the Looprail repo touches the looprail file format, its load rules, the --std protocol, the MCP tools, or the telemetry events. These files are generated, never edited by hand; this skill points to the doc that says which generator rewrites which.
 ---
 
 # Generated files

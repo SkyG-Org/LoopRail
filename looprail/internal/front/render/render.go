@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"html/template"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // Version is set once at startup by the executable.

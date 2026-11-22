@@ -9,8 +9,8 @@ import (
 	"slices"
 	"syscall"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/nixshell"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 var errNixStdin = errors.New("looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell")

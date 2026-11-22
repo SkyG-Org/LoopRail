@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 func waitFile(t testing.TB, path string) {

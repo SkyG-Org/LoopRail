@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/httpagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/localagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/httpagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/localagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 const failedMarker = "A previous attempt at this step failed"

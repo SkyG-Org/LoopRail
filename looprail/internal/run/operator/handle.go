@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 )
 
 // Handle is what a front end holds on a run's operator.

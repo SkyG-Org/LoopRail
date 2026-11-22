@@ -29,7 +29,7 @@ const (
 	Key       = "70c685d238cc9ec7229e557a8de7b0d25527b1a402805251"
 	Website   = "2029b811-1b84-40f0-8bb9-dd904f2407a9"
 	Hostname  = "looprail"
-	DocsURL   = "https://github.com/SkyG-Org/LoopRail/blob/main/docs/telemetry.md"
+	DocsURL   = "https://github.com/SkyG-Org/Looprail/blob/main/docs/telemetry.md"
 )
 
 const (

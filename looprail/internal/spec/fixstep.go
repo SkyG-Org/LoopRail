@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 // FixStep is a fix step the operator proposed after the step failed failed,

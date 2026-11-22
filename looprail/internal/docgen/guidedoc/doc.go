@@ -12,12 +12,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/std"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
+	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
 const (
@@ -200,12 +200,11 @@ var starts = []lrinfo.Link{
 // bar are the top bar's links, there in every section.
 var bar = []lrinfo.Link{
 	{Label: "Quickstart", Href: "#quickstart"},
-	{Label: "Glossary", Href: "#glossary"},
 }
 
 // lead is the banner's first words: what a looprail is, in plain words. The
 // first paragraph of README.md's Summary says the same.
-const lead = "Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you! Enforcing every check and resume where it stopped."
+const lead = "Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Looprail is for you! Enforcing every check and resume where it stopped."
 
 // specGroup is the group of the contents a section of the file format goes
 // in: the load rules and the proposals fold away, as most readers want
@@ -354,8 +353,8 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 		}
 	}
 	page := lrinfo.Page(lrinfo.Doc{
-		Title:   "LoopRail guide",
-		Brand:   "LoopRail",
+		Title:   "Looprail guide",
+		Brand:   "Looprail",
 		Lead:    lead,
 		Icon:    icon,
 		Picture: icon,
@@ -541,7 +540,7 @@ func stateRows(states []mcpserver.State) string {
 }
 
 func messageCards(msgs []std.Message, dir string) string {
-	kind, flow := "Event", "LoopRail writes it to stdout"
+	kind, flow := "Event", "Looprail writes it to stdout"
 	if dir == "reply" {
 		kind, flow = "Reply", "you write it to stdin"
 	}

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/systemone"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 )
 
 // DefaultKey is the key a server accepts unless Options names another.

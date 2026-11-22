@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 )
 
 func TestParseSet(t *testing.T) {

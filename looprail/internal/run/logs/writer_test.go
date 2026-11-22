@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 func open(t *testing.T, dir string, observe func(Record), opts ...Option) *Log {

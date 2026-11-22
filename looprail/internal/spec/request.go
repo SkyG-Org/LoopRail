@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 // EnvNamespace starts a reference to a variable of looprail's own

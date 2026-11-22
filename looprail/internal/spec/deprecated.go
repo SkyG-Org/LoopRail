@@ -5,7 +5,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 )
 
 // Deprecated is why a field or kind is on its way out of the format: the

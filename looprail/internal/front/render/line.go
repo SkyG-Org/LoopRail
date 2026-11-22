@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // flow holds the steps and links that the Line draws.

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 // Decl declares an input or an output: its type and bounds.

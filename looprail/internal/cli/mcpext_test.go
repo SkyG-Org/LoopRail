@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/mcpserver"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
-	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
 // rawMCP speaks JSON-RPC lines to the server, as a client the SDK has no

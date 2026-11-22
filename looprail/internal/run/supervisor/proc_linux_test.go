@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // TestWaitKillsWhatTheChildLeftInItsGroup covers both orders of proc.wait:

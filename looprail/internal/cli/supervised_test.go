@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {

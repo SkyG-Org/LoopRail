@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
 )
 
 //go:embed pages

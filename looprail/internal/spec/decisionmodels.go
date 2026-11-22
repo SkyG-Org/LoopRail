@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 func (v *validator) decisionModels() {

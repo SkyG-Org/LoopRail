@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 type node struct {

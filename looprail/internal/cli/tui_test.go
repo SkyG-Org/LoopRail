@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/tui"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 )
 
 // terminal stands in for the terminal the TUI draws on.

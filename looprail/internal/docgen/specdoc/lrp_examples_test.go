@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 )
 
 var tomlBlockRe = regexp.MustCompile("(?s)```toml\n(.*?)```")

@@ -11,9 +11,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
-	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
+	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
 const (

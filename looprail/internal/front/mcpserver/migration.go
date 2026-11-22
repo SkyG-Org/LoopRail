@@ -13,10 +13,10 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/lrp"
-	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
 type migrationIn struct {

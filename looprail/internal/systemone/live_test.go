@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/systemone"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 )
 
 // unavailable skips the test for a reason that is not about the API, or fails

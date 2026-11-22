@@ -18,10 +18,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/nixshell"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 const missingNix = "Missing Nix installation but enable_nix is on"

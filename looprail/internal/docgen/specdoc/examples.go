@@ -654,7 +654,7 @@ env = {
 tool = "list_issues"
 arguments = {
   owner = "SkyG-Org",
-  repo = "LoopRail",
+  repo = "Looprail",
   state = "OPEN"
 }
 `,

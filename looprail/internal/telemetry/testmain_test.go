@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 // TestMain keeps telemetry off for every test that does not turn it on with

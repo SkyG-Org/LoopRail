@@ -1,6 +1,6 @@
 # stdio protocol
 
-<img src="../assets/looprails.svg" alt="LoopRail" width="160" align="right">
+<img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
 `looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail's own messages go to stderr.
 

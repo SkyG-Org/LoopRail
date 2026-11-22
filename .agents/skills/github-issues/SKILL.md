@@ -1,9 +1,9 @@
 ---
 name: github-issues
-description: File GitHub issues for SkyG-Org/LoopRail through the file-issue looprail, and write their bodies well. Use whenever a request is too big for a quick code run and must be turned into an issue for single-ticket or wave-tickets.
+description: File GitHub issues for SkyG-Org/Looprail through the file-issue looprail, and write their bodies well. Use whenever a request is too big for a quick code run and must be turned into an issue for single-ticket or wave-tickets.
 ---
 
-# GitHub issues for SkyG-Org/LoopRail
+# GitHub issues for SkyG-Org/Looprail
 
 A quick ask runs `code.toml` in a worktree from `worktree.toml`, with no issue. A request too big for that becomes a GitHub issue, which runs through `single-ticket`; several issues run through `wave-tickets`.
 
@@ -33,6 +33,6 @@ The effort and priority agents read only the title and body. So name the user-vi
 
 ## Always give the full link
 
-Whenever you report an issue to the human, whether a created issue, a related one or a list someone asked you to pull up, give its full link and its state, like `#14 (open) https://github.com/SkyG-Org/LoopRail/issues/14`. Never a bare number. For a pull request use `https://github.com/SkyG-Org/LoopRail/pull/<N>`. A list of issues is a list of links, one per line.
+Whenever you report an issue to the human, whether a created issue, a related one or a list someone asked you to pull up, give its full link and its state, like `#14 (open) https://github.com/SkyG-Org/Looprail/issues/14`. Never a bare number. For a pull request use `https://github.com/SkyG-Org/Looprail/pull/<N>`. A list of issues is a list of links, one per line.
 
 Only ever show **open** issues, unless the human names a closed one. When a closed issue really is the parent of the work, such as the merged PR a follow-up came from, say so in one line without making it a list entry.

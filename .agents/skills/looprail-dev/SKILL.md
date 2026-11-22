@@ -1,6 +1,6 @@
 ---
 name: looprail-dev
-description: Use when you need to format, lint, vet, staticcheck, test or regenerate files in the LoopRail repo. It covers the `looprail-dev` command that `nix develop` puts on the PATH, which wraps all of them.
+description: Use when you need to format, lint, vet, staticcheck, test or regenerate files in the Looprail repo. It covers the `looprail-dev` command that `nix develop` puts on the PATH, which wraps all of them.
 ---
 
 # Using `looprail-dev`

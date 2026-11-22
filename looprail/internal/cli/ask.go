@@ -6,9 +6,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/oprun"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 const askUsage = "looprail: usage: looprail ask [--project path] <run folder | run id> <question>"

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/oprun"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 const reflectUsage = "looprail: usage: looprail reflect [--project path] <run folder | run id>"

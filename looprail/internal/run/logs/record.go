@@ -28,7 +28,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 )
 
 // Version is the format version every record holds in v.

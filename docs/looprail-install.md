@@ -1,6 +1,6 @@
 # Installing looprail
 
-<img src="../assets/looprails.svg" alt="LoopRail" width="160" align="right">
+<img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
 This page covers getting the `looprail` binary and wiring it into a [harness](glossary.md#harness) so an agent can run looprails. Its commands are in [Command line](cli.md).
 
@@ -12,13 +12,13 @@ CI builds x86_64-linux. The other two platforms are the release assets.
 
 ### Latest release
 
-Install LoopRail in `~/.local/bin` on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your `PATH` to run `looprail` by name.
+Install Looprail in `~/.local/bin` on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your `PATH` to run `looprail` by name.
 
 ```sh
 curl -fsSL https://looprails.skyg.ca/install.sh | sh
 ```
 
-Download LoopRail for your platform below. We plan to open source LoopRail. For now, prebuilt binaries are available here.
+Download Looprail for your platform below. We plan to open source Looprail. For now, prebuilt binaries are available here.
 
 | System       | Binary                                                                       |
 | ------------ | ---------------------------------------------------------------------------- |
