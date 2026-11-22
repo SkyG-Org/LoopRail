@@ -82,13 +82,13 @@ type webRun struct {
 	done chan webResult
 }
 
-// startWeb runs run with flag, --web or --web2, and args, with no browser,
+// startWeb runs run with --web and args, with no browser,
 // and returns once the page is up.
-func startWeb(t *testing.T, ctx context.Context, flag string, args ...string) *webRun {
+func startWeb(t *testing.T, ctx context.Context, args ...string) *webRun {
 	t.Helper()
 	urls := make(chan string, 1)
 	r := &webRun{t: t, done: make(chan webResult, 1)}
-	opts, err := parseRunArgs(append([]string{flag}, args...), io.Discard)
+	opts, err := parseRunArgs(append([]string{"--web"}, args...), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,9 +103,9 @@ func startWeb(t *testing.T, ctx context.Context, flag string, args ...string) *w
 	select {
 	case r.url = <-urls:
 	case res := <-r.done:
-		t.Fatalf("run %s ended before serving: exit %d, stderr %s", flag, res.code, res.stderr)
+		t.Fatalf("run --web ended before serving: exit %d, stderr %s", res.code, res.stderr)
 	case <-time.After(30 * time.Second):
-		t.Fatalf("run %s never served the page", flag)
+		t.Fatal("run --web never served the page")
 	}
 	return r
 }
@@ -261,7 +261,7 @@ func runIsDone(m map[string]any) bool {
 func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	t.Skip("flaky: the answer POST is reset by the server; tracked in #637")
 	wf := writeWebLooprail(t)
-	r := startWeb(t, context.Background(), "--web", "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, context.Background(), "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	if !strings.HasPrefix(r.url, "http://127.0.0.1:") {
 		t.Errorf("url %q", r.url)
 	}
@@ -339,12 +339,6 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 // whose second asks, and returns once the question is open.
 func waitingRun(t *testing.T, ctx context.Context) (*webRun, map[string]any) {
 	t.Helper()
-	return waitingRunOn(t, ctx, "--web")
-}
-
-// waitingRunOn is waitingRun with flag, --web or --web2.
-func waitingRunOn(t *testing.T, ctx context.Context, flag string) (*webRun, map[string]any) {
-	t.Helper()
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"
@@ -361,7 +355,7 @@ description = "Asks."
 needs = ["first"]
 ask = "Go on?"
 `)
-	r := startWeb(t, ctx, flag, "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, ctx, "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	q := follow(t, r.url).findRequest(t, "question")
 	return r, q
 }
@@ -465,11 +459,8 @@ func TestWebUsage(t *testing.T) {
 		want string
 	}{
 		{[]string{"run", "--web", "--std", "wf.toml"}, "pass --web or --std, not both"},
-		{[]string{"run", "--web2", "--web", "wf.toml"}, "pass --web or --web2, not both"},
-		{[]string{"run", "--web2", "--std", "wf.toml"}, "pass --web2 or --std, not both"},
-		{[]string{"run", "--addr", "8080", "wf.toml"}, "--addr goes with --web or --web2"},
+		{[]string{"run", "--addr", "8080", "wf.toml"}, "--addr goes with --web"},
 		{[]string{"run", "--web", "--addr", "0.0.0.0:8080", "wf.toml"}, "is not a loopback address"},
-		{[]string{"run", "--web2", "--addr", "0.0.0.0:8080", "wf.toml"}, "is not a loopback address"},
 	} {
 		var stderr bytes.Buffer
 		code := Run(context.Background(), c.args, strings.NewReader(""), io.Discard, &stderr)
@@ -492,44 +483,35 @@ func TestWebAddr(t *testing.T) {
 	}
 }
 
-// run --web serves the classic page and run --web2 the V2 one; each sends a
-// snapshot and shows where the run is.
 func TestWebShowsWhereTheRunIs(t *testing.T) {
-	for _, c := range []struct{ flag, foot, not string }{
-		{"--web", "Served by looprail run --web from", "Served by looprail run --web2"},
-		{"--web2", "Served by looprail run --web2 from", "Served by looprail run --web from"},
-	} {
-		t.Run(c.flag, func(t *testing.T) {
-			r, q := waitingRunOn(t, context.Background(), c.flag)
-			resp, err := http.Get(r.url)
-			if err != nil {
-				t.Fatal(err)
-			}
-			page, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
-				t.Errorf("the page has no place for the run folder and checkpoint")
-			}
-			if !bytes.Contains(page, []byte(c.foot)) || bytes.Contains(page, []byte(c.not)) {
-				t.Errorf("the page is not the one %s serves", c.flag)
-			}
-			snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-			run := snap["run"].(map[string]any)
-			dir, _ := run["dir"].(string)
-			if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
-				t.Errorf("snapshot run %v", run)
-			}
-			r.post(map[string]any{"id": q["id"], "text": "yes"})
-			if res := r.exit(); res.code != 0 {
-				t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
-			}
-		})
+	r, q := waitingRun(t, context.Background())
+	resp, err := http.Get(r.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
+		t.Errorf("the page has no place for the run folder and checkpoint")
+	}
+	if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-toggle"`)) {
+		t.Error("run --web did not serve the live Line page")
+	}
+	snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	run := snap["run"].(map[string]any)
+	dir, _ := run["dir"].(string)
+	if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
+		t.Errorf("snapshot run %v", run)
+	}
+	r.post(map[string]any{"id": q["id"], "text": "yes"})
+	if res := r.exit(); res.code != 0 {
+		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
 	}
 }
 
-// run --web2's Setup view shows the limits the run resolved, --limit
+// run --web's Setup view shows the limits the run resolved, --limit
 // first, and the home's kind limits, and the page hears each key's slots.
-func TestWeb2SetupShowsTheLimitsTheRunUses(t *testing.T) {
+func TestWebSetupShowsTheLimitsTheRunUses(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"
@@ -549,7 +531,7 @@ description = "Asks."
 needs = ["first"]
 ask = "Go on?"
 `)
-	r := startWeb(t, context.Background(), "--web2", "--limit", "shell=2", "--kind-limit", "agent=7", "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, context.Background(), "--limit", "shell=2", "--kind-limit", "agent=7", "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	ev := follow(t, r.url)
 	q := ev.findRequest(t, "question")
 	resp, err := http.Get(r.url)
@@ -578,7 +560,7 @@ ask = "Go on?"
 	}
 }
 
-func TestWeb2ServesOnTheAddrGiven(t *testing.T) {
+func TestWebServesOnTheAddrGiven(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -595,7 +577,7 @@ kind = "shell"
 description = "Passes."
 run = ["true"]
 `)
-	r := startWeb(t, context.Background(), "--web2", "--addr", port, "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, context.Background(), "--addr", port, "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	if want := "http://127.0.0.1:" + port + "/"; !strings.HasPrefix(r.url, want) {
 		t.Errorf("served at %s, want %s...", r.url, want)
 	}

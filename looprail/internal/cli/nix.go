@@ -39,7 +39,7 @@ func (o runOptions) readLooprail(stdin io.Reader) ([]byte, spec.Source, error) {
 // signals, the standard streams and the exit code. A looprail that cannot be
 // read or parsed is left for the run to report.
 func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
-	if fromStdin(opts.path) && !opts.std && !opts.served() {
+	if fromStdin(opts.path) && !opts.std && !opts.web {
 		return nil
 	}
 	data, src, err := readLooprail(opts.path, stdin)

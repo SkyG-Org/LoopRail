@@ -30,13 +30,12 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	fs := newFlags("render", stderr)
 	out := fs.String("out", "", "`file` write the page here and open nothing")
 	raw := fs.Bool("raw", false, "print the page to stdout and open nothing")
-	v2 := fs.Bool("v2", false, "draw the new design: a shape per step kind, a Line view, a looprail chooser and a light and dark theme")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 1 {
-		fmt.Fprintln(stderr, "looprail: render takes one looprail file or folder: looprail render [--v2] [--raw | --out file] [looprail|folder]")
+		fmt.Fprintln(stderr, "looprail: render takes one looprail file or folder: looprail render [--raw | --out file] [looprail|folder]")
 		return 2
 	}
 	if *raw && *out != "" {
@@ -47,14 +46,10 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	if len(pos) == 1 {
 		target = pos[0]
 	} else if st, err := os.Stat(target); err != nil || !st.IsDir() {
-		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder: looprail render [--v2] [--raw | --out file] [looprail|folder]\n", target)
+		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder: looprail render [--raw | --out file] [looprail|folder]\n", target)
 		return 2
 	}
-	design := render.Classic
-	if *v2 {
-		design = render.V2
-	}
-	page, name, code := buildPage(target, design, stderr)
+	page, name, code := buildPage(target, stderr)
 	if page == nil {
 		return code
 	}
@@ -98,16 +93,16 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 // buildPage renders a file, or every looprail file of a folder, and names
 // the page. The page can be stdout, so the errors validate prints go to
 // stderr.
-func buildPage(target string, design render.Design, stderr io.Writer) ([]byte, string, int) {
+func buildPage(target string, stderr io.Writer) ([]byte, string, int) {
 	if st, err := os.Stat(target); err == nil && st.IsDir() {
-		return buildFolder(target, design, stderr)
+		return buildFolder(target, stderr)
 	}
 	f, v := catalog.Load(target, ".")
 	if !v.Valid {
 		io.WriteString(stderr, v.Text())
 		return nil, "", 2
 	}
-	page, err := design.HTML(f)
+	page, err := render.HTML(f)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return nil, "", 1
@@ -117,7 +112,7 @@ func buildPage(target string, design render.Design, stderr io.Writer) ([]byte, s
 
 // buildFolder renders the looprails that load and lists the others with
 // their errors, so one broken file does not hide the rest.
-func buildFolder(dir string, design render.Design, stderr io.Writer) ([]byte, string, int) {
+func buildFolder(dir string, stderr io.Writer) ([]byte, string, int) {
 	files, err := catalog.Files(dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -143,7 +138,7 @@ func buildFolder(dir string, design render.Design, stderr io.Writer) ([]byte, st
 		fmt.Fprintf(stderr, "looprail: no looprail file in %s loads\n", dir)
 		return nil, "", 2
 	}
-	page, err := design.Folder(dir, ".", entries)
+	page, err := render.Folder(dir, ".", entries)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return nil, "", 1

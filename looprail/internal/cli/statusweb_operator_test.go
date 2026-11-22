@@ -8,10 +8,10 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 )
 
-// status --web2 on a run folder whose operator wrote a note and responded
+// status --web on a run folder whose operator wrote a note and responded
 // to a failure shows both, from the record, and offers no ask and no
 // reflect.
-func TestStatusWeb2ShowsTheOperatorsNotesAndResponses(t *testing.T) {
+func TestStatusWebShowsTheOperatorsNotesAndResponses(t *testing.T) {
 	parent, _, dir := openStatusRun(t)
 	parent.set("build", engine.Failed, nil)
 	parent.rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStarted})
@@ -23,7 +23,7 @@ func TestStatusWeb2ShowsTheOperatorsNotesAndResponses(t *testing.T) {
 		Recommended: &engine.Recommendation{Choice: engine.ActionRetry}, Fix: &engine.FixProposal{Number: 1, Kind: "shell", Commands: []string{"cp a b"}}}}
 	parent.rec.Revise(q)
 
-	r := startStatusWeb(t, nil, "--web2", dir)
+	r := startStatusWeb(t, nil, dir)
 	snap := snapshotOf(t, r.url)
 	if note := snapshotSteps(snap)["build"]["note"]; note != "build failed: a fixture is missing." {
 		t.Errorf("build's note on the status page is %v", note)

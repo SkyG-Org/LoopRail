@@ -16,11 +16,10 @@ type Event interface{ event() string }
 type Via string
 
 const (
-	ViaMCP  Via = "mcp"
-	ViaTUI  Via = "tui"
-	ViaWeb  Via = "web"
-	ViaWeb2 Via = "web2"
-	ViaStd  Via = "std"
+	ViaMCP Via = "mcp"
+	ViaTUI Via = "tui"
+	ViaWeb Via = "web"
+	ViaStd Via = "std"
 )
 
 // Mode says whether a run started fresh or continued a checkpoint.
@@ -66,7 +65,7 @@ const (
 )
 
 func (v Via) valid() bool {
-	return slices.Contains([]Via{ViaMCP, ViaTUI, ViaWeb, ViaWeb2, ViaStd}, v)
+	return slices.Contains([]Via{ViaMCP, ViaTUI, ViaWeb, ViaStd}, v)
 }
 
 func (m Mode) valid() bool { return m == ModeFresh || m == ModeContinue }
@@ -114,7 +113,7 @@ type CommandEvent struct {
 
 // RunEndEvent is sent when a top-level run ends.
 type RunEndEvent struct {
-	Via            Via            `json:"via" desc:"How the run was driven: mcp, tui, web, web2 or std."`
+	Via            Via            `json:"via" desc:"How the run was driven: mcp, tui, web or std."`
 	Mode           Mode           `json:"mode" desc:"fresh, or continue for a run resumed from its checkpoint."`
 	Outcome        Outcome        `json:"outcome" desc:"passed, failed, cancelled, interrupted or not_started."`
 	Exit           int            `json:"exit" desc:"The run's exit code."`

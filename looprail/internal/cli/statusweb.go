@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/web"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
@@ -21,14 +20,10 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
-// statusWeb serves run --web's page, drawn in design, for the run in dir,
-// fed from its record and the logs of it and its looprail steps' runs, until
-// the run ends. It never answers what the run asks: the V2 page shows a
-// question where the run page does, marked to be answered where the run was
-// started, and the classic page as a line under its step. While a looprail
-// process holds the run's folder, the page may pause, resume and kill the
-// run through rundir.Control.
-func statusWeb(ctx context.Context, dir, project, addr string, design render.Design, stderr io.Writer, h webHooks, poll time.Duration) int {
+// statusWeb follows the run in dir using its record and its nested runs' logs.
+// Questions are answered where the run started. While a process holds the run
+// folder, the page can pause, resume or kill the run through rundir.Control.
+func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer, h webHooks, poll time.Duration) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -44,11 +39,11 @@ func statusWeb(ctx context.Context, dir, project, addr string, design render.Des
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	return serveWeb(ctx, design, addr, "follow the run", stderr, h, func(w *web.Web) int {
+	return serveWeb(ctx, addr, "follow the run", stderr, h, func(w *web.Web) int {
 		// What the run wrote so far goes in before the page is up, so its
 		// first snapshot holds it.
 		w.Located(dir)
-		fd := newFeed(w, dir, design)
+		fd := newFeed(w, dir)
 		fd.poll(dir)
 		w.SetChanges(st.Changes)
 		w.SetOperatorState(st.Operator)
@@ -142,14 +137,13 @@ func loadRecorded(st rundir.State, base string) (*spec.File, error) {
 // feed hands each record of a run folder and of its looprail steps' runs
 // to the page, in order and once: to its trail, a step record as the step's
 // event, a question and its answer as a request the page shows but cannot
-// answer, or as live lines when asks is not set, what the operator did as
+// answer, what the operator did as
 // its event, and any other as the live line engine.LiveOf maps it to. A
 // revised question replaces the one of the same id, so the page shows the
 // operator's response.
 type feed struct {
 	w        *web.Web
 	follower *logs.Follower
-	asks     bool
 	// lists are the for_each lists the page was given, by step, so a list
 	// read again from the record is the same list until its loop changes.
 	lists  map[string]list
@@ -161,8 +155,8 @@ type list struct {
 	each  []any
 }
 
-func newFeed(w *web.Web, dir string, design render.Design) *feed {
-	return &feed{w: w, follower: logs.NewFollower(dir), asks: design == render.V2, lists: map[string]list{}}
+func newFeed(w *web.Web, dir string) *feed {
+	return &feed{w: w, follower: logs.NewFollower(dir), lists: map[string]list{}}
 }
 
 // poll feeds the records written since the last poll of the run folder
@@ -184,24 +178,24 @@ func (fd *feed) poll(dir string) {
 		if r.Step == "" {
 			continue
 		}
-		switch {
-		case r.Kind == logs.KindStep:
+		switch r.Kind {
+		case logs.KindStep:
 			fd.step(r, states[r.Step])
-		case fd.asks && r.Kind == logs.KindQuestion:
+		case logs.KindQuestion:
 			fd.question(r)
-		case fd.asks && r.Kind == logs.KindAnswer:
+		case logs.KindAnswer:
 			var d logs.AnswerData
 			if json.Unmarshal(r.Data, &d) == nil {
 				fd.w.Answered(r.Step + " " + d.ID)
 			}
-		case r.Kind == logs.KindOutput:
+		case logs.KindOutput:
 			// The run page hears a command's output a line at a time, as
 			// it comes, and a record holds a piece of it.
 			for line := range strings.Lines(r.Text) {
 				fd.w.Live(r.Step, r.Item, engine.LiveLog, strings.TrimRight(line, "\r\n"))
 			}
 		default:
-			if kind, text, ok := liveOf(r); ok {
+			if kind, text, ok := engine.LiveOf(r); ok {
 				fd.w.Live(r.Step, r.Item, kind, text)
 			}
 		}
@@ -292,19 +286,6 @@ func (fd *feed) step(r logs.Record, st *engine.StepState) {
 		ev.Kind, ev.Files = st.Kind, st.Files
 	}
 	fd.w.ChildChanged(ev, st)
-}
-
-// liveOf is the live line run --web shows for r under its step, false for a
-// record it shows none for. A page that cannot show a question as a request
-// shows it, and its answer, as a line.
-func liveOf(r logs.Record) (engine.LiveKind, string, bool) {
-	switch r.Kind {
-	case logs.KindQuestion:
-		return engine.LiveLog, "asks: " + r.Text + " (answer it where the run was started)", true
-	case logs.KindAnswer:
-		return engine.LiveLog, "answered: " + r.Text, true
-	}
-	return engine.LiveOf(r)
 }
 
 func tokensOf(t *logs.Tokens) *engine.Tokens {

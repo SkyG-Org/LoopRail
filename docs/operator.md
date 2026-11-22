@@ -96,7 +96,7 @@ Once a run has ended, whatever its outcome, the operator can reflect on it. It t
 
 Every answer and reflection is a file in the run folder first. Each mode only shows it, so nothing needs git or GitHub.
 
-| What | Terminal | Browser (`--web2`) | `--std` and MCP |
+| What | Terminal | Browser (`--web`) | `--std` and MCP |
 | ---- | -------- | ------------------ | --------------- |
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
 | The response to a failure | Under the question, above the choices. | A panel under the question. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
@@ -105,7 +105,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | Self-reflect | `r` once the run ended. | An action once the run ended. | `looprail reflect`, MCP `reflect`. |
 
 - With no terminal, a line that starts with `?` is a question to the operator and never an answer.
-- `status --web2` shows the notes, the operator's state and its responses, and offers no ask and no Self-reflect.
+- `status --web` shows the notes, the operator's state and its responses, and offers no ask and no Self-reflect.
 - On `--std` the operator's work is `operator` events, and [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
 
 ## Its budget and its slot

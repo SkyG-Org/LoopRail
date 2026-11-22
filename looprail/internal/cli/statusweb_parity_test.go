@@ -76,8 +76,8 @@ ask = "Ship it?"
 	return wf
 }
 
-// parity is one run under run --web2, waiting at its question, followed by
-// status --web2 from its folder.
+// parity is one run under run --web, waiting at its question, followed by
+// status --web from its folder.
 type parity struct {
 	run        *webRun
 	runPage    *pageEvents
@@ -89,10 +89,10 @@ type parity struct {
 func startParity(t *testing.T) *parity {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "run")
-	p := &parity{run: startWeb(t, context.Background(), "--web2", "--dir", dir, writeParityLooprail(t))}
+	p := &parity{run: startWeb(t, context.Background(), "--dir", dir, writeParityLooprail(t))}
 	p.runPage = follow(t, p.run.url)
 	p.question = p.runPage.findRequest(t, "question")
-	p.status = startStatusWeb(t, nil, "--web2", dir)
+	p.status = startStatusWeb(t, nil, dir)
 	p.statusPage = follow(t, p.status.url)
 	p.statusPage.findRequest(t, "question")
 	return p
@@ -103,7 +103,7 @@ func snapshotOf(t *testing.T, page string) map[string]any {
 	return follow(t, page).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 }
 
-// TestStatusWeb2ShowsWhatRunWeb2Shows follows one run on both pages and
+// TestStatusWebShowsWhatRunWebShows follows one run on both pages and
 // compares what each holds: the run, every step with its outputs, tokens,
 // files, item labels and live lines, the question, the limits and the
 // records the trail and the notes are drawn from. The pages differ only in
@@ -112,7 +112,7 @@ func snapshotOf(t *testing.T, page string) map[string]any {
 // Their trails, the lines the episodes and the notes are drawn from, must
 // end the same way.
 // The question is answered only where the run was started.
-func TestStatusWeb2ShowsWhatRunWeb2Shows(t *testing.T) {
+func TestStatusWebShowsWhatRunWebShows(t *testing.T) {
 	p := startParity(t)
 	runSnap, statusSnap := snapshotOf(t, p.run.url), snapshotOf(t, p.status.url)
 	records := searchRecords(t, p.run.url)
@@ -399,15 +399,15 @@ func differ(path string, a, b any, diffs *[]string) {
 	}
 }
 
-// TestStatusWeb2ShowsAFailureAsRunWeb2Does follows a run that stops on a
+// TestStatusWebShowsAFailureAsRunWebDoes follows a run that stops on a
 // failed step on both pages: the status page's failure question carries all
 // the run page's does, its error, the end of its output and its log folder,
 // marked to be answered where the run was started.
-func TestStatusWeb2ShowsAFailureAsRunWeb2Does(t *testing.T) {
+func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
-	run := startWeb(t, context.Background(), "--web2", "--dir", dir, writeLooprail(t, failingLooprail))
+	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
 	asked := follow(t, run.url).findRequest(t, "question")
-	status := startStatusWeb(t, nil, "--web2", dir)
+	status := startStatusWeb(t, nil, dir)
 	got := follow(t, status.url).findRequest(t, "question")
 	f, _ := got["failure"].(map[string]any)
 	if got["elsewhere"] != true || f["output"] != "FAIL TestLogin" || f["log"] != filepath.Join(dir, "logs", "0001", "ci~1") ||
@@ -425,12 +425,12 @@ func TestStatusWeb2ShowsAFailureAsRunWeb2Does(t *testing.T) {
 	}
 }
 
-// TestStatusWeb2PageDrawsTheRun loads the V2 page status --web2 serves in a
+// TestStatusWebPageDrawsTheRun loads the V2 page status --web serves in a
 // headless browser, fed the snapshot and the records it gives for a run
 // that asks, and checks with testdata/v2-status.js that it draws the
 // episodes, the notes, the for_each items by name and the question marked
 // to be answered where the run was started.
-func TestStatusWeb2PageDrawsTheRun(t *testing.T) {
+func TestStatusWebPageDrawsTheRun(t *testing.T) {
 	browser := chromium(t)
 	p := startParity(t)
 	drawStatus(t, browser, p.status.url, "testdata/v2-status.js")
@@ -440,17 +440,17 @@ func TestStatusWeb2PageDrawsTheRun(t *testing.T) {
 	}
 }
 
-// TestStatusWeb2PageDrawsAFailure loads the V2 page status --web2 serves
+// TestStatusWebPageDrawsAFailure loads the V2 page status --web serves
 // for a run that stops on a failed step, and checks with
 // testdata/v2-status-failure.js that its card shows the failure whole, with
 // no way to answer it, and that the step's button shows the card instead of
 // opening the failure modal.
-func TestStatusWeb2PageDrawsAFailure(t *testing.T) {
+func TestStatusWebPageDrawsAFailure(t *testing.T) {
 	browser := chromium(t)
 	dir := filepath.Join(t.TempDir(), "run")
-	run := startWeb(t, context.Background(), "--web2", "--dir", dir, writeLooprail(t, failingLooprail))
+	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
 	asked := follow(t, run.url).findRequest(t, "question")
-	status := startStatusWeb(t, nil, "--web2", dir)
+	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
 	drawStatus(t, browser, status.url, "testdata/v2-status-failure.js")
 	run.post(map[string]any{"id": asked["id"], "action": "skip"})
@@ -471,7 +471,7 @@ func chromium(t *testing.T) string {
 	return browser
 }
 
-// drawStatus loads the page status --web2 serves at url in browser, fed its
+// drawStatus loads the page status --web serves at url in browser, fed its
 // snapshot as window.statusFed.snapshot and its records, oldest first, as
 // window.statusFed.records, and fails unless script's checks pass.
 func drawStatus(t *testing.T, browser, url, script string) {

@@ -44,11 +44,11 @@ shell = [{
 }]
 web = [
   {
-    run = "^(TestV2|TestClassicPageIsUnchanged)",
+    run = "^TestV2",
     packages = ["./internal/front/render"]
   },
   {
-    run = "^TestRenderV2",
+    run = "^(TestRenderV2|TestWebShowsWhereTheRunIs|TestStatusWebPageDraws)",
     packages = ["./internal/cli"]
   },
 ]

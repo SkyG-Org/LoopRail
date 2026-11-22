@@ -42,7 +42,7 @@ The notice says that looprail collects anonymous usage data, how to turn it off,
 
 - "Once" is `notice_shown` in `config.json`, set before the notice prints, so a home it cannot write to never prints it.
 - `/dev/null` does not count as a terminal.
-- It never prints under `run --std`, `--web`, `--web2` or `mcp`, nor for any other command.
+- It never prints under `run --std`, `--web` or `mcp`, nor for any other command.
 
 ## Events
 
@@ -90,7 +90,7 @@ A top-level run ends.
 
 | Field | Type | What |
 | --- | --- | --- |
-| `via` | enum | How the run was driven: mcp, tui, web, web2 or std. |
+| `via` | enum | How the run was driven: mcp, tui, web or std. |
 | `mode` | enum | fresh, or continue for a run resumed from its checkpoint. |
 | `outcome` | enum | passed, failed, cancelled, interrupted or not_started. |
 | `exit` | integer | The run's exit code. |

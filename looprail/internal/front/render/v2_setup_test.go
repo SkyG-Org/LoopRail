@@ -26,7 +26,7 @@ func setupPage(t *testing.T, sets spec.Sets) string {
 	if err := f.ApplySets(sets); err != nil {
 		t.Fatal(err)
 	}
-	page, err := V2.HTML(f)
+	page, err := HTML(f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestV2SetupShowsTheLimits(t *testing.T) {
 // A live run's page shows the limits the run resolved, --limit first, its
 // slots and the home's kind limits.
 func TestV2LiveSetupShowsTheLimitsTheRunUses(t *testing.T) {
-	page, err := V2.LiveRun(loadFixture(t, "setup.toml"), fixtures, RunLimits{
+	page, err := LiveRun(loadFixture(t, "setup.toml"), fixtures, RunLimits{
 		Overrides: map[string]int{"shell": 2, "agent.extra": 5},
 		Kinds:     map[string]int{"agent": 30, "shell": 80},
 	})
@@ -146,7 +146,7 @@ func TestV2LiveSetupShowsTheLimitsTheRunUses(t *testing.T) {
 func TestV2SetupNeverShowsAKey(t *testing.T) {
 	const key = "gsk-never-on-the-page"
 	t.Setenv("GROQ_API_KEY", key)
-	page, err := V2.LiveRun(loadFixture(t, "setup.toml"), fixtures, RunLimits{})
+	page, err := LiveRun(loadFixture(t, "setup.toml"), fixtures, RunLimits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ run = ["true"]
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := V2.Folder(dir, dir, []Entry{{Path: file, File: f}})
+	page, err := Folder(dir, dir, []Entry{{Path: file, File: f}})
 	if err != nil {
 		t.Fatal(err)
 	}
