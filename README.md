@@ -2,7 +2,7 @@
 
 <img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
 
-Looprails are what skills should have always been. A controlled workflow process that confines agents to what they do best, while providing gates that each agent has to abide by.
+Looprails are what skills should have always been. A **controlled workflow process** that confines agents to what they do best, while providing gates that each agent has to abide by.
 
 ## Summary
 
@@ -21,6 +21,7 @@ The file spec is human and agent readable. You don't need a PHD to understand wh
 A complete [looprail](docs/glossary.md#looprail) is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent's prompt is its [brief](docs/glossary.md#brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
 
 <!-- BEGIN generated file docs/examples/tidy/tidy.toml -->
+
 ```toml
 [metadata]
 spec_version = "0.1.0"
@@ -50,6 +51,7 @@ agent = {
 brief = "briefs/check.md"
 accept = "clean"
 ```
+
 <!-- END generated file docs/examples/tidy/tidy.toml -->
 
 - The file lists its inputs, each with a type. A run asks for any that are missing and checks them all before anything runs.
@@ -74,28 +76,28 @@ accept = "clean"
 
 ## Docs
 
-| Page | Covers |
-| ---- | ------ |
-| [Your first looprail](docs/quickstart.md) | Checking and running one small looprail, in a terminal and with `--std` |
-| [Glossary](docs/glossary.md) | Every term the docs use, defined once, with where the spec sets it out |
-| [Worked examples](docs/examples.md) | The looprails in `docs/examples/`, what they print, and how they fail |
-| [Installing looprail](docs/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi |
-| [Running a looprail](docs/running.md) | The ways to run one, answering it, and changing a step for one run |
-| [Command line](docs/cli.md) | Every command, its arguments and its exit codes |
-| [The operator](docs/operator.md) | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
-| [The run folder](docs/run-folder.md) | What a run leaves on disk, checkpoints, and watching or resuming a run |
-| [Telemetry](docs/telemetry.md) | The anonymous usage events, how to turn them off, and what is never sent |
-| [File format](docs/spec/README.md) | The looprail file, with a page per subject, step kind and rule group |
-| [MCP.md](looprail/MCP.md) | The MCP server: tools, arguments, states and resources |
-| [PROTOCOL.md](looprail/PROTOCOL.md) | The `--std` line protocol: events, replies and fields |
+| Page                                            | Covers                                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [Your first looprail](docs/quickstart.md)       | Checking and running one small looprail, in a terminal and with `--std`                                               |
+| [Glossary](docs/glossary.md)                    | Every term the docs use, defined once, with where the spec sets it out                                                |
+| [Worked examples](docs/examples.md)             | The looprails in `docs/examples/`, what they print, and how they fail                                                 |
+| [Installing looprail](docs/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi                                         |
+| [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
+| [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
+| [The operator](docs/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
+| [The run folder](docs/run-folder.md)            | What a run leaves on disk, checkpoints, and watching or resuming a run                                                |
+| [Telemetry](docs/telemetry.md)                  | The anonymous usage events, how to turn them off, and what is never sent                                              |
+| [File format](docs/spec/README.md)              | The looprail file, with a page per subject, step kind and rule group                                                  |
+| [MCP.md](looprail/MCP.md)                       | The MCP server: tools, arguments, states and resources                                                                |
+| [PROTOCOL.md](looprail/PROTOCOL.md)             | The `--std` line protocol: events, replies and fields                                                                 |
 
 The last three are generated from the code. `looprail-dev gen` also writes all of the above as one page you can send, [`docs/looprail.html`](docs/looprail.html).
 
 ## Working on this repo
 
-| Page | Covers |
-| ---- | ------ |
-| [AGENTS.md](AGENTS.md) | The rules an agent follows here |
-| [Development](docs/development.md) | The environment, where code goes, code style and generated files |
-| [Repository checks](docs/checks.md) | The checks, the contract tests and the pre-commit setup |
-| [The repo's looprails](docs/repo-looprails.md) | The looprails that implement, review, merge and release changes |
+| Page                                           | Covers                                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| [AGENTS.md](AGENTS.md)                         | The rules an agent follows here                                  |
+| [Development](docs/development.md)             | The environment, where code goes, code style and generated files |
+| [Repository checks](docs/checks.md)            | The checks, the contract tests and the pre-commit setup          |
+| [The repo's looprails](docs/repo-looprails.md) | The looprails that implement, review, merge and release changes  |

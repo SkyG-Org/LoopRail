@@ -28,4 +28,4 @@ Leave out:
 End with a JSON object holding:
 
 - `found`: `true` when any open issue overlaps the new one, `false` otherwise.
-- `related`: the overlapping issues as a Markdown list, one line each, with the full link and its state, then why it overlaps, such as `- #14 (open) https://github.com/SkyG-Org/LoopRail/issues/14: the same crash on an empty for_each list`. Use the `url` gh gives. Empty when `found` is `false`.
+- `related`: the overlapping issues as a Markdown list, one line each, with the full link and its state, then why it overlaps, such as `- #14 (open) https://github.com/SkyG-Org/Looprail/issues/14: the same crash on an empty for_each list`. Use the `url` gh gives. Empty when `found` is `false`.

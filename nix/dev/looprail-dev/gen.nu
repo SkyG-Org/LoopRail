@@ -60,4 +60,3 @@ export def "main gen" [
     error make --unspanned { msg: "generated files are out of date: run `looprail-dev gen` and commit the result" }
   }
 }
-
