@@ -171,10 +171,18 @@ def spec-version [text] {
   $text | parse --regex 'const Version = "(?<v>[^"]+)"' | get v.0?
 }
 
+# The since of an LRP's TEXT, "" when it has none, or null for a missing file.
+def lrp-since [text] {
+  if $text == null { return null }
+  $text | parse --regex '(?m)^since:[ \t]*(?<v>\S*)' | get v.0? | default ""
+}
+
 # What the lrp check finds wrong with ROOT, the checkout at TOP or a staged
 # export of its index, against the merge-base with origin/main: none on main
 # or with no format change. A format change needs a new LRP whose since is
-# the bumped spec.Version, and a bumped spec.Version needs a new LRP.
+# the bumped spec.Version, and a bumped spec.Version needs a new LRP. An LRP
+# the merge-base holds with no since, a draft this change implements, counts
+# as new.
 export def lrp-problems [top: path, root: path, staged: bool] {
   if (^git -C $top rev-parse --abbrev-ref HEAD | str trim) == "main" { return [] }
   let base = merge-base $top | default (^git -C $top rev-parse --verify HEAD | str trim)
@@ -192,12 +200,13 @@ export def lrp-problems [top: path, root: path, staged: bool] {
   if ($format | is-empty) and not $bumped { return [] }
   let lrps = $changes
     | where {|f| ($f | str starts-with $lrp_dir) and ($f | str ends-with ".md") and ($f | path basename) != "README.md" }
-    | where {|f| (at-base $top $base $f) == null and (in-root $root $f) != null }
-    | each {|f| { file: $f, since: (in-root $root $f | parse --regex '(?m)^since:[ \t]*(?<v>\S*)' | get v.0? | default "") } }
+    | each {|f| { file: $f, before: (lrp-since (at-base $top $base $f)), since: (lrp-since (in-root $root $f)) } }
+    | where {|l| $l.since != null and $l.before in [null ""] and ($l.before == null or $l.since != "") }
+    | select file since
   mut missing = []
   if ($format | is-not-empty) and not $bumped { $missing ++= [$"spec.Version in ($version_file) is still ($old); bump it."] }
   if ($lrps | is-empty) {
-    $missing ++= [$"No new LRP was added under ($lrp_dir)."]
+    $missing ++= [$"No new LRP was added under ($lrp_dir), and no draft one implemented."]
   } else if $bumped and not ($lrps | any {|l| $l.since == $new }) {
     $missing ++= [$"No new LRP has since: ($new), the new spec.Version: ($lrps | each {|l| $'($l.file) has since: ($l.since)' } | str join ', ')."]
   }
