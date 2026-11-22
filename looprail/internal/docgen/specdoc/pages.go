@@ -59,6 +59,7 @@ var subjectsAfterKinds = []Page{
 	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: extra ACP harnesses, HTTP backends and local models."},
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},
 	{Name: "outputs", Title: "Outputs", Summary: "What a step sets for later steps to read, and how each kind sets it."},
+	{Name: "looprail-outputs", Title: "Looprail outputs", Summary: "What a looprail hands back to the looprail step that runs it: the top-level `[outputs]` table."},
 	{Name: "references", Title: "References", Summary: "References in templates, `when` and `for_each`."},
 	{Name: "shell-quoting", Title: "Shell quoting", Summary: "How a reference becomes one word of a shell command, and the forms that fail."},
 	{Name: "failure", Title: "Failure", Summary: "What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead."},

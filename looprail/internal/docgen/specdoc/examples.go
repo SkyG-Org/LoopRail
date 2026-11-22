@@ -1431,6 +1431,129 @@ go = {
 		SchemaRejects: true,
 	},
 	{
+		Name: "looprail-outputs", Section: "looprail-outputs",
+		Title: "build.toml hands back what it built, and the caller reads it as an output of its looprail step.",
+		TOML: `
+[metadata]
+spec_version = "0.1.0"
+name = "release"
+
+[[step.build]]
+kind = "looprail"
+description = "Runs the build looprail."
+looprail = "build.toml"
+
+[[step.publish]]
+kind = "shell"
+description = "Publishes what was built."
+needs = ["build"]
+run = ["upload {{ steps.build.outputs.artifact }}"]
+`,
+		Files: map[string]string{"build.toml": `[metadata]
+spec_version = "0.1.0"
+name = "build"
+
+[[step.compile]]
+kind = "shell"
+description = "Compiles."
+run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
+
+[step.compile.outputs]
+path = {
+  type = "string",
+  description = "The binary."
+}
+
+[outputs.artifact]
+description = "The binary it built."
+from = "{{ steps.compile.outputs.path }}"
+`},
+	},
+	{
+		Name: "looprail-output-missing", Section: "looprail-outputs", Rule: "no-such-output",
+		Title: "An entry of `[outputs]` whose `from` names an output its step does not have fails, listing the ones it has.",
+		TOML: `
+[metadata]
+spec_version = "0.1.0"
+name = "build"
+
+[[step.compile]]
+kind = "shell"
+description = "Compiles."
+run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
+
+[step.compile.outputs]
+path = {
+  type = "string",
+  description = "The binary."
+}
+
+[outputs.artifact]
+description = "The binary it built."
+from = "{{ steps.compile.outputs.binary }}"
+`,
+		Err: `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`,
+	},
+	{
+		Name: "looprail-output-unknown", Section: "looprail-outputs", Rule: "no-such-output",
+		Title: "Once build.toml loads, the caller's reference to an output it does not hand back fails.",
+		TOML: `
+[metadata]
+spec_version = "0.1.0"
+name = "release"
+
+[[step.build]]
+kind = "looprail"
+description = "Runs the build looprail."
+looprail = "build.toml"
+
+[[step.publish]]
+kind = "shell"
+description = "Publishes what was built."
+needs = ["build"]
+run = ["upload {{ steps.build.outputs.binary }}"]
+`,
+		Files: map[string]string{"build.toml": `[metadata]
+spec_version = "0.1.0"
+name = "build"
+
+[[step.compile]]
+kind = "shell"
+description = "Compiles."
+run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
+
+[step.compile.outputs]
+path = {
+  type = "string",
+  description = "The binary."
+}
+
+[outputs.artifact]
+description = "The binary it built."
+from = "{{ steps.compile.outputs.path }}"
+`},
+		Err: `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`,
+	},
+	{
+		Name: "looprail-output-from", Section: "looprail-outputs", Rule: "looprail-output-from",
+		Title: "`from` is one reference to a step's outputs, with nothing around it.",
+		TOML: `
+[metadata]
+spec_version = "0.1.0"
+name = "build"
+
+[[step.compile]]
+kind = "shell"
+description = "Compiles."
+run = ["go build -o out/app ."]
+
+[outputs.passed]
+description = "Whether it compiled."
+from = "{{ steps.compile.status }}"
+`,
+		Err: "outputs.passed.from: must be one reference to a step's outputs, such as {{ steps.build.outputs.path }}",
+	},
+	{
 		Name: "metadata", Section: "metadata",
 		Title: "A file that says which spec it is written to.",
 		TOML: `
