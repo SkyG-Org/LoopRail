@@ -1525,6 +1525,15 @@ details.fields > summary:focus-visible {
 <li><a href="#format-compatibility-lrp-0025">Compatibility (LRP-0025)</a></li>
 </ol>
 </li>
+<li><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0026">Motivation (LRP-0026)</a></li>
+<li><a href="#format-specification-lrp-0026">Specification (LRP-0026)</a></li>
+<li><a href="#format-examples-lrp-0026">Examples (LRP-0026)</a></li>
+<li><a href="#format-compatibility-lrp-0026">Compatibility (LRP-0026)</a></li>
+<li><a href="#format-open-questions-lrp-0026">Open questions (LRP-0026)</a></li>
+</ol>
+</li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
 <li><a href="#format-version-020">Version 0.2.0</a></li>
@@ -3344,6 +3353,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a></td><td><code>proposals/0024</code></td><td><code>looprail://spec/proposals/0024</code></td><td>An implemented feature proposal, since 0.2.0.</td></tr>
 <tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>A draft feature proposal.</td></tr>
+<tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a></td><td><code>proposals/0026</code></td><td><code>looprail://spec/proposals/0026</code></td><td>A draft feature proposal.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
 </table></div>
@@ -7814,6 +7824,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023</a></td><td>Limits</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0023</code></td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a></td><td>Outputs of a looprail</td><td>implemented</td><td>feature</td><td>0.2.0</td><td><code>proposals/0024</code></td></tr>
 <tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0025</code></td></tr>
+<tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026</a></td><td>Step timeouts and retries</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0026</code></td></tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -9165,7 +9176,143 @@ is a setup problem, not a code problem.</code></pre>
 <h3 id="format-compatibility-lrp-0025">Compatibility (LRP-0025)</h3>
 <p>Adds a top-level table and changes the meaning of no 0.2.0 file. A file without <code>[operator]</code> runs exactly as before. A file with it fails to load on a looprail older than the version that implements this LRP, naming the field, as any newer field does.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#format-lrp-0026-step-timeouts-and-retries"><span>Next</span>LRP-0026: Step timeouts and retries</a></nav>
+</section>
+<section id="format-lrp-0026-step-timeouts-and-retries" data-title="LRP-0026: Step timeouts and retries">
+<h2>LRP-0026: Step timeouts and retries</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>LRP</td><td>0026</td></tr>
+<tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
+<tr><td>Status</td><td>draft</td></tr>
+<tr><td>Type</td><td>feature</td></tr>
+<tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0026-step-timeouts-and-retries.md</code></td></tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0026">Motivation (LRP-0026)</h3>
+<p>A shell step whose command hangs, on a lock, a prompt or a network that never answers, holds its slot and the run for good: nothing in the format caps how long a command may take, and a stopped run kills it with SIGKILL at once, with no chance to clean up. An api step has the same gap, and its one request fails on the first dropped connection or 503.</p>
+<p>The only retry the format has today goes through failure. <code>on_fail</code> naming the step itself with <code>max_loops</code> reruns it, but each rerun is a loop that <code>steps.&lt;name&gt;.loops</code> counts, and <code>failover</code> asks a person once the loops run out. <code>max_retries</code> (<a href="#format-lrp-0022-failure">LRP-0022</a>) is not a retry of the step either: it is how many times a person may answer <code>retry</code> per loop. A flaky test or a rate-limited call needs a plain, bounded retry inside one run of the step, with a pause between attempts, that neither counts as a loop nor asks anyone.</p>
+<p>This LRP adds <code>timeout</code>, <code>retries</code> and <code>retry_delay</code> to <code>shell</code>, <code>shell-gate</code> and <code>api</code> steps, says how a timed-out process group is stopped, and keeps the retry loop apart from <code>on_fail</code>, <code>max_loops</code> and <code>max_retries</code>. It is a feature: it adds optional fields, and every file that loads today loads and means the same.</p>
+<h3 id="format-specification-lrp-0026">Specification (LRP-0026)</h3>
+<h4 id="format-fields-lrp-0026">Fields (LRP-0026)</h4>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Default</th><th>Range</th><th>Kinds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>timeout</code></td><td>duration</td><td>unset: no timeout</td><td>more than <code>0s</code></td><td><code>shell</code>, <code>shell-gate</code>, <code>api</code></td></tr>
+<tr><td><code>retries</code></td><td>integer</td><td><code>0</code>: one attempt</td><td><code>0</code> to <code>100</code></td><td><code>shell</code>, <code>shell-gate</code>, <code>api</code></td></tr>
+<tr><td><code>retry_delay</code></td><td>duration</td><td>unset: no pause</td><td>more than <code>0s</code>; needs <code>retries</code> of 1 or more</td><td><code>shell</code>, <code>shell-gate</code>, <code>api</code></td></tr>
+</tbody>
+</table></div>
+<p>A duration is written as <code>idle_limit</code> is (<a href="#format-lrp-0007-agent-steps">LRP-0007</a>): a number and a unit, or several, as <code>30s</code>, <code>5m</code> or <code>1h30m</code>, with the units <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code> and <code>h</code>. Unlike <code>idle_limit</code>, these fields do not take <code>unlimited</code>: a field left unset already means no limit.</p>
+<h4 id="format-load-rules-lrp-0026">Load rules (LRP-0026)</h4>
+<ul>
+<li><code>timeout</code> that is not a duration fails, naming the value. One that is zero, as <code>0s</code> or <code>0m</code>, fails too: a step with no timeout leaves the field unset.</li>
+<li><code>retries</code> below 0 or above 100 fails, naming the value.</li>
+<li><code>retry_delay</code> that is not a duration, or is zero, fails, naming the value. <code>retry_delay</code> with <code>retries</code> unset or 0 fails: there is no retry to pause before.</li>
+<li>Any of the three fields on a step of another kind fails, naming the field, by the rule that a step may not set a field its kind does not have (<a href="#format-lrp-0006-steps">LRP-0006</a>). So <code>retries</code> on an <code>agent</code> step fails, and so does <code>timeout</code> on an <code>agent</code>, <code>agent-gate</code>, <code>decision-model</code>, <code>human</code>, <code>mcp</code> or <code>looprail</code> step. An agent step keeps <code>idle_limit</code> for how long it may wait on its harness.</li>
+</ul>
+<h4 id="format-timeouts-lrp-0026">Timeouts (LRP-0026)</h4>
+<ul>
+<li><code>timeout</code> caps one attempt of the step, measured from when the attempt starts, after the step took its slot. For a <code>shell</code> or <code>shell-gate</code> step it covers every entry of <code>run</code> together, not each entry on its own. For an <code>api</code> step it covers the whole request: connecting, sending the request and reading the answer.</li>
+<li>An attempt that runs past its timeout fails as timed out. A timeout is not an exit code, so <code>accept_exit</code> cannot accept it on a gate, and a timed-out gate is a failed attempt, not a rejection.</li>
+<li><code>retry_delay</code> is not under the timeout. Each attempt gets the whole <code>timeout</code> of its own.</li>
+<li>A command that times out is stopped by its process group, so the children it started go with it: looprail sends SIGTERM to the group, waits a grace period of 5 seconds for the command to exit, then sends SIGKILL to the group if it has not. The grace period is fixed, not a field.</li>
+<li>The step&#39;s log records the attempt as timed out, after the duration it ran for, and whether SIGKILL was needed. Its whole output goes to the log, as for any failed command. The commands after it in <code>run</code> do not run.</li>
+<li>Stopping a run or a step by hand keeps the behaviour it has today. Only a timeout takes the SIGTERM-then-SIGKILL path.</li>
+</ul>
+<h4 id="format-retries-lrp-0026">Retries (LRP-0026)</h4>
+<ul>
+<li>A step makes up to <code>retries + 1</code> attempts, each one full run of the step: all of <code>run</code> from its first entry, or one request. An attempt that fails is followed by another, after <code>retry_delay</code> when set, until one passes or the attempts run out. The last attempt&#39;s result is the step&#39;s.</li>
+<li>What counts as a failed attempt, by kind:</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Kind</th><th>A failed attempt</th></tr>
+</thead>
+<tbody>
+<tr><td><code>shell</code></td><td>A command exits non-zero, is killed, cannot start, or the attempt times out.</td></tr>
+<tr><td><code>shell-gate</code></td><td>A command exits with a code outside <code>accept_exit</code>, is killed, cannot start, or the attempt times out. A rejection is retried, and the gate&#39;s <code>accepted</code> is the last attempt&#39;s.</td></tr>
+<tr><td><code>api</code></td><td>The request cannot be sent, the connection drops, the attempt times out, or the status is outside 2xx, a redirect included.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>An attempt that fails after the retries run out fails the step as the attempt failed: a shell-gate whose last attempt was rejected rejects, and one whose last attempt timed out fails. Only then do <code>on_fail</code>, <code>failover</code> and the rest of <a href="#format-lrp-0022-failure">LRP-0022</a> apply, as to any step.</li>
+<li>Retries happen inside one run of the step. <code>steps.&lt;name&gt;.loops</code> does not count them, they count toward neither <code>max_loops</code> nor <code>max_retries</code>, and each time <code>on_fail</code> sends the run back to the step, or a person answers <code>retry</code>, the step gets its attempts afresh.</li>
+<li>A <code>for_each</code> step retries each item on its own, with its own count.</li>
+<li>Each attempt starts clean: a fresh <code>$LOOPRAIL_OUTPUTS</code> file for a shell or shell-gate step, and a new request for an api step. Only the last attempt&#39;s outputs are read. The log folder of the step run holds every attempt&#39;s commands or calls, and their results, in order, with the number of the attempt that made them.</li>
+<li>A step holds its <code>[limits.shell]</code> slot (<a href="#format-lrp-0023-limits">LRP-0023</a>) through all its attempts and the pauses between them. The delay is a fixed pause, with no backoff, and a run that stops during the pause stops at once.</li>
+</ul>
+<h3 id="format-examples-lrp-0026">Examples (LRP-0026)</h3>
+<p>A build whose tests are known to be flaky, and whose linter must not hang:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[[step.lint]]
+kind = &#34;shell&#34;
+description = &#34;Lints the tree, with a cap on how long it may take.&#34;
+run = [&#34;make lint&#34;]
+timeout = &#34;10m&#34;
+
+[[step.test]]
+kind = &#34;shell-gate&#34;
+description = &#34;Passes when the tests pass, with two more tries for a flaky one.&#34;
+needs = [&#34;lint&#34;]
+run = [&#34;make test&#34;]
+accept_exit = [0]
+timeout = &#34;30m&#34;
+retries = 2
+retry_delay = &#34;15s&#34;
+on_fail = &#34;code&#34;
+max_loops = 3</code></pre>
+<p><code>test</code> runs <code>make test</code> up to three times inside one run of the step, each with its own 30 minutes, with 15 seconds between them. Only when all three fail or are rejected does <code>on_fail</code> send the run back to <code>code</code>, which counts one loop toward <code>max_loops</code>. Over the whole run <code>make test</code> may run nine times, and <code>steps.test.loops</code> goes to 3 at most.</p>
+<p>A rate-limited call, retried on any failure:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[[step.notify]]
+kind = &#34;api&#34;
+description = &#34;Posts the summary, trying again when the service is busy.&#34;
+method = &#34;POST&#34;
+url = &#34;https://slack.com/api/chat.postMessage&#34;
+headers = { Authorization = &#34;Bearer {{ env.SLACK_TOKEN }}&#34; }
+body = { channel = &#34;#dev&#34;, text = &#34;{{ steps.code.outputs.summary }}&#34; }
+timeout = &#34;20s&#34;
+retries = 5
+retry_delay = &#34;2s&#34;</code></pre>
+<p>Files that fail to load, and why:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[[step.bad-timeout]]
+kind = &#34;shell&#34;
+description = &#34;Sets a timeout of zero.&#34;
+run = [&#34;true&#34;]
+timeout = &#34;0s&#34;        # zero is not a timeout; leave it unset
+
+[[step.bad-retries]]
+kind = &#34;agent&#34;
+description = &#34;Retries an agent step.&#34;
+agent = &#34;coder&#34;
+brief = &#34;Fix the build.&#34;
+retries = 1           # agent steps do not have retries
+
+[[step.bad-delay]]
+kind = &#34;api&#34;
+description = &#34;Pauses before a retry it does not make.&#34;
+url = &#34;https://example.com&#34;
+retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></pre>
+<p>The JSON form is the same: <code>timeout</code> and <code>retry_delay</code> are strings, <code>retries</code> a number.</p>
+<h3 id="format-compatibility-lrp-0026">Compatibility (LRP-0026)</h3>
+<p>Adds three optional fields and changes the meaning of no file. A file that sets none of them loads and runs as before: no timeout, one attempt, and a stopped command still killed as it is today.</p>
+<p>The implementing pull request bumps the MINOR version and adds <code>step.timeout</code>, <code>step.retries</code> and <code>step.retry_delay</code> to <code>spec.SinceTable</code> under it, so a file that declares an earlier version and sets one of them fails under the since rule of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a>, naming the field and both versions.</p>
+<h3 id="format-open-questions-lrp-0026">Open questions (LRP-0026)</h3>
+<p>Each point below is a choice the issue did not settle. The text above takes the first option; the implementing pull request may change it before the LRP is accepted.</p>
+<ul>
+<li>Whether <code>timeout</code> covers all of a shell step&#39;s <code>run</code> together, as above, or each entry on its own. A per-entry cap is simpler to reason about for a long <code>run</code>, but a single cap is what most files mean.</li>
+<li>Whether an api step retries every status outside 2xx, as above, or only transport errors, timeouts, <code>429</code> and 5xx. Retrying a <code>401</code> is wasted time, but a status list is one more thing for the file to get wrong.</li>
+<li>Whether the grace period between SIGTERM and SIGKILL is fixed at 5 seconds, as above, or a field such as <code>kill_after</code>.</li>
+<li>Whether a stopped run should also take the SIGTERM-then-SIGKILL path, rather than SIGKILL at once as it does today. This LRP leaves it alone; it is a runtime change and not a change to the format.</li>
+<li>Whether to expose the attempt a command runs in, as <code>{{ steps.&lt;name&gt;.attempts }}</code> or a <code>LOOPRAIL_ATTEMPT</code> variable. This LRP adds no reference and no variable; a later LRP may.</li>
+<li>Whether <code>mcp</code> steps, which share <code>url</code> and <code>headers</code> with api steps, should get the same fields. This LRP keeps to the three kinds the issue names.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
@@ -9202,7 +9349,7 @@ is a setup problem, not a code problem.</code></pre>
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0026-step-timeouts-and-retries"><span>Previous</span>LRP-0026: Step timeouts and retries</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
