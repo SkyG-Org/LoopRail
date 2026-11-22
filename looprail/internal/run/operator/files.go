@@ -1,0 +1,141 @@
+package operator
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// WriteAnswer writes the answer to a person's question to the next
+// answers/<n>.md, and returns n and the file's path.
+func (f *Folder) WriteAnswer(text string) (int, string, error) {
+	dir, err := f.mkdir(answersDir)
+	if err != nil {
+		return 0, "", err
+	}
+	n, err := createNumbered(dir, numbered{suffix: ".md"}, []byte(withNewline(text)))
+	if err != nil {
+		return 0, "", fmt.Errorf("answer: %w", err)
+	}
+	return n, f.AnswerPath(n), nil
+}
+
+// ReadAnswer reads answers/<n>.md.
+func (f *Folder) ReadAnswer(n int) (string, error) {
+	b, err := os.ReadFile(f.AnswerPath(n))
+	return string(b), err
+}
+
+// WriteReflection writes reflection.md, replacing an earlier one, and
+// returns its path.
+func (f *Folder) WriteReflection(text string) (string, error) {
+	if err := os.MkdirAll(f.root, 0o755); err != nil {
+		return "", err
+	}
+	if err := writeAtomic(f.ReflectionPath(), []byte(withNewline(text))); err != nil {
+		return "", fmt.Errorf("reflection: %w", err)
+	}
+	return f.ReflectionPath(), nil
+}
+
+// ReadReflection reads reflection.md.
+func (f *Folder) ReadReflection() (string, error) {
+	b, err := os.ReadFile(f.ReflectionPath())
+	return string(b), err
+}
+
+func withNewline(s string) string {
+	if strings.HasSuffix(s, "\n") {
+		return s
+	}
+	return s + "\n"
+}
+
+// ProposalKind is the kind of step a fix proposal adds.
+type ProposalKind string
+
+const (
+	ProposalShell ProposalKind = "shell"
+	ProposalAgent ProposalKind = "agent"
+)
+
+// Proposal is a fix step the operator proposes: a shell step with its
+// commands, or an agent step with its brief.
+type Proposal struct {
+	Kind        ProposalKind `toml:"kind" json:"kind"`
+	Description string       `toml:"description" json:"description"`
+	Commands    []string     `toml:"commands,omitempty" json:"commands,omitempty"`
+	Brief       string       `toml:"brief,omitempty" json:"brief,omitempty"`
+}
+
+func (p Proposal) check() error {
+	if strings.TrimSpace(p.Description) == "" {
+		return errors.New("a proposal needs a description")
+	}
+	switch p.Kind {
+	case ProposalShell:
+		if len(p.Commands) == 0 {
+			return errors.New("a shell proposal needs commands")
+		}
+		if p.Brief != "" {
+			return errors.New("a shell proposal has no brief")
+		}
+	case ProposalAgent:
+		if strings.TrimSpace(p.Brief) == "" {
+			return errors.New("an agent proposal needs a brief")
+		}
+		if len(p.Commands) > 0 {
+			return errors.New("an agent proposal has no commands")
+		}
+	default:
+		return fmt.Errorf("a proposal's kind is %q or %q, not %q", ProposalShell, ProposalAgent, p.Kind)
+	}
+	return nil
+}
+
+// WriteProposal writes p to the next proposals/<n>.toml, numbered from 1,
+// and returns n.
+func (f *Folder) WriteProposal(p Proposal) (int, error) {
+	if err := p.check(); err != nil {
+		return 0, err
+	}
+	var b bytes.Buffer
+	if err := toml.NewEncoder(&b).Encode(p); err != nil {
+		return 0, err
+	}
+	dir, err := f.mkdir(proposalsDir)
+	if err != nil {
+		return 0, err
+	}
+	n, err := createNumbered(dir, numbered{suffix: ".toml"}, b.Bytes())
+	if err != nil {
+		return 0, fmt.Errorf("proposal: %w", err)
+	}
+	return n, nil
+}
+
+// ReadProposal reads proposals/<n>.toml.
+func (f *Folder) ReadProposal(n int) (Proposal, error) {
+	var p Proposal
+	md, err := toml.DecodeFile(f.ProposalPath(n), &p)
+	if err != nil {
+		return Proposal{}, fmt.Errorf("proposal %d: %w", n, err)
+	}
+	if un := md.Undecoded(); len(un) > 0 {
+		return Proposal{}, fmt.Errorf("proposal %d: unknown field %s", n, un[0])
+	}
+	if err := p.check(); err != nil {
+		return Proposal{}, fmt.Errorf("proposal %d: %w", n, err)
+	}
+	return p, nil
+}
+
+// Proposals lists the numbers of the proposals written so far, in order.
+func (f *Folder) Proposals() ([]int, error) {
+	return numbers(filepath.Join(f.root, proposalsDir), numbered{suffix: ".toml"})
+}
