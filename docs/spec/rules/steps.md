@@ -115,7 +115,7 @@ criteria = {
 provider = "jev"
 ```
 
-<a id="description-required"></a>**`description-required`**: A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. The example [`description-required`](../outputs.md#example-description-required) fails with `step.count.outputs.n.description: is required`.
+<a id="description-required"></a>**`description-required`**: A static input, a step, a declared output or an entry of `[outputs]` has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. The example [`description-required`](../outputs.md#example-description-required) fails with `step.count.outputs.n.description: is required`.
 
 <a id="env-name"></a>**`env-name`**: A name in a step's `env` is not letters, digits and `_`, or starts with a digit. This file, with the files below, fails with `step.a.env.1A: a variable's name is letters, digits and _, not starting with a digit`:
 

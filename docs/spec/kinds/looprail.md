@@ -20,7 +20,8 @@ A looprail step runs another looprail file.
 - **Paths.** `looprail` is relative to the directory looprail was started in, not to the file that names it. The looprail's briefs are relative to the looprail itself.
 - **Failure.** A looprail that fails fails its item.
 - **Limits.** The step takes no slot of the [limits](../limits.md). The looprail's steps share this run's slots.
-- **Not allowed:** `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, and outputs.
+- **Outputs.** The step declares none. Its outputs are the `[outputs]` of the looprail it runs: see [Looprail outputs](../looprail-outputs.md).
+- **Not allowed:** `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, and `outputs`.
 
 ## Inputs of the looprail
 
