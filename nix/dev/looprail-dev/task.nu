@@ -8,14 +8,15 @@ export def "main task" [] { help main task }
 # Write the task for the coder and record where the checkout starts.
 #
 # Writes TASK to .tmp/task/task.md. The feedback, written to
-# .tmp/task/feedback.md, is FEEDBACK followed by the must_fix findings of the
-# last review (.tmp/review/findings.md), which it takes over; with neither,
-# an old feedback.md is removed. It also removes the check failure and flaky
-# files and the test failure file of earlier runs, and empties the checkout's
-# scratch folder, which looprail-dev then uses as TMPDIR and GOTMPDIR. Prints
-# {"base": <tree>,
-# "tmpdir": <folder>}: the checkout's tree before the coder starts, for
-# `looprail-dev diff compute`, and the scratch folder.
+# .tmp/task/feedback.md, is FEEDBACK followed by the task `merge settle` left
+# for a merge of origin/main (.tmp/merge/feedback.md) and the must_fix
+# findings of the last review (.tmp/review/findings.md), both of which it
+# takes over; with none, an old feedback.md is removed. It also removes the
+# check failure and flaky files and the test failure file of earlier runs,
+# and empties the checkout's scratch folder, which looprail-dev then uses as
+# TMPDIR and GOTMPDIR. Prints {"base": <tree>, "tmpdir": <folder>}: the
+# checkout's tree before the coder starts, for `looprail-dev diff compute`,
+# and the scratch folder.
 export def "main task init" [
   task: string # what to build or fix
   --feedback: string = "" # review feedback on work already done in the checkout
@@ -24,12 +25,11 @@ export def "main task init" [
   let dir = $top | path join .tmp task
   mkdir $dir
   $task | save --raw --force ($dir | path join task.md)
-  let findings = findings-file $top
-  let review = if ($findings | path exists) { open --raw $findings } else { "" }
-  let notes = [$feedback $review] | where {|t| $t | str trim | is-not-empty } | str join "\n\n"
+  let taken = [(merge-feedback-file $top) (findings-file $top)]
+  let notes = [$feedback ...($taken | each {|f| if ($f | path exists) { open --raw $f } else { "" } })] | where {|t| $t | str trim | is-not-empty } | str join "\n\n"
   let file = $dir | path join feedback.md
   if ($notes | is-empty) { rm --force $file } else { $notes | save --raw --force $file }
-  rm --force $findings
+  for f in $taken { rm --force $f }
   rm --force (failure-dir $top | path join "*.failure" | into glob)
   rm --force (failure-dir $top | path join "*.flaky" | into glob)
   rm --force (tests-failure-file $top)

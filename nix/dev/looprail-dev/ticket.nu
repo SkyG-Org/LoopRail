@@ -37,9 +37,11 @@ export def ticket-of [issue: record, root: string] {
 # {"issue", "title", "branch", "worktree", "items": [...]}: one item holding
 # the branch, the root, the worktree, the issue with its comments as the task
 # and an empty against, so docs-sync takes everything since the merge-base, for
-# the looprail steps that run on it. With --wave, the item also holds what
-# wave-implement takes to work on the branch for single-ticket-wave: base
-# origin/main, push_remote true and land false.
+# the looprail steps that run on it. Without --wave, the item also holds
+# merge_main, "<title> (#<issue>)", the message code.toml commits the work
+# with before it merges origin/main in ahead of the review. With --wave, it
+# holds instead what wave-implement takes to work on the branch for
+# single-ticket-wave: base origin/main, push_remote true and land false.
 export def "main ticket read" [
   issue: int # the issue's number
   root: string = ".worktrees" # the folder the worktrees live in
@@ -50,6 +52,9 @@ export def "main ticket read" [
     error make --unspanned { msg: $"Issue #($issue) is ($found.state | str lowercase), not open." }
   }
   let ticket = ticket-of $found $root
-  if not $wave { return ($ticket | to json --raw) }
+  if not $wave {
+    let message = $"($found.title) \(#($found.number)\)"
+    return ($ticket | update items {|t| $t.items | each {|i| $i | merge { merge_main: $message } } } | to json --raw)
+  }
   $ticket | update items {|t| $t.items | each {|i| $i | merge { base: "origin/main", push_remote: true, land: false } } } | to json --raw
 }

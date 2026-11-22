@@ -125,6 +125,10 @@ export def --env use-scratch-dir [] {
   }
 }
 
+# The task `merge settle` leaves for the coder when the merge of origin/main
+# before the review needs one, which `task init` takes over as feedback.
+export def merge-feedback-file [top: path] { $top | path join .tmp merge feedback.md }
+
 # The branch as one folder name: every run of characters other than letters,
 # digits, dots, dashes and underscores becomes a dash, with no dashes or dots
 # at either end, so feature/123/live-trace becomes feature-123-live-trace.

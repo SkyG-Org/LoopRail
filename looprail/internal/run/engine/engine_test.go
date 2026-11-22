@@ -214,7 +214,7 @@ func TestCodeSendsReviewFindingsBackToImplementOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fake := newFake()
+			fake := newCodeFake()
 			fake.fn["reviewed"] = func(_ context.Context, _ *Task, call int) Result {
 				if call == passes {
 					return Result{Accepted: true}
@@ -224,15 +224,7 @@ func TestCodeSendsReviewFindingsBackToImplementOnce(t *testing.T) {
 			var asked []Question
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			e := Engine{
-				File: f, RunDir: t.TempDir(),
-				Inputs:  map[string]any{"task": "test", "worktree": ".", "feedback": ""},
-				Runners: map[string]Runner{spec.KindShellGate: fake, spec.KindLooprail: fake},
-				Attention: askFunc(func(_ context.Context, q Question) (string, error) {
-					asked = append(asked, q)
-					return "stop", nil
-				}),
-			}
+			e := codeEngine(t, f, fake, &asked)
 			runs, wantCode, questions := passes, 0, 0
 			if passes == 0 {
 				runs, wantCode, questions = 2, 1, 1
@@ -240,13 +232,76 @@ func TestCodeSendsReviewFindingsBackToImplementOnce(t *testing.T) {
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			for _, name := range []string{"implement", "review", "reviewed"} {
+			for _, name := range []string{"implement", "sync", "merged", "review", "reviewed"} {
 				if got := fake.calls[name]; got != runs {
 					t.Errorf("%s ran %d times, want %d", name, got, runs)
 				}
 			}
 			if len(asked) != questions || (questions == 1 && asked[0].Step != "reviewed") {
 				t.Errorf("asked %+v, want %d question from reviewed", asked, questions)
+			}
+		})
+	}
+}
+
+// newCodeFake fakes code.toml's steps: sync merges nothing and merged
+// accepts, unless the test sets them.
+func newCodeFake() *fake {
+	fake := newFake()
+	fake.fn["sync"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"conflicted": false, "clean": []any{}}}
+	}
+	fake.fn["merged"] = func(context.Context, *Task, int) Result { return Result{Accepted: true} }
+	fake.fn["reviewed"] = func(context.Context, *Task, int) Result { return Result{Accepted: true} }
+	return fake
+}
+
+func codeEngine(t *testing.T, f *spec.File, fake *fake, asked *[]Question) Engine {
+	return Engine{
+		File: f, RunDir: t.TempDir(),
+		Inputs:  map[string]any{"task": "test", "worktree": ".", "feedback": "", "merge_main": "Test (#1)"},
+		Runners: map[string]Runner{spec.KindShell: fake, spec.KindShellGate: fake, spec.KindLooprail: fake},
+		Attention: askFunc(func(_ context.Context, q Question) (string, error) {
+			*asked = append(*asked, q)
+			return "stop", nil
+		}),
+	}
+}
+
+// A merge of origin/main that the coder must finish goes back to implement
+// before the review, at most twice, so the one review sees the merged code.
+func TestCodeSendsTheMergeBackToImplementBeforeTheReview(t *testing.T) {
+	for _, passes := range []int{1, 2, 3, 0} {
+		t.Run(fmt.Sprint(passes), func(t *testing.T) {
+			f, err := spec.Load("../../../../.agents/looprails/code.toml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fake := newCodeFake()
+			fake.fn["merged"] = func(_ context.Context, _ *Task, call int) Result {
+				if call == passes {
+					return Result{Accepted: true}
+				}
+				return Result{Err: errors.New("the merge conflicted"), Rejected: true}
+			}
+			var asked []Question
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			e := codeEngine(t, f, fake, &asked)
+			runs, reviews, wantCode, questions := passes, 1, 0, 0
+			if passes == 0 {
+				runs, reviews, wantCode, questions = 3, 0, 1, 1
+			}
+			if code := e.Run(ctx); code != wantCode {
+				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
+			}
+			for name, want := range map[string]int{"implement": runs, "sync": runs, "merged": runs, "review": reviews, "reviewed": reviews} {
+				if got := fake.calls[name]; got != want {
+					t.Errorf("%s ran %d times, want %d", name, got, want)
+				}
+			}
+			if len(asked) != questions || (questions == 1 && asked[0].Step != "merged") {
+				t.Errorf("asked %+v, want %d question from merged", asked, questions)
 			}
 		})
 	}

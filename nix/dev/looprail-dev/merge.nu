@@ -81,3 +81,86 @@ export def "main merge commit" [] {
   ^git -C $top add --all
   ^git -C $top commit --no-edit
 }
+
+def commit-merge [top: path] {
+  ^git -C $top add --all
+  ^git -C $top commit --quiet --no-edit
+  print --stderr $"Committed the merge of origin/main: (^git -C $top log -1 --oneline | str trim)."
+}
+
+const no_early = { conflicted: false, clean: [] }
+
+# Merge origin/main into the branch before the review, when main moved.
+#
+# code.toml runs it between implement and review. With an empty MESSAGE it
+# does nothing, so code.toml runs on its own, or for merge-main, merge no
+# main and commit nothing. An open merge is one a coder was sent back to
+# finish, and implement passed on it, so it is committed. Otherwise it
+# fetches main, and when the branch does not hold origin/main, commits
+# everything in the checkout with MESSAGE, clears the check failures and
+# merges origin/main with --no-commit. Prints {"conflicted": <bool>,
+# "clean": [...]}: clean holds one item, the checkout as `worktree`, when the
+# merge went through and is open, for checks.toml; otherwise it is empty.
+export def "main merge early" [
+  message: string = "" # the commit message for the work; empty merges nothing
+] {
+  if ($message | str trim | is-empty) { return ($no_early | to json --raw) }
+  let top = root
+  if (merging $top) {
+    commit-merge $top
+    return ($no_early | to json --raw)
+  }
+  git-locked -C $top fetch --quiet origin main | ignore
+  if (^git -C $top merge-base --is-ancestor origin/main HEAD | complete).exit_code == 0 {
+    print --stderr "The branch already holds origin/main; nothing to merge."
+    return ($no_early | to json --raw)
+  }
+  ^git -C $top add --all
+  if (^git -C $top diff --cached --quiet | complete).exit_code != 0 {
+    ^git -C $top commit --quiet -m $message
+    print --stderr $"Committed the work: (^git -C $top log -1 --oneline | str trim)."
+  }
+  rm --force (failure-dir $top | path join "*.failure" | into glob)
+  let merge = ^git -C $top merge --no-commit --no-edit origin/main | complete
+  print --stderr --no-newline $merge.stdout $merge.stderr
+  let files = git-files $top diff --name-only --diff-filter=U
+  if $merge.exit_code != 0 and ($files | is-empty) {
+    error make --unspanned { msg: $"git merge origin/main failed: exit status ($merge.exit_code)" }
+  }
+  let clean = if ($files | is-empty) and (merging $top) { [{ worktree: $top }] } else { [] }
+  { conflicted: ($files | is-not-empty), clean: $clean } | to json --raw
+}
+
+# Settle the merge `merge early` opened: commit it, or send it to the coder.
+#
+# With an empty MESSAGE, or no merge open, it does nothing. A merge that
+# conflicted, or that merged cleanly and broke a check (its
+# .tmp/checks/<name>.failure exists), fails with the task for the coder,
+# written to .tmp/merge/feedback.md, which `task init` takes over as
+# feedback; the merge stays open. A clean merge every check passed on is
+# committed. Nothing is pushed.
+export def "main merge settle" [
+  message: string # the commit message `merge early` was given; empty does nothing
+  conflicted: bool # whether the merge conflicted
+] {
+  let top = root
+  if ($message | str trim | is-empty) or not (merging $top) {
+    print "No merge of origin/main is open; nothing to settle."
+    return
+  }
+  let files = git-files $top diff --name-only --diff-filter=U
+  let task = if $conflicted or ($files | is-not-empty) {
+    conflict-task $files
+  } else {
+    let names = failures $top | get name
+    if ($names | is-empty) { null } else { broken-task $names }
+  }
+  if $task == null {
+    commit-merge $top
+    return
+  }
+  let file = merge-feedback-file $top
+  mkdir ($file | path dirname)
+  $task | save --raw --force $file
+  error make --unspanned { msg: $"The merge of origin/main needs the coder:\n\n($task)" }
+}
