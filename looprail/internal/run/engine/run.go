@@ -38,6 +38,12 @@ type node struct {
 	dir string
 	// filesDirty says st.Files changed since the step's last event.
 	filesDirty bool
+	// fc is the failure a person is asked about, from the step failing
+	// until the run moves on from it.
+	fc *failureCase
+	// fixOf is the failed step a fix step runs for. A fix step is of this
+	// run only: it is outside the needs and the checkpoint.
+	fixOf *node
 }
 
 type unitSpent struct {
@@ -72,8 +78,10 @@ type msg struct {
 	cwd    string
 	// waiting is what a msgWaiting says the unit waits for.
 	waiting string
-	// retry is set on a msgFailover a person answered with retry.
+	// retry is set on a msgFailover a person answered with retry, and fix
+	// on one they answered with fix.
 	retry *Retry
+	fix   *fixRequest
 	// ack is closed once a started message is handled, so the running
 	// event goes out before anything the step itself sends.
 	ack chan struct{}
@@ -151,7 +159,7 @@ func (e *Engine) Run(ctx context.Context) int {
 			n.needs = append(n.needs, r.byName[need])
 		}
 	}
-	r.ck = newCheckpoints(e.Resume, e.Checkpoints, func(err error) { fmt.Fprintf(r.output, "looprail: %v\n", err) })
+	r.ck = newCheckpoints(e.Resume.of(e.File), e.Checkpoints, func(err error) { fmt.Fprintf(r.output, "looprail: %v\n", err) })
 	for _, n := range r.nodes {
 		if n.st.Status != Pending {
 			r.emit(n, nil)
@@ -182,7 +190,7 @@ func (r *run) loop() int {
 		r.closeSessions()
 	}
 	for _, n := range r.nodes {
-		if r.stopping || n.st.Status != Passed && n.st.Status != Skipped {
+		if n.fixOf == nil && (r.stopping || n.st.Status != Passed && n.st.Status != Skipped) {
 			return 1
 		}
 	}
@@ -193,7 +201,7 @@ func (r *run) launchReady() {
 	for changed := true; changed && !r.stopping; {
 		changed = false
 		for _, n := range r.nodes {
-			if n.st.Status == Pending && !n.running && r.needsMet(n) {
+			if n.st.Status == Pending && !n.running && n.fixOf == nil && r.needsMet(n) {
 				r.start(n)
 				changed = true
 			}
@@ -234,7 +242,9 @@ func (r *run) start(n *node) {
 // whose units get a folder of their own under the loop's.
 func (r *run) launch(n *node, sc *scope, retry *Retry) {
 	n.st.Started, n.st.Finished, n.st.Output, n.st.Session = nil, nil, "", ""
-	r.ck.begin(n.st)
+	if n.fixOf == nil {
+		r.ck.begin(n.st)
+	}
 	n.st.Items, n.st.Each = nil, nil
 	if n.step.ForEachRef != nil {
 		n.st.Each, _ = forEachList(n.step, sc)
@@ -344,26 +354,6 @@ func itemOf(sc *scope) *int {
 	}
 	i := sc.index
 	return &i
-}
-
-// restore sets a step's state from the checkpoint a run continues. A step
-// that was in flight runs again as the same loop, so its finished commands
-// and items count.
-func restore(st StepState, resume *Checkpoint) StepState {
-	if resume == nil || resume.Steps[st.Name] == nil {
-		return st
-	}
-	c := resume.Steps[st.Name]
-	st.Loops, st.Returns = c.Loops, c.Returns
-	if c.Finished() {
-		st.Status, st.Accepted, st.Outputs, st.Entries = c.Status, c.Accepted, c.Outputs, c.Entries
-		st.Error, st.Outcome, st.Failover = c.Error, c.Outcome, c.Failover
-		return st
-	}
-	if c.Active {
-		st.Loops--
-	}
-	return st
 }
 
 func (r *run) unit(ctx context.Context, n *node, t *Task, started func()) Result {
@@ -602,11 +592,14 @@ func (r *run) handle(m msg) {
 		n.stale = false
 		return
 	}
-	if m.kind == msgFailover {
-		r.afterFailover(n, m.out.res, m.note, m.retry)
-		return
+	switch {
+	case m.kind == msgFailover:
+		r.afterFailover(n, m.out.res, m.note, m.retry, m.fix)
+	case n.fixOf != nil:
+		r.fixDone(n, m.out)
+	default:
+		r.finish(n, m.out)
 	}
-	r.finish(n, m.out)
 }
 
 func (r *run) finish(n *node, out outcome) {
@@ -669,7 +662,8 @@ func (r *run) fail(n *node, res Result) {
 		n.st.Returns++
 		r.reset(r.byName[n.step.OnFail])
 	default:
-		r.failover(n, res)
+		n.fc = &failureCase{failed: res, at: time.Now()}
+		r.failover(n)
 	}
 }
 
@@ -702,6 +696,7 @@ func (r *run) reset(target *node) {
 		}
 		n.st = StepState{Name: n.st.Name, Kind: n.st.Kind, Status: Pending, Loops: n.st.Loops, Returns: n.st.Returns, Rejections: n.st.Rejections,
 			Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Changes: n.st.Changes, Files: n.st.Files}
+		n.fc = nil
 		r.emit(n, nil)
 	}
 }
@@ -720,7 +715,9 @@ func (r *run) downstream(target *node) map[*node]bool {
 	return down
 }
 
-func (r *run) failover(n *node, failed Result) {
+// failover asks about n's failure, n.fc, or hands it to an agent.
+func (r *run) failover(n *node) {
+	fc, failed := n.fc, n.fc.failed
 	n.running = true
 	r.active++
 	ctx, cancel := context.WithCancel(r.ctx)
@@ -735,14 +732,14 @@ func (r *run) failover(n *node, failed Result) {
 	}
 	talk := r.talkKeys(n, sc)
 	go func() {
-		res, note, retry := r.takeOver(ctx, n, sc, loop, failed.Err, canRetry, summarise, h, talk)
+		res, note, retry, fix := r.takeOver(ctx, n, fc, sc, loop, failed.Err, canRetry, summarise, h, talk)
 		if n.step.Failover != "agent" && res.Err != nil {
 			res.Limited, res.Rejected = failed.Limited, failed.Rejected
 		}
 		if retry != nil {
 			retry.Summary = cmp.Or(retry.Summary, summary)
 		}
-		r.msgs <- msg{kind: msgFailover, n: n, out: outcome{res: res}, note: note, retry: retry}
+		r.msgs <- msg{kind: msgFailover, n: n, out: outcome{res: res}, note: note, retry: retry, fix: fix}
 	}()
 }
 
@@ -753,39 +750,58 @@ func (r *run) failover(n *node, failed Result) {
 // the person may also ask it about the failure, as often as they like, or,
 // while canRetry, give it feedback and run the step again. An answer that
 // names no offered action is refused, and the person asked again.
-func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []talkKey) (Result, string, *Retry) {
+//
+// With an operator, the first ask of fc starts its investigation, which
+// goes on while the person is asked, and over the asks that follow, until
+// they answer in a way that moves the run. Once its response proposes a fix
+// step the question offers fix, which returns the fix to run.
+func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []talkKey) (Result, string, *Retry, *fixRequest) {
 	if n.step.Failover == "agent" {
 		res, note := r.handOver(ctx, n, sc, loop, failure)
-		return res, note, nil
+		return res, note, nil, nil
 	}
 	if r.e.Attention == nil {
-		return Result{Err: failure}, "", nil
+		return Result{Err: failure}, "", nil, nil
 	}
-	f := FailureOf(failure)
-	f.Summary = summarise(ctx, failure)
+	if fc.failure == nil {
+		fc.failure = FailureOf(failure)
+		fc.failure.Summary = summarise(ctx, failure)
+	}
+	f := fc.failure
+	v := r.investigation(n, fc)
+	defer v.stop()
 	for {
 		key := r.pool.liveKey(talk)
-		choices := failureChoices(canRetry, key.key != "")
-		shown := *f
+		failed := *f
 		// The ask still ends in "Continue, or stop?", which a client that
 		// reads neither failure nor choices goes by.
-		q := Question{Step: n.step.Name, Ask: fmt.Sprintf("Step %s failed: %v. Continue, or stop?", n.step.Name, failure),
-			Choices: choices, Failure: &shown}
+		q := v.ask(Question{Step: n.step.Name, Ask: fmt.Sprintf("Step %s failed: %v. Continue, or stop?", n.step.Name, failure),
+			Choices: failureChoices(canRetry, key.key != ""), Failure: &failed})
+		if fc.asked.IsZero() {
+			fc.asked = time.Now()
+		}
+		v.begin(r.ctx, q)
 		answer, err := r.e.Attention.Ask(ctx, q)
+		shown := v.answered()
+		choices := shown.Choices
 		text := strings.TrimSpace(answer.Text)
 		switch {
 		case err != nil:
-			return Result{Err: fmt.Errorf("%w (and no answer came: %v)", failure, err)}, "", nil
+			return Result{Err: fmt.Errorf("%w (and no answer came: %v)", failure, err)}, "", nil, nil
 		case answer.Stops():
-			return Result{Err: fmt.Errorf("a person stopped the run after: %w", failure)}, "", nil
+			fc.moved(ActionStop, shown)
+			return Result{Err: fmt.Errorf("a person stopped the run after: %w", failure)}, "", nil, nil
 		case !slices.Contains(choices, answer.Action):
 			r.refuse(n, answer, choices)
+		case answer.Action == ActionFix:
+			return Result{}, "", nil, &fixRequest{proposal: *v.response().Fix, text: text}
 		case answer.Action == ActionSkip:
+			fc.moved(ActionSkip, shown)
 			note := "a person skipped the failure"
 			if text != "" {
 				note += fmt.Sprintf(", saying %q", text)
 			}
-			return Result{}, note, nil
+			return Result{}, note, nil, nil
 		case answer.Action == ActionAsk:
 			reply, err := r.talk(ctx, key, "ask", askPrompt(n.step.Name, failure, text))
 			f.SessionError = ""
@@ -805,7 +821,8 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 				fmt.Fprintf(r.output, "looprail: step %s: %s\n", n.step.Name, f.SessionError)
 				continue
 			}
-			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}
+			fc.moved(ActionFeedback, shown)
+			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}, nil
 		default:
 			if h != nil && text != "" {
 				if err := r.fix(ctx, n, h, f, text); err != nil {
@@ -814,7 +831,8 @@ func (r *run) takeOver(ctx context.Context, n *node, sc *scope, loop int, failur
 					continue
 				}
 			}
-			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}
+			fc.moved(ActionRetry, shown)
+			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}, nil
 		}
 	}
 }
@@ -926,7 +944,14 @@ func IsStop(answer string) bool {
 	return strings.EqualFold(strings.TrimSpace(answer), "stop")
 }
 
-func (r *run) afterFailover(n *node, res Result, note string, retry *Retry) {
+// afterFailover moves the run on as the failover of n's failure says: a
+// retry, a fix step, a stop, or past the failure. Each but the fix step
+// resolves the failure.
+func (r *run) afterFailover(n *node, res Result, note string, retry *Retry, fix *fixRequest) {
+	if fix != nil {
+		r.runFix(n, fix)
+		return
+	}
 	if retry != nil {
 		if r.stopping {
 			return
@@ -937,12 +962,14 @@ func (r *run) afterFailover(n *node, res Result, note string, retry *Retry) {
 		n.st.Started, n.st.Finished = nil, nil
 		r.emit(n, nil)
 		r.launch(n, r.scope(), retry)
+		r.resolved(n)
 		return
 	}
 	if res.Err != nil {
 		n.st.Status, n.st.Error, n.st.Outcome = Failed, res.Err.Error(), outcomeOf(res)
 		r.emit(n, nil)
 		r.stop()
+		r.resolved(n)
 		return
 	}
 	n.st.Status, n.st.Failover = Passed, note
@@ -955,6 +982,7 @@ func (r *run) afterFailover(n *node, res Result, note string, retry *Retry) {
 		n.st.Usage = res.Usage
 	}
 	r.emit(n, nil)
+	r.resolved(n)
 	r.loopBack(n)
 }
 
@@ -1057,7 +1085,7 @@ func (r *run) emit(n *node, item *ItemState) {
 	}
 	// A step that fails because the run is stopping keeps what it finished,
 	// as a crash would.
-	if item == nil && n.st.Status != Running && (n.st.Status != Failed || !r.stopping) {
+	if item == nil && n.fixOf == nil && n.st.Status != Running && (n.st.Status != Failed || !r.stopping) {
 		r.ck.settle(n.st)
 	}
 	r.notify(n, item)

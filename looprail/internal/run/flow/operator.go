@@ -88,6 +88,15 @@ func (c childOperator) Investigate(ctx context.Context, q engine.Question) (*eng
 	return c.op.Investigate(ctx, q)
 }
 
+// Record passes on what the child's run did with the operator's proposals,
+// named under the looprail step, when the run's operator records it.
+func (c childOperator) Record(ev engine.OperatorEvent) {
+	if rec, ok := c.op.(engine.OperatorRecorder); ok {
+		ev.Step = c.prefix + ev.Step
+		rec.Record(ev)
+	}
+}
+
 // Changed passes the child's step event on with the child's steps, each
 // named under the looprail step.
 func (c childOperator) Changed(ev engine.Event, steps []engine.StepState) {

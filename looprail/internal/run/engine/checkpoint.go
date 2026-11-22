@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
 // Checkpoint is what a run has finished, so a caller can continue it. Work
@@ -69,6 +71,42 @@ type checkpoints struct {
 	saver  CheckpointSaver
 	failed func(error)
 	err    error
+}
+
+// restore sets a step's state from the checkpoint a run continues. A step
+// that was in flight runs again as the same loop, so its finished commands
+// and items count. Only the file's steps are restored: a checkpointed step
+// the file does not have, such as a fix step of the run before, is not.
+func restore(st StepState, resume *Checkpoint) StepState {
+	if resume == nil || resume.Steps[st.Name] == nil {
+		return st
+	}
+	c := resume.Steps[st.Name]
+	st.Loops, st.Returns = c.Loops, c.Returns
+	if c.Finished() {
+		st.Status, st.Accepted, st.Outputs, st.Entries = c.Status, c.Accepted, c.Outputs, c.Entries
+		st.Error, st.Outcome, st.Failover = c.Error, c.Outcome, c.Failover
+		return st
+	}
+	if c.Active {
+		st.Loops--
+	}
+	return st
+}
+
+// of is the checkpoint of f's steps alone, so that a step f does not have
+// is neither restored nor saved again.
+func (c *Checkpoint) of(f *spec.File) *Checkpoint {
+	if c == nil {
+		return nil
+	}
+	out := &Checkpoint{Steps: map[string]*StepCheckpoint{}}
+	for _, s := range f.Steps {
+		if sc, ok := c.Steps[s.Name]; ok {
+			out.Steps[s.Name] = sc
+		}
+	}
+	return out
 }
 
 func newCheckpoints(resume *Checkpoint, saver CheckpointSaver, failed func(error)) *checkpoints {

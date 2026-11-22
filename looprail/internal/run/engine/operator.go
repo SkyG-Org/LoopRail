@@ -37,6 +37,13 @@ type Reviser interface {
 	Revise(Question)
 }
 
+// OperatorRecorder is an Operator that records what the run did with its
+// proposals among its own events, such as the OperatorFix of a fix step a
+// person ran. Record is called on the engine's loop and must not block.
+type OperatorRecorder interface {
+	Record(OperatorEvent)
+}
+
 // OperatorResponse is what the operator attaches to a failure question, in
 // the fixed sections of LRP-0025: what happened, the likely cause and how
 // sure it is, the recommended answer, a fix step when one helps, the access
@@ -132,9 +139,11 @@ type OperatorEvent struct {
 }
 
 // Resolution is how a failure question was resolved, the two times LRP-0025
-// measures: from the question being posted to the answer, and from the
-// failure to the run moving again, with the answer given and the one the
-// operator recommended, empty when it recommended none.
+// measures: from the question first being posted to the answer that moved
+// the run, and from the failure to the run moving again, with the answer
+// given and the one the operator recommended, empty when it recommended
+// none. Verdict is how the operator's investigation ended, empty without
+// one, and Fixed says a fix step ran for the failure.
 type Resolution struct {
 	Step        string
 	Item        *int
@@ -144,6 +153,8 @@ type Resolution struct {
 	Moving      time.Time
 	Answer      string
 	Recommended string
+	Verdict     string
+	Fixed       bool
 }
 
 // ToAnswer is the time from the question being posted to the answer.
