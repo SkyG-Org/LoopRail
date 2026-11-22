@@ -26,7 +26,7 @@ func KindPlace(kind string) string { return "kind:" + kind }
 // kind by KindPlace. A file with a spec_version may use nothing whose
 // version is higher. The generator fails on a field or kind with no entry
 // here.
-var SinceTable = sinceByLRP("0.1.0", map[int][]string{
+var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	1:  {"metadata", "metadata.spec_version", "metadata.name", "metadata.description"},
 	3:  {"config", "config.enable_nix"},
 	4:  {"inputs", "inputs.static", "inputs.derived", "input.type", "input.description", "input.items"},
@@ -44,7 +44,7 @@ var SinceTable = sinceByLRP("0.1.0", map[int][]string{
 	12: {KindPlace(KindHuman), "step.ask", "step.choices"},
 	13: {KindPlace(KindAPI), "step.method", "step.url", "step.headers", "step.body"},
 	14: {KindPlace(KindMCP), "step.command", "step.tool", "step.arguments"},
-	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent", "outputs", "looprail-output.description", "looprail-output.from"},
+	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent"},
 	16: {
 		"agents", "harnesses", "step.agent", "step.brief",
 		"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
@@ -57,13 +57,19 @@ var SinceTable = sinceByLRP("0.1.0", map[int][]string{
 	20: {"step.for_each"},
 	22: {"step.on_fail", "step.failover", "step.max_loops", "step.max_retries"},
 	23: {"limits", "limits.agent", "limits.shell", "limits.decision-model", "limit.max_parallel"},
-})
+}, "0.2.0": {
+	24: {"outputs", "looprail-output.description", "looprail-output.from"},
+}})
 
-func sinceByLRP(version string, byLRP map[int][]string) map[string]Since {
+// sinceByLRP turns the places each LRP brought in, by the spec version
+// that implemented it, into SinceTable.
+func sinceByLRP(byVersion map[string]map[int][]string) map[string]Since {
 	out := map[string]Since{}
-	for n, places := range byLRP {
-		for _, p := range places {
-			out[p] = Since{Version: version, LRP: n}
+	for version, byLRP := range byVersion {
+		for n, places := range byLRP {
+			for _, p := range places {
+				out[p] = Since{Version: version, LRP: n}
+			}
 		}
 	}
 	return out

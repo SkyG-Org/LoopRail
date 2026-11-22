@@ -119,10 +119,111 @@ def security [c: record] {
   }
 }
 
+# The files only a change to the file format changes, as LRP-0000 defines it:
+# the schema, the since table and the pages of the load-rule groups, each
+# compared by what wording alone cannot change.
+const schema_file = "looprail/looprail.schema.json"
+const since_file = "looprail/internal/spec/since.go"
+const rule_pages = "docs/spec/rules/"
+const lrp_dir = "looprail/internal/spec/lrp/proposals/"
+const version_file = "looprail/internal/spec/version.go"
+
+# The schema without its wording: every description, comment and title that
+# is text, which leaves a field of those names, whose value is a schema.
+def schema-shape [] {
+  let v = $in
+  let kind = $v | describe | str replace --regex '<.*' ''
+  if $kind == "record" {
+    $v | transpose key value
+      | where {|e| not ($e.key in ["description" "$comment" "title"] and ($e.value | describe) == "string") }
+      | reduce --fold {} {|e, acc| $acc | merge { $e.key: ($e.value | schema-shape) } }
+  } else if $kind in [list table] {
+    $v | each {|x| $x | schema-shape }
+  } else { $v }
+}
+
+# What of FILE's TEXT the lrp check compares, or null for a missing file:
+# the schema's shape, the since table without comments, and the ids of a rule
+# group page's rules.
+def format-part [file: string, text] {
+  if $text == null { return null }
+  if $file == $schema_file { return ($text | from json | schema-shape | to json --raw) }
+  if $file == $since_file { return ($text | lines | where {|l| not ($l | str trim | str starts-with "//") } | str join "\n") }
+  $text | parse --regex '<a id="(?<id>[^"]+)"></a>\*\*`' | get id | sort | str join "\n"
+}
+
+def format-file [file: string] {
+  $file in [$schema_file $since_file] or (($file | str starts-with $rule_pages) and ($file | str ends-with ".md") and ($file | path basename) != "README.md")
+}
+
+def at-base [top: path, base: string, file: string] {
+  let shown = ^git -C $top show $"($base):($file)" | complete
+  if $shown.exit_code == 0 { $shown.stdout } else { null }
+}
+
+def in-root [root: path, file: string] {
+  let path = $root | path join $file
+  if ($path | path exists) { open --raw $path } else { null }
+}
+
+def spec-version [text] {
+  if $text == null { return null }
+  $text | parse --regex 'const Version = "(?<v>[^"]+)"' | get v.0?
+}
+
+# What the lrp check finds wrong with ROOT, the checkout at TOP or a staged
+# export of its index, against the merge-base with origin/main: none on main
+# or with no format change. A format change needs a new LRP whose since is
+# the bumped spec.Version, and a bumped spec.Version needs a new LRP.
+export def lrp-problems [top: path, root: path, staged: bool] {
+  if (^git -C $top rev-parse --abbrev-ref HEAD | str trim) == "main" { return [] }
+  let base = merge-base $top | default (^git -C $top rev-parse --verify HEAD | str trim)
+  let changes = if $staged {
+    git-files $top diff --cached --no-renames --name-only $base
+  } else {
+    changed-files $top $base
+  }
+  let format = $changes | where {|f| format-file $f } | where {|f|
+    (format-part $f (at-base $top $base $f)) != (format-part $f (in-root $root $f))
+  }
+  let old = spec-version (at-base $top $base $version_file)
+  let new = spec-version (in-root $root $version_file)
+  let bumped = $old != $new
+  if ($format | is-empty) and not $bumped { return [] }
+  let lrps = $changes
+    | where {|f| ($f | str starts-with $lrp_dir) and ($f | str ends-with ".md") and ($f | path basename) != "README.md" }
+    | where {|f| (at-base $top $base $f) == null and (in-root $root $f) != null }
+    | each {|f| { file: $f, since: (in-root $root $f | parse --regex '(?m)^since:[ \t]*(?<v>\S*)' | get v.0? | default "") } }
+  mut missing = []
+  if ($format | is-not-empty) and not $bumped { $missing ++= [$"spec.Version in ($version_file) is still ($old); bump it."] }
+  if ($lrps | is-empty) {
+    $missing ++= [$"No new LRP was added under ($lrp_dir)."]
+  } else if $bumped and not ($lrps | any {|l| $l.since == $new }) {
+    $missing ++= [$"No new LRP has since: ($new), the new spec.Version: ($lrps | each {|l| $'($l.file) has since: ($l.since)' } | str join ', ')."]
+  }
+  if ($missing | is-empty) { return [] }
+  let changed = if ($format | is-not-empty) {
+    $"These files changed the looprail file format:\n($format | each {|f| $'  ($f)' } | str join "\n")"
+  } else {
+    $"spec.Version in ($version_file) changed from ($old) to ($new)."
+  }
+  [$changed ...$missing]
+}
+
+# Fails on a format change, or a spec.Version bump, that no new LRP specifies.
+def lrp [c: record] {
+  let problems = lrp-problems $c.top $c.root $c.staged
+  if ($problems | is-empty) { return }
+  let text = $problems | str join "\n"
+  $"($text)\n" | save --raw --append $c.log
+  error make --unspanned { msg: $"($text)\nA change to the file format needs a new LRP that specifies it, with since set to the bumped spec.Version: see the rule in \"Behaviour you must not break\" in AGENTS.md." }
+}
+
 export def registry [] {
   {
     conflicts: {|c| conflicts $c }
     docs: {|c| docs $c }
+    lrp: {|c| lrp $c }
     go-format: {|c|
       cd ($c.root | path join looprail)
       let files = logged $c.log gofmt -l .
@@ -177,7 +278,7 @@ def run-one [top: path, check: closure, staged: bool] {
   let error = try {
     let target = if $staged { $temp | path join snapshot } else { $top }
     let timestamp = if $staged { mkdir $target; export-index $top $target } else { "0" }
-    do $check { root: $target, log: $log, changes: (changes $top $staged), staged: $staged, timestamp: $timestamp }
+    do $check { root: $target, top: $top, log: $log, changes: (changes $top $staged), staged: $staged, timestamp: $timestamp }
     null
   } catch {|e| { msg: $e.msg, log: (open --raw $log) } }
   rm --recursive --force $temp

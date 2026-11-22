@@ -4,13 +4,13 @@ _looprail_dev() {
     opts="check lint test gen run demo diff task review worktree merge branch ticket pr ci wave parallel scope release"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="list all conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
+      check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
       demo) opts="home parallel foreach" ;;
       diff) opts="compute" ;;
-      task) opts="init failures" ;;
+      task) opts="init failures blocked" ;;
       review) opts="findings followup" ;;
       worktree) opts="add remove" ;;
       merge) opts="main broken commit early settle" ;;

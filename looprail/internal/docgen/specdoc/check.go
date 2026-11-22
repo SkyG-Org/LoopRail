@@ -45,7 +45,6 @@ func (e example) Valid() bool { return e.Err == "" }
 var noExample = map[string]string{
 	"looprail-path": "it fails only when looprail cannot read its own working directory",
 	"json-encode":   "every JSON value looprail accepts has a TOML form",
-	"spec-since":    "every field and kind entered the format in " + spec.Version + ", so no file this looprail loads can break it",
 }
 
 func (e example) load() (string, error) {

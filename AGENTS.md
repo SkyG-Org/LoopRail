@@ -51,6 +51,9 @@ Inside `nix develop`, run:
 
 `check format`, `std`, `mcp`, `acp`, `shell` and `generated` exercise the format and load rules, the protocols, the opaque harness argv and the shell environment contracts. Passing them does not prove backwards compatibility. Review an intentional contract change explicitly.
 
+- Any change to the looprail file format, as [LRP-0000](docs/spec/proposals/0000.md) defines it, needs an LRP that specifies it before anything is implemented. With no LRP for it, implement nothing: stop and ask the human for help.
+- An agent running as a looprail step stops by writing what it needs and why to `.tmp/task/blocked.md`, changing nothing else, and ending its step. The run then asks a person.
+
 ## Docs
 
 Update the matching doc in the same change. [Which doc to update](docs/development.md#which-doc-to-update) maps a change to its doc.

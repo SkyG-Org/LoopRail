@@ -4,6 +4,10 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 0.2.0
+
+- [LRP-0024: Outputs of a looprail](proposals/0024.md), feature.
+
 ## Version 0.1.0
 
 - [LRP-0000: Spec proposals](proposals/0000.md), clarification.

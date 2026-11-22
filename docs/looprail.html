@@ -1509,8 +1509,17 @@ details.fields > summary:focus-visible {
 <li><a href="#format-compatibility-lrp-0023">Compatibility (LRP-0023)</a></li>
 </ol>
 </li>
+<li><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0024">Motivation (LRP-0024)</a></li>
+<li><a href="#format-specification-lrp-0024">Specification (LRP-0024)</a></li>
+<li><a href="#format-examples-lrp-0024">Examples (LRP-0024)</a></li>
+<li><a href="#format-compatibility-lrp-0024">Compatibility (LRP-0024)</a></li>
+</ol>
+</li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
+<li><a href="#format-version-020">Version 0.2.0</a></li>
 <li><a href="#format-version-010">Version 0.1.0</a></li>
 </ol>
 </li>
@@ -2775,7 +2784,7 @@ looprail version</code></pre>
 </section>
 <section id="version" data-title="version">
 <h2>version</h2>
-<p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.1.0)</code>.</p>
+<p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.2.0)</code>.</p>
 <ul>
 <li>The version is <code>YYYY.MM.DD-HHMMSS-&lt;short commit&gt;</code>, from the commit&#39;s UTC time.</li>
 <li>A Nix build of a tree with uncommitted changes ends in <code>-dirty</code>.</li>
@@ -3077,7 +3086,7 @@ looprail version</code></pre>
 <li>Steps run in the order their <code>needs</code> give.</li>
 <li>Each passes typed outputs to later steps.</li>
 </ul>
-<p>This is spec 0.1.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
+<p>This is spec 0.2.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#telemetry-environment-variables"><span>Previous</span>Environment variables</a><a class="next" href="#format-about-these-pages"><span>Next</span>About these pages</a></nav>
 </section>
@@ -3325,6 +3334,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0021-shell-quoting">LRP-0021: Shell quoting</a></td><td><code>proposals/0021</code></td><td><code>looprail://spec/proposals/0021</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022: Failure</a></td><td><code>proposals/0022</code></td><td><code>looprail://spec/proposals/0022</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
+<tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a></td><td><code>proposals/0024</code></td><td><code>looprail://spec/proposals/0024</code></td><td>An implemented feature proposal, since 0.2.0.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
 </table></div>
@@ -3352,7 +3362,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><code>harnesses</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-harness-fields">harness</a></td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>Extra ACP harnesses, by name, which an inline agent&#39;s or an llm row&#39;s <code>provider</code> may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold <code>&#34;</code>, <code>{</code> or <code>}</code>.</td></tr>
 <tr><td><code>decision-models</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-decision-model-fields">decision model</a></td><td></td><td><a href="#format-lrp-0011-decision-model-steps">0.1.0</a></td><td>Decision models, by name, which decision-model steps use with <code>decision-model = { name = &#34;&lt;name&gt;&#34; }</code>. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See <a href="#format-decision-models">Decision models</a>. A name must not be empty or hold <code>&#34;</code>, <code>{</code> or <code>}</code>.</td></tr>
 <tr><td><code>step</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-step-fields">step</a></td><td>yes</td><td><a href="#format-lrp-0006-steps">0.1.0</a></td><td>The steps, by name. In TOML a step is <code>[[step.&lt;name&gt;]]</code>, an array of tables that holds exactly one element; in JSON, <code>step.&lt;name&gt;</code> is an object, or a list holding one object. The order in the file is only the order of the list: <code>needs</code> gives the run order. Must not be empty. A name must not be empty or hold <code>&#34;</code>, <code>{</code> or <code>}</code>.</td></tr>
-<tr><td><code>outputs</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-looprail-output-fields">looprail output</a></td><td></td><td><a href="#format-lrp-0015-looprail-steps">0.1.0</a></td><td>What the looprail hands back to the looprail step that runs it, by name, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>. A file no looprail step runs may set them too, and they go unread. See <a href="#format-looprail-outputs">Looprail outputs</a>.</td></tr>
+<tr><td><code>outputs</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-looprail-output-fields">looprail output</a></td><td></td><td><a href="#format-lrp-0024-outputs-of-a-looprail">0.2.0</a></td><td>What the looprail hands back to the looprail step that runs it, by name, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>. A file no looprail step runs may set them too, and they go unread. See <a href="#format-looprail-outputs">Looprail outputs</a>.</td></tr>
 <tr><td><code>limits</code></td><td><a href="#format-limits-fields">limits</a></td><td></td><td><a href="#format-lrp-0023-limits">0.1.0</a></td><td>How many steps of each sort run at once. A key nobody sets has no cap. See <a href="#format-limits">Limits</a>.</td></tr>
 <tr><td><code>config</code></td><td><a href="#format-config-fields">config</a></td><td></td><td><a href="#format-lrp-0003-config">0.1.0</a></td><td>Settings for the whole file. See <a href="#format-config">Config</a>.</td></tr>
 </tbody>
@@ -3370,7 +3380,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>spec_version</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 0, no higher than 0.1.0: no leading <code>v</code>, no pre-release and no part left out.</td></tr>
+<tr><td><code>spec_version</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 0, no higher than 0.2.0: no leading <code>v</code>, no pre-release and no part left out.</td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The looprail&#39;s name. A looprail read from stdin names its run folder with it. Must not be blank.</td></tr>
 <tr><td><code>description</code></td><td>string</td><td></td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>One sentence on what the looprail does. <code>looprail list</code> shows it.</td></tr>
 </tbody>
@@ -3392,7 +3402,7 @@ run = [&#34;echo hello&#34;]</code></pre>
 <li><strong>Minor.</strong> Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.</li>
 <li><strong>Major.</strong> A change that makes some valid file fail, or mean something else.</li>
 </ul>
-<p><strong>What loads.</strong> This looprail reads spec 0.1.0.</p>
+<p><strong>What loads.</strong> This looprail reads spec 0.2.0.</p>
 <ul>
 <li>It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.</li>
 <li>A higher version or a newer major needs a newer looprail.</li>
@@ -5134,8 +5144,8 @@ verdict = {
 <tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>description</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0015-looprail-steps">0.1.0</a></td><td>One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank.</td></tr>
-<tr><td><code>from</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0015-looprail-steps">0.1.0</a></td><td>The step output the value is taken from: one reference, <code>{{ steps.&lt;name&gt;.outputs.&lt;output&gt; }}</code>, or a for_each step&#39;s <code>{{ steps.&lt;name&gt;.outputs }}</code>. Its type is the type of what it references. It needs no <code>needs</code>, since the looprail ends only once every step has settled. The value is set only when that step passed.</td></tr>
+<tr><td><code>description</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0024-outputs-of-a-looprail">0.2.0</a></td><td>One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank.</td></tr>
+<tr><td><code>from</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0024-outputs-of-a-looprail">0.2.0</a></td><td>The step output the value is taken from: one reference, <code>{{ steps.&lt;name&gt;.outputs.&lt;output&gt; }}</code>, or a for_each step&#39;s <code>{{ steps.&lt;name&gt;.outputs }}</code>. Its type is the type of what it references. It needs no <code>needs</code>, since the looprail ends only once every step has settled. The value is set only when that step passed.</td></tr>
 </tbody>
 </table></div>
 <p><a id="format-example-looprail-outputs"></a><strong>build.toml hands back what it built, and the caller reads it as an output of its looprail step.</strong> (<code>looprail-outputs</code>) Loads.</p>
@@ -5155,7 +5165,7 @@ needs = [&#34;build&#34;]
 run = [&#34;upload {{ steps.build.outputs.artifact }}&#34;]</code></pre>
 <p><code>build.toml</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
-spec_version = &#34;0.1.0&#34;
+spec_version = &#34;0.2.0&#34;
 name = &#34;build&#34;
 
 [[step.compile]]
@@ -5174,7 +5184,7 @@ description = &#34;The binary it built.&#34;
 from = &#34;{{ steps.compile.outputs.path }}&#34;</code></pre>
 <p><a id="format-example-looprail-output-missing"></a><strong>An entry of <code>[outputs]</code> whose <code>from</code> names an output its step does not have fails, listing the ones it has.</strong> (<code>looprail-output-missing</code>) Fails to load, breaking <a href="#format-no-such-output"><code>no-such-output</code></a>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
-spec_version = &#34;0.1.0&#34;
+spec_version = &#34;0.2.0&#34;
 name = &#34;build&#34;
 
 [[step.compile]]
@@ -5209,7 +5219,7 @@ needs = [&#34;build&#34;]
 run = [&#34;upload {{ steps.build.outputs.binary }}&#34;]</code></pre>
 <p><code>build.toml</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
-spec_version = &#34;0.1.0&#34;
+spec_version = &#34;0.2.0&#34;
 name = &#34;build&#34;
 
 [[step.compile]]
@@ -5229,7 +5239,7 @@ from = &#34;{{ steps.compile.outputs.path }}&#34;</code></pre>
 <pre><code>step.publish.run[0]: {{ steps.build.outputs.binary }}: step &#34;build&#34; has no output &#34;binary&#34; (it has artifact)</code></pre>
 <p><a id="format-example-looprail-output-from"></a><strong><code>from</code> is one reference to a step&#39;s outputs, with nothing around it.</strong> (<code>looprail-output-from</code>) Fails to load, breaking <a href="#format-looprail-output-from"><code>looprail-output-from</code></a>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
-spec_version = &#34;0.1.0&#34;
+spec_version = &#34;0.2.0&#34;
 name = &#34;build&#34;
 
 [[step.compile]]
@@ -5242,7 +5252,7 @@ description = &#34;Whether it compiled.&#34;
 from = &#34;{{ steps.compile.status }}&#34;</code></pre>
 <pre><code>outputs.passed.from: must be one reference to a step&#39;s outputs, such as {{ steps.build.outputs.path }}</code></pre>
 <p>The load rule of <code>from</code> is in <a href="#format-rules-for-looprail-steps">Rules for looprail steps</a>.</p>
-<p>What this page sets out was brought in by <a href="#format-lrp-0015-looprail-steps">LRP-0015</a>.</p>
+<p>What this page sets out was brought in by <a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-outputs"><span>Previous</span>Outputs</a><a class="next" href="#format-references"><span>Next</span>References</a></nav>
 </section>
@@ -5940,7 +5950,7 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><a href="#format-name-required"><code>name-required</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>[metadata]</code> has no <code>name</code>, or a blank one.</td><td>yes</td></tr>
 <tr><td><a href="#format-no-steps"><code>no-steps</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td>The file has no step.</td><td>yes</td></tr>
 <tr><td><a href="#format-spec-major"><code>spec-major</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>spec_version</code> has a major other than the one this looprail reads.</td><td>yes</td></tr>
-<tr><td><a href="#format-spec-since"><code>spec-since</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td>A file sets a field, or uses a kind, that entered the format in a spec version higher than its <code>spec_version</code>.</td><td>not known: no example</td></tr>
+<tr><td><a href="#format-spec-since"><code>spec-since</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td>A file sets a field, or uses a kind, that entered the format in a spec version higher than its <code>spec_version</code>.</td><td>no</td></tr>
 <tr><td><a href="#format-spec-too-new"><code>spec-too-new</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>spec_version</code> has the major this looprail reads, but is higher than the version it supports.</td><td>no</td></tr>
 <tr><td><a href="#format-spec-version-format"><code>spec-version-format</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>.</td><td>yes</td></tr>
 <tr><td><a href="#format-spec-version-required"><code>spec-version-required</code></a></td><td><a href="#format-rules-for-the-file">the file</a></td><td><code>[metadata]</code> has no <code>spec_version</code>, or a blank one.</td><td>yes</td></tr>
@@ -6161,16 +6171,25 @@ spec_version = &#34;1.0.0&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-since"></a><strong><code>spec-since</code></strong>: A file sets a field, or uses a kind, that entered the format in a spec version higher than its <code>spec_version</code>. No example: every field and kind entered the format in 0.1.0, so no file this looprail loads can break it.</p>
-<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 0.2.0; this looprail supports up to 0.1.0, so upgrade looprail</code>:</p>
+<p><a id="format-spec-since"></a><strong><code>spec-since</code></strong>: A file sets a field, or uses a kind, that entered the format in a spec version higher than its <code>spec_version</code>. Adding this to the end of the <a href="#format-base-file">base file</a>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[step.a.outputs]
+o = { type = &#34;string&#34;, description = &#34;What a wrote.&#34; }
+[outputs.o]
+description = &#34;What a wrote.&#34;
+from = &#34;{{ steps.a.outputs.o }}&#34;</code></pre>
+<p>It fails with:</p>
+<pre><code>outputs: needs spec_version 0.2.0; this file declares 0.1.0
+outputs.o.description: needs spec_version 0.2.0; this file declares 0.1.0
+outputs.o.from: needs spec_version 0.2.0; this file declares 0.1.0</code></pre>
+<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 0.3.0; this looprail supports up to 0.2.0, so upgrade looprail</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
-spec_version = &#34;0.2.0&#34;
+spec_version = &#34;0.3.0&#34;
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &#34;v0.1&#34; is not MAJOR.MINOR.PATCH, such as &#34;0.1.0&#34;</code>:</p>
+<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &#34;v0.1&#34; is not MAJOR.MINOR.PATCH, such as &#34;0.2.0&#34;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
 spec_version = &#34;v0.1&#34;
@@ -6178,7 +6197,7 @@ spec_version = &#34;v0.1&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &#34;0.1.0&#34;</code>:</p>
+<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &#34;0.2.0&#34;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
 [[step.a]]
@@ -7783,6 +7802,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><a href="#format-lrp-0021-shell-quoting">LRP-0021</a></td><td>Shell quoting</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0021</code></td></tr>
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022</a></td><td>Failure</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0022</code></td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023</a></td><td>Limits</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0023</code></td></tr>
+<tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a></td><td>Outputs of a looprail</td><td>implemented</td><td>feature</td><td>0.2.0</td><td><code>proposals/0024</code></td></tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -8528,15 +8548,13 @@ arguments = {
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0015">Motivation (LRP-0015)</h3>
-<p>Loops are built from loops: a wave of tickets runs the single-ticket loop once per ticket. A file needs to run another looprail as one of its nodes, once or once per item, to swap the agents it uses without copying it, and to read back what it produced without passing files through the worktree.</p>
+<p>Loops are built from loops: a wave of tickets runs the single-ticket loop once per ticket. A file needs to run another looprail as one of its nodes, once or once per item, and to swap the agents it uses without copying it.</p>
 <h3 id="format-specification-lrp-0015">Specification (LRP-0015)</h3>
 <ul>
-<li><code>kind = &#34;looprail&#34;</code> needs <code>looprail</code>, the path of the file it runs, relative to the directory looprail was started in. It may set <code>override</code>, and of the common fields only <code>needs</code> and <code>for_each</code>. It declares no outputs: its outputs are the <code>[outputs]</code> of the looprail it runs.</li>
+<li><code>kind = &#34;looprail&#34;</code> needs <code>looprail</code>, the path of the file it runs, relative to the directory looprail was started in. It may set <code>override</code>, and of the common fields only <code>needs</code> and <code>for_each</code>. It declares no outputs.</li>
 <li>The looprail, and every file it runs, is loaded and validated before anything runs, and a file may not run itself, directly or through others. Each is checked against its own <code>spec_version</code>. Its steps show as <code>&lt;step&gt;/&lt;its step&gt;</code>, or <code>&lt;step&gt;[&lt;item&gt;]/&lt;its step&gt;</code> with <code>for_each</code>.</li>
 <li>Without <code>for_each</code>, the looprail gets this run&#39;s inputs of the same names. With it, it runs once per item, and an item&#39;s fields named as the looprail&#39;s static inputs are its inputs; an item that is not an object is the field <code>item</code>.</li>
 <li><code>[[step.&lt;name&gt;.override]]</code> has only <code>match</code>, the fields of the <code>for_each</code> item it applies to, and <code>agent</code>, which replaces the agent of every agent and agent-gate step of the looprail for the items it matches. <code>match</code> reads the item, which comes from the list <code>for_each</code> goes over, never the looprail it runs, so an item may carry fields that are not that looprail&#39;s inputs for <code>match</code> alone. Without <code>for_each</code> there is no item, and an override never applies. A later override that matches wins. An override on a looprail with no agent step fails at load.</li>
-<li>A file&#39;s top-level <code>[outputs.&lt;name&gt;]</code> hands a value back to the looprail step that runs it, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>, or in each entry of a for_each step&#39;s <code>steps.&lt;step&gt;.outputs</code>. Each has a <code>description</code> and a <code>from</code>: one reference to a step&#39;s outputs, <code>{{ steps.&lt;name&gt;.outputs.&lt;output&gt; }}</code> or a for_each step&#39;s <code>{{ steps.&lt;name&gt;.outputs }}</code>, whose type the output takes. Each <code>from</code> is checked when the file loads, and the caller&#39;s references to the outputs once the looprail it runs has loaded.</li>
-<li>An output is set only when its step passed. One whose step was skipped, failed or never ran has no value, as any reference with no value, and has no default. A looprail that fails still hands back the outputs its passed steps set, on the failed looprail step.</li>
 <li>A looprail step takes no slot of the limits, but the looprail&#39;s steps share this run&#39;s slots. It passes when every run of the looprail passes.</li>
 </ul>
 <p>The full text is <a href="#format-looprail-steps"><code>looprail</code> steps</a> and <a href="#format-rules-for-looprail-steps">Rules for looprail steps</a>.</p>
@@ -8555,10 +8573,6 @@ agent = {
   provider = &#34;claude&#34;,
   model = &#34;sonnet&#34;
 }</code></pre>
-<p>The looprail a step runs hands back a value from one of its steps:</p>
-<pre role="figure" aria-label="TOML code"><code class="language-toml">[outputs.pr]
-description = &#34;The pull request it opened.&#34;
-from = &#34;{{ steps.open.outputs.url }}&#34;</code></pre>
 <h3 id="format-compatibility-lrp-0015">Compatibility (LRP-0015)</h3>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 
@@ -8904,11 +8918,98 @@ max_parallel = 4</code></pre>
 <p>This LRP records a part of the format as it stood in 0.1.0, the first version of the spec, and changes no file.</p>
 <p>Before 0.1.0 was final, a named agent&#39;s session held its slot while idle. Every file that loaded still loads and means the same, but a run of it may now run more named-agent steps over its life, never more than <code>max_parallel</code> at once. A file that sized <code>max_parallel</code> at two per item to leave room for paused sessions may lower it.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0022-failure"><span>Previous</span>LRP-0022: Failure</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0022-failure"><span>Previous</span>LRP-0022: Failure</a><a class="next" href="#format-lrp-0024-outputs-of-a-looprail"><span>Next</span>LRP-0024: Outputs of a looprail</a></nav>
+</section>
+<section id="format-lrp-0024-outputs-of-a-looprail" data-title="LRP-0024: Outputs of a looprail">
+<h2>LRP-0024: Outputs of a looprail</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>LRP</td><td>0024</td></tr>
+<tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
+<tr><td>Status</td><td>implemented</td></tr>
+<tr><td>Type</td><td>feature</td></tr>
+<tr><td>Since</td><td>0.2.0</td></tr>
+<tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0024-looprail-outputs.md</code></td></tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0024">Motivation (LRP-0024)</h3>
+<p>A looprail step runs another looprail as one node, but gets nothing back from it but pass or fail. A caller that needs what the child made, such as the archive it built or the pull request it opened, has to pass it through files in the worktree, which nothing checks and every caller must parse.</p>
+<h3 id="format-specification-lrp-0024">Specification (LRP-0024)</h3>
+<ul>
+<li>A file&#39;s top-level <code>[outputs.&lt;name&gt;]</code> hands a value back to the <code>looprail</code> step that runs it. The caller reads it as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>, or, for a for_each looprail step, in each entry of <code>{{ steps.&lt;step&gt;.outputs }}</code>.</li>
+<li>Each output has a <code>description</code>, required, and a <code>from</code>: exactly one reference to a step&#39;s outputs, <code>{{ steps.&lt;name&gt;.outputs.&lt;output&gt; }}</code>, or a for_each step&#39;s whole list, <code>{{ steps.&lt;name&gt;.outputs }}</code>. Nothing else may be in <code>from</code>, not text around the reference and not a step&#39;s <code>status</code>. The output takes the type of what <code>from</code> names: an enum keeps its values, so a caller&#39;s <code>when</code> that compares it is checked against them, and a list keeps its items, so a caller can run a for_each over it.</li>
+<li>Each <code>from</code> is checked when the file loads: the step must exist and have that output. The caller&#39;s references to a child&#39;s outputs are checked once the child has loaded, by the same rules as any step&#39;s outputs.</li>
+<li>A <code>looprail</code> step declares no outputs of its own. Its outputs are the <code>[outputs]</code> of the looprail it runs.</li>
+<li>An output has a value only when the step <code>from</code> names passed. If that step was skipped, failed or never ran, the output has no value, like any reference with no value, and there is no default. A child that fails still hands back the outputs its passed steps set, on the failed looprail step.</li>
+</ul>
+<h3 id="format-examples-lrp-0024">Examples (LRP-0024)</h3>
+<p><code>build.toml</code> builds an archive and hands back where it is, how it was built and which files went in:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.2.0&#34;
+name = &#34;build&#34;
+description = &#34;Builds the release archive.&#34;
+
+[[step.build]]
+kind = &#34;shell&#34;
+description = &#34;Builds the archive and lists what went in.&#34;
+run = [&#34;./build.sh &gt; $LOOPRAIL_OUTPUTS&#34;]
+
+[step.build.outputs]
+path = { type = &#34;string&#34;, description = &#34;The archive.&#34; }
+mode = { type = &#34;enum&#34;, description = &#34;How it was built.&#34;, values = [&#34;fast&#34;, &#34;full&#34;] }
+files = { type = &#34;list&#34;, description = &#34;The files in the archive.&#34;, items = { name = { type = &#34;string&#34; } } }
+
+[outputs.archive]
+description = &#34;The archive it built.&#34;
+from = &#34;{{ steps.build.outputs.path }}&#34;
+
+[outputs.mode]
+description = &#34;Whether it was a fast or a full build.&#34;
+from = &#34;{{ steps.build.outputs.mode }}&#34;
+
+[outputs.files]
+description = &#34;The files in the archive.&#34;
+from = &#34;{{ steps.build.outputs.files }}&#34;</code></pre>
+<p><code>release.toml</code> runs it, checks each file, and publishes only a full build:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.2.0&#34;
+name = &#34;release&#34;
+description = &#34;Builds, checks and publishes a release.&#34;
+
+[[step.child]]
+kind = &#34;looprail&#34;
+description = &#34;Builds the archive.&#34;
+looprail = &#34;build.toml&#34;
+
+[[step.check]]
+kind = &#34;shell&#34;
+description = &#34;Checks that each file in the archive is not empty.&#34;
+needs = [&#34;child&#34;]
+for_each = &#34;{{ steps.child.outputs.files }}&#34;
+run = [&#34;test -s {{ each.name }}&#34;]
+
+[[step.publish]]
+kind = &#34;shell&#34;
+description = &#34;Publishes a full build.&#34;
+needs = [&#34;check&#34;]
+when = &#34;{{ steps.child.outputs.mode == &#39;full&#39; }}&#34;
+run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
+<p><code>release.toml</code> fails at load if it reads <code>{{ steps.child.outputs.nope }}</code> (step &#34;child&#34; has no output &#34;nope&#34;), or compares <code>mode</code> with <code>&#39;slow&#39;</code> (&#34;slow&#34; is not one of its values, fast and full). <code>build.toml</code> fails at load if a <code>from</code> names a step or output it does not have.</p>
+<h3 id="format-compatibility-lrp-0024">Compatibility (LRP-0024)</h3>
+<p>Adds a field and changes the meaning of no 0.1.0 file.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0023-limits"><span>Previous</span>LRP-0023: Limits</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
 <p>The LRPs each version of the spec implemented, the newest version first. <a href="#format-proposals">Proposals</a> lists every LRP, whatever its status.</p>
+<h3 id="format-version-020">Version 0.2.0</h3>
+<ul>
+<li><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a>, feature.</li>
+</ul>
 <h3 id="format-version-010">Version 0.1.0</h3>
 <ul>
 <li><a href="#format-lrp-0000-spec-proposals">LRP-0000: Spec proposals</a>, clarification.</li>
@@ -8937,7 +9038,7 @@ max_parallel = 4</code></pre>
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0023-limits"><span>Previous</span>LRP-0023: Limits</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
