@@ -3,8 +3,11 @@ package spec
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 )
 
 const (
@@ -112,5 +115,15 @@ func TestParseAgentSet(t *testing.T) {
 	}
 	if _, err := ParseSet("code", "llm=1"); err == nil {
 		t.Error("a step's --set took llm")
+	}
+}
+
+func TestACPProvidersAreTheRecipes(t *testing.T) {
+	var want []string
+	for _, r := range harness.Recipes() {
+		want = append(want, r.Provider)
+	}
+	if len(want) == 0 || !slices.Equal(ACPProviders, want) {
+		t.Errorf("ACPProviders %v, recipes %v", ACPProviders, want)
 	}
 }
