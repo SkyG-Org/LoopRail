@@ -160,11 +160,8 @@ func TestExtensionTypeChecks(t *testing.T) {
 	}
 }
 
-// logsHarness is the extension's log readers, cut out of index.ts and run
-// under node, which strips the types itself: index.ts as a whole needs pi's
-// packages. It prints what openQuestion, logTime and logTail give for the
-// run folder in argv[2].
-func logsHarness(t *testing.T) (node, script string) {
+// nodePath is node from PATH, which strips the types of a .ts file itself.
+func nodePath(t *testing.T) string {
 	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -173,6 +170,16 @@ func logsHarness(t *testing.T) (node, script string) {
 		}
 		t.Skip("node not found; run the test in nix develop")
 	}
+	return node
+}
+
+// logsHarness is the extension's log readers, cut out of index.ts and run
+// under node, which strips the types itself: index.ts as a whole needs pi's
+// packages. It prints what openQuestion, logTime and logTail give for the
+// run folder in argv[2].
+func logsHarness(t *testing.T) (node, script string) {
+	t.Helper()
+	node = nodePath(t)
 	source, err := os.ReadFile("index.ts")
 	if err != nil {
 		t.Fatal(err)
@@ -190,13 +197,14 @@ func logsHarness(t *testing.T) (node, script string) {
 		return src[i : i+j]
 	}
 	body := "import * as fs from \"node:fs\";\nimport * as path from \"node:path\";\n" +
-		"const LOG_TAIL = 30;\n" +
+		cut("const LOG_TAIL", "\n") + "\n" +
 		cut("type Question =", "\n") +
 		"\n" + cut("function questionKey", "\n}\n") + "\n}\n" +
 		cut("// LOG_READ is", "function readJSON") +
 		cut("function mtime", "\n}\n") + "\n}\n" +
 		"const dir = process.argv[2];\n" +
-		"console.log(JSON.stringify({ question: openQuestion(dir) ?? null, time: logTime(dir), tail: logTail(dir, process.argv[3] ?? \"\") }));\n"
+		"const begun = performance.now();\nconst tail = logTail(dir, process.argv[3] ?? \"\");\nconst tailMs = performance.now() - begun;\n" +
+		"console.log(JSON.stringify({ question: openQuestion(dir) ?? null, time: logTime(dir), tail, tailMs }));\n"
 	script = filepath.Join(t.TempDir(), "logs.ts")
 	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -210,8 +218,24 @@ type logsView struct {
 		Item *int   `json:"item"`
 		Ask  string `json:"ask"`
 	} `json:"question"`
-	Time float64  `json:"time"`
-	Tail []string `json:"tail"`
+	Time   float64  `json:"time"`
+	Tail   []string `json:"tail"`
+	TailMs float64  `json:"tailMs"`
+}
+
+// logTailSize is the extension's LOG_TAIL: how many records logTail gives.
+func logTailSize(t *testing.T) int {
+	t.Helper()
+	source, err := os.ReadFile("index.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^const LOG_TAIL = (\d+);$`).FindSubmatch(source)
+	if m == nil {
+		t.Fatal("index.ts has no LOG_TAIL")
+	}
+	n, _ := strconv.Atoi(string(m[1]))
+	return n
 }
 
 func readLogs(t *testing.T, node, script, dir, step string) logsView {
@@ -284,21 +308,56 @@ func TestOpenQuestionReadsTheRunLogs(t *testing.T) {
 	}
 }
 
-// TestOpenQuestionReadsOnlyTheEndOfALargeFile checks a file larger than
-// what is read still gives its last records, and its cut line is skipped.
-func TestOpenQuestionReadsOnlyTheEndOfALargeFile(t *testing.T) {
+// TestOpenQuestionFindsAQuestionBeforeALongTail checks a question followed
+// by more records than one read holds is still found, and still closed by
+// its answer, and that a long newer session hides an older one's question.
+func TestOpenQuestionFindsAQuestionBeforeALongTail(t *testing.T) {
+	node, script := logsHarness(t)
+	filler := make([]string, 400)
+	for i := range filler {
+		filler[i] = rec(10+i, "step", "x", "null", strings.Repeat("x", 1000))
+	}
+	dir := t.TempDir()
+	lines := append([]string{rec(1, "question", "old", "null", "Still open?")}, filler...)
+	writeLog(t, dir, "0001/looprail/000001.jsonl", lines...)
+	if v := readLogs(t, node, script, dir, ""); v.Question == nil || v.Question.Ask != "Still open?" {
+		t.Errorf("question before 400 KiB: got %+v", v.Question)
+	}
+	writeLog(t, dir, "0001/looprail/000001.jsonl", append(lines, rec(500, "answer", "old", "null", "yes"))...)
+	if v := readLogs(t, node, script, dir, ""); v.Question != nil {
+		t.Errorf("answered after 400 KiB: got %+v", v.Question)
+	}
+
+	dir = t.TempDir()
+	writeLog(t, dir, "0001/looprail/000001.jsonl", rec(1, "question", "old", "null", "Gone?"))
+	writeLog(t, dir, "0002/looprail/000001.jsonl", filler...)
+	if v := readLogs(t, node, script, dir, ""); v.Question != nil {
+		t.Errorf("question of an earlier session: got %+v", v.Question)
+	}
+}
+
+// TestLogTailOfALargeFileIsQuick checks /looprail details reads only the
+// end of a large step log, and skips the line the read cuts.
+func TestLogTailOfALargeFileIsQuick(t *testing.T) {
 	node, script := logsHarness(t)
 	dir := t.TempDir()
-	lines := []string{rec(1, "question", "old", "null", "Lost?")}
-	filler := rec(2, "step", "x", "null", strings.Repeat("x", 1000))
-	for range 400 {
-		lines = append(lines, filler)
+	size := logTailSize(t)
+	var lines, want []string
+	for i := range 1100 {
+		text := strings.Repeat("x", 1000)
+		if i >= 1100-size {
+			text = "line " + strconv.Itoa(i)
+			want = append(want, text)
+		}
+		lines = append(lines, rec(i+1, "stderr", "code", "null", text))
 	}
-	lines = append(lines, rec(3, "question", "new", "null", "Kept?"))
-	writeLog(t, dir, "0001/looprail/000001.jsonl", lines...)
-	v := readLogs(t, node, script, dir, "")
-	if v.Question == nil || v.Question.Ask != "Kept?" {
-		t.Errorf("got %+v", v.Question)
+	writeLog(t, dir, "0001/code~0/000001.jsonl", lines...)
+	v := readLogs(t, node, script, dir, "code")
+	if !reflect.DeepEqual(v.Tail, want) {
+		t.Errorf("got %d lines %v, want the last %d", len(v.Tail), v.Tail, size)
+	}
+	if v.TailMs > 1000 {
+		t.Errorf("logTail took %.0f ms of a 1 MiB file", v.TailMs)
 	}
 }
 

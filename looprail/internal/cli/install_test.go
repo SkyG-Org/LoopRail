@@ -216,7 +216,8 @@ func TestInstallProjectScope(t *testing.T) {
 		p(".codex/config.toml"):               "created mcp Codex",
 		p(".grok/config.toml"):                "created mcp Grok",
 		p(".pi/mcp.json"):                     "created mcp pi",
-		p(".claude/skills/looprail/SKILL.md"): "created skill Claude Code,Grok",
+		p(".claude/skills/looprail/SKILL.md"): "created skill Claude Code",
+		p(".grok/skills/looprail/SKILL.md"):   "created skill Grok",
 		p(".claude/settings.json"):            "created settings Claude Code",
 		p(".agents/skills/looprail/SKILL.md"): "created skill Codex,goose,pi",
 	}
@@ -239,7 +240,7 @@ func TestInstallProjectScope(t *testing.T) {
 			t.Errorf("%s %+v, want %+v", rel, got, reg)
 		}
 	}
-	for _, skill := range []string{".claude/skills/looprail/SKILL.md", ".agents/skills/looprail/SKILL.md"} {
+	for _, skill := range []string{".claude/skills/looprail/SKILL.md", ".grok/skills/looprail/SKILL.md", ".agents/skills/looprail/SKILL.md"} {
 		if got := string(readBytes(t, p(skill))); got != install.Skill {
 			t.Errorf("%s: %s", skill, got)
 		}
@@ -262,7 +263,8 @@ func TestInstallGlobalScope(t *testing.T) {
 		h(".grok/config.toml"):                "created mcp Grok",
 		h(".config/goose/config.yaml"):        "created mcp goose",
 		h(".pi/agent/mcp.json"):               "created mcp pi",
-		h(".claude/skills/looprail/SKILL.md"): "created skill Claude Code,Grok",
+		h(".claude/skills/looprail/SKILL.md"): "created skill Claude Code",
+		h(".grok/skills/looprail/SKILL.md"):   "created skill Grok",
 		h(".claude/settings.json"):            "created settings Claude Code",
 		h(".agents/skills/looprail/SKILL.md"): "created skill Codex,goose,pi",
 	}
@@ -713,9 +715,10 @@ func TestInstallHonoursHarnessHomes(t *testing.T) {
 	}
 	got := statuses(r)
 	for path, want := range map[string]string{
-		filepath.Join(codexHome, "config.toml"): "created mcp Codex",
-		filepath.Join(grokHome, "config.toml"):  "created mcp Grok",
-		filepath.Join(piDir, "mcp.json"):        "created mcp pi",
+		filepath.Join(codexHome, "config.toml"):             "created mcp Codex",
+		filepath.Join(grokHome, "config.toml"):              "created mcp Grok",
+		filepath.Join(grokHome, "skills/looprail/SKILL.md"): "created skill Grok",
+		filepath.Join(piDir, "mcp.json"):                    "created mcp pi",
 	} {
 		if got[path] != want {
 			t.Errorf("%s: %q, want %q", path, got[path], want)
