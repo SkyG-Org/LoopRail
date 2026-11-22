@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "code": "forbidden-load",
+      "line": 1,
+      "column": 1,
+      "message": "load is not allowed: a script is one file"
+    }
+  ]
+}
