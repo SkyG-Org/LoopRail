@@ -50,6 +50,44 @@
     if (e.target.closest("a")) setMenu(false);
   });
 
+  // Groups of the contents fold, and stay as the reader left them.
+  var folds = {};
+  try {
+    folds = JSON.parse(localStorage.getItem("guide-toc") || "{}") || {};
+  } catch (e) {}
+  all("details.group", toc).forEach(function (g) {
+    var name = g.getAttribute("data-group");
+    if (Object.prototype.hasOwnProperty.call(folds, name)) g.open = !!folds[name];
+    g.querySelector("summary").addEventListener("click", function () {
+      setTimeout(function () {
+        folds[name] = g.open;
+        try {
+          localStorage.setItem("guide-toc", JSON.stringify(folds));
+        } catch (e) {}
+      }, 0);
+    });
+  });
+
+  // A table or code block that scrolls sideways takes the keyboard's focus,
+  // so it can be scrolled without a mouse.
+  function scrollables() {
+    all("main .tablewrap, main pre").forEach(function (n) {
+      if (n.scrollWidth > n.clientWidth + 1) {
+        n.setAttribute("tabindex", "0");
+        if (n.classList.contains("tablewrap")) {
+          n.setAttribute("role", "region");
+          var head = n.querySelector("thead tr");
+          n.setAttribute("aria-label", "Table" + (head ? ": " + squash(head.textContent) : ""));
+        }
+      } else if (n.getAttribute("tabindex") === "0") {
+        n.removeAttribute("tabindex");
+        if (n.classList.contains("tablewrap")) n.removeAttribute("role");
+      }
+    });
+  }
+  scrollables();
+  window.addEventListener("resize", scrollables);
+
   // Syntax colours for the TOML and JSON examples. Each grammar is one
   // pattern whose groups are tried in order at every position.
   var grammars = {
@@ -172,8 +210,11 @@
     });
     var a = links[current];
     a.classList.add("here");
-    var top = a.closest("#toc > ol > li");
+    var top = a.closest("li");
+    if (top.parentNode.classList.contains("sub")) top = top.parentNode.closest("li");
     top.classList.add("open");
+    var group = a.closest("details");
+    if (group && !group.open) group.open = true;
     top.querySelector("a").classList.add("here");
     var box = a.getBoundingClientRect();
     var frame = toc.getBoundingClientRect();
@@ -225,7 +266,7 @@
       var text = "";
       var n = h === s ? s.firstElementChild.nextElementSibling : h.nextElementSibling;
       for (; n && heads.indexOf(n) < 0 && text.length < 6000; n = n.nextElementSibling) {
-        if (!n.hasAttribute("data-kind") && !n.querySelector("[data-kind]")) text += " " + textOf(n);
+        if (!n.hasAttribute("data-kind") && !n.querySelector("[data-kind]") && !n.classList.contains("pager")) text += " " + textOf(n);
       }
       entries.push({
         kind: "Section",

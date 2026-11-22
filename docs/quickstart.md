@@ -1,0 +1,75 @@
+# Your first looprail
+
+This page runs one small [looprail](glossary.md#looprail), [`tidy`](examples/tidy/tidy.toml), from the repo's [examples](examples.md): first in a terminal, then as a program would. It formats a folder of Go code, then has an agent check the result. The file itself is explained in [How a looprail runs](../README.md#how-a-looprail-runs).
+
+## Before you start
+
+- **looprail**, from the [install guide](looprail-install.md).
+- **Go**, for `gofmt`, which the first step runs.
+- **Claude Code's ACP adapter**, `claude-agent-acp`, signed in. It is the [harness](glossary.md#harness) of the second step.
+- **A clone of this repo**, so the example files are there. Run every command below from its top folder.
+
+`looprail doctor docs/examples/tidy/tidy.toml` checks that the harness starts and offers the model the file names.
+
+## Check the file
+
+```
+looprail validate docs/examples/tidy/tidy.toml
+```
+
+It prints `docs/examples/tidy/tidy.toml is valid` and exits 0. Nothing runs. A broken file lists each error by field and exits 2, as in [validate](cli.md#validate).
+
+## Run it in a terminal
+
+Make a folder with some badly formatted Go in it, then run the looprail on it:
+
+```
+mkdir -p hello
+printf 'package hello\n\n// Hello says hello.\nfunc Hello( ) string {\n  return "hello"\n}\n' > hello/hello.go
+looprail run docs/examples/tidy/tidy.toml '{"target": "hello"}'
+```
+
+- **Inputs.** The JSON argument gives the [static input](glossary.md#static-input) `target`. Leave it out and the terminal asks for it first.
+- **Steps.** The list shows `format` running, then `passed`, and then `check`, which [`needs`](glossary.md#needs) it, running with a pane that follows the agent's tool calls.
+- **A question.** None comes when the verdict is `clean`. A `dirty` verdict fails `check`, and since the file names no `on_fail`, the [failover](glossary.md#failover), a person by default, gets the question at the bottom of the screen: retry the step, skip it, or stop.
+- **The end.** The run exits 0 once every step passed or was skipped, and 1 when you answer `stop`. The [exit codes](cli.md#exit-codes) are the same in every mode.
+
+`hello/hello.go` is now formatted. The run left a folder of logs and a [checkpoint](glossary.md#checkpoint), as [The run folder](run-folder.md) describes. [In a terminal](running.md#in-a-terminal) covers the screen in full.
+
+## Run it as a program
+
+`--std` runs the same file with no screen. looprail writes JSON lines on stdout, and reads replies on stdin.
+
+```
+looprail run --std docs/examples/tidy/tidy.toml '{"target": "hello"}'
+```
+
+These lines come from a real run, with timestamps, paths and token counts trimmed, and the repeats of a running step left out:
+
+```json
+{"event":"step","step":"format","status":"running","loops":1,"input":"Runs the formatter over the folder."}
+{"event":"step","step":"check","status":"pending","loops":0,"accepted":false,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]"}
+{"event":"step","step":"format","status":"passed","loops":1,"input":"Runs the formatter over the folder.","files":{"commands":["gofmt -w 'hello'"]}}
+{"event":"step","step":"check","status":"running","loops":1,"accepted":false,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]"}
+{"event":"live","step":"check","kind":"tool","text":"done: Read hello/hello.go"}
+{"event":"step","step":"check","status":"passed","loops":1,"accepted":true,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]","output":"verdict=clean"}
+{"event":"done","exit":0,"changes":{"added":0,"removed":0,"files_read":1}}
+```
+
+- A `step` event comes each time a step changes. Its `status` is `pending`, `running`, `passed`, `failed` or `skipped`, as below.
+- A `live` event is what a running agent is doing.
+- `done` is the last line, with the exit code.
+
+<img src="../assets/diagrams/step-states.svg" alt="A step's states: pending, then running once its needs settle, then passed or failed. A step whose when is false goes from pending to skipped, and on_fail sends a failed step's run back to pending.">
+
+The [stdio protocol](../looprail/PROTOCOL.md) lists every event and reply, and their fields.
+
+## Next
+
+| To | Read |
+| -- | ---- |
+| See a coder, checks and a review loop | [Worked examples](examples.md) |
+| Write your own looprail | [The format](spec/README.md) |
+| Watch and answer a run in a browser | [In a browser](running.md#in-a-browser) |
+| Let an agent run looprails | [Let an agent run looprails](looprail-install.md#let-an-agent-run-looprails) |
+| Look a word up | [Glossary](glossary.md) |

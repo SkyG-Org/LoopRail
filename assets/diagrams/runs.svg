@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" width="720" height="260">
+<style>
+.dg-bg{fill:var(--bg,#fff8ea)}
+.dg-box{fill:var(--raised,#fffcf4);stroke:var(--accent,#b04808);stroke-width:1.5}
+.dg-soft{fill:var(--panel,#fcecd0);stroke:var(--line,#f0d9b0);stroke-width:1.5}
+.dg-t{fill:var(--ink,#2e1a09);font:600 14px system-ui,sans-serif}
+.dg-s{fill:var(--muted,#7a5e40);font:12px system-ui,sans-serif}
+.dg-c{fill:var(--code-ink,#9e3d08);font:12px ui-monospace,monospace}
+.dg-line{stroke:var(--soft,#553a1f);stroke-width:1.5;fill:none}
+.dg-back{stroke:var(--accent,#b04808);stroke-width:1.5;fill:none;stroke-dasharray:5 4}
+.dg-head{fill:var(--soft,#553a1f)}
+.dg-headb{fill:var(--accent,#b04808)}
+</style>
+<defs><marker id="dg-runs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="dg-bg" width="720" height="260" rx="12"/>
+<rect class="dg-soft" x="20" y="102" width="140" height="56" rx="8"/>
+<text class="dg-t" x="90" y="126" text-anchor="middle">One file</text>
+<text class="dg-c" x="90" y="145" text-anchor="middle">tidy.toml</text>
+<rect class="dg-box" x="220" y="92" width="170" height="76" rx="10"/>
+<text class="dg-t" x="305" y="122" text-anchor="middle">The runner</text>
+<text class="dg-s" x="305" y="141" text-anchor="middle">runs the steps in order,</text>
+<text class="dg-s" x="305" y="156" text-anchor="middle">keeps the checkpoint</text>
+<path class="dg-line" d="M160 130H218" marker-end="url(#dg-runs-arrow)"/>
+<path class="dg-line" d="M390 130C420 130 420 42 448 42" marker-end="url(#dg-runs-arrow)"/>
+<path class="dg-line" d="M390 130C420 130 420 102 448 102" marker-end="url(#dg-runs-arrow)"/>
+<path class="dg-line" d="M390 130C420 130 420 162 448 162" marker-end="url(#dg-runs-arrow)"/>
+<path class="dg-line" d="M390 130C420 130 420 222 448 222" marker-end="url(#dg-runs-arrow)"/>
+<rect class="dg-soft" x="450" y="20" width="250" height="44" rx="8"/>
+<text class="dg-t" x="464" y="39">Terminal</text><text class="dg-c" x="464" y="56">looprail run</text>
+<rect class="dg-soft" x="450" y="80" width="250" height="44" rx="8"/>
+<text class="dg-t" x="464" y="99">Browser</text><text class="dg-c" x="464" y="116">looprail run --web</text>
+<rect class="dg-soft" x="450" y="140" width="250" height="44" rx="8"/>
+<text class="dg-t" x="464" y="159">Program, in JSON lines</text><text class="dg-c" x="464" y="176">looprail run --std</text>
+<rect class="dg-soft" x="450" y="200" width="250" height="44" rx="8"/>
+<text class="dg-t" x="464" y="219">Agent, through MCP tools</text><text class="dg-c" x="464" y="236">looprail mcp</text>
+</svg>
