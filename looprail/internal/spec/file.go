@@ -5,11 +5,13 @@ package spec
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
 )
 
@@ -117,6 +120,48 @@ func (a *NamedAgent) Reusable() bool {
 	return a.Lifetime == LifetimeItem || a.Lifetime == LifetimeRun
 }
 
+// Rows are the indexes of the llm rows a session tries, in order: every row,
+// or the one --set @<name> llm=<index> pins.
+func (a *NamedAgent) Rows() []int {
+	if a.Set != nil && a.Set.LLM != nil {
+		return []int{*a.Set.LLM}
+	}
+	out := make([]int, len(a.LLM))
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+// Row is llm row i with what --set @<name> pins in place of its own.
+func (a *NamedAgent) Row(i int) LLM {
+	row := *a.LLM[i]
+	if a.Set == nil {
+		return row
+	}
+	pin := a.Set
+	if pin.Provider != nil {
+		row.Provider, row.Command = *pin.Provider, nil
+	}
+	if pin.Command != nil {
+		row.Command = pin.Command
+	}
+	if pin.Model != nil {
+		row.Model = *pin.Model
+	}
+	if pin.Config != nil {
+		config := maps.Clone(row.Config)
+		if config == nil {
+			config = map[string]any{}
+		}
+		for k, v := range pin.Config {
+			config[k] = v
+		}
+		row.Config = config
+	}
+	return row
+}
+
 // LLM is one row of a named agent's llm list.
 type LLM struct {
 	Provider string         `toml:"provider"`
@@ -125,6 +170,46 @@ type LLM struct {
 	AuthEnv  string         `toml:"auth_env"`
 	Command  []string       `toml:"command"`
 	Config   map[string]any `toml:"config"`
+}
+
+// ModelText is the row's model as a person reads it, under a step's env: a
+// claude-agent-acp row's pinned version and its alias. It is "" when the
+// row leaves the model to the harness.
+func (l LLM) ModelText(env map[string]string) string {
+	if !harness.IsClaude(l.Provider, l.Command) {
+		return l.Model
+	}
+	m, err := harness.ParseClaudeModel(l.Model)
+	if err != nil {
+		return l.Model
+	}
+	return m.Text(env)
+}
+
+// RowModel says what a named agent's session starts on first, as a step
+// event shows it: the harness and the model of its first row under the
+// step's env. It is "" for a name the file has no agent for.
+func (f *File) RowModel(name string, env map[string]string) string {
+	a := f.NamedAgent(name)
+	if a == nil || len(a.Rows()) == 0 {
+		return ""
+	}
+	i := a.Rows()[0]
+	if i < 0 || i >= len(a.LLM) {
+		return ""
+	}
+	l := a.Row(i)
+	what := l.Provider
+	if len(l.Command) > 0 || !slices.Contains(HTTPProviders, l.Provider) {
+		commands := map[string][]string{}
+		for name, h := range f.Harnesses {
+			commands[name] = h.Command
+		}
+		if argv, err := harness.ResolveCommand(l.Provider, l.Command, commands); err == nil {
+			what = argv[0]
+		}
+	}
+	return what + " " + cmp.Or(l.ModelText(env), "default model")
 }
 
 // Harness is a [harnesses.<name>] table: an ACP harness a provider names.

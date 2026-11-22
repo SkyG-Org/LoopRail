@@ -71,8 +71,11 @@ type stepReport struct {
 	Step        string   `json:"step"`
 	Kind        string   `json:"kind"`
 	Description string   `json:"description,omitempty"`
+	Agent       string   `json:"agent,omitempty"`
+	LLM         *int     `json:"llm,omitempty"`
 	Command     []string `json:"command,omitempty"`
 	Model       string   `json:"model"`
+	Pinned      string   `json:"pinned,omitempty"`
 	Env         []string `json:"env"`
 	Provider    string   `json:"provider,omitempty"`
 	OK          bool     `json:"ok"`
@@ -143,9 +146,11 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		}
 	}
 	var checks []*check
+	var named []*namedCheck
 	if f != nil {
 		checks = checkSteps(ctx, f, stderr)
-		r.Steps = stepReports(f, checks)
+		named = checkNamed(ctx, f, stderr)
+		r.Steps = stepReports(f, checks, named)
 	}
 	r.Harnesses = []harnessReport{}
 	if *asJSON || f == nil {
@@ -171,7 +176,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return r.Exit
 	}
 	if f != nil {
-		printSteps(stdout, checks, r.Steps)
+		printSteps(stdout, checks, named, r.Steps)
 	} else {
 		printHarnesses(stdout, r)
 	}
@@ -234,7 +239,7 @@ func checkSteps(ctx context.Context, f *spec.File, stderr io.Writer) []*check {
 	return out
 }
 
-func stepReports(f *spec.File, checks []*check) []stepReport {
+func stepReports(f *spec.File, checks []*check, named []*namedCheck) []stepReport {
 	out := []stepReport{}
 	for _, c := range checks {
 		for _, sa := range c.steps {
@@ -251,13 +256,14 @@ func stepReports(f *spec.File, checks []*check) []stepReport {
 			out = append(out, s)
 		}
 	}
+	out = append(out, namedReports(named)...)
 	for _, d := range decisionSteps(f, "") {
 		out = append(out, stepReport{Step: d.name, Kind: spec.KindDecisionModel, Description: d.description, Provider: d.provider, Env: []string{}, Error: providerNote(d.provider)})
 	}
 	return out
 }
 
-func printSteps(w io.Writer, checks []*check, steps []stepReport) {
+func printSteps(w io.Writer, checks []*check, named []*namedCheck, steps []stepReport) {
 	for _, c := range checks {
 		var names []string
 		for _, sa := range c.steps {
@@ -270,6 +276,7 @@ func printSteps(w io.Writer, checks []*check, steps []stepReport) {
 		}
 		fmt.Fprintf(w, "ok    %s\n", line)
 	}
+	printNamed(w, named)
 	for _, s := range steps {
 		if s.Kind == spec.KindDecisionModel {
 			fmt.Fprintf(w, "FAIL  %s: %s\n", s.Step, s.Error)

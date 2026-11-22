@@ -1629,7 +1629,7 @@ run = ["true"]
 	},
 	{
 		Name: "named-agents", Section: "agents",
-		Title: "A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.",
+		Title: "A coding loop: a coder whose session lasts through the CI gate's and the review's retries, with Opus 5.5 pinned on its Claude row, and a reviewer of its own on the sonnet alias.",
 		TOML: `
 [metadata]
 spec_version = "0.1.0"
@@ -1647,7 +1647,7 @@ config = {
 
 [[agents.coder.llm]]
 provider = "claude"
-model = "opus"
+model = "claude-opus-5-5"
 
 [agents.reviewer]
 lifetime = "step"

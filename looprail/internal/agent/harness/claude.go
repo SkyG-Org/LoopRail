@@ -1,0 +1,100 @@
+package harness
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// ClaudeCommand is the argv[0] of the Claude harness.
+const ClaudeCommand = "claude-agent-acp"
+
+// ClaudeFamilies are the model families claude-agent-acp offers an alias for
+// whose version Claude Code reads from ANTHROPIC_DEFAULT_<FAMILY>_MODEL.
+var ClaudeFamilies = []string{"opus", "sonnet", "haiku"}
+
+// claudeVersioned matches a versioned Claude model id, claude-opus-5-5, and
+// its short form, opus-5-5.
+var claudeVersioned = regexp.MustCompile(`^(?:claude-)?([a-z]+)-([0-9]+(?:-[0-9]+)*)$`)
+
+// IsClaude reports whether an llm row starts claude-agent-acp: its provider
+// is claude and it has no command, or its command starts claude-agent-acp.
+func IsClaude(provider string, command []string) bool {
+	if len(command) > 0 {
+		return filepath.Base(command[0]) == ClaudeCommand
+	}
+	return provider == "claude"
+}
+
+// ClaudeModel is the model of a claude-agent-acp session. Alias is the value
+// the session's model option selects. ID, set when the model names a
+// version, is the versioned id the alias is pinned to.
+type ClaudeModel struct {
+	Alias string
+	ID    string
+}
+
+// UnknownFamilyError is a versioned Claude model id of a family with no
+// alias to select.
+type UnknownFamilyError struct {
+	Model  string
+	Family string
+}
+
+func (e *UnknownFamilyError) Error() string {
+	return fmt.Sprintf("model %s is of the family %s, which claude-agent-acp has no alias for; use one of %s", e.Model, e.Family, strings.Join(ClaudeFamilies, ", "))
+}
+
+// ParseClaudeModel reads the model of a claude-agent-acp row. A versioned
+// id, claude-<family>-<version> or <family>-<version>, selects its family's
+// alias and pins it to claude-<family>-<version>. Any other model is the
+// alias itself.
+func ParseClaudeModel(model string) (ClaudeModel, error) {
+	m := claudeVersioned.FindStringSubmatch(model)
+	if m == nil {
+		return ClaudeModel{Alias: model}, nil
+	}
+	if !slices.Contains(ClaudeFamilies, m[1]) {
+		return ClaudeModel{}, &UnknownFamilyError{Model: model, Family: m[1]}
+	}
+	return ClaudeModel{Alias: m[1], ID: "claude-" + m[1] + "-" + m[2]}, nil
+}
+
+// EnvName is the variable that pins the alias, or "" for an alias with
+// none.
+func (m ClaudeModel) EnvName() string {
+	if !slices.Contains(ClaudeFamilies, m.Alias) {
+		return ""
+	}
+	return "ANTHROPIC_DEFAULT_" + strings.ToUpper(m.Alias) + "_MODEL"
+}
+
+// Env is what the row adds to its harness's environment: the pin, when the
+// model names a version.
+func (m ClaudeModel) Env() map[string]string {
+	if m.ID == "" {
+		return nil
+	}
+	return map[string]string{m.EnvName(): m.ID}
+}
+
+// Pinned is the version the session runs on with the step's env on top of
+// the row's: the step's pin wins. It is "" when nothing pins the alias.
+func (m ClaudeModel) Pinned(env map[string]string) string {
+	if name := m.EnvName(); name != "" && env[name] != "" {
+		return env[name]
+	}
+	return m.ID
+}
+
+// Text says the model for a person: the pinned version and its alias, or
+// the alias alone.
+func (m ClaudeModel) Text(env map[string]string) string {
+	pinned := m.Pinned(env)
+	if pinned == "" {
+		return m.Alias
+	}
+	return pinned + " (alias " + m.Alias + ")"
+}

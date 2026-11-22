@@ -190,7 +190,7 @@ func (a Agent) startInline(ctx context.Context, u unit) (*live, error) {
 		return nil, err
 	}
 	command := t.Step.Agent.Command
-	s, err := a.startHarness(ctx, u, command, model, nil)
+	s, err := a.startHarness(ctx, u, command, model, nil, nil)
 	for {
 		var bad *harness.ModelNotOfferedError
 		if !errors.As(err, &bad) || t.Attention == nil {
@@ -204,7 +204,7 @@ func (a Agent) startInline(ctx context.Context, u unit) (*live, error) {
 			err = fmt.Errorf("%w (and no other model was given: %v)", err, askErr)
 			break
 		}
-		s, err = a.startHarness(ctx, u, command, next, nil)
+		s, err = a.startHarness(ctx, u, command, next, nil, nil)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", command[0], err)
@@ -215,24 +215,13 @@ func (a Agent) startInline(ctx context.Context, u unit) (*live, error) {
 // startNamed starts the named agent on the first of its llm rows that
 // starts, or on the row --set @<agent> llm=<index> pins.
 func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent) (*live, error) {
-	pin := spec.AgentSet{}
-	if named.Set != nil {
-		pin = *named.Set
-	}
-	rows := make([]int, len(named.LLM))
-	for i := range rows {
-		rows[i] = i
-	}
-	if pin.LLM != nil {
-		rows = []int{*pin.LLM}
-	}
 	var errs []string
-	for _, i := range rows {
+	for _, i := range named.Rows() {
 		if i < 0 || i >= len(named.LLM) {
 			errs = append(errs, fmt.Sprintf("llm[%d]: the agent has no such row", i))
 			continue
 		}
-		s, err := a.startRow(ctx, u, pinned(*named.LLM[i], pin))
+		s, err := a.startRow(ctx, u, named.Row(i))
 		if err == nil {
 			return s, nil
 		}
@@ -262,39 +251,23 @@ func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM) (*live, error
 	if err != nil {
 		return nil, err
 	}
+	var env map[string]string
+	if harness.IsClaude(row.Provider, row.Command) {
+		m, err := harness.ParseClaudeModel(model)
+		if err != nil {
+			return nil, err
+		}
+		model, env = m.Alias, m.Env()
+	}
 	config := map[string]string{}
 	for k, v := range row.Config {
 		config[k] = fmt.Sprint(v)
 	}
-	s, err := a.startHarness(ctx, u, command, model, config)
+	s, err := a.startHarness(ctx, u, command, model, config, env)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", command[0], err)
 	}
 	return s, nil
-}
-
-// pinned is row with what --set @<agent> pins in place of its own.
-func pinned(row spec.LLM, pin spec.AgentSet) spec.LLM {
-	if pin.Provider != nil {
-		row.Provider, row.Command = *pin.Provider, nil
-	}
-	if pin.Command != nil {
-		row.Command = pin.Command
-	}
-	if pin.Model != nil {
-		row.Model = *pin.Model
-	}
-	if pin.Config != nil {
-		config := maps.Clone(row.Config)
-		if config == nil {
-			config = map[string]any{}
-		}
-		for k, v := range pin.Config {
-			config[k] = v
-		}
-		row.Config = config
-	}
-	return row
 }
 
 func harnessCommands(f *spec.File) map[string][]string {
@@ -508,15 +481,16 @@ func LastJSON(text string) (map[string]any, error) {
 	return nil, errNoJSON
 }
 
-// startHarness starts a harness that reports to u's unit. A gate's session
-// is not read-only for now: the brief and the prompt ask it to change
-// nothing, and nothing enforces it.
-func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config map[string]string) (*live, error) {
+// startHarness starts a harness that reports to u's unit, with env, the
+// row's own variables, under the step's env. A gate's session is not
+// read-only for now: the brief and the prompt ask it to change nothing, and
+// nothing enforces it.
+func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config, env map[string]string) (*live, error) {
 	t, b := u.t, &binding{}
 	b.bind(&u)
 	s, err := harness.Start(ctx, harness.Spec{
 		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers,
-		Env:       append(harness.MergeEnv(os.Environ(), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
+		Env:       append(harness.MergeEnv(harness.MergeEnv(os.Environ(), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
 		Final:     func(text string) bool { _, err := LastJSON(text); return err == nil },

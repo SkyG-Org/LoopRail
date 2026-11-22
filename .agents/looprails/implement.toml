@@ -27,15 +27,12 @@ feedback = {
   default = ""
 }
 
-# claude-agent-acp only offers the aliases opus and sonnet, so the code step
-# pins them to Opus 5.5 and Sonnet 5.5 in its env, for the coder and for the
-# agents a looprail that runs this one overrides it with.
 [agents.coder]
 lifetime = "item"
 llm = [
   {
     provider = "claude",
-    model = "opus",
+    model = "claude-opus-5-5",
     config = {
       effort = "high"
     }
@@ -84,10 +81,6 @@ needs = ["init"]
 cwd = "{{ inputs.worktree }}"
 agent = {
   name = "coder"
-}
-env = {
-  ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5",
-  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
 }
 brief = "briefs/code.md"
 
