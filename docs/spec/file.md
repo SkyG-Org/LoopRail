@@ -140,6 +140,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 | `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix` | No shell file. |
 | `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>` | Looking for a shell file failed, as on a symlink loop. |
 | `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The looprail came from stdin or a pipe, and entering the shell runs the command again. |
+| `looprail: enable_nix is on and --set-file <file> cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The same, for a `--set-file` that is a pipe, such as `/dev/fd/3`. |
 | `looprail: entering the Nix shell: <reason>` | The shell's command could not start. |
 
 `looprail doctor` shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
