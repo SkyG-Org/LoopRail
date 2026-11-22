@@ -176,7 +176,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
-		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "validate"}, {ID: "list"},
+		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "answer"}, {ID: "validate"}, {ID: "list"},
 		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }

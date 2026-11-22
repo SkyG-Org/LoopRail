@@ -97,6 +97,8 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return listCmd(args[1:], stdout, stderr)
 	case "status":
 		return statusCmd(ctx, args[1:], stdout, stderr)
+	case "answer":
+		return answerCmd(ctx, args[1:], stdout, stderr)
 	case "runs":
 		return runsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "mcp":
