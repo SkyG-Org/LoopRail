@@ -176,7 +176,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `input` | string | One line on what the step is given. |
 | `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
 | `loops` | integer | How many times the step has run, counting the one in flight. |
-| `model` | string | The harness and model of an agent step. |
+| `model` | string | The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
 | `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |

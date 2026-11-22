@@ -140,6 +140,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - A step that names a named agent takes no `model` or `command` of its own.
+- `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones.
 - looprail writes no `env.*` value into the run folder.
@@ -215,4 +216,5 @@ Two variables in looprail's own environment limit agent steps. A step's `env` ca
 - A step on a model that is not listed fails before its harness starts.
 - A step that names no model gets the first on the list.
 - A model a person picks must be on the list too.
+- On a claude-agent-acp row, the list is checked against the versioned id as written, not the alias the session selects.
 - A server's `env` names variables of looprail's environment to pass on, so their values stay out of the array.
