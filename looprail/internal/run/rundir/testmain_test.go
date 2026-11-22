@@ -15,7 +15,8 @@ import (
 // holdRunEnv makes the test binary a run that holds the record in the
 // folder it names until SIGINT, as looprail run does. It takes each control
 // request as it is signalled: pause and resume set the state's pause, and
-// kill finishes the record with exit 137.
+// kill finishes the record with exit 137. It refuses every answer, as it
+// asks no question.
 const holdRunEnv = "LR_TEST_HOLD_RUN"
 
 func holdRun(dir string) int {
@@ -33,17 +34,21 @@ func holdRun(dir string) int {
 		select {
 		case <-ctx.Done():
 		case <-controls:
-			action, err := TakeControl(dir)
+			reqs, err := TakeControl(dir)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 			}
-			switch action {
-			case ActionPause:
-				rec.Pause(engine.Paused)
-			case ActionResume:
-				rec.Pause("")
-			case ActionKill:
-				exit = 137
+			for _, r := range reqs {
+				switch r.Action {
+				case ActionPause:
+					rec.Pause(engine.Paused)
+				case ActionResume:
+					rec.Pause("")
+				case ActionKill:
+					exit = 137
+				case ActionAnswer:
+					ReplyAnswer(dir, *r.Answer, fmt.Errorf("question %s is not open", r.Answer.ID))
+				}
 			}
 		}
 	}

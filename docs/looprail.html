@@ -1145,6 +1145,7 @@ details.fields > summary:focus-visible {
 <li><a href="#commands">Commands</a></li>
 <li><a href="#arguments-of-run">Arguments of run</a></li>
 <li><a href="#exit-codes">Exit codes</a></li>
+<li><a href="#answer">answer</a></li>
 <li><a href="#validate">validate</a></li>
 <li><a href="#list">list</a></li>
 <li><a href="#doctor">doctor</a></li>
@@ -2433,7 +2434,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
-<tr><td><code>control.json</code></td><td>A pause, resume or kill another process asks of the run, until the run&#39;s process takes it.</td></tr>
+<tr><td><code>control.json</code></td><td>The pauses, resumes, kills and <a href="#answer">answers</a> other processes ask of the run, one JSON line each, until the run&#39;s process takes them.</td></tr>
 <tr><td><code>operator/</code></td><td>What the run&#39;s <a href="#glossary-operator">operator</a> writes, and nothing else does. <a href="#the-operator-folder">The operator folder</a> lays it out.</td></tr>
 <tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder, its <code>operator/</code> included.</td></tr>
 </tbody>
@@ -2609,9 +2610,9 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>--web2</code> shows what <code>run --web2</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
 <li><code>--web2</code> shows a question where <code>run --web2</code> does, marked to be answered where the run was started. A failure&#39;s card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. <code>--web</code> shows a question as a line under its step.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
-<li>Answer a question where the run was started.</li>
+<li>Answer a question where the run was started, or with <a href="#answer"><code>looprail answer</code></a> while a <code>looprail run</code> process holds <code>run.lock</code>.</li>
 <li>While a <code>looprail run</code> process holds <code>run.lock</code>, the <code>--web2</code> page offers <a href="#in-a-browser">the controls</a> of <code>run --web2</code>, for a run started in another terminal or through <code>looprail mcp</code> alike. They leave once the run is over or no process holds it.</li>
-<li>A control writes <code>control.json</code> and sends SIGUSR1 to the PID in <code>run.lock</code>, which takes it. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.</li>
+<li>A control or an answer appends a line to <code>control.json</code> and sends SIGUSR1 to the PID in <code>run.lock</code>, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#listing-and-resuming-runs"><span>Previous</span>Listing and resuming runs</a><a class="next" href="#runs-whose-process-died"><span>Next</span>Runs whose process died</a></nav>
@@ -2636,6 +2637,7 @@ looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]...
 looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
+looprail answer [--project path] [--id question] &lt;run folder | run id&gt; &lt;action&gt; [text] | --text text
 looprail runs [--json] [--dir path]
 looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
@@ -2656,7 +2658,7 @@ looprail version</code></pre>
 <tr><td><code>runs</code>, <code>runs resume</code>, <code>status</code></td><td><a href="#the-runs-folder">The run folder</a></td></tr>
 <tr><td><code>install</code>, <code>statusline</code>, <code>hook post-tool-use</code></td><td><a href="#install">Installing looprail</a></td></tr>
 <tr><td><code>telemetry</code></td><td><a href="#usage-telemetry">Telemetry</a></td></tr>
-<tr><td>the rest</td><td>this page</td></tr>
+<tr><td><code>answer</code>, and the rest</td><td>this page</td></tr>
 </tbody>
 </table></div>
 
@@ -2698,9 +2700,32 @@ looprail version</code></pre>
 </tbody>
 </table></div>
 <p><code>telemetry</code> exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.</p>
-<p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
+<p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code>, <code>answer</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#arguments-of-run"><span>Previous</span>Arguments of run</a><a class="next" href="#validate"><span>Next</span>validate</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#arguments-of-run"><span>Previous</span>Arguments of run</a><a class="next" href="#answer"><span>Next</span>answer</a></nav>
+</section>
+<section id="answer" data-title="answer">
+<h2>answer</h2>
+<p><code>looprail answer &lt;run&gt; &lt;action&gt; [text]</code> answers a question the run waits on, from another terminal, with no <a href="#glossary-mcp">MCP</a> server. It works for any run a <code>looprail run</code> process runs, <code>run --std</code> included, and needs nothing on that process&#39;s stdin.</p>
+<ul>
+<li><code>looprail status &lt;run&gt;</code> lists the open questions under &#34;Waiting on you&#34;, each with its id, choices, the failure, the <a href="#glossary-operator">operator</a>&#39;s response and the <code>answer</code> command that answers it. <code>status --json</code> lists them in <code>waiting</code>.</li>
+<li>The run is a run folder or a run id, found as <code>status</code> finds it, under <code>--project</code>.</li>
+<li>The action is one of the question&#39;s choices. Text goes with it: a retry&#39;s or feedback&#39;s text, or with <code>fix</code> the edited command or brief of the fix the operator proposed. <code>--text</code> alone gives a text answer, as a human step with no choices takes.</li>
+<li><code>--id</code> names the question. With one open question it may be left out. With more, <code>answer</code> lists them and exits 1.</li>
+<li>It sends the answer through <code>control.json</code>, as the <a href="#watching-a-run">controls</a> do, and waits up to 30 seconds until the run records it.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Exit</th><th><code>answer</code></th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>The run took the answer and recorded it.</td></tr>
+<tr><td>1</td><td>Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits with no <code>--id</code>, the question does not offer the action, or the run refused it. The message says which.</td></tr>
+<tr><td>2</td><td>The invocation was wrong, or the run folder could not be found or read.</td></tr>
+</tbody>
+</table></div>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#exit-codes"><span>Previous</span>Exit codes</a><a class="next" href="#validate"><span>Next</span>validate</a></nav>
 </section>
 <section id="validate" data-title="validate">
 <h2>validate</h2>
@@ -2713,7 +2738,7 @@ looprail version</code></pre>
 <li>With <code>--json</code> the warnings go to stderr.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#exit-codes"><span>Previous</span>Exit codes</a><a class="next" href="#list"><span>Next</span>list</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answer"><span>Previous</span>answer</a><a class="next" href="#list"><span>Next</span>list</a></nav>
 </section>
 <section id="list" data-title="list">
 <h2>list</h2>

@@ -26,7 +26,7 @@ Set it to an absolute path and every project shares the folder.
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
-| `control.json`         | A pause, resume or kill another process asks of the run, until the run's process takes it.                          |
+| `control.json`         | The pauses, resumes, kills and [answers](cli.md#answer) other processes ask of the run, one JSON line each, until the run's process takes them. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
@@ -168,9 +168,9 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - `--web2` shows what `run --web2` shows for the run, with its limits as of the run's last change. It lacks only what `logs/` does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.
 - `--web2` shows a question where `run --web2` does, marked to be answered where the run was started. A failure's card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. `--web` shows a question as a line under its step.
 - `--web` and `--web2` take `--addr` as `run --web` does. Either with the other, `--json` or `--watch` is exit 2.
-- Answer a question where the run was started.
+- Answer a question where the run was started, or with [`looprail answer`](cli.md#answer) while a `looprail run` process holds `run.lock`.
 - While a `looprail run` process holds `run.lock`, the `--web2` page offers [the controls](running.md#in-a-browser) of `run --web2`, for a run started in another terminal or through `looprail mcp` alike. They leave once the run is over or no process holds it.
-- A control writes `control.json` and sends SIGUSR1 to the PID in `run.lock`, which takes it. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.
+- A control or an answer appends a line to `control.json` and sends SIGUSR1 to the PID in `run.lock`, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.
 
 ## Runs whose process died
 

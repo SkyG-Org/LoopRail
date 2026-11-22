@@ -1,6 +1,7 @@
 package rundir
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,7 +29,16 @@ func Format(w io.Writer, st State) {
 	if st.Finished != nil {
 		fmt.Fprintf(w, ", finished %s", st.Finished.Local().Format(time.DateTime))
 	}
-	fmt.Fprint(w, "\n\n")
+	fmt.Fprint(w, "\n")
+	if op := st.Operator; op != nil {
+		if op.State == OperatorFailed {
+			fmt.Fprintf(w, "the operator failed: %s\n", firstLine(cmp.Or(op.Error, "it gave no reason")))
+		}
+		if op.Note != "" {
+			indent(w, "operator's note: ", op.Note)
+		}
+	}
+	fmt.Fprint(w, "\n")
 
 	nameW, kindW, statusW := len("STEP"), len("KIND"), len("STATUS")
 	for _, s := range st.Steps {
@@ -42,6 +52,9 @@ func Format(w io.Writer, st State) {
 		row(s.Name, s.Kind, statusText(s.Status), strconv.Itoa(s.Loops), accepted(s))
 		for _, note := range notes(s) {
 			fmt.Fprintf(w, "    %s\n", note)
+		}
+		if op := st.Operator; op != nil && op.Notes[s.Name] != "" {
+			indent(w, "    operator's note: ", op.Notes[s.Name])
 		}
 	}
 	fmt.Fprintf(w, "\n%s\n", summary(st.Steps))
@@ -135,4 +148,125 @@ func summary(steps []engine.StepState) string {
 		parts = append(parts, part)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// indent writes text after label, each further line of it lined up under
+// the first.
+func indent(w io.Writer, label, text string) {
+	pad := strings.Repeat(" ", len(label))
+	for i, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		if i == 0 {
+			fmt.Fprintf(w, "%s%s\n", label, line)
+		} else {
+			fmt.Fprintf(w, "%s%s\n", pad, line)
+		}
+	}
+}
+
+// Waiting writes the "Waiting on you" section looprail status prints after
+// the steps: each open question with its choices, the failure it asks
+// about, the operator's response, and the looprail answer command that
+// answers it for the run named run. It writes nothing when none is open.
+func Waiting(w io.Writer, run string, open []Question) {
+	if len(open) == 0 {
+		return
+	}
+	fmt.Fprint(w, "\nWaiting on you:\n")
+	for _, q := range open {
+		step := q.Step
+		if q.Item != nil {
+			step += fmt.Sprintf(" (item %d)", *q.Item)
+		}
+		fmt.Fprintf(w, "\n  question %s, step %s\n", q.ID, step)
+		indent(w, "    ask: ", q.Ask)
+		if len(q.Choices) > 0 {
+			fmt.Fprintf(w, "    choices: %s\n", strings.Join(q.Choices, ", "))
+		}
+		if f := q.Failure; f != nil {
+			if f.Error != "" {
+				indent(w, "    error: ", f.Error)
+			}
+			if f.Summary != "" {
+				indent(w, "    summary: ", f.Summary)
+			}
+			if f.Reply != "" {
+				indent(w, "    agent's reply: ", f.Reply)
+			}
+			if f.SessionError != "" {
+				indent(w, "    session error: ", f.SessionError)
+			}
+			if f.Log != "" {
+				fmt.Fprintf(w, "    log: %s\n", f.Log)
+			}
+			operatorResponse(w, f.Operator)
+		}
+		fmt.Fprintf(w, "    answer: %s\n", answerCommand(run, q))
+	}
+}
+
+// operatorResponse writes the operator's sections of a failure question,
+// the whole command or brief of a fix it proposes included.
+func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
+	if op == nil {
+		return
+	}
+	verdict := "the operator's response"
+	if op.Verdict == engine.VerdictGiveUp {
+		verdict = "the operator gave up"
+	}
+	fmt.Fprintf(w, "    %s:\n", verdict)
+	section := func(label, text string) {
+		if text != "" {
+			indent(w, "      "+label+": ", text)
+		}
+	}
+	list := func(label string, items []string) {
+		if len(items) > 0 {
+			fmt.Fprintf(w, "      %s:\n", label)
+			for _, it := range items {
+				indent(w, "        - ", it)
+			}
+		}
+	}
+	section("what happened", op.WhatHappened)
+	cause := op.LikelyCause
+	if cause != "" && op.Confidence != "" {
+		cause += " (confidence " + op.Confidence + ")"
+	}
+	section("likely cause", cause)
+	if r := op.Recommended; r != nil {
+		section("recommended", r.Choice)
+		section("  with text", r.Text)
+		section("  evidence", r.Evidence)
+	}
+	if fix := op.Fix; fix != nil {
+		fmt.Fprintf(w, "      fix (step fix-%d, %s): %s\n", fix.Number, fix.Kind, fix.Description)
+		for _, c := range fix.Commands {
+			indent(w, "        $ ", c)
+		}
+		if fix.Brief != "" {
+			indent(w, "        brief: ", fix.Brief)
+		}
+	}
+	list("looked at", op.LookedAt)
+	list("ruled out", op.RuledOut)
+	list("access I did not have", op.MissingAccess())
+	list("what else would help", op.WouldHelp)
+}
+
+// answerCommand is the looprail answer command that answers q.
+func answerCommand(run string, q Question) string {
+	cmd := "looprail answer " + shellWord(run) + " --id " + q.ID
+	if len(q.Choices) == 0 {
+		return cmd + " --text <answer>"
+	}
+	return cmd + " <" + strings.Join(q.Choices, " | ") + "> [text]"
+}
+
+// shellWord quotes s for a POSIX shell when it needs it.
+func shellWord(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:@%+=,") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

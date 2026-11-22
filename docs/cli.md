@@ -11,6 +11,7 @@ looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]...
 looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>
+looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text
 looprail runs [--json] [--dir path]
 looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
@@ -31,7 +32,7 @@ looprail version
 | `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
 | `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
 | `telemetry` | [Telemetry](telemetry.md) |
-| the rest | this page |
+| `answer`, and the rest | this page |
 
 ## Arguments of run
 
@@ -59,7 +60,23 @@ Flags and the two arguments can come in any order.
 
 `telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
 
-Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
+Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
+
+## answer
+
+`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a `looprail run` process runs, `run --std` included, and needs nothing on that process's stdin.
+
+- `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. `status --json` lists them in `waiting`.
+- The run is a run folder or a run id, found as `status` finds it, under `--project`.
+- The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
+- `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
+- It sends the answer through `control.json`, as the [controls](run-folder.md#watching-a-run) do, and waits up to 30 seconds until the run records it.
+
+| Exit | `answer` |
+| ---- | -------- |
+| 0    | The run took the answer and recorded it. |
+| 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits with no `--id`, the question does not offer the action, or the run refused it. The message says which. |
+| 2    | The invocation was wrong, or the run folder could not be found or read. |
 
 ## validate
 
