@@ -204,18 +204,29 @@ func (s Set) Check() error {
 			}
 		}
 		for _, n := range p.Supersedes {
-			if _, ok := byNumber[n]; !ok {
+			q, ok := byNumber[n]
+			switch {
+			case !ok:
 				fail("%s supersedes %s, which does not exist", name, ID(n))
+			case n == p.Number:
+				fail("%s supersedes itself", name)
+			case q.Status != Superseded:
+				fail("%s supersedes %s, which is %s; set its status to superseded", name, ID(n), q.Status)
 			}
+		}
+		if p.Status == Superseded && !supersededBy(s.proposals, p.Number) {
+			fail("%s is superseded, but no LRP names it in supersedes", name)
 		}
 		if p.Type != Breaking {
 			continue
 		}
-		switch _, ok := guides[p.Migration]; {
+		switch g, ok := guides[p.Migration]; {
 		case p.Migration == "":
 			fail("%s is breaking but names no migration guide; set migration and add migrations/<version>.md", name)
 		case !ok:
 			fail("%s is breaking, and its migration guide migrations/%s.md does not exist", name, p.Migration)
+		case !slices.Contains(g.LRPs, p.Number):
+			fail("%s names migration guide %s, which does not list it; add %d to lrp in %s", name, p.Migration, p.Number, g.File)
 		}
 	}
 	for _, m := range s.migrations {
@@ -228,13 +239,26 @@ func (s Set) Check() error {
 		if len(m.LRPs) == 0 {
 			fail("%s names no LRP; set lrp to the breaking proposals it covers", m.File)
 		}
+		if _, err := parseVersion(m.From); err == nil && compareVersions(m.From, m.To) >= 0 {
+			fail("%s: from %s is not below to %s", m.File, m.From, m.To)
+		}
 		for _, n := range m.LRPs {
-			if _, ok := byNumber[n]; !ok {
+			q, ok := byNumber[n]
+			switch {
+			case !ok:
 				fail("%s names %s, which does not exist", m.File, ID(n))
+			case q.Type != Breaking:
+				fail("%s names %s, which is %s, not breaking", m.File, ID(n), q.Type)
+			case q.Migration != m.To:
+				fail("%s names %s, whose migration is %s, not %s", m.File, ID(n), q.Migration, m.To)
 			}
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func supersededBy(ps []Proposal, n int) bool {
+	return slices.ContainsFunc(ps, func(p Proposal) bool { return p.Number != n && slices.Contains(p.Supersedes, n) })
 }
 
 func joined[T ~string](items []T) string {

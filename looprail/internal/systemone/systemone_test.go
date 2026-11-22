@@ -43,7 +43,6 @@ func oneNoul() systemone.Request {
 	return request(map[string]systemone.Question{"billing": noul})
 }
 
-// waits collects the backoffs a client asked for.
 type waits struct{ asked []time.Duration }
 
 func start(t *testing.T) (*systemonetest.Server, *systemone.Client, *waits) {

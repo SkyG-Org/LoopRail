@@ -65,6 +65,15 @@ func TestMigrationsBetweenKeepsVersionOrder(t *testing.T) {
 	}
 }
 
+func TestCheckPassesASupersededLRP(t *testing.T) {
+	files := valid()
+	files["proposals/0002-old.md"] = file(proposalFile("2", "superseded", "feature", "", ""))
+	files["proposals/0003-new.md"] = file(superseding(proposalFile("3", "draft", "feature", "", ""), "2"))
+	if err := load(t, files).Check(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestChangelog(t *testing.T) {
 	files := valid()
 	files["proposals/0001-one.md"] = file(proposalFile("1", "implemented", "feature", "0.1.0", ""))
@@ -95,6 +104,24 @@ func TestCheckFails(t *testing.T) {
 		{"a breaking LRP naming no guide", func(f fstest.MapFS) { f["proposals/0002-x.md"] = file(proposalFile("2", "draft", "breaking", "", "")) }, "LRP-0002 (proposals/0002-x.md) is breaking but names no migration guide"},
 		{"a guide naming no LRP", func(f fstest.MapFS) { f["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1.0", "1, 9")) }, "migrations/1.0.0.md names LRP-0009, which does not exist"},
 		{"a bad from", func(f fstest.MapFS) { f["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1", "1")) }, `migrations/1.0.0.md: from: "0.1" is not MAJOR.MINOR.PATCH`},
+		{"a guide naming a clarification", func(f fstest.MapFS) { f["migrations/1.0.0.md"] = file(guideFile("1.0.0", "0.1.0", "1, 0")) }, "migrations/1.0.0.md names LRP-0000, which is clarification, not breaking"},
+		{"a guide naming another version's LRP", func(f fstest.MapFS) {
+			f["proposals/0002-x.md"] = file(proposalFile("2", "draft", "breaking", "", "2.0.0"))
+			f["migrations/2.0.0.md"] = file(guideFile("2.0.0", "1.0.0", "2, 1"))
+		}, "migrations/2.0.0.md names LRP-0001, whose migration is 1.0.0, not 2.0.0"},
+		{"a guide that does not list its LRP", func(f fstest.MapFS) {
+			f["proposals/0002-x.md"] = file(proposalFile("2", "draft", "breaking", "", "1.0.0"))
+		}, "LRP-0002 (proposals/0002-x.md) names migration guide 1.0.0, which does not list it; add 2 to lrp in migrations/1.0.0.md"},
+		{"a from not below to", func(f fstest.MapFS) { f["migrations/1.0.0.md"] = file(guideFile("1.0.0", "1.0.0", "1")) }, "migrations/1.0.0.md: from 1.0.0 is not below to 1.0.0"},
+		{"an LRP superseding itself", func(f fstest.MapFS) {
+			f["proposals/0001-one.md"] = file(superseding(proposalFile("1", "superseded", "breaking", "", "1.0.0"), "1"))
+		}, "LRP-0001 (proposals/0001-one.md) supersedes itself"},
+		{"superseding an LRP still in force", func(f fstest.MapFS) {
+			f["proposals/0002-x.md"] = file(superseding(proposalFile("2", "draft", "feature", "", ""), "0"))
+		}, "LRP-0002 (proposals/0002-x.md) supersedes LRP-0000, which is accepted; set its status to superseded"},
+		{"a superseded LRP nothing supersedes", func(f fstest.MapFS) {
+			f["proposals/0002-x.md"] = file(proposalFile("2", "superseded", "feature", "", ""))
+		}, "LRP-0002 (proposals/0002-x.md) is superseded, but no LRP names it in supersedes"},
 		{"a bad since", func(f fstest.MapFS) {
 			f["proposals/0002-x.md"] = file(proposalFile("2", "implemented", "feature", "v0.2", ""))
 		}, `since: "v0.2" is not MAJOR.MINOR.PATCH`},
@@ -152,6 +179,10 @@ func file(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(tex
 func proposalFile(n, status, typ, since, migration string) string {
 	return "---\nlrp: " + n + "\ntitle: Two\nauthor: A. Writer\nstatus: " + status + "\ntype: " + typ +
 		"\nsince: " + since + "\nsupersedes:\nmigration: " + migration + "\n---\n\n## Motivation\n\nBecause.\n"
+}
+
+func superseding(proposal, numbers string) string {
+	return strings.Replace(proposal, "supersedes:\n", "supersedes: "+numbers+"\n", 1)
 }
 
 func guideFile(to, from, lrps string) string {
