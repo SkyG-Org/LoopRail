@@ -231,7 +231,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
-| `failure.log` | string | The absolute path of the failed step run's log folder, logs/<session>/<step>~<loop>[~<item>]/, whose records hold the failed command's whole output, the records of a failed api or mcp call, or the failed agent's thoughts, messages and tool calls. |
+| `failure.log` | string | The absolute path of the failed step run's log folder, `logs/<session>/<step>~<loop>[~<item>]/`, whose records hold the failed command's whole output, the records of a failed api or mcp call, or the failed agent's thoughts, messages and tool calls. |
 | `failure.operator` | object | The run's operator's response once it investigated the failure, in the fixed sections of LRP-0025. It recommends; a person decides. Absent with no operator and before its response. |
 | `failure.operator.access_missing` | array | The access the operator did not have, one entry per request. Absent when it had all it needed, which shows as none. |
 | `failure.operator.access_missing.what` | string | What the operator could not reach. |
