@@ -126,12 +126,12 @@ type Config struct {
 	// sits. A nil Pool makes one, which the run closes at its end.
 	Pool   *engine.Pool
 	Within []engine.Place
-	// Runners replace the runners of the kinds they name, in this run and
-	// the looprails it runs.
-	Runners map[string]engine.Runner
 	// Report, when not nil, is filled in as the run ends.
 	Report *Report
 
+	// runners replace the runners of the kinds they name, in this run and
+	// the looprails it runs. Only tests set them.
+	runners map[string]engine.Runner
 	// track counts the questions of the run and of the looprails it runs.
 	track *tracker
 }
@@ -272,10 +272,10 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	runners := kinds.Runners()
-	maps.Copy(runners, cfg.Runners)
+	maps.Copy(runners, cfg.runners)
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
-		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.Runners,
+		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
 		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track,
 	}
 	ended := &last{}

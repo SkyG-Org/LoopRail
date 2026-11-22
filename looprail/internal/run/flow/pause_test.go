@@ -99,7 +99,7 @@ looprail = "child.toml"
 	go func() {
 		code, err := Run(context.Background(), Config{
 			File: f, Static: map[string]any{}, Dir: runDir, Mode: Fresh, Front: front, Output: io.Discard,
-			Runners: map[string]engine.Runner{spec.KindShell: shells}, Gate: g,
+			runners: map[string]engine.Runner{spec.KindShell: shells}, Gate: g,
 		})
 		if err != nil {
 			t.Error(err)

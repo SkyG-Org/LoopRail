@@ -26,7 +26,7 @@ A failed command's error ends with the last 80 lines of its output (about 8 KB a
 - The error, the end of a failed command's output and the path of the step run's log folder, which holds all of that output, or the records of a failed api or mcp call.
 - A `summary`, if any: see [The failure summary](#the-failure-summary).
 - The actions `retry`, `skip` and `stop`.
-- `feedback` (while retries are left) and `ask`, when a failed gate's `on_fail` target, or the gate itself, names an agent with a live session.
+- `feedback` (while retries are left) and `ask`, when a failed gate's `on_fail` target, or the gate itself, names an agent with a live session. A `for_each` step whose agent's lifetime is not `run` has a session per item, so that is the session of the first failed item that still has one.
 
 ### The actions
 
@@ -40,7 +40,7 @@ A failed command's error ends with the last 80 lines of its output (about 8 KB a
 - **`ask`** prompts the live session with the error and the question, or asks why it failed when the text is empty. The person is asked again with the answer in `failure.reply`. Costs no retry and may be repeated.
 - **Anything else** is refused with a line on the run's output, and the question is asked again.
 
-Neither `feedback` nor `ask` starts a new session.
+Neither `feedback` nor `ask` starts a new session. Each is a turn of the agent step whose session it is: it takes that step's slots, as [Limits](limits.md#named-agents-and-slots) says, and its tokens, changes and log records are that step's.
 
 ### Retries
 
