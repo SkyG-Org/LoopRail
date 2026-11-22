@@ -61,6 +61,7 @@ The last output in a status leaves out colour codes and the harness's debug line
 | `get_looprail_file_spec` | `page` | Return the looprail file format, one page at a time. |
 | `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide. |
 | `get_looprail_migration` | `file`, `from`, `to` | Return the migration guides that move a looprail file to the spec this looprail reads. |
+| `get_looprail_cli` | `command` | Return the looprail command line as JSON, the same as looprail help --json: each command's arguments, flags, exit codes and the JSON Schema of its --json output. |
 
 ### `validate_looprail`
 
@@ -191,6 +192,18 @@ Return the migration guides that move a looprail file to the spec this looprail 
 {"file":".agents/looprails/release.toml"}
 ```
 
+### `get_looprail_cli`
+
+Return the looprail command line as JSON, the same as looprail help --json: each command's arguments, flags, exit codes and the JSON Schema of its --json output. With command, such as run or runs resume, only that command; a command that does not exist is an error that lists the commands. Every command is the resource looprail://cli.
+
+| Argument | Required | Type | What |
+| --- | --- | --- | --- |
+| `command` | no | string | the command to describe, such as run or runs resume; every command when left out |
+
+```json
+{"command":"runs resume"}
+```
+
 <!-- END generated tools -->
 
 ## Looprail tools
@@ -232,6 +245,7 @@ The server checks the looprail folders every two seconds, and before each `tools
 | `looprail://spec/migrations/<version>` | The guide that moves a file to a breaking spec version, such as `looprail://spec/migrations/1.0.0` once there is one. `get_looprail_migration` returns the guides a file needs. |
 | `looprail://spec/proposals/<NNNN>` | One spec proposal, an LRP, such as `looprail://spec/proposals/0001`. |
 | `looprail://guide` | How to find, run, watch, answer, stop, resume and write a looprail. |
+| `looprail://cli` | Every command of the `looprail` command line as JSON, the same text as `looprail help --json`: its arguments, flags, exit codes and the JSON Schema of its `--json` output. `get_looprail_cli` with `command` returns one command. |
 
 Each resource has a tool that returns the same text, because a client may only use tools.
 

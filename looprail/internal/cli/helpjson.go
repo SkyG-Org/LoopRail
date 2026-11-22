@@ -268,6 +268,21 @@ func helpJSON(ctx context.Context, args []string, stdout io.Writer) int {
 	return printJSON(stdout, doc, 0)
 }
 
+// cliSchema is what help --json prints for command, and for every command
+// when it is empty: the MCP server's CLI tool and resource. A command that
+// does not exist is an error that lists the commands.
+func cliSchema(ctx context.Context, command string) (string, error) {
+	var b strings.Builder
+	if helpJSON(ctx, strings.Fields(command), &b) == 0 {
+		return b.String(), nil
+	}
+	var e helpError
+	if err := json.Unmarshal([]byte(b.String()), &e); err != nil {
+		return "", err
+	}
+	return "", fmt.Errorf("%s; the commands are %s", e.Error, strings.Join(e.Commands, ", "))
+}
+
 func printJSON(w io.Writer, v any, code int) int {
 	b, _ := json.MarshalIndent(v, "", "  ")
 	w.Write(append(b, '\n'))
