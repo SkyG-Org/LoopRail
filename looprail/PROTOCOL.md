@@ -8,6 +8,8 @@ A file that fails validation prints its errors on stderr, and stdout gets only t
 
 Answer a question by its id, or by the step's name when no question with that id is waiting. A line that is not a JSON object, or holds none of `inputs`, `continue` and `answer`, gets `bad input`.
 
+A run with an operator adds lines and nothing else: an `operator` event for each thing the operator does, and a failure's `question` sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.
+
 ## Events
 
 <!-- BEGIN generated events -->
@@ -18,6 +20,7 @@ Answer a question by its id, or by the step's name when no question with that id
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
 | `step` | A step, or one item of a for_each step, changed state. |
 | `question` | A human step, or a failover, asks a person. |
+| `operator` | The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
 | `live` | A line of an agent's thinking, or a tool call of an agent, while its step runs. |
 | `done` | Always the last line. |
@@ -196,7 +199,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 
 ### `question`
 
-A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop?
+A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix.
 
 ```json
 {
@@ -224,11 +227,32 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | Field | Type | What |
 | --- | --- | --- |
 | `ask` | string | The question, as the step asked it. |
-| `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step's declared choices. Absent when the question offers none. |
+| `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step's declared choices, and fix once the run's operator proposed a fix step for the failure. Absent when the question offers none. |
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
 | `failure.log` | string | The absolute path of the failed step run's log folder, logs/<session>/<step>~<loop>[~<item>]/, whose records hold the failed command's whole output, the records of a failed api or mcp call, or the failed agent's thoughts, messages and tool calls. |
+| `failure.operator` | object | The run's operator's response once it investigated the failure, in the fixed sections of LRP-0025. It recommends; a person decides. Absent with no operator and before its response. |
+| `failure.operator.access_missing` | array | The access the operator did not have, one entry per request. Absent when it had all it needed, which shows as none. |
+| `failure.operator.access_missing.what` | string | What the operator could not reach. |
+| `failure.operator.access_missing.why` | string | Why it would have helped. |
+| `failure.operator.confidence` | string | How sure the operator is of the likely cause: high, medium or low. |
+| `failure.operator.fix` | object | A fix step the operator proposes, which the choice fix runs as the step fix-<number> of this run only. Absent when it proposes none. |
+| `failure.operator.fix.brief` | string | The brief an agent fix step runs. Absent for a shell fix step. |
+| `failure.operator.fix.commands` | array of string | The commands a shell fix step runs. Absent for an agent fix step. |
+| `failure.operator.fix.description` | string | What the fix step does. |
+| `failure.operator.fix.kind` | string | shell for a step that runs commands, agent for one that runs a brief. |
+| `failure.operator.fix.number` | integer | The proposal's number, as in operator/proposals/<number>.toml. |
+| `failure.operator.likely_cause` | string | The likely cause. Absent when the operator gave up. |
+| `failure.operator.looked_at` | array of string | What the operator looked at, when it gave up. |
+| `failure.operator.recommended` | object | The answer the operator recommends. Absent when it recommends none. |
+| `failure.operator.recommended.choice` | string | One of the question's choices. |
+| `failure.operator.recommended.evidence` | string | What the recommendation rests on, such as log lines. |
+| `failure.operator.recommended.text` | string | The feedback text to answer with. Absent when none. |
+| `failure.operator.ruled_out` | array of string | What the operator ruled out, when it gave up. |
+| `failure.operator.verdict` | string | answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved. |
+| `failure.operator.what_happened` | string | What happened, in the operator's words. |
+| `failure.operator.would_help` | array of string | What else would help find the cause. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
 | `failure.reply` | string | What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any. |
 | `failure.session_error` | string | Why the last ask or feedback to the agent's live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked. |
@@ -236,6 +260,40 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `id` | string | The question's id, q1, q2, ... in the order the run asks. |
 | `item` | integer | The for_each item, when the step runs per item. |
 | `step` | string | The step that asks, named as in a step event. |
+
+### `operator`
+
+The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
+
+```json
+{
+  "event": "operator",
+  "kind": "investigation",
+  "seconds": 41.5,
+  "step": "test",
+  "text": "The fixture testdata/login.json was never copied to .tmp/.",
+  "tokens": {
+    "in": 18200,
+    "out": 900
+  },
+  "verdict": "answer"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
+| `event` | string | Always operator. |
+| `item` | integer | The for_each item it is about. Absent for any other step. |
+| `kind` | string | What the operator did: started, note, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
+| `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
+| `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
+| `text` | string | The note for note, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
+| `tokens` | object | What the operator's turn spent. Absent for an event that is not a turn's. |
+| `tokens.context` | integer | The context size of the turn. |
+| `tokens.in` | integer | Input tokens of the turn, cached tokens included. |
+| `tokens.out` | integer | Output tokens of the turn. |
+| `verdict` | string | How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer. |
 
 ### `limits`
 
@@ -370,9 +428,9 @@ Answers a question, with action, text or both. Answer by the question's id: answ
 
 | Field | Type | What |
 | --- | --- | --- |
-| `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent's live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none. For a human step it becomes the step's answer output. |
+| `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent's live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none, and fix runs the fix step the operator proposed, as the step fix-<number> of this run only. For a human step it becomes the step's answer output. |
 | `answer` | string | The question's id, or, for older producers, a step name when no question with that id is waiting. |
-| `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, and with ask the question the agent answers. A failover answer with text alone is refused and asked again, unless the text is stop. |
+| `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, with ask the question the agent answers, and with fix the command or brief that replaces the proposed one, recorded as edited by a person. A failover answer with text alone is refused and asked again, unless the text is stop. |
 
 <!-- END generated replies -->
 

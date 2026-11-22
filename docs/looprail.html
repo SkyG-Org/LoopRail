@@ -1126,12 +1126,33 @@ details.fields > summary:focus-visible {
 </li>
 </ol>
 </details>
+<details class="group" data-group="the-operator" open>
+<summary>The operator</summary>
+<ol>
+<li><a href="#what-the-operator-is">What the operator is</a></li>
+<li><a href="#turning-it-on">Turning it on</a></li>
+<li><a href="#what-it-does-on-each-event">What it does on each event</a></li>
+<li><a href="#a-failure-from-question-to-fix-to-retry">A failure, from question to fix to retry</a>
+<ol class="sub">
+<li><a href="#running-a-fix">Running a fix</a></li>
+</ol>
+</li>
+<li><a href="#notes-and-stuck-checks">Notes and stuck checks</a></li>
+<li><a href="#asking-it-a-question">Asking it a question</a></li>
+<li><a href="#self-reflect">Self-reflect</a></li>
+<li><a href="#where-each-run-mode-shows-it">Where each run mode shows it</a></li>
+<li><a href="#its-budget-and-its-slot">Its budget and its slot</a></li>
+<li><a href="#what-it-can-read-and-write">What it can read and write</a></li>
+<li><a href="#measuring-time-to-resolution">Measuring time to resolution</a></li>
+</ol>
+</details>
 <details class="group" data-group="the-run-folder" open>
 <summary>The run folder</summary>
 <ol>
 <li><a href="#the-runs-folder">The runs folder</a></li>
 <li><a href="#what-a-run-folder-holds">What a run folder holds</a></li>
 <li><a href="#the-logs">The logs</a></li>
+<li><a href="#the-operator-folder">The operator folder</a></li>
 <li><a href="#checkpoints">Checkpoints</a></li>
 <li><a href="#listing-and-resuming-runs">Listing and resuming runs</a></li>
 <li><a href="#watching-a-run">Watching a run</a></li>
@@ -1144,6 +1165,9 @@ details.fields > summary:focus-visible {
 <li><a href="#commands">Commands</a></li>
 <li><a href="#arguments-of-run">Arguments of run</a></li>
 <li><a href="#exit-codes">Exit codes</a></li>
+<li><a href="#answer">answer</a></li>
+<li><a href="#ask">ask</a></li>
+<li><a href="#reflect">reflect</a></li>
 <li><a href="#validate">validate</a></li>
 <li><a href="#list">list</a></li>
 <li><a href="#doctor">doctor</a></li>
@@ -1281,6 +1305,18 @@ details.fields > summary:focus-visible {
 <li><a href="#format-limits-across-looprail-steps">Limits across looprail steps</a></li>
 </ol>
 </li>
+<li><a href="#format-operator">Operator</a>
+<ol class="sub">
+<li><a href="#format-how-the-operator-runs">How the operator runs</a></li>
+<li><a href="#format-what-it-does-on-each-event">What it does on each event</a></li>
+<li><a href="#format-fix-steps">Fix steps</a></li>
+<li><a href="#format-reflection">Reflection</a></li>
+<li><a href="#format-asking-the-operator">Asking the operator</a></li>
+<li><a href="#format-operator-tools">Operator tools</a></li>
+<li><a href="#format-analysis-in-a-sandbox">Analysis in a sandbox</a></li>
+<li><a href="#format-on-the-record">On the record</a></li>
+</ol>
+</li>
 </ol>
 </details>
 <details class="group" data-group="load-rules">
@@ -1307,6 +1343,7 @@ details.fields > summary:focus-visible {
 <li><a href="#format-rules-for-looprail-steps">Rules for looprail steps</a></li>
 <li><a href="#format-rules-for-limits">Rules for limits</a></li>
 <li><a href="#format-rules-for-briefs">Rules for briefs</a></li>
+<li><a href="#format-rules-for-the-operator">Rules for the operator</a></li>
 </ol>
 </details>
 <details class="group" data-group="proposals-and-changelog">
@@ -1536,6 +1573,7 @@ details.fields > summary:focus-visible {
 </li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
+<li><a href="#format-version-030">Version 0.3.0</a></li>
 <li><a href="#format-version-020">Version 0.2.0</a></li>
 <li><a href="#format-version-010">Version 0.1.0</a></li>
 </ol>
@@ -1555,6 +1593,8 @@ details.fields > summary:focus-visible {
 <li><a href="#tool-cancel_looprail">cancel_looprail</a></li>
 <li><a href="#tool-get_looprail_status">get_looprail_status</a></li>
 <li><a href="#tool-provide_looprail_input">provide_looprail_input</a></li>
+<li><a href="#tool-ask_operator">ask_operator</a></li>
+<li><a href="#tool-reflect">reflect</a></li>
 <li><a href="#tool-get_looprail_capacity">get_looprail_capacity</a></li>
 <li><a href="#tool-get_looprail_file_spec">get_looprail_file_spec</a></li>
 <li><a href="#tool-get_looprail_guide">get_looprail_guide</a></li>
@@ -1584,6 +1624,7 @@ details.fields > summary:focus-visible {
 <li><a href="#event-checkpoint">checkpoint</a></li>
 <li><a href="#event-step">step</a></li>
 <li><a href="#event-question">question</a></li>
+<li><a href="#event-operator">operator</a></li>
 <li><a href="#event-limits">limits</a></li>
 <li><a href="#event-live">live</a></li>
 <li><a href="#event-done">done</a></li>
@@ -1778,11 +1819,16 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td><a id="glossary-derived-input"></a>Derived input</td><td>An input worked out from the static ones before any step runs, such as a branch name built from an issue number.</td><td><a href="#format-inputs">Inputs</a></td></tr>
 <tr><td><a id="glossary-lifetime"></a>Lifetime</td><td>How long a named agent&#39;s session lives: one <code>step</code>, one <code>for_each</code> <code>item</code>, or the whole <code>run</code>. A longer one keeps the agent&#39;s conversation across steps.</td><td><a href="#format-named-agents">Named agents</a></td></tr>
 <tr><td><a id="glossary-limits"></a><code>[limits]</code></td><td>The caps on how many steps of each sort run at once, such as two agents of one harness. A run also has caps shared with every other run on the machine.</td><td><a href="#format-limits">Limits</a>, <a href="#limits-across-runs">Limits across runs</a></td></tr>
+<tr><td><a id="glossary-operator"></a>Operator</td><td>One more agent in a run, which a file opts into with its <code>[operator]</code> table. It writes a note after each step, investigates each failure and recommends an answer, can propose a fix step, answers questions and reflects on the run. It proposes; a person decides.</td><td><a href="#format-operator">Operator</a>, <a href="#what-the-operator-is">The operator</a></td></tr>
 <tr><td><a id="glossary-slot"></a>Slot</td><td>One place under a limit. A step takes a slot when it starts and gives it back when it settles.</td><td><a href="#format-named-agents-and-slots">Named agents and slots</a></td></tr>
 <tr><td><a id="glossary-step-state"></a>Step state</td><td>Where a step is: <code>pending</code>, <code>running</code>, <code>passed</code>, <code>failed</code> or <code>skipped</code>. The <a href="#quickstart-run-it-as-a-program">quickstart</a> draws how a step moves between them.</td><td><a href="#protocol-events">Events</a></td></tr>
 <tr><td><a id="glossary-checkpoint"></a>Checkpoint</td><td>A run&#39;s record of what finished, kept in its run folder.</td><td><a href="#checkpoints">Checkpoints</a></td></tr>
 <tr><td><a id="glossary-resume"></a>Resume</td><td>Continuing a run that stopped, from its checkpoint: the steps that passed are not run again, with <code>looprail run --continue</code> or <code>looprail runs resume</code>.</td><td><a href="#listing-and-resuming-runs">Listing and resuming runs</a></td></tr>
 <tr><td><a id="glossary-pause"></a>Pause</td><td>A person&#39;s hold on a whole run that is still going: its running steps finish, and no new one starts until they resume it. Nothing stops, so no checkpoint is needed. It is not an agent session left idle between steps.</td><td><a href="#in-a-browser">In a browser</a></td></tr>
+<tr><td><a id="glossary-note"></a>Note</td><td>The short paragraph, with the issues it saw, the <a href="#glossary-operator">operator</a> writes after a step ends.</td><td><a href="#notes-and-stuck-checks">Notes and stuck checks</a></td></tr>
+<tr><td><a id="glossary-fix-step"></a>Fix step</td><td>A step the <a href="#glossary-operator">operator</a> proposes after a failure. Once a person accepts it, it exists only in that run, never in the file.</td><td><a href="#running-a-fix">Running a fix</a>, <a href="#format-fix-steps">Fix steps</a></td></tr>
+<tr><td><a id="glossary-sandbox"></a>Sandbox</td><td>Where the <a href="#glossary-operator">operator</a>&#39;s analysis scripts run. A script reaches no file, network or clock, only the data handed to it.</td><td><a href="#format-analysis-in-a-sandbox">Analysis in a sandbox</a></td></tr>
+<tr><td><a id="glossary-operator-folder"></a>Operator folder</td><td><code>&lt;run folder&gt;/operator/</code>, the only place the <a href="#glossary-operator">operator</a> writes: its notes, answers, reflection, proposals, scripts and turns.</td><td><a href="#the-operator-folder">The operator folder</a></td></tr>
 </tbody>
 </table></div>
 
@@ -2061,6 +2107,8 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
 <tr><td>Theme</td><td>The light and dark switch, as on <code>render --v2</code>&#39;s page.</td></tr>
 <tr><td>Controls</td><td>Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads <code>pausing</code>, then <code>paused</code>.</td></tr>
+<tr><td>Operator</td><td>With an <a href="#glossary-operator">operator</a>, a line under a stop holds its latest <a href="#glossary-note">note</a> on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked <code>operator</code>.</td></tr>
+<tr><td>Operator&#39;s response</td><td>Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a <a href="#glossary-fix-step">fix step</a>, the access it did not have and what else would help. The fix&#39;s command or brief is in a field you can edit, and Fix posts the answer <code>fix</code>, with the field&#39;s text as its text when you edited it.</td></tr>
 </tbody>
 </table></div>
 <p>How the controls differ from Ctrl-C:</p>
@@ -2069,6 +2117,14 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent&#39;s <a href="#glossary-harness">harness</a> is killed with no grace for <code>session/cancel</code>. looprail prints <code>looprail: a person killed the run</code> on stderr and exits with the run&#39;s exit code, as <a href="#exit-codes"><code>run</code></a> gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.</li>
 <li>Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.</li>
 <li>The controls also work from <code>status --web2</code> (see <a href="#watching-a-run">watching a run</a>), for a run another process runs.</li>
+</ul>
+<p>The operator&#39;s endpoints, each refused from elsewhere as an answer is:</p>
+<ul>
+<li><code>POST &lt;address&gt;ask</code> takes <code>{&#34;question&#34;: &#34;...&#34;}</code>, puts it to the operator and answers <code>{&#34;answer&#34;: &#34;...&#34;, &#34;path&#34;: &#34;...&#34;}</code>, <code>path</code> the <code>operator/answers/&lt;n&gt;.md</code> it was written to. It is status 400 with no question, and 409 when the page offers no ask.</li>
+<li><code>POST &lt;address&gt;reflect</code> takes <code>{}</code> and answers <code>{&#34;reflection&#34;: &#34;...&#34;, &#34;path&#34;: &#34;...&#34;}</code>. It is status 409 while the run goes, while a reflection runs, and with no operator.</li>
+<li><code>GET &lt;address&gt;note?step=&lt;name&gt;</code> answers the operator&#39;s latest note on the step, the run&#39;s with no step, as <code>{&#34;note&#34;: &#34;...&#34;, &#34;issues&#34;: [...]}</code>, read from <code>operator/notes.md</code>. It is status 404 when there is none.</li>
+<li>Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.</li>
+<li><code>status --web2</code> shows the notes, the operator&#39;s state and its responses from the run&#39;s record, and offers no ask and no Self-reflect.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#in-a-terminal"><span>Previous</span>In a terminal</a><a class="next" href="#from-an-agent"><span>Next</span>From an agent</a></nav>
@@ -2320,10 +2376,12 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><td><code>stop</code></td><td><code>{&#34;action&#34;: &#34;stop&#34;}</code>, or the plain text <code>stop</code></td><td>Its button.</td></tr>
 <tr><td><code>feedback</code></td><td><code>{&#34;action&#34;: &#34;feedback&#34;, &#34;text&#34;: &#34;&lt;what to tell it&gt;&#34;}</code></td><td><code>feedback: &lt;text&gt;</code> in the terminal.</td></tr>
 <tr><td><code>ask</code></td><td><code>{&#34;action&#34;: &#34;ask&#34;, &#34;text&#34;: &#34;&lt;question&gt;&#34;}</code></td><td><code>ask: &lt;text&gt;</code> in the terminal.</td></tr>
+<tr><td><code>fix</code></td><td><code>{&#34;action&#34;: &#34;fix&#34;}</code>, with <code>&#34;text&#34;</code> to run an edited command or brief</td><td>Only when the <a href="#glossary-operator">operator</a> proposed a fix step. <a href="#running-a-fix">The operator</a> says how each front end offers it.</td></tr>
 </tbody>
 </table></div>
 <ul>
 <li>The page&#39;s buttons each post <code>{&#34;id&#34;, &#34;action&#34;}</code>.</li>
+<li>With an operator, the question is sent again once it investigated, with its response attached. <a href="#a-failure-from-question-to-fix-to-retry">The operator</a> covers what the response holds and what <code>fix</code> does.</li>
 <li>The agent&#39;s answer to an <code>ask</code> comes back in the next question&#39;s <code>reply</code>.</li>
 <li>If a fix, an ask or a feedback fails or times out, <code>session_error</code> says so and you are asked again. The step does not run again.</li>
 <li>A fix&#39;s prompt and reply go in <code>fix-&lt;n&gt;/</code>, and an upstream agent&#39;s summary prompt and reply in <code>summary-&lt;n&gt;/</code>, in the failed step&#39;s folder. An ask&#39;s or a feedback&#39;s go in <code>ask-&lt;n&gt;/</code> or <code>feedback-&lt;n&gt;/</code>, in the folder of the agent step whose session answers.</li>
@@ -2342,6 +2400,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><td><code>--set &lt;step&gt; model=&lt;model&gt;,command=&lt;command&gt;,idle_limit=&lt;limit&gt;</code></td><td>An agent step&#39;s harness, model or <a href="#format-agent-steps"><code>idle_limit</code></a></td></tr>
 <tr><td><code>--set &lt;step&gt; env.NAME=value</code></td><td>One variable of the step&#39;s <code>env</code></td></tr>
 <tr><td><code>--set @&lt;agent&gt; model=&lt;model&gt;,provider=&lt;provider&gt;,command=&lt;command&gt;,llm=&lt;index&gt;,config.&lt;option&gt;=&lt;value&gt;</code></td><td>Pins a named agent for the whole run</td></tr>
+<tr><td><code>--set &#39;[operator]&#39; model=&lt;model&gt;,command=&lt;command&gt;</code></td><td>The inline agent of the file&#39;s <a href="#glossary-operator">operator</a></td></tr>
 </tbody>
 </table></div>
 <p>Examples: <code>--set code idle_limit=10m</code>, <code>--set &#39;*&#39; idle_limit=unlimited</code>, <code>--set @coder llm=1</code>.</p>
@@ -2351,13 +2410,14 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>env.NAME</code> comes last in its <code>--set</code>, because the value may contain a comma. Each variable takes its own flag.</li>
 <li><code>PATH</code>, <code>PWD</code> and names starting with <code>LOOPRAIL_</code> are refused.</li>
 <li>A step that names a named agent takes no <code>model</code> or <code>command</code> of its own.</li>
+<li><code>[operator]</code> takes <code>model</code> and <code>command</code> alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with <code>--set @&lt;agent&gt;</code>. <code>*</code> does not reach it.</li>
 <li><code>--set @&lt;agent&gt; model=</code> takes a versioned Claude id, <code>claude-opus-5-5</code> or <code>opus-5-5</code>, on a claude-agent-acp row. See <a href="#format-agents">named agents</a>.</li>
 <li><code>looprail validate --set ...</code> checks the sets without running anything.</li>
 <li>The checkpoint does not record the <code>--set</code>s, so a continue may pass different ones.</li>
 <li>looprail writes no <code>env.*</code> value into the run folder.</li>
 </ul>
 <h3 id="keeping-a-secret-out-of-the-arguments">Keeping a secret out of the arguments</h3>
-<p>Any user of the machine can read a process&#39;s arguments, so a token in <code>--set &lt;step&gt; env.TOKEN=...</code> is not private. <code>--set-file &lt;path&gt;</code> reads the same sets from a JSON file instead: each key is a step, <code>*</code> or <code>@&lt;agent&gt;</code>, and each value a list of settings, each as one <code>--set</code> takes them.</p>
+<p>Any user of the machine can read a process&#39;s arguments, so a token in <code>--set &lt;step&gt; env.TOKEN=...</code> is not private. <code>--set-file &lt;path&gt;</code> reads the same sets from a JSON file instead: each key is a step, <code>*</code>, <code>@&lt;agent&gt;</code> or <code>[operator]</code>, and each value a list of settings, each as one <code>--set</code> takes them.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{ &#34;*&#34;: [&#34;env.RELAY_TOKEN=...&#34;], &#34;code&#34;: [&#34;model=opus&#34;, &#34;env.RELAY_URL=https://relay/u/a,b&#34;] }</code></pre>
 <ul>
 <li><code>run</code>, <code>doctor</code> and <code>validate</code> all take it, and it may be repeated.</li>
@@ -2366,7 +2426,200 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li>An error names the file and the step, never the text after <code>env.</code>.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answering-a-failure"><span>Previous</span>Answering a failure</a><a class="next" href="#the-runs-folder"><span>Next</span>The runs folder</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answering-a-failure"><span>Previous</span>Answering a failure</a><a class="next" href="#what-the-operator-is"><span>Next</span>What the operator is</a></nav>
+</section>
+<section id="what-the-operator-is" data-title="What the operator is">
+<h2>What the operator is</h2>
+<p>The operator is one more agent in a run. It watches the run, writes a short <a href="#glossary-note">note</a> after each <a href="#glossary-step">step</a>, investigates each failure, and answers questions. When the run ends it can reflect on the <a href="#glossary-looprail">looprail</a>.</p>
+<p>It proposes, and a person decides. It cannot answer a question, cancel a run or resume one, and it writes only to its own <a href="#glossary-operator-folder">folder</a>. A run whose file has no <code>[operator]</code> table has no operator, and runs as it always did.</p>
+<ul>
+<li>It is not a step: it is outside the step order and has no <code>on_fail</code>.</li>
+<li>The run never waits for it. A note lands when it is ready, and an investigation runs while the failure&#39;s question is open, so other steps keep going.</li>
+<li>One operator covers a run and every looprail step in it.</li>
+<li>It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first.</li>
+<li>When it fails, the run records <code>operator.failed</code>, the status shows why, and the failure&#39;s question stands as it did without it.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#changing-a-step-for-one-run"><span>Previous</span>Changing a step for one run</a><a class="next" href="#turning-it-on"><span>Next</span>Turning it on</a></nav>
+</section>
+<section id="turning-it-on" data-title="Turning it on">
+<h2>Turning it on</h2>
+<p>A file opts in with a top-level <code>[operator]</code> table that names its <code>agent</code>. The table&#39;s fields, the budget and the load rules are in <a href="#format-operator">the spec</a>.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[operator]
+agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</code></pre>
+<ul>
+<li><code>enabled = false</code> turns it off again without removing the table.</li>
+<li><code>brief</code> adds instructions to the default <a href="#glossary-brief">brief</a> that ships with looprail. It does not replace it.</li>
+<li><code>--set &#39;[operator]&#39; model=&lt;model&gt;</code> changes its model for one run, as <a href="#changing-a-step-for-one-run">Changing a step for one run</a> says.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-the-operator-is"><span>Previous</span>What the operator is</a><a class="next" href="#what-it-does-on-each-event"><span>Next</span>What it does on each event</a></nav>
+</section>
+<section id="what-it-does-on-each-event" data-title="What it does on each event">
+<h2>What it does on each event</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Event</th><th>What the operator does</th></tr>
+</thead>
+<tbody>
+<tr><td>The run starts</td><td>Reads the file and the briefs, and writes a &#34;run started&#34; note.</td></tr>
+<tr><td>A step ends</td><td>Reads the step&#39;s log and writes one short paragraph and the issues it saw. No note when a step starts.</td></tr>
+<tr><td>A failure&#39;s question is posted</td><td>Investigates, then attaches its response to the question.</td></tr>
+<tr><td>A step&#39;s outcome is <code>limited</code></td><td>Writes a note with the reset time, and recommends a <a href="#glossary-resume">resume</a> once it has passed.</td></tr>
+<tr><td>A running step has no event for <code>stuck_after</code></td><td>Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels.</td></tr>
+<tr><td>A person asks a question</td><td>Answers from the status, its notes and the logs.</td></tr>
+<tr><td>The run ends</td><td>Writes a final note. A reflection becomes available.</td></tr>
+</tbody>
+</table></div>
+<p>The spec&#39;s <a href="#format-what-it-does-on-each-event">event table</a> is the source of this one.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#turning-it-on"><span>Previous</span>Turning it on</a><a class="next" href="#a-failure-from-question-to-fix-to-retry"><span>Next</span>A failure, from question to fix to retry</a></nav>
+</section>
+<section id="a-failure-from-question-to-fix-to-retry" data-title="A failure, from question to fix to retry">
+<h2>A failure, from question to fix to retry</h2>
+<p>When a step fails and nothing in the file handles it, the run asks a person, as <a href="#answering-a-failure">Answering a failure</a> says. The operator starts investigating at that moment, and the question stays open while it works.</p>
+<ol>
+<li>It reads the logs and the repo, and may run a script in a <a href="#glossary-sandbox">sandbox</a> to count or group what it found.</li>
+<li>It responds in fixed sections: what happened, the likely cause and how sure it is, the recommended answer with its feedback text, a fix step when one helps, the access it did not have, and what else would help.</li>
+<li>The response is attached to the question, which is sent again under the same id. A person answers as before.</li>
+</ol>
+<p>When the operator cannot find the cause, or runs out of its budget, it gives up and says what it looked at, what it ruled out and what would help. A give-up is recorded as &#34;no answer&#34; and never counts as resolved.</p>
+<h3 id="running-a-fix">Running a fix</h3>
+<p>A <a href="#glossary-fix-step">fix step</a> is a <code>shell</code> step with commands, or an <code>agent</code> step with a brief. It adds the choice <code>fix</code> to the question, and the question shows the whole command or brief.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Answer</th><th>What happens</th></tr>
+</thead>
+<tbody>
+<tr><td><code>fix</code></td><td>The run adds a step <code>fix-&lt;n&gt;</code> to this run only and runs it in the same working folder and environment.</td></tr>
+<tr><td><code>fix</code> with text</td><td>The text replaces the command or brief, and the run records the fix as edited by a person.</td></tr>
+<tr><td>Anything else</td><td>As without an operator. The fix is left unrun.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>The file does not change, so the <a href="#glossary-checkpoint">checkpoint</a> stays valid.</li>
+<li>If the fix passes, the failure&#39;s question is asked again with <code>retry</code> recommended, and a person answers it. Nothing retries on its own.</li>
+<li>If the fix fails, the person gets its log, and the operator does not investigate it.</li>
+<li>The operator proposes one fix step per failure. A fix is proposed for the file only in a reflection.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-it-does-on-each-event"><span>Previous</span>What it does on each event</a><a class="next" href="#notes-and-stuck-checks"><span>Next</span>Notes and stuck checks</a></nav>
+</section>
+<section id="notes-and-stuck-checks" data-title="Notes and stuck checks">
+<h2>Notes and stuck checks</h2>
+<p>A note is a short paragraph and a list of the issues the operator saw. The status shows it on the step&#39;s line, cut to 300 characters, and the whole note is in <code>operator/notes.md</code>.</p>
+<ul>
+<li>A text the operator wrote is marked as the operator&#39;s in every front end.</li>
+<li>&#34;Stuck&#34; is judged from the live run alone: the time since the step&#39;s last event, whether it waits for a <a href="#glossary-slot">slot</a>, whether its agent session is idle or still producing output, and the end of its log.</li>
+<li>One threshold, <code>stuck_after</code>, sets how long a step may be quiet. It is 30 minutes when unset.</li>
+<li>No history is kept across runs. Run folders are pruned as they are today, and the operator&#39;s files go with them.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#a-failure-from-question-to-fix-to-retry"><span>Previous</span>A failure, from question to fix to retry</a><a class="next" href="#asking-it-a-question"><span>Next</span>Asking it a question</a></nav>
+</section>
+<section id="asking-it-a-question" data-title="Asking it a question">
+<h2>Asking it a question</h2>
+<p>A person can put a question to the operator of a running or an ended run, such as &#34;is the review step stuck?&#34; or &#34;why is this slow?&#34;. It answers from the status, its notes and the logs.</p>
+<ul>
+<li>The answer is written to <code>operator/answers/&lt;n&gt;.md</code> and returned.</li>
+<li>On an ended run the answer is recorded without changing the checkpoint, so the run can still be continued.</li>
+<li><code>looprail ask</code> and the MCP tool <code>ask_operator</code> ask it; <a href="#commands">Command line</a> lists the command.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#notes-and-stuck-checks"><span>Previous</span>Notes and stuck checks</a><a class="next" href="#self-reflect"><span>Next</span>Self-reflect</a></nav>
+</section>
+<section id="self-reflect" data-title="Self-reflect">
+<h2>Self-reflect</h2>
+<p>Once a run has ended, whatever its outcome, the operator can reflect on it. It takes one turn over its notes and the run folder, and writes <code>operator/reflection.md</code>.</p>
+<ul>
+<li>The reflection holds a table per step (time, loops, retries and tokens), what went well, what was slow or broke, proposed edits to the file and the briefs as a diff, and which of this run&#39;s fix steps to promote into the file.</li>
+<li>It needs no git and opens no pull request. A person applies a change.</li>
+<li>A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.</li>
+<li><code>looprail reflect</code> and the MCP tool <code>reflect</code> ask for it, for any ended run whose folder still exists; <a href="#commands">Command line</a> lists the command.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#asking-it-a-question"><span>Previous</span>Asking it a question</a><a class="next" href="#where-each-run-mode-shows-it"><span>Next</span>Where each run mode shows it</a></nav>
+</section>
+<section id="where-each-run-mode-shows-it" data-title="Where each run mode shows it">
+<h2>Where each run mode shows it</h2>
+<p>Every answer and reflection is a file in the run folder first. Each mode only shows it, so nothing needs git or GitHub.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>What</th><th>Terminal</th><th>Browser (<code>--web2</code>)</th><th><code>--std</code> and MCP</th></tr>
+</thead>
+<tbody>
+<tr><td>A note on a step</td><td>A line under the step.</td><td>A line under the step&#39;s stop; a tap opens the whole note and its issues.</td><td>In <code>looprail status</code> under the step, and in <code>get_looprail_status</code>&#39;s steps.</td></tr>
+<tr><td>The response to a failure</td><td>Under the question, above the choices.</td><td>A panel under the question.</td><td>Under &#34;Waiting on you&#34; in <code>looprail status</code>, in the question&#39;s <code>failure.operator</code>, and in the status call.</td></tr>
+<tr><td>The <code>fix</code> choice</td><td>Type <code>fix</code>, or <code>fix:</code> and the text to run instead. Ctrl+E puts the proposed command or brief in the input to edit.</td><td>A Fix button, with the command or brief in a field you can edit.</td><td>Answer <code>fix</code>, with text to edit it, through <code>looprail answer</code> or <code>provide_looprail_input</code>.</td></tr>
+<tr><td>Asking it</td><td><code>?</code>, then the question.</td><td>A box in the operator&#39;s panel.</td><td><code>looprail ask</code>, MCP <code>ask_operator</code>.</td></tr>
+<tr><td>Self-reflect</td><td><code>r</code> once the run ended.</td><td>An action once the run ended.</td><td><code>looprail reflect</code>, MCP <code>reflect</code>.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>With no terminal, a line that starts with <code>?</code> is a question to the operator and never an answer.</li>
+<li><code>status --web2</code> shows the notes, the operator&#39;s state and its responses, and offers no ask and no Self-reflect.</li>
+<li>On <code>--std</code> the operator&#39;s work is <code>operator</code> events, and <a href="#protocol">PROTOCOL.md</a> lists them.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#self-reflect"><span>Previous</span>Self-reflect</a><a class="next" href="#its-budget-and-its-slot"><span>Next</span>Its budget and its slot</a></nav>
+</section>
+<section id="its-budget-and-its-slot" data-title="Its budget and its slot">
+<h2>Its budget and its slot</h2>
+<p>The operator has a slot of its own, under the limit key <code>operator</code>, one per run. It takes none of the agent slots that steps share, and its tokens are not added to the run&#39;s totals or limits. <a href="#limits-across-runs">Limits across runs</a> covers the shared ones.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Cap</th><th>Default</th><th>Set by</th></tr>
+</thead>
+<tbody>
+<tr><td>One investigation, answer or reflection</td><td>300 seconds</td><td><code>operator.budget.max_turn_seconds</code></td></tr>
+<tr><td>Tokens of one investigation</td><td>200000</td><td><code>operator.budget.max_tokens_per_investigation</code></td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure. A step that fails again after a person&#39;s retry has a new failure.</li>
+<li>A turn that runs out of budget is ended with a give-up that holds what it has so far.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#where-each-run-mode-shows-it"><span>Previous</span>Where each run mode shows it</a><a class="next" href="#what-it-can-read-and-write"><span>Next</span>What it can read and write</a></nav>
+</section>
+<section id="what-it-can-read-and-write" data-title="What it can read and write">
+<h2>What it can read and write</h2>
+<p>It gets every tool, and a file cannot narrow the list. <a href="#format-operator-tools">The spec</a> lists them with what each returns.</p>
+<ul>
+<li>It reads the run&#39;s state, events, logs, inputs, outputs and briefs, and the working folder. A result is a page, never a whole file.</li>
+<li>The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.</li>
+<li>It writes only inside <code>operator/</code>: its notes, scripts, proposals, answers and reflection.</li>
+<li>Its scripts run in a <a href="#format-analysis-in-a-sandbox">sandbox</a> with no file, network or clock, and only the data handed to it.</li>
+<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, proposals, answers and reflection.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#its-budget-and-its-slot"><span>Previous</span>Its budget and its slot</a><a class="next" href="#measuring-time-to-resolution"><span>Next</span>Measuring time to resolution</a></nav>
+</section>
+<section id="measuring-time-to-resolution" data-title="Measuring time to resolution">
+<h2>Measuring time to resolution</h2>
+<p>The goal the operator is measured on is the time from a failure question being posted to the run moving again. The run writes one <code>resolution</code> record for each failure a person answered, in the run&#39;s own log under <code>logs/&lt;session&gt;/looprail/</code>.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Key of <code>data</code></th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>to_answer_seconds</code></td><td>From the question being posted to the answer.</td></tr>
+<tr><td><code>to_moving_seconds</code></td><td>From the failure to the run moving again, a fix step included.</td></tr>
+<tr><td><code>answer</code>, <code>recommended</code></td><td>The choice a person gave, and the one the operator recommended, empty when it recommended none.</td></tr>
+<tr><td><code>matched</code></td><td>Whether the two are the same.</td></tr>
+<tr><td><code>verdict</code></td><td>How the investigation ended: <code>answer</code> or <code>give_up</code>. Empty with no operator.</td></tr>
+<tr><td><code>fixed</code></td><td>Whether a fix step ran for the failure.</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li><a href="#the-logs">The logs</a> lay out the records and their other keys.</li>
+<li>To compare, run the same looprail with the operator off, with <code>enabled = false</code>, and on, then compare each run&#39;s <code>to_moving_seconds</code>.</li>
+<li>A <code>give_up</code> verdict is not a resolved failure, and <code>matched</code> says how often a person took the operator&#39;s advice.</li>
+</ul>
+<pre role="figure" aria-label="Shell code"><code class="language-sh">cat &lt;run folder&gt;/logs/*/looprail/*.jsonl \
+  | jq -s &#39;[.[] | select(.kind == &#34;resolution&#34;) | {step, answer: .data.answer, seconds: .data.to_moving_seconds, matched: .data.matched}]&#39;</code></pre>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-it-can-read-and-write"><span>Previous</span>What it can read and write</a><a class="next" href="#the-runs-folder"><span>Next</span>The runs folder</a></nav>
 </section>
 <section id="the-runs-folder" data-title="The runs folder">
 <h2>The runs folder</h2>
@@ -2385,7 +2638,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li>An <code>mcp</code> server lists only its own project&#39;s runs that left a checkpoint, <a href="#mcp">as they ended</a>. A global one, with <code>--global</code>, lists them all.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#changing-a-step-for-one-run"><span>Previous</span>Changing a step for one run</a><a class="next" href="#what-a-run-folder-holds"><span>Next</span>What a run folder holds</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#measuring-time-to-resolution"><span>Previous</span>Measuring time to resolution</a><a class="next" href="#what-a-run-folder-holds"><span>Next</span>What a run folder holds</a></nav>
 </section>
 <section id="what-a-run-folder-holds" data-title="What a run folder holds">
 <h2>What a run folder holds</h2>
@@ -2394,12 +2647,13 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><th>Path</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <a href="#glossary-for_each"><code>for_each</code></a> steps run over, the <a href="#glossary-limits">limits</a> in use, <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run <a href="#glossary-pause">paused</a>, and once it ends its <code>exit</code> code and <code>end</code>: <code>passed</code>, <code>failed</code>, <code>cancelled</code> or <code>interrupted</code>. Replaced after every change.</td></tr>
+<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <a href="#glossary-for_each"><code>for_each</code></a> steps run over, the <a href="#glossary-limits">limits</a> in use, <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run <a href="#glossary-pause">paused</a>, <a href="#the-operator-folder"><code>operator</code></a> for a run with an operator, and once it ends its <code>exit</code> code and <code>end</code>: <code>passed</code>, <code>failed</code>, <code>cancelled</code> or <code>interrupted</code>. Replaced after every change.</td></tr>
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
-<tr><td><code>control.json</code></td><td>A pause, resume or kill another process asks of the run, until the run&#39;s process takes it.</td></tr>
-<tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder.</td></tr>
+<tr><td><code>control.json</code></td><td>The pauses, resumes, kills and <a href="#answer">answers</a> other processes ask of the run, one JSON line each, until the run&#39;s process takes them.</td></tr>
+<tr><td><code>operator/</code></td><td>What the run&#39;s <a href="#glossary-operator">operator</a> writes, and nothing else does. <a href="#the-operator-folder">The operator folder</a> lays it out.</td></tr>
+<tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder, its <code>operator/</code> included.</td></tr>
 </tbody>
 </table></div>
 <p>Each run of an agent step writes these into its <code>steps/&lt;step&gt;/&lt;loop&gt;/</code>:</p>
@@ -2424,6 +2678,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
     looprail/000001.jsonl      the run itself: step events, questions, answers
     code~0/000001.jsonl        a step run: &lt;step&gt;~&lt;loop&gt;
     review~1~3/000001.jsonl    a for_each item: &lt;step&gt;~&lt;loop&gt;~&lt;item&gt;
+    operator/000001.jsonl      the operator&#39;s records once the run ended
   0002/                        the next session, from --continue</code></pre>
 <ul>
 <li>A step&#39;s retries and its <a href="#glossary-failover">failover</a> write to the log of the same step run. A summary or fix session&#39;s records go to the log of the agent step whose session answers.</li>
@@ -2441,7 +2696,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><td><code>seq</code></td><td>The record&#39;s place in the run folder, rising.</td></tr>
 <tr><td><code>at</code></td><td>When it was written, in UTC.</td></tr>
 <tr><td><code>session</code></td><td>Which start of the run wrote it: 1, 2, …</td></tr>
-<tr><td><code>source</code></td><td>Who it comes from: <code>looprail</code>, <code>agent</code>, <code>harness</code>, <code>shell</code>, <code>api</code>, <code>mcp</code> or <code>human</code>.</td></tr>
+<tr><td><code>source</code></td><td>Who it comes from: <code>looprail</code>, <code>agent</code>, <code>harness</code>, <code>shell</code>, <code>api</code>, <code>mcp</code>, <code>human</code> or <code>operator</code>.</td></tr>
 <tr><td><code>kind</code></td><td>What it is, from the next table.</td></tr>
 <tr><td><code>step</code></td><td>The step&#39;s name, <code>&#34;&#34;</code> for the run itself.</td></tr>
 <tr><td><code>loop</code></td><td>Which loop of the step.</td></tr>
@@ -2457,7 +2712,9 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 </thead>
 <tbody>
 <tr><td><code>step</code></td><td>A step event from looprail: its status, tokens and changes.</td></tr>
-<tr><td><code>question</code>, <code>answer</code></td><td>What looprail asked, and what a human answered.</td></tr>
+<tr><td><code>question</code>, <code>answer</code></td><td>What looprail asked, and what a human answered. A <code>question</code> with <code>revised</code> replaces the open one of the same <code>id</code>, such as when the operator&#39;s response or the choice <code>fix</code> reaches it.</td></tr>
+<tr><td><code>operator</code></td><td>One thing the operator did. <code>data.event</code> is <code>started</code>, <code>note</code>, <code>investigation</code>, <code>script</code>, <code>proposal</code>, <code>gave_up</code>, <code>reflect</code>, <code>failed</code>, or <code>fix</code> for a fix step a person ran, with <code>edited</code> when they changed it.</td></tr>
+<tr><td><code>resolution</code></td><td>How a failure question a person answered with <code>retry</code>, <code>skip</code>, <code>feedback</code> or <code>stop</code> was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again.</td></tr>
 <tr><td><code>thought</code>, <code>message</code></td><td>A piece of an agent&#39;s thinking or message.</td></tr>
 <tr><td><code>call</code>, <code>result</code></td><td>A call starting, and ending: an agent&#39;s tool, a shell command, an api request or an mcp tool.</td></tr>
 <tr><td><code>output</code></td><td>A piece of the output of a failed call.</td></tr>
@@ -2472,7 +2729,25 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li>A failed step&#39;s error ends with the path of the step run&#39;s log folder, such as <code>logs/0001/code~0</code> in the run folder.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-a-run-folder-holds"><span>Previous</span>What a run folder holds</a><a class="next" href="#checkpoints"><span>Next</span>Checkpoints</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-a-run-folder-holds"><span>Previous</span>What a run folder holds</a><a class="next" href="#the-operator-folder"><span>Next</span>The operator folder</a></nav>
+</section>
+<section id="the-operator-folder" data-title="The operator folder">
+<h2>The operator folder</h2>
+<p>A run with an operator gives it <code>operator/</code>, the only place it writes, as <a href="#format-on-the-record">the spec</a> records it. <a href="#what-the-operator-is">The operator</a> says what each file is for.</p>
+<pre role="figure" aria-label="text code"><code class="language-text">operator/
+  notes.md               a short note after each step, with the issues it saw
+  reflection.md          the reflection on the run, once asked for
+  answers/&lt;n&gt;.md         its answer to a person&#39;s question
+  proposals/&lt;n&gt;.toml     a fix step it proposed
+  scripts/               its analysis scripts, each run&#39;s input and result beside it
+  turns/&lt;n&gt;/             the transcript of each of its turns</code></pre>
+<ul>
+<li>Every thing it does is also an <code>operator</code> record in the run&#39;s own log. Once the run ended, an answer or a reflection goes to the <code>operator</code> producer of the latest session, so the checkpoint, <code>runs resume</code> and the open questions stay as they were.</li>
+<li><code>state.json</code>&#39;s <code>operator</code> holds its <code>state</code> (<code>running</code>, <code>stopped</code> once the run ended, <code>failed</code>, or <code>reflected</code>), the <code>error</code> it failed with, and its latest <code>note</code> on the run and <code>notes</code> on each step, cut to 300 characters.</li>
+<li>A run with no operator has no <code>operator/</code>, no <code>operator</code> in <code>state.json</code> and no <code>operator</code> records.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-logs"><span>Previous</span>The logs</a><a class="next" href="#checkpoints"><span>Next</span>Checkpoints</a></nav>
 </section>
 <section id="checkpoints" data-title="Checkpoints">
 <h2>Checkpoints</h2>
@@ -2501,7 +2776,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>--continue</code> and <code>--fresh</code> cannot be passed together.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-logs"><span>Previous</span>The logs</a><a class="next" href="#listing-and-resuming-runs"><span>Next</span>Listing and resuming runs</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-operator-folder"><span>Previous</span>The operator folder</a><a class="next" href="#listing-and-resuming-runs"><span>Next</span>Listing and resuming runs</a></nav>
 </section>
 <section id="listing-and-resuming-runs" data-title="Listing and resuming runs">
 <h2>Listing and resuming runs</h2>
@@ -2552,9 +2827,9 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>--web2</code> shows what <code>run --web2</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
 <li><code>--web2</code> shows a question where <code>run --web2</code> does, marked to be answered where the run was started. A failure&#39;s card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. <code>--web</code> shows a question as a line under its step.</li>
 <li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
-<li>Answer a question where the run was started.</li>
+<li>Answer a question where the run was started, or with <a href="#answer"><code>looprail answer</code></a> while a <code>looprail run</code> process holds <code>run.lock</code>.</li>
 <li>While a <code>looprail run</code> process holds <code>run.lock</code>, the <code>--web2</code> page offers <a href="#in-a-browser">the controls</a> of <code>run --web2</code>, for a run started in another terminal or through <code>looprail mcp</code> alike. They leave once the run is over or no process holds it.</li>
-<li>A control writes <code>control.json</code> and sends SIGUSR1 to the PID in <code>run.lock</code>, which takes it. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.</li>
+<li>A control or an answer appends a line to <code>control.json</code> and sends SIGUSR1 to the PID in <code>run.lock</code>, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#listing-and-resuming-runs"><span>Previous</span>Listing and resuming runs</a><a class="next" href="#runs-whose-process-died"><span>Next</span>Runs whose process died</a></nav>
@@ -2579,6 +2854,9 @@ looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]...
 looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
+looprail answer [--project path] [--id question] &lt;run folder | run id&gt; &lt;action&gt; [text] | --text text
+looprail ask [--project path] &lt;run folder | run id&gt; &lt;question&gt;
+looprail reflect [--project path] &lt;run folder | run id&gt;
 looprail runs [--json] [--dir path]
 looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
@@ -2599,7 +2877,7 @@ looprail version</code></pre>
 <tr><td><code>runs</code>, <code>runs resume</code>, <code>status</code></td><td><a href="#the-runs-folder">The run folder</a></td></tr>
 <tr><td><code>install</code>, <code>statusline</code>, <code>hook post-tool-use</code></td><td><a href="#install">Installing looprail</a></td></tr>
 <tr><td><code>telemetry</code></td><td><a href="#usage-telemetry">Telemetry</a></td></tr>
-<tr><td>the rest</td><td>this page</td></tr>
+<tr><td><code>answer</code>, <code>ask</code>, <code>reflect</code>, and the rest</td><td>this page</td></tr>
 </tbody>
 </table></div>
 
@@ -2641,9 +2919,64 @@ looprail version</code></pre>
 </tbody>
 </table></div>
 <p><code>telemetry</code> exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.</p>
-<p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
+<p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code>, <code>answer</code>, <code>ask</code>, <code>reflect</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#arguments-of-run"><span>Previous</span>Arguments of run</a><a class="next" href="#validate"><span>Next</span>validate</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#arguments-of-run"><span>Previous</span>Arguments of run</a><a class="next" href="#answer"><span>Next</span>answer</a></nav>
+</section>
+<section id="answer" data-title="answer">
+<h2>answer</h2>
+<p><code>looprail answer &lt;run&gt; &lt;action&gt; [text]</code> answers a question the run waits on, from another terminal, with no <a href="#glossary-mcp">MCP</a> server. It works for any run a <code>looprail run</code> process runs, <code>run --std</code> included, and needs nothing on that process&#39;s stdin.</p>
+<ul>
+<li><code>looprail status &lt;run&gt;</code> lists the open questions under &#34;Waiting on you&#34;, each with its id, choices, the failure, the <a href="#glossary-operator">operator</a>&#39;s response and the <code>answer</code> command that answers it. <code>status --json</code> lists them in <code>waiting</code>.</li>
+<li>The run is a run folder or a run id, found as <code>status</code> finds it, under <code>--project</code>.</li>
+<li>The action is one of the question&#39;s choices. Text goes with it: a retry&#39;s or feedback&#39;s text, or with <code>fix</code> the edited command or brief of the fix the operator proposed. <code>--text</code> alone gives a text answer, as a human step with no choices takes.</li>
+<li><code>--id</code> names the question. With one open question it may be left out. With more, <code>answer</code> lists them and exits 1.</li>
+<li>It sends the answer through <code>control.json</code>, as the <a href="#watching-a-run">controls</a> do, and waits up to 30 seconds until the run records it.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Exit</th><th><code>answer</code></th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>The run took the answer and recorded it.</td></tr>
+<tr><td>1</td><td>Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits with no <code>--id</code>, the question does not offer the action, or the run refused it. The message says which.</td></tr>
+<tr><td>2</td><td>The invocation was wrong, or the run folder could not be found or read.</td></tr>
+</tbody>
+</table></div>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#exit-codes"><span>Previous</span>Exit codes</a><a class="next" href="#ask"><span>Next</span>ask</a></nav>
+</section>
+<section id="ask" data-title="ask">
+<h2>ask</h2>
+<p><code>looprail ask &lt;run&gt; &#34;&lt;question&gt;&#34;</code> puts a question to the run&#39;s <a href="#glossary-operator">operator</a>, and prints the answer. It works on a running or an ended run, through the run folder, so <code>run --std</code> needs no MCP server.</p>
+<ul>
+<li>The run is a run folder or a run id, found as <code>status</code> finds it, under <code>--project</code>. Words after the run are joined into the question.</li>
+<li>While a <code>looprail run</code> process runs the run, the question goes to it through <code>control.json</code>, and its operator answers in its own session, after the turn it is taking. Once the run ended, <code>ask</code> opens the operator on the folder and starts a session of its own.</li>
+<li>Either way the turn keeps the operator&#39;s <code>max_turn_seconds</code>, takes one turn at a time and writes only to the operator&#39;s folder.</li>
+<li>The answer is also written to <code>operator/answers/&lt;n&gt;.md</code>, whose path goes to stderr.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answer"><span>Previous</span>answer</a><a class="next" href="#reflect"><span>Next</span>reflect</a></nav>
+</section>
+<section id="reflect" data-title="reflect">
+<h2>reflect</h2>
+<p><code>looprail reflect &lt;run&gt;</code> has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while a process runs the run.</p>
+<ul>
+<li>It opens the operator on the folder for one turn, prints the reflection, writes it to <code>operator/reflection.md</code> and records <code>operator.reflect</code> in the run&#39;s log. The path goes to stderr.</li>
+<li>It needs no git and opens no pull request. A change it proposes to the looprail takes a new run, since a resume is refused once the file changed.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Exit</th><th><code>ask</code></th><th><code>reflect</code></th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>The operator answered, and the answer was printed.</td><td>The operator reflected, and the reflection was printed.</td></tr>
+<tr><td>1</td><td>No answer: the looprail has no enabled operator, or the operator failed or gave no answer.</td><td>No reflection: the run is still going, the looprail has no enabled operator, or the operator failed or wrote none.</td></tr>
+<tr><td>2</td><td>The invocation was wrong, or the run folder could not be found or read.</td><td>The same.</td></tr>
+</tbody>
+</table></div>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#ask"><span>Previous</span>ask</a><a class="next" href="#validate"><span>Next</span>validate</a></nav>
 </section>
 <section id="validate" data-title="validate">
 <h2>validate</h2>
@@ -2656,7 +2989,7 @@ looprail version</code></pre>
 <li>With <code>--json</code> the warnings go to stderr.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#exit-codes"><span>Previous</span>Exit codes</a><a class="next" href="#list"><span>Next</span>list</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#reflect"><span>Previous</span>reflect</a><a class="next" href="#list"><span>Next</span>list</a></nav>
 </section>
 <section id="list" data-title="list">
 <h2>list</h2>
@@ -2804,7 +3137,7 @@ looprail version</code></pre>
 </section>
 <section id="version" data-title="version">
 <h2>version</h2>
-<p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.2.0)</code>.</p>
+<p><code>looprail version</code> prints the version and the spec version the binary reads, as <code>2026.11.18-211747-f971f89 (spec 0.3.0)</code>.</p>
 <ul>
 <li>The version is <code>YYYY.MM.DD-HHMMSS-&lt;short commit&gt;</code>, from the commit&#39;s UTC time.</li>
 <li>A Nix build of a tree with uncommitted changes ends in <code>-dirty</code>.</li>
@@ -3107,7 +3440,7 @@ looprail version</code></pre>
 <li>Steps run in the order their <code>needs</code> give.</li>
 <li>Each passes typed outputs to later steps.</li>
 </ul>
-<p>This is spec 0.2.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
+<p>This is spec 0.3.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#telemetry-environment-variables"><span>Previous</span>Environment variables</a><a class="next" href="#format-about-these-pages"><span>Next</span>About these pages</a></nav>
 </section>
@@ -3314,6 +3647,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-shell-quoting">Shell quoting</a></td><td><code>shell-quoting</code></td><td><code>looprail://spec/shell-quoting</code></td><td>How a reference becomes one word of a shell command, and the forms that fail.</td></tr>
 <tr><td><a href="#format-failure">Failure</a></td><td><code>failure</code></td><td><code>looprail://spec/failure</code></td><td>What happens when a step fails: <code>on_fail</code>, failover, retries, and gates that send a rejection ahead.</td></tr>
 <tr><td><a href="#format-limits">Limits</a></td><td><code>limits</code></td><td><code>looprail://spec/limits</code></td><td>How many steps of each sort run at once.</td></tr>
+<tr><td><a href="#format-operator">Operator</a></td><td><code>operator</code></td><td><code>looprail://spec/operator</code></td><td>The agent that watches a run, investigates its failures and proposes answers: the top-level <code>[operator]</code> table.</td></tr>
 <tr><td><a href="#format-load-rules">Load rules</a></td><td><code>rules</code></td><td><code>looprail://spec/rules</code></td><td>Every load rule, the file most of their examples build on, and what the schema can&#39;t check.</td></tr>
 <tr><td><a href="#format-rules-for-the-file">Rules for the file</a></td><td><code>rules/file</code></td><td><code>looprail://spec/rules/file</code></td><td>Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.</td></tr>
 <tr><td><a href="#format-rules-for-inputs">Rules for inputs</a></td><td><code>rules/inputs</code></td><td><code>looprail://spec/rules/inputs</code></td><td>Derived inputs, and the defaults of static ones.</td></tr>
@@ -3330,6 +3664,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-rules-for-looprail-steps">Rules for looprail steps</a></td><td><code>rules/looprail-steps</code></td><td><code>looprail://spec/rules/looprail-steps</code></td><td>Looprail steps, the files they run, and their overrides.</td></tr>
 <tr><td><a href="#format-rules-for-limits">Rules for limits</a></td><td><code>rules/limits</code></td><td><code>looprail://spec/rules/limits</code></td><td>The <code>[limits]</code> table.</td></tr>
 <tr><td><a href="#format-rules-for-briefs">Rules for briefs</a></td><td><code>rules/briefs</code></td><td><code>looprail://spec/rules/briefs</code></td><td>Reading a step&#39;s brief.</td></tr>
+<tr><td><a href="#format-rules-for-the-operator">Rules for the operator</a></td><td><code>rules/operator</code></td><td><code>looprail://spec/rules/operator</code></td><td>The <code>[operator]</code> table: its agent, its <code>stuck_after</code> and its budget.</td></tr>
 <tr><td><a href="#format-proposals">Proposals</a></td><td><code>proposals</code></td><td><code>looprail://spec/proposals</code></td><td>Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions.</td></tr>
 <tr><td><a href="#format-lrp-0000-spec-proposals">LRP-0000: Spec proposals</a></td><td><code>proposals/0000</code></td><td><code>looprail://spec/proposals/0000</code></td><td>An implemented clarification proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0001-spec-versioning">LRP-0001: Spec versioning</a></td><td><code>proposals/0001</code></td><td><code>looprail://spec/proposals/0001</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
@@ -3356,7 +3691,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022: Failure</a></td><td><code>proposals/0022</code></td><td><code>looprail://spec/proposals/0022</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a></td><td><code>proposals/0024</code></td><td><code>looprail://spec/proposals/0024</code></td><td>An implemented feature proposal, since 0.2.0.</td></tr>
-<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>A draft feature proposal.</td></tr>
+<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>An implemented feature proposal, since 0.3.0.</td></tr>
 <tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a></td><td><code>proposals/0026</code></td><td><code>looprail://spec/proposals/0026</code></td><td>A draft feature proposal.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
@@ -3388,6 +3723,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><code>outputs</code></td><td>table of <code>&lt;name&gt;</code> to <a href="#format-looprail-output-fields">looprail output</a></td><td></td><td><a href="#format-lrp-0024-outputs-of-a-looprail">0.2.0</a></td><td>What the looprail hands back to the looprail step that runs it, by name, which the caller reads as <code>{{ steps.&lt;step&gt;.outputs.&lt;name&gt; }}</code>. A file no looprail step runs may set them too, and they go unread. See <a href="#format-looprail-outputs">Looprail outputs</a>.</td></tr>
 <tr><td><code>limits</code></td><td><a href="#format-limits-fields">limits</a></td><td></td><td><a href="#format-lrp-0023-limits">0.1.0</a></td><td>How many steps of each sort run at once. A key nobody sets has no cap. See <a href="#format-limits">Limits</a>.</td></tr>
 <tr><td><code>config</code></td><td><a href="#format-config-fields">config</a></td><td></td><td><a href="#format-lrp-0003-config">0.1.0</a></td><td>Settings for the whole file. See <a href="#format-config">Config</a>.</td></tr>
+<tr><td><code>operator</code></td><td><a href="#format-operator-fields">operator</a></td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See <a href="#format-operator">Operator</a>.</td></tr>
 </tbody>
 </table></div>
 <h3 id="format-metadata">Metadata</h3>
@@ -3403,7 +3739,7 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>spec_version</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 0, no higher than 0.2.0: no leading <code>v</code>, no pre-release and no part left out.</td></tr>
+<tr><td><code>spec_version</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 0, no higher than 0.3.0: no leading <code>v</code>, no pre-release and no part left out.</td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>The looprail&#39;s name. A looprail read from stdin names its run folder with it. Must not be blank.</td></tr>
 <tr><td><code>description</code></td><td>string</td><td></td><td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td><td>One sentence on what the looprail does. <code>looprail list</code> shows it.</td></tr>
 </tbody>
@@ -3425,7 +3761,7 @@ run = [&#34;echo hello&#34;]</code></pre>
 <li><strong>Minor.</strong> Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.</li>
 <li><strong>Major.</strong> A change that makes some valid file fail, or mean something else.</li>
 </ul>
-<p><strong>What loads.</strong> This looprail reads spec 0.2.0.</p>
+<p><strong>What loads.</strong> This looprail reads spec 0.3.0.</p>
 <ul>
 <li>It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.</li>
 <li>A higher version or a newer major needs a newer looprail.</li>
@@ -4647,7 +4983,7 @@ run = [&#34;true&#34;]</code></pre>
 </ul>
 <p>See <a href="#format-providers">Providers</a> for <code>[harnesses.&lt;name&gt;]</code> and the backends looprail calls itself.</p>
 <h4 id="format-agent-fields">Agent fields</h4>
-<p>Written as <code>agent = { ... }</code>, on a step or an override. An agent sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both.</p>
+<p>Written as <code>agent = { ... }</code>, on a step, an override or <code>[operator]</code>. An agent sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
@@ -5936,7 +6272,150 @@ run = [&#34;true&#34;]</code></pre>
 <p>The load rules are in <a href="#format-rules-for-limits">Rules for limits</a>.</p>
 <p>What this page sets out was brought in by <a href="#format-lrp-0023-limits">LRP-0023</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-failure"><span>Previous</span>Failure</a><a class="next" href="#format-load-rules"><span>Next</span>Load rules</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-failure"><span>Previous</span>Failure</a><a class="next" href="#format-operator"><span>Next</span>Operator</a></nav>
+</section>
+<section id="format-operator" data-title="Operator">
+<h2>Operator</h2>
+<p>An operator is one more agent in a run. It watches the run, writes a short note after each step, investigates each failure, recommends an answer, can propose a fix as a new step, answers a person&#39;s questions, and reflects on the loop when the run ends. It proposes; a person decides. It never answers a question, cancels or resumes on its own.</p>
+<p>A file opts in with a top-level <code>[operator]</code> table, and a file without it has no operator. Nothing is added to a step: the operator sees every step the same way, and every event wakes it.</p>
+<h4 id="format-operator-fields">Operator fields</h4>
+<p>Written as <code>[operator]</code>. The run&#39;s operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>enabled</code></td><td>true or false</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td><code>false</code> turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out.</td></tr>
+<tr><td><code>agent</code></td><td><a href="#format-agent-fields">agent</a></td><td>yes</td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The harness and model the operator runs on, in the shape of a step&#39;s <code>agent</code>: an inline agent, or <code>{ name = &#34;&lt;name&gt;&#34; }</code> for a named agent, which then counts as used. One agent runs every turn. <code>--set &#39;[operator]&#39; model=&lt;model&gt;,command=&lt;command&gt;</code> changes an inline one for a run.</td></tr>
+<tr><td><code>brief</code></td><td>string</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step&#39;s brief is.</td></tr>
+<tr><td><code>stuck_after</code></td><td>string</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>How long a running step may go without an event before the operator checks on it: a duration such as <code>30m</code> or <code>2h</code>, more than zero. Unset, it is <code>30m</code>. A duration is a number and a unit, <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code> or <code>h</code>, or several, as <code>1h30m</code>, and more than zero. Empty is the same as unset.</td></tr>
+<tr><td><code>budget</code></td><td><a href="#format-operator-budget-fields">operator budget</a></td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>Caps on one turn of the operator. See <a href="#format-operator-budget-fields">Operator budget fields</a>.</td></tr>
+</tbody>
+</table></div>
+<h4 id="format-operator-budget-fields">Operator budget fields</h4>
+<p>Written as <code>[operator.budget]</code>. Caps on one turn of the operator.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Since</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>max_turn_seconds</code></td><td>whole number</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300. At least 1.</td></tr>
+<tr><td><code>max_tokens_per_investigation</code></td><td>whole number</td><td></td><td><a href="#format-lrp-0025-the-operator">0.3.0</a></td><td>The tokens one investigation may spend. Unset, it is 200000. At least 1.</td></tr>
+</tbody>
+</table></div>
+<p><a id="format-example-operator"></a><strong>An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.</strong> (<code>operator</code>) Loads.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;tests&#34;
+
+[operator]
+agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+brief = &#34;briefs/operator.md&#34;
+stuck_after = &#34;15m&#34;
+
+[operator.budget]
+max_turn_seconds = 600
+max_tokens_per_investigation = 100000
+
+[[step.test]]
+kind = &#34;shell&#34;
+description = &#34;Runs the tests.&#34;
+run = [&#34;make test&#34;]</code></pre>
+<p><code>briefs/operator.md</code>:</p>
+<pre role="figure" aria-label="Markdown code"><code class="language-markdown">The tests need the fixtures in testdata/.</code></pre>
+<p><a id="format-example-operator-named"></a><strong>An operator on a named agent, which no step names: the operator&#39;s use counts. <code>enabled = false</code> turns it off for now, and the table is still checked.</strong> (<code>operator-named</code>) Loads.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;tests&#34;
+
+[agents.watcher]
+lifetime = &#34;run&#34;
+
+[[agents.watcher.llm]]
+provider = &#34;claude&#34;
+model = &#34;haiku&#34;
+
+[operator]
+enabled = false
+agent = { name = &#34;watcher&#34; }
+
+[[step.test]]
+kind = &#34;shell&#34;
+description = &#34;Runs the tests.&#34;
+run = [&#34;make test&#34;]</code></pre>
+<h3 id="format-how-the-operator-runs">How the operator runs</h3>
+<ul>
+<li>It is declared like a step&#39;s agent and runs like one: in the run&#39;s working folder, with the run&#39;s environment. It is not in the step order, it has its own slot, and it writes only to its own folder, <code>operator/</code> in the run folder.</li>
+<li>It takes a slot of its own limit key, <code>operator</code>, one per run. It takes none of the agent slots the steps share (see <a href="#format-limits">Limits</a>), and its tokens are not added to the run&#39;s totals or limits.</li>
+<li>Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.</li>
+<li>It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run&#39;s events and does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.</li>
+<li>It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.</li>
+<li>It is not a step and has no <code>on_fail</code>. When it fails, the run writes one <code>operator.failed</code> event, the status shows it, and the failure question stands as it would without an operator (see <a href="#format-failure">Failure</a>).</li>
+<li>One operator covers a run and every looprail step in it. A looprail a looprail step runs may have an <code>[operator]</code> table, and loads with it, but only the top run&#39;s operator ever runs.</li>
+<li>It never investigates the failure of a fix step it proposed.</li>
+<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything the run writes, so from everything the operator reads.</li>
+</ul>
+<h3 id="format-what-it-does-on-each-event">What it does on each event</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Event</th><th>What the operator does</th></tr>
+</thead>
+<tbody>
+<tr><td>run started</td><td>Reads the file and briefs. Writes a &#34;run started&#34; note.</td></tr>
+<tr><td>step ended</td><td>Reads the step&#39;s log. Writes one short paragraph and a list of issues it saw to <code>operator/notes.md</code>, and emits <code>operator.note</code> with the step&#39;s name. Status shows the note on the step&#39;s line, up to 300 characters. No note when a step starts.</td></tr>
+<tr><td>failure question posted</td><td>Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question.</td></tr>
+<tr><td>step outcome <code>limited</code></td><td>Writes a note with the reset time and recommends resume once it has passed.</td></tr>
+<tr><td>no event for <code>stuck_after</code></td><td>Checks capacity and the log tail. Writes a note if the step is stuck. It never cancels.</td></tr>
+<tr><td>a person asks a question</td><td>Answers from status, notes and logs.</td></tr>
+<tr><td>run ended</td><td>Writes a final note. A reflection becomes available.</td></tr>
+</tbody>
+</table></div>
+<p>&#34;Stuck&#34; is judged from the live run only: the time since the step&#39;s last event, whether it waits for a slot, whether its agent session is idle or still producing output, and the log tail. No history is kept across runs.</p>
+<h3 id="format-fix-steps">Fix steps</h3>
+<ul>
+<li>The operator proposes a fix by writing <code>operator/proposals/&lt;n&gt;.toml</code>: a <code>shell</code> step with its commands, or an <code>agent</code> step with its brief, and a description. The open question gains the choice <code>fix</code>, and the full command or brief is part of the question.</li>
+<li>Answering <code>fix</code> adds a step <code>fix-&lt;n&gt;</code> to this run only. It is written to the run&#39;s state and log and gets its own log folder. The file is unchanged, so the checkpoint stays valid.</li>
+<li>Answering <code>fix</code> with text runs an edited version: the text replaces the command or brief, and the run records it as edited by a person.</li>
+<li>The fix step runs like any step, in the same working folder and environment. If it passes, the failure question is asked again with <code>retry</code> recommended, and a person answers it; nothing retries on its own. If it fails, the person gets its log.</li>
+</ul>
+<h3 id="format-reflection">Reflection</h3>
+<ul>
+<li>On any ended run whose folder still exists, <code>looprail reflect &lt;run&gt;</code> and the MCP tool <code>reflect</code> run one turn of the operator over its notes and the run folder.</li>
+<li>It writes <code>operator/reflection.md</code> and returns it: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, proposed edits to the file and briefs as a diff, and which fix steps of this run to promote into the file. Fix steps are proposed for promotion only here.</li>
+<li>It needs no git and opens no pull request. A loop change always means a new run, since a resume is refused when the file changed, and the reflection says so.</li>
+</ul>
+<h3 id="format-asking-the-operator">Asking the operator</h3>
+<p><code>looprail ask &lt;run&gt; &#34;&lt;question&gt;&#34;</code> and the MCP tool <code>ask_operator</code> put a question to the operator of a running or ended run. The answer is written to <code>operator/answers/&lt;n&gt;.md</code> and returned. Each way of running a looprail shows the notes, the response to a failure, the <code>fix</code> choice, the question and the reflection in its own way; the files in the run folder are the one source.</p>
+<h3 id="format-operator-tools">Operator tools</h3>
+<p>The operator gets every tool below, and a file cannot narrow the list. Every result is capped in size: a tool returns a page, never a whole file. It has no shell. <code>read</code> tools read the run or the working folder, <code>own</code> tools write only inside <code>operator/</code>, and <code>propose</code> tools attach something to the run for a person to see.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Tool</th><th>Kind</th><th>Returns</th></tr>
+</thead>
+<tbody>
+<tr><td><code>run.status</code>, <code>run.events</code>, <code>run.question</code>, <code>run.capacity</code>, <code>run.inputs</code>, <code>run.outputs</code>, <code>run.file</code>, <code>run.brief</code></td><td>read</td><td>The run&#39;s state and steps, its events, the open question, slots in use, inputs as recorded, a step&#39;s outputs, the file as loaded, a step&#39;s brief.</td></tr>
+<tr><td><code>log.read</code>, <code>log.search</code>, <code>log.summary</code>, <code>log.fix</code></td><td>read</td><td>Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step&#39;s log.</td></tr>
+<tr><td><code>repo.list</code>, <code>repo.read</code></td><td>read</td><td>Files under a path; a file&#39;s lines by range.</td></tr>
+<tr><td><code>repo.git_status</code>, <code>repo.git_log</code>, <code>repo.git_diff</code></td><td>read</td><td>Only when the working folder is a git repo; absent otherwise, and the brief says so. Nothing that changes the repo.</td></tr>
+<tr><td><code>session.transcript</code></td><td>read</td><td>What a step&#39;s agent said and did, from the harness&#39;s transcript.</td></tr>
+<tr><td><code>notes.read</code>, <code>notes.write</code></td><td>own</td><td>The notes so far; append a note for a step.</td></tr>
+<tr><td><code>script.write</code>, <code>script.run</code>, <code>script.list</code></td><td>own</td><td>Validate and save a script to <code>operator/scripts/&lt;name&gt;.star</code>; run it with a JSON input; list scripts and their past runs.</td></tr>
+<tr><td><code>propose.answer</code></td><td>propose</td><td>Marks one of the question&#39;s choices as recommended, with feedback text and evidence.</td></tr>
+<tr><td><code>propose.fix_step</code></td><td>propose</td><td>Writes a proposal and adds the <code>fix</code> choice.</td></tr>
+<tr><td><code>propose.loop_change</code></td><td>propose</td><td>In a reflection only: a diff and its reason.</td></tr>
+<tr><td><code>request_access</code></td><td>propose</td><td>One line in the response&#39;s &#34;access I did not have&#34;. The section always appears, &#34;none&#34; when empty.</td></tr>
+<tr><td><code>give_up</code></td><td>propose</td><td>Ends an investigation as &#34;no answer&#34;: what it looked at, ruled out, and what would help. Not counted as resolved.</td></tr>
+<tr><td><code>respond</code></td><td>propose</td><td>Ends an investigation or answer with the fixed sections.</td></tr>
+</tbody>
+</table></div>
+<h3 id="format-analysis-in-a-sandbox">Analysis in a sandbox</h3>
+<p>For analysis of what it collected, the operator writes Starlark scripts and runs them. No modules are registered: a script sees only the language&#39;s built-ins, and the data arrives as the one argument of <code>main(input)</code>, so it can reach no file, network or clock. <code>script.write</code> validates a script first and returns its problems with line and column. <code>script.run</code> runs it in looprail&#39;s process within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints, and records the input and result next to the script.</p>
+<h3 id="format-on-the-record">On the record</h3>
+<p>Everything the operator does is an event in the run&#39;s log: <code>operator.started</code>, <code>operator.note</code>, <code>operator.investigation</code> with tokens, time and verdict, <code>operator.script</code>, <code>operator.proposal</code>, <code>operator.gave_up</code>, <code>operator.reflect</code> and <code>operator.failed</code>. Its transcripts are under <code>operator/turns/&lt;n&gt;/</code>. Status marks text the operator wrote. Two times are recorded per failure, from the question being posted to the answer, and from the failure to the run moving again, with whether the recommended answer was the one given.</p>
+<p>The load rules are in <a href="#format-rules-for-the-operator">Rules for the operator</a>.</p>
+<p>What this page sets out was brought in by <a href="#format-lrp-0025-the-operator">LRP-0025</a>.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-limits"><span>Previous</span>Limits</a><a class="next" href="#format-load-rules"><span>Next</span>Load rules</a></nav>
 </section>
 <section id="format-load-rules" data-title="Load rules">
 <h2>Load rules</h2>
@@ -6126,6 +6605,9 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><a href="#format-limit-required"><code>limit-required</code></a></td><td><a href="#format-rules-for-limits">limits</a></td><td>A limit has no <code>max_parallel</code>.</td><td>yes</td></tr>
 <tr><td><a href="#format-provider"><code>provider</code></a></td><td><a href="#format-rules-for-limits">limits</a></td><td>A decision-model limit names a provider looprail does not have.</td><td>yes</td></tr>
 <tr><td><a href="#format-brief-read"><code>brief-read</code></a></td><td><a href="#format-rules-for-briefs">briefs</a></td><td>A brief cannot be read.</td><td>no</td></tr>
+<tr><td><a href="#format-operator-agent-required"><code>operator-agent-required</code></a></td><td><a href="#format-rules-for-the-operator">the operator</a></td><td><code>[operator]</code> has no <code>agent</code>.</td><td>yes</td></tr>
+<tr><td><a href="#format-operator-budget-low"><code>operator-budget-low</code></a></td><td><a href="#format-rules-for-the-operator">the operator</a></td><td>A field of <code>[operator.budget]</code> is below 1.</td><td>yes</td></tr>
+<tr><td><a href="#format-operator-stuck-after"><code>operator-stuck-after</code></a></td><td><a href="#format-rules-for-the-operator">the operator</a></td><td>The operator&#39;s <code>stuck_after</code> is not a duration above zero, such as <code>30m</code> or <code>2h</code>.</td><td>no</td></tr>
 </tbody>
 </table></div>
 <h3 id="format-the-base-file">The base file</h3>
@@ -6145,7 +6627,7 @@ run = [&#34;true&#34;]</code></pre>
 <li><strong>Which rules</strong> the schema lets through is in the last column above.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-limits"><span>Previous</span>Limits</a><a class="next" href="#format-rules-for-the-file"><span>Next</span>Rules for the file</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-operator"><span>Previous</span>Operator</a><a class="next" href="#format-rules-for-the-file"><span>Next</span>Rules for the file</a></nav>
 </section>
 <section id="format-rules-for-the-file" data-title="Rules for the file">
 <h2>Rules for the file</h2>
@@ -6210,15 +6692,23 @@ from = &#34;{{ steps.a.outputs.o }}&#34;</code></pre>
 <pre><code>outputs: needs spec_version 0.2.0; this file declares 0.1.0
 outputs.o.description: needs spec_version 0.2.0; this file declares 0.1.0
 outputs.o.from: needs spec_version 0.2.0; this file declares 0.1.0</code></pre>
-<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 0.3.0; this looprail supports up to 0.2.0, so upgrade looprail</code>:</p>
+<p>Adding this to the end of the <a href="#format-base-file">base file</a>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}</code></pre>
+<p>It fails with:</p>
+<pre><code>operator: needs spec_version 0.3.0; this file declares 0.1.0
+operator.agent: needs spec_version 0.3.0; this file declares 0.1.0</code></pre>
+<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 0.4.0; this looprail supports up to 0.3.0, so upgrade looprail</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
-spec_version = &#34;0.3.0&#34;
+spec_version = &#34;0.4.0&#34;
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &#34;v0.1&#34; is not MAJOR.MINOR.PATCH, such as &#34;0.2.0&#34;</code>:</p>
+<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &#34;v0.1&#34; is not MAJOR.MINOR.PATCH, such as &#34;0.3.0&#34;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
 spec_version = &#34;v0.1&#34;
@@ -6226,7 +6716,7 @@ spec_version = &#34;v0.1&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre>
-<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &#34;0.2.0&#34;</code>:</p>
+<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &#34;0.3.0&#34;</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 name = &#34;x&#34;
 [[step.a]]
@@ -6263,6 +6753,23 @@ enable_nix = &#34;yes&#34;</code></pre>
 <p><a id="format-whole-number"></a><strong><code>whole-number</code></strong>: A field that takes a whole number holds a fraction, such as <code>max_loops = 2.5</code>, an infinity or NaN, or a value that is not a number. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.max_loops: line 11: 2.5 is not a whole number</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">on_fail = &#34;a&#34;
 max_loops = 2.5</code></pre>
+<p>This file fails with <code>operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+
+[operator.budget]
+max_turn_seconds = 2.5</code></pre>
 <p><a id="format-whole-number-range"></a><strong><code>whole-number-range</code></strong>: A field that takes a whole number holds a float of 2^53 or more, such as <code>max_loops = 1e300</code>, which the loader cannot hold exactly. Adding this to the end of the <a href="#format-base-file">base file</a> fails with <code>step.a.max_loops: line 11: 1e+300 is not a whole number</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">on_fail = &#34;a&#34;
 max_loops = 1e300</code></pre>
@@ -6731,6 +7238,18 @@ agent = {
 }</code></pre>
 <p><code>brief.md</code>:</p>
 <pre role="figure" aria-label="Markdown code"><code class="language-markdown">Do it.</code></pre>
+<p>This file fails with <code>operator.agent.name: no named agent is named &#34;watcher&#34;</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  name = &#34;watcher&#34;
+}</code></pre>
 <p><a id="format-agent-name-or-command"></a><strong><code>agent-name-or-command</code></strong>: A step&#39;s or an override&#39;s <code>agent</code> sets <code>name</code> with <code>provider</code> or <code>command</code>, or none of them. This file, with the files below, fails with <code>step.code.agent: set name, or provider or command, not both</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -6750,6 +7269,18 @@ provider = &#34;claude&#34;
 model = &#34;opus&#34;</code></pre>
 <p><code>brief.md</code>:</p>
 <pre role="figure" aria-label="Markdown code"><code class="language-markdown">Do it.</code></pre>
+<p>This file fails with <code>operator.agent: set name, for a named agent, or provider or command</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  model = &#34;sonnet&#34;
+}</code></pre>
 <p><a id="format-agent-provider"></a><strong><code>agent-provider</code></strong>: An inline agent names a <code>provider</code> that is neither a built-in harness nor one of the file&#39;s <code>[harnesses]</code>, and has no <code>command</code>. This file, with the files below, fails with <code>step.a.agent.provider: provider &#34;nosuch&#34; has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command</code>:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
@@ -7796,8 +8327,91 @@ agent = {
   command = [&#34;claude-agent-acp&#34;]
 }
 brief = &#34;briefs/missing.md&#34;</code></pre>
+<p>This file fails with <code>operator.brief: open briefs/operator.md: &lt;the system&#39;s error&gt;</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+brief = &#34;briefs/operator.md&#34;</code></pre>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-limits"><span>Previous</span>Rules for limits</a><a class="next" href="#format-proposals"><span>Next</span>Proposals</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-limits"><span>Previous</span>Rules for limits</a><a class="next" href="#format-rules-for-the-operator"><span>Next</span>Rules for the operator</a></nav>
+</section>
+<section id="format-rules-for-the-operator" data-title="Rules for the operator">
+<h2>Rules for the operator</h2>
+<p>The <code>[operator]</code> table: its agent, its <code>stuck_after</code> and its budget. Every rule is in the <a href="#format-load-rules">index of load rules</a>.</p>
+<p><a id="format-operator-agent-required"></a><strong><code>operator-agent-required</code></strong>: <code>[operator]</code> has no <code>agent</code>. This file fails with <code>operator.agent: is required; the operator runs on an agent, inline or { name = &#34;&lt;agent&gt;&#34; }</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+stuck_after = &#34;30m&#34;</code></pre>
+<p><a id="format-operator-budget-low"></a><strong><code>operator-budget-low</code></strong>: A field of <code>[operator.budget]</code> is below 1. This file fails with <code>operator.budget.max_turn_seconds: 0 is below 1</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+[operator.budget]
+max_turn_seconds = 0</code></pre>
+<p>This file fails with <code>operator.budget.max_tokens_per_investigation: -5 is below 1</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+[operator.budget]
+max_tokens_per_investigation = -5</code></pre>
+<p><a id="format-operator-stuck-after"></a><strong><code>operator-stuck-after</code></strong>: The operator&#39;s <code>stuck_after</code> is not a duration above zero, such as <code>30m</code> or <code>2h</code>. This file fails with <code>operator.stuck_after: &#34;0s&#34; is not a duration above zero, such as 30m or 2h</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+stuck_after = &#34;0s&#34;</code></pre>
+<p>This file fails with <code>operator.stuck_after: &#34;unlimited&#34; is not a duration above zero, such as 30m or 2h</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;x&#34;
+[[step.a]]
+kind = &#34;shell&#34;
+description = &#34;Runs a.&#34;
+run = [&#34;true&#34;]
+[operator]
+agent = {
+  command = [&#34;claude-agent-acp&#34;]
+}
+stuck_after = &#34;unlimited&#34;</code></pre>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-briefs"><span>Previous</span>Rules for briefs</a><a class="next" href="#format-proposals"><span>Next</span>Proposals</a></nav>
 </section>
 <section id="format-proposals" data-title="Proposals">
 <h2>Proposals</h2>
@@ -7832,7 +8446,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022</a></td><td>Failure</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0022</code></td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023</a></td><td>Limits</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0023</code></td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a></td><td>Outputs of a looprail</td><td>implemented</td><td>feature</td><td>0.2.0</td><td><code>proposals/0024</code></td></tr>
-<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0025</code></td></tr>
+<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>implemented</td><td>feature</td><td>0.3.0</td><td><code>proposals/0025</code></td></tr>
 <tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026</a></td><td>Step timeouts and retries</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0026</code></td></tr>
 </tbody>
 </table></div>
@@ -7840,7 +8454,7 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <p>A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.</p>
 <p>No version has a guide yet.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-briefs"><span>Previous</span>Rules for briefs</a><a class="next" href="#format-lrp-0000-spec-proposals"><span>Next</span>LRP-0000: Spec proposals</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-rules-for-the-operator"><span>Previous</span>Rules for the operator</a><a class="next" href="#format-lrp-0000-spec-proposals"><span>Next</span>LRP-0000: Spec proposals</a></nav>
 </section>
 <section id="format-lrp-0000-spec-proposals" data-title="LRP-0000: Spec proposals">
 <h2>LRP-0000: Spec proposals</h2>
@@ -9048,8 +9662,9 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <tbody>
 <tr><td>LRP</td><td>0025</td></tr>
 <tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
-<tr><td>Status</td><td>draft</td></tr>
+<tr><td>Status</td><td>implemented</td></tr>
 <tr><td>Type</td><td>feature</td></tr>
+<tr><td>Since</td><td>0.3.0</td></tr>
 <tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0025-operator.md</code></td></tr>
 </tbody>
 </table></div>
@@ -9331,6 +9946,10 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
 <p>The LRPs each version of the spec implemented, the newest version first. <a href="#format-proposals">Proposals</a> lists every LRP, whatever its status.</p>
+<h3 id="format-version-030">Version 0.3.0</h3>
+<ul>
+<li><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a>, feature.</li>
+</ul>
 <h3 id="format-version-020">Version 0.2.0</h3>
 <ul>
 <li><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a>, feature.</li>
@@ -9372,20 +9991,8 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <ul>
 <li><code>--dir</code> is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.</li>
 <li><code>--global</code> uses the home directory. Run folders go under <code>~/.looprail/runs</code>, and <code>list_looprails</code> lists only <code>~/.agents/looprails</code> unless asked for both.</li>
-<li><code>--kind-limit kind=N</code> (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. The server passes it on to each run it starts.</li>
+<li><code>--kind-limit kind=N</code> (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them, as <a href="#limits-across-runs">Limits across runs</a> says. The server passes it on to each run it starts. The old <code>--max-concurrent-runs</code> is still accepted, and ignored with a warning.</li>
 </ul>
-<div class="tablewrap"><table>
-<thead>
-<tr><th>Kind</th><th>Covers</th><th>Default limit</th></tr>
-</thead>
-<tbody>
-<tr><td><code>agent</code></td><td>agent and agent-gate steps</td><td>30</td></tr>
-<tr><td><code>shell</code></td><td>shell and shell-gate steps</td><td>10 per CPU</td></tr>
-<tr><td><code>mcp</code></td><td>mcp steps</td><td>50</td></tr>
-<tr><td><code>api</code></td><td>api and decision-model steps</td><td>50</td></tr>
-</tbody>
-</table></div>
-<p>Runs are not capped by count, so a start or resume is never refused for how many are active. A step whose kind is full waits for a free slot and says so in the run&#39;s output. Slots are the lock files <code>~/.looprail/slots/&lt;kind&gt;/slot-&lt;n&gt;.lock</code>. The old <code>--max-concurrent-runs</code> is still accepted, and ignored with a warning.</p>
 <p>The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. <code>looprail install</code> registers it with Claude Code, Codex, Grok, goose and pi. Restart the session of the harness (the agent program) afterwards.</p>
 <p>Each run is a child process, <code>looprail run --std</code>, in its own run folder, <code>&lt;LOOPRAIL_RUN_DIR&gt;/&lt;file name&gt;-&lt;8 hex digits&gt;</code> (<code>.tmp/agents/looprail/runs</code> when that is unset).</p>
 <ul>
@@ -9400,11 +10007,12 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </thead>
 <tbody>
 <tr><td><code>inputs</code></td><td>the form&#39;s schema</td><td><code>inputs</code></td></tr>
-<tr><td><code>question</code></td><td>the question id</td><td><code>text</code></td></tr>
+<tr><td><code>question</code></td><td>the question id, its choices and, for a failure, what failed</td><td><code>action</code>, <code>text</code> or both</td></tr>
 <tr><td><code>checkpoint</code></td><td></td><td><code>continue</code>, true or false</td></tr>
 </tbody>
 </table></div>
 <p>A question leaves the pending requests when its step, or its item of a <code>for_each</code> step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.</p>
+<p>A run with an operator sends a failure&#39;s question again, under the same id, once the operator responded: the request takes its response and its choices, <code>fix</code> among them when it proposed a fix step, and no second request opens. A status shows the operator&#39;s note on each step&#39;s line, its state, and its response under the request, above the choices, with the full command or brief of a proposed fix and the call that gives the recommended answer. The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-changelog"><span>Previous</span>Changelog</a><a class="next" href="#mcp-tools"><span>Next</span>Tools</a></nav>
 </section>
@@ -9419,8 +10027,10 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#tool-start_looprail"><code>start_looprail</code><span>Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form&#39;s schema. A progressToken gets progress notifications while it waits.</span></a>
 <a href="#tool-resume_looprail"><code>resume_looprail</code><span>Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.</span></a>
 <a href="#tool-cancel_looprail"><code>cancel_looprail</code><span>Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.</span></a>
-<a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
-<a href="#tool-provide_looprail_input"><code>provide_looprail_input</code><span>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.</span></a>
+<a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
+<a href="#tool-provide_looprail_input"><code>provide_looprail_input</code><span>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.</span></a>
+<a href="#tool-ask_operator"><code>ask_operator</code><span>Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says.</span></a>
+<a href="#tool-reflect"><code>reflect</code><span>Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run&#39;s looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run&#39;s log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.</span></a>
 <a href="#tool-get_looprail_capacity"><code>get_looprail_capacity</code><span>Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run&#39;s own max_parallel.</span></a>
 <a href="#tool-get_looprail_file_spec"><code>get_looprail_file_spec</code><span>Return the looprail file format, one page at a time.</span></a>
 <a href="#tool-get_looprail_guide"><code>get_looprail_guide</code><span>Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide.</span></a>
@@ -9499,7 +10109,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="tool-get_looprail_status" data-kind="MCP tool" data-name="get_looprail_status">
 <header><h3>get_looprail_status</h3><span class="badge mcp">MCP tool</span></header>
 <div class="body">
-<p>Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</p>
+<p>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -9514,19 +10124,46 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="tool-provide_looprail_input" data-kind="MCP tool" data-name="provide_looprail_input">
 <header><h3>provide_looprail_input</h3><span class="badge mcp">MCP tool</span></header>
 <div class="body">
-<p>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.</p>
+<p>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
 <tr><td><code>run_id</code> <span class="badge required">required</span></td><td>string</td><td>the run that waits</td></tr>
 <tr><td><code>id</code></td><td>string</td><td>the pending request&#39;s id, such as q2; may be left out when only one request of that kind is open</td></tr>
 <tr><td><code>inputs</code></td><td>object</td><td>answers an inputs request: values for the input form&#39;s fields</td></tr>
-<tr><td><code>text</code></td><td>string</td><td>answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent</td></tr>
-<tr><td><code>action</code></td><td>string</td><td>answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed</td></tr>
+<tr><td><code>action</code></td><td>string</td><td>answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step</td></tr>
 <tr><td><code>continue</code></td><td>boolean</td><td>answers a checkpoint request: true continues from the checkpoint, false starts from the first step</td></tr>
 </tbody>
 </table></div>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{&#34;run_id&#34;:&#34;release-3f9a01c2&#34;,&#34;id&#34;:&#34;q2&#34;,&#34;action&#34;:&#34;skip&#34;}</code></pre>
+</div>
+</article>
+<article class="card" id="tool-ask_operator" data-kind="MCP tool" data-name="ask_operator">
+<header><h3>ask_operator</h3><span class="badge mcp">MCP tool</span></header>
+<div class="body">
+<p>Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. The run&#39;s looprail must enable an operator. While the run goes, its own operator answers in its live session, after the turn it is taking; once it ended, the operator is opened on the run folder for the answer. The answer is also written to operator/answers/&lt;n&gt;.md in the run folder. The operator only answers: it never answers the run&#39;s questions, cancels or resumes on its own.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>run_id</code> <span class="badge required">required</span></td><td>string</td><td>the run whose operator to ask, running or ended, as start_looprail or get_looprail_status gave it</td></tr>
+<tr><td><code>question</code> <span class="badge required">required</span></td><td>string</td><td>the question to put to the run&#39;s operator, such as what is going on or why a step failed</td></tr>
+</tbody>
+</table></div>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{&#34;run_id&#34;:&#34;release-3f9a01c2&#34;,&#34;question&#34;:&#34;What is going on?&#34;}</code></pre>
+</div>
+</article>
+<article class="card" id="tool-reflect" data-kind="MCP tool" data-name="reflect">
+<header><h3>reflect</h3><span class="badge mcp">MCP tool</span></header>
+<div class="body">
+<p>Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run&#39;s looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run&#39;s log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>run_id</code> <span class="badge required">required</span></td><td>string</td><td>the run&#39;s id, as start_looprail or get_looprail_status gave it</td></tr>
+</tbody>
+</table></div>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{&#34;run_id&#34;:&#34;release-3f9a01c2&#34;}</code></pre>
 </div>
 </article>
 <article class="card" id="tool-get_looprail_capacity" data-kind="MCP tool" data-name="get_looprail_capacity">
@@ -9692,6 +10329,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <p><code>looprail run --std</code> writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail&#39;s own messages go to stderr.</p>
 <p>A file that fails validation prints its errors on stderr, and stdout gets only the done line, <code>{&#34;event&#34;:&#34;done&#34;,&#34;exit&#34;:2,&#34;end&#34;:&#34;failed&#34;}</code>. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with <code>stdin is closed</code>.</p>
 <p>Answer a question by its id, or by the step&#39;s name when no question with that id is waiting. A line that is not a JSON object, or holds none of <code>inputs</code>, <code>continue</code> and <code>answer</code>, gets <code>bad input</code>.</p>
+<p>A run with an operator adds lines and nothing else: an <code>operator</code> event for each thing the operator does, and a failure&#39;s <code>question</code> sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#mcp-optional-layers"><span>Previous</span>Optional layers</a><a class="next" href="#protocol-events"><span>Next</span>Events</a></nav>
 </section>
@@ -9703,6 +10341,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#event-checkpoint"><code>checkpoint</code><span>Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed.</span></a>
 <a href="#event-step"><code>step</code><span>A step, or one item of a for_each step, changed state.</span></a>
 <a href="#event-question"><code>question</code><span>A human step, or a failover, asks a person.</span></a>
+<a href="#event-operator"><code>operator</code><span>The run&#39;s operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder&#39;s operator/notes.md.</span></a>
 <a href="#event-limits"><code>limits</code><span>How many units hold a slot of each limit key, and how many wait for one.</span></a>
 <a href="#event-live"><code>live</code><span>A line of an agent&#39;s thinking, or a tool call of an agent, while its step runs.</span></a>
 <a href="#event-done"><code>done</code><span>Always the last line.</span></a>
@@ -9894,7 +10533,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="event-question" data-kind="Event" data-name="question">
 <header><h3>question</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
-<p>A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover&#39;s question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate&#39;s on_fail target, or the gate itself, names an agent whose session is live; a human step&#39;s carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover&#39;s ends in Continue, or stop?</p>
+<p>A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover&#39;s question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate&#39;s on_fail target, or the gate itself, names an agent whose session is live; a human step&#39;s carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover&#39;s ends in Continue, or stop? A question whose id already waits replaces it: the run&#39;s operator sends a failure&#39;s question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
   &#34;ask&#34;: &#34;Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/logs/0001/ci~1. Continue, or stop?&#34;,
   &#34;choices&#34;: [
@@ -9915,16 +10554,37 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
   &#34;id&#34;: &#34;q3&#34;,
   &#34;step&#34;: &#34;ci&#34;
 }</code></pre>
-<details class="fields"><summary>13 fields</summary>
+<details class="fields"><summary>34 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
 <tr><td><code>ask</code></td><td>string</td><td>The question, as the step asked it.</td></tr>
-<tr><td><code>choices</code></td><td>array of string</td><td>The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step&#39;s declared choices. Absent when the question offers none.</td></tr>
+<tr><td><code>choices</code></td><td>array of string</td><td>The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step&#39;s declared choices, and fix once the run&#39;s operator proposed a fix step for the failure. Absent when the question offers none.</td></tr>
 <tr><td><code>event</code></td><td>string</td><td>Always question.</td></tr>
 <tr><td><code>failure</code></td><td>object</td><td>Set when a step failed and asks whether to go on.</td></tr>
 <tr><td><code>failure.error</code></td><td>string</td><td>The step&#39;s error, without the output tail.</td></tr>
 <tr><td><code>failure.log</code></td><td>string</td><td>The absolute path of the failed step run&#39;s log folder, logs/&lt;session&gt;/&lt;step&gt;~&lt;loop&gt;[~&lt;item&gt;]/, whose records hold the failed command&#39;s whole output, the records of a failed api or mcp call, or the failed agent&#39;s thoughts, messages and tool calls.</td></tr>
+<tr><td><code>failure.operator</code></td><td>object</td><td>The run&#39;s operator&#39;s response once it investigated the failure, in the fixed sections of LRP-0025. It recommends; a person decides. Absent with no operator and before its response.</td></tr>
+<tr><td><code>failure.operator.access_missing</code></td><td>array</td><td>The access the operator did not have, one entry per request. Absent when it had all it needed, which shows as none.</td></tr>
+<tr><td><code>failure.operator.access_missing.what</code></td><td>string</td><td>What the operator could not reach.</td></tr>
+<tr><td><code>failure.operator.access_missing.why</code></td><td>string</td><td>Why it would have helped.</td></tr>
+<tr><td><code>failure.operator.confidence</code></td><td>string</td><td>How sure the operator is of the likely cause: high, medium or low.</td></tr>
+<tr><td><code>failure.operator.fix</code></td><td>object</td><td>A fix step the operator proposes, which the choice fix runs as the step fix-&lt;number&gt; of this run only. Absent when it proposes none.</td></tr>
+<tr><td><code>failure.operator.fix.brief</code></td><td>string</td><td>The brief an agent fix step runs. Absent for a shell fix step.</td></tr>
+<tr><td><code>failure.operator.fix.commands</code></td><td>array of string</td><td>The commands a shell fix step runs. Absent for an agent fix step.</td></tr>
+<tr><td><code>failure.operator.fix.description</code></td><td>string</td><td>What the fix step does.</td></tr>
+<tr><td><code>failure.operator.fix.kind</code></td><td>string</td><td>shell for a step that runs commands, agent for one that runs a brief.</td></tr>
+<tr><td><code>failure.operator.fix.number</code></td><td>integer</td><td>The proposal&#39;s number, as in operator/proposals/&lt;number&gt;.toml.</td></tr>
+<tr><td><code>failure.operator.likely_cause</code></td><td>string</td><td>The likely cause. Absent when the operator gave up.</td></tr>
+<tr><td><code>failure.operator.looked_at</code></td><td>array of string</td><td>What the operator looked at, when it gave up.</td></tr>
+<tr><td><code>failure.operator.recommended</code></td><td>object</td><td>The answer the operator recommends. Absent when it recommends none.</td></tr>
+<tr><td><code>failure.operator.recommended.choice</code></td><td>string</td><td>One of the question&#39;s choices.</td></tr>
+<tr><td><code>failure.operator.recommended.evidence</code></td><td>string</td><td>What the recommendation rests on, such as log lines.</td></tr>
+<tr><td><code>failure.operator.recommended.text</code></td><td>string</td><td>The feedback text to answer with. Absent when none.</td></tr>
+<tr><td><code>failure.operator.ruled_out</code></td><td>array of string</td><td>What the operator ruled out, when it gave up.</td></tr>
+<tr><td><code>failure.operator.verdict</code></td><td>string</td><td>answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved.</td></tr>
+<tr><td><code>failure.operator.what_happened</code></td><td>string</td><td>What happened, in the operator&#39;s words.</td></tr>
+<tr><td><code>failure.operator.would_help</code></td><td>array of string</td><td>What else would help find the cause.</td></tr>
 <tr><td><code>failure.output</code></td><td>string</td><td>The end of the failed command&#39;s output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command&#39;s.</td></tr>
 <tr><td><code>failure.reply</code></td><td>string</td><td>What the agent&#39;s live session answered the last ask. The question is asked again with it after each ask. Absent before any.</td></tr>
 <tr><td><code>failure.session_error</code></td><td>string</td><td>Why the last ask or feedback to the agent&#39;s live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked.</td></tr>
@@ -9932,6 +10592,43 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>id</code></td><td>string</td><td>The question&#39;s id, q1, q2, ... in the order the run asks.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, when the step runs per item.</td></tr>
 <tr><td><code>step</code></td><td>string</td><td>The step that asks, named as in a step event.</td></tr>
+</tbody>
+</table></div>
+</details>
+</div>
+</article>
+<article class="card" id="event-operator" data-kind="Event" data-name="operator">
+<header><h3>operator</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<div class="body">
+<p>The run&#39;s operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder&#39;s operator/notes.md.</p>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{
+  &#34;event&#34;: &#34;operator&#34;,
+  &#34;kind&#34;: &#34;investigation&#34;,
+  &#34;seconds&#34;: 41.5,
+  &#34;step&#34;: &#34;test&#34;,
+  &#34;text&#34;: &#34;The fixture testdata/login.json was never copied to .tmp/.&#34;,
+  &#34;tokens&#34;: {
+    &#34;in&#34;: 18200,
+    &#34;out&#34;: 900
+  },
+  &#34;verdict&#34;: &#34;answer&#34;
+}</code></pre>
+<details class="fields"><summary>12 fields</summary>
+<div class="tablewrap"><table>
+<thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>edited</code></td><td>boolean</td><td>Set on a fix event when a person replaced the proposed command or brief with an answer&#39;s text.</td></tr>
+<tr><td><code>event</code></td><td>string</td><td>Always operator.</td></tr>
+<tr><td><code>item</code></td><td>integer</td><td>The for_each item it is about. Absent for any other step.</td></tr>
+<tr><td><code>kind</code></td><td>string</td><td>What the operator did: started, note, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran.</td></tr>
+<tr><td><code>seconds</code></td><td>number</td><td>How long the turn took. Absent for an event that is not a turn&#39;s.</td></tr>
+<tr><td><code>step</code></td><td>string</td><td>The step it is about, named as in step events. Absent when it is about the run itself.</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>The note for note, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none.</td></tr>
+<tr><td><code>tokens</code></td><td>object</td><td>What the operator&#39;s turn spent. Absent for an event that is not a turn&#39;s.</td></tr>
+<tr><td><code>tokens.context</code></td><td>integer</td><td>The context size of the turn.</td></tr>
+<tr><td><code>tokens.in</code></td><td>integer</td><td>Input tokens of the turn, cached tokens included.</td></tr>
+<tr><td><code>tokens.out</code></td><td>integer</td><td>Output tokens of the turn.</td></tr>
+<tr><td><code>verdict</code></td><td>string</td><td>How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer.</td></tr>
 </tbody>
 </table></div>
 </details>
@@ -10084,9 +10781,9 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
-<tr><td><code>action</code></td><td>string</td><td>One of the question&#39;s choices. For a failure, retry runs the step again with text as the person&#39;s feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent&#39;s live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none. For a human step it becomes the step&#39;s answer output.</td></tr>
+<tr><td><code>action</code></td><td>string</td><td>One of the question&#39;s choices. For a failure, retry runs the step again with text as the person&#39;s feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent&#39;s live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none, and fix runs the fix step the operator proposed, as the step fix-&lt;number&gt; of this run only. For a human step it becomes the step&#39;s answer output.</td></tr>
 <tr><td><code>answer</code></td><td>string</td><td>The question&#39;s id, or, for older producers, a step name when no question with that id is waiting.</td></tr>
-<tr><td><code>text</code></td><td>string</td><td>The answer as text, required when action is left out. Alone, it becomes a human step&#39;s answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, and with ask the question the agent answers. A failover answer with text alone is refused and asked again, unless the text is stop.</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>The answer as text, required when action is left out. Alone, it becomes a human step&#39;s answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, with ask the question the agent answers, and with fix the command or brief that replaces the proposed one, recorded as edited by a person. A failover answer with text alone is refused and asked again, unless the text is stop.</td></tr>
 </tbody>
 </table></div>
 </details>

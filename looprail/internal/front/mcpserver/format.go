@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 )
 
@@ -62,6 +63,7 @@ func writeStepStatus(w io.Writer, st supervisor.Status, step string) {
 		writeStepTable(w, st.Steps, time.Now())
 		fmt.Fprintf(w, "Changes: %s\n", st.Changes)
 	}
+	writeOperatorState(w, st.Operator)
 	if step != "" {
 		writeStepFiles(w, st.Steps, step)
 	}
@@ -127,9 +129,12 @@ func readableOutput(lines []string) []string {
 // nextStep is the one thing to do after this answer, with the call to make.
 func nextStep(st supervisor.Status) string {
 	run := call(map[string]any{"run_id": st.ID})
-	resume := ""
+	after := ""
 	if st.Resumable {
-		resume = fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)
+		after = fmt.Sprintf(" It left a checkpoint; resume_looprail continues it: resume_looprail %s, once the user wants it to go on.", run)
+	}
+	if st.Operator != nil && !st.State.Live() {
+		after += fmt.Sprintf(" Its operator can look back at it: when the user asks for a reflection, call reflect %s.", run)
 	}
 	switch st.State {
 	case supervisor.Running:
@@ -138,19 +143,23 @@ func nextStep(st supervisor.Status) string {
 		if len(st.Pending) == 0 {
 			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
 		}
-		return fmt.Sprintf("Ask the user what the run asks under \"Waiting on you\", unless they already answered it, then call provide_looprail_input %s with their answer.", answerCall(st.ID, st.Pending[0]))
+		next := fmt.Sprintf("Ask the user what the run asks under \"Waiting on you\", unless they already answered it, then call provide_looprail_input %s with their answer.", answerCall(st.ID, st.Pending[0]))
+		if rec := recommendedCall(st.ID, st.Pending[0]); rec != "" {
+			next += fmt.Sprintf(" The operator recommends %s; it never answers on its own. If the user takes its recommendation, call provide_looprail_input %s.", st.Pending[0].Failure.Operator.Recommended.Choice, rec)
+		}
+		return next
 	case supervisor.Passed:
-		return "The run passed. Show the user the final table above, the tokens spent and the changes. There is nothing more to call."
+		return "The run passed. Show the user the final table above, the tokens spent and the changes." + cmp.Or(after, " There is nothing more to call.")
 	case supervisor.Interrupted:
-		return "It stopped before it finished. Show the user the final table above." + cmp.Or(resume, " There is nothing more to call.")
+		return "It stopped before it finished. Show the user the final table above." + cmp.Or(after, " There is nothing more to call.")
 	case supervisor.Failed, supervisor.Cancelled:
 		what := "The run failed. Show the user the final table above, the step that failed and its last output."
 		if st.State == supervisor.Cancelled {
 			what = "The run was cancelled. Show the user the final table above."
 		}
-		return what + cmp.Or(resume, " There is nothing more to call.")
+		return what + cmp.Or(after, " There is nothing more to call.")
 	}
-	return "Show the user the table above." + resume
+	return "Show the user the table above." + after
 }
 
 func answerCall(runID string, req supervisor.Request) string {
@@ -164,6 +173,24 @@ func answerCall(runID string, req supervisor.Request) string {
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s>"}`, runID, req.ID, strings.Join(req.Choices, "|"))
 	}
 	return fmt.Sprintf(`{"run_id":%q,"id":%q,"text":"..."}`, runID, req.ID)
+}
+
+// recommendedCall is the call that gives the answer the run's operator
+// recommends to the question req, empty when it recommends none of req's
+// choices.
+func recommendedCall(runID string, req supervisor.Request) string {
+	if req.Kind != supervisor.KindQuestion || req.Failure == nil || req.Failure.Operator == nil {
+		return ""
+	}
+	rec := req.Failure.Operator.Recommended
+	if rec == nil || !slices.Contains(req.Choices, rec.Choice) {
+		return ""
+	}
+	args := map[string]any{"run_id": runID, "id": req.ID, "action": rec.Choice}
+	if rec.Text != "" {
+		args["text"] = rec.Text
+	}
+	return call(args)
 }
 
 func call(args map[string]any) string {
@@ -244,6 +271,9 @@ func stepNotes(s supervisor.Step) string {
 		line, _, _ := strings.Cut(s.Error, "\n")
 		notes = append(notes, "error: "+line)
 	}
+	if s.OperatorNote != "" {
+		notes = append(notes, "the operator's note: "+strings.Join(strings.Fields(s.OperatorNote), " "))
+	}
 	if len(notes) == 0 {
 		return ""
 	}
@@ -292,6 +322,7 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 			if f.Log != "" {
 				fmt.Fprintf(w, "  Log folder: %s\n", f.Log)
 			}
+			writeOperatorResponse(w, runID, req)
 		} else {
 			fmt.Fprintf(w, "Waiting for an answer to question %s (step %s): %s\n", req.ID, where, req.Ask)
 		}
@@ -369,4 +400,60 @@ func writeList(w io.Writer, title string, list []string, dropped int) {
 	if dropped > 0 {
 		fmt.Fprintf(w, "- … and %d more not listed\n", dropped)
 	}
+}
+
+// writeOperatorState says what the run's operator is doing, and, once it
+// failed, that its questions stand.
+func writeOperatorState(w io.Writer, op *supervisor.Operator) {
+	if op == nil {
+		return
+	}
+	if op.State == rundir.OperatorFailed {
+		fmt.Fprintf(w, "The operator failed: %s. Its failure questions stand; answer them as before.\n", cmp.Or(op.Error, "no reason given"))
+	} else {
+		fmt.Fprintf(w, "Operator: %s.\n", op.State)
+	}
+	if op.Note != "" {
+		fmt.Fprintf(w, "The operator's note on the run: %s\n", op.Note)
+	}
+}
+
+// writeOperatorResponse writes the sections the run's operator attached to
+// a failure question, above its choices. It recommends; a person decides.
+func writeOperatorResponse(w io.Writer, runID string, req supervisor.Request) {
+	op := req.Failure.Operator
+	if op == nil {
+		return
+	}
+	verdict := "responded"
+	if op.Verdict == engine.VerdictGiveUp {
+		verdict = "gave up"
+	}
+	fmt.Fprintf(w, "  The operator investigated and %s. It recommends; the user decides.\n", verdict)
+	writeBlock(w, "What happened", op.WhatHappened)
+	cause := "Likely cause"
+	if op.Confidence != "" {
+		cause += " (confidence " + op.Confidence + ")"
+	}
+	writeBlock(w, cause, op.LikelyCause)
+	if rec := op.Recommended; rec != nil {
+		fmt.Fprintf(w, "  Recommended answer: %s\n", rec.Choice)
+		writeBlock(w, "With the text", rec.Text)
+		writeBlock(w, "Evidence", rec.Evidence)
+		if c := recommendedCall(runID, req); c != "" {
+			fmt.Fprintf(w, "  To give it: provide_looprail_input %s\n", c)
+		}
+	}
+	if fix := op.Fix; fix != nil {
+		fmt.Fprintf(w, "  Fix step fix-%d (%s), which the choice fix runs, in this run only: %s\n", fix.Number, fix.Kind, fix.Description)
+		if len(fix.Commands) > 0 {
+			writeBlock(w, "Its commands", strings.Join(fix.Commands, "\n"))
+		}
+		writeBlock(w, "Its brief", fix.Brief)
+		fmt.Fprintln(w, "  Answering fix with text runs the text in place of the proposed command or brief.")
+	}
+	writeBlock(w, "Looked at", strings.Join(op.LookedAt, "\n"))
+	writeBlock(w, "Ruled out", strings.Join(op.RuledOut, "\n"))
+	writeBlock(w, "Access it did not have", strings.Join(op.MissingAccess(), "\n"))
+	writeBlock(w, "What else would help", strings.Join(op.WouldHelp, "\n"))
 }

@@ -22,18 +22,20 @@ import (
 // message is one server-sent event. Type says which of the other fields it
 // carries.
 type message struct {
-	Type     string               `json:"type"`
-	Run      *runView             `json:"run,omitempty"`
-	Steps    []*stepView          `json:"steps,omitempty"`
-	Step     *stepView            `json:"step,omitempty"`
-	Requests []*request           `json:"requests,omitempty"`
-	Request  *request             `json:"request,omitempty"`
-	ID       string               `json:"id,omitempty"`
-	Name     string               `json:"name,omitempty"`
-	Line     *liveLine            `json:"line,omitempty"`
-	Limits   map[string]limitView `json:"limits,omitempty"`
-	Trail    []trailLine          `json:"trail,omitempty"`
-	Record   *record              `json:"record,omitempty"`
+	Type     string      `json:"type"`
+	Run      *runView    `json:"run,omitempty"`
+	Steps    []*stepView `json:"steps,omitempty"`
+	Step     *stepView   `json:"step,omitempty"`
+	Requests []*request  `json:"requests,omitempty"`
+	Request  *request    `json:"request,omitempty"`
+	ID       string      `json:"id,omitempty"`
+	Name     string      `json:"name,omitempty"`
+	Line     *liveLine   `json:"line,omitempty"`
+	// Note is the operator's note on the step Name, cut to noteLimit.
+	Note   string               `json:"note,omitempty"`
+	Limits map[string]limitView `json:"limits,omitempty"`
+	Trail  []trailLine          `json:"trail,omitempty"`
+	Record *record              `json:"record,omitempty"`
 	// Records are the run's last log records, oldest first.
 	Records []record `json:"records,omitempty"`
 }
@@ -107,8 +109,10 @@ func (w *Web) send(m message, to func(*client) bool) {
 // Handler serves the page at /token/, its events at /token/events, the
 // run's log records at /token/search and /token/search/events, takes
 // answers at /token/answer and a person's pause, resume or kill at
-// /token/control. It refuses a request whose Host is not this
-// server's loopback address, and a post from another site.
+// /token/control. It puts a question to the run's operator at /token/ask,
+// has it reflect at /token/reflect, and serves its whole note on a step
+// at /token/note. It refuses a request whose Host is not this server's
+// loopback address, and a post from another site.
 func (w *Web) Handler() http.Handler {
 	return http.HandlerFunc(w.serve)
 }
@@ -139,7 +143,13 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		w.serveSearch(rw, r)
 	case sub == "search/events" && r.Method == http.MethodGet:
 		w.serveSearchEvents(rw, r)
-	case slices.Contains([]string{"", "events", "answer", "control", "search", "search/events"}, sub):
+	case sub == "ask" && r.Method == http.MethodPost:
+		w.serveAsk(rw, r)
+	case sub == "reflect" && r.Method == http.MethodPost:
+		w.serveReflect(rw, r)
+	case sub == "note" && r.Method == http.MethodGet:
+		w.serveNote(rw, r)
+	case slices.Contains([]string{"", "events", "answer", "control", "search", "search/events", "ask", "reflect", "note"}, sub):
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	default:
 		http.NotFound(rw, r)
@@ -200,12 +210,13 @@ func (w *Web) stream(rw http.ResponseWriter, r *http.Request, filter *logs.Filte
 		w.clients[c] = true
 		if page {
 			w.pages.Add(1)
+			w.watching++
 		}
 	}
 	w.mu.Unlock()
 	if !over {
 		if page {
-			defer w.pages.Done()
+			defer w.unwatch()
 		}
 		defer w.drop(c)
 	}
@@ -250,6 +261,13 @@ func drain(rw io.Writer, ch <-chan []byte) {
 			return
 		}
 	}
+}
+
+func (w *Web) unwatch() {
+	w.mu.Lock()
+	w.watching--
+	w.mu.Unlock()
+	w.pages.Done()
 }
 
 func (w *Web) drop(c *client) {
@@ -326,7 +344,7 @@ func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusBadRequest, reply{Error: "the answer is not a JSON object"})
 		return
 	}
-	req := w.peek(p.ID)
+	req, choices := w.peek(p.ID)
 	if req == nil {
 		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
 		return
@@ -352,8 +370,8 @@ func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 			a.Text = *p.Text
 		}
 		if p.Action != nil {
-			if !slices.Contains(req.Choices, *p.Action) {
-				respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not one of the question's choices (%s)", *p.Action, strings.Join(req.Choices, ", "))})
+			if !slices.Contains(choices, *p.Action) {
+				respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not one of the question's choices (%s)", *p.Action, strings.Join(choices, ", "))})
 				return
 			}
 			a.Action = *p.Action
@@ -434,13 +452,88 @@ func (w *Web) serveControl(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, reply{OK: true})
 }
 
-func (w *Web) peek(id string) *request {
+// peek is the open request id, nil when none is, with its choices as they
+// are now: Revise may change them.
+func (w *Web) peek(id string) (*request, []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, r := range w.requests {
 		if r.ID == id {
-			return r
+			return r, r.Choices
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// operatorReply is what ask, reflect and note answer with: the operator's
+// answer, its reflection, or a note and the issues it saw, with the file of
+// the run folder each was written to, or why it failed.
+type operatorReply struct {
+	Answer     string   `json:"answer,omitempty"`
+	Reflection string   `json:"reflection,omitempty"`
+	Note       string   `json:"note,omitempty"`
+	Issues     []string `json:"issues,omitempty"`
+	Path       string   `json:"path,omitempty"`
+	Error      string   `json:"error,omitempty"`
+}
+
+// operatorCode is the status of a refusal or failure of the operator.
+func operatorCode(err error) int {
+	switch {
+	case errors.Is(err, errNoOperator), errors.Is(err, errRunGoes), errors.Is(err, errReflecting), errors.Is(err, errNoReflect):
+		return http.StatusConflict
+	case errors.Is(err, errNoNoteFound):
+		return http.StatusNotFound
+	}
+	return http.StatusBadGateway
+}
+
+// serveAsk puts the question a page posts as {"question": "..."} to the
+// run's operator, refused as an answer is from anywhere but the page, and
+// answers with the operator's answer.
+func (w *Web) serveAsk(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
+		return
+	}
+	var p struct {
+		Question string `json:"question"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil || strings.TrimSpace(p.Question) == "" {
+		respond(rw, http.StatusBadRequest, operatorReply{Error: errNoQuestion.Error()})
+		return
+	}
+	answer, path, err := w.ask(r.Context(), p.Question)
+	if err != nil {
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error()})
+		return
+	}
+	respond(rw, http.StatusOK, operatorReply{Answer: answer, Path: path})
+}
+
+// serveReflect has the operator of a run that ended reflect on it, refused
+// as an answer is from anywhere but the page, and a conflict while the run
+// goes.
+func (w *Web) serveReflect(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
+		return
+	}
+	reflection, path, err := w.reflect(r.Context())
+	if err != nil {
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error()})
+		return
+	}
+	respond(rw, http.StatusOK, operatorReply{Reflection: reflection, Path: path})
+}
+
+// serveNote answers note?step=<name> with the operator's latest note on
+// that step, whole, and the run's with no step.
+func (w *Web) serveNote(rw http.ResponseWriter, r *http.Request) {
+	note, issues, err := w.fullNote(r.URL.Query().Get("step"))
+	if err != nil {
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error()})
+		return
+	}
+	respond(rw, http.StatusOK, operatorReply{Note: note, Issues: issues})
 }

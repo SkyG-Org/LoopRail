@@ -33,6 +33,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/docgen/` | The doc generators. |
 | `looprail/internal/systemone` | The client for the System One API. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
+| `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
 | `nix/`, `flake.nix` | The Nix files. |
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |

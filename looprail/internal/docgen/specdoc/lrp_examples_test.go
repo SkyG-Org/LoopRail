@@ -69,3 +69,65 @@ func TestLRP0024ExamplesLoad(t *testing.T) {
 		t.Errorf("failures %v, want the four invalid examples", got)
 	}
 }
+
+var markdownBlockRe = regexp.MustCompile("(?s)```markdown\n(.*?)```")
+
+// LRP-0025's file loads as written, with the brief its text gives, and so
+// does the spec's change example with the same [operator] table added.
+func TestLRP0025ExamplesLoad(t *testing.T) {
+	files := lrpFiles(t, 25)
+	if len(files) != 1 {
+		t.Fatalf("LRP-0025 has %d TOML examples, want the change example", len(files))
+	}
+	change := files[0]
+	var body string
+	for _, p := range embeddedLRPs(t).Proposals() {
+		if p.Number == 25 {
+			body = p.Body
+		}
+	}
+	m := markdownBlockRe.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("LRP-0025 has no briefs/operator.md")
+	}
+	briefs := map[string]string{"briefs/operator.md": m[1], "briefs/code.md": "Fix the issue.\n"}
+	start, end := strings.Index(change, "[operator]"), strings.Index(change, "[[step.code]]")
+	if start < 0 || end < start {
+		t.Fatal("the LRP's example has no [operator] table before its steps")
+	}
+	operator := change[start:end]
+
+	var spec example
+	for _, e := range sectionExamples {
+		if e.Name == "change" {
+			spec = e
+		}
+	}
+	if spec.TOML == "" {
+		t.Fatal("no change example in sectionExamples")
+	}
+	specFiles := map[string]string{"briefs/operator.md": m[1]}
+	for k, v := range spec.Files {
+		specFiles[k] = v
+	}
+	withOperator := strings.Replace(spec.TOML, `spec_version = "0.1.0"`, `spec_version = "0.3.0"`, 1) + "\n" + operator
+
+	got, err := checkExamples([]example{
+		{Name: "lrp change", TOML: "\n" + change, Files: briefs},
+		{Name: "spec change", TOML: withOperator, Files: specFiles},
+		{
+			Name: "too old", TOML: "\n" + strings.Replace(change, `spec_version = "0.3.0"`, `spec_version = "0.2.0"`, 1), Files: briefs,
+			Rule: "spec-since", Err: "operator: needs spec_version 0.3.0; this file declares 0.2.0",
+		},
+		{
+			Name: "no brief", TOML: "\n" + change, Files: map[string]string{"briefs/code.md": "Fix the issue.\n"},
+			Rule: "brief-read", Err: "operator.brief: open briefs/operator.md",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Errorf("failures %v, want the two invalid examples", got)
+	}
+}

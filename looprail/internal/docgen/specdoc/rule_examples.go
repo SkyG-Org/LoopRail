@@ -2,7 +2,7 @@ package specdoc
 
 import "slices"
 
-var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples)
+var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples)
 
 const (
 	exSpec  = "[metadata]\nspec_version = \"0.1.0\"\n"
@@ -78,6 +78,27 @@ var agentRuleExamples = []example{
 	{Name: "override-reusable-inline", Rule: "override-reusable-inline", TOML: exTop + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = true\n}\nagent = {\n  command = [\"codex-acp\"]\n}\n" + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": exSpec + "name = \"child\"\n" + exNamed}, Err: `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step`},
 }
 
+const (
+	exOpTop   = "\n[metadata]\nspec_version = \"0.3.0\"\nname = \"x\"\n" + exShell
+	exOp      = exOpTop + "\n[operator]\n"
+	exOpAgent = exOp + "agent = {\n  command = [\"claude-agent-acp\"]\n}\n"
+)
+
+// operatorRuleExamples break the rules of the [operator] table, and the
+// rules of a step's agent and brief where the operator's break them.
+var operatorRuleExamples = []example{
+	{Name: "operator-agent-required", Rule: "operator-agent-required", TOML: exOp + "stuck_after = \"30m\"\n", Err: "operator.agent: is required", SchemaRejects: true},
+	{Name: "operator-agent-name-or-command", Rule: "agent-name-or-command", TOML: exOp + "agent = {\n  model = \"sonnet\"\n}\n", Err: "operator.agent: set name, for a named agent, or provider or command", SchemaRejects: true},
+	{Name: "operator-agent-name-missing", Rule: "agent-name-missing", TOML: exOp + "agent = {\n  name = \"watcher\"\n}\n", Err: `operator.agent.name: no named agent is named "watcher"`},
+	{Name: "operator-brief-read", Rule: "brief-read", TOML: exOpAgent + "brief = \"briefs/operator.md\"\n", Err: "operator.brief: open briefs/operator.md: " + systemError},
+	{Name: "operator-stuck-after", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"0s\"\n", Err: `operator.stuck_after: "0s" is not a duration above zero, such as 30m or 2h`},
+	{Name: "operator-stuck-after-unlimited", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"unlimited\"\n", Err: `operator.stuck_after: "unlimited" is not a duration above zero`, SchemaRejects: true},
+	{Name: "operator-budget-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 0\n", Err: "operator.budget.max_turn_seconds: 0 is below 1", SchemaRejects: true},
+	{Name: "operator-budget-tokens-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_tokens_per_investigation = -5\n", Err: "operator.budget.max_tokens_per_investigation: -5 is below 1", SchemaRejects: true},
+	{Name: "operator-budget-whole", Rule: "whole-number", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 2.5\n", Err: "operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number", SchemaRejects: true},
+	{Name: "operator-spec-since", Rule: "spec-since", TOML: exBase + "\n[operator]\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Err: "operator: needs spec_version 0.3.0; this file declares 0.1.0"},
+}
+
 // ruleOnlyExamples break the rules no example in a section shows. The
 // spec shows each under its rule, in the list of load rules.
 var ruleOnlyExamples = []example{
@@ -89,9 +110,9 @@ var ruleOnlyExamples = []example{
 	{Name: "metadata-required", Rule: "metadata-required", TOML: exShell, Err: "metadata: is required", SchemaRejects: true},
 	{Name: "name-required", Rule: "name-required", TOML: "\n" + exSpec + exShell, Err: "metadata.name: is required", SchemaRejects: true},
 	{Name: "metadata-unknown-key", Rule: "metadata-unknown-key", TOML: exTop + "version = \"1\"\n" + exShell, Err: `metadata.version: "version" is not a metadata key; use spec_version, name or description`, SchemaRejects: true},
-	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.2.0"`, SchemaRejects: true},
-	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.2.0"`, SchemaRejects: true},
-	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"0.3.0\"\n" + exShell, Err: "metadata.spec_version: this file needs spec 0.3.0; this looprail supports up to 0.2.0, so upgrade looprail"},
+	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.3.0"`, SchemaRejects: true},
+	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.3.0"`, SchemaRejects: true},
+	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"0.4.0\"\n" + exShell, Err: "metadata.spec_version: this file needs spec 0.4.0; this looprail supports up to 0.3.0, so upgrade looprail"},
 	{Name: "spec-since", Rule: "spec-since", TOML: exBase + "\n[step.a.outputs]\no = { type = \"string\", description = \"What a wrote.\" }\n\n[outputs.o]\ndescription = \"What a wrote.\"\nfrom = \"{{ steps.a.outputs.o }}\"\n", Err: "outputs: needs spec_version 0.2.0; this file declares 0.1.0"},
 	{Name: "spec-major", Rule: "spec-major", TOML: exNoVer + "spec_version = \"1.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},

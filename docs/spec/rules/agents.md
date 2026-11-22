@@ -79,6 +79,22 @@ agent = {
 Do it.
 ```
 
+This file fails with `operator.agent.name: no named agent is named "watcher"`:
+
+```toml
+[metadata]
+spec_version = "0.3.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[operator]
+agent = {
+  name = "watcher"
+}
+```
+
 <a id="agent-name-or-command"></a>**`agent-name-or-command`**: A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. This file, with the files below, fails with `step.code.agent: set name, or provider or command, not both`:
 
 ```toml
@@ -104,6 +120,22 @@ model = "opus"
 
 ```markdown
 Do it.
+```
+
+This file fails with `operator.agent: set name, for a named agent, or provider or command`:
+
+```toml
+[metadata]
+spec_version = "0.3.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[operator]
+agent = {
+  model = "sonnet"
+}
 ```
 
 <a id="agent-provider"></a>**`agent-provider`**: An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:

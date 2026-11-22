@@ -49,7 +49,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 	if opts.web2 {
 		design = render.V2
 	}
-	code := serveWeb(design, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
+	code := serveWeb(ctx, design, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		code, _ := runLooprail(ctx, opts, stdin, w, stderr, stderr, &ran)
 		stopped = (ctx.Err() != nil || ran.killed) && ran.dir != "" && rundir.HasCheckpoint(ran.dir)
 		if stopped {
@@ -64,9 +64,10 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 }
 
 // serveWeb serves the page, drawn in design, on addr while follow feeds it,
-// and ends the page with the exit code follow returns. what says what the
-// page is for.
-func serveWeb(design render.Design, addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
+// and ends the page with the exit code follow returns. A page that offers a
+// Self-reflect stays up while one is asked for or runs, until ctx ends.
+// what says what the page is for.
+func serveWeb(ctx context.Context, design render.Design, addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
 	addr, err := webAddr(addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -107,6 +108,10 @@ func serveWeb(design render.Design, addr, what string, stderr io.Writer, h webHo
 	go srv.Serve(ln)
 	code := follow(w)
 	w.Done(code)
+	if w.Offers() {
+		fmt.Fprintf(stderr, "looprail: the run is over; the page offers a Self-reflect for a while, press Ctrl-C to end now\n")
+	}
+	w.Linger(ctx)
 	shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if srv.Shutdown(shutdown) != nil {

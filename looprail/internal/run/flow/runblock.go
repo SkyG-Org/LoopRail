@@ -30,6 +30,8 @@ type runBlock struct {
 	output  io.Writer
 	track   *tracker
 	gone    func() bool
+	// operator is the run's, which the looprail's runs share.
+	operator Operator
 }
 
 func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -55,10 +57,15 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	dir := filepath.Join(t.Dir, "run")
 	var report Report
+	var op func(OperatorSeat) Operator
+	if b.operator != nil {
+		op = func(OperatorSeat) Operator { return childOperator{op: b.operator, prefix: prefix + "/"} }
+	}
 	code, err := Run(ctx, Config{
 		File: child, Static: static, Dir: dir, Mode: mode,
 		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Gone: b.gone, Report: &report,
+		operator: op, child: true,
 	})
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("%s: %w", s.Looprail, err)}
@@ -148,6 +155,15 @@ type prefixed struct {
 func (p prefixed) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	q.Step = p.prefix + q.Step
 	return p.f.Ask(ctx, q)
+}
+
+// Revise passes a revision of the child's question on with the looprail
+// step's prefix, as Ask does.
+func (p prefixed) Revise(q engine.Question) {
+	if rv, ok := p.f.(engine.Reviser); ok {
+		q.Step = p.prefix + q.Step
+		rv.Revise(q)
+	}
 }
 
 func (p prefixed) Changed(ev engine.Event, steps []engine.StepState) {

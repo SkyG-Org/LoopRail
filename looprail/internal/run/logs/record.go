@@ -4,6 +4,7 @@
 //	<run folder>/logs/
 //	  0001/                      a session: one per start or --continue of the run
 //	    looprail/000001.jsonl    the run itself: step events, questions, answers
+//	    operator/000001.jsonl    the operator's records after the run ended
 //	    code~0/000001.jsonl      a step run: <step>~<loop>
 //	    review~1~3/000001.jsonl  a for_each item: <step>~<loop>~<item>
 //	  0002/ …
@@ -75,6 +76,8 @@ const (
 	SourceAPI      = "api"
 	SourceMCP      = "mcp"
 	SourceHuman    = "human"
+	// SourceOperator is the run's operator, the agent of LRP-0025.
+	SourceOperator = "operator"
 )
 
 // The kinds of record, each with its sources, its text and its data.
@@ -106,6 +109,12 @@ const (
 	// KindStderr is a line of the harness's own output, or of a started MCP
 	// server's stderr, with no data.
 	KindStderr = "stderr"
+	// KindOperator is one thing the run's operator did, its text what it
+	// wrote: OperatorData.
+	KindOperator = "operator"
+	// KindResolution is how a failure question was resolved, its text the
+	// answer given: ResolutionData.
+	KindResolution = "resolution"
 )
 
 // StepData is the data of a step record. It holds what looprail's step
@@ -162,6 +171,42 @@ type QuestionData struct {
 	Reply string `json:"reply,omitempty"`
 	// SessionError says why the last ask to the agent's live session failed.
 	SessionError string `json:"session_error,omitempty"`
+	// Operator is the operator's response, an engine.OperatorResponse as
+	// JSON, once it investigated.
+	Operator json.RawMessage `json:"operator,omitempty"`
+	// Revised marks a question that replaces the open one of the same id.
+	Revised bool `json:"revised,omitempty"`
+}
+
+// OperatorData is the data of an operator record: which event it is, one of
+// the engine.Operator* kinds, what the turn spent, how an investigation
+// ended, and whether a person edited the fix step they ran.
+type OperatorData struct {
+	Event   string  `json:"event"`
+	Tokens  *Tokens `json:"tokens,omitempty"`
+	Seconds float64 `json:"seconds,omitempty"`
+	Verdict string  `json:"verdict,omitempty"`
+	Edited  bool    `json:"edited,omitempty"`
+}
+
+// ResolutionData is the data of a resolution record: the question's id, the
+// answer given and the one the operator recommended, whether they match, how
+// the operator's investigation ended, whether a fix step ran, the four
+// times, and the two spans measured, in seconds: from the question to the
+// answer, and from the failure to the run moving again.
+type ResolutionData struct {
+	ID          string    `json:"id"`
+	Answer      string    `json:"answer"`
+	Recommended string    `json:"recommended,omitempty"`
+	Matched     bool      `json:"matched"`
+	Verdict     string    `json:"verdict,omitempty"`
+	Fixed       bool      `json:"fixed,omitempty"`
+	Failed      time.Time `json:"failed_at"`
+	Asked       time.Time `json:"asked_at"`
+	Answered    time.Time `json:"answered_at"`
+	Moving      time.Time `json:"moving_at"`
+	ToAnswer    float64   `json:"to_answer_seconds"`
+	ToMoving    float64   `json:"to_moving_seconds"`
 }
 
 // AnswerData is the data of an answer: the question's id and the choice

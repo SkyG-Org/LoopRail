@@ -37,6 +37,7 @@ func validate(f *File) Errors {
 	v.names()
 	v.namedAgents()
 	v.decisionModels()
+	v.operator()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
@@ -463,14 +464,15 @@ func outputs(s *Step) map[string]*Decl {
 	return out
 }
 
-func (v *validator) readBrief(s *Step) (string, bool) {
-	path := s.Brief
+// readBrief reads the brief at path, relative to the looprail file, and
+// records its hash for the checkpoint.
+func (v *validator) readBrief(field, path string) (string, bool) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(v.f.Dir, path)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		v.add(s.Field+".brief", ruleBrief, err)
+		v.add(field, ruleBrief, err)
 		return "", false
 	}
 	key, err := filepath.Abs(path)

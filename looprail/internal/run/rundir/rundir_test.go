@@ -240,3 +240,59 @@ func TestFormatUnfinished(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatShowsTheOperatorsNotes(t *testing.T) {
+	steps := []engine.StepState{
+		{Name: "a", Kind: "shell", Status: engine.Passed, Loops: 1},
+		{Name: "b", Kind: "shell", Status: engine.Failed, Loops: 1, Error: "exited 1"},
+	}
+	var plain, quiet, noted bytes.Buffer
+	Format(&plain, State{Looprail: "w", Steps: steps})
+	Format(&quiet, State{Looprail: "w", Steps: steps, Operator: &OperatorState{State: OperatorRunning}})
+	if plain.String() != quiet.String() {
+		t.Errorf("an operator with no notes changed the output:\n%s\nwas:\n%s", quiet.String(), plain.String())
+	}
+	Format(&noted, State{Looprail: "w", Steps: steps, Operator: &OperatorState{State: OperatorFailed, Error: "the harness crashed\nmore",
+		Notes: map[string]string{"b": "the fixture is gone\nsince the last commit"}}})
+	want := "    error: exited 1\n    operator's note: the fixture is gone\n                     since the last commit\n"
+	if !strings.Contains(noted.String(), want) {
+		t.Errorf("no note under b in:\n%s", noted.String())
+	}
+	if !strings.Contains(noted.String(), "the operator failed: the harness crashed\n") {
+		t.Errorf("the failed operator is not named in:\n%s", noted.String())
+	}
+}
+
+func TestWaitingListsEachOpenQuestion(t *testing.T) {
+	var none bytes.Buffer
+	Waiting(&none, "run", nil)
+	if none.Len() != 0 {
+		t.Errorf("no open question wrote %q", none.String())
+	}
+	item := 2
+	var b bytes.Buffer
+	Waiting(&b, "/runs/my run", []Question{
+		{ID: "1-1", Step: "ci", Ask: "ci failed.\nContinue, or stop?", Choices: []string{"retry", "skip", "stop", "fix"}, Failure: &engine.Failure{
+			Error: "exited 1", Summary: "The login test fails.",
+			Operator: &engine.OperatorResponse{Verdict: engine.VerdictAnswer, WhatHappened: "TestLogin failed.", LikelyCause: "a missing fixture", Confidence: "high",
+				Recommended: &engine.Recommendation{Choice: "fix", Evidence: "the log"},
+				Fix:         &engine.FixProposal{Number: 1, Kind: "shell", Description: "Restore the fixture.", Commands: []string{"git checkout testdata/login.json"}}},
+		}},
+		{ID: "1-2", Step: "tag", Item: &item, Ask: "Name it"},
+	})
+	for _, want := range []string{
+		"Waiting on you:\n",
+		"  question 1-1, step ci\n    ask: ci failed.\n         Continue, or stop?\n    choices: retry, skip, stop, fix\n",
+		"    error: exited 1\n    summary: The login test fails.\n",
+		"      what happened: TestLogin failed.\n      likely cause: a missing fixture (confidence high)\n      recommended: fix\n",
+		"      fix (step fix-1, shell): Restore the fixture.\n        $ git checkout testdata/login.json\n",
+		"      access I did not have:\n        - none\n",
+		"    answer: looprail answer '/runs/my run' --id 1-1 <retry | skip | stop | fix> [text]\n",
+		"  question 1-2, step tag (item 2)\n",
+		"    answer: looprail answer '/runs/my run' --id 1-2 --text <answer>\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %q in:\n%s", want, b.String())
+		}
+	}
+}

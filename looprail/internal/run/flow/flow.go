@@ -21,6 +21,8 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -128,6 +130,13 @@ type Config struct {
 	Within []engine.Place
 	// Report, when not nil, is filled in as the run ends.
 	Report *Report
+	// Answers takes answers to the run's open questions from outside the
+	// front end, whichever of the two answers first. Nil takes them from the
+	// front end alone.
+	Answers *Answers
+	// HoldOperator, when set, is handed the run's operator once it is made,
+	// to put the questions of a person outside the front end to it.
+	HoldOperator func(operator.Handle)
 	// Gone says whether the server that started the run went away, so the
 	// run ended interrupted. Nil never says so.
 	Gone func() bool
@@ -137,6 +146,14 @@ type Config struct {
 	runners map[string]engine.Runner
 	// track counts the questions of the run and of the looprails it runs.
 	track *tracker
+	// operator makes the run's operator once its record is open, and may
+	// return nil for none. Nil makes one when the file enables it and the
+	// run is no child. A looprail step's run gets its parent's, with the
+	// child's steps prefixed, and never makes one of its own. Tests set it
+	// to make their own.
+	operator func(OperatorSeat) Operator
+	// child is a looprail step's run.
+	child bool
 }
 
 // Report is what a run tells its caller about itself once it ends: whether
@@ -272,9 +289,21 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		rec.Log().Observe(ro.Record)
 	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
+	makeOperator := cfg.operator
+	if makeOperator == nil && !cfg.child && f.OperatorEnabled() {
+		makeOperator = newOperator
+	}
 	slots := cfg.Slots
 	if slots == nil {
-		slots = engine.NewSlots(cfg.Limits)
+		limits := cfg.Limits
+		if makeOperator != nil {
+			limits = maps.Clone(limits)
+			if limits == nil {
+				limits = map[string]int{}
+			}
+			limits[oprun.LimitKey] = 1
+		}
+		slots = engine.NewSlots(limits)
 		lo, _ := cfg.Front.(LimitsObserver)
 		slots.Observe(func(usage map[string]engine.Usage) {
 			rec.Limits(usage)
@@ -292,14 +321,31 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			})
 		}
 	}
+	var op Operator
+	if makeOperator != nil {
+		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front)})
+	}
+	if h, ok := op.(operator.Handle); ok {
+		if of, ok := cfg.Front.(OperatorFront); ok {
+			of.SetOperator(h)
+		}
+		if cfg.HoldOperator != nil {
+			cfg.HoldOperator(h)
+		}
+	}
 	runners := kinds.Runners()
 	maps.Copy(runners, cfg.runners)
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
-		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, gone: cfg.Gone,
+		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, operator: op,
+		gone: cfg.Gone,
 	}
 	ended := &last{}
+	obs := observers{rec, cfg.Front, ended}
+	if op != nil {
+		obs = append(obs, op)
+	}
 	e := &engine.Engine{
 		File:      f,
 		Inputs:    inputs,
@@ -310,9 +356,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Tally:     tally,
 		Pool:      pool,
 		Within:    cfg.Within,
-		Attention: recorded{cfg.Front, rec, track},
+		Attention: &recorded{a: cfg.Front, rec: rec, track: track, answers: cfg.Answers},
 		Limits:    cfg.Limits,
-		Observer:  observers{rec, cfg.Front, ended},
+		Observer:  obs,
 		RunDir:    cfg.Dir,
 		Log:       rec.Log(),
 		Output:    cfg.Output,
@@ -320,11 +366,18 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			Dir:  cfg.Dir,
 			Head: rundir.Head(f, cfg.Static),
 		},
+		Resolved: rec.Resolution,
+	}
+	if op != nil {
+		e.Operator = op
 	}
 	if resume != nil {
 		e.Resume = &resume.Checkpoint
 	}
 	code := e.Run(ctx)
+	if en, ok := op.(ender); ok {
+		en.End(ctx, code)
+	}
 	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps, rp.End = true, resume != nil, ended.get(), end
@@ -451,20 +504,81 @@ func (o observers) Live(step string, item *int, kind engine.LiveKind, text strin
 	}
 }
 
-// recorded writes each question and its answer into the run record.
+// recorded writes each question, its revisions and its answer into the run
+// record, and takes the answer from the front end or from answers, which
+// ever comes first. The engine reports how each failure was resolved, to
+// the record's Resolution.
 type recorded struct {
-	a     engine.Attention
-	rec   *rundir.Record
-	track *tracker
+	a       engine.Attention
+	rec     *rundir.Record
+	track   *tracker
+	answers *Answers
+
+	mu sync.Mutex
+	// revised holds the latest revision of each open question, by id.
+	revised map[string]engine.Question
 }
 
-func (r recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
+func (r *recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	id := r.rec.Question(q)
 	r.track.asked.Add(1)
-	answer, err := r.a.Ask(ctx, q)
+	answer, err := r.answer(ctx, id, q)
+	r.mu.Lock()
+	if rq, ok := r.revised[id]; ok {
+		q = rq
+		delete(r.revised, id)
+	}
+	r.mu.Unlock()
 	if err == nil {
 		r.rec.Answer(id, q, answer)
 		r.track.answered(answer)
 	}
 	return answer, err
+}
+
+func (r *recorded) answer(ctx context.Context, id string, q engine.Question) (engine.Answer, error) {
+	if r.answers == nil {
+		return r.a.Ask(ctx, q)
+	}
+	mail := r.answers.wait(id, q)
+	defer r.answers.withdraw(id)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type reply struct {
+		a   engine.Answer
+		err error
+	}
+	front := make(chan reply, 1)
+	go func() {
+		a, err := r.a.Ask(ctx, q)
+		front <- reply{a, err}
+	}()
+	select {
+	case got := <-front:
+		return got.a, got.err
+	case a := <-mail:
+		return a, nil
+	}
+}
+
+// Revise records q as the revision of the open question of its step and
+// item, and hands it to answers and the front end. It makes recorded an
+// engine.Reviser.
+func (r *recorded) Revise(q engine.Question) {
+	id, ok := r.rec.Revise(q)
+	if !ok {
+		return
+	}
+	r.mu.Lock()
+	if r.revised == nil {
+		r.revised = map[string]engine.Question{}
+	}
+	r.revised[id] = q
+	r.mu.Unlock()
+	if r.answers != nil {
+		r.answers.revise(id, q)
+	}
+	if rv, ok := r.a.(engine.Reviser); ok {
+		rv.Revise(q)
+	}
 }

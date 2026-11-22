@@ -29,7 +29,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
-| `web`         | `TestV2*` and `TestClassicPageIsUnchanged` in `internal/front/render`, `TestRenderV2*` in `internal/cli`: the `render --v2` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/v2-globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, and the run bar's Pause, Resume and Kill), Setup never shows a key's value, and the classic page and the classic live page are byte for byte their goldens. `LOOPRAIL_UPDATE_GOLDEN=1` rewrites the goldens, for review |
+| `web`         | `TestV2*` and `TestClassicPageIsUnchanged` in `internal/front/render`, `TestRenderV2*` in `internal/cli`: the `render --v2` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/v2-globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, response panel, editable fix, ask box and Self-reflect), Setup never shows a key's value, and the classic page and the classic live page are byte for byte their goldens. `LOOPRAIL_UPDATE_GOLDEN=1` rewrites the goldens, for review |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check and the implement loop's `task blocked` gate |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
@@ -64,10 +64,12 @@ A contract test checks that an outside tool still behaves as looprail expects.
 | `TestACPContractGrok`    | `grok agent stdio`   |
 | `TestACPContractGoose`   | `goose acp`          |
 | `TestACPContractPi`      | `pi-acp`             |
+| `TestACPContractClaudeServerTools` | `claude-agent-acp` |
 
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
-- The claude test also sends one prompt, to a fake Anthropic API. The others call no model.
+- The claude tests also send one prompt, to a fake Anthropic API. The others call no model.
+- `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 

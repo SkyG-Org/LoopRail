@@ -186,6 +186,9 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`limit-required`](limits.md#limit-required) | [limits](limits.md) | A limit has no `max_parallel`. | yes |
 | [`provider`](limits.md#provider) | [limits](limits.md) | A decision-model limit names a provider looprail does not have. | yes |
 | [`brief-read`](briefs.md#brief-read) | [briefs](briefs.md) | A brief cannot be read. | no |
+| [`operator-agent-required`](operator.md#operator-agent-required) | [the operator](operator.md) | `[operator]` has no `agent`. | yes |
+| [`operator-budget-low`](operator.md#operator-budget-low) | [the operator](operator.md) | A field of `[operator.budget]` is below 1. | yes |
+| [`operator-stuck-after`](operator.md#operator-stuck-after) | [the operator](operator.md) | The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. | no |
 
 ## The base file
 

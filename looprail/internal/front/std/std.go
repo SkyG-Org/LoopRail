@@ -70,6 +70,7 @@ type thought struct {
 type waiter struct {
 	id      string
 	step    string
+	item    *int
 	choices []string
 	ch      chan engine.Answer
 }
@@ -225,7 +226,7 @@ type question struct {
 // question's id is given and its event sent under the lock that queues it,
 // so the ids go out in the order the questions wait.
 func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
-	w := &waiter{step: q.Step, choices: q.Choices, ch: make(chan engine.Answer, 1)}
+	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, ch: make(chan engine.Answer, 1)}
 	s.mu.Lock()
 	s.asked++
 	w.id = questionID(s.asked)
@@ -250,6 +251,50 @@ func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 	default:
 		return engine.Answer{}, err
 	}
+}
+
+// Revise sends the question event of the question waiting for q's step and
+// item again, under its id, with q's content, and the question takes q's
+// choices from then on. It makes Std an engine.Reviser. A question no
+// longer waiting is left alone.
+func (s *Std) Revise(q engine.Question) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.waiting, func(w *waiter) bool { return w.step == q.Step && sameItem(w.item, q.Item) })
+	if i < 0 {
+		return
+	}
+	w := s.waiting[i]
+	w.choices = q.Choices
+	s.emit(question{Event: "question", ID: w.id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure})
+}
+
+func sameItem(a, b *int) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// operatorEvent is one thing the run's operator did.
+type operatorEvent struct {
+	Event   string         `json:"event"`
+	Kind    string         `json:"kind"`
+	Step    string         `json:"step,omitempty"`
+	Item    *int           `json:"item,omitempty"`
+	Text    string         `json:"text,omitempty"`
+	Tokens  *engine.Tokens `json:"tokens,omitempty"`
+	Seconds float64        `json:"seconds,omitempty"`
+	Verdict string         `json:"verdict,omitempty"`
+	Edited  bool           `json:"edited,omitempty"`
+}
+
+// Operator sends an operator event, its text cut to 300 characters. It
+// makes Std a flow.OperatorObserver.
+func (s *Std) Operator(ev engine.OperatorEvent) {
+	text := strings.TrimSpace(ev.Text)
+	if r := []rune(text); len(r) > liveLineMax {
+		text = string(r[:liveLineMax]) + "…"
+	}
+	s.emit(operatorEvent{Event: "operator", Kind: ev.Kind, Step: ev.Step, Item: ev.Item, Text: text, Tokens: ev.Tokens,
+		Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited})
 }
 
 // inputsEvent is the inputs line: the static inputs still to ask for.

@@ -10,16 +10,7 @@ looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 
 - `--dir` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.
 - `--global` uses the home directory. Run folders go under `~/.looprail/runs`, and `list_looprails` lists only `~/.agents/looprails` unless asked for both.
-- `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. The server passes it on to each run it starts.
-
-| Kind | Covers | Default limit |
-| --- | --- | --- |
-| `agent` | agent and agent-gate steps | 30 |
-| `shell` | shell and shell-gate steps | 10 per CPU |
-| `mcp` | mcp steps | 50 |
-| `api` | api and decision-model steps | 50 |
-
-Runs are not capped by count, so a start or resume is never refused for how many are active. A step whose kind is full waits for a free slot and says so in the run's output. Slots are the lock files `~/.looprail/slots/<kind>/slot-<n>.lock`. The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
+- `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them, as [Limits across runs](../docs/running.md#limits-across-runs) says. The server passes it on to each run it starts. The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
 
 The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. `looprail install` registers it with Claude Code, Codex, Grok, goose and pi. Restart the session of the harness (the agent program) afterwards.
 
@@ -34,10 +25,12 @@ A run waits on a pending request of one of three kinds:
 | Kind | Carries | Answer with |
 | --- | --- | --- |
 | `inputs` | the form's schema | `inputs` |
-| `question` | the question id | `text` |
+| `question` | the question id, its choices and, for a failure, what failed | `action`, `text` or both |
 | `checkpoint` | | `continue`, true or false |
 
 A question leaves the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.
+
+A run with an operator sends a failure's question again, under the same id, once the operator responded: the request takes its response and its choices, `fix` among them when it proposed a fix step, and no second request opens. A status shows the operator's note on each step's line, its state, and its response under the request, above the choices, with the full command or brief of a proposed fix and the call that gives the recommended answer. The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.
 
 ## Tools
 
@@ -55,8 +48,10 @@ The last output in a status leaves out colour codes and the harness's debug line
 | `start_looprail` | `file`, `inputs`, `mode`, `wait_seconds` | Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits. |
 | `resume_looprail` | `run_id` | Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder. |
 | `cancel_looprail` | `run_id` | Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it. |
-| `get_looprail_status` | `run_id`, `step`, `wait_seconds` | Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits. |
-| `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint. |
+| `get_looprail_status` | `run_id`, `step`, `wait_seconds` | Report a run, or every run the server owns: under Show the user its state, steps table (with the operator's note on each step's line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask, the operator's response with any fix step's full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator's recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits. |
+| `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief. |
+| `ask_operator` | `run_id`, `question` | Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. |
+| `reflect` | `run_id` | Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run's looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run's log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed. |
 | `get_looprail_capacity` | none | Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel. |
 | `get_looprail_file_spec` | `page` | Return the looprail file format, one page at a time. |
 | `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide. |
@@ -90,8 +85,6 @@ List the looprails in .agents/looprails of the project and of the home directory
 
 ### `start_looprail`
 
-Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits.
-
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `file` | yes | string | the looprail file, absolute or relative to the project folder |
@@ -105,8 +98,6 @@ Start a run of a looprail file, wait up to wait_seconds (5 by default) for its f
 
 ### `resume_looprail`
 
-Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.
-
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
@@ -117,8 +108,6 @@ Continue a cancelled, failed or interrupted run from its checkpoint, in its own 
 
 ### `cancel_looprail`
 
-Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.
-
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
@@ -128,8 +117,6 @@ Stop a run: interrupt its process and everything it started, and keep its checkp
 ```
 
 ### `get_looprail_status`
-
-Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
@@ -143,24 +130,43 @@ Report a run, or every run the server owns: under Show the user its state, steps
 
 ### `provide_looprail_input`
 
-Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.
-
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run that waits |
 | `id` | no | string | the pending request's id, such as q2; may be left out when only one request of that kind is open |
 | `inputs` | no | object | answers an inputs request: values for the input form's fields |
-| `text` | no | string | answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent |
-| `action` | no | string | answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step |
+| `text` | no | string | answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed |
+| `action` | no | string | answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step |
 | `continue` | no | boolean | answers a checkpoint request: true continues from the checkpoint, false starts from the first step |
 
 ```json
 {"run_id":"release-3f9a01c2","id":"q2","action":"skip"}
 ```
 
-### `get_looprail_capacity`
+### `ask_operator`
 
-Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel.
+Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. The run's looprail must enable an operator. While the run goes, its own operator answers in its live session, after the turn it is taking; once it ended, the operator is opened on the run folder for the answer. The answer is also written to operator/answers/<n>.md in the run folder. The operator only answers: it never answers the run's questions, cancels or resumes on its own.
+
+| Argument | Required | Type | What |
+| --- | --- | --- | --- |
+| `run_id` | yes | string | the run whose operator to ask, running or ended, as start_looprail or get_looprail_status gave it |
+| `question` | yes | string | the question to put to the run's operator, such as what is going on or why a step failed |
+
+```json
+{"run_id":"release-3f9a01c2","question":"What is going on?"}
+```
+
+### `reflect`
+
+| Argument | Required | Type | What |
+| --- | --- | --- | --- |
+| `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
+
+```json
+{"run_id":"release-3f9a01c2"}
+```
+
+### `get_looprail_capacity`
 
 ### `get_looprail_file_spec`
 
@@ -175,8 +181,6 @@ Return the looprail file format, one page at a time. With no page, the index: wh
 ```
 
 ### `get_looprail_guide`
-
-Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide.
 
 ### `get_looprail_migration`
 

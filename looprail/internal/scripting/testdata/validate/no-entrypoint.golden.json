@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "code": "missing-entrypoint",
+      "line": 0,
+      "column": 0,
+      "message": "script must define def main(input) at top level"
+    }
+  ]
+}

@@ -96,3 +96,74 @@ func TestStatusShowsAFailureWithItsChoicesAndReply(t *testing.T) {
 		t.Errorf("status offers investigate:\n%s", got)
 	}
 }
+
+func operatorStatus() supervisor.Status {
+	return supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Dir: "/r", Operator: &supervisor.Operator{State: "running"},
+		Steps: []supervisor.Step{{Name: "test", Status: "failed", OperatorNote: "The fixture\nis missing."}},
+		Pending: []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion, Step: "test",
+			Choices: []string{engine.ActionRetry, engine.ActionSkip, engine.ActionStop, engine.ActionFix},
+			Failure: &engine.Failure{Error: "exit 1", Operator: &engine.OperatorResponse{Verdict: engine.VerdictAnswer,
+				WhatHappened: "TestLogin could not open its fixture.", LikelyCause: "testdata/login.json was never copied.", Confidence: "high",
+				Recommended: &engine.Recommendation{Choice: engine.ActionFix, Evidence: "open .tmp/login.json: no such file"},
+				Fix:         &engine.FixProposal{Number: 1, Kind: "shell", Description: "Copy the fixture.", Commands: []string{"cp testdata/login.json .tmp/"}}}}}}}
+}
+
+func TestStatusShowsTheOperatorsNoteResponseAndFix(t *testing.T) {
+	var b strings.Builder
+	writeStatus(&b, operatorStatus())
+	got := b.String()
+	for _, want := range []string{
+		"| test | failed (the operator's note: The fixture is missing.) |",
+		"Operator: running.\n",
+		"  The operator investigated and responded. It recommends; the user decides.\n  What happened:\n    TestLogin could not open its fixture.\n",
+		"  Likely cause (confidence high):\n    testdata/login.json was never copied.\n",
+		"  Recommended answer: fix\n",
+		"  Fix step fix-1 (shell), which the choice fix runs, in this run only: Copy the fixture.\n  Its commands:\n    cp testdata/login.json .tmp/\n",
+		"  Access it did not have:\n    none\n",
+		"  Choices: retry, skip, stop, fix\n",
+		`If the user takes its recommendation, call provide_looprail_input {"action":"fix","id":"q1","run_id":"code-1"}.`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "What happened") > strings.Index(got, "Choices:") {
+		t.Errorf("the response is not above the choices:\n%s", got)
+	}
+}
+
+func TestStatusShowsAFailedOperatorAndTheQuestionStands(t *testing.T) {
+	st := operatorStatus()
+	st.Operator = &supervisor.Operator{State: "failed", Error: "the harness exited"}
+	st.Pending[0].Failure.Operator = nil
+	st.Pending[0].Choices = st.Pending[0].Choices[:3]
+	var b strings.Builder
+	writeStatus(&b, st)
+	got := b.String()
+	for _, want := range []string{"The operator failed: the harness exited. Its failure questions stand; answer them as before.\n",
+		"Waiting for an answer to question q1: step test failed.", `"action":"<retry|skip|stop>"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "recommends") {
+		t.Errorf("a question with no response shows a recommendation:\n%s", got)
+	}
+}
+
+func TestAnEndedRunWithAnOperatorNamesReflect(t *testing.T) {
+	for _, state := range []supervisor.State{supervisor.Passed, supervisor.Failed, supervisor.Cancelled, supervisor.Interrupted} {
+		st := supervisor.Status{ID: "r1", State: state, Operator: &supervisor.Operator{State: "stopped"}}
+		if next := nextStep(st); !strings.Contains(next, `call reflect {"run_id":"r1"}`) || strings.Contains(next, "nothing more to call") {
+			t.Errorf("%s: %s", state, next)
+		}
+		st.Operator = nil
+		if next := nextStep(st); strings.Contains(next, "reflect") {
+			t.Errorf("%s with no operator: %s", state, next)
+		}
+	}
+	live := supervisor.Status{ID: "r1", State: supervisor.Running, Operator: &supervisor.Operator{State: "running"}}
+	if next := nextStep(live); strings.Contains(next, "reflect") {
+		t.Errorf("a live run: %s", next)
+	}
+}
