@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -114,15 +115,21 @@ func (c *rawMCP) write(line string) {
 	}
 }
 
-func (c *rawMCP) call(method, params string) rawAnswer {
-	c.t.Helper()
+// send sends a call without waiting for its answer, which comes on ch.
+func (c *rawMCP) send(method, params string) (id int, ch chan rawAnswer) {
 	c.mu.Lock()
 	c.next++
-	id := c.next
-	ch := make(chan rawAnswer, 1)
+	id = c.next
+	ch = make(chan rawAnswer, 1)
 	c.answers[id] = ch
 	c.mu.Unlock()
 	c.write(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`, id, method, params))
+	return id, ch
+}
+
+func (c *rawMCP) call(method, params string) rawAnswer {
+	c.t.Helper()
+	_, ch := c.send(method, params)
 	select {
 	case a := <-ch:
 		return a
@@ -258,6 +265,36 @@ func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 	c.fails("tasks/get", `{"taskId":"nope"}`)
 }
 
+func TestMCPTasksResultStopsWhenCancelled(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
+	c, _ := startRawMCP(t, project, `{"tasks":{}}`)
+	var st supervisor.Status
+	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml"}, &st)
+	c.waitStatus(st.ID, "input_required")
+
+	id, result := c.send("tasks/result", `{"taskId":"`+st.ID+`"}`)
+	c.write(fmt.Sprintf(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":%d}}`, id))
+	var task mcpserver.Task
+	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	if task.Status != "input_required" {
+		t.Errorf("tasks/get %+v", task)
+	}
+	c.ok("tasks/cancel", `{"taskId":"`+st.ID+`"}`, &task)
+	if task.Status != "cancelled" {
+		t.Errorf("tasks/cancel %+v", task)
+	}
+	c.waitStatus(st.ID, "cancelled")
+	// The run has ended, so a tasks/result still waiting would answer now.
+	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	select {
+	case a := <-result:
+		t.Errorf("the cancelled tasks/result was answered: %s", a.Result)
+	case <-time.After(time.Second):
+	}
+}
+
 func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project, work := t.TempDir(), t.TempDir()
@@ -290,6 +327,29 @@ func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 	c.waitStatus(st.ID, "completed")
 	if got := c.statuses(st.ID); !slices.Equal(got, []string{"working", "cancelled", "working", "completed"}) {
 		t.Errorf("notified %v", got)
+	}
+}
+
+func TestMCPRunStoppedFromOutsideIsCancelled(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project, work := t.TempDir(), t.TempDir()
+	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
+	c, _ := startRawMCP(t, project, `{"tasks":{}}`)
+	var st supervisor.Status
+	c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}}, &st)
+	waitFile(t, filepath.Join(work, "waiting"))
+	if err := syscall.Kill(st.PID, syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	c.waitStatus(st.ID, "cancelled")
+	c.tool("get_looprail_status", map[string]any{"run_id": st.ID}, &st)
+	if st.State != supervisor.Cancelled || !st.Resumable {
+		t.Errorf("after SIGINT from outside: %s, resumable %v", st.State, st.Resumable)
+	}
+	var task mcpserver.Task
+	c.ok("tasks/get", `{"taskId":"`+st.ID+`"}`, &task)
+	if task.Status != "cancelled" {
+		t.Errorf("tasks/get %+v", task)
 	}
 }
 

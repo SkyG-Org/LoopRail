@@ -33,7 +33,9 @@
 "use strict";
 const firstView = "__VIEW__";
 const live = new Set(["awaiting_inputs", "running", "needs_input"]);
-let nextID = 1, waiting = new Map(), view = firstView, runID = "", timer = null, busy = false, runLive = false;
+let nextID = 1, waiting = new Map(), view = firstView, runID = "", timer = null, busy = false, runLive = false, composing = false;
+document.addEventListener("compositionstart", () => { composing = true; });
+document.addEventListener("compositionend", () => { composing = false; });
 
 function send(msg) { window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
 function request(method, params) {
@@ -86,9 +88,19 @@ function pickRun(v) {
   refresh();
 }
 
+// show replaces the page, and gives the focus and the caret back to the
+// field that had them, found again by its data-key. A field that is gone,
+// as when its request was answered elsewhere, keeps nothing.
 function show(...kids) {
   const app = document.getElementById("app");
+  const had = document.activeElement, key = had && had.dataset && had.dataset.key;
+  const start = had && typeof had.selectionStart === "number" ? had.selectionStart : null, end = start === null ? null : had.selectionEnd;
   app.replaceChildren(...kids);
+  const again = key ? [...app.querySelectorAll("[data-key]")].find((n) => n.dataset.key === key) : null;
+  if (again) {
+    again.focus({ preventScroll: true });
+    if (start !== null && typeof again.setSelectionRange === "function") try { again.setSelectionRange(start, end); } catch (_) {}
+  }
   send({ method: "ui/notifications/size-changed", params: { height: document.documentElement.scrollHeight } });
 }
 
@@ -102,25 +114,41 @@ async function act(fn) {
 
 // drafts keeps what was typed into each form, by form key, so the
 // refresh that re-renders the page every 2 seconds does not lose it. raw
-// is what each field shows, values what is sent.
+// is what each field shows, values what is sent: a field left empty, or a
+// number that does not parse, is left out of values.
 const drafts = new Map();
 function draft(key) {
   if (!drafts.has(key)) drafts.set(key, { values: {}, raw: {} });
   return drafts.get(key);
 }
 
-function inputFields(fields, d) {
-  const set = (name, raw, value) => { d.raw[name] = raw; d.values[name] = value; };
+// fieldValue is what a text or number field sends for what it shows, or
+// undefined to leave it out.
+function fieldValue(f, v) {
+  if (f.type !== "int" && f.type !== "float") return v;
+  if (v.trim() === "") return undefined;
+  const n = f.type === "int" ? parseInt(v, 10) : parseFloat(v);
+  return Number.isNaN(n) ? undefined : n;
+}
+
+// inputFields are the fields of the form key, each with the data-key show
+// finds it again by.
+function inputFields(fields, d, key) {
+  const set = (name, raw, value) => {
+    d.raw[name] = raw;
+    if (value === undefined) delete d.values[name];
+    else d.values[name] = value;
+  };
   const has = (name) => Object.prototype.hasOwnProperty.call(d.raw, name);
   return (fields || []).map((f) => {
     let input;
-    if (f.type === "bool") input = el("input", { type: "checkbox", checked: has(f.name) ? d.raw[f.name] : f.default === true, onchange: (e) => set(f.name, e.target.checked, e.target.checked) });
+    const dk = key + " " + f.name;
+    if (f.type === "bool") input = el("input", { type: "checkbox", "data-key": dk, checked: has(f.name) ? d.raw[f.name] : f.default === true, onchange: (e) => set(f.name, e.target.checked, e.target.checked) });
     else if (f.type === "enum") {
       const chosen = has(f.name) ? d.raw[f.name] : f.default;
-      input = el("select", { onchange: (e) => set(f.name, e.target.value, e.target.value) }, el("option", { value: "", selected: chosen === "" }, "—"), (f.values || []).map((v) => el("option", { value: v, selected: chosen === v }, v)));
-    } else input = el("input", { type: f.type === "int" || f.type === "float" ? "number" : "text", value: d.raw[f.name], placeholder: f.default !== undefined ? String(f.default) : "", oninput: (e) => {
-      const v = e.target.value;
-      set(f.name, v, f.type === "int" ? parseInt(v, 10) : f.type === "float" ? parseFloat(v) : v);
+      input = el("select", { "data-key": dk, onchange: (e) => set(f.name, e.target.value, e.target.value) }, el("option", { value: "", selected: chosen === "" }, "—"), (f.values || []).map((v) => el("option", { value: v, selected: chosen === v }, v)));
+    } else input = el("input", { type: f.type === "int" || f.type === "float" ? "number" : "text", "data-key": dk, value: d.raw[f.name], placeholder: f.default !== undefined ? String(f.default) : "", oninput: (e) => {
+      set(f.name, e.target.value, fieldValue(f, e.target.value));
     } });
     return el("div", { class: "row" }, el("label", {}, f.name + (f.default === undefined ? " *" : "")), input, f.description ? el("span", { class: "muted" }, f.description) : null);
   });
@@ -138,7 +166,7 @@ async function renderRuns() {
       return el("div", { class: "card" },
         el("div", { class: "row" }, el("b", {}, w.name), el("span", { class: "muted" }, w.scope + " · " + w.file)),
         w.description ? el("p", {}, w.description) : null,
-        inputFields(w.inputs, d),
+        inputFields(w.inputs, d, key),
         el("button", { class: "primary", onclick: () => act(async () => {
           const res = await call("start_looprail", { file: w.file, inputs: d.values });
           drafts.delete(key);
@@ -175,9 +203,9 @@ function pendingCard(st, p) {
     let fields = [];
     try { fields = typeof p.schema === "string" ? JSON.parse(p.schema) : (p.schema || []); } catch (_) {}
     return el("div", { class: "card" }, head, (p.errors || []).map((e) => el("p", { class: "error" }, (e.field ? e.field + ": " : "") + e.message)),
-      inputFields(fields, d), el("button", { class: "primary", onclick: () => provide({ inputs: d.values }) }, "Send inputs"));
+      inputFields(fields, d, key), el("button", { class: "primary", onclick: () => provide({ inputs: d.values }) }, "Send inputs"));
   }
-  const answer = el("textarea", { placeholder: "Your answer", oninput: (e) => { d.raw.text = e.target.value; } }, d.raw.text);
+  const answer = el("textarea", { placeholder: "Your answer", "data-key": key + " text", oninput: (e) => { d.raw.text = e.target.value; } }, d.raw.text);
   return el("div", { class: "card" }, head, ask, answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer"));
 }
 
@@ -225,8 +253,12 @@ async function refresh() {
       liveRun = runLive;
     } else show(...await renderRuns());
   } catch (err) { show(failure(err)); }
+  // A refresh waits while an answer is on its way, while an input method
+  // composes text, and while a select is focused, as a new one would close
+  // its list. A field being typed in keeps its focus and caret through it.
   const tick = () => {
-    if (busy || (document.activeElement && document.activeElement.matches("input, textarea, select"))) timer = setTimeout(tick, 2000);
+    const held = document.activeElement && document.activeElement.matches("select");
+    if (busy || composing || held) timer = setTimeout(tick, 2000);
     else refresh();
   };
   if (view === "runs" || liveRun) timer = setTimeout(tick, 2000);

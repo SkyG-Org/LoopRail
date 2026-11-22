@@ -288,7 +288,7 @@ A line of an agent's thinking, or a tool call of an agent, while its step runs. 
 
 ### `done`
 
-Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong.
+Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.
 
 ```json
 {
@@ -298,6 +298,7 @@ Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 
     "files_read": 42,
     "removed": 123
   },
+  "end": "passed",
   "event": "done",
   "exit": 0
 }
@@ -310,6 +311,7 @@ Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 
 | `changes.files_edited` | integer | Distinct files the run's agents edited. Left out when none. |
 | `changes.files_read` | integer | Distinct files the run's agents read. |
 | `changes.removed` | integer | Lines the run's edits removed. |
+| `end` | string | How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers. |
 | `event` | string | Always done. |
 | `exit` | integer | The run's exit code. |
 

@@ -77,6 +77,37 @@ func stopFileMidway(t *testing.T, wf string) stopped {
 	return sp
 }
 
+func TestRunRecordsHowItEnded(t *testing.T) {
+	wf := writeLooprail(t, checkpointLooprail)
+	work, dir := t.TempDir(), filepath.Join(t.TempDir(), "run")
+	b, _ := json.Marshal(map[string]any{"work": work})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := startCtx(t, ctx, nil, "run", "--std", "--dir", dir, wf, string(b))
+	waitFile(t, filepath.Join(work, "waiting"))
+	cancel()
+	if code := s.exit(); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if done := s.seen[len(s.seen)-1]; done["end"] != rundir.EndCancelled {
+		t.Errorf("done %v", done)
+	}
+	if st, err := rundir.Read(dir); err != nil || st.End != rundir.EndCancelled {
+		t.Errorf("record end %q, %v", st.End, err)
+	}
+
+	s = start(t, nil, "run", "--std", "--continue", "--dir", dir, wf, string(b))
+	if code := s.exit(); code != 0 {
+		t.Fatalf("continued exit %d", code)
+	}
+	if done := s.seen[len(s.seen)-1]; done["end"] != rundir.EndPassed {
+		t.Errorf("continued done %v", done)
+	}
+	if st, err := rundir.Read(dir); err != nil || st.End != rundir.EndPassed {
+		t.Errorf("continued record end %q, %v", st.End, err)
+	}
+}
+
 func readLog(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)

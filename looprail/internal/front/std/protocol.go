@@ -91,8 +91,8 @@ func Protocol() ([]Message, error) {
 			}}, limitsEvent{}),
 		line("live", "event", "A line of an agent's thinking, or a tool call of an agent, while its step runs. Not part of any step event, and not kept: a reader that wants a trail shows the last few. A thought goes out once its line is complete, at most 300 characters.",
 			liveEvent{Event: "live", Step: "code", Kind: "tool", Text: "Read main.go"}, liveEvent{}),
-		line("done", "event", "Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong.",
-			doneEvent{Event: "done", Exit: 0, Changes: &engine.Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}}, doneEvent{}),
+		line("done", "event", "Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
+			doneEvent{Event: "done", Exit: 0, End: "passed", Changes: &engine.Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}}, doneEvent{}),
 		line("inputs", "reply", "Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again.",
 			inputsReply{Inputs: map[string]any{"slug": "fix-login"}}, inputsReply{}),
 		line("continue", "reply", "Answers a checkpoint event. Anything other than true or false gets bad input with field continue.",
@@ -331,6 +331,7 @@ var protocolFields = map[string]wireField{
 
 	"done.event": {Type: "string", What: "Always done."},
 	"done.exit":  {Type: "integer", What: "The run's exit code."},
+	"done.end":   {Type: "string", What: "How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers."},
 
 	"done.changes":              {Type: "object", What: "What the whole run's agents changed and read, those of its looprail steps included, as the last step event's run_changes. Absent when they changed and read nothing."},
 	"done.changes.added":        {Type: "integer", What: "Lines the run's edits added."},

@@ -198,6 +198,12 @@ func (u *usage) answered(resp *jsonrpc.Response) {
 	}
 }
 
+// cancelled counts a call the client cancelled, which gets no answer, as
+// one that did not fail.
+func (u *usage) cancelled(id jsonrpc.ID) {
+	u.answered(&jsonrpc.Response{ID: id})
+}
+
 // toolKey is the name a call counts under: a built-in tool's own name, the
 // one alias key for every looprail's own tool, and unknown for a tool the
 // server does not have.

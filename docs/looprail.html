@@ -9610,7 +9610,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr id="state-needs_input" data-kind="State" data-name="needs_input"><td><code>needs_input</code></td><td>A step asks a person a question, or the run asks whether to continue from a checkpoint.</td></tr>
 <tr id="state-passed" data-kind="State" data-name="passed"><td><code>passed</code></td><td>Every step passed or was skipped.</td></tr>
 <tr id="state-failed" data-kind="State" data-name="failed"><td><code>failed</code></td><td>A step failed, the file was not valid, or the run could not start. The last output says why.</td></tr>
-<tr id="state-cancelled" data-kind="State" data-name="cancelled"><td><code>cancelled</code></td><td>cancel_looprail, or the client closing, stopped it. Its checkpoint is kept.</td></tr>
+<tr id="state-cancelled" data-kind="State" data-name="cancelled"><td><code>cancelled</code></td><td>cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept.</td></tr>
 <tr id="state-interrupted" data-kind="State" data-name="interrupted"><td><code>interrupted</code></td><td>Its process stopped before it finished and left a checkpoint. It is never started again on its own.</td></tr>
 </tbody>
 </table></div>
@@ -9662,7 +9662,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li><strong><code>tasks/list</code></strong> lists every run the server owns or found.</li>
 <li><strong><code>tasks/get</code></strong> gives the task, with the run in <code>_meta.&#34;looprail/run&#34;</code>: its status, its static <code>inputs</code> and its last 50 <code>events</code>, oldest first.</li>
 <li><strong><code>tasks/cancel</code></strong> works like <code>cancel_looprail</code> and keeps the checkpoint. A run that has ended is refused.</li>
-<li><strong><code>tasks/result</code></strong> waits until the run ends, then answers what <code>get_looprail_status</code> says, with <code>_meta.&#34;io.modelcontextprotocol/related-task&#34;</code>.</li>
+<li><strong><code>tasks/result</code></strong> waits until the run ends, then answers what <code>get_looprail_status</code> says, with <code>_meta.&#34;io.modelcontextprotocol/related-task&#34;</code>. A <code>notifications/cancelled</code> naming the request ends the wait, and the request gets no answer.</li>
 <li><strong><code>notifications/tasks/status</code></strong> comes once for each state a run enters.</li>
 </ul>
 <p>A run still starts with <code>start_looprail</code> or a looprail&#39;s tool and is answered with <code>provide_looprail_input</code>. The server does not take task-augmented <code>tools/call</code>.</p>
@@ -9678,7 +9678,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </tbody>
 </table></div>
 <p>The tools that report runs carry <code>_meta.ui.resourceUri</code>: <code>list_looprails</code> points to the runs app, and <code>start_looprail</code>, <code>resume_looprail</code>, <code>cancel_looprail</code>, <code>get_looprail_status</code>, <code>provide_looprail_input</code> and each looprail&#39;s tool point to the run app.</p>
-<p>The apps call the same tools, plus one only they see: <code>get_looprail_events</code> (<code>run_id</code>, <code>limit</code>), with <code>_meta.ui.visibility</code> <code>[&#34;app&#34;]</code>. The run view asks for the run every two seconds while it is live. An open app never keeps a run going after the server ends.</p>
+<p>The apps call the same tools, plus one only they see: <code>get_looprail_events</code> (<code>run_id</code>, <code>limit</code>), with <code>_meta.ui.visibility</code> <code>[&#34;app&#34;]</code>. The run view asks for the run every two seconds while it is live, and keeps the focus and caret of a field being typed in. An open app never keeps a run going after the server ends.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#mcp-resources"><span>Previous</span>Resources</a><a class="next" href="#protocol"><span>Next</span>The stdio protocol</a></nav>
 </section>
@@ -9990,7 +9990,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="event-done" data-kind="Event" data-name="done">
 <header><h3>done</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
-<p>Always the last line. exit is the run&#39;s exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong.</p>
+<p>Always the last line. exit is the run&#39;s exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
   &#34;changes&#34;: {
     &#34;added&#34;: 1231,
@@ -9998,10 +9998,11 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
     &#34;files_read&#34;: 42,
     &#34;removed&#34;: 123
   },
+  &#34;end&#34;: &#34;passed&#34;,
   &#34;event&#34;: &#34;done&#34;,
   &#34;exit&#34;: 0
 }</code></pre>
-<details class="fields"><summary>7 fields</summary>
+<details class="fields"><summary>8 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -10010,6 +10011,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>changes.files_edited</code></td><td>integer</td><td>Distinct files the run&#39;s agents edited. Left out when none.</td></tr>
 <tr><td><code>changes.files_read</code></td><td>integer</td><td>Distinct files the run&#39;s agents read.</td></tr>
 <tr><td><code>changes.removed</code></td><td>integer</td><td>Lines the run&#39;s edits removed.</td></tr>
+<tr><td><code>end</code></td><td>string</td><td>How the run ended: passed, failed (a person&#39;s stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers.</td></tr>
 <tr><td><code>event</code></td><td>string</td><td>Always done.</td></tr>
 <tr><td><code>exit</code></td><td>integer</td><td>The run&#39;s exit code.</td></tr>
 </tbody>

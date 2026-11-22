@@ -184,7 +184,7 @@ func TestLimitsEventIsThrottled(t *testing.T) {
 		t.Errorf("%d limits events within the interval, want 1", n)
 	}
 	s.Limits(map[string]engine.Usage{"agent.x": {Max: 2}, "shell": {}})
-	s.Done(0)
+	s.Done(0, "passed")
 	if timer.Stop() {
 		t.Error("Done left the limits timer running")
 	}
@@ -197,7 +197,7 @@ func TestLimitsEventIsThrottled(t *testing.T) {
 	}
 	want := []string{
 		`{"event":"limits","limits":{"agent.x":{"max":2,"in_use":0,"waiting":0},"shell":{"in_use":0}}}`,
-		`{"event":"done","exit":0}`,
+		`{"event":"done","exit":0,"end":"passed"}`,
 	}
 	if tail := out.lines[1:]; !slices.Equal(tail, want) {
 		t.Errorf("after the first event:\n%s\nwant\n%s", strings.Join(tail, "\n"), strings.Join(want, "\n"))
@@ -290,7 +290,7 @@ func TestLiveEventsCarryCompleteThoughtLinesAndToolCalls(t *testing.T) {
 	s.Live("code", nil, engine.LiveTool, "Read main.go")
 	s.Live("code", nil, engine.LiveLog, "shell output is not sent")
 	s.Live("code", nil, engine.LiveThought, "it it")
-	s.Done(0)
+	s.Done(0, "passed")
 
 	out.mu.Lock()
 	defer out.mu.Unlock()
@@ -298,7 +298,7 @@ func TestLiveEventsCarryCompleteThoughtLinesAndToolCalls(t *testing.T) {
 		`{"event":"live","step":"code","kind":"thought","text":"Look at the"}`,
 		`{"event":"live","step":"code","kind":"tool","text":"Read main.go"}`,
 		`{"event":"live","step":"code","kind":"thought","text":"file, then edit it"}`,
-		`{"event":"done","exit":0}`,
+		`{"event":"done","exit":0,"end":"passed"}`,
 	}
 	if !slices.Equal(out.lines, want) {
 		t.Errorf("lines\n%s\nwant\n%s", strings.Join(out.lines, "\n"), strings.Join(want, "\n"))
