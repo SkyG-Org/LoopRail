@@ -312,9 +312,9 @@
   function swap(old, fresh) {
     var held = [];
     for (var p = old.parentElement; p; p = p.parentElement) if (p.scrollTop) held.push([p, p.scrollTop]);
-    var x = window.scrollX, y = window.scrollY, a = document.activeElement, focus = null;
+    var x = window.scrollX, y = window.scrollY, a = /** @type {HTMLElement} */ (document.activeElement), focus = null;
     $$('.lv-feed', old).forEach(saveFeed);
-    if (a && old.contains(a)) focus = a.tagName === 'SUMMARY' ? 'S' + a.parentNode.dataset.k : a.dataset && a.dataset.k ? 'E' + a.dataset.k : null;
+    if (a && old.contains(a)) focus = a.tagName === 'SUMMARY' ? 'S' + a.parentElement.dataset.k : a.dataset && a.dataset.k ? 'E' + a.dataset.k : null;
     old.replaceWith(fresh);
     restoreFeeds(fresh);
     held.forEach(function (h) { h[0].scrollTop = h[1]; });
@@ -420,16 +420,16 @@
 
   // A reader's opening or closing a fold holds for every copy of it.
   document.addEventListener('toggle', function (e) {
-    var d = e.target;
+    var d = /** @type {HTMLDetailsElement} */ (e.target);
     if (d && d.tagName === 'DETAILS' && d.dataset.k && d.closest('.lv')) opened.set(d.dataset.k, d.open);
   }, true);
   document.addEventListener('scroll', function (e) {
-    var f = e.target;
+    var f = /** @type {HTMLElement} */ (e.target);
     if (f && f.classList && f.classList.contains('lv-feed')) saveFeed(f);
   }, true);
 
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.lv-answer');
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.lv-answer'));
     if (!b) return;
     e.preventDefault();
     live.answerAt(b.dataset.path, b.dataset.item === undefined ? undefined : Number(b.dataset.item));

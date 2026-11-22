@@ -182,7 +182,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // ---- the ⟩
 
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('.railhost .line .ln-sc');
+    var t = /** @type {HTMLElement} */ (ev.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.railhost .line .ln-sc'));
     if (!b) return;
     ev.stopPropagation();
     ev.preventDefault();

@@ -452,7 +452,7 @@ window.looprailTrail = (function () {
   // ---- how a row says itself ----
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function clock(at) { var d = new Date(at); return isNaN(d) ? '' : pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function clock(at) { var d = new Date(at); return isNaN(d.getTime()) ? '' : pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
   var TAGS = { thought: 'think', message: 'msg', output: 'out', file: 'file', result: 'result', stderr: 'err', question: 'ask', answer: 'answer', task: 'task' };
   function tag(w) {
     if (w.kind === 'call') return w.source === 'shell' ? '$' : w.source === 'agent' ? 'tool' : w.source;

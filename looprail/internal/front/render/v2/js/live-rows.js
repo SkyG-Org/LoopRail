@@ -198,7 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function swap(host, html) {
     var sig = html + '\u0001' + parts.map(function (p) { return p.sig; }).join('\u0001');
     if (host.dataset.sig === sig) return false;
-    var feeds = {}, a = document.activeElement, focus = null, caret = null;
+    var feeds = {}, a = /** @type {HTMLInputElement} */ (document.activeElement), focus = null, caret = null;
     host.querySelectorAll('.lv-feed').forEach(function (f) { if (f.clientHeight) feeds[f.dataset.k] = f.scrollHeight - f.scrollTop - f.clientHeight < 8 ? -1 : f.scrollTop; });
     if (a && host.contains(a)) { focus = a.dataset.tog ? '[data-tog="' + a.dataset.tog + '"]' : a.dataset.filter ? '[data-filter="' + a.dataset.filter + '"]' : null; caret = a.selectionStart; }
     host.innerHTML = html;
@@ -215,7 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function paint() {
     var changed = false;
-    root.querySelectorAll('.rl-item[data-foreach][data-path]').forEach(function (it) {
+    root.querySelectorAll('.rl-item[data-foreach][data-path]').forEach(function (/** @type {HTMLElement} */ it) {
       var s = line.step(it.dataset.id), x = L.executions(it.dataset.path), host = it.querySelector(':scope > .rl-fes');
       parts = [];
       var html = !s ? '' : x.length === 1 ? block(s, x[0].name, 0) : x.map(function (v) {
@@ -239,14 +239,14 @@ document.addEventListener('DOMContentLoaded', function () {
   // A toggle anywhere on the line flips what it opens and paints the rows
   // and panels again, before the line's own click can open a stop.
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.railhost .line [data-tog]');
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.railhost .line [data-tog]'));
     if (!b) return;
     e.stopPropagation();
     M.flip(b.dataset.tog, b.dataset.on === '1');
     document.dispatchEvent(new Event('looprail-rows'));
   }, true);
   document.addEventListener('input', function (e) {
-    var f = e.target;
+    var f = /** @type {HTMLInputElement} */ (e.target);
     if (!f.dataset || !f.dataset.filter || !root.contains(f)) return;
     M.filters.set(f.dataset.filter, f.value);
     paint();

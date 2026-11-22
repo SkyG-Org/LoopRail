@@ -183,7 +183,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const seen = el => { const r = box(el), b = box(body); return r.height > 0 && r.bottom > b.top && r.top < b.bottom; };
  await tap($(':scope > .tr-h [data-act="fold"]', sec('region[0]/zone[1]/probe', 1)));
  check(!open('region[0]/zone[1]/probe', 1), 'the probe did not fold');
- for (const [i, sel] of [[0, () => ep('check[1]', 1)], [1, () => sec('check', 1).nextElementSibling], [2, () => ep('region[0]/zone[1]/probe', 1)], [3, () => sec('region[0]/zone[1]/probe', 1).nextElementSibling]]) {
+ for (const [i, sel] of /** @type {[number, () => Element][]} */ ([[0, () => ep('check[1]', 1)], [1, () => sec('check', 1).nextElementSibling], [2, () => ep('region[0]/zone[1]/probe', 1)], [3, () => sec('region[0]/zone[1]/probe', 1).nextElementSibling]])) {
   await tap(jumps()[i]);
   check(sel() && sel().classList.contains('is-sel') && seen(sel()), 'the jump ' + jumps()[i].textContent + ' did not reach ' + (sel() && sel().outerHTML.slice(0, 120)));
  }
