@@ -1119,7 +1119,11 @@ details.fields > summary:focus-visible {
 </ol>
 </li>
 <li><a href="#answering-a-failure">Answering a failure</a></li>
-<li><a href="#changing-a-step-for-one-run">Changing a step for one run</a></li>
+<li><a href="#changing-a-step-for-one-run">Changing a step for one run</a>
+<ol class="sub">
+<li><a href="#keeping-a-secret-out-of-the-arguments">Keeping a secret out of the arguments</a></li>
+</ol>
+</li>
 </ol>
 </details>
 <details class="group" data-group="the-run-folder" open>
@@ -2319,6 +2323,15 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li>The checkpoint does not record the <code>--set</code>s, so a continue may pass different ones.</li>
 <li>looprail writes no <code>env.*</code> value into the run folder.</li>
 </ul>
+<h3 id="keeping-a-secret-out-of-the-arguments">Keeping a secret out of the arguments</h3>
+<p>Any user of the machine can read a process&#39;s arguments, so a token in <code>--set &lt;step&gt; env.TOKEN=...</code> is not private. <code>--set-file &lt;path&gt;</code> reads the same sets from a JSON file instead: each key is a step, <code>*</code> or <code>@&lt;agent&gt;</code>, and each value a list of settings, each as one <code>--set</code> takes them.</p>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{ &#34;*&#34;: [&#34;env.RELAY_TOKEN=...&#34;], &#34;code&#34;: [&#34;model=opus&#34;, &#34;env.RELAY_URL=https://relay/u/a,b&#34;] }</code></pre>
+<ul>
+<li><code>run</code>, <code>doctor</code> and <code>validate</code> all take it, and it may be repeated.</li>
+<li>The file&#39;s sets apply where the flag stands among the <code>--set</code>s, a later one winning.</li>
+<li>Write the file readable only by you, or pass a pipe such as <code>--set-file /dev/fd/3</code>. Stdin is not taken, as it may carry the looprail or the answers.</li>
+<li>An error names the file and the step, never the text after <code>env.</code>.</li>
+</ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answering-a-failure"><span>Previous</span>Answering a failure</a><a class="next" href="#the-runs-folder"><span>Next</span>The runs folder</a></nav>
 </section>
@@ -2527,9 +2540,9 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 </section>
 <section id="commands" data-title="Commands">
 <h2>Commands</h2>
-<pre><code>looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--dir path] [looprail] [inputs-json]
-looprail doctor [--json] [--set step|*|@agent key=V,...]... [looprail]
-looprail validate [--json] [--set step|@agent key=V,...]... looprail
+<pre><code>looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
+looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
@@ -2603,7 +2616,7 @@ looprail version</code></pre>
 <h2>validate</h2>
 <p><code>validate &lt;looprail&gt;</code> loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.</p>
 <ul>
-<li><code>--set</code>, for steps and <code>@agent</code>, is checked against the file, and its errors are listed too.</li>
+<li><code>--set</code> and <code>--set-file</code>, for steps and <code>@agent</code>, are checked against the file, and their errors are listed too.</li>
 <li><code>--json</code> prints each error with <code>field</code>, <code>message</code> and the <code>rule</code> it breaks. The rules are in <a href="#format-load-rules">the spec</a>.</li>
 <li>A valid file that sets a deprecated field gets a warning line and still exits 0. An example: <code>warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar</code>.</li>
 <li>A warning for a file a looprail step runs starts with that file&#39;s path.</li>
@@ -3439,6 +3452,7 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><code>enable_nix is on but &lt;dir&gt; has neither a flake.nix nor a shell.nix</code></td><td>No shell file.</td></tr>
 <tr><td><code>enable_nix is on but &lt;dir&gt; could not be checked for a Nix shell: &lt;reason&gt;</code></td><td>Looking for a shell file failed, as on a symlink loop.</td></tr>
 <tr><td><code>looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell</code></td><td>The looprail came from stdin or a pipe, and entering the shell runs the command again.</td></tr>
+<tr><td><code>looprail: enable_nix is on and --set-file &lt;file&gt; cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell</code></td><td>The same, for a <code>--set-file</code> that is a pipe, such as <code>/dev/fd/3</code>.</td></tr>
 <tr><td><code>looprail: entering the Nix shell: &lt;reason&gt;</code></td><td>The shell&#39;s command could not start.</td></tr>
 </tbody>
 </table></div>
