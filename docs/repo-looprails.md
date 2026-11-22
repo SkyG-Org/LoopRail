@@ -47,7 +47,7 @@ looprail run .agents/looprails/release.toml
 
 | File | Detail |
 | ---- | ------ |
-| `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. The failing checks and tests of one round go back to the coder together. Its checkout gets a scratch folder under `~/.cache/lrt/`, which `looprail-dev` uses as `TMPDIR`, off the `/tmp` tmpfs. |
+| `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. The failing checks and tests of one round go back to the coder together. Its checkout gets a scratch folder under `~/.cache/lrt/`, which `looprail-dev` uses as `TMPDIR`, off the `/tmp` tmpfs. A coder that must not go on, as for a format change no LRP covers, writes why to `.tmp/task/blocked.md`; the `blocked` gate after it then fails and the run asks a person with that text, and `task init` clears the file. |
 | `review.toml` | Writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`. Posts nothing to GitHub. |
 | `code.toml` | `merge_main` is the commit message for the work; single-ticket gives it, and it is empty otherwise. With it, once implement passes and main moved, the work is committed and origin/main merged in, and checks run on a clean merge. Conflicts or broken checks go back to implement as feedback at most twice, then the merge is committed, so the review sees merged code. Empty, nothing is merged or committed, which keeps `merge-main.toml`'s own code runs from merging again. |
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |

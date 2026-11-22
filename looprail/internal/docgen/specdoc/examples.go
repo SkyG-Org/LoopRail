@@ -1450,7 +1450,7 @@ needs = ["build"]
 run = ["upload {{ steps.build.outputs.artifact }}"]
 `,
 		Files: map[string]string{"build.toml": `[metadata]
-spec_version = "0.1.0"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1474,7 +1474,7 @@ from = "{{ steps.compile.outputs.path }}"
 		Title: "An entry of `[outputs]` whose `from` names an output its step does not have fails, listing the ones it has.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1514,7 +1514,7 @@ needs = ["build"]
 run = ["upload {{ steps.build.outputs.binary }}"]
 `,
 		Files: map[string]string{"build.toml": `[metadata]
-spec_version = "0.1.0"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1539,7 +1539,7 @@ from = "{{ steps.compile.outputs.path }}"
 		Title: "`from` is one reference to a step's outputs, with nothing around it.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]

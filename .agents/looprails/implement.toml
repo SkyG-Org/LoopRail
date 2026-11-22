@@ -6,7 +6,8 @@ description = "Implements a task in a checkout, lints it, runs every check and t
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/implement.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
 # With feedback, the work is taken as done and the coder only fixes what it names.
-# Checks or tests that still fail after 20 returns to the coder ask a person.
+# Checks or tests that still fail after 20 returns to the coder ask a person,
+# and so does a coder that stops and writes why to .tmp/task/blocked.md.
 # Nothing is committed or pushed.
 
 [inputs.static]
@@ -55,7 +56,7 @@ llm = [
 
 [[step.init]]
 kind = "shell"
-description = "Writes the task and feedback for the coder, clears old failures and the scratch folder, and records where the checkout starts."
+description = "Writes the task and feedback for the coder, clears old failures, the blocked file and the scratch folder, and records where the checkout starts."
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev task init {{ inputs.task }} --feedback {{ inputs.feedback }} > $LOOPRAIL_OUTPUTS"]
 
@@ -91,10 +92,21 @@ summary = {
   min_length = 1
 }
 
+# A coder whose task needs what it must not do alone, such as a change to the
+# file format that no LRP covers, writes why to .tmp/task/blocked.md and ends.
+# This gate then fails with no on_fail, so the run asks a person with its text.
+[[step.blocked]]
+kind = "shell-gate"
+description = "Fails, so a person is asked, when the coder stopped without implementing anything and wrote what it needs to .tmp/task/blocked.md."
+needs = ["code"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev task blocked"]
+accept_exit = [0]
+
 [[step.lint]]
 kind = "shell-gate"
 description = "Formats the code, then runs vet and staticcheck; a failure goes back to the coder before the checks run."
-needs = ["code"]
+needs = ["blocked"]
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev lint all"]
 accept_exit = [0]

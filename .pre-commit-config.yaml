@@ -13,6 +13,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: lrp
+        name: Format changes have an LRP and a spec version bump
+        entry: nix develop --command looprail-dev check lrp --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: go-format
         name: Go formatting
         entry: nix develop --command looprail-dev check go-format --staged

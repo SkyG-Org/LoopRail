@@ -17,6 +17,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>`                     |
 | `docs`        | Fails on a tracked Markdown file over 300 lines that is not on the check's list of files let off                   |
+| `lrp`         | Compares the checkout, untracked files included, with its merge-base with origin/main (origin/main itself during a merge), and passes on main. A change to the format, which is a change to `looprail.schema.json` other than its descriptions, to `internal/spec/since.go` other than its comments, or to the rule ids of a `docs/spec/rules/` group page, fails unless it adds a new LRP under `internal/spec/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. A bump with no new LRP fails too. It enforces the LRP rule in [AGENTS.md](../AGENTS.md#behaviour-you-must-not-break) |
 | `go-format`   | `gofmt -l`                                                                                                         |
 | `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                             |
 | `vet`         | `go vet ./...`                                                                                                     |
@@ -29,7 +30,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `web`         | `TestV2*` and `TestClassicPageIsUnchanged` in `internal/front/render`, `TestRenderV2*` in `internal/cli`: the `render --v2` scripts parse (`tsc`), the page draws no graph, the page's links land, the page works in headless Chromium (Line view, Setup view, step details, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, and the run bar's Pause, Resume and Kill), Setup never shows a key's value, and the classic page and the classic live page are byte for byte their goldens |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check and the implement loop's `task blocked` gate |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
