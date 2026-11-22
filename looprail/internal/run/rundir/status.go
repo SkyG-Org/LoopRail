@@ -75,8 +75,11 @@ func notes(s engine.StepState) []string {
 	if s.Outcome == engine.Limited {
 		out = append(out, "outcome: limited (the harness hit a usage limit; not a crash)")
 	}
-	if s.Outcome == engine.Rejected {
+	switch {
+	case s.Outcome == engine.Rejected && s.Status == engine.Passed:
 		out = append(out, "outcome: rejected (its rejection went on to its on_fail step; the run returns to it while max_loops allows)")
+	case s.Outcome == engine.Rejected:
+		out = append(out, "outcome: rejected (its verdict or exit was not accepted; not a crash)")
 	}
 	if s.Usage != nil {
 		if b, err := json.Marshal(s.Usage); err == nil {
