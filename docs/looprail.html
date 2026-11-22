@@ -2937,10 +2937,10 @@ looprail version</code></pre>
 <tr><td><code>exit</code></td><td>integer</td><td>The run&#39;s exit code.</td></tr>
 <tr><td><code>ms</code></td><td>integer</td><td>How long the run took, in milliseconds.</td></tr>
 <tr><td><code>steps</code></td><td>counts by name</td><td>How many steps of each kind the top-level file has.</td></tr>
-<tr><td><code>failed_kind</code></td><td>string</td><td>The kind of the step that failed the run.</td></tr>
-<tr><td><code>gate_rejects</code></td><td>integer</td><td>How many times a gate rejected.</td></tr>
-<tr><td><code>loops_used</code></td><td>integer</td><td>How many on_fail loops ran.</td></tr>
-<tr><td><code>loops_exhausted</code></td><td>boolean</td><td>Whether a loop ran out of max_loops.</td></tr>
+<tr><td><code>failed_kind</code></td><td>string</td><td>The kind of the step that failed the run, only when outcome is failed.</td></tr>
+<tr><td><code>gate_rejects</code></td><td>integer</td><td>How many times a gate rejected in this invocation, a gate that crashed not counting.</td></tr>
+<tr><td><code>loops_used</code></td><td>integer</td><td>How many on_fail loops ran in this invocation.</td></tr>
+<tr><td><code>loops_exhausted</code></td><td>boolean</td><td>Whether the run failed with a step that had used all its max_loops.</td></tr>
 <tr><td><code>questions</code></td><td>integer</td><td>How many questions a person answered.</td></tr>
 <tr><td><code>nested</code></td><td>integer</td><td>How many looprail steps the top-level file has.</td></tr>
 <tr><td><code>harnesses</code></td><td>list of names</td><td>The harnesses the file&#39;s agents start.</td></tr>
@@ -2980,7 +2980,7 @@ looprail version</code></pre>
 </thead>
 <tbody>
 <tr><td><code>scope</code></td><td>enum</td><td>project or global.</td></tr>
-<tr><td><code>harnesses</code></td><td>list of names</td><td>The harnesses install wrote files for.</td></tr>
+<tr><td><code>harnesses</code></td><td>list of names</td><td>The harnesses install wrote files for, or found already right.</td></tr>
 <tr><td><code>failed</code></td><td>integer</td><td>How many files it failed to write.</td></tr>
 </tbody>
 </table></div>
@@ -2988,8 +2988,9 @@ looprail version</code></pre>
 <ul>
 <li><strong><code>command</code>.</strong> The first argument when it is a command, <code>help</code> for <code>-h</code> and <code>--help</code>, <code>none</code> with no argument, and <code>unknown</code> for a word that is no command, never the word typed. For <code>spec</code>, <code>page</code> is the page name, <code>index</code>, <code>all</code>, <code>json</code>, or <code>unknown</code> for a page that does not exist.</li>
 <li><strong><code>run_end</code>.</strong> Only the top-level run sends it, so a looprail a step runs counts in <code>nested</code> and never sends its own. <code>via</code> is <code>mcp</code> for a <code>--std</code> run the MCP server started, and otherwise the front end the flags pick. <code>harnesses</code> holds each built-in harness&#39;s provider name, or <code>custom</code> for any other agent command.</li>
+<li><strong><code>run_end</code> counts.</strong> On <code>--continue</code>, <code>loops_used</code> and <code>gate_rejects</code> count only what this invocation ran, while <code>loops_exhausted</code> measures <code>max_loops</code> across every invocation, as the cap does. A gate rejects when its verdict or exit is not accepted, not when it crashes. <code>loops_exhausted</code> and <code>failed_kind</code> are set only when <code>outcome</code> is <code>failed</code>, so a passed, cancelled or interrupted run never has them.</li>
 <li><strong><code>mcp</code>.</strong> A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. <code>client</code> is the client&#39;s name lower-cased, cut to 40 characters, with every character outside <code>a</code>-<code>z</code>, <code>0</code>-<code>9</code>, <code>.</code>, <code>_</code> and <code>-</code> made <code>_</code>. <code>calls</code> and <code>errors</code> count by built-in tool name, one key <code>looprail_&lt;file&gt;</code> for every looprail&#39;s own tool, and <code>unknown</code> for a tool the server does not have. <code>pages</code> counts the spec pages read through <code>get_looprail_file_spec</code> and the <code>looprail://spec</code> resources, and <code>guide</code>, <code>migration</code> and <code>cli</code> (<code>get_looprail_cli</code> and <code>looprail://cli</code>), with <code>unknown</code> for a page the server does not have.</li>
-<li><strong><code>install</code>.</strong> <code>harnesses</code> is the harnesses whose files <code>install</code> wrote or found already right: <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code> and <code>pi</code>.</li>
+<li><strong><code>install</code>.</strong> <code>harnesses</code> names <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code> and <code>pi</code>.</li>
 <li><strong><code>error</code>.</strong> <code>where</code> is the command, <code>run</code>, <code>status</code> and <code>validate</code> among them, or the MCP tool. Run and <code>validate</code> send at most 10 <code>invalid_file</code> events for one file, one per rule.</li>
 </ul>
 <h3 id="telemetry-error-classes">Error classes</h3>
@@ -2998,7 +2999,7 @@ looprail version</code></pre>
 <tr><th>Class</th><th>When</th></tr>
 </thead>
 <tbody>
-<tr><td><code>invalid_invocation</code></td><td>A command, flag, argument, --set or inputs were wrong, or run had no terminal for its UI.</td></tr>
+<tr><td><code>invalid_invocation</code></td><td>A command, flag, argument, --set or inputs were wrong, the looprail file could not be read, or run had no terminal for its UI.</td></tr>
 <tr><td><code>invalid_file</code></td><td>run or validate found a looprail file not valid, with each spec rule it breaks in rule.</td></tr>
 <tr><td><code>harness_missing</code></td><td>A harness an agent step names did not start, so the run did not.</td></tr>
 <tr><td><code>model_refused</code></td><td>A harness does not offer the model an agent step asks for, so the run did not start.</td></tr>
@@ -3006,7 +3007,7 @@ looprail version</code></pre>
 <tr><td><code>mcp_tool_error</code></td><td>An MCP tool call failed, once per tool and session, with the tool in where.</td></tr>
 <tr><td><code>run_dir_unreadable</code></td><td>status could not find or read a run folder.</td></tr>
 <tr><td><code>panic</code></td><td>A command panicked.</td></tr>
-<tr><td><code>other</code></td><td>Any other error. No command records it yet.</td></tr>
+<tr><td><code>other</code></td><td>Any other error, such as run&#39;s front end failing to start.</td></tr>
 </tbody>
 </table></div>
 
@@ -9861,7 +9862,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, from 0. Absent for a step that does not run per item.</td></tr>
 <tr><td><code>loops</code></td><td>integer</td><td>How many times the step has run, counting the one in flight.</td></tr>
 <tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as <code>claude-agent-acp claude-opus-5-5</code>.</td></tr>
-<tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise.</td></tr>
+<tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise.</td></tr>
 <tr><td><code>output</code></td><td>string</td><td>One line on what the step produced.</td></tr>
 <tr><td><code>retry</code></td><td>integer</td><td>Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops.</td></tr>
 <tr><td><code>run_changes</code></td><td>object</td><td>The whole run&#39;s changes so far, those of its looprail steps included, on every step event once the run&#39;s agents changed or read anything. Each count only grows.</td></tr>

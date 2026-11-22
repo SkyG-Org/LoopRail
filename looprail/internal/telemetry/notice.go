@@ -18,7 +18,10 @@ func NoticeText() string {
 func (c *client) notice(w io.Writer) {
 	defer func() { _ = recover() }()
 	st := c.state()
-	if !st.On || !c.terminal(w) {
+	c.mu.Lock()
+	terminal := c.terminal
+	c.mu.Unlock()
+	if !st.On || !terminal(w) {
 		return
 	}
 	cfg, err := readConfig(st.dir)
@@ -53,11 +56,26 @@ func WaitForTest() {
 	}
 }
 
-// ResetForTest waits for the background sends, then forgets the version and
-// that Start ran, so the next test starts clean. Outside a test binary it
-// does nothing.
+// ResetForTest waits for the background sends, then forgets the version,
+// that Start ran and any SetTerminalForTest, so the next test starts clean.
+// Outside a test binary it does nothing.
 func ResetForTest() {
 	if testing.Testing() {
 		std.reset()
+		std.setTerminal(isTerminal)
 	}
+}
+
+// SetTerminalForTest makes Notice take a writer for a terminal when f says
+// so, until ResetForTest. Outside a test binary it does nothing.
+func SetTerminalForTest(f func(io.Writer) bool) {
+	if testing.Testing() {
+		std.setTerminal(f)
+	}
+}
+
+func (c *client) setTerminal(f func(io.Writer) bool) {
+	c.mu.Lock()
+	c.terminal = f
+	c.mu.Unlock()
 }

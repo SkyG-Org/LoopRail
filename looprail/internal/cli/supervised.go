@@ -21,6 +21,9 @@ import (
 // when the run is done. It unsets supervisor.EnvKillAfter, so the run's
 // steps, and runs they start, never inherit it. The context it returns
 // tells serverGone when the end of stdin or SIGTERM said the server went.
+// While the run goes it is the only SIGTERM handler, taking it from main's,
+// so it marks the server gone before it cancels the run; once stop is called,
+// SIGTERM has its default action again.
 func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
 	grace, err := time.ParseDuration(os.Getenv(supervisor.EnvKillAfter))
 	os.Unsetenv(supervisor.EnvKillAfter)
@@ -31,11 +34,13 @@ func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill f
 	ctx, cancel := context.WithCancel(context.WithValue(ctx, goneKey{}, gone))
 	done := make(chan struct{})
 	term := make(chan os.Signal, 1)
+	signal.Reset(syscall.SIGTERM)
 	signal.Notify(term, syscall.SIGTERM)
 	go func() {
 		select {
 		case <-term:
 			gone.Store(true)
+			cancel()
 		case <-done:
 		}
 	}()

@@ -151,6 +151,9 @@ type Report struct {
 	Questions int
 	// Stopped is set when a person answered a question with stop.
 	Stopped bool
+	// Before holds, by step name, the returns the checkpoint a continued run
+	// started from had counted, so this invocation's own are Returns less it.
+	Before map[string]int
 }
 
 type tracker struct {
@@ -158,8 +161,10 @@ type tracker struct {
 	stopped atomic.Bool
 }
 
-func (t *tracker) answered(q engine.Question, a engine.Answer) {
-	if slices.Contains(q.Choices, engine.ActionStop) && engine.IsStop(a.Value()) {
+// answered notes an answer that stops the run, to a failure or to a human
+// step alike.
+func (t *tracker) answered(a engine.Answer) {
+	if a.Stops() {
 		t.stopped.Store(true)
 	}
 }
@@ -301,6 +306,14 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	code := e.Run(ctx)
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps = true, resume != nil, ended.get()
+		if resume != nil {
+			rp.Before = map[string]int{}
+			for name, c := range resume.Checkpoint.Steps {
+				if c != nil && c.Returns > 0 {
+					rp.Before[name] = c.Returns
+				}
+			}
+		}
 	}
 	if code == 0 {
 		if err := rundir.RemoveCheckpoint(cfg.Dir); err != nil {
@@ -429,7 +442,7 @@ func (r recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, er
 	answer, err := r.a.Ask(ctx, q)
 	if err == nil {
 		r.rec.Answer(id, q, answer)
-		r.track.answered(q, answer)
+		r.track.answered(answer)
 	}
 	return answer, err
 }
