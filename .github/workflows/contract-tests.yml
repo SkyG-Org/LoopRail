@@ -2,11 +2,21 @@ name: contract-tests
 
 # Runs the ACP and HTTP contract tests against the latest release of each tool,
 # so a tool that changes its protocol becomes a ticket. Weekly and by hand only:
-# the tests need the network and should not gate pull requests.
+# the tests need the network and should not gate pull requests. A pull request
+# that changes this file runs only the attributes job.
 on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+    inputs:
+      tool:
+        description: The one tool to test, or all of them
+        type: choice
+        default: all
+        options: [all, claude, codex, grok, goose, pi, ollama, goinfer]
+  pull_request:
+    paths:
+      - .github/workflows/contract-tests.yml
 
 # The runners start under steam-run, which exports LD_PRELOAD (extest, 32-bit). Every
 # process then prints an ld.so error on stderr, which breaks tests that compare output.
@@ -26,13 +36,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Every nixpkgs-unstable attribute the contract job installs, on a
+  # GitHub-hosted runner, so one that leaves nixpkgs fails fast even when the
+  # self-hosted runner is down.
+  attributes:
+    if: github.event_name != 'workflow_dispatch' || inputs.tool == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - name: The attributes exist
+        run: |
+          for attr in nodejs curl goose-cli grok-build ollama; do
+            echo "$attr: $(nix eval --raw "$UNSTABLE#$attr.name")"
+          done
+
   contract:
     name: contract (${{ matrix.tool }})
+    if: github.event_name != 'pull_request'
     runs-on: [self-hosted, nixos]
     timeout-minutes: 30
     permissions:
       contents: read
       issues: write
+    # A job's if cannot read the matrix, so each step reads PICKED, which is
+    # false for the tools a dispatch with one tool leaves out.
+    env:
+      PICKED: ${{ !inputs.tool || inputs.tool == 'all' || inputs.tool == matrix.tool }}
     strategy:
       fail-fast: false
       matrix:
@@ -71,13 +101,16 @@ jobs:
             gguf_sha256: 74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        id: checkout
+        if: env.PICKED == 'true'
         with:
           persist-credentials: false
 
       # Each tool goes into tools/bin, which the test step puts first on PATH,
       # ahead of the dev shell's own claude-agent-acp and pi.
       - name: Install the latest ${{ matrix.tool }}
-        if: matrix.npm != '' || matrix.nix != ''
+        id: install
+        if: env.PICKED == 'true' && (matrix.npm != '' || matrix.nix != '')
         env:
           NPM_PACKAGES: ${{ matrix.npm }}
           NIX_PACKAGE: ${{ matrix.nix }}
@@ -99,7 +132,8 @@ jobs:
           ls -l "$tools/bin"
 
       - name: Start ollama and pull ${{ matrix.model }}
-        if: matrix.model != ''
+        id: ollama
+        if: env.PICKED == 'true' && matrix.model != ''
         env:
           MODEL: ${{ matrix.model }}
         run: |
@@ -115,14 +149,16 @@ jobs:
           "$RUNNER_TEMP/tools/bin/ollama" pull "$MODEL"
 
       - name: Restore the GGUF fixture
-        if: matrix.gguf != ''
+        id: gguf-cache
+        if: env.PICKED == 'true' && matrix.gguf != ''
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/models
           key: gguf-${{ matrix.gguf_sha256 }}
 
       - name: Fetch the GGUF fixture
-        if: matrix.gguf != ''
+        id: gguf
+        if: env.PICKED == 'true' && matrix.gguf != ''
         env:
           GGUF_URL: ${{ matrix.gguf }}
           GGUF_SHA256: ${{ matrix.gguf_sha256 }}
@@ -137,6 +173,8 @@ jobs:
           echo "LOOPRAIL_TEST_GOINFER_MODEL=$file" >> "$GITHUB_ENV"
 
       - name: Contract tests
+        id: test
+        if: env.PICKED == 'true'
         env:
           PACKAGES: ${{ matrix.packages }}
           RUN: ${{ matrix.run }}
@@ -150,35 +188,54 @@ jobs:
           ' 2>&1 | tee "$RUNNER_TEMP/contract.log"
 
       - name: Stop ollama
-        if: always() && matrix.model != ''
+        if: always() && env.PICKED == 'true' && matrix.model != ''
         run: |
           kill "$(cat "$RUNNER_TEMP/ollama.pid")" 2>/dev/null || true
           tail -n 50 "$RUNNER_TEMP/ollama.log" || true
 
-      # One open issue per tool: a new failure comments on it instead of
-      # opening another.
+      # One open issue per tool and kind of failure, found by its label through
+      # the issue list, which, unlike search, sees an issue opened a minute ago.
+      # A failure before the tests ran is a setup failure, not a protocol break.
       - name: Open or update the issue
-        if: failure()
+        if: failure() && env.PICKED == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           TOOL: ${{ matrix.tool }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          title="Contract test failed: $TOOL"
-          body="$RUNNER_TEMP/issue.md"
-          {
-            echo "The scheduled contract test for $TOOL failed: $RUN_URL"
-            echo
-            echo '```'
-            tail -n 80 "$RUNNER_TEMP/contract.log" 2>/dev/null || echo "The tests did not run; see the run's install step."
-            echo '```'
-          } > "$body"
-          gh() { nix shell "$UNSTABLE#gh" --command gh "$@"; }
-          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
-            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --body-file "$body"
-          else
-            gh issue create --title "$title" --body-file "$body"
-          fi
+          LOG: ${{ runner.temp }}/contract.log
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          OLLAMA: ${{ steps.ollama.outcome }}
+          GGUF_CACHE: ${{ steps.gguf-cache.outcome }}
+          GGUF: ${{ steps.gguf.outcome }}
+          TEST: ${{ steps.test.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { TOOL, RUN_URL, LOG } = process.env;
+            const label = 'contract-test';
+            const steps = { checkout: 'CHECKOUT', install: 'INSTALL', ollama: 'OLLAMA', 'GGUF restore': 'GGUF_CACHE', 'GGUF fetch': 'GGUF', test: 'TEST' };
+            const failed = Object.keys(steps).filter((step) => process.env[steps[step]] === 'failure');
+            const tested = failed.includes('test');
+            const title = tested ? `Contract test failed: ${TOOL}` : `Contract test setup failed: ${TOOL}`;
+            let body;
+            if (tested) {
+              const tail = fs.readFileSync(LOG, 'utf8').trimEnd().split('\n').slice(-80).join('\n');
+              body = `The scheduled contract test for ${TOOL} failed: ${RUN_URL}\n\n\`\`\`\n${tail}\n\`\`\`\n`;
+            } else {
+              const where = failed.length ? `the ${failed.join(', ')} step failed` : 'a step without an id failed';
+              body = `The scheduled contract job for ${TOOL} failed before its tests: ${where}, so the tests did not run. ${RUN_URL}\n`;
+            }
+            const { owner, repo } = context.repo;
+            try {
+              await github.rest.issues.createLabel({ owner, repo, name: label, color: 'd93f0b', description: 'A scheduled contract test failed' });
+            } catch (e) {
+              if (e.status !== 422) throw e;
+            }
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: label, per_page: 100 });
+            const issue = open.find((i) => !i.pull_request && i.title === title);
+            if (issue) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+            } else {
+              await github.rest.issues.create({ owner, repo, title, body, labels: [label] });
+            }
