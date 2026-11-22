@@ -19,7 +19,7 @@ import (
 func at(i int) *int { return &i }
 
 func TestSessionKeys(t *testing.T) {
-	run := []Place{{Step: "run", Item: at(0)}}
+	under := []Place{{Step: "run", Item: at(0)}}
 	cases := []struct {
 		name string
 		a, b string
@@ -30,13 +30,13 @@ func TestSessionKeys(t *testing.T) {
 		{"sibling items of a step differ", SessionKey("step", "coder", nil, "code", at(0)), SessionKey("step", "coder", nil, "code", at(1)), false},
 		{"two steps differ", SessionKey("step", "coder", nil, "code", nil), SessionKey("step", "coder", nil, "docs", nil), false},
 		{"other agents differ", SessionKey("step", "coder", nil, "code", nil), SessionKey("step", "fixer", nil, "code", nil), false},
-		{"a step under nested items differs per item", SessionKey("step", "coder", run, "code", nil), SessionKey("step", "coder", []Place{{Step: "run", Item: at(1)}}, "code", nil), false},
-		{"steps of one item share", SessionKey("item", "coder", run, "code", nil), SessionKey("item", "coder", run, "docs", nil), true},
-		{"sibling items differ", SessionKey("item", "coder", run, "code", nil), SessionKey("item", "coder", []Place{{Step: "run", Item: at(1)}}, "code", nil), false},
-		{"an item ignores a looprail step with no items", SessionKey("item", "coder", []Place{{Step: "outer"}, {Step: "run", Item: at(0)}}, "code", nil), SessionKey("item", "coder", run, "docs", nil), true},
-		{"a nested for_each item is its own", SessionKey("item", "coder", run, "code", at(2)), SessionKey("item", "coder", run, "code", at(3)), false},
-		{"item agents differ by name", SessionKey("item", "coder", run, "code", nil), SessionKey("item", "fixer", run, "code", nil), false},
-		{"a run agent is one session everywhere", SessionKey("run", "coder", run, "code", at(1)), SessionKey("run", "coder", nil, "docs", nil), true},
+		{"a step under nested items differs per item", SessionKey("step", "coder", under, "code", nil), SessionKey("step", "coder", []Place{{Step: "run", Item: at(1)}}, "code", nil), false},
+		{"steps of one item share", SessionKey("item", "coder", under, "code", nil), SessionKey("item", "coder", under, "docs", nil), true},
+		{"sibling items differ", SessionKey("item", "coder", under, "code", nil), SessionKey("item", "coder", []Place{{Step: "run", Item: at(1)}}, "code", nil), false},
+		{"an item ignores a looprail step with no items", SessionKey("item", "coder", []Place{{Step: "outer"}, {Step: "run", Item: at(0)}}, "code", nil), SessionKey("item", "coder", under, "docs", nil), true},
+		{"a nested for_each item is its own", SessionKey("item", "coder", under, "code", at(2)), SessionKey("item", "coder", under, "code", at(3)), false},
+		{"item agents differ by name", SessionKey("item", "coder", under, "code", nil), SessionKey("item", "fixer", under, "code", nil), false},
+		{"a run agent is one session everywhere", SessionKey("run", "coder", under, "code", at(1)), SessionKey("run", "coder", nil, "docs", nil), true},
 		{"run agents differ by name", SessionKey("run", "coder", nil, "code", nil), SessionKey("run", "fixer", nil, "code", nil), false},
 		{"lifetimes differ", SessionKey("run", "coder", nil, "code", nil), SessionKey("item", "coder", nil, "code", nil), false},
 	}
@@ -51,16 +51,22 @@ type fakeSession struct {
 	closed, killed, exited atomic.Bool
 	mu                     sync.Mutex
 	heard                  []string
+	tasks                  []*Task
+	onTalk                 func()
 }
 
 func (s *fakeSession) Close() error { s.closed.Store(true); return nil }
 func (s *fakeSession) Kill() error  { s.killed.Store(true); return nil }
 func (s *fakeSession) Exited() bool { return s.exited.Load() }
 
-func (s *fakeSession) Talk(_ context.Context, text string) (string, error) {
+func (s *fakeSession) Talk(_ context.Context, t *Task, text string) (string, error) {
+	if s.onTalk != nil {
+		s.onTalk()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.heard = append(s.heard, text)
+	s.tasks = append(s.tasks, t)
 	return fmt.Sprintf(" reply %d \n", len(s.heard)), nil
 }
 
@@ -478,6 +484,19 @@ func TestPoolRefusesAChildThatRedefinesAnAgent(t *testing.T) {
 	}
 	if err := p.Define(map[string]*spec.NamedAgent{"coder": agentOf(spec.LifetimeItem, "sonnet")}); err == nil {
 		t.Error("another llm was accepted")
+	}
+	for range 5 {
+		if err := p.Define(map[string]*spec.NamedAgent{"coder": agentOf(spec.LifetimeRun, "opus"), "a": agentOf(spec.LifetimeRun, ""), "b": agentOf(spec.LifetimeStep, ""), "c": agentOf(spec.LifetimeItem, "")}); err == nil {
+			t.Fatal("a conflicting child was accepted")
+		}
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		if p.agents[name] != nil {
+			t.Errorf("a rejected child left agent %s defined", name)
+		}
+	}
+	if err := p.Define(map[string]*spec.NamedAgent{"a": agentOf(spec.LifetimeStep, "")}); err != nil || p.agents["a"] == nil {
+		t.Errorf("a new agent after a rejected child: %v", err)
 	}
 }
 

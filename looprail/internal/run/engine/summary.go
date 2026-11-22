@@ -140,7 +140,7 @@ func (r *run) summarise(ctx context.Context, n, from *node, loop int, key, dir s
 	if err != nil {
 		return "", err
 	}
-	t := r.failureTask(from, loop, session)
+	t := r.failureTask(from, loop, nil, session)
 	defer t.Log.Close()
 	text, err := r.inPlace(ctx, key, func(fs FailureSession) (string, error) {
 		return fs.Summarise(ctx, t, n.step, failure)
@@ -161,9 +161,9 @@ func (r *run) summarise(ctx context.Context, n, from *node, loop int, key, dir s
 // agent step from, whose tokens count on from. Its Log writes to from's
 // loop, which the caller closes. loop is read on the engine's goroutine,
 // as from's may change meanwhile.
-func (r *run) failureTask(from *node, loop int, dir string) *Task {
+func (r *run) failureTask(from *node, loop int, item *int, dir string) *Task {
 	t := &Task{Step: from.step, File: r.e.File, Dir: dir, RunDir: r.e.RunDir, Output: io.Discard,
-		Log: r.log.Step(from.step.Name, loop, nil, nil)}
+		Log: r.log.Step(from.step.Name, loop, item, nil)}
 	t.Spent = func(s Spend) {
 		select {
 		case r.msgs <- msg{kind: msgSpent, n: from, unit: dir, spend: s}:
