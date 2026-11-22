@@ -1132,6 +1132,7 @@ details.fields > summary:focus-visible {
 <li><a href="#the-runs-folder">The runs folder</a></li>
 <li><a href="#what-a-run-folder-holds">What a run folder holds</a></li>
 <li><a href="#the-logs">The logs</a></li>
+<li><a href="#the-operator-folder">The operator folder</a></li>
 <li><a href="#checkpoints">Checkpoints</a></li>
 <li><a href="#listing-and-resuming-runs">Listing and resuming runs</a></li>
 <li><a href="#watching-a-run">Watching a run</a></li>
@@ -1797,6 +1798,7 @@ accept = &#34;clean&#34;</code></pre>
 <tr><td><a id="glossary-step-state"></a>Step state</td><td>Where a step is: <code>pending</code>, <code>running</code>, <code>passed</code>, <code>failed</code> or <code>skipped</code>. The <a href="#quickstart-run-it-as-a-program">quickstart</a> draws how a step moves between them.</td><td><a href="#protocol-events">Events</a></td></tr>
 <tr><td><a id="glossary-checkpoint"></a>Checkpoint</td><td>A run&#39;s record of what finished, kept in its run folder.</td><td><a href="#checkpoints">Checkpoints</a></td></tr>
 <tr><td><a id="glossary-resume"></a>Resume</td><td>Continuing a run that stopped, from its checkpoint: the steps that passed are not run again, with <code>looprail run --continue</code> or <code>looprail runs resume</code>.</td><td><a href="#listing-and-resuming-runs">Listing and resuming runs</a></td></tr>
+<tr><td><a id="glossary-operator"></a>Operator</td><td>One more agent in a run, which a file opts into: it writes a note after each step, investigates each failure question and recommends an answer, can propose a fix step, and reflects on the run. It proposes; a person decides.</td><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td></tr>
 <tr><td><a id="glossary-pause"></a>Pause</td><td>A person&#39;s hold on a whole run that is still going: its running steps finish, and no new one starts until they resume it. Nothing stops, so no checkpoint is needed. It is not an agent session left idle between steps.</td><td><a href="#in-a-browser">In a browser</a></td></tr>
 </tbody>
 </table></div>
@@ -2411,12 +2413,13 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><th>Path</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <a href="#glossary-for_each"><code>for_each</code></a> steps run over, the <a href="#glossary-limits">limits</a> in use, and <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run <a href="#glossary-pause">paused</a>. Replaced after every change.</td></tr>
+<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <a href="#glossary-for_each"><code>for_each</code></a> steps run over, the <a href="#glossary-limits">limits</a> in use, <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run <a href="#glossary-pause">paused</a>, and <a href="#the-operator-folder"><code>operator</code></a> for a run with an operator. Replaced after every change.</td></tr>
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
 <tr><td><code>control.json</code></td><td>A pause, resume or kill another process asks of the run, until the run&#39;s process takes it.</td></tr>
-<tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder.</td></tr>
+<tr><td><code>operator/</code></td><td>What the run&#39;s <a href="#glossary-operator">operator</a> writes, and nothing else does. <a href="#the-operator-folder">The operator folder</a> lays it out.</td></tr>
+<tr><td><code>previous/&lt;started&gt;/</code></td><td>The record of an earlier run in the same folder, its <code>operator/</code> included.</td></tr>
 </tbody>
 </table></div>
 <p>Each run of an agent step writes these into its <code>steps/&lt;step&gt;/&lt;loop&gt;/</code>:</p>
@@ -2441,6 +2444,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
     looprail/000001.jsonl      the run itself: step events, questions, answers
     code~0/000001.jsonl        a step run: &lt;step&gt;~&lt;loop&gt;
     review~1~3/000001.jsonl    a for_each item: &lt;step&gt;~&lt;loop&gt;~&lt;item&gt;
+    operator/000001.jsonl      the operator&#39;s records once the run ended
   0002/                        the next session, from --continue</code></pre>
 <ul>
 <li>A step&#39;s retries and its <a href="#glossary-failover">failover</a> write to the log of the same step run. A summary or fix session&#39;s records go to the log of the agent step whose session answers.</li>
@@ -2458,7 +2462,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <tr><td><code>seq</code></td><td>The record&#39;s place in the run folder, rising.</td></tr>
 <tr><td><code>at</code></td><td>When it was written, in UTC.</td></tr>
 <tr><td><code>session</code></td><td>Which start of the run wrote it: 1, 2, …</td></tr>
-<tr><td><code>source</code></td><td>Who it comes from: <code>looprail</code>, <code>agent</code>, <code>harness</code>, <code>shell</code>, <code>api</code>, <code>mcp</code> or <code>human</code>.</td></tr>
+<tr><td><code>source</code></td><td>Who it comes from: <code>looprail</code>, <code>agent</code>, <code>harness</code>, <code>shell</code>, <code>api</code>, <code>mcp</code>, <code>human</code> or <code>operator</code>.</td></tr>
 <tr><td><code>kind</code></td><td>What it is, from the next table.</td></tr>
 <tr><td><code>step</code></td><td>The step&#39;s name, <code>&#34;&#34;</code> for the run itself.</td></tr>
 <tr><td><code>loop</code></td><td>Which loop of the step.</td></tr>
@@ -2474,7 +2478,9 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 </thead>
 <tbody>
 <tr><td><code>step</code></td><td>A step event from looprail: its status, tokens and changes.</td></tr>
-<tr><td><code>question</code>, <code>answer</code></td><td>What looprail asked, and what a human answered.</td></tr>
+<tr><td><code>question</code>, <code>answer</code></td><td>What looprail asked, and what a human answered. A <code>question</code> with <code>revised</code> replaces the open one of the same <code>id</code>, such as when the operator&#39;s response or the choice <code>fix</code> reaches it.</td></tr>
+<tr><td><code>operator</code></td><td>One thing the operator did. <code>data.event</code> is <code>started</code>, <code>note</code>, <code>investigation</code>, <code>script</code>, <code>proposal</code>, <code>gave_up</code>, <code>reflect</code>, <code>failed</code>, or <code>fix</code> for a fix step a person ran, with <code>edited</code> when they changed it.</td></tr>
+<tr><td><code>resolution</code></td><td>How a failure question a person answered with <code>retry</code>, <code>skip</code>, <code>feedback</code> or <code>stop</code> was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again.</td></tr>
 <tr><td><code>thought</code>, <code>message</code></td><td>A piece of an agent&#39;s thinking or message.</td></tr>
 <tr><td><code>call</code>, <code>result</code></td><td>A call starting, and ending: an agent&#39;s tool, a shell command, an api request or an mcp tool.</td></tr>
 <tr><td><code>output</code></td><td>A piece of the output of a failed call.</td></tr>
@@ -2489,7 +2495,25 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li>A failed step&#39;s error ends with the path of the step run&#39;s log folder, such as <code>logs/0001/code~0</code> in the run folder.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-a-run-folder-holds"><span>Previous</span>What a run folder holds</a><a class="next" href="#checkpoints"><span>Next</span>Checkpoints</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-a-run-folder-holds"><span>Previous</span>What a run folder holds</a><a class="next" href="#the-operator-folder"><span>Next</span>The operator folder</a></nav>
+</section>
+<section id="the-operator-folder" data-title="The operator folder">
+<h2>The operator folder</h2>
+<p>A run with an operator gives it <code>operator/</code>, the only place it writes, as <a href="#format-lrp-0025-the-operator">LRP-0025</a> lays it out.</p>
+<pre role="figure" aria-label="text code"><code class="language-text">operator/
+  notes.md               a short note after each step, with the issues it saw
+  reflection.md          the reflection on the run, once asked for
+  answers/&lt;n&gt;.md         its answer to a person&#39;s question
+  proposals/&lt;n&gt;.toml     a fix step it proposed
+  scripts/               its analysis scripts, each run&#39;s input and result beside it
+  turns/&lt;n&gt;/             the transcript of each of its turns</code></pre>
+<ul>
+<li>Every thing it does is also an <code>operator</code> record in the run&#39;s own log. Once the run ended, an answer or a reflection goes to the <code>operator</code> producer of the latest session, so the checkpoint, <code>runs resume</code> and the open questions stay as they were.</li>
+<li><code>state.json</code>&#39;s <code>operator</code> holds its <code>state</code> (<code>running</code>, <code>stopped</code> once the run ended, <code>failed</code>, or <code>reflected</code>), the <code>error</code> it failed with, and its latest <code>note</code> on the run and <code>notes</code> on each step, cut to 300 characters.</li>
+<li>A run with no operator has no <code>operator/</code>, no <code>operator</code> in <code>state.json</code> and no <code>operator</code> records.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-logs"><span>Previous</span>The logs</a><a class="next" href="#checkpoints"><span>Next</span>Checkpoints</a></nav>
 </section>
 <section id="checkpoints" data-title="Checkpoints">
 <h2>Checkpoints</h2>
@@ -2518,7 +2542,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>--continue</code> and <code>--fresh</code> cannot be passed together.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-logs"><span>Previous</span>The logs</a><a class="next" href="#listing-and-resuming-runs"><span>Next</span>Listing and resuming runs</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-operator-folder"><span>Previous</span>The operator folder</a><a class="next" href="#listing-and-resuming-runs"><span>Next</span>Listing and resuming runs</a></nav>
 </section>
 <section id="listing-and-resuming-runs" data-title="Listing and resuming runs">
 <h2>Listing and resuming runs</h2>
@@ -10218,7 +10242,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
   &#34;id&#34;: &#34;q3&#34;,
   &#34;step&#34;: &#34;ci&#34;
 }</code></pre>
-<details class="fields"><summary>13 fields</summary>
+<details class="fields"><summary>34 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -10228,6 +10252,27 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>failure</code></td><td>object</td><td>Set when a step failed and asks whether to go on.</td></tr>
 <tr><td><code>failure.error</code></td><td>string</td><td>The step&#39;s error, without the output tail.</td></tr>
 <tr><td><code>failure.log</code></td><td>string</td><td>The absolute path of the failed step run&#39;s log folder, logs/&lt;session&gt;/&lt;step&gt;~&lt;loop&gt;[~&lt;item&gt;]/, whose records hold the failed command&#39;s whole output, the records of a failed api or mcp call, or the failed agent&#39;s thoughts, messages and tool calls.</td></tr>
+<tr><td><code>failure.operator</code></td><td>object</td><td>The run&#39;s operator&#39;s response once it investigated the failure, in the fixed sections of LRP-0025. It recommends; a person decides. Absent with no operator and before its response.</td></tr>
+<tr><td><code>failure.operator.access_missing</code></td><td>array</td><td>The access the operator did not have, one entry per request. Absent when it had all it needed, which shows as none.</td></tr>
+<tr><td><code>failure.operator.access_missing.what</code></td><td>string</td><td>What the operator could not reach.</td></tr>
+<tr><td><code>failure.operator.access_missing.why</code></td><td>string</td><td>Why it would have helped.</td></tr>
+<tr><td><code>failure.operator.confidence</code></td><td>string</td><td>How sure the operator is of the likely cause: high, medium or low.</td></tr>
+<tr><td><code>failure.operator.fix</code></td><td>object</td><td>A fix step the operator proposes, which the choice fix runs as the step fix-&lt;number&gt; of this run only. Absent when it proposes none.</td></tr>
+<tr><td><code>failure.operator.fix.brief</code></td><td>string</td><td>The brief an agent fix step runs. Absent for a shell fix step.</td></tr>
+<tr><td><code>failure.operator.fix.commands</code></td><td>array of string</td><td>The commands a shell fix step runs. Absent for an agent fix step.</td></tr>
+<tr><td><code>failure.operator.fix.description</code></td><td>string</td><td>What the fix step does.</td></tr>
+<tr><td><code>failure.operator.fix.kind</code></td><td>string</td><td>shell for a step that runs commands, agent for one that runs a brief.</td></tr>
+<tr><td><code>failure.operator.fix.number</code></td><td>integer</td><td>The proposal&#39;s number, as in operator/proposals/&lt;number&gt;.toml.</td></tr>
+<tr><td><code>failure.operator.likely_cause</code></td><td>string</td><td>The likely cause. Absent when the operator gave up.</td></tr>
+<tr><td><code>failure.operator.looked_at</code></td><td>array of string</td><td>What the operator looked at, when it gave up.</td></tr>
+<tr><td><code>failure.operator.recommended</code></td><td>object</td><td>The answer the operator recommends. Absent when it recommends none.</td></tr>
+<tr><td><code>failure.operator.recommended.choice</code></td><td>string</td><td>One of the question&#39;s choices.</td></tr>
+<tr><td><code>failure.operator.recommended.evidence</code></td><td>string</td><td>What the recommendation rests on, such as log lines.</td></tr>
+<tr><td><code>failure.operator.recommended.text</code></td><td>string</td><td>The feedback text to answer with. Absent when none.</td></tr>
+<tr><td><code>failure.operator.ruled_out</code></td><td>array of string</td><td>What the operator ruled out, when it gave up.</td></tr>
+<tr><td><code>failure.operator.verdict</code></td><td>string</td><td>answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved.</td></tr>
+<tr><td><code>failure.operator.what_happened</code></td><td>string</td><td>What happened, in the operator&#39;s words.</td></tr>
+<tr><td><code>failure.operator.would_help</code></td><td>array of string</td><td>What else would help find the cause.</td></tr>
 <tr><td><code>failure.output</code></td><td>string</td><td>The end of the failed command&#39;s output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command&#39;s.</td></tr>
 <tr><td><code>failure.reply</code></td><td>string</td><td>What the agent&#39;s live session answered the last ask. The question is asked again with it after each ask. Absent before any.</td></tr>
 <tr><td><code>failure.session_error</code></td><td>string</td><td>Why the last ask or feedback to the agent&#39;s live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked.</td></tr>
