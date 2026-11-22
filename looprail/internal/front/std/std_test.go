@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -231,6 +232,54 @@ func TestTheFirstStepEventListsEveryStepInOrder(t *testing.T) {
 	want := []string{"branch passed", "code passed", "ci pending", "merge pending", "ci running", "code/review running"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("events %q, want %q", got, want)
+	}
+}
+
+func TestAStepListedRunningStillSendsItsNextLoopAndTokens(t *testing.T) {
+	steps := []engine.StepState{
+		{Name: "code", Kind: "agent", Status: engine.Running, Loops: 1},
+		{Name: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10}},
+		{Name: "merge", Kind: "shell", Status: engine.Pending},
+	}
+	listing := []string{"code running 1 -", "ci running 1 10/0", "merge pending 0 -"}
+	cases := []struct {
+		name string
+		next engine.Event
+		want []string
+	}{
+		{"a new loop", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 2}, []string{"ci running 2 -"}},
+		{"new tokens", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10, Out: 5}}, []string{"ci running 1 10/5"}},
+		{"the same state", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10}}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			out := &lineLog{}
+			s := New(strings.NewReader(""), out)
+			s.Changed(engine.Event{Step: "code", Kind: "agent", Status: engine.Running, Loops: 1}, steps)
+			s.Changed(c.next, steps)
+
+			out.mu.Lock()
+			defer out.mu.Unlock()
+			var got []string
+			for _, line := range out.lines {
+				var ev struct {
+					Step, Status string
+					Loops        int
+					Tokens       *struct{ In, Out int }
+				}
+				if err := json.Unmarshal([]byte(line), &ev); err != nil {
+					t.Fatal(err)
+				}
+				tokens := "-"
+				if ev.Tokens != nil {
+					tokens = fmt.Sprintf("%d/%d", ev.Tokens.In, ev.Tokens.Out)
+				}
+				got = append(got, fmt.Sprintf("%s %s %d %s", ev.Step, ev.Status, ev.Loops, tokens))
+			}
+			if want := append(slices.Clone(listing), c.want...); !slices.Equal(got, want) {
+				t.Fatalf("events %q, want %q", got, want)
+			}
+		})
 	}
 }
 
