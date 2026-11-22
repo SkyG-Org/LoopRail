@@ -1,0 +1,444 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/google/jsonschema-go/jsonschema"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/install"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+)
+
+// helpSchemaVersion is the version of help --json's own shape. Its fields
+// are only ever added to, and a change that removes or renames one bumps it.
+const helpSchemaVersion = 1
+
+// argument is one positional argument of a command.
+type argument struct {
+	name     string
+	required bool
+	variadic bool
+	choices  []string
+	about    string
+}
+
+type exitCode struct {
+	code    int
+	meaning string
+}
+
+// commandDetail is what help --json says of a command beyond its help
+// text and its flag set: its arguments, the flags that go together, its
+// exit codes and the shape of its --json output.
+type commandDetail struct {
+	arguments []argument
+	// conflicts holds sets of flags of which a call passes at most one.
+	conflicts [][]string
+	// requires maps a flag to the flags it needs one of.
+	requires   map[string][]string
+	deprecated []string
+	exits      []exitCode
+	// output is the JSON Schema of what --json prints.
+	output func() (*jsonschema.Schema, error)
+}
+
+var (
+	exitsDone = []exitCode{
+		{0, "Done."},
+		{2, "The invocation was wrong, or a folder that exists could not be read."},
+	}
+	exitsQuiet = []exitCode{
+		{0, "Done, even on an error, which prints nothing."},
+		{2, "The invocation was wrong."},
+	}
+	exitsRun = []exitCode{
+		{0, "Every step passed or was skipped."},
+		{1, "A step failed and the file sent it nowhere else."},
+		{2, "The invocation or the file was wrong, or the run could not start."},
+	}
+)
+
+// commandDetails holds every command of commandGroups, by name.
+var commandDetails = map[string]commandDetail{
+	"run": {
+		arguments: []argument{
+			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
+			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
+		},
+		conflicts: [][]string{{"std", "web", "web2"}, {"continue", "fresh"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}, "force": {"continue"}, "redo": {"continue"}},
+		exits:     exitsRun,
+	},
+	"runs": {
+		exits:  exitsDone,
+		output: outputOf[[]runInfo],
+	},
+	"runs resume": {
+		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out."}},
+		exits: []exitCode{
+			exitsRun[0], exitsRun[1],
+			{2, "The invocation was wrong, no resumable run matched, or the run could not continue, as when its looprail changed without --force."},
+		},
+	},
+	"status": {
+		arguments: []argument{{name: "run", about: "A run folder, or the id of a run under --project. Needed when --dir is not given."}},
+		conflicts: [][]string{{"json", "watch", "web", "web2"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}},
+		exits: []exitCode{
+			{0, "Printed the run, or with --watch, --web or --web2, the run passed."},
+			{1, "With --watch, --web or --web2, the run failed or its process died."},
+			{2, "The invocation was wrong, or the run folder could not be read."},
+			{130, "Ctrl-C stopped watching. The run goes on."},
+		},
+		output: outputOf[statusReport],
+	},
+	"list": {
+		exits:  exitsDone,
+		output: outputOf[catalog.Listing],
+	},
+	"validate": {
+		arguments: []argument{{name: "looprail", required: true, about: "The looprail file to check, with every looprail it runs."}},
+		exits: []exitCode{
+			{0, "The file and every file it runs are valid."},
+			{2, "The file or a file it runs is not valid, or the invocation was wrong."},
+		},
+		output: outputOf[catalog.Validation],
+	},
+	"render": {
+		arguments: []argument{{name: "looprail", about: "A looprail file, or a folder of looprails. The project's .agents/looprails when left out."}},
+		conflicts: [][]string{{"raw", "out"}},
+		exits: []exitCode{
+			{0, "The page was written, printed or served. For a folder, at least one looprail rendered."},
+			{1, "The page could not be written, printed or served."},
+			{2, "The invocation was wrong, the looprail did not load, or no looprail of the folder rendered."},
+		},
+	},
+	"doctor": {
+		arguments: []argument{{name: "looprail", about: "The looprail whose harnesses and models to check. The harnesses on PATH when left out, which --set needs."}},
+		exits: []exitCode{
+			{0, "Every harness and model checked out."},
+			{1, "A harness or model failed."},
+			{2, "The invocation or the file was wrong."},
+		},
+		output: outputOf[doctorReport],
+	},
+	"spec": {
+		arguments: []argument{{name: "page", about: "A page of the format, such as kinds/api. The index when left out. Not with --all or --json."}},
+		conflicts: [][]string{{"json", "all"}},
+		exits: []exitCode{
+			{0, "Printed."},
+			{1, "It could not print."},
+			{2, "No such page, or the invocation was wrong."},
+		},
+		output: func() (*jsonschema.Schema, error) {
+			return &jsonschema.Schema{
+				Ref:         "https://json-schema.org/draft/2020-12/schema",
+				Description: "The looprail file format, as a JSON Schema.",
+			}, nil
+		},
+	},
+	"install": {
+		exits: []exitCode{
+			{0, "Every file was written or already right."},
+			{1, "A file could not be merged."},
+			{2, "The invocation was wrong."},
+		},
+		output: outputOf[install.Report],
+	},
+	"mcp": {
+		deprecated: []string{"max-concurrent-runs"},
+		exits: []exitCode{
+			{0, "Stdin ended."},
+			{1, "The session failed."},
+			{2, "The invocation was wrong."},
+		},
+	},
+	"statusline":         {exits: exitsQuiet},
+	"hook post-tool-use": {exits: exitsQuiet},
+	"telemetry": {
+		arguments: []argument{{name: "action", required: true, choices: []string{"off", "on", "status", "show"}, about: "off or on turns telemetry off or on, status says whether it is on and why, and show prints the queued events."}},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write its switch."},
+			{2, "The action or a flag was missing or wrong."},
+		},
+	},
+	"version": {exits: []exitCode{{0, "Printed."}}},
+}
+
+// The JSON help --json prints. Fields are only ever added.
+type (
+	helpDoc struct {
+		SchemaVersion int          `json:"schema_version"`
+		Version       string       `json:"version"`
+		SpecVersion   string       `json:"spec_version"`
+		Commands      []commandDoc `json:"commands"`
+	}
+
+	commandDoc struct {
+		Name        string        `json:"name"`
+		Group       string        `json:"group"`
+		Summary     string        `json:"summary"`
+		Description string        `json:"description"`
+		Usage       string        `json:"usage"`
+		Arguments   []argumentDoc `json:"arguments"`
+		Flags       []flagDoc     `json:"flags"`
+		ExitCodes   []exitDoc     `json:"exit_codes"`
+		// JSONOutput is the JSON Schema of what --json prints, and null for
+		// a command with no --json.
+		JSONOutput *jsonschema.Schema `json:"json_output"`
+	}
+
+	argumentDoc struct {
+		Name        string   `json:"name"`
+		Required    bool     `json:"required"`
+		Variadic    bool     `json:"variadic"`
+		Choices     []string `json:"choices"`
+		Description string   `json:"description"`
+	}
+
+	flagDoc struct {
+		Name string `json:"name"`
+		// Value is the value's type: bool, string or int.
+		Value string `json:"value"`
+		// ValueName names the value in the usage, and is empty for a bool.
+		ValueName string `json:"value_name"`
+		// ValueCount is how many arguments the flag takes after it: 0 for a
+		// bool, 2 for --set's step and settings, and 1 otherwise. Its
+		// first value may also follow an = in the flag itself.
+		ValueCount int `json:"value_count"`
+		// ValueNames names each of those arguments.
+		ValueNames    []string `json:"value_names"`
+		Repeatable    bool     `json:"repeatable"`
+		Default       any      `json:"default"`
+		Description   string   `json:"description"`
+		ConflictsWith []string `json:"conflicts_with"`
+		// Requires is the flags this one needs one of.
+		Requires   []string `json:"requires"`
+		Deprecated bool     `json:"deprecated"`
+	}
+
+	exitDoc struct {
+		Code    int    `json:"code"`
+		Meaning string `json:"meaning"`
+	}
+
+	helpError struct {
+		Error    string   `json:"error"`
+		Commands []string `json:"commands"`
+	}
+)
+
+// cutJSONFlag takes --json out of args, and says whether it was there.
+func cutJSONFlag(args []string) ([]string, bool) {
+	rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" || a == "-json" })
+	return rest, len(rest) < len(args)
+}
+
+// helpJSON prints every command, or the one args names, as JSON.
+func helpJSON(ctx context.Context, args []string, stdout io.Writer) int {
+	doc := helpDoc{SchemaVersion: helpSchemaVersion, Version: version, SpecVersion: spec.Version, Commands: []commandDoc{}}
+	name := strings.Join(args, " ")
+	for _, g := range commandGroups {
+		for _, c := range g.commands {
+			if name != "" && c.name != name {
+				continue
+			}
+			d, err := describeCommand(ctx, g.title, c)
+			if err != nil {
+				return printJSON(stdout, helpError{Error: err.Error(), Commands: commandNames()}, 1)
+			}
+			doc.Commands = append(doc.Commands, d)
+		}
+	}
+	if len(doc.Commands) == 0 {
+		return printJSON(stdout, helpError{Error: fmt.Sprintf("%q is not a command", name), Commands: commandNames()}, 2)
+	}
+	return printJSON(stdout, doc, 0)
+}
+
+func printJSON(w io.Writer, v any, code int) int {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	w.Write(append(b, '\n'))
+	return code
+}
+
+func commandNames() []string {
+	var out []string
+	for _, g := range commandGroups {
+		for _, c := range g.commands {
+			out = append(out, c.name)
+		}
+	}
+	return out
+}
+
+// flagSink is the output a command's flag set is made with to have --help
+// hand it the flag set instead of printing its help.
+type flagSink struct{ fs *flag.FlagSet }
+
+func (*flagSink) Write(p []byte) (int, error) { return len(p), nil }
+
+// commandFlags is the flag set the command name parses its arguments with,
+// or nil for a command with none. It runs the command with --help, which
+// every command stops at before it does anything.
+func commandFlags(ctx context.Context, name string) *flag.FlagSet {
+	if name == "version" {
+		return nil
+	}
+	sink := &flagSink{}
+	dispatch(ctx, append(strings.Fields(name), "--help"), strings.NewReader(""), io.Discard, sink, &telemetry.CommandEvent{})
+	return sink.fs
+}
+
+func describeCommand(ctx context.Context, group string, c command) (commandDoc, error) {
+	detail := commandDetails[c.name]
+	fs := commandFlags(ctx, c.name)
+	d := commandDoc{
+		Name:        c.name,
+		Group:       group,
+		Summary:     c.summary,
+		Description: c.about,
+		Usage:       usageLine(c, fs != nil && hasFlags(fs), lipgloss.NewStyle()),
+		Arguments:   []argumentDoc{},
+		Flags:       []flagDoc{},
+		ExitCodes:   []exitDoc{},
+	}
+	for _, a := range detail.arguments {
+		d.Arguments = append(d.Arguments, argumentDoc{Name: a.name, Required: a.required, Variadic: a.variadic, Choices: nonNil(a.choices), Description: a.about})
+	}
+	if fs != nil {
+		fs.VisitAll(func(f *flag.Flag) { d.Flags = append(d.Flags, describeFlag(f, detail)) })
+	}
+	for _, e := range detail.exits {
+		d.ExitCodes = append(d.ExitCodes, exitDoc{Code: e.code, Meaning: e.meaning})
+	}
+	if detail.output != nil {
+		s, err := detail.output()
+		if err != nil {
+			return d, fmt.Errorf("the --json output of %s: %w", c.name, err)
+		}
+		s.Schema = "https://json-schema.org/draft/2020-12/schema"
+		s.ID = "urn:looprail:json-output:" + strings.ReplaceAll(c.name, " ", "-")
+		d.JSONOutput = s
+	}
+	return d, nil
+}
+
+func describeFlag(f *flag.Flag, detail commandDetail) flagDoc {
+	valueName, text := flagUsage(f)
+	typ, def := flagValue(f)
+	names := []string{valueName}
+	switch {
+	case typ == "bool":
+		valueName, names = "", []string{}
+	case f.Name == setName:
+		names = strings.Fields(valueName)
+	}
+	conflicts := []string{}
+	for _, set := range detail.conflicts {
+		if slices.Contains(set, f.Name) {
+			for _, other := range set {
+				if other != f.Name {
+					conflicts = append(conflicts, "--"+other)
+				}
+			}
+		}
+	}
+	requires := []string{}
+	for _, r := range detail.requires[f.Name] {
+		requires = append(requires, "--"+r)
+	}
+	return flagDoc{
+		Name:          "--" + f.Name,
+		Value:         typ,
+		ValueName:     valueName,
+		ValueCount:    len(names),
+		ValueNames:    names,
+		Repeatable:    strings.Contains(f.Usage, "(repeatable)"),
+		Default:       def,
+		Description:   text,
+		ConflictsWith: conflicts,
+		Requires:      requires,
+		Deprecated:    slices.Contains(detail.deprecated, f.Name),
+	}
+}
+
+// flagValue is the type of f's value and its default.
+func flagValue(f *flag.Flag) (string, any) {
+	if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+		v, _ := strconv.ParseBool(f.DefValue)
+		return "bool", v
+	}
+	g, ok := f.Value.(flag.Getter)
+	if !ok {
+		return "string", f.DefValue
+	}
+	if _, ok := g.Get().(int); ok {
+		n, _ := strconv.Atoi(f.DefValue)
+		return "int", n
+	}
+	return "string", f.DefValue
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// loadErrorRef stands for catalog.LoadError, which holds itself, in the
+// schemas: each schema that uses it defines it under $defs.
+const loadErrorRef = "#/$defs/load_error"
+
+// outputOf is the JSON Schema of T as encoding/json writes it. Fields may
+// be added later, so it leaves additional properties open.
+func outputOf[T any]() (*jsonschema.Schema, error) {
+	ref := &jsonschema.Schema{Ref: loadErrorRef}
+	opts := &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+		reflect.TypeFor[[]catalog.LoadError](): {Type: "array", Items: ref},
+	}}
+	s, err := jsonschema.For[T](opts)
+	if err != nil {
+		return nil, err
+	}
+	if b, _ := json.Marshal(s); strings.Contains(string(b), loadErrorRef) {
+		le, err := jsonschema.For[catalog.LoadError](opts)
+		if err != nil {
+			return nil, err
+		}
+		s.Defs = map[string]*jsonschema.Schema{"load_error": le}
+	}
+	openProperties(s)
+	return s, nil
+}
+
+// openProperties drops every additionalProperties: false in s.
+func openProperties(s *jsonschema.Schema) {
+	if s == nil {
+		return
+	}
+	if a := s.AdditionalProperties; a != nil && a.Not != nil && reflect.ValueOf(*a.Not).IsZero() {
+		s.AdditionalProperties = nil
+	}
+	openProperties(s.AdditionalProperties)
+	openProperties(s.Items)
+	for _, p := range s.Properties {
+		openProperties(p)
+	}
+	for _, d := range s.Defs {
+		openProperties(d)
+	}
+}
