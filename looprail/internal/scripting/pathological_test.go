@@ -1,0 +1,38 @@
+package scripting
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func timeValidate(t *testing.T, name string, src []byte) {
+	t.Helper()
+	start := time.Now()
+	verr := Validate(name, src)
+	elapsed := time.Since(start)
+	if elapsed > 2*time.Second {
+		t.Errorf("%s: %d bytes took %s, want well under a second", name, len(src), elapsed)
+	}
+	t.Logf("%s: %d bytes in %s (err=%v)", name, len(src), elapsed, verr != nil)
+}
+
+func TestPathologicalSources(t *testing.T) {
+	const max = MaxSourceBytes
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"reassign", strings.Repeat("x = 1\n", max/6)},
+		{"undefined", strings.Repeat("foo\n", max/4)},
+		{"nested", "def main(input):\n    return " + strings.Repeat("(", 30000) + "1" + strings.Repeat(")", 30000) + "\n"},
+		{"longline", "def main(input):\n    return " + strings.Repeat("a", max-40) + "\n"},
+		{"funcs", strings.Repeat("def f(input):\n    return input\n", max/29)},
+	} {
+		src := tc.src
+		if len(src) > max {
+			src = src[:max]
+		}
+		timeValidate(t, tc.name, []byte(src))
+	}
+}
