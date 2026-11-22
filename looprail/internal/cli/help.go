@@ -98,7 +98,7 @@ func printUsage(w io.Writer) {
 			fmt.Fprintf(&b, "  %s  %s\n", s.name.Render(pad(c.name, width)), c.summary)
 		}
 	}
-	fmt.Fprintf(&b, "\nRun %s for a command's flags.\n", s.name.Render("looprail help <command>"))
+	fmt.Fprintf(&b, "\nRun %s for a command's flags, and %s for every command as JSON.\n", s.name.Render("looprail help <command>"), s.name.Render("looprail help --json"))
 	io.WriteString(w, b.String())
 }
 
@@ -111,6 +111,10 @@ func newFlags(name string, out io.Writer) *flag.FlagSet {
 	o := &flagOutput{w: out}
 	fs.SetOutput(o)
 	fs.Usage = func() {
+		if sink, ok := out.(*flagSink); ok {
+			sink.fs = fs
+			return
+		}
 		if o.failed {
 			fmt.Fprintf(out, "Run looprail help %s for its flags.\n", name)
 			return
@@ -141,19 +145,25 @@ func printCommandHelp(w io.Writer, name string, fs *flag.FlagSet) {
 	if c.about != "" {
 		fmt.Fprintf(&b, "\n%s\n", wrap(s, c.about))
 	}
-	line := "looprail " + c.name
-	if fs != nil && hasFlags(fs) {
-		line += " " + s.faint.Render("[flags]")
-	}
-	if c.args != "" {
-		line += " " + c.args
-	}
-	fmt.Fprintf(&b, "\n%s %s\n", s.heading.Render("Usage:"), line)
+	fmt.Fprintf(&b, "\n%s %s\n", s.heading.Render("Usage:"), usageLine(c, fs != nil && hasFlags(fs), s.faint))
 	if fs != nil && hasFlags(fs) {
 		fmt.Fprintf(&b, "\n%s\n", s.heading.Render("Flags"))
 		writeFlags(&b, s, fs)
 	}
 	io.WriteString(w, b.String())
+}
+
+// usageLine is c's usage, with faint drawing the [flags] it has when
+// flags is set.
+func usageLine(c command, flags bool, faint lipgloss.Style) string {
+	line := "looprail " + c.name
+	if flags {
+		line += " " + faint.Render("[flags]")
+	}
+	if c.args != "" {
+		line += " " + c.args
+	}
+	return line
 }
 
 func hasFlags(fs *flag.FlagSet) bool {
@@ -162,18 +172,13 @@ func hasFlags(fs *flag.FlagSet) bool {
 	return n > 0
 }
 
-// writeFlags lists fs's flags. A usage that starts with a `value` names the
-// flag's value and is left out of the text.
+// writeFlags lists fs's flags.
 func writeFlags(b *strings.Builder, s helpStyles, fs *flag.FlagSet) {
 	type row struct{ flag, value, text string }
 	var rows []row
 	width := 0
 	fs.VisitAll(func(f *flag.Flag) {
-		value, text := flag.UnquoteUsage(f)
-		if rest, ok := strings.CutPrefix(f.Usage, "`"); ok {
-			value, text, _ = strings.Cut(rest, "`")
-			text = strings.TrimSpace(text)
-		}
+		value, text := flagUsage(f)
 		if f.DefValue != "" && f.DefValue != "false" {
 			text += s.faint.Render(" (default " + f.DefValue + ")")
 		}
@@ -185,6 +190,17 @@ func writeFlags(b *strings.Builder, s helpStyles, fs *flag.FlagSet) {
 		gap := strings.Repeat(" ", width-len(r.flag)-len(r.value))
 		fmt.Fprintf(b, "  %s %s%s  %s\n", s.name.Render(r.flag), s.faint.Render(r.value), gap, r.text)
 	}
+}
+
+// flagUsage is the name of f's value and the text of its usage. A usage
+// that starts with a `value` names the value and is left out of the text.
+func flagUsage(f *flag.Flag) (value, text string) {
+	value, text = flag.UnquoteUsage(f)
+	if rest, ok := strings.CutPrefix(f.Usage, "`"); ok {
+		value, text, _ = strings.Cut(rest, "`")
+		text = strings.TrimSpace(text)
+	}
+	return value, text
 }
 
 // wrap fits text to the help's width. lipgloss pads every line to it, and
@@ -201,8 +217,12 @@ func pad(s string, width int) string {
 	return s + strings.Repeat(" ", width-len(s))
 }
 
-// helpCmd prints the overview, or the help of the command args name.
+// helpCmd prints the overview, or the help of the command args name. With
+// --json anywhere in args, it prints them as JSON instead.
 func helpCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if rest, asJSON := cutJSONFlag(args); asJSON {
+		return helpJSON(ctx, rest, stdout)
+	}
 	if len(args) == 0 {
 		printUsage(stdout)
 		return 0
