@@ -38,12 +38,6 @@ const LOG_TAIL = 30;
 const MAX_WIDGET_LINES = 16;
 const MAX_RUN_STEPS = 8;
 const LOOPRAILS_TTL_MS = 10_000;
-// LOADED marks the copy of this extension that runs in this process. With
-// both a project and a global install pi loads two copies, and keeps both:
-// the first claims it and the other steps aside, so nothing is registered,
-// drawn or told the model twice. It lives on globalThis because the two
-// copies are two modules.
-const LOADED = Symbol.for("looprail.pi.extension");
 
 type Tokens = { in: number; out: number; context?: number };
 
@@ -115,13 +109,17 @@ const ENDED = new Set(["passed", "failed", "cancelled", "interrupted"]);
 const ACTIVE = new Set(["running", "needs_input", "awaiting_inputs"]);
 
 export default function looprailExtension(pi: ExtensionAPI) {
-	const marks = globalThis as unknown as Record<symbol, unknown>;
-	if (marks[LOADED]) return;
-	marks[LOADED] = true;
+	// With both a project and a global install pi loads two copies of this
+	// extension, and keeps both. The first to register the server runs, and
+	// the other steps aside, so nothing is registered, drawn or told the
+	// model twice. pi lists the servers extensions registered in this load
+	// of its extensions only: every load, as the trust check's first pass,
+	// a reload or a new session, has its own, so each runs one copy.
+	if (pi.getMcpServers().some((s) => s.name === SERVER)) return;
 	try {
 		pi.registerMcpServer(SERVER, { command: "looprail", args: ["mcp"], exposure: "direct" });
 	} catch {
-		// An mcp.json entry of the same name registered it already.
+		// pi refuses a config it finds invalid: the rest still works.
 	}
 
 	const runs = new Map<string, Run>();
@@ -433,9 +431,6 @@ export default function looprailExtension(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", (_event, c) => {
-		// pi loads the extensions again after a shutdown, for /reload and for
-		// a new session: the copy it loads then claims the process.
-		marks[LOADED] = undefined;
 		if (ticker) clearInterval(ticker);
 		ticker = undefined;
 		for (const r of runs.values()) {

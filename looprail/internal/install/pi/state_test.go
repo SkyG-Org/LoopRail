@@ -76,6 +76,9 @@ const pi = {
 		if (servers.has(name)) throw new Error("MCP server " + JSON.stringify(name) + " is already registered by extension");
 		servers.add(name);
 	},
+	getMcpServers() {
+		return [...servers].map((name) => ({ name }));
+	},
 	registerCommand(name: string, command: unknown) {
 		record("registerCommand", { text: name });
 		if (!commands.has(name)) commands.set(name, command);
@@ -155,6 +158,13 @@ for (const s of scenario.steps) {
 			break;
 		case "start":
 			await fire("session_start", { type: "session_start", reason: "startup" });
+			break;
+		case "drop":
+			// pi throws a load of its extensions away with no shutdown, as
+			// after the first pass of its project trust check.
+			handlers = new Map();
+			commands = new Map();
+			servers.clear();
 			break;
 		case "reload":
 			// pi ends the session, loads its extensions again into a new
@@ -537,6 +547,33 @@ func TestExtensionStateLogic(t *testing.T) {
 				}
 				if n := r.count("sendMessage", "r1", "passed"); n != 1 {
 					t.Errorf("%d end messages, want 1: %+v", n, r.Events)
+				}
+			},
+		},
+		{
+			// pi's project trust check loads the global extensions once and
+			// throws that load away, with no shutdown, before the load that
+			// runs: a copy of that load still runs.
+			name: "a load thrown away",
+			build: func(s *scenario) {
+				s.state("r1", nil, 0).do("load").do("drop").do("load").do("load").do("start").tool("start_looprail", "r1", "running").tick()
+				s.state("r1", new(0), 0).tick().do("look")
+			},
+			check: func(t *testing.T, r driveResult) {
+				if n := r.count("registerMcpServer"); n != 2 {
+					t.Errorf("%d server registrations, want one in each load", n)
+				}
+				if n := r.count("registerCommand"); n != 2 {
+					t.Errorf("%d /looprail registrations, want one in each load", n)
+				}
+				if r.Intervals != 1 || r.Active != 1 {
+					t.Errorf("%d tickers started and %d running, want 1 and 1", r.Intervals, r.Active)
+				}
+				if n := r.count("sendMessage", "r1", "passed"); n != 1 {
+					t.Errorf("%d end messages, want 1: %+v", n, r.Events)
+				}
+				if got := r.last(t).Runs["r1"]; got != "passed" {
+					t.Errorf("r1 %q, want passed", got)
 				}
 			},
 		},
