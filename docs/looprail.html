@@ -1517,13 +1517,21 @@ details.fields > summary:focus-visible {
 <li><a href="#format-compatibility-lrp-0024">Compatibility (LRP-0024)</a></li>
 </ol>
 </li>
-<li><a href="#format-lrp-0025-step-timeouts-and-retries">LRP-0025: Step timeouts and retries</a>
+<li><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a>
 <ol class="sub">
 <li><a href="#format-motivation-lrp-0025">Motivation (LRP-0025)</a></li>
 <li><a href="#format-specification-lrp-0025">Specification (LRP-0025)</a></li>
 <li><a href="#format-examples-lrp-0025">Examples (LRP-0025)</a></li>
 <li><a href="#format-compatibility-lrp-0025">Compatibility (LRP-0025)</a></li>
-<li><a href="#format-open-questions-lrp-0025">Open questions (LRP-0025)</a></li>
+</ol>
+</li>
+<li><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0026">Motivation (LRP-0026)</a></li>
+<li><a href="#format-specification-lrp-0026">Specification (LRP-0026)</a></li>
+<li><a href="#format-examples-lrp-0026">Examples (LRP-0026)</a></li>
+<li><a href="#format-compatibility-lrp-0026">Compatibility (LRP-0026)</a></li>
+<li><a href="#format-open-questions-lrp-0026">Open questions (LRP-0026)</a></li>
 </ol>
 </li>
 <li><a href="#format-changelog">Changelog</a>
@@ -3344,7 +3352,8 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022: Failure</a></td><td><code>proposals/0022</code></td><td><code>looprail://spec/proposals/0022</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023: Limits</a></td><td><code>proposals/0023</code></td><td><code>looprail://spec/proposals/0023</code></td><td>An implemented feature proposal, since 0.1.0.</td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024: Outputs of a looprail</a></td><td><code>proposals/0024</code></td><td><code>looprail://spec/proposals/0024</code></td><td>An implemented feature proposal, since 0.2.0.</td></tr>
-<tr><td><a href="#format-lrp-0025-step-timeouts-and-retries">LRP-0025: Step timeouts and retries</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>A draft feature proposal.</td></tr>
+<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025: The operator</a></td><td><code>proposals/0025</code></td><td><code>looprail://spec/proposals/0025</code></td><td>A draft feature proposal.</td></tr>
+<tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a></td><td><code>proposals/0026</code></td><td><code>looprail://spec/proposals/0026</code></td><td>A draft feature proposal.</td></tr>
 <tr><td><a href="#format-changelog">Changelog</a></td><td><code>changelog</code></td><td><code>looprail://spec/changelog</code></td><td>The LRPs each version of the spec implemented, the newest first.</td></tr>
 </tbody>
 </table></div>
@@ -7813,7 +7822,8 @@ brief = &#34;briefs/missing.md&#34;</code></pre>
 <tr><td><a href="#format-lrp-0022-failure">LRP-0022</a></td><td>Failure</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0022</code></td></tr>
 <tr><td><a href="#format-lrp-0023-limits">LRP-0023</a></td><td>Limits</td><td>implemented</td><td>feature</td><td>0.1.0</td><td><code>proposals/0023</code></td></tr>
 <tr><td><a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a></td><td>Outputs of a looprail</td><td>implemented</td><td>feature</td><td>0.2.0</td><td><code>proposals/0024</code></td></tr>
-<tr><td><a href="#format-lrp-0025-step-timeouts-and-retries">LRP-0025</a></td><td>Step timeouts and retries</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0025</code></td></tr>
+<tr><td><a href="#format-lrp-0025-the-operator">LRP-0025</a></td><td>The operator</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0025</code></td></tr>
+<tr><td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026</a></td><td>Step timeouts and retries</td><td>draft</td><td>feature</td><td></td><td><code>proposals/0026</code></td></tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -9012,10 +9022,10 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <h3 id="format-compatibility-lrp-0024">Compatibility (LRP-0024)</h3>
 <p>Adds a field and changes the meaning of no 0.1.0 file.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0023-limits"><span>Previous</span>LRP-0023: Limits</a><a class="next" href="#format-lrp-0025-step-timeouts-and-retries"><span>Next</span>LRP-0025: Step timeouts and retries</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0023-limits"><span>Previous</span>LRP-0023: Limits</a><a class="next" href="#format-lrp-0025-the-operator"><span>Next</span>LRP-0025: The operator</a></nav>
 </section>
-<section id="format-lrp-0025-step-timeouts-and-retries" data-title="LRP-0025: Step timeouts and retries">
-<h2>LRP-0025: Step timeouts and retries</h2>
+<section id="format-lrp-0025-the-operator" data-title="LRP-0025: The operator">
+<h2>LRP-0025: The operator</h2>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Field</th><th>Value</th></tr>
@@ -9025,15 +9035,168 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
 <tr><td>Status</td><td>draft</td></tr>
 <tr><td>Type</td><td>feature</td></tr>
-<tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0025-step-timeouts-and-retries.md</code></td></tr>
+<tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0025-operator.md</code></td></tr>
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0025">Motivation (LRP-0025)</h3>
+<p>When a step fails and nothing in the file handles it, the run asks a person a question: the error, the end of the log, a short summary, and the choices <code>retry</code>, <code>skip</code>, <code>stop</code>, <code>feedback</code> and <code>ask</code>. The slow part is the gap before the answer. Most of that gap is diagnosis: opening the run folder, reading the logs, working out whether the failure is the step&#39;s fault or the loop&#39;s. While the run goes, &#34;what is going on?&#34;, &#34;is a step stuck?&#34; and &#34;why is it slow?&#34; have the same cost. When the run ends, nothing looks back at it to say how the loop could be faster or more reliable.</p>
+<p>An operator is one more agent in a run that does that work. It watches the run, writes a short note after each step, investigates each failure, recommends an answer, can propose a fix as a new step, answers a person&#39;s questions, and reflects on the loop when the run ends. It proposes; a person decides. It never answers a question, cancels or resumes on its own.</p>
+<p>The goal it is measured on is time to resolution: from a failure question being posted to the run moving again.</p>
+<h3 id="format-specification-lrp-0025">Specification (LRP-0025)</h3>
+<h4 id="format-the-operator-table-lrp-0025">The <code>[operator]</code> table (LRP-0025)</h4>
+<p>A file opts in with a top-level <code>[operator]</code> table. A file without it has no operator.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>enabled</code></td><td>bool</td><td></td><td>Off turns the operator off for this file. On when the table is present and the field is left out.</td></tr>
+<tr><td><code>agent</code></td><td>agent</td><td>yes</td><td>Harness and model, in the shape of a step&#39;s <code>agent</code>: an inline agent or <code>{ name = &#34;&lt;name&gt;&#34; }</code> for a named agent.</td></tr>
+<tr><td><code>brief</code></td><td>string</td><td></td><td>A brief file next to the looprail. Its text is added to the default brief that ships with looprail; it does not replace it.</td></tr>
+<tr><td><code>stuck_after</code></td><td>duration</td><td></td><td>How long a running step may go without an event before the operator checks on it. <code>30m</code> when unset.</td></tr>
+<tr><td><code>budget</code></td><td>budget</td><td></td><td>Caps on one turn of the operator, in the fields below.</td></tr>
+</tbody>
+</table></div>
+<p>##### Operator budget fields (LRP-0025)</p>
+<p>Written as <code>[operator.budget]</code>.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>max_turn_seconds</code></td><td>int</td><td></td><td>Wall time for one investigation, answer or reflection. 300 when unset.</td></tr>
+<tr><td><code>max_tokens_per_investigation</code></td><td>int</td><td></td><td>Tokens one investigation may spend. 200000 when unset.</td></tr>
+</tbody>
+</table></div>
+<p>Nothing is added to a step. There are no tiers, no per-step access lists, no per-step opt-outs and no list of events to react to: the operator sees every step the same way and every event wakes it.</p>
+<h4 id="format-how-the-operator-runs-lrp-0025">How the operator runs (LRP-0025)</h4>
+<ul>
+<li>It is declared like a step&#39;s agent and runs like one: in the run&#39;s working folder, with the run&#39;s environment. It differs from a step in three ways: it is not in the step order, it has its own slot, and it writes only to its own folder.</li>
+<li>It takes a slot of its own limit key, <code>operator</code>, one per run. It takes none of the agent slots the steps share, and its tokens are not added to the run&#39;s totals or limits.</li>
+<li>Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, the operator&#39;s <code>give_up</code> is called for it with what it has so far.</li>
+<li>It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run&#39;s events; it does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.</li>
+<li>It takes one turn at a time. Events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.</li>
+<li>It is not a step and has no <code>on_fail</code>. When it fails, the run writes one <code>operator.failed</code> event, the status shows it, and the failure question stands as it does today. It never investigates the failure of a fix step it proposed, and one operator covers a run and every looprail step in it: a child looprail starts none of its own.</li>
+<li>Secrets are handled as today: <code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything the run writes, so from everything the operator reads.</li>
+</ul>
+<h4 id="format-what-it-does-on-each-event-lrp-0025">What it does on each event (LRP-0025)</h4>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Event</th><th>What the operator does</th></tr>
+</thead>
+<tbody>
+<tr><td>run started</td><td>Reads the file and briefs. Writes a &#34;run started&#34; note.</td></tr>
+<tr><td>step ended</td><td>Reads the step&#39;s log. Writes one short paragraph and a list of issues it saw to <code>operator/notes.md</code>, and emits <code>operator.note</code> with the step&#39;s name. Status shows the note on the step&#39;s line, up to 300 characters. No note when a step starts.</td></tr>
+<tr><td>failure question posted</td><td>Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question.</td></tr>
+<tr><td>step outcome <code>limited</code></td><td>Writes a note with the reset time and recommends resume once it has passed.</td></tr>
+<tr><td>no event for <code>stuck_after</code></td><td>Checks capacity and the log tail. Writes a note if the step is stuck. It never cancels.</td></tr>
+<tr><td>a person asks a question</td><td>Answers from status, notes and logs.</td></tr>
+<tr><td>run ended</td><td>Writes a final note. A reflection becomes available.</td></tr>
+</tbody>
+</table></div>
+<p>&#34;Stuck&#34; is judged from the live run only: time since the step&#39;s last event, whether it waits for a slot, whether its agent session is idle or still producing output, and the log tail. No history is kept across runs; run folders are pruned as today.</p>
+<h4 id="format-fix-steps-lrp-0025">Fix steps (LRP-0025)</h4>
+<ul>
+<li><code>propose.fix_step</code> writes <code>operator/proposals/&lt;n&gt;.toml</code>: a <code>shell</code> step with its commands or an <code>agent</code> step with its brief, and a description. The open question gains the choice <code>fix</code>, and the full command or brief is part of the question.</li>
+<li>Answering <code>fix</code> adds a step <code>fix-&lt;n&gt;</code> to this run only. It is written to <code>state.json</code> and <code>events.jsonl</code> and gets its own log folder. The file is unchanged, so the checkpoint stays valid. Answering <code>fix</code> with text runs an edited version: the text replaces the command or brief, and the run records it as edited by a person.</li>
+<li>The fix step runs like any step: same working folder, same environment. If it passes, the failure question is asked again with <code>retry</code> recommended, and a person answers it; nothing retries on its own. If it fails, the person gets its log, and the operator does not investigate it.</li>
+</ul>
+<h4 id="format-reflection-lrp-0025">Reflection (LRP-0025)</h4>
+<ul>
+<li>On any ended run whose folder still exists, <code>looprail reflect &lt;run&gt;</code> and the MCP tool <code>reflect</code> run one turn of the operator over its notes and the run folder.</li>
+<li>It writes <code>operator/reflection.md</code> and returns it: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, proposed edits to the file and briefs as a diff, and which fix steps of this run to promote into the file. Fix steps are proposed for promotion only here.</li>
+<li>It needs no git and opens no pull request. A loop change always means a new run, since a resume is refused when the file changed, and the reflection says so.</li>
+</ul>
+<h4 id="format-asking-the-operator-lrp-0025">Asking the operator (LRP-0025)</h4>
+<p><code>looprail ask &lt;run&gt; &#34;&lt;question&gt;&#34;</code> and the MCP tool <code>ask_operator</code> put a question to the operator of a running or ended run. The answer is written to <code>operator/answers/&lt;n&gt;.md</code> and returned. Each run mode (the TUI, the web page, and <code>--std</code> with the MCP server) shows the notes, the response to a failure, the <code>fix</code> choice, the question and the reflection in its own way; the files in the run folder are the one source.</p>
+<h4 id="format-tools-lrp-0025">Tools (LRP-0025)</h4>
+<p>The operator gets every tool below; a file cannot narrow the list. Every result is capped in size: a tool returns a page, never a whole file. It has no shell. <code>read</code> tools read the run or the working folder, <code>own</code> tools write only inside <code>operator/</code>, and <code>propose</code> tools attach something to the run for a person to see.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Tool</th><th>Kind</th><th>Returns</th></tr>
+</thead>
+<tbody>
+<tr><td><code>run.status</code>, <code>run.events</code>, <code>run.question</code>, <code>run.capacity</code>, <code>run.inputs</code>, <code>run.outputs</code>, <code>run.file</code>, <code>run.brief</code></td><td>read</td><td>The run&#39;s state and steps, its events, the open question, slots in use, inputs as recorded, a step&#39;s outputs, the file as loaded, a step&#39;s brief.</td></tr>
+<tr><td><code>log.read</code>, <code>log.search</code>, <code>log.summary</code>, <code>log.fix</code></td><td>read</td><td>Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step&#39;s log.</td></tr>
+<tr><td><code>repo.list</code>, <code>repo.read</code></td><td>read</td><td>Files under a path; a file&#39;s lines by range.</td></tr>
+<tr><td><code>repo.git_status</code>, <code>repo.git_log</code>, <code>repo.git_diff</code></td><td>read</td><td>Only when the working folder is a git repo; absent otherwise, and the brief says so. Nothing that changes the repo.</td></tr>
+<tr><td><code>session.transcript</code></td><td>read</td><td>What a step&#39;s agent said and did, from the harness&#39;s transcript.</td></tr>
+<tr><td><code>notes.read</code>, <code>notes.write</code></td><td>own</td><td>The notes so far; append a note for a step.</td></tr>
+<tr><td><code>script.write</code>, <code>script.run</code>, <code>script.list</code></td><td>own</td><td>Validate and save a script to <code>operator/scripts/&lt;name&gt;.star</code>; run it with a JSON input; list scripts and their past runs.</td></tr>
+<tr><td><code>propose.answer</code></td><td>propose</td><td>Marks one of the question&#39;s choices as recommended, with feedback text and evidence.</td></tr>
+<tr><td><code>propose.fix_step</code></td><td>propose</td><td>Writes a proposal and adds the <code>fix</code> choice.</td></tr>
+<tr><td><code>propose.loop_change</code></td><td>propose</td><td>In a reflection only: a diff and its reason.</td></tr>
+<tr><td><code>request_access</code></td><td>propose</td><td>One line in the response&#39;s &#34;access I did not have&#34;. The section always appears, &#34;none&#34; when empty.</td></tr>
+<tr><td><code>give_up</code></td><td>propose</td><td>Ends an investigation as &#34;no answer&#34;: what it looked at, ruled out, and what would help. Not counted as resolved.</td></tr>
+<tr><td><code>respond</code></td><td>propose</td><td>Ends an investigation or answer with the fixed sections.</td></tr>
+</tbody>
+</table></div>
+<h4 id="format-analysis-in-a-sandbox-lrp-0025">Analysis in a sandbox (LRP-0025)</h4>
+<p>For analysis of what it collected, the operator writes Starlark scripts and runs them. The engine is a copy of <code>safeg/scripting</code> from safety-harness: no modules are registered, the script sees only the language&#39;s built-ins, and the data arrives as the one argument of <code>main(input)</code>. A script can reach no file, network or clock. <code>script.write</code> validates first and returns problems with line and column. <code>script.run</code> runs in looprail&#39;s process under the engine&#39;s limits (2 seconds, 10 million steps, 1 MiB of output, 64 KiB of prints) and records the input and result next to the script.</p>
+<h4 id="format-on-the-record-lrp-0025">On the record (LRP-0025)</h4>
+<p>Everything the operator does is an event in <code>events.jsonl</code>: <code>operator.started</code>, <code>operator.note</code>, <code>operator.investigation</code> with tokens, time and verdict, <code>operator.script</code>, <code>operator.proposal</code>, <code>operator.gave_up</code>, <code>operator.reflect</code> and <code>operator.failed</code>. Its transcripts are under <code>operator/turns/&lt;n&gt;/</code>. Status marks text the operator wrote. Two times are recorded per failure, from the question being posted to the answer, and from the failure to the run moving again, with whether the recommended answer was the one given.</p>
+<h3 id="format-examples-lrp-0025">Examples (LRP-0025)</h3>
+<p>The spec&#39;s <code>change</code> example with an operator. The steps do not change.</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;change&#34;
+description = &#34;One change, coded, reviewed and fixed.&#34;
+
+[inputs.static]
+issue = { type = &#34;int&#34;, description = &#34;The issue.&#34;, min = 1 }
+
+[operator]
+agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }
+brief = &#34;briefs/operator.md&#34;
+stuck_after = &#34;30m&#34;
+
+[operator.budget]
+max_turn_seconds = 300
+max_tokens_per_investigation = 200000
+
+[[step.code]]
+kind = &#34;agent&#34;
+description = &#34;An agent fixes the issue.&#34;
+agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;opus&#34; }
+brief = &#34;briefs/code.md&#34;
+
+[[step.test]]
+kind = &#34;shell-gate&#34;
+description = &#34;Passes when the tests pass.&#34;
+needs = [&#34;code&#34;]
+run = [&#34;make test&#34;]
+accept_exit = [0]
+on_fail = &#34;code&#34;
+max_loops = 2</code></pre>
+<p>When <code>test</code> fails twice and the run asks a person, the operator reads the test log, finds a fixture that was never copied, and attaches to the question: what happened, the likely cause, <code>retry</code> as the recommended answer, and a fix step <code>cp testdata/fixture.json .tmp/</code> as the choice <code>fix</code>. The person answers <code>fix</code>, then <code>retry</code>.</p>
+<p><code>briefs/operator.md</code>, added to the default brief:</p>
+<pre role="figure" aria-label="Markdown code"><code class="language-markdown">This repo&#39;s tests need the fixtures in testdata/. A test that cannot find one
+is a setup problem, not a code problem.</code></pre>
+<h3 id="format-compatibility-lrp-0025">Compatibility (LRP-0025)</h3>
+<p>Adds a top-level table and changes the meaning of no 0.2.0 file. A file without <code>[operator]</code> runs exactly as before. A file with it fails to load on a looprail older than the version that implements this LRP, naming the field, as any newer field does.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#format-lrp-0026-step-timeouts-and-retries"><span>Next</span>LRP-0026: Step timeouts and retries</a></nav>
+</section>
+<section id="format-lrp-0026-step-timeouts-and-retries" data-title="LRP-0026: Step timeouts and retries">
+<h2>LRP-0026: Step timeouts and retries</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Field</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>LRP</td><td>0026</td></tr>
+<tr><td>Author</td><td>Ariel Sosnovsky</td></tr>
+<tr><td>Status</td><td>draft</td></tr>
+<tr><td>Type</td><td>feature</td></tr>
+<tr><td>Source</td><td><code>looprail/internal/spec/lrp/proposals/0026-step-timeouts-and-retries.md</code></td></tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0026">Motivation (LRP-0026)</h3>
 <p>A shell step whose command hangs, on a lock, a prompt or a network that never answers, holds its slot and the run for good: nothing in the format caps how long a command may take, and a stopped run kills it with SIGKILL at once, with no chance to clean up. An api step has the same gap, and its one request fails on the first dropped connection or 503.</p>
 <p>The only retry the format has today goes through failure. <code>on_fail</code> naming the step itself with <code>max_loops</code> reruns it, but each rerun is a loop that <code>steps.&lt;name&gt;.loops</code> counts, and <code>failover</code> asks a person once the loops run out. <code>max_retries</code> (<a href="#format-lrp-0022-failure">LRP-0022</a>) is not a retry of the step either: it is how many times a person may answer <code>retry</code> per loop. A flaky test or a rate-limited call needs a plain, bounded retry inside one run of the step, with a pause between attempts, that neither counts as a loop nor asks anyone.</p>
 <p>This LRP adds <code>timeout</code>, <code>retries</code> and <code>retry_delay</code> to <code>shell</code>, <code>shell-gate</code> and <code>api</code> steps, says how a timed-out process group is stopped, and keeps the retry loop apart from <code>on_fail</code>, <code>max_loops</code> and <code>max_retries</code>. It is a feature: it adds optional fields, and every file that loads today loads and means the same.</p>
-<h3 id="format-specification-lrp-0025">Specification (LRP-0025)</h3>
-<h4 id="format-fields-lrp-0025">Fields (LRP-0025)</h4>
+<h3 id="format-specification-lrp-0026">Specification (LRP-0026)</h3>
+<h4 id="format-fields-lrp-0026">Fields (LRP-0026)</h4>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Field</th><th>Type</th><th>Default</th><th>Range</th><th>Kinds</th></tr>
@@ -9045,14 +9208,14 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 </tbody>
 </table></div>
 <p>A duration is written as <code>idle_limit</code> is (<a href="#format-lrp-0007-agent-steps">LRP-0007</a>): a number and a unit, or several, as <code>30s</code>, <code>5m</code> or <code>1h30m</code>, with the units <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code> and <code>h</code>. Unlike <code>idle_limit</code>, these fields do not take <code>unlimited</code>: a field left unset already means no limit.</p>
-<h4 id="format-load-rules-lrp-0025">Load rules (LRP-0025)</h4>
+<h4 id="format-load-rules-lrp-0026">Load rules (LRP-0026)</h4>
 <ul>
 <li><code>timeout</code> that is not a duration fails, naming the value. One that is zero, as <code>0s</code> or <code>0m</code>, fails too: a step with no timeout leaves the field unset.</li>
 <li><code>retries</code> below 0 or above 100 fails, naming the value.</li>
 <li><code>retry_delay</code> that is not a duration, or is zero, fails, naming the value. <code>retry_delay</code> with <code>retries</code> unset or 0 fails: there is no retry to pause before.</li>
 <li>Any of the three fields on a step of another kind fails, naming the field, by the rule that a step may not set a field its kind does not have (<a href="#format-lrp-0006-steps">LRP-0006</a>). So <code>retries</code> on an <code>agent</code> step fails, and so does <code>timeout</code> on an <code>agent</code>, <code>agent-gate</code>, <code>decision-model</code>, <code>human</code>, <code>mcp</code> or <code>looprail</code> step. An agent step keeps <code>idle_limit</code> for how long it may wait on its harness.</li>
 </ul>
-<h4 id="format-timeouts-lrp-0025">Timeouts (LRP-0025)</h4>
+<h4 id="format-timeouts-lrp-0026">Timeouts (LRP-0026)</h4>
 <ul>
 <li><code>timeout</code> caps one attempt of the step, measured from when the attempt starts, after the step took its slot. For a <code>shell</code> or <code>shell-gate</code> step it covers every entry of <code>run</code> together, not each entry on its own. For an <code>api</code> step it covers the whole request: connecting, sending the request and reading the answer.</li>
 <li>An attempt that runs past its timeout fails as timed out. A timeout is not an exit code, so <code>accept_exit</code> cannot accept it on a gate, and a timed-out gate is a failed attempt, not a rejection.</li>
@@ -9061,7 +9224,7 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <li>The step&#39;s log records the attempt as timed out, after the duration it ran for, and whether SIGKILL was needed. Its whole output goes to the log, as for any failed command. The commands after it in <code>run</code> do not run.</li>
 <li>Stopping a run or a step by hand keeps the behaviour it has today. Only a timeout takes the SIGTERM-then-SIGKILL path.</li>
 </ul>
-<h4 id="format-retries-lrp-0025">Retries (LRP-0025)</h4>
+<h4 id="format-retries-lrp-0026">Retries (LRP-0026)</h4>
 <ul>
 <li>A step makes up to <code>retries + 1</code> attempts, each one full run of the step: all of <code>run</code> from its first entry, or one request. An attempt that fails is followed by another, after <code>retry_delay</code> when set, until one passes or the attempts run out. The last attempt&#39;s result is the step&#39;s.</li>
 <li>What counts as a failed attempt, by kind:</li>
@@ -9083,7 +9246,7 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre>
 <li>Each attempt starts clean: a fresh <code>$LOOPRAIL_OUTPUTS</code> file for a shell or shell-gate step, and a new request for an api step. Only the last attempt&#39;s outputs are read. The log folder of the step run holds every attempt&#39;s commands or calls, and their results, in order, with the number of the attempt that made them.</li>
 <li>A step holds its <code>[limits.shell]</code> slot (<a href="#format-lrp-0023-limits">LRP-0023</a>) through all its attempts and the pauses between them. The delay is a fixed pause, with no backoff, and a run that stops during the pause stops at once.</li>
 </ul>
-<h3 id="format-examples-lrp-0025">Examples (LRP-0025)</h3>
+<h3 id="format-examples-lrp-0026">Examples (LRP-0026)</h3>
 <p>A build whose tests are known to be flaky, and whose linter must not hang:</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[[step.lint]]
 kind = &#34;shell&#34;
@@ -9134,10 +9297,10 @@ description = &#34;Pauses before a retry it does not make.&#34;
 url = &#34;https://example.com&#34;
 retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></pre>
 <p>The JSON form is the same: <code>timeout</code> and <code>retry_delay</code> are strings, <code>retries</code> a number.</p>
-<h3 id="format-compatibility-lrp-0025">Compatibility (LRP-0025)</h3>
+<h3 id="format-compatibility-lrp-0026">Compatibility (LRP-0026)</h3>
 <p>Adds three optional fields and changes the meaning of no file. A file that sets none of them loads and runs as before: no timeout, one attempt, and a stopped command still killed as it is today.</p>
 <p>The implementing pull request bumps the MINOR version and adds <code>step.timeout</code>, <code>step.retries</code> and <code>step.retry_delay</code> to <code>spec.SinceTable</code> under it, so a file that declares an earlier version and sets one of them fails under the since rule of <a href="#format-lrp-0001-spec-versioning">LRP-0001</a>, naming the field and both versions.</p>
-<h3 id="format-open-questions-lrp-0025">Open questions (LRP-0025)</h3>
+<h3 id="format-open-questions-lrp-0026">Open questions (LRP-0026)</h3>
 <p>Each point below is a choice the issue did not settle. The text above takes the first option; the implementing pull request may change it before the LRP is accepted.</p>
 <ul>
 <li>Whether <code>timeout</code> covers all of a shell step&#39;s <code>run</code> together, as above, or each entry on its own. A per-entry cap is simpler to reason about for a long <code>run</code>, but a single cap is what most files mean.</li>
@@ -9148,7 +9311,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li>Whether <code>mcp</code> steps, which share <code>url</code> and <code>headers</code> with api steps, should get the same fields. This LRP keeps to the three kinds the issue names.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0024-outputs-of-a-looprail"><span>Previous</span>LRP-0024: Outputs of a looprail</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
@@ -9185,7 +9348,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-step-timeouts-and-retries"><span>Previous</span>LRP-0025: Step timeouts and retries</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0026-step-timeouts-and-retries"><span>Previous</span>LRP-0026: Step timeouts and retries</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
