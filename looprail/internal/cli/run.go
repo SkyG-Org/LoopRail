@@ -378,13 +378,14 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 		fmt.Fprintln(stderr, "looprail: the terminal UI needs a looprail file; pass its path, or pass --std to read it from stdin")
 		return 2
 	}
-	telemetry.Notice(stderr)
 	return runFront(ctx, opts, tui.New(in, out, opts.path, version), stderr)
 }
 
-// runFront runs the looprail in the terminal UI front end t. It is apart
-// from runTUI so tests can drive t through pipes.
+// runFront runs the looprail in the terminal UI front end t, after the
+// telemetry notice. It is apart from runTUI so tests can drive t through
+// pipes.
 func runFront(ctx context.Context, opts runOptions, t *tui.TUI, stderr io.Writer) int {
+	telemetry.Notice(stderr)
 	var ran runFolder
 	code := runLooprail(ctx, opts, nil, t, stderr, t, &ran)
 	t.Done(code)

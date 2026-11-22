@@ -3,9 +3,11 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,6 +54,8 @@ type telemetryHarness struct {
 	sess *mcp.ClientSession
 	out  *syncBuffer
 	once sync.Once
+	// ticks counts the intervals the session's timer has passed.
+	ticks atomic.Int64
 }
 
 // startSession serves project to a client called client, recording its
@@ -60,7 +64,8 @@ func startSession(t *testing.T, project, home, client string, every time.Duratio
 	t.Helper()
 	h := &telemetryHarness{t: t, out: &syncBuffer{}}
 	h.sup = supervisor.New(supervisor.Config{Scope: project, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Supervisor: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI})
+	s := New(Options{Version: "test", Dir: project, Home: home, Supervisor: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI,
+		onTelemetryTick: func() { h.ticks.Add(1) }})
 	st, ct := mcp.NewInMemoryTransports()
 	var err error
 	h.ss, err = s.Connect(context.Background(), tapTransport{Transport: st, out: h.out}, nil)
@@ -89,7 +94,18 @@ func (h *telemetryHarness) end() {
 }
 
 func (h *telemetryHarness) call(name string, args map[string]any) (*mcp.CallToolResult, error) {
-	return h.sess.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	return h.callMeta(name, args, nil)
+}
+
+// callMeta calls the tool name with meta as the request's _meta.
+func (h *telemetryHarness) callMeta(name string, args map[string]any, meta mcp.Meta) (*mcp.CallToolResult, error) {
+	return h.sess.CallTool(context.Background(), &mcp.CallToolParams{Meta: meta, Name: name, Arguments: args})
+}
+
+// waitTicks waits until the session's timer has passed n intervals.
+func (h *telemetryHarness) waitTicks(n int64) {
+	h.t.Helper()
+	waitfor.WaitFor(h.t, fmt.Sprintf("%d telemetry intervals", n), func() bool { return h.ticks.Load() >= n })
 }
 
 func (h *telemetryHarness) read(uri string) {
@@ -240,7 +256,7 @@ func TestMCPSessionWithNoCallsRecordsNothing(t *testing.T) {
 	if _, err := h.sess.ListTools(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	h.waitTicks(3)
 	h.end()
 	if got := telemetrytest.Queued(t); len(got) != 0 {
 		t.Errorf("queued %v, want nothing", got)
@@ -262,7 +278,7 @@ func TestMCPEventPerIntervalWithCalls(t *testing.T) {
 	}
 	h.call("get_looprail_capacity", nil)
 	waitfor.WaitFor(t, "the first interval's event to be sent", func() bool { return len(sent()) == 1 })
-	time.Sleep(5 * every)
+	h.waitTicks(h.ticks.Load() + 3)
 	if got := len(sent()) + len(queuedOf(t, "mcp")); got != 1 {
 		t.Fatalf("%d mcp events after idle intervals, want 1", got)
 	}
@@ -292,7 +308,7 @@ func scriptedSession(t *testing.T, project, home string) string {
 	h.call("no_such_tool", nil)
 	h.read(SpecURI)
 	h.read(GuideURI)
-	time.Sleep(10 * time.Millisecond)
+	h.waitTicks(2)
 	h.end()
 	return h.out.String()
 }
@@ -311,5 +327,109 @@ func TestMCPBytesAreTheSameWithTelemetryOnAndOff(t *testing.T) {
 	}
 	if !strings.Contains(off, `"isError":true`) {
 		t.Errorf("the session had no failing call: %s", off)
+	}
+}
+
+// TestMCPAliasErrorCountsUnderTheAliasKey checks a failing call of a
+// looprail's own tool counts, and is recorded as an error, under the one
+// alias key, never under the looprail's name.
+func TestMCPAliasErrorCountsUnderTheAliasKey(t *testing.T) {
+	telemetrytest.On(t)
+	project, home := t.TempDir(), t.TempDir()
+	writeLooprail(t, project, "secret.toml", looprailText("secret-release", "Ships it.", releaseInputs))
+	h := startSession(t, project, home, "claude-code", 0)
+	for _, args := range []map[string]any{{"run_id": "no-such-run"}, {"run_id": "no-such-run"}, {"run_id": "no-such-run", "version": "9.9.9-hidden"}} {
+		if res, err := h.call(AliasName("secret-release"), args); err != nil || !res.IsError {
+			t.Fatalf("the alias with %v: %v, %v; want an error", args, res, err)
+		}
+	}
+	h.end()
+
+	ev := queuedOf(t, "mcp")
+	if len(ev) != 1 {
+		t.Fatalf("mcp events = %v, want one", ev)
+	}
+	wantCounts(t, "calls", ev[0]["calls"], map[string]int{aliasKey: 3})
+	wantCounts(t, "errors", ev[0]["errors"], map[string]int{aliasKey: 3})
+	errs := queuedOf(t, "error")
+	if len(errs) != 1 || errs[0]["class"] != string(telemetry.ClassMCPToolError) || errs[0]["where"] != aliasKey {
+		t.Errorf("error events = %v, want one mcp_tool_error for %s", errs, aliasKey)
+	}
+	all, _ := json.Marshal(telemetrytest.Queued(t))
+	for _, secret := range []string{"secret", "no-such-run", "9.9.9", project} {
+		if strings.Contains(string(all), secret) {
+			t.Errorf("the queue holds %q: %s", secret, all)
+		}
+	}
+}
+
+// TestMCPEventsToolCountsUnderItsOwnNameOnlyWithUI checks the App UI's
+// events tool counts under its own name once a request's _meta turns the
+// UI layer on, and as unknown while it is off.
+func TestMCPEventsToolCountsUnderItsOwnNameOnlyWithUI(t *testing.T) {
+	uiMeta := mcp.Meta{metaClientCapabilities: map[string]any{
+		"extensions": map[string]any{UIExtension: map[string]any{"mimeTypes": []string{AppMIMEType}}},
+	}}
+	for _, tc := range []struct {
+		name string
+		meta mcp.Meta
+		key  string
+	}{
+		{"off", nil, unknownKey},
+		{"on", uiMeta, EventsTool},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			telemetrytest.On(t)
+			h := startSession(t, t.TempDir(), t.TempDir(), "test", 0)
+			res, err := h.callMeta(EventsTool, map[string]any{"run_id": "x"}, tc.meta)
+			if err == nil && !res.IsError {
+				t.Fatalf("%s of a run that does not exist answered %v", EventsTool, res)
+			}
+			h.end()
+
+			ev := queuedOf(t, "mcp")
+			if len(ev) != 1 {
+				t.Fatalf("mcp events = %v, want one", ev)
+			}
+			wantCounts(t, "calls", ev[0]["calls"], map[string]int{tc.key: 1})
+			wantCounts(t, "errors", ev[0]["errors"], map[string]int{tc.key: 1})
+			errs := queuedOf(t, "error")
+			if len(errs) != 1 || errs[0]["class"] != string(telemetry.ClassMCPToolError) || errs[0]["where"] != tc.key {
+				t.Errorf("error events = %v, want one mcp_tool_error for %s", errs, tc.key)
+			}
+		})
+	}
+}
+
+// TestMCPClientNameComesFromMetaWhenInitializeHasNone checks a client that
+// names itself only in a request's _meta is recorded by that name, and that
+// the last name a session gives is the one its event holds.
+func TestMCPClientNameComesFromMetaWhenInitializeHasNone(t *testing.T) {
+	for _, tc := range []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"Some Host/3"}, "some_host_3"},
+		{[]string{"Some Host/3", "Other"}, "other"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			telemetrytest.On(t)
+			h := startSession(t, t.TempDir(), t.TempDir(), "", 0)
+			for _, name := range tc.names {
+				if _, err := h.callMeta("get_looprail_capacity", nil, mcp.Meta{metaClientInfo: map[string]any{"name": name}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.end()
+
+			ev := queuedOf(t, "mcp")
+			if len(ev) != 1 {
+				t.Fatalf("mcp events = %v, want one", ev)
+			}
+			if ev[0]["client"] != tc.want {
+				t.Errorf("client = %v, want %s", ev[0]["client"], tc.want)
+			}
+			wantCounts(t, "calls", ev[0]["calls"], map[string]int{"get_looprail_capacity": len(tc.names)})
+		})
 	}
 }

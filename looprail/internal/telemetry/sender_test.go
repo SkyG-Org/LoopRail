@@ -317,8 +317,11 @@ func TestABodyStaysUnderItsCap(t *testing.T) {
 	telemetry.WaitForTest()
 
 	batches := c.Batches()
-	if len(batches) != 1 || len(batches[0].Body) > telemetry.MaxBodyBytes {
-		t.Fatalf("got %d batches, the first of %d bytes", len(batches), len(batches[0].Body))
+	if len(batches) != 1 {
+		t.Fatalf("got %d batches, want 1", len(batches))
+	}
+	if n := len(batches[0].Body); n > telemetry.MaxBodyBytes {
+		t.Fatalf("the batch is %d bytes, over the cap of %d", n, telemetry.MaxBodyBytes)
 	}
 	sent, queued := len(batches[0].Items), len(telemetrytest.Queued(t))
 	if sent == 0 || queued == 0 || sent+queued != len(lines) {
