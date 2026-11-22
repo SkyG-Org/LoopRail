@@ -116,8 +116,8 @@ func TestAFailedSendKeepsTheEventsQuietly(t *testing.T) {
 			if recordTook > 500*time.Millisecond || startTook > 50*time.Millisecond {
 				t.Errorf("Record took %v and Start %v", recordTook, startTook)
 			}
-			if sendTook > 4*time.Second {
-				t.Errorf("the sender ran for %v, past its 2 s timeout", sendTook)
+			if sendTook > 2*telemetrytest.SendTimeout+500*time.Millisecond {
+				t.Errorf("the sender ran for %v, past its %v timeout", sendTook, telemetrytest.SendTimeout)
 			}
 			if len(c.Batches()) != 1 {
 				t.Errorf("the collector got %d batches, want 1", len(c.Batches()))
@@ -129,6 +129,73 @@ func TestAFailedSendKeepsTheEventsQuietly(t *testing.T) {
 				t.Errorf("a claim remains: %v", files)
 			}
 		})
+	}
+}
+
+// TestAFailedSendDeliversOnTheNextWorkingSend fails a send, then lets the
+// collector answer, and checks the events kept arrive exactly once, ahead of
+// the one recorded since.
+func TestAFailedSendDeliversOnTheNextWorkingSend(t *testing.T) {
+	replies := map[string]telemetrytest.Reply{
+		"hang":  telemetrytest.Hang,
+		"500":   telemetrytest.Fail,
+		"reset": telemetrytest.Reset,
+	}
+	for name, reply := range replies {
+		t.Run(name, func(t *testing.T) {
+			c := telemetrytest.On(t)
+			c.Reply(reply)
+			for i := range 3 {
+				telemetry.Record(telemetry.CommandEvent{Command: "run", Ms: int64(i)})
+			}
+			telemetry.Start()
+			telemetry.WaitForTest()
+			if n := len(c.Batches()); n != 1 {
+				t.Fatalf("the collector got %d batches, want 1", n)
+			}
+			if n := len(telemetrytest.Queued(t)); n != 3 {
+				t.Fatalf("%d events are back in the queue, want 3", n)
+			}
+			if files := filesIn(t, telemetryDir(t)); slices.ContainsFunc(files, func(f string) bool { return strings.HasSuffix(f, ".sending") }) {
+				t.Fatalf("a claim remains: %v", files)
+			}
+
+			c.Reply(telemetrytest.OK)
+			telemetry.Record(telemetry.CommandEvent{Command: "run", Ms: 3})
+			telemetry.Flush()
+			telemetry.WaitForTest()
+			batches := c.Batches()
+			if len(batches) != 2 {
+				t.Fatalf("the collector got %d batches, want 2", len(batches))
+			}
+			var second []float64
+			for _, it := range batches[1].Items {
+				second = append(second, it.Payload.Data["ms"].(float64))
+			}
+			if !reflect.DeepEqual(second, []float64{0, 1, 2, 3}) {
+				t.Errorf("the working send carried ms %v, want [0 1 2 3]", second)
+			}
+			if q := telemetrytest.Queued(t); len(q) != 0 {
+				t.Errorf("%d events were left in the queue", len(q))
+			}
+		})
+	}
+}
+
+func TestSetSendTimeoutForTestBoundsAHang(t *testing.T) {
+	c := telemetrytest.On(t)
+	c.Reply(telemetrytest.Hang)
+	const timeout = 200 * time.Millisecond
+	telemetrytest.SetSendTimeout(t, timeout)
+	telemetry.Record(telemetry.CommandEvent{Command: "run"})
+	began := time.Now()
+	telemetry.Start()
+	telemetry.WaitForTest()
+	if took := time.Since(began); took < timeout || took > timeout+500*time.Millisecond {
+		t.Errorf("a hanging send took %v, want about %v", took, timeout)
+	}
+	if len(c.Batches()) != 1 || len(telemetrytest.Queued(t)) != 1 {
+		t.Errorf("got %d batches and %d queued, want 1 and 1", len(c.Batches()), len(telemetrytest.Queued(t)))
 	}
 }
 
