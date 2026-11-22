@@ -62,6 +62,7 @@ web = [
 "docs/running.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/cli.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/run-folder.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/operator.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/telemetry.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/quickstart.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/glossary.md" = ["looprail/internal/docgen/guidedoc"]

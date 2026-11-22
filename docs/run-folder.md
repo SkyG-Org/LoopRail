@@ -93,7 +93,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 
 ## The operator folder
 
-A run with an operator gives it `operator/`, the only place it writes, as [LRP-0025](spec/proposals/0025.md) lays it out.
+A run with an operator gives it `operator/`, the only place it writes, as [the spec](spec/operator.md#on-the-record) records it. [The operator](operator.md) says what each file is for.
 
 ```text
 operator/

@@ -1,0 +1,153 @@
+# The operator
+
+This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](spec/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](cli.md), [PROTOCOL.md](../looprail/PROTOCOL.md) and [MCP.md](../looprail/MCP.md).
+
+## What the operator is
+
+The operator is one more agent in a run. It watches the run, writes a short [note](glossary.md#note) after each [step](glossary.md#step), investigates each failure, and answers questions. When the run ends it can reflect on the [looprail](glossary.md#looprail).
+
+It proposes, and a person decides. It cannot answer a question, cancel a run or resume one, and it writes only to its own [folder](glossary.md#operator-folder). A run whose file has no `[operator]` table has no operator, and runs as it always did.
+
+- It is not a step: it is outside the step order and has no `on_fail`.
+- The run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
+- One operator covers a run and every looprail step in it.
+- It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first.
+- When it fails, the run records `operator.failed`, the status shows why, and the failure's question stands as it did without it.
+
+## Turning it on
+
+A file opts in with a top-level `[operator]` table that names its `agent`. The table's fields, the budget and the load rules are in [the spec](spec/operator.md).
+
+```toml
+[operator]
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+```
+
+- `enabled = false` turns it off again without removing the table.
+- `brief` adds instructions to the default [brief](glossary.md#brief) that ships with looprail. It does not replace it.
+- `--set '[operator]' model=<model>` changes its model for one run, as [Changing a step for one run](running.md#changing-a-step-for-one-run) says.
+
+## What it does on each event
+
+| Event | What the operator does |
+| ----- | ---------------------- |
+| The run starts | Reads the file and the briefs, and writes a "run started" note. |
+| A step ends | Reads the step's log and writes one short paragraph and the issues it saw. No note when a step starts. |
+| A failure's question is posted | Investigates, then attaches its response to the question. |
+| A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
+| A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
+| A person asks a question | Answers from the status, its notes and the logs. |
+| The run ends | Writes a final note. A reflection becomes available. |
+
+The spec's [event table](spec/operator.md#what-it-does-on-each-event) is the source of this one.
+
+## A failure, from question to fix to retry
+
+When a step fails and nothing in the file handles it, the run asks a person, as [Answering a failure](running.md#answering-a-failure) says. The operator starts investigating at that moment, and the question stays open while it works.
+
+1. It reads the logs and the repo, and may run a script in a [sandbox](glossary.md#sandbox) to count or group what it found.
+2. It responds in fixed sections: what happened, the likely cause and how sure it is, the recommended answer with its feedback text, a fix step when one helps, the access it did not have, and what else would help.
+3. The response is attached to the question, which is sent again under the same id. A person answers as before.
+
+When the operator cannot find the cause, or runs out of its budget, it gives up and says what it looked at, what it ruled out and what would help. A give-up is recorded as "no answer" and never counts as resolved.
+
+### Running a fix
+
+A [fix step](glossary.md#fix-step) is a `shell` step with commands, or an `agent` step with a brief. It adds the choice `fix` to the question, and the question shows the whole command or brief.
+
+| Answer | What happens |
+| ------ | ------------ |
+| `fix` | The run adds a step `fix-<n>` to this run only and runs it in the same working folder and environment. |
+| `fix` with text | The text replaces the command or brief, and the run records the fix as edited by a person. |
+| Anything else | As without an operator. The fix is left unrun. |
+
+- The file does not change, so the [checkpoint](glossary.md#checkpoint) stays valid.
+- If the fix passes, the failure's question is asked again with `retry` recommended, and a person answers it. Nothing retries on its own.
+- If the fix fails, the person gets its log, and the operator does not investigate it.
+- The operator proposes one fix step per failure. A fix is proposed for the file only in a reflection.
+
+## Notes and stuck checks
+
+A note is a short paragraph and a list of the issues the operator saw. The status shows it on the step's line, cut to 300 characters, and the whole note is in `operator/notes.md`.
+
+- A text the operator wrote is marked as the operator's in every front end.
+- "Stuck" is judged from the live run alone: the time since the step's last event, whether it waits for a [slot](glossary.md#slot), whether its agent session is idle or still producing output, and the end of its log.
+- One threshold, `stuck_after`, sets how long a step may be quiet. It is 30 minutes when unset.
+- No history is kept across runs. Run folders are pruned as they are today, and the operator's files go with them.
+
+## Asking it a question
+
+A person can put a question to the operator of a running or an ended run, such as "is the review step stuck?" or "why is this slow?". It answers from the status, its notes and the logs.
+
+- The answer is written to `operator/answers/<n>.md` and returned.
+- On an ended run the answer is recorded without changing the checkpoint, so the run can still be continued.
+- `looprail ask` and the MCP tool `ask_operator` ask it; [Command line](cli.md) lists the command.
+
+## Self-reflect
+
+Once a run has ended, whatever its outcome, the operator can reflect on it. It takes one turn over its notes and the run folder, and writes `operator/reflection.md`.
+
+- The reflection holds a table per step (time, loops, retries and tokens), what went well, what was slow or broke, proposed edits to the file and the briefs as a diff, and which of this run's fix steps to promote into the file.
+- It needs no git and opens no pull request. A person applies a change.
+- A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.
+- `looprail reflect` and the MCP tool `reflect` ask for it, for any ended run whose folder still exists; [Command line](cli.md) lists the command.
+
+## Where each run mode shows it
+
+Every answer and reflection is a file in the run folder first. Each mode only shows it, so nothing needs git or GitHub.
+
+| What | Terminal | Browser (`--web2`) | `--std` and MCP |
+| ---- | -------- | ------------------ | --------------- |
+| A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
+| The response to a failure | Under the question, above the choices. | A panel under the question. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
+| The `fix` choice | Type `fix`, or `fix:` and the text to run instead. Ctrl+E puts the proposed command or brief in the input to edit. | A Fix button, with the command or brief in a field you can edit. | Answer `fix`, with text to edit it, through `looprail answer` or `provide_looprail_input`. |
+| Asking it | `?`, then the question. | A box in the operator's panel. | `looprail ask`, MCP `ask_operator`. |
+| Self-reflect | `r` once the run ended. | An action once the run ended. | `looprail reflect`, MCP `reflect`. |
+
+- With no terminal, a line that starts with `?` is a question to the operator and never an answer.
+- `status --web2` shows the notes, the operator's state and its responses, and offers no ask and no Self-reflect.
+- On `--std` the operator's work is `operator` events, and [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
+
+## Its budget and its slot
+
+The operator has a slot of its own, under the limit key `operator`, one per run. It takes none of the agent slots that steps share, and its tokens are not added to the run's totals or limits. [Limits across runs](running.md#limits-across-runs) covers the shared ones.
+
+| Cap | Default | Set by |
+| --- | ------- | ------ |
+| One investigation, answer or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
+| Tokens of one investigation | 200000 | `operator.budget.max_tokens_per_investigation` |
+
+- Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure.
+- A turn that runs out of budget is ended with a give-up that holds what it has so far.
+
+## What it can read and write
+
+It gets every tool, and a file cannot narrow the list. [The spec](spec/operator.md#operator-tools) lists them with what each returns.
+
+- It reads the run's state, events, logs, inputs, outputs and briefs, and the working folder. A result is a page, never a whole file.
+- The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.
+- It writes only inside `operator/`: its notes, scripts, proposals, answers and reflection.
+- Its scripts run in a [sandbox](spec/operator.md#analysis-in-a-sandbox) with no file, network or clock, and only the data handed to it.
+- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads.
+
+## Measuring time to resolution
+
+The goal the operator is measured on is the time from a failure question being posted to the run moving again. The run writes one `resolution` record for each failure a person answered, in the run's own log under `logs/<session>/looprail/`.
+
+| Key of `data` | Holds |
+| ------------- | ----- |
+| `to_answer_seconds` | From the question being posted to the answer. |
+| `to_moving_seconds` | From the failure to the run moving again, a fix step included. |
+| `answer`, `recommended` | The choice a person gave, and the one the operator recommended, empty when it recommended none. |
+| `matched` | Whether the two are the same. |
+| `verdict` | How the investigation ended: `answer` or `give_up`. Empty with no operator. |
+| `fixed` | Whether a fix step ran for the failure. |
+
+- [The logs](run-folder.md#the-logs) lay out the records and their other keys.
+- To compare, run the same looprail with the operator off, with `enabled = false`, and on, then compare each run's `to_moving_seconds`.
+- A `give_up` verdict is not a resolved failure, and `matched` says how often a person took the operator's advice.
+
+```sh
+cat <run folder>/logs/*/looprail/*.jsonl \
+  | jq -s '[.[] | select(.kind == "resolution") | {step, answer: .data.answer, seconds: .data.to_moving_seconds, matched: .data.matched}]'
+```
