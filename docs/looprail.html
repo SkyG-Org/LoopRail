@@ -4869,7 +4869,7 @@ brief = &#34;code.md&#34;</code></pre>
 <tr><td><code>ollama</code></td><td><code>http://127.0.0.1:11434/v1</code></td><td>none</td></tr>
 <tr><td><code>openai</code></td><td><code>https://api.openai.com/v1</code></td><td><code>OPENAI_API_KEY</code></td></tr>
 <tr><td><code>openrouter</code></td><td><code>https://openrouter.ai/api/v1</code></td><td><code>OPENROUTER_API_KEY</code></td></tr>
-<tr><td><code>commandcode</code></td><td><code>https://api.commandcode.ai/provider</code></td><td><code>COMMAND_CODE_API_KEY</code></td></tr>
+<tr><td><code>commandcode</code></td><td><code>https://api.commandcode.ai/provider/v1</code></td><td><code>COMMAND_CODE_API_KEY</code></td></tr>
 <tr><td><code>openai-compatible</code></td><td>none: set <code>endpoint</code></td><td>none</td></tr>
 </tbody>
 </table></div>
@@ -4879,6 +4879,7 @@ brief = &#34;code.md&#34;</code></pre>
 <li>No tools and no <code>config</code>.</li>
 <li>looprail holds the conversation. Closing the session drops it.</li>
 <li>The reply must end with the step&#39;s JSON object.</li>
+<li>A refusal with no content fails the turn, naming the refusal.</li>
 </ul>
 <h3 id="format-local-models">Local models</h3>
 <p><code>goinfer</code>, with no <code>command</code>, loads the GGUF file its <code>model</code> names into looprail&#39;s own process.</p>
