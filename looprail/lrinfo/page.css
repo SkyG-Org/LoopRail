@@ -6,8 +6,8 @@
     --line: #f0d9b0;
     --ink: #2e1a09;
     --soft: #553a1f;
-    --muted: #86694a;
-    --accent: #c2500a;
+    --muted: #765a3c;
+    --accent: #b04808;
     --accent-soft: rgba(236, 138, 20, 0.15);
     --code-bg: #fbe5bd;
     --code-ink: #9e3d08;
@@ -331,7 +331,35 @@ img.mark {
     margin: 0;
     padding: 0;
 }
-#toc .group::before {
+#toc .part {
+    margin: 1.6rem 0 0.2rem 0.6rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+#toc .part:first-child {
+    margin-top: 0;
+}
+#toc .group > summary {
+    display: flex;
+    align-items: center;
+    margin: 1rem 0 0.3rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 0.4rem;
+    list-style: none;
+    cursor: pointer;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+#toc .group > summary::-webkit-details-marker {
+    display: none;
+}
+#toc .group > summary::before {
     content: "";
     display: inline-block;
     width: 0.4rem;
@@ -340,16 +368,20 @@ img.mark {
     border-radius: 50%;
     background: var(--gold);
 }
-#toc .group {
-    margin: 1.25rem 0 0.3rem 0.6rem;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
+#toc .group > summary::after {
+    content: "\25B8";
+    margin-left: auto;
+    transition: transform 0.15s ease;
 }
-#toc .group:first-child {
-    margin-top: 0;
+#toc .group[open] > summary::after {
+    transform: rotate(90deg);
+}
+#toc .group > summary:hover {
+    color: var(--ink);
+}
+#toc .group > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
 }
 #toc a {
     display: block;
@@ -927,4 +959,82 @@ mark {
     pre {
         max-height: none;
     }
+}
+
+/* The links at the end of a section to the one before and after it. */
+.pager {
+    display: flex;
+    gap: 0.8rem;
+    margin: 2rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px dashed var(--line);
+}
+.pager a {
+    display: flex;
+    flex-direction: column;
+    max-width: 48%;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 0.55rem;
+    color: var(--soft);
+    font-size: 0.9rem;
+}
+.pager a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    text-decoration: none;
+}
+.pager span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.pager .next {
+    margin-left: auto;
+    text-align: right;
+}
+
+/* A diagram drawn from an SVG file of the docs. */
+.diagram {
+    margin: 1.1rem 0;
+}
+.diagram svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+.diagram figcaption {
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.tablewrap:focus-visible,
+pre:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* A table folded away until the reader opens it, as a message's fields. */
+details.fields {
+    margin: 0.6rem 0 0;
+}
+details.fields > summary {
+    width: fit-content;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 0.45rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--soft);
+}
+details.fields > summary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+details.fields > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }

@@ -306,7 +306,7 @@ var fields = map[string]field{
 
 	"named-agent.lifetime": {
 		Required: true,
-		Desc:     "How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default.",
+		Desc:     "How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. A session that outlives its step keeps its conversation, so an agent that `on_fail` sends back, or a later step that names it, already knows what it did and why.",
 		Schema:   map[string]any{"enum": spec.Lifetimes},
 	},
 	"named-agent.llm": {

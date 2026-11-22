@@ -15,19 +15,42 @@ demo = "internal/cli/testdata/demo"
 # Each check runs `go test` once per item: its packages, with -run or -skip when given.
 [checks]
 generated = [
-  { run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName)$", packages = ["./internal/cli"] },
-  { packages = ["./internal/docgen/guidedoc"] },
+  {
+    run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName)$",
+    packages = ["./internal/cli"]
+  },
+  {
+    packages = ["./internal/docgen/guidedoc"]
+  },
 ]
 format = [
-  { packages = ["./internal/docgen/specdoc", "./internal/spec/rules", "./internal/spec", "./internal/spec/tmpl", "./internal/spec/lrp"] },
+  {
+    packages = ["./internal/docgen/specdoc", "./internal/spec/rules", "./internal/spec", "./internal/spec/tmpl", "./internal/spec/lrp"]
+  },
 ]
-std = [{ packages = ["./internal/front/std"] }]
-mcp = [{ packages = ["./internal/front/mcpserver"] }]
-acp = [{ skip = "^(TestClaude|TestACPContract)", packages = ["./internal/agent/harness"] }]
-shell = [{ run = "^TestShell", packages = ["./internal/run/kinds"] }]
+std = [{
+  packages = ["./internal/front/std"]
+}]
+mcp = [{
+  packages = ["./internal/front/mcpserver"]
+}]
+acp = [{
+  skip = "^(TestClaude|TestACPContract)",
+  packages = ["./internal/agent/harness"]
+}]
+shell = [{
+  run = "^TestShell",
+  packages = ["./internal/run/kinds"]
+}]
 web = [
-  { run = "^(TestV2|TestClassicPageIsUnchanged)", packages = ["./internal/front/render"] },
-  { run = "^TestRenderV2", packages = ["./internal/cli"] },
+  {
+    run = "^(TestV2|TestClassicPageIsUnchanged)",
+    packages = ["./internal/front/render"]
+  },
+  {
+    run = "^TestRenderV2",
+    packages = ["./internal/cli"]
+  },
 ]
 
 # Repo files that a package's tests read, besides the package that owns them,
@@ -40,6 +63,11 @@ web = [
 "docs/cli.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/run-folder.md" = ["looprail/internal/docgen/guidedoc"]
 "docs/telemetry.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/quickstart.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/glossary.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/examples.md" = ["looprail/internal/docgen/guidedoc"]
+"docs/examples/" = ["looprail/internal/docgen/guidedoc", "looprail/internal/docgen/specdoc"]
 "docs/spec/" = ["looprail/internal/cli"]
 "README.md" = ["looprail/internal/docgen/guidedoc"]
 "assets/looprails.jpg" = ["looprail/internal/docgen/guidedoc"]
+"assets/diagrams/" = ["looprail/internal/docgen/guidedoc"]

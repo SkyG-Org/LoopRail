@@ -4,14 +4,16 @@ This page covers a run as you see it: the ways to start one, what each shows, ho
 
 ## Ways to run one
 
-Every mode runs the same file through the same code. The difference is who answers its questions.
+Every mode runs the same [looprail](glossary.md#looprail) file through the same code. The difference is who answers its questions.
+
+<img src="../assets/diagrams/runs.svg" alt="One looprail file goes to the runner, which runs it in a terminal with looprail run, in a browser with looprail run --web, for a program in JSON lines with looprail run --std, or for an agent through MCP tools with looprail mcp.">
 
 | Mode     | Command                        | Who answers                       | Use it for                                                        |
 | -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
-| Terminal | `looprail run tidy.toml`       | You, under a live list of steps.  | Running a looprail by hand and watching it.                       |
+| Terminal | `looprail run tidy.toml`       | You, under a live list of [steps](glossary.md#step). | Running a looprail by hand and watching it.                       |
 | Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the graph in view, or with no terminal.      |
 | Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
-| Agent    | `looprail mcp`                 | The agent, through the MCP tools. | An agent that starts, watches, answers, cancels and resumes runs. |
+| Agent    | `looprail mcp`                 | The agent, through the [MCP](glossary.md#mcp) tools. | An agent that starts, watches, answers, cancels and [resumes](glossary.md#resume) runs. |
 
 - With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
 - With `looprail mcp`, the agent calls the tools in [MCP.md](../looprail/MCP.md). A run it started stops on its own soon after the server dies.
@@ -21,8 +23,8 @@ Every mode runs the same file through the same code. The difference is who answe
 
 `run` without `--std`, `--web` or `--web2` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
 
-- It first asks for each static input that is missing or wrong.
-- If the run folder holds a checkpoint and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
+- It first asks for each [static input](glossary.md#static-input) that is missing or wrong.
+- If the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
 - During the run you see the step list, a pane following the running step, and any question at the bottom.
 - The title line shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. The counts come from their tool calls, not git.
 - Ctrl-C stops the run. If a checkpoint was kept, it prints the command that continues it.
@@ -77,10 +79,10 @@ Every mode runs the same file through the same code. The difference is who answe
 | On the `--web2` page | What it is |
 | -------------------- | ---------- |
 | Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
-| Line | The opening view: each stop's state, the stop the run is at, its runs, and a `for_each` step's rows, as [Line, live](cli.md#render) says. |
+| Line | The opening view: each stop's state, the stop the run is at, its runs, and a [`for_each`](glossary.md#for_each) step's rows, as [Line, live](cli.md#render) says. |
 | Trail | A panel beside the Line with the run's log records grouped by step run, each group under a header, nested as the Line nests. A quiet group folds and a running, asking or failed one stays open, by the Line's own rules. A `for_each` folds its quiet items into one line, and a send-back is a divider before the next run. It follows the run live until you scroll up, and a pill counts what is new. A jump bar reaches each failure and send-back, and a crumb scopes it to a node. Clicking a row or a header opens its node on the Line. Its search looks through every record of the run, not only those the page holds, within the scope, and says which hit of how many it shows. A **flat** toggle shows the plain chronological table instead, with the time, type, step.kind, step.name, step.id, inputs and text, all seven at 640 px or wider. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet. |
 | Trail keys | On the Line, outside a field: `/` searches, `Enter` confirms, `n` and `N` walk the hits, and `Esc` clears the search, then the selection. `j` and `k` move the selection, `gg` and `G` go to the top and the bottom, and `G` follows the run again. `o` or `Enter` opens the selected row's node, `[` and `]` move between groups, `za` folds or opens one, and `t` collapses or opens the panel. A desktop lists them at the panel's foot. |
-| Setup | The agents, decision models and limits the run uses, with each limit's slots in use and waiting, as [Setup, live](cli.md#render) says. |
+| Setup | The agents, decision models and [limits](glossary.md#limits) the run uses, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](cli.md#render) says. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. |
 | Failure modal | The error, the `summary`, and a button per choice. |
 | Theme | The light and dark switch, as on `render --v2`'s page. |
@@ -88,8 +90,8 @@ Every mode runs the same file through the same code. The difference is who answe
 
 How the controls differ from Ctrl-C:
 
-- Pause lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
-- Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's harness is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
+- [Pause](glossary.md#pause) lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
+- Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
 - The controls also work from `status --web2` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
 
@@ -103,7 +105,7 @@ How the controls differ from Ctrl-C:
 
 ## Answering a failure
 
-When a step fails and neither `on_fail` nor `failover = "agent"` handles it, the run asks a person. The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
+When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
 
 - The question appears as `question` on `--std`, as the page's request, and in `get_looprail_status`.
 - It holds the error, the end of a failed command's output, the path of the failed step run's log folder (see [the logs](run-folder.md#the-logs)), a `summary` and your choices.
@@ -144,11 +146,11 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 
 ## Limits across runs
 
-All runs in your home share a limit per step kind, whoever started them. A looprail's own [`[limits]`](spec/limits.md), or `--limit`, also cap its run.
+All runs in your home share a limit per step kind, whoever started them, counted in [slots](glossary.md#slot). A looprail's own [`limits` table](glossary.md#limits), or `--limit`, also cap its run.
 
 | Kinds                   | At once    |
 | ----------------------- | ---------- |
-| `agent`, `agent-gate`   | 30         |
+| `agent`, [`agent-gate`](glossary.md#agent-gate) | 30 |
 | `shell`, `shell-gate`   | 10 per CPU |
 | `mcp`                   | 50         |
 | `api`, `decision-model` | 50         |

@@ -1,6 +1,6 @@
 # The run folder
 
-This page covers what a run leaves on disk and the commands that read it: the runs folder, checkpoints, `runs`, `runs resume` and `status`. Starting and answering a run is in [Running a looprail](running.md).
+This page covers what a run leaves on disk and the commands that read it: the runs folder, [checkpoints](glossary.md#checkpoint), `runs`, `runs resume` and `status`. Starting and answering a run is in [Running a looprail](running.md).
 
 ## The runs folder
 
@@ -9,7 +9,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 - Unset or empty, it is `.tmp/agents/looprail/runs`.
 - A relative value is relative to the working directory.
 - Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory.
-- A looprail step's looprail gets its own run folder.
+- A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.
 - `run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use`, `mcp` and the pi extension all look for runs there.
 
 Set it to an absolute path and every project shares the folder.
@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists `for_each` steps run over, the limits in use, and `pause`, `pausing` or `paused` while a person has the run paused. Replaced after every change. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, and `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause). Replaced after every change. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -50,7 +50,7 @@ logs/
   0002/                        the next session, from --continue
 ```
 
-- A step's retries and its failover write to the log of the same step run. A summary or fix session's records go to the log of the agent step whose session answers.
+- A step's retries and its [failover](glossary.md#failover) write to the log of the same step run. A summary or fix session's records go to the log of the agent step whose session answers.
 - A looprail step's run has its own `logs/`, in its own run folder. The readers show its records with the parent's, with the step names prefixed, as in `checks[1]/probe`.
 - A file closes at 100,000 lines or 10 MiB, and the producer goes on in the next number.
 - `seq` orders the records of a run folder, across sessions, producers and files.
@@ -93,8 +93,8 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 - the looprail's hash and `spec_version`,
 - the hashes and spec versions of the files it runs,
-- the hashes of the briefs it reads,
-- the static inputs,
+- the hashes of the [briefs](glossary.md#brief) it reads,
+- the [static inputs](glossary.md#static-input),
 - what finished in each step.
 
 | Flag of `run` | What it does |

@@ -95,8 +95,14 @@ run = [
 ]
 
 [step.pr.outputs]
-url = { type = "string", description = "The pull request's URL." }
-draft = { type = "bool", description = "Whether it opened as a draft." }
+url = {
+  type = "string",
+  description = "The pull request's URL."
+}
+draft = {
+  type = "bool",
+  description = "Whether it opened as a draft."
+}
 
 [[step.report]]
 kind = "shell"
@@ -105,7 +111,10 @@ needs = ["pr"]
 run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
-files = { type = "list", description = "The paths of the changed files." }
+files = {
+  type = "list",
+  description = "The paths of the changed files."
+}
 ```
 
 <a id="example-output-default"></a>**An output has no default.** (`output-default`) Fails to load, breaking [`output-default`](rules/types.md#output-default):
@@ -121,7 +130,11 @@ description = "Runs a."
 run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
-n = { type = "int", description = "The n.", default = 0 }
+n = {
+  type = "int",
+  description = "The n.",
+  default = 0
+}
 ```
 
 ```
@@ -141,7 +154,9 @@ description = "Counts the Go files."
 run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
-n = { type = "int" }
+n = {
+  type = "int"
+}
 ```
 
 ```
@@ -161,7 +176,10 @@ description = "Runs ask."
 ask = "Which branch?"
 
 [step.ask.outputs]
-answer = { type = "string", description = "The answer." }
+answer = {
+  type = "string",
+  description = "The answer."
+}
 ```
 
 ```
@@ -178,12 +196,17 @@ name = "outputs"
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "review.md"
 accept = "accept"
 
 [step.review.outputs]
-verdict = { type = "string", description = "The verdict." }
+verdict = {
+  type = "string",
+  description = "The verdict."
+}
 ```
 
 `review.md`:

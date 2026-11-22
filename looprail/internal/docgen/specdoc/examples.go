@@ -28,8 +28,17 @@ name = "change"
 description = "One change, coded, reviewed and fixed."
 
 [inputs.static]
-issue = { type = "int", description = "The issue.", min = 1 }
-slug = { type = "string", description = "The slug.", min_length = 1, max_length = 40 }
+issue = {
+  type = "int",
+  description = "The issue.",
+  min = 1
+}
+slug = {
+  type = "string",
+  description = "The slug.",
+  min_length = 1,
+  max_length = 40
+}
 
 [inputs.derived]
 branch = "feature/{{ inputs.issue }}/{{ inputs.slug }}"
@@ -46,32 +55,56 @@ run = ["git switch -c {{ inputs.branch }}"]
 kind = "agent"
 description = "An agent fixes the issue on the branch."
 needs = ["branch"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "briefs/code.md"
 failover = "agent"
 
 [step.code.outputs]
-summary = { type = "string", description = "What the agent changed, in a sentence or two.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the agent changed, in a sentence or two.",
+  min_length = 1
+}
 
 [[step.review]]
 kind = "agent-gate"
 description = "An agent reviews the change, and accepts it when nothing needs fixing."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "fix"
 max_loops = 3
 
 [step.review.outputs]
-findings = { type = "list", description = "What needs fixing, one item per problem.", items = { title = { type = "string" }, body = { type = "string" } } }
+findings = {
+  type = "list",
+  description = "What needs fixing, one item per problem.",
+  items = {
+    title = {
+      type = "string"
+    },
+    body = {
+      type = "string"
+    }
+  }
+}
 
 [[step.fix]]
 kind = "agent"
 description = "An agent fixes one finding."
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "briefs/fix.md"
 
 [[step.merge]]
@@ -129,11 +162,35 @@ spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
-title = { type = "string", description = "The pull request's title.", min_length = 1, max_length = 80 }
-label = { type = "enum", description = "The label the pull request gets.", values = ["bug", "chore"], default = "bug" }
-draft = { type = "bool", description = "Whether the pull request opens as a draft.", default = false }
-issue = { type = "int", description = "The number of the issue it fixes.", min = 1 }
-ratio = { type = "float", description = "How much of the work to sample.", min = 0, max = 1, default = 0.5 }
+title = {
+  type = "string",
+  description = "The pull request's title.",
+  min_length = 1,
+  max_length = 80
+}
+label = {
+  type = "enum",
+  description = "The label the pull request gets.",
+  values = ["bug", "chore"],
+  default = "bug"
+}
+draft = {
+  type = "bool",
+  description = "Whether the pull request opens as a draft.",
+  default = false
+}
+issue = {
+  type = "int",
+  description = "The number of the issue it fixes.",
+  min = 1
+}
+ratio = {
+  type = "float",
+  description = "How much of the work to sample.",
+  min = 0,
+  max = 1,
+  default = 0.5
+}
 
 [inputs.derived]
 branch = "{{ inputs.label }}/{{ inputs.issue }}"
@@ -153,7 +210,10 @@ spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
-issues = { type = "list", description = "The issues." }
+issues = {
+  type = "list",
+  description = "The issues."
+}
 
 [[step.show]]
 kind = "shell"
@@ -172,7 +232,12 @@ spec_version = "0.1.0"
 name = "inputs"
 
 [inputs.static]
-slug = { type = "string", description = "The slug.", max_length = 4, default = "too long" }
+slug = {
+  type = "string",
+  description = "The slug.",
+  max_length = 4,
+  default = "too long"
+}
 
 [[step.show]]
 kind = "shell"
@@ -271,30 +336,59 @@ description = "Lists the open issues."
 run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{issues: .}' > $LOOPRAIL_OUTPUTS"]
 
 [step.fetch.outputs]
-issues = { type = "list", description = "The open issues.", items = { number = { type = "int" }, title = { type = "string" }, body = { type = "string" } } }
+issues = {
+  type = "list",
+  description = "The open issues.",
+  items = {
+    number = {
+      type = "int"
+    },
+    title = {
+      type = "string"
+    },
+    body = {
+      type = "string"
+    }
+  }
+}
 
 [[step.categorise]]
 kind = "decision-model"
 description = "Gives one issue a category."
 needs = ["fetch"]
 for_each = "{{ steps.fetch.outputs.issues }}"
-decision-model = { name = "triage" }
+decision-model = {
+  name = "triage"
+}
 state = "{{ each }}"
 
 [step.categorise.questions.category]
 type = "choice"
 instructions = "Which category fits the issue in ` + "`title` and `body`" + ` best?"
-criteria = { bug = "Something that worked is broken.", feature = "A new capability.", docs = "Documentation only.", chore = "Upkeep with no behaviour change.", other = "None of the others." }
+criteria = {
+  bug = "Something that worked is broken.",
+  feature = "A new capability.",
+  docs = "Documentation only.",
+  chore = "Upkeep with no behaviour change.",
+  other = "None of the others."
+}
 
 [[step.report]]
 kind = "agent"
 description = "An agent writes the report from the categorised issues."
 needs = ["categorise"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "briefs/report.md"
 
 [step.report.outputs]
-report = { type = "string", description = "The report, as Markdown.", min_length = 1 }
+report = {
+  type = "string",
+  description = "The report, as Markdown.",
+  min_length = 1
+}
 `,
 		Files: map[string]string{"briefs/report.md": "{{ steps.categorise.outputs }}\n"},
 	},
@@ -331,9 +425,15 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "code.md"
-env = { ANTHROPIC_BASE_URL = "http://localhost:1985", ANTHROPIC_API_KEY = "" }
+env = {
+  ANTHROPIC_BASE_URL = "http://localhost:1985",
+  ANTHROPIC_API_KEY = ""
+}
 `,
 		Files: map[string]string{"code.md": "Fix it.\n"},
 	},
@@ -348,7 +448,9 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 idle_limit = "3h"
 
@@ -356,7 +458,9 @@ idle_limit = "3h"
 kind = "agent-gate"
 description = "Reviews the code."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 accept = "pass"
 idle_limit = "unlimited"
@@ -374,7 +478,9 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 idle_limit = "90"
 `,
@@ -393,9 +499,13 @@ name = "kinds"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
-env = { PATH = "/opt/bin" }
+env = {
+  PATH = "/opt/bin"
+}
 `,
 		Files:         map[string]string{"code.md": "Fix it.\n"},
 		Err:           "step.code.env.PATH: PATH is reserved",
@@ -413,7 +523,9 @@ name = "kinds"
 kind = "shell"
 description = "Runs a."
 run = ["true"]
-env = { DEBUG = "1" }
+env = {
+  DEBUG = "1"
+}
 `,
 		Err:           "step.a.env: a shell step has no env",
 		SchemaRejects: true,
@@ -429,14 +541,18 @@ name = "review"
 [[step.code]]
 kind = "agent"
 description = "Makes the change."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "code.md"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "review.md"
 accept = "accept"
 on_fail = "code"
@@ -470,18 +586,29 @@ spec_version = "0.1.0"
 name = "notify"
 
 [inputs.static]
-title = { type = "string", description = "The title of the note." }
+title = {
+  type = "string",
+  description = "The title of the note."
+}
 
 [[step.post]]
 kind = "api"
 description = "Creates the note."
 method = "POST"
 url = "https://notes.example.com/api/notes"
-headers = { Authorization = "Bearer {{ env.NOTES_TOKEN }}" }
-body = { title = "{{ inputs.title }}", pinned = true }
+headers = {
+  Authorization = "Bearer {{ env.NOTES_TOKEN }}"
+}
+body = {
+  title = "{{ inputs.title }}",
+  pinned = true
+}
 
 [step.post.outputs]
-id = { type = "string", description = "The new note's id." }
+id = {
+  type = "string",
+  description = "The new note's id."
+}
 
 [[step.show]]
 kind = "shell"
@@ -502,20 +629,34 @@ name = "post"
 kind = "mcp"
 description = "Posts the summary to Slack through a team's tools."
 url = "http://127.0.0.1:1985/mcp"
-headers = { Authorization = "Bearer {{ env.MCP_TOKEN }}" }
+headers = {
+  Authorization = "Bearer {{ env.MCP_TOKEN }}"
+}
 tool = "slack_post"
-arguments = { channel = "C0123", text = "The nightly run passed." }
+arguments = {
+  channel = "C0123",
+  text = "The nightly run passed."
+}
 
 [step.post.outputs]
-ts = { type = "string", description = "The message's timestamp." }
+ts = {
+  type = "string",
+  description = "The message's timestamp."
+}
 
 [[step.list]]
 kind = "mcp"
 description = "Lists the open issues with a server started for the step."
 command = ["github-mcp-server", "stdio"]
-env = { GITHUB_TOOLSETS = "issues" }
+env = {
+  GITHUB_TOOLSETS = "issues"
+}
 tool = "list_issues"
-arguments = { owner = "SkyG-Org", repo = "LoopRail", state = "OPEN" }
+arguments = {
+  owner = "SkyG-Org",
+  repo = "LoopRail",
+  state = "OPEN"
+}
 `,
 	},
 	{
@@ -567,8 +708,14 @@ run = [
 ]
 
 [step.pr.outputs]
-url = { type = "string", description = "The pull request's URL." }
-draft = { type = "bool", description = "Whether it opened as a draft." }
+url = {
+  type = "string",
+  description = "The pull request's URL."
+}
+draft = {
+  type = "bool",
+  description = "Whether it opened as a draft."
+}
 
 [[step.report]]
 kind = "shell"
@@ -577,7 +724,10 @@ needs = ["pr"]
 run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
-files = { type = "list", description = "The paths of the changed files." }
+files = {
+  type = "list",
+  description = "The paths of the changed files."
+}
 `,
 	},
 	{
@@ -594,7 +744,11 @@ description = "Runs a."
 run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
-n = { type = "int", description = "The n.", default = 0 }
+n = {
+  type = "int",
+  description = "The n.",
+  default = 0
+}
 `,
 		Err:           "step.a.outputs.n.default: an output has no default",
 		SchemaRejects: true,
@@ -613,7 +767,9 @@ description = "Counts the Go files."
 run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
-n = { type = "int" }
+n = {
+  type = "int"
+}
 `,
 		Err:           "step.count.outputs.n.description: is required",
 		SchemaRejects: true,
@@ -632,7 +788,10 @@ description = "Runs ask."
 ask = "Which branch?"
 
 [step.ask.outputs]
-answer = { type = "string", description = "The answer." }
+answer = {
+  type = "string",
+  description = "The answer."
+}
 `,
 		Err:           "step.ask.outputs: a human step has no outputs",
 		SchemaRejects: true,
@@ -648,12 +807,17 @@ name = "outputs"
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "review.md"
 accept = "accept"
 
 [step.review.outputs]
-verdict = { type = "string", description = "The verdict." }
+verdict = {
+  type = "string",
+  description = "The verdict."
+}
 `,
 		Files: map[string]string{"review.md": "Review it.\n"},
 		Err:   "step.review.outputs.verdict: verdict is the gate's own output",
@@ -672,7 +836,10 @@ description = "Runs a."
 run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
-n = { type = "int", description = "The n." }
+n = {
+  type = "int",
+  description = "The n."
+}
 
 [[step.b]]
 kind = "shell"
@@ -711,7 +878,12 @@ spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
-mode = { type = "enum", description = "The mode.", values = ["fast", "full"], default = "full" }
+mode = {
+  type = "enum",
+  description = "The mode.",
+  values = ["fast", "full"],
+  default = "full"
+}
 
 [[step.test]]
 kind = "shell-gate"
@@ -736,7 +908,11 @@ spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
-mode = { type = "enum", description = "The mode.", values = ["fast", "full"] }
+mode = {
+  type = "enum",
+  description = "The mode.",
+  values = ["fast", "full"]
+}
 
 [[step.report]]
 kind = "shell"
@@ -755,7 +931,10 @@ spec_version = "0.1.0"
 name = "when"
 
 [inputs.static]
-n = { type = "int", description = "The n." }
+n = {
+  type = "int",
+  description = "The n."
+}
 
 [[step.report]]
 kind = "shell"
@@ -779,7 +958,15 @@ description = "Runs list."
 run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {
+    path = {
+      type = "string"
+    }
+  }
+}
 
 [[step.lint]]
 kind = "shell"
@@ -804,7 +991,15 @@ description = "Runs list."
 run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {
+    path = {
+      type = "string"
+    }
+  }
+}
 
 [[step.count]]
 kind = "shell"
@@ -814,7 +1009,10 @@ for_each = "{{ steps.list.outputs.files }}"
 run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
-lines = { type = "int", description = "The lines." }
+lines = {
+  type = "int",
+  description = "The lines."
+}
 
 [[step.big]]
 kind = "shell"
@@ -834,7 +1032,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.labels]]
 kind = "shell"
@@ -842,7 +1043,10 @@ description = "Runs labels."
 run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
-labels = { type = "list", description = "The labels." }
+labels = {
+  type = "list",
+  description = "The labels."
+}
 
 [[step.issue]]
 kind = "shell"
@@ -863,7 +1067,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.a]]
 kind = "shell"
@@ -881,7 +1088,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-pr = { type = "int", description = "The pr." }
+pr = {
+  type = "int",
+  description = "The pr."
+}
 
 [[step.a]]
 kind = "shell"
@@ -899,7 +1109,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-pr = { type = "int", description = "The pr." }
+pr = {
+  type = "int",
+  description = "The pr."
+}
 
 [[step.a]]
 kind = "shell"
@@ -916,7 +1129,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.a]]
 kind = "shell"
@@ -934,7 +1150,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-var = { type = "string", description = "The var." }
+var = {
+  type = "string",
+  description = "The var."
+}
 
 [[step.a]]
 kind = "shell"
@@ -952,7 +1171,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-body = { type = "string", description = "The body." }
+body = {
+  type = "string",
+  description = "The body."
+}
 
 [[step.a]]
 kind = "shell"
@@ -970,7 +1192,10 @@ spec_version = "0.1.0"
 name = "shell"
 
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 
 [[step.a]]
 kind = "shell"
@@ -1078,7 +1303,21 @@ description = "Runs plan."
 run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\"issue\": 2, \"slug\": \"b\", \"hard\": false}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
-changes = { type = "list", description = "The changes.", items = { issue = { type = "int" }, slug = { type = "string" }, hard = { type = "bool" } } }
+changes = {
+  type = "list",
+  description = "The changes.",
+  items = {
+    issue = {
+      type = "int"
+    },
+    slug = {
+      type = "string"
+    },
+    hard = {
+      type = "bool"
+    }
+  }
+}
 
 [[step.changes]]
 kind = "looprail"
@@ -1088,8 +1327,13 @@ for_each = "{{ steps.plan.outputs.changes }}"
 needs = ["plan"]
 
 [[step.changes.override]]
-match = { hard = true }
-agent = { command = ["claude-agent-acp"], model = "opus" }
+match = {
+  hard = true
+}
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 
 [[step.report]]
 kind = "shell"
@@ -1103,13 +1347,22 @@ spec_version = "0.1.0"
 name = "change"
 
 [inputs.static]
-issue = { type = "int", description = "The issue." }
-slug = { type = "string", description = "The slug." }
+issue = {
+  type = "int",
+  description = "The issue."
+}
+slug = {
+  type = "string",
+  description = "The slug."
+}
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "code.md"
 `,
 			"looprails/code.md": "Fix issue {{ inputs.issue }}, {{ inputs.slug }}.\n",
@@ -1129,7 +1382,9 @@ description = "Runs the change looprail."
 looprail = "change.toml"
 
 [[step.change.override]]
-match = { hard = true }
+match = {
+  hard = true
+}
 kind = "shell"
 `,
 		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
@@ -1166,7 +1421,10 @@ looprail = "change.toml"
 when = "{{ inputs.go }}"
 
 [inputs.static]
-go = { type = "bool", description = "Whether to run it." }
+go = {
+  type = "bool",
+  description = "Whether to run it."
+}
 `,
 		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
 		Err:           "step.change.when: a looprail step has no when",
@@ -1260,7 +1518,9 @@ lifetime = "step"
 [[agents.coder.llm]]
 provider = "codex"
 model = "gpt-5.1-codex"
-config = { effort = "high" }
+config = {
+  effort = "high"
+}
 
 [[agents.coder.llm]]
 provider = "claude"
@@ -1276,7 +1536,9 @@ model = "sonnet"
 [[step.code]]
 kind = "agent"
 description = "Implements the task."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "briefs/code.md"
 
 [[step.ci]]
@@ -1292,7 +1554,9 @@ max_loops = 5
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["ci"]
-agent = { name = "reviewer" }
+agent = {
+  name = "reviewer"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"
@@ -1301,7 +1565,7 @@ max_loops = 2
 		Files: map[string]string{"briefs/code.md": "Implement the task.\n", "briefs/review.md": "Review the change.\n"},
 	},
 	{
-		Name: "harnesses", Section: "agents",
+		Name: "harnesses", Section: "providers",
 		Title: "An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.",
 		TOML: `
 [metadata]
@@ -1326,14 +1590,19 @@ model = "llama-3.3-70b-versatile"
 [[step.triage]]
 kind = "agent"
 description = "Sorts the issues."
-agent = { name = "triager" }
+agent = {
+  name = "triager"
+}
 brief = "brief.md"
 
 [[step.second]]
 kind = "agent-gate"
 description = "Checks the sorting."
 needs = ["triage"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 brief = "brief.md"
 accept = "ok"
 `,
@@ -1355,7 +1624,10 @@ provider = "claude"
 model = "opus"
 
 [inputs.static]
-tickets = { type = "string", description = "The tickets, as a JSON list." }
+tickets = {
+  type = "string",
+  description = "The tickets, as a JSON list."
+}
 
 [[step.list]]
 kind = "shell"
@@ -1363,7 +1635,10 @@ description = "Lists the tickets."
 run = ["echo {{ inputs.tickets }}"]
 
 [step.list.outputs]
-tickets = { type = "list", description = "The tickets." }
+tickets = {
+  type = "list",
+  description = "The tickets."
+}
 
 [[step.each]]
 kind = "looprail"
@@ -1373,7 +1648,7 @@ for_each = "{{ steps.list.outputs.tickets }}"
 looprail = "implement.toml"
 `,
 		Files: map[string]string{
-			"implement.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = { name = \"coder\" }\nbrief = \"code.md\"\n",
+			"implement.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = {\n  name = \"coder\"\n}\nbrief = \"code.md\"\n",
 			"code.md":        "Implement the ticket.\n",
 		},
 	},

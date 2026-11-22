@@ -1,4 +1,4 @@
-A limit caps how many steps run at once. Each step that takes a slot counts against one key.
+A limit caps how many steps run at once. Each step that takes a slot counts against one key. Limits exist because a machine, an account or a model's usage quota can only take so many agents and commands at once: `max_parallel` keeps a wide `for_each` from starting every item together, and slots share one cap across every step and nested looprail of a run.
 
 | Step | Key |
 |---|---|

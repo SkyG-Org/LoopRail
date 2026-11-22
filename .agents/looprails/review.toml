@@ -18,24 +18,65 @@ description = "Reviews the worktree's change once against main and sorts the fin
 # because a gate that rejects with nowhere to send the rejection asks a person.
 
 [inputs.static]
-worktree = { type = "string", description = "The checkout to review, relative to the directory looprail runs in.", min_length = 1, default = "." }
+worktree = {
+  type = "string",
+  description = "The checkout to review, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
 
 # claude-agent-acp only offers the alias sonnet, so each step pins it to
 # Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [agents.reviewer]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "sonnet", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "sonnet",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [agents.auditor]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
-  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+  {
+    provider = "claude",
+    model = "sonnet",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
 ]
 
 [[step.diff]]
@@ -45,21 +86,48 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev review findings --clear", "looprail-dev diff compute > $LOOPRAIL_OUTPUTS"]
 
 [step.diff.outputs]
-file = { type = "string", description = "The absolute path of the diff of the change against main.", min_length = 1 }
-files = { type = "list", description = "The paths the change touches." }
+file = {
+  type = "string",
+  description = "The absolute path of the diff of the change against main.",
+  min_length = 1
+}
+files = {
+  type = "list",
+  description = "The paths the change touches."
+}
 
 [[step.review]]
 kind = "agent"
 description = "An agent reviews the change and lists what it finds, changing nothing."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
-agent = { name = "reviewer" }
-env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
+agent = {
+  name = "reviewer"
+}
+env = {
+  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
+}
 brief = "briefs/review-local.md"
 
 [step.review.outputs]
-clean = { type = "bool", description = "Whether the review found nothing." }
-findings = { type = "list", description = "The problems the review found, each with a title and a body, empty when clean.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+clean = {
+  type = "bool",
+  description = "Whether the review found nothing."
+}
+findings = {
+  type = "list",
+  description = "The problems the review found, each with a title and a body, empty when clean.",
+  items = {
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    body = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}
 
 [[step.audit]]
 kind = "agent"
@@ -67,11 +135,54 @@ description = "An agent sorts the findings into must_fix, optional_fix and ignor
 needs = ["review"]
 when = "{{ steps.review.outputs.clean == false }}"
 cwd = "{{ inputs.worktree }}"
-agent = { name = "auditor" }
-env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
+agent = {
+  name = "auditor"
+}
+env = {
+  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
+}
 brief = "briefs/audit-local.md"
 
 [step.audit.outputs]
-must_fix = { type = "list", description = "The findings that break the change or what it is for, fixed before the change goes on.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
-optional_fix = { type = "list", description = "The new findings that are real but nice to have, left for a follow-up.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
-ignore = { type = "list", description = "The findings that are dropped, each with why.", items = { title = { type = "string", min_length = 1 }, body = { type = "string", min_length = 1 } } }
+must_fix = {
+  type = "list",
+  description = "The findings that break the change or what it is for, fixed before the change goes on.",
+  items = {
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    body = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}
+optional_fix = {
+  type = "list",
+  description = "The new findings that are real but nice to have, left for a follow-up.",
+  items = {
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    body = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}
+ignore = {
+  type = "list",
+  description = "The findings that are dropped, each with why.",
+  items = {
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    body = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}

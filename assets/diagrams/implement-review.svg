@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230" width="720" height="230">
+<style>
+.dg-bg{fill:var(--bg,#fff8ea)}
+.dg-box{fill:var(--raised,#fffcf4);stroke:var(--accent,#b04808);stroke-width:1.5}
+.dg-soft{fill:var(--panel,#fcecd0);stroke:var(--line,#f0d9b0);stroke-width:1.5}
+.dg-t{fill:var(--ink,#2e1a09);font:600 14px system-ui,sans-serif}
+.dg-s{fill:var(--muted,#7a5e40);font:12px system-ui,sans-serif}
+.dg-c{fill:var(--code-ink,#9e3d08);font:12px ui-monospace,monospace}
+.dg-line{stroke:var(--soft,#553a1f);stroke-width:1.5;fill:none}
+.dg-back{stroke:var(--accent,#b04808);stroke-width:1.5;fill:none;stroke-dasharray:5 4}
+.dg-head{fill:var(--soft,#553a1f)}
+.dg-headb{fill:var(--accent,#b04808)}
+</style>
+<defs><marker id="dg-ir-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0 0L10 5L0 10z"/></marker><marker id="dg-ir-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-headb" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="dg-bg" width="720" height="230" rx="12"/>
+<rect class="dg-box" x="30" y="80" width="150" height="58" rx="10"/>
+<text class="dg-t" x="105" y="105" text-anchor="middle">code</text>
+<text class="dg-s" x="105" y="124" text-anchor="middle">agent, the coder</text>
+<rect class="dg-box" x="285" y="80" width="150" height="58" rx="10"/>
+<text class="dg-t" x="360" y="105" text-anchor="middle">checks</text>
+<text class="dg-s" x="360" y="124" text-anchor="middle">shell-gate, go test</text>
+<rect class="dg-box" x="540" y="80" width="150" height="58" rx="10"/>
+<text class="dg-t" x="615" y="105" text-anchor="middle">review</text>
+<text class="dg-s" x="615" y="124" text-anchor="middle">agent-gate, reviewer</text>
+<path class="dg-line" d="M180 109H283" marker-end="url(#dg-ir-arrow)"/>
+<text class="dg-s" x="232" y="100" text-anchor="middle">needs</text>
+<path class="dg-line" d="M435 109H538" marker-end="url(#dg-ir-arrow)"/>
+<text class="dg-s" x="487" y="100" text-anchor="middle">needs</text>
+<path class="dg-back" d="M360 80C360 30 105 30 105 78" marker-end="url(#dg-ir-back)"/>
+<text class="dg-s" x="232" y="28" text-anchor="middle">tests fail: on_fail, up to 5 times</text>
+<path class="dg-back" d="M615 138C615 200 105 200 105 140" marker-end="url(#dg-ir-back)"/>
+<text class="dg-s" x="360" y="212" text-anchor="middle">must-fix findings: on_fail, once</text>
+<rect class="dg-soft" x="560" y="16" width="130" height="40" rx="8"/>
+<text class="dg-s" x="625" y="34" text-anchor="middle">rejected again:</text>
+<text class="dg-s" x="625" y="49" text-anchor="middle">a person decides</text>
+<path class="dg-line" d="M625 80V58" marker-end="url(#dg-ir-arrow)"/>
+</svg>
