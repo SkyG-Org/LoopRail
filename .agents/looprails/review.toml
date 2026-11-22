@@ -25,14 +25,12 @@ worktree = {
   default = "."
 }
 
-# claude-agent-acp only offers the alias sonnet, so each step pins it to
-# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [agents.reviewer]
 lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "sonnet",
+    model = "claude-sonnet-5-5",
     config = {
       effort = "high"
     }
@@ -58,7 +56,7 @@ lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "sonnet",
+    model = "claude-sonnet-5-5",
     config = {
       effort = "medium"
     }
@@ -104,9 +102,6 @@ cwd = "{{ inputs.worktree }}"
 agent = {
   name = "reviewer"
 }
-env = {
-  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
-}
 brief = "briefs/review-local.md"
 
 [step.review.outputs]
@@ -137,9 +132,6 @@ when = "{{ steps.review.outputs.clean == false }}"
 cwd = "{{ inputs.worktree }}"
 agent = {
   name = "auditor"
-}
-env = {
-  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
 }
 brief = "briefs/audit-local.md"
 

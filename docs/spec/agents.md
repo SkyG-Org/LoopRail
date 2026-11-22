@@ -59,6 +59,10 @@ A row sets `provider`, `command` or both.
   - a `[harnesses.<name>]` of the file, or
   - a backend looprail calls itself, over [HTTP](providers.md#http-providers) or on [local weights](providers.md#local-models).
 - `command` replaces the provider's own harness and arguments.
+- A claude-agent-acp row may pin a model version: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
+  - The session selects the family's alias, `opus`, and that row's harness alone starts with `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
+  - The other rows of the agent get no Claude variable, and a step's `env` that sets it wins.
+  - A family with no alias fails the load. Step events and `looprail doctor` show the pinned version.
 
 ### Sessions
 
@@ -92,13 +96,13 @@ Written as `[[agents.<name>.llm]]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both. |
-| `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`. |
+| `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family `opus`, `sonnet` or `haiku`. A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins. |
 | `endpoint` | string |  | [0.1.0](proposals/0016.md) | The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none. Must start with `http://` or `https://`. |
 | `auth_env` | string |  | [0.1.0](proposals/0016.md) | The name of the environment variable that holds the API key. The file never holds the key. Capital letters, digits and `_`, not starting with a digit. |
 | `command` | list of strings |  | [0.1.0](proposals/0016.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
 | `config` | table of `<option>` to any value |  | [0.1.0](proposals/0016.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
 
-<a id="example-named-agents"></a>**A coding loop: a coder whose session lasts through the CI gate's and the review's retries, and a reviewer of its own.** (`named-agents`) Loads.
+<a id="example-named-agents"></a>**A coding loop: a coder whose session lasts through the CI gate's and the review's retries, with Opus 5.5 pinned on its Claude row, and a reviewer of its own on the sonnet alias.** (`named-agents`) Loads.
 
 ```toml
 [metadata]
@@ -117,7 +121,7 @@ config = {
 
 [[agents.coder.llm]]
 provider = "claude"
-model = "opus"
+model = "claude-opus-5-5"
 
 [agents.reviewer]
 lifetime = "step"

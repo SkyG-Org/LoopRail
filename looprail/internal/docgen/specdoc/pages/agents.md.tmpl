@@ -44,6 +44,10 @@ A row sets `provider`, `command` or both.
   - a `[harnesses.<name>]` of the file, or
   - a backend looprail calls itself, over [HTTP](#http-providers) or on [local weights](#local-models).
 - `command` replaces the provider's own harness and arguments.
+- A claude-agent-acp row may pin a model version: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
+  - The session selects the family's alias, `opus`, and that row's harness alone starts with `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
+  - The other rows of the agent get no Claude variable, and a step's `env` that sets it wins.
+  - A family with no alias fails the load. Step events and `looprail doctor` show the pinned version.
 
 ### Sessions
 

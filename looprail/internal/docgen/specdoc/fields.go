@@ -325,7 +325,7 @@ var fields = map[string]field{
 	"llm.provider": {
 		Desc: "Who runs the model: an ACP harness (" + codeList(spec.ACPProviders, "or") + ", or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (" + codeList(spec.HTTPProviders, "or") + "). With `command`, any name is a label. Set `provider`, `command` or both.",
 	},
-	"llm.model": {Desc: "The model, as the provider names it; for `" + spec.ProviderGoinfer + "`, the path to a `.gguf` file, absolute or from the step's `cwd`."},
+	"llm.model": {Desc: "The model, as the provider names it; for `" + spec.ProviderGoinfer + "`, the path to a `.gguf` file, absolute or from the step's `cwd`. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family " + codeList(harness.ClaudeFamilies, "or") + ". A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins."},
 	"llm.endpoint": {
 		Desc:   "The base URL of an HTTP backend: required for `" + spec.EndpointRequired + "`, and an override for " + codeList(spec.EndpointProviders, "and") + ". Any other provider, an ACP harness among them, takes none.",
 		Schema: map[string]any{"pattern": "^https?://"},

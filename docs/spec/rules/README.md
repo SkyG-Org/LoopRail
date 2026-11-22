@@ -108,6 +108,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`harnesses-name`](agents.md#harnesses-name) | [named agents](agents.md) | An extra harness's name is empty or holds `"`, `{` or `}`. | yes |
 | [`lifetime-cwd-env`](agents.md#lifetime-cwd-env) | [named agents](agents.md) | Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ. | no |
 | [`llm-auth-env`](agents.md#llm-auth-env) | [named agents](agents.md) | An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit. | yes |
+| [`llm-claude-family`](agents.md#llm-claude-family) | [named agents](agents.md) | A claude-agent-acp llm row's `model` is a versioned id, `claude-<family>-<version>` or `<family>-<version>`, of a family with no alias to select: only `opus`, `sonnet` and `haiku` have one. | no |
 | [`llm-config-value`](agents.md#llm-config-value) | [named agents](agents.md) | A value of an llm row's `config` is not a string, a number or a boolean. | yes |
 | [`llm-endpoint`](agents.md#llm-endpoint) | [named agents](agents.md) | An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. | no |
 | [`llm-harness`](agents.md#llm-harness) | [named agents](agents.md) | An llm row sets neither `provider` nor `command`. | yes |

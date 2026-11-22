@@ -77,13 +77,12 @@ max_parallel = 8
 max_parallel = 4
 
 # One session for both rounds of fixes, so the second knows the first.
-# claude-agent-acp only offers the alias opus, so fix pins it to Opus 5.5.
 [agents.fixer]
 lifetime = "run"
 llm = [
   {
     provider = "claude",
-    model = "opus",
+    model = "claude-opus-5-5",
     config = {
       effort = "high"
     }
@@ -229,9 +228,6 @@ when = "{{ steps.pending.outputs.open }}"
 cwd = "{{ steps.start.outputs.worktree }}"
 agent = {
   name = "fixer"
-}
-env = {
-  ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5"
 }
 brief = "briefs/fix-review.md"
 
