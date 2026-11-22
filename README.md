@@ -1,6 +1,6 @@
 # LoopRail
 
-<img src="assets/looprails.jpg" alt="LoopRail" width="160" align="right">
+<img src="assets/looprails.svg" alt="LoopRail" width="160" align="right">
 
 Looprails are what skills should have always been. A **controlled workflow process** that confines agents to what they do best, while providing gates that each agent has to abide by.
 

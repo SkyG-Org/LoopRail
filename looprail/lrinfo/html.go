@@ -1,14 +1,9 @@
 package lrinfo
 
 import (
-	"bytes"
 	"cmp"
 	_ "embed"
-	"encoding/base64"
 	"html"
-	"image"
-	"image/color"
-	"image/jpeg"
 	"strings"
 )
 
@@ -54,12 +49,12 @@ type Doc struct {
 	Title string
 	Brand string
 	Lead  string
-	// Icon is the product's mark as a data URI, such as one from Icon.
+	// Icon is the product's mark as a data URI.
 	Icon string
 	// Favicon is the browser tab's icon as a URL. With none, Icon is.
 	Favicon string
-	// Picture is the same picture, larger, from Picture. With it the page opens
-	// on a banner that shows it.
+	// Picture is the product's picture as a data URI, shown large. With it
+	// the page opens on a banner that shows it.
 	Picture string
 	// Starts are the banner's links to the sections most readers want first.
 	Starts []Link
@@ -191,39 +186,6 @@ func navEntry(n Nav, subs map[string][]Nav) string {
 	}
 	b.WriteString("</li>\n")
 	return b.String()
-}
-
-// Icon is a picture as a small JPEG data URI, so a page carries it without
-// carrying the whole file.
-func Icon(jpegFile []byte) (string, error) { return Picture(jpegFile, 128) }
-
-// Picture is a picture as a square JPEG data URI of that many pixels a side.
-func Picture(jpegFile []byte, side int) (string, error) {
-	src, err := jpeg.Decode(bytes.NewReader(jpegFile))
-	if err != nil {
-		return "", err
-	}
-	box := src.Bounds()
-	out := image.NewRGBA(image.Rect(0, 0, side, side))
-	for y := 0; y < side; y++ {
-		for x := 0; x < side; x++ {
-			x0, x1 := box.Min.X+x*box.Dx()/side, box.Min.X+(x+1)*box.Dx()/side
-			y0, y1 := box.Min.Y+y*box.Dy()/side, box.Min.Y+(y+1)*box.Dy()/side
-			var r, g, bl, n uint32
-			for sy := y0; sy < max(y1, y0+1); sy++ {
-				for sx := x0; sx < max(x1, x0+1); sx++ {
-					cr, cg, cb, _ := src.At(sx, sy).RGBA()
-					r, g, bl, n = r+cr>>8, g+cg>>8, bl+cb>>8, n+1
-				}
-			}
-			out.SetRGBA(x, y, color.RGBA{R: uint8(r / n), G: uint8(g / n), B: uint8(bl / n), A: 255})
-		}
-	}
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 88}); err != nil {
-		return "", err
-	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
 // Esc escapes text for HTML.

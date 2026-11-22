@@ -1,6 +1,6 @@
 # Installing looprail
 
-<img src="../assets/looprails.jpg" alt="LoopRail" width="160" align="right">
+<img src="../assets/looprails.svg" alt="LoopRail" width="160" align="right">
 
 This page covers getting the `looprail` binary and wiring it into a [harness](glossary.md#harness) so an agent can run looprails. Its commands are in [Command line](cli.md).
 

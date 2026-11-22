@@ -745,7 +745,7 @@ def "test release docs pushes main and publishing needs every binary of the HEAD
   assert equal ($files | path basename) [looprail-linux-amd64 looprail-linux-arm64 looprail-darwin-arm64 SHA256SUMS]
   let sums = do { cd $dir; ^sha256sum looprail-linux-amd64 looprail-linux-arm64 looprail-darwin-arm64 }
   assert equal (open --raw ($dir | path join SHA256SUMS)) $"($sums)\n"
-  assert equal (release-body "https://github.com/o/r" $commit "## Features") $"![LoopRails]\(https://github.com/o/r/raw/($commit)/assets/looprails.jpg\)\n\n## Features"
+  assert equal (release-body "https://github.com/o/r" $commit "## Features") $"![LoopRails]\(https://github.com/o/r/raw/($commit)/assets/looprails.svg\)\n\n## Features"
   rm --recursive --force $top $origin
 }
 
