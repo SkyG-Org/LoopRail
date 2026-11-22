@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -81,6 +82,12 @@ func (v *validator) llm(field string, l *LLM) {
 		v.add(field+".endpoint", ruleLLMEndpoint, fmt.Sprintf("%q is not an http:// or https:// URL", l.Endpoint))
 	case !takesEndpoint:
 		v.add(field+".endpoint", ruleLLMEndpoint, "an ACP harness takes no endpoint; only "+strings.Join(EndpointProviders, ", ")+" do")
+	}
+	if harness.IsClaude(l.Provider, l.Command) {
+		var unknown *harness.UnknownFamilyError
+		if _, err := harness.ParseClaudeModel(l.Model); errors.As(err, &unknown) {
+			v.add(field+".model", ruleLLMClaudeFamily, l.Model, unknown.Family, strings.Join(harness.ClaudeFamilies, ", "))
+		}
 	}
 	if l.AuthEnv != "" && !authEnvName.MatchString(l.AuthEnv) {
 		v.add(field+".auth_env", ruleLLMAuthEnv, l.AuthEnv)

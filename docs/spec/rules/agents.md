@@ -283,6 +283,32 @@ auth_env = "sk-or-123"
 Do it.
 ```
 
+<a id="llm-claude-family"></a>**`llm-claude-family`**: A claude-agent-acp llm row's `model` is a versioned id, `claude-<family>-<version>` or `<family>-<version>`, of a family with no alias to select: only `opus`, `sonnet` and `haiku` have one. This file, with the files below, fails with `agents.coder.llm[0].model: "claude-foo-1-0" names the Claude family "foo", which has no alias; use one of opus, sonnet, haiku`:
+
+```toml
+[metadata]
+spec_version = "0.1.0"
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = {
+  name = "coder"
+}
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "claude-foo-1-0"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
 <a id="llm-config-value"></a>**`llm-config-value`**: A value of an llm row's `config` is not a string, a number or a boolean. This file, with the files below, fails with `agents.coder.llm[0].config.effort: must be a string, a number or true or false`:
 
 ```toml

@@ -131,6 +131,57 @@ provider = "jev"
 	}
 }
 
+func TestDoctorNamedAgent(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
+	text := func(model string) string {
+		return fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "d"
+
+[harnesses.claude]
+command = %s
+
+[harnesses.codex]
+command = %s
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = %q
+
+[[agents.coder.llm]]
+provider = "codex"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { name = "coder" }
+brief = "brief.md"
+`, agentVector(t, "-models", "default,opus"), agentVector(t, "-models", "small"), model)
+	}
+	wf := filepath.Join(dir, "wf.toml")
+	os.WriteFile(wf, []byte(text("claude-opus-5-5")), 0o644)
+	code, out, errOut := doctor(t, wf)
+	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[0]: harness ") || !strings.Contains(out, ", model claude-opus-5-5 (alias opus)") {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	var stdout, stderr bytes.Buffer
+	Run(context.Background(), []string{"doctor", "--json", wf}, nil, &stdout, &stderr)
+	if !strings.Contains(stdout.String(), `"pinned": "claude-opus-5-5"`) || !strings.Contains(stdout.String(), `"agent": "coder"`) {
+		t.Errorf("the JSON shows no pin:\n%s", stdout.String())
+	}
+
+	os.WriteFile(wf, []byte(text("sonnet")), 0o644)
+	code, out, _ = doctor(t, wf)
+	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[1]: harness ") {
+		t.Errorf("a row that does not start goes on to the next: exit %d\n%s", code, out)
+	}
+}
+
 // TestDoctorClaudeAgentACP checks the real Claude adapter answers
 // initialize and opens a session. It runs only where claude-agent-acp is
 // on PATH, as it is in nix develop.

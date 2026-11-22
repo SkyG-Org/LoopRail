@@ -85,6 +85,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 `doctor` checks that the harnesses and models a looprail names can start. It runs no step, and exits 1 when a line fails.
 
 - With a looprail, it validates the file and applies any `--set`. Then it starts each harness and model the file names, and checks the model is offered.
+- It starts a named agent as a run does: its `llm` rows in order, until one starts. The line names the row, and a Claude row's pinned version with its alias. A row looprail calls over HTTP is not started.
 - With none, it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`.
 - A harness that is not installed is not a failure. One that is installed and does not start is.
 - It says whether `nix` and `nix-shell` are on `PATH`. A missing tool never fails `doctor`. They are the tools of [`enable_nix`](spec/file.md#the-nix-dev-shell).
@@ -93,6 +94,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 `--json` prints the same checks as one object, including the models a step could switch to.
 
 - `harnesses` lists the built-in providers, then each harness the file names.
+- A step that names an agent has `agent`, and once a row starts, `llm`, its index, and `pinned`, the Claude version it runs on.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
 - Fields may be added later. None is renamed or removed.
 - An empty array is `[]`, never `null`.

@@ -26,14 +26,12 @@ worktree = {
 [limits.agent.claude-agent-acp]
 max_parallel = 1
 
-# claude-agent-acp only offers the alias sonnet, so each step pins it to
-# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [agents.investigator]
 lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "sonnet",
+    model = "claude-sonnet-5-5",
     config = {
       effort = "medium"
     }
@@ -59,7 +57,7 @@ lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "sonnet",
+    model = "claude-sonnet-5-5",
     config = {
       effort = "low"
     }
@@ -106,9 +104,6 @@ cwd = "{{ inputs.worktree }}"
 agent = {
   name = "investigator"
 }
-env = {
-  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
-}
 brief = "briefs/docs-investigate.md"
 
 [step.investigate.outputs]
@@ -135,9 +130,6 @@ for_each = "{{ steps.investigate.outputs.changes }}"
 cwd = "{{ inputs.worktree }}"
 agent = {
   name = "updater"
-}
-env = {
-  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
 }
 brief = "briefs/docs-update.md"
 
