@@ -19,10 +19,11 @@ looprail statusline
 looprail hook post-tool-use
 looprail spec [<page> | --all | --json]
 looprail telemetry <off | on | status | show>
+looprail help [--json] [command]
 looprail version
 ```
 
-`looprail help <command>`, or `--help`, lists a command's flags.
+`looprail help <command>`, or `--help`, lists a command's flags. [`help --json`](#help---json) gives every command as JSON.
 
 | Command | Described in |
 | ------- | ------------ |
@@ -167,6 +168,21 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 | `spec --json` | The format as a JSON Schema.                                   |
 
 The error for a page that does not exist names the pages.
+
+## help --json
+
+`looprail help --json` prints every command as one JSON object, for agents and programs. `looprail help --json <command>`, such as `run` or `runs resume`, prints only that command.
+
+- The top level has `schema_version`, `version`, `spec_version` and `commands`.
+- Each command has `name`, `group`, `summary`, `description`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
+- An argument has `name`, `required`, `variadic`, `choices` and `description`.
+- A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.
+- `value_count` is how many arguments follow the flag, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code model=opus`, and 1 for the rest.
+- `exit_codes` lists each `code` the command exits with and its `meaning`.
+- `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
+- The flags come from the command's own flag set, as `--help`'s do.
+- Fields may be added later. None is renamed or removed without a new `schema_version`. An empty array is `[]`, never `null`.
+- A name that is no command exits 2, and prints `error` and the `commands` there are.
 
 ## version
 
