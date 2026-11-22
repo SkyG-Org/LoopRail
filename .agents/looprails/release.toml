@@ -19,16 +19,39 @@ enable_nix = true
 # It carries the static binaries built here, the only place they are built.
 
 [inputs.static]
-since = { type = "string", description = "The commit to release from when there is no earlier looprail release, or to override the last release. Empty uses the last release, or the first commit when there is none.", default = "" }
+since = {
+  type = "string",
+  description = "The commit to release from when there is no earlier looprail release, or to override the last release. Empty uses the last release, or the first commit when there is none.",
+  default = ""
+}
 
 # claude-agent-acp only offers the alias sonnet, so the notes step pins it to
 # Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [agents.release-notes]
 lifetime = "step"
 llm = [
-  { provider = "claude", model = "sonnet", config = { effort = "medium" } },
-  { provider = "codex", model = "gpt-6.2-sol", config = { reasoning_effort = "medium", fast-mode = "on" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "medium" } },
+  {
+    provider = "claude",
+    model = "sonnet",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium",
+      fast-mode = "on"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
 ]
 
 [[step.check]]
@@ -37,11 +60,34 @@ description = "Fast-forwards a clean main, finds the last looprail release and s
 run = ["looprail-dev release check {{ inputs.since }} > $LOOPRAIL_OUTPUTS"]
 
 [step.check.outputs]
-previous = { type = "string", description = "The tag of the last looprail release, or none.", min_length = 1 }
-base = { type = "string", description = "The commit the release is compared against: since, the last release's commit, or the first commit.", min_length = 1 }
-changed = { type = "bool", description = "Whether anything looprail is built or documented from changed since base." }
-paths = { type = "string", description = "The paths looprail is built or documented from, separated by spaces.", min_length = 1 }
-docs = { type = "list", description = "One docs-sync item against base when looprail changed, empty otherwise, so docs-sync is skipped.", items = { against = { type = "string" } } }
+previous = {
+  type = "string",
+  description = "The tag of the last looprail release, or none.",
+  min_length = 1
+}
+base = {
+  type = "string",
+  description = "The commit the release is compared against: since, the last release's commit, or the first commit.",
+  min_length = 1
+}
+changed = {
+  type = "bool",
+  description = "Whether anything looprail is built or documented from changed since base."
+}
+paths = {
+  type = "string",
+  description = "The paths looprail is built or documented from, separated by spaces.",
+  min_length = 1
+}
+docs = {
+  type = "list",
+  description = "One docs-sync item against base when looprail changed, empty otherwise, so docs-sync is skipped.",
+  items = {
+    against = {
+      type = "string"
+    }
+  }
+}
 
 [[step.docs]]
 kind = "looprail"
@@ -62,12 +108,20 @@ kind = "agent"
 description = "An agent writes the release notes: top-level features with links to their docs, then the fixes and small changes tied to their issues."
 needs = ["commit-docs"]
 when = "{{ steps.check.outputs.changed }}"
-agent = { name = "release-notes" }
-env = { ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
+agent = {
+  name = "release-notes"
+}
+env = {
+  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
+}
 brief = "briefs/release-notes.md"
 
 [step.notes.outputs]
-notes = { type = "string", description = "The release notes, in Markdown.", min_length = 1 }
+notes = {
+  type = "string",
+  description = "The release notes, in Markdown.",
+  min_length = 1
+}
 
 [[step.version]]
 kind = "shell"
@@ -77,8 +131,23 @@ when = "{{ steps.check.outputs.changed }}"
 run = ["looprail-dev release version > $LOOPRAIL_OUTPUTS"]
 
 [step.version.outputs]
-version = { type = "string", description = "The release's version, YYYY.MM.DD-HHMMSS-<short commit>.", min_length = 1 }
-targets = { type = "list", description = "The systems the static binaries are built for.", items = { os = { type = "string" }, arch = { type = "string" } } }
+version = {
+  type = "string",
+  description = "The release's version, YYYY.MM.DD-HHMMSS-<short commit>.",
+  min_length = 1
+}
+targets = {
+  type = "list",
+  description = "The systems the static binaries are built for.",
+  items = {
+    os = {
+      type = "string"
+    },
+    arch = {
+      type = "string"
+    }
+  }
+}
 
 [[step.build]]
 kind = "shell"
@@ -95,4 +164,8 @@ when = "{{ steps.check.outputs.changed }}"
 run = ["looprail-dev release publish {{ steps.version.outputs.version }} {{ steps.notes.outputs.notes }} > $LOOPRAIL_OUTPUTS"]
 
 [step.publish.outputs]
-url = { type = "string", description = "The release's URL.", min_length = 1 }
+url = {
+  type = "string",
+  description = "The release's URL.",
+  min_length = 1
+}

@@ -15,7 +15,7 @@ Set `agent.provider`, `agent.command` or both.
 - **Wrong model.** One the harness does not offer or apply fails the step, naming it.
 - **Check.** `looprail doctor <looprail>` tries each harness and model a file names.
 
-See [Named agents](#named-agents) for `[harnesses.<name>]`.
+See [Providers](#providers) for `[harnesses.<name>]` and the backends looprail calls itself.
 
 {% table "agent" %}
 ## Named agents
@@ -42,7 +42,7 @@ A row sets `provider`, `command` or both.
 - A provider is:
   - an ACP harness looprail knows,
   - a `[harnesses.<name>]` of the file, or
-  - a backend looprail calls itself, over HTTP or on local weights.
+  - a backend looprail calls itself, over [HTTP](#http-providers) or on [local weights](#local-models).
 - `command` replaces the provider's own harness and arguments.
 
 ### Sessions
@@ -61,36 +61,8 @@ A row sets `provider`, `command` or both.
 - `llm=<index>` starts only that row.
 - `--set <step> model=...` fails on a step that names an agent.
 
-### HTTP providers
-
-With no `command`, these are called through their chat completions API:
-
-| Provider | Default endpoint | Default key variable |
-|---|---|---|
-| `ollama` | `http://127.0.0.1:11434/v1` | none |
-| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
-| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
-| `commandcode` | `https://api.commandcode.ai/provider` | `COMMAND_CODE_API_KEY` |
-| `openai-compatible` | none: set `endpoint` | none |
-
-- `endpoint` and `auth_env` replace the defaults.
-- The key is sent as a bearer token. An unset key fails the session's start, naming the variable.
-- No tools and no `config`.
-- looprail holds the conversation. Closing the session drops it.
-- The reply must end with the step's JSON object.
-
-### Local models
-
-`goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
-
-- No harness and no network.
-- The conversation lives in memory and unloads with the session.
-- Each reply is held to the JSON object of the step's outputs.
-- One `config` option: `max_tokens`, the most tokens in a reply. Default 2048.
-
 {% table "named-agent" %}
 {% table "llm" %}
-{% table "harness" %}
 {% examples "agents" %}
 
 A step's `brief` is described in [Briefs](#briefs).

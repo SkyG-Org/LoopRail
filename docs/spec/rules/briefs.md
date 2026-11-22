@@ -13,6 +13,8 @@ name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "briefs/missing.md"
 ```

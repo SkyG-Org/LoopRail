@@ -4,7 +4,10 @@ name = "rows-region"
 description = "One region: lists its zones and rolls out to each."
 
 [inputs.static]
-region = { type = "string", description = "The region." }
+region = {
+  type = "string",
+  description = "The region."
+}
 
 [[step.zones]]
 kind = "shell"
@@ -12,7 +15,18 @@ description = "Lists the zones."
 run = ["true"]
 
 [step.zones.outputs]
-zones = { type = "list", description = "The zones.", items = { region = { type = "string" }, zone = { type = "string" } } }
+zones = {
+  type = "list",
+  description = "The zones.",
+  items = {
+    region = {
+      type = "string"
+    },
+    zone = {
+      type = "string"
+    }
+  }
+}
 
 [[step.zone]]
 kind = "looprail"

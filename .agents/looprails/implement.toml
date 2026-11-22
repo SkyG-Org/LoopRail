@@ -10,9 +10,22 @@ description = "Implements a task in a checkout, lints it, runs every check and t
 # Nothing is committed or pushed.
 
 [inputs.static]
-task = { type = "string", description = "What to build or fix.", min_length = 1 }
-worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
-feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The checkout to work in, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+feedback = {
+  type = "string",
+  description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.",
+  default = ""
+}
 
 # claude-agent-acp only offers the aliases opus and sonnet, so the code step
 # pins them to Opus 5.5 and Sonnet 5.5 in its env, for the coder and for the
@@ -20,9 +33,27 @@ feedback = { type = "string", description = "Review feedback on work already don
 [agents.coder]
 lifetime = "item"
 llm = [
-  { provider = "claude", model = "opus", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.6", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "opus",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [[step.init]]
@@ -32,8 +63,16 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev task init {{ inputs.task }} --feedback {{ inputs.feedback }} > $LOOPRAIL_OUTPUTS"]
 
 [step.init.outputs]
-base = { type = "string", description = "The checkout's git tree before the coder starts.", min_length = 1 }
-tmpdir = { type = "string", description = "The checkout's scratch folder, on disk under the user's cache folder, that looprail-dev uses as TMPDIR and GOTMPDIR.", min_length = 1 }
+base = {
+  type = "string",
+  description = "The checkout's git tree before the coder starts.",
+  min_length = 1
+}
+tmpdir = {
+  type = "string",
+  description = "The checkout's scratch folder, on disk under the user's cache folder, that looprail-dev uses as TMPDIR and GOTMPDIR.",
+  min_length = 1
+}
 
 # A step's env takes no references, so the scratch folder init makes is not set
 # here: looprail-dev uses it on its own in this checkout, and the brief names it
@@ -43,12 +82,21 @@ kind = "agent"
 description = "The coder implements the task, or fixes the feedback or the failed checks and tests."
 needs = ["init"]
 cwd = "{{ inputs.worktree }}"
-agent = { name = "coder" }
-env = { ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5", ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5" }
+agent = {
+  name = "coder"
+}
+env = {
+  ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5",
+  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
+}
 brief = "briefs/code.md"
 
 [step.code.outputs]
-summary = { type = "string", description = "What the coder changed and why.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the coder changed and why.",
+  min_length = 1
+}
 
 [[step.lint]]
 kind = "shell-gate"
@@ -95,5 +143,12 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev diff compute {{ steps.init.outputs.base }} > $LOOPRAIL_OUTPUTS"]
 
 [step.diff.outputs]
-file = { type = "string", description = "The absolute path of the diff of what the run changed.", min_length = 1 }
-files = { type = "list", description = "The paths the run changed, added or deleted." }
+file = {
+  type = "string",
+  description = "The absolute path of the diff of what the run changed.",
+  min_length = 1
+}
+files = {
+  type = "list",
+  description = "The paths the run changed, added or deleted."
+}

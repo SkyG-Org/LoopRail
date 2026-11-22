@@ -34,6 +34,14 @@ looprail run docs/examples/tidy/tidy.toml '{"target": "hello"}'
 - **A question.** None comes when the verdict is `clean`. A `dirty` verdict fails `check`, and since the file names no `on_fail`, the [failover](glossary.md#failover), a person by default, gets the question at the bottom of the screen: retry the step, skip it, or stop.
 - **The end.** The run exits 0 once every step passed or was skipped, and 1 when you answer `stop`. The [exit codes](cli.md#exit-codes) are the same in every mode.
 
+A `dirty` verdict's question reads like this, with the step's log folder and the agent's own summary in place of the angle brackets, and then the choices it offers. [Answering a failure](running.md#answering-a-failure) lists every answer.
+
+```
+check failed: the verdict is "dirty", not "clean"
+Log folder: <the step run's logs>
+Explanation: <what the agent found>
+```
+
 `hello/hello.go` is now formatted. The run left a folder of logs and a [checkpoint](glossary.md#checkpoint), as [The run folder](run-folder.md) describes. [In a terminal](running.md#in-a-terminal) covers the screen in full.
 
 ## Run it as a program
@@ -59,6 +67,8 @@ These lines come from a real run, with timestamps, paths and token counts trimme
 - A `step` event comes each time a step changes. Its `status` is `pending`, `running`, `passed`, `failed` or `skipped`, as below.
 - A `live` event is what a running agent is doing.
 - `done` is the last line, with the exit code.
+- A failure is a `question` event with an `id`. A program answers it by that id with a line on stdin, such as `{"answer": "q1", "action": "stop"}`.
+- Stdout carries nothing but events: commands' output and looprail's own messages go to stderr.
 
 <img src="../assets/diagrams/step-states.svg" alt="A step's states: pending, then running once its needs settle, then passed or failed. A step whose when is false goes from pending to skipped, and on_fail sends a failed step's run back to pending.">
 

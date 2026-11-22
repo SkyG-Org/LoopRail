@@ -30,7 +30,9 @@ The full text is [`mcp` steps](#mcp-steps).
 kind = "mcp"
 description = "Files the issue."
 command = ["github-mcp-server", "stdio"]
-env = { GITHUB_TOOLSETS = "issues" }
+env = {
+  GITHUB_TOOLSETS = "issues"
+}
 tool = "create_issue"
 arguments = {
   owner = "acme",

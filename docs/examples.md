@@ -18,6 +18,7 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 
 - **When it passes.** Both steps pass and the run exits 0. The quickstart shows [the lines `--std` prints](quickstart.md#run-it-as-a-program).
 - **When it fails.** Give it a file with an unused import, which `gofmt` leaves alone. The agent answers `dirty`, so `check` fails with `verdict=dirty`. The step names no [`on_fail`](glossary.md#on_fail), so its [failover](glossary.md#failover), a person by default, is asked to retry it, skip it or stop. `stop` exits 1.
+- **When it cannot start.** Without `gofmt` on `PATH`, `format` fails with `run[0] (gofmt -w {{ inputs.target }}) exited 127` and `check` never starts. With a harness that is not signed in, `check` fails on its first prompt with `Authentication required`. `looprail doctor docs/examples/tidy/tidy.toml` finds that before a run.
 - **Changing it.** Add `on_fail = "format"` and `max_loops = 2` to `check`, and a rejection runs the formatter and the check again, at most twice, before the run fails.
 
 ## implement-review
@@ -34,28 +35,44 @@ name = "implement-review"
 description = "A coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
 
 [inputs.static]
-task = { type = "string", description = "What to build or fix.", min_length = 1 }
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
 
 # One coder session for the whole run: when a check or the review sends the
 # run back, the coder still remembers what it did.
 [agents.coder]
 lifetime = "run"
-llm = [{ provider = "claude", model = "opus" }]
+llm = [{
+  provider = "claude",
+  model = "opus"
+}]
 
 # A fresh reviewer for each review, so it judges the change and not its own
 # earlier verdict.
 [agents.reviewer]
 lifetime = "step"
-llm = [{ provider = "claude", model = "sonnet" }]
+llm = [{
+  provider = "claude",
+  model = "sonnet"
+}]
 
 [[step.code]]
 kind = "agent"
 description = "The coder implements the task, or fixes what the checks or the review left in .looprail/."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "briefs/code.md"
 
 [step.code.outputs]
-summary = { type = "string", description = "What the coder changed and why.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the coder changed and why.",
+  min_length = 1
+}
 
 [[step.checks]]
 kind = "shell-gate"
@@ -70,7 +87,9 @@ max_loops = 5
 kind = "agent-gate"
 description = "A reviewer reads the change, writes its must-fix findings to .looprail/findings.md, and sends them back to the coder once; a second rejection asks a person."
 needs = ["checks"]
-agent = { name = "reviewer" }
+agent = {
+  name = "reviewer"
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"

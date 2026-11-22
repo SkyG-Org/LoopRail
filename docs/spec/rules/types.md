@@ -8,49 +8,86 @@ The declarations of inputs, outputs and item fields: their types, bounds and def
 
 ```toml
 [inputs.static]
-n = { type = "int", description = "The n.", min = 5, max = 2 }
+n = {
+  type = "int",
+  description = "The n.",
+  min = 5,
+  max = 2
+}
 ```
 
 <a id="bound-type"></a>**`bound-type`**: A bound is set on a type it does not apply to: `min_length` or `max_length` on anything but a string, `min` or `max` on anything but an int or a float. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.min_length: an int has no min_length`:
 
 ```toml
 [inputs.static]
-n = { type = "int", description = "The n.", min_length = 1 }
+n = {
+  type = "int",
+  description = "The n.",
+  min_length = 1
+}
 ```
 
 <a id="enum-values"></a>**`enum-values`**: An enum has no `values`, or an empty list. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.mode.values: an enum needs values`:
 
 ```toml
 [inputs.static]
-mode = { type = "enum", description = "The mode." }
+mode = {
+  type = "enum",
+  description = "The mode."
+}
 ```
 
 <a id="int-bound"></a>**`int-bound`**: An int's `min` or `max` is not a whole number. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.min: an int bound must be a whole number, not 1.5`:
 
 ```toml
 [inputs.static]
-n = { type = "int", description = "The n.", min = 1.5 }
+n = {
+  type = "int",
+  description = "The n.",
+  min = 1.5
+}
 ```
 
 <a id="item-default"></a>**`item-default`**: An item field sets `default`. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.files.items.path.default: an item field has no default`:
 
 ```toml
 [step.a.outputs]
-files = { type = "list", description = "The files.", items = { path = { type = "string", default = "." } } }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {
+    path = {
+      type = "string",
+      default = "."
+    }
+  }
+}
 ```
 
 <a id="items-empty"></a>**`items-empty`**: A list's `items` names no fields. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.files.items: names no fields`:
 
 ```toml
 [step.a.outputs]
-files = { type = "list", description = "The files.", items = {} }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {}
+}
 ```
 
 <a id="items-not-list"></a>**`items-not-list`**: A type that is not a list sets `items`. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.path.items: only a list has items`:
 
 ```toml
 [step.a.outputs]
-path = { type = "string", description = "The path.", items = { x = { type = "string" } } }
+path = {
+  type = "string",
+  description = "The path.",
+  items = {
+    x = {
+      type = "string"
+    }
+  }
+}
 ```
 
 <a id="kind-output-declared"></a>**`kind-output-declared`**: An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step. This file fails with `step.a.outputs.body: body is an api step's own output`:
@@ -64,21 +101,33 @@ kind = "api"
 description = "Runs a."
 url = "https://example.com"
 [step.a.outputs]
-body = { type = "string", description = "The body." }
+body = {
+  type = "string",
+  description = "The body."
+}
 ```
 
 <a id="length-order"></a>**`length-order`**: `min_length` exceeds `max_length`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.min_length: 5 exceeds max_length 2`:
 
 ```toml
 [inputs.static]
-title = { type = "string", description = "The title.", min_length = 5, max_length = 2 }
+title = {
+  type = "string",
+  description = "The title.",
+  min_length = 5,
+  max_length = 2
+}
 ```
 
 <a id="min-length-negative"></a>**`min-length-negative`**: `min_length` is negative. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.min_length: must not be negative`:
 
 ```toml
 [inputs.static]
-title = { type = "string", description = "The title.", min_length = -1 }
+title = {
+  type = "string",
+  description = "The title.",
+  min_length = -1
+}
 ```
 
 <a id="output-default"></a>**`output-default`**: An output sets `default`. The example [`output-default`](../outputs.md#example-output-default) fails with `step.a.outputs.n.default: an output has no default`.
@@ -89,7 +138,11 @@ title = { type = "string", description = "The title.", min_length = -1 }
 
 ```toml
 [inputs.static]
-mode = { type = "string", description = "The mode.", values = ["fast"] }
+mode = {
+  type = "string",
+  description = "The mode.",
+  values = ["fast"]
+}
 ```
 
 <a id="verdict-declared"></a>**`verdict-declared`**: An agent-gate declares an output named `verdict`, which is its own. The example [`verdict-declared`](../outputs.md#example-verdict-declared) fails with `step.review.outputs.verdict: verdict is the gate's own output`.

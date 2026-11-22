@@ -11,7 +11,10 @@ Where a reference may sit in a shell command. Every rule is in the [index of loa
 spec_version = "0.1.0"
 name = "x"
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 [[step.a]]
 kind = "shell"
 description = "Runs a."

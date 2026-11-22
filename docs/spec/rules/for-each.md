@@ -15,7 +15,15 @@ kind = "shell"
 description = "Runs list."
 run = ["true"]
 [step.list.outputs]
-files = { type = "list", description = "The files.", items = { path = { type = "string" } } }
+files = {
+  type = "list",
+  description = "The files.",
+  items = {
+    path = {
+      type = "string"
+    }
+  }
+}
 [[step.lint]]
 kind = "shell"
 description = "Runs lint."
@@ -41,7 +49,10 @@ run = ["echo {{ each }}"]
 ```toml
 for_each = "{{ inputs.title }}"
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 ```
 
 <a id="for-each-outputs"></a>**`for-each-outputs`**: A reference names one output of a for_each step, whose outputs are a list. This file fails with `step.b.run[0]: {{ steps.a.outputs.n }}: step "a" has for_each, so its outputs are a list of entries; iterate them with for_each`:
@@ -55,7 +66,10 @@ kind = "shell"
 description = "Runs list."
 run = ["true"]
 [step.list.outputs]
-files = { type = "list", description = "The files." }
+files = {
+  type = "list",
+  description = "The files."
+}
 [[step.a]]
 kind = "shell"
 description = "Runs a."
@@ -63,7 +77,10 @@ needs = ["list"]
 for_each = "{{ steps.list.outputs.files }}"
 run = ["true"]
 [step.a.outputs]
-n = { type = "int", description = "The n." }
+n = {
+  type = "int",
+  description = "The n."
+}
 [[step.b]]
 kind = "shell"
 description = "Runs b."
@@ -76,7 +93,10 @@ run = ["echo {{ steps.a.outputs.n }}"]
 ```toml
 for_each = "files: {{ inputs.title }}"
 [inputs.static]
-title = { type = "string", description = "The title." }
+title = {
+  type = "string",
+  description = "The title."
+}
 ```
 
 <a id="no-such-item-field"></a>**`no-such-item-field`**: A reference names an item field the items are known not to have. The example [`for-each-field`](../references.md#example-for-each-field) fails with `step.lint.run[0]: {{ each.name }}: the items have no field "name" (they have path)`.

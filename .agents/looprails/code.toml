@@ -20,10 +20,27 @@ description = "Implements a task, merges origin/main in when asked, reviews the 
 # leaves ask a person. Nothing is pushed.
 
 [inputs.static]
-task = { type = "string", description = "What to build or fix.", min_length = 1 }
-worktree = { type = "string", description = "The checkout to work in, relative to the directory looprail runs in.", min_length = 1, default = "." }
-feedback = { type = "string", description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.", default = "" }
-merge_main = { type = "string", description = "The message the work is committed with before origin/main is merged in, between implement and review; empty merges and commits nothing.", default = "" }
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The checkout to work in, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+feedback = {
+  type = "string",
+  description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.",
+  default = ""
+}
+merge_main = {
+  type = "string",
+  description = "The message the work is committed with before origin/main is merged in, between implement and review; empty merges and commits nothing.",
+  default = ""
+}
 
 [[step.implement]]
 kind = "looprail"
@@ -38,8 +55,19 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge early {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
 
 [step.sync.outputs]
-conflicted = { type = "bool", description = "Whether the merge conflicted." }
-clean = { type = "list", description = "One item, the checkout, when the merge went through and is open; otherwise empty.", items = { worktree = { type = "string" } } }
+conflicted = {
+  type = "bool",
+  description = "Whether the merge conflicted."
+}
+clean = {
+  type = "list",
+  description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
+  items = {
+    worktree = {
+      type = "string"
+    }
+  }
+}
 
 [[step.checks]]
 kind = "looprail"

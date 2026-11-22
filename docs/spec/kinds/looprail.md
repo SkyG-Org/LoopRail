@@ -65,7 +65,21 @@ description = "Runs plan."
 run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\"issue\": 2, \"slug\": \"b\", \"hard\": false}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
-changes = { type = "list", description = "The changes.", items = { issue = { type = "int" }, slug = { type = "string" }, hard = { type = "bool" } } }
+changes = {
+  type = "list",
+  description = "The changes.",
+  items = {
+    issue = {
+      type = "int"
+    },
+    slug = {
+      type = "string"
+    },
+    hard = {
+      type = "bool"
+    }
+  }
+}
 
 [[step.changes]]
 kind = "looprail"
@@ -75,8 +89,13 @@ for_each = "{{ steps.plan.outputs.changes }}"
 needs = ["plan"]
 
 [[step.changes.override]]
-match = { hard = true }
-agent = { command = ["claude-agent-acp"], model = "opus" }
+match = {
+  hard = true
+}
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
 
 [[step.report]]
 kind = "shell"
@@ -93,13 +112,22 @@ spec_version = "0.1.0"
 name = "change"
 
 [inputs.static]
-issue = { type = "int", description = "The issue." }
-slug = { type = "string", description = "The slug." }
+issue = {
+  type = "int",
+  description = "The issue."
+}
+slug = {
+  type = "string",
+  description = "The slug."
+}
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "code.md"
 ```
 
@@ -122,7 +150,9 @@ description = "Runs the change looprail."
 looprail = "change.toml"
 
 [[step.change.override]]
-match = { hard = true }
+match = {
+  hard = true
+}
 kind = "shell"
 ```
 
@@ -174,7 +204,10 @@ looprail = "change.toml"
 when = "{{ inputs.go }}"
 
 [inputs.static]
-go = { type = "bool", description = "Whether to run it." }
+go = {
+  type = "bool",
+  description = "Whether to run it."
+}
 ```
 
 `change.toml`:
