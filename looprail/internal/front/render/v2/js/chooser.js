@@ -6,7 +6,7 @@ document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var sheet = document.getElementById('lrpick');
   if (!sheet || !window.LooprailKit) return;
-  var E = window.LooprailKit.esc, list = sheet.querySelector('.lrpick-list'), q = sheet.querySelector('.lrpick-q'), opener = null;
+  var E = window.LooprailKit.esc, list = sheet.querySelector('.lrpick-list'), q = /** @type {HTMLInputElement} */ (sheet.querySelector('.lrpick-q')), opener = null;
   function txt(el) { return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; }
 
   // stepsText is what a looprail's steps say: their names, descriptions
@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var here = list.querySelector('.is-here');
     if (here) here.scrollIntoView({ block: 'nearest' });
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) q.focus();
-    else sheet.querySelector('.lrpick-x').focus({ preventScroll: true });
+    else /** @type {HTMLElement} */ (sheet.querySelector('.lrpick-x')).focus({ preventScroll: true });
   }
   function close(back) {
     if (sheet.hidden) return;
@@ -76,16 +76,16 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   document.addEventListener('click', function (e) {
-    var o = e.target.closest('.lrpick-open');
+    var t = /** @type {HTMLElement} */ (e.target), o = t.closest('.lrpick-open');
     if (o) { e.preventDefault(); open(o); return; }
     if (sheet.hidden) return;
-    if (e.target.closest('.lrpick-x') || e.target.classList.contains('lrpick-scrim')) close(true);
-    else if (e.target.closest('.lrpick-row')) close(false);
+    if (t.closest('.lrpick-x') || t.classList.contains('lrpick-scrim')) close(true);
+    else if (t.closest('.lrpick-row')) close(false);
   });
   q.addEventListener('input', show);
   q.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
-    var r = list.querySelector('.lrpick-row:not(.lrpick-home)');
+    var r = /** @type {HTMLElement} */ (list.querySelector('.lrpick-row:not(.lrpick-home)'));
     if (r) r.click();
   });
   document.addEventListener('keydown', function (e) {

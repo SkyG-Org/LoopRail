@@ -8,7 +8,7 @@
 // the page, so the line always shows what a step's details show.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
-  var root = document.querySelector('.railhost .line'), Kit = window.LooprailKit;
+  var root = /** @type {HTMLElement} */ (document.querySelector('.railhost .line')), Kit = window.LooprailKit;
   if (!root || !Kit) return;
   var E = Kit.esc;
   var $ = function (sel, el) { return (el || root).querySelector(sel); };
@@ -410,10 +410,10 @@ document.addEventListener('DOMContentLoaded', function () {
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.offsetParent && !sheet.hidden) { e.preventDefault(); closeBrief(true); } });
 
   root.addEventListener('click', function (e) {
-    var t = e.target, act = t.closest('.rl-act'), crumb = t.closest('.rl-crumb[data-k], .rl-back'), row = t.closest('.rl-row');
+    var t = /** @type {HTMLElement} */ (e.target), act = /** @type {HTMLElement} */ (t.closest('.rl-act')), crumb = /** @type {HTMLElement} */ (t.closest('.rl-crumb[data-k], .rl-back')), row = t.closest('.rl-row');
     if (crumb) { goTo(+crumb.dataset.k); return; }
     if (act) {
-      var it = act.closest('.rl-item');
+      var it = /** @type {HTMLElement} */ (act.closest('.rl-item'));
       if (act.dataset.act === 'in') { path = chain(it.dataset.id); render('in'); }
       else if (act.dataset.act === 'brief') openBrief(it, act);
       else if (act.dataset.act === 'here') toggleHere(it, act);
@@ -422,7 +422,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (row && !t.closest('a')) toggleDetail(row.parentNode);
   });
   root.addEventListener('keydown', function (e) {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('rl-row')) { e.preventDefault(); toggleDetail(e.target.parentNode); }
+    var t = /** @type {HTMLElement} */ (e.target);
+    if ((e.key === 'Enter' || e.key === ' ') && t.classList && t.classList.contains('rl-row')) { e.preventDefault(); toggleDetail(t.parentNode); }
   });
   // fit draws the line again for its width, such as when the live page's
   // trail panel shows or is dragged: its rows anew when the width changed

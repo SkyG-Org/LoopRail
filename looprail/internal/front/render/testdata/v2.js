@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const noGraph = () => {
   check(!$('svg.flow') && !$('.flow .node') && !$('.stage') && !$('.side'), 'the page still draws the graph');
   check(!$('button[data-mode]') && !$('.workspace-nav'), 'the page still offers a switch between views');
-  check(!window.looprailGraph && !LooprailKit.node && !LooprailKit.size, 'a script still draws the graph');
+  check(!window.looprailGraph && !('node' in LooprailKit) && !('size' in LooprailKit), 'a script still draws the graph');
   check($$('.stepdata li[data-id]').length > 0, 'the page has no steps for the line to read');
  };
 
@@ -149,6 +149,15 @@ document.addEventListener('DOMContentLoaded', async function () {
    click($('.panebtn[data-pane="left"]', view));
    check(shown($('.filter', view)), 'the step list did not come back');
   }
+
+  // The filter finds a step by a word only its brief has.
+  const filter = $('.filter', view), entry = id => $('.tree li[data-id="' + id + '"]', view);
+  filter.value = 'keep it small';
+  filter.dispatchEvent(new Event('input'));
+  check(!entry('ship~code').hidden && entry('ship~lint').hidden, 'filtering on a word of its brief does not find code alone');
+  filter.value = '';
+  filter.dispatchEvent(new Event('input'));
+  check(!entry('ship~lint').hidden, 'clearing the filter does not show every step again');
   const cards = $$('.cards > .card', view).map(c => $('.name', c).textContent), next = cards[cards.indexOf('join') + 1];
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
   await until(() => $('.panel .name', view).textContent === next, 'j stepping on from join to ' + next);

@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function paint() {
     var redraw = false;
-    root.querySelectorAll('.rl-item[data-path]').forEach(function (it) {
+    root.querySelectorAll('.rl-item[data-path]').forEach(function (/** @type {HTMLElement} */ it) {
       var x = L.executions(it.dataset.path), s = line.step(it.dataset.id), tx = it.querySelector(':scope > .rl-row .rl-tx');
       var taken = s && s.onFail ? x.reduce(function (n, v) { return n + M.backs(v).n; }, 0) : 0;
       if (String(taken || '') !== (it.dataset.taken || '')) {
@@ -113,7 +113,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var v = x.length === 1 ? x[0] : null, chosen = v ? M.sel.get(v.name) : null;
       if (chosen !== undefined && chosen !== null && !(v.attempts && v.attempts[chosen])) { M.sel.delete(v.name); chosen = null; }
       var html = (v ? switcher(v, chosen === undefined ? null : chosen) : '') + (function (w) { return w ? '<p class="rl-why">' + E(w) + '</p>' : ''; })(why(it, x, s));
-      var box = tx.querySelector(':scope > .rl-runbox');
+      var box = /** @type {HTMLElement} */ (tx.querySelector(':scope > .rl-runbox'));
       if (!html) { if (box) { box.remove(); redraw = true; } } else {
         if (!box) { box = document.createElement('div'); box.className = 'rl-runbox'; tx.querySelector('.rl-l1').after(box); }
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; redraw = true; }
@@ -128,10 +128,10 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('looprail-line-drawn', paint);
   document.addEventListener('looprail-rows', paint);
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.railhost .line .rl-run');
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.railhost .line .rl-run'));
     if (!b) return;
     e.stopPropagation();
-    var it = b.closest('.rl-item'), x = L.executions(it.dataset.path);
+    var it = /** @type {HTMLElement} */ (b.closest('.rl-item')), x = L.executions(it.dataset.path);
     if (x.length !== 1) return;
     if (b.dataset.run === '') M.sel.delete(x[0].name); else M.sel.set(x[0].name, +b.dataset.run);
     document.dispatchEvent(new Event('looprail-rows'));
