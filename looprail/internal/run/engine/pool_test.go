@@ -18,15 +18,17 @@ import (
 
 func at(i int) *int { return &i }
 
-func TestSessionKeys(t *testing.T) {
+// Loops and retries are not inputs of a session key, so a step finds its
+// session again after either; the engine tests below show both.
+func TestSessionKeysTakeNoLoopOrRetry(t *testing.T) {
 	under := []Place{{Step: "run", Item: at(0)}}
 	cases := []struct {
 		name string
 		a, b string
 		same bool
 	}{
-		{"a step keeps its key over on_fail loops", SessionKey("step", "coder", nil, "code", nil), SessionKey("step", "coder", nil, "code", nil), true},
-		{"a step item keeps its key", SessionKey("step", "coder", nil, "code", at(1)), SessionKey("step", "coder", nil, "code", at(1)), true},
+		{"a step key names a looprail step with no items", SessionKey("step", "coder", []Place{{Step: "outer"}}, "code", nil), SessionKey("step", "coder", nil, "code", nil), false},
+		{"an item key ignores a looprail step with no items", SessionKey("item", "coder", []Place{{Step: "outer"}}, "code", nil), SessionKey("item", "coder", nil, "code", nil), true},
 		{"sibling items of a step differ", SessionKey("step", "coder", nil, "code", at(0)), SessionKey("step", "coder", nil, "code", at(1)), false},
 		{"two steps differ", SessionKey("step", "coder", nil, "code", nil), SessionKey("step", "coder", nil, "docs", nil), false},
 		{"other agents differ", SessionKey("step", "coder", nil, "code", nil), SessionKey("step", "fixer", nil, "code", nil), false},
@@ -80,6 +82,9 @@ type sessionRunner struct {
 	most     int
 	fn       map[string]func(context.Context, *Task, int) Result
 	calls    map[string]int
+	// mcp names the MCP servers a step's session is given, as the agent
+	// runner reads them from its environment.
+	mcp map[string][]string
 }
 
 func newSessionRunner() *sessionRunner {
@@ -98,7 +103,10 @@ func (r *sessionRunner) Run(ctx context.Context, t *Task) Result {
 		r.busy--
 		r.mu.Unlock()
 	}()
-	sessSpec := SessionSpec{Cwd: t.Cwd}
+	if t.Session == nil {
+		return r.call(ctx, t, call, fn)
+	}
+	sessSpec := SessionSpec{Cwd: t.Cwd, Env: t.Step.Env, MCP: r.mcp[t.Step.Name]}
 	s, _ := t.Session.Session(sessSpec).(*fakeSession)
 	if s == nil {
 		s = &fakeSession{}
@@ -110,6 +118,10 @@ func (r *sessionRunner) Run(ctx context.Context, t *Task) Result {
 	r.mu.Lock()
 	r.used[t.Step.Name] = append(r.used[t.Step.Name], s)
 	r.mu.Unlock()
+	return r.call(ctx, t, call, fn)
+}
+
+func (r *sessionRunner) call(ctx context.Context, t *Task, call int, fn func(context.Context, *Task, int) Result) Result {
 	if fn == nil {
 		return Result{}
 	}
@@ -152,19 +164,74 @@ func newPoolRun(t *testing.T, text string) *poolRun {
 
 func (p *poolRun) run() int { return p.e.Run(context.Background()) }
 
+// start runs the engine on its own goroutine, so the test's goroutine can
+// wait on what its steps do, and sends its exit code. Should the test end
+// first, its cleanup cancels the run and waits for it.
+func (p *poolRun) start(ctx context.Context) <-chan int {
+	ctx, cancel := context.WithCancel(ctx)
+	done, ended := make(chan int, 1), make(chan struct{})
+	go func() {
+		defer close(ended)
+		done <- p.e.Run(ctx)
+	}()
+	p.t.Cleanup(func() {
+		cancel()
+		select {
+		case <-ended:
+		case <-time.After(10 * time.Second):
+			p.t.Error("the run did not end once cancelled")
+		}
+	})
+	return done
+}
+
+// hold is a step fn that signals it started and blocks until the test calls
+// let, or the run is cancelled.
+func hold(then Result) (fn func(context.Context, *Task, int) Result, started <-chan struct{}, let func()) {
+	start, release := make(chan struct{}), make(chan struct{})
+	var once, freed sync.Once
+	let = func() { freed.Do(func() { close(release) }) }
+	fn = func(ctx context.Context, _ *Task, _ int) Result {
+		once.Do(func() { close(start) })
+		select {
+		case <-release:
+			return then
+		case <-ctx.Done():
+			return Result{Err: ctx.Err()}
+		}
+	}
+	return fn, start, let
+}
+
+// startedOrFatal waits for started, failing the test should the run end
+// first.
+func startedOrFatal(t *testing.T, what string, started <-chan struct{}, done <-chan int) {
+	t.Helper()
+	select {
+	case <-started:
+	case code := <-done:
+		t.Fatalf("the run exited %d before %s", code, what)
+	}
+}
+
 func TestARunAgentIsUsedByOneStepAtATime(t *testing.T) {
 	p := newPoolRun(t, named("run")+coderStep("a", "")+coderStep("b", ""))
 	p.e.Pool = NewPool()
 	key := SessionKey("run", "coder", nil, "", nil)
 	var first atomic.Bool
-	wait := func(context.Context, *Task, int) Result {
+	held, started, let := hold(Result{})
+	wait := func(ctx context.Context, task *Task, call int) Result {
 		if first.CompareAndSwap(false, true) {
-			waitfor.WaitFor(t, "the other step to wait for the coder", func() bool { return p.e.Pool.Waiting(key) == 1 })
+			return held(ctx, task, call)
 		}
 		return Result{}
 	}
 	p.runner.fn["a"], p.runner.fn["b"] = wait, wait
-	if code := p.run(); code != 0 {
+	done := p.start(context.Background())
+	startedOrFatal(t, "a step used the coder", started, done)
+	waitfor.WaitFor(t, "the other step to wait for the coder", func() bool { return p.e.Pool.Waiting(key) == 1 })
+	let()
+	if code := <-done; code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if p.runner.most != 1 {
@@ -186,15 +253,17 @@ func TestTheRunClosesEveryPooledSession(t *testing.T) {
 	text := named("item") + coderStep("a", "") + "\n[agents.fixer]\nlifetime = \"run\"\n\n[[agents.fixer.llm]]\nprovider = \"codex\"\n" +
 		"\n[[step.b]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { name = \"fixer\" }\nbrief = \"b.md\"\n"
 	p := newPoolRun(t, text)
-	p.runner.fn["a"] = func(context.Context, *Task, int) Result {
-		waitfor.WaitFor(t, "step b to start its session", func() bool {
-			p.runner.mu.Lock()
-			defer p.runner.mu.Unlock()
-			return len(p.runner.sessions) == 2
-		})
-		return Result{Err: errors.New("broken")}
-	}
-	p.run()
+	held, started, let := hold(Result{Err: errors.New("broken")})
+	p.runner.fn["a"] = held
+	done := p.start(context.Background())
+	startedOrFatal(t, "step a started", started, done)
+	waitfor.WaitFor(t, "step b to start its session", func() bool {
+		p.runner.mu.Lock()
+		defer p.runner.mu.Unlock()
+		return len(p.runner.sessions) == 2
+	})
+	let()
+	<-done
 	if len(p.runner.sessions) != 2 {
 		t.Fatalf("%d sessions started, want 2", len(p.runner.sessions))
 	}
@@ -268,17 +337,117 @@ func TestADifferentCwdStartsANewSession(t *testing.T) {
 	if code := p.run(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
+	p.wantRenewed("docs", "cwd")
+}
+
+// wantRenewed checks that step ran on a new session, the first closed, and
+// that its event says the session's what differed.
+func (p *poolRun) wantRenewed(step, what string) {
+	p.t.Helper()
 	if len(p.runner.sessions) != 2 || !p.runner.sessions[0].closed.Load() {
-		t.Fatalf("%d sessions, the first closed %v; want a new one for docs", len(p.runner.sessions), p.runner.sessions[0].closed.Load())
+		p.t.Fatalf("%d sessions, the first closed %v; want a new one for %s", len(p.runner.sessions), p.runner.sessions[0].closed.Load(), step)
 	}
 	var why string
 	for _, ev := range p.ev.list {
-		if ev.Step == "docs" && ev.Session != "" {
+		if ev.Step == step && ev.Session != "" {
 			why = ev.Session
 		}
 	}
-	if !strings.Contains(why, "cwd") {
-		t.Errorf("the docs step event says %q, want why the session is new", why)
+	if !strings.Contains(why, what) {
+		p.t.Errorf("the %s step event says %q, want that its %s differ", step, why, what)
+	}
+}
+
+func TestADifferentEnvStartsANewSession(t *testing.T) {
+	p := newPoolRun(t, named("item")+coderStep("code", `env = { MODE = "a" }`)+coderStep("docs", "needs = [\"code\"]\nenv = { MODE = \"b\" }"))
+	if code := p.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	p.wantRenewed("docs", "env")
+}
+
+func TestTheSameEnvKeepsTheSession(t *testing.T) {
+	p := newPoolRun(t, named("item")+coderStep("code", `env = { MODE = "a" }`)+coderStep("docs", "needs = [\"code\"]\nenv = { MODE = \"a\" }"))
+	if code := p.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if len(p.runner.sessions) != 1 {
+		t.Errorf("%d sessions, want docs on code's", len(p.runner.sessions))
+	}
+}
+
+func TestDifferentMCPServersStartANewSession(t *testing.T) {
+	p := newPoolRun(t, named("item")+coderStep("code", "")+coderStep("docs", `needs = ["code"]`))
+	p.runner.mcp = map[string][]string{"code": {"github"}, "docs": {"github", "linear"}}
+	if code := p.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	p.wantRenewed("docs", "MCP servers")
+}
+
+func TestARetryKeepsTheSession(t *testing.T) {
+	p := newPoolRun(t, named("step")+coderStep("code", "max_retries = 1")+shell("after", `needs = ["code"]`))
+	p.runner.fn["code"] = func(_ context.Context, _ *Task, call int) Result {
+		if call == 1 {
+			return Result{Err: errors.New("broken")}
+		}
+		return Result{}
+	}
+	var asked int
+	p.e.Attention = answerFunc(func(context.Context, Question) (Answer, error) {
+		asked++
+		return Answer{Action: ActionRetry}, nil
+	})
+	if code := p.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if asked != 1 || p.runner.calls["code"] != 2 {
+		t.Fatalf("asked %d times, code ran %d times; want one retry", asked, p.runner.calls["code"])
+	}
+	if len(p.runner.sessions) != 1 || p.runner.used["code"][1] != p.runner.sessions[0] {
+		t.Errorf("%d sessions, want the retry on the first", len(p.runner.sessions))
+	}
+}
+
+func TestACancelledSlotWaitReleasesTheSessionKey(t *testing.T) {
+	p := newPoolRun(t, "\n[agents.coder]\nlifetime = \"run\"\n\n[[agents.coder.llm]]\ncommand = [\"x\"]\n"+
+		agentStep("busy", "")+shell("ready", "")+coderStep("code", `needs = ["ready"]`))
+	p.e.Pool = NewPool()
+	p.e.Slots = NewSlots(map[string]int{"agent.x": 1})
+	key := SessionKey("run", "coder", nil, "", nil)
+	held, started, _ := hold(Result{})
+	p.runner.fn["busy"] = held
+	p.shell.fn["ready"] = func(ctx context.Context, _ *Task, _ int) Result {
+		select {
+		case <-started:
+			return Result{}
+		case <-ctx.Done():
+			return Result{Err: ctx.Err()}
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := p.start(ctx)
+	startedOrFatal(t, "busy took the slot", started, done)
+	waitfor.WaitFor(t, "code to wait for the slot while it holds its key", func() bool {
+		p.e.Pool.mu.Lock()
+		locked := len(p.e.Pool.locks[key]) == 1
+		p.e.Pool.mu.Unlock()
+		return locked && p.e.Slots.Usage()["agent.x"].Waiting == 1
+	})
+	cancel()
+	if code := <-done; code == 0 {
+		t.Fatal("a cancelled run passed")
+	}
+	pool := p.e.Pool
+	pool.mu.Lock()
+	entry, locked, waiting := pool.entries[key], len(pool.locks[key]), pool.waiting[key]
+	pool.mu.Unlock()
+	if entry != nil || locked != 0 || waiting != 0 {
+		t.Errorf("the cancelled wait left an entry %v, the key locked %v and %d waiting", entry != nil, locked != 0, waiting)
+	}
+	if pool.Live() != 0 || p.runner.calls["code"] != 0 || len(p.runner.sessions) != 0 {
+		t.Errorf("%d live, code ran %d times on %d sessions, want none", pool.Live(), p.runner.calls["code"], len(p.runner.sessions))
 	}
 }
 
@@ -341,15 +510,12 @@ func TestAResumedSessionWaitsForAFreeSlot(t *testing.T) {
 		coderStep("fix", `needs = ["ready"]`)
 	p := newPoolRun(t, text)
 	p.e.Slots = NewSlots(map[string]int{"agent.claude-agent-acp": 1})
-	reviewing := make(chan struct{})
+	held, reviewing, let := hold(Result{})
 	var reviewed atomic.Bool
-	p.runner.fn["review"] = func(context.Context, *Task, int) Result {
-		close(reviewing)
-		waitfor.WaitFor(t, "the coder's next step to wait for the slot", func() bool {
-			return p.e.Slots.Usage()["agent.claude-agent-acp"].Waiting == 1
-		})
+	p.runner.fn["review"] = func(ctx context.Context, task *Task, call int) Result {
+		res := held(ctx, task, call)
 		reviewed.Store(true)
-		return Result{}
+		return res
 	}
 	p.shell.fn["ready"] = func(ctx context.Context, _ *Task, _ int) Result {
 		select {
@@ -366,7 +532,13 @@ func TestAResumedSessionWaitsForAFreeSlot(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if code := p.e.Run(ctx); code != 0 {
+	done := p.start(ctx)
+	startedOrFatal(t, "the reviewer started", reviewing, done)
+	waitfor.WaitFor(t, "the coder's next step to wait for the slot", func() bool {
+		return p.e.Slots.Usage()["agent.claude-agent-acp"].Waiting == 1
+	})
+	let()
+	if code := <-done; code != 0 {
 		t.Fatalf("exit %d: the idle coder starved the reviewer", code)
 	}
 	if p.runner.most != 1 {
@@ -419,27 +591,34 @@ func TestPausedItemSessionsDoNotStarveTheItemsSteps(t *testing.T) {
 	}
 }
 
-func TestFinishedItemsGiveTheirSlotsToWaitingItems(t *testing.T) {
+func TestFinishedItemsCloseTheirSessions(t *testing.T) {
 	for _, lifetime := range []string{"step", "item"} {
 		t.Run(lifetime, func(t *testing.T) {
 			p := newPoolRun(t, named(lifetime)+shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }")+
-				coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\""))
-			p.e.Slots = NewSlots(map[string]int{"agent.claude-agent-acp": 1})
+				coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")+shell("after", `needs = ["code"]`))
+			p.e.Pool = NewPool()
 			p.shell.fn["src"] = func(context.Context, *Task, int) Result {
 				return Result{Outputs: map[string]any{"l": []any{"x", "y", "z"}}}
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			if code := p.e.Run(ctx); code != 0 {
-				t.Fatalf("exit %d: the items waited on the slots of finished ones", code)
+			var open []int
+			live := -1
+			p.shell.fn["after"] = func(context.Context, *Task, int) Result {
+				for i, s := range p.runner.sessions {
+					if !s.closed.Load() {
+						open = append(open, i)
+					}
+				}
+				live = p.e.Pool.Live()
+				return Result{}
+			}
+			if code := p.run(); code != 0 {
+				t.Fatalf("exit %d", code)
 			}
 			if len(p.runner.sessions) != 3 {
 				t.Fatalf("%d sessions, want one per item", len(p.runner.sessions))
 			}
-			for i, s := range p.runner.sessions[:2] {
-				if !s.closed.Load() {
-					t.Errorf("session %d is still open", i)
-				}
+			if len(open) != 0 || live != 0 {
+				t.Errorf("while the run went on, sessions %v were open and the pool held %d live, want every item's closed", open, live)
 			}
 		})
 	}
@@ -502,15 +681,25 @@ func TestPoolRefusesAChildThatRedefinesAnAgent(t *testing.T) {
 
 func TestItemPaths(t *testing.T) {
 	within := []Place{{Step: "w", Item: at(2)}, {Step: "loop"}}
-	cases := map[string]string{
-		ItemPath(nil, "code", nil):    "",
-		ItemPath(nil, "each", at(1)):  "each[1]",
-		ItemPath(within, "code", nil): "w[2]",
-		ItemPath(within, "x", at(0)):  "w[2]/x[0]",
+	cases := []struct {
+		within []Place
+		step   string
+		item   *int
+		want   string
+	}{
+		{nil, "code", nil, ""},
+		{nil, "each", at(1), "each[1]"},
+		{within, "code", nil, "w[2]"},
+		{within, "x", nil, "w[2]"},
+		{within, "x", at(0), "w[2]/x[0]"},
 	}
-	for got, want := range cases {
-		if got != want {
-			t.Errorf("item path %q, want %q", got, want)
+	for _, c := range cases {
+		item := "nil"
+		if c.item != nil {
+			item = fmt.Sprint(*c.item)
+		}
+		if got := ItemPath(c.within, c.step, c.item); got != c.want {
+			t.Errorf("ItemPath(%d places, %q, %s) = %q, want %q", len(c.within), c.step, item, got, c.want)
 		}
 	}
 }
