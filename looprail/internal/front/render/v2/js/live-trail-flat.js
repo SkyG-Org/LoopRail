@@ -160,8 +160,9 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   document.addEventListener('change', function (e) {
-    if (!e.target.matches || !e.target.matches('.lp [data-fl="steps"]')) return;
-    hide = e.target.checked;
+    var t = /** @type {HTMLInputElement} */ (e.target);
+    if (!t.matches || !t.matches('.lp [data-fl="steps"]')) return;
+    hide = t.checked;
     store(STEPS_KEY, hide ? '' : 'shown');
     T.repaint();
   });

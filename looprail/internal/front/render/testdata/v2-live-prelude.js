@@ -10,10 +10,10 @@ const failed = message => { if (document.body && !document.body.dataset.failure)
 window.addEventListener('error', e => failed(e.message + ' at ' + e.lineno));
 window.addEventListener('unhandledrejection', e => failed(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
 
-window.EventSource = class {
+window.EventSource = /** @type {any} */ (class {
  constructor(url) { this.url = url; this.readyState = 1; window.feed = this; }
  close() { this.readyState = 2; }
-};
+});
 Object.assign(window.EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
 
 // The fake search answers GET search from window.searchRecords, the run's
@@ -62,7 +62,7 @@ const search = params => {
 };
 
 const answers = [], controls = [];
-window.fetch = (url, init) => {
+window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string }} */ init) => {
  if (url === 'answer') answers.push(JSON.parse(init.body));
  if (url === 'control') controls.push(JSON.parse(init.body));
  if (url === 'search' || url.startsWith('search?')) {
@@ -72,7 +72,7 @@ window.fetch = (url, init) => {
   return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
  }
  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
-};
+});
 const posted = () => answers.slice();
 
 let updates = 0;

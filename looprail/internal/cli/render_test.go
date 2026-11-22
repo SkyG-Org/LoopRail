@@ -205,6 +205,74 @@ func TestRenderShowsTheGateTheLoopAndTheEdges(t *testing.T) {
 	}
 }
 
+// writeAheadLooprail writes a looprail whose gate sends its rejection on
+// to a later step, which then returns the run to the gate.
+func writeAheadLooprail(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "review.md"), "Review the change.\n")
+	file := filepath.Join(dir, "ahead.toml")
+	writeFile(t, file, `
+[metadata]
+spec_version = "0.1.0"
+name = "ahead"
+
+[[step.code]]
+kind = "shell"
+description = "Builds the change."
+run = ["make"]
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["code"]
+agent = { command = ["claude-agent-acp"] }
+brief = "review.md"
+accept = "accept"
+on_fail = "push-fix"
+max_loops = 2
+
+[[step.push-fix]]
+kind = "shell"
+description = "Pushes a fix for what the review rejected."
+needs = ["review"]
+run = ["true"]
+
+[[step.ship]]
+kind = "shell"
+description = "Ships the change."
+needs = ["push-fix"]
+run = ["true"]
+`)
+	return file
+}
+
+var failEdgeRE = regexp.MustCompile(`<path class="e fail" data-from="step-review" data-to="step-push-fix" d="M (-?\d+) [^"]* (-?\d+) (-?\d+)"`)
+
+func TestRenderDrawsAGateThatSendsItsRejectionAhead(t *testing.T) {
+	page := renderPage(t, writeAheadLooprail(t))
+	lefts := nodeLefts(t, page)
+	if lefts["review"] >= lefts["push-fix"] {
+		t.Errorf("review (x %d) is not drawn left of push-fix (x %d)", lefts["review"], lefts["push-fix"])
+	}
+	m := failEdgeRE.FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("the page draws no on_fail edge from review to push-fix")
+	}
+	var from, to int
+	if _, err := fmt.Sscanf(m[1]+" "+m[2], "%d %d", &from, &to); err != nil {
+		t.Fatal(err)
+	}
+	if from >= to {
+		t.Errorf("the on_fail edge runs from x %d to x %d, not left to right", from, to)
+	}
+	for _, want := range []string{">on_fail x2<", "a rejection goes on to this step, and the run then returns to the gate"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page does not show %q", want)
+		}
+	}
+}
+
 func TestRenderNestsTheChildUnderTheLooprailStep(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
 	box := element(t, page, `<g class="node k-looprail nest"`, "g")

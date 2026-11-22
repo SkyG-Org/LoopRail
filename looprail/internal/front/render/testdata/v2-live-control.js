@@ -53,11 +53,11 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A refused action shows the server's reason.
  const real = window.fetch;
- window.fetch = (url, init) => {
+ window.fetch = /** @type {any} */ ((url, /** @type {{ body: string }} */ init) => {
   window.fetch = real;
   controls.push(JSON.parse(init.body));
   return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: 'the run is already paused' }) });
- };
+ });
  await until(() => !toggle().disabled, 'the toggle ready again');
  click(toggle());
  await until(() => note().textContent === 'the run is already paused', 'the refusal shown');
