@@ -351,7 +351,7 @@ var fields = map[string]field{
 	},
 	"named-agent.llm": {
 		Required: true, Def: "llm",
-		Desc:   "The models the agent may run on, in order: a session starts on the first that starts, and stays on it. `--set @<name> llm=<index>` pins one for a run.",
+		Desc:   "The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. `--set @<name> llm=<index>` pins one for a run, with no switch.",
 		Schema: map[string]any{"minItems": 1},
 	},
 	"llm.provider": {

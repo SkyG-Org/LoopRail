@@ -18,7 +18,7 @@ A failed command's error ends with the last 80 lines of its output (about 8 KB a
 - The run goes back to the `on_fail` step while `max_loops` allows. Unset, there is no cap.
 - That step and everything downstream go back to pending. Any still running is cancelled.
 - `steps.<name>.loops` counts the runs.
-- A usage-limit failure does not loop. It goes to failover.
+- A usage-limit failure does not loop. A named agent walks remaining llm rows first, as [Sessions](agents.md#sessions) says. After the last row, or for an inline agent, it goes to failover.
 
 ## Handing over with failover
 
@@ -36,6 +36,7 @@ A failed command's error ends with the last 80 lines of its output (about 8 KB a
 
 - **`retry`** runs the step again in the same loop, with the answer's text as feedback.
   - An agent or agent-gate step is prompted again with the error, the summary if there is one (the failure's, or the step's `summary` output) and `A person reviewed the failure and says: <feedback>`.
+  - After a usage-limit failure, retry runs the last limited row again; if it is limited again, remaining rows are walked, then failover.
   - Any other step runs again as it is, after a [fix](#fixing-a-step-that-is-not-an-agent) if there is feedback.
   - A second failure asks again, with the new error.
 - **`skip`** passes the step, keeping its outputs, entries and error. A gate's `accepted` stays false. Only an explicit `skip` does this.
