@@ -584,6 +584,23 @@
       ],
       "type": "object"
     },
+    "operator-budget": {
+      "additionalProperties": false,
+      "description": "Caps on one turn of the operator.",
+      "properties": {
+        "max_tokens_per_investigation": {
+          "description": "The tokens one investigation may spend. Unset, it is 200000.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_turn_seconds": {
+          "description": "The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "output": {
       "additionalProperties": false,
       "allOf": [
@@ -1878,6 +1895,44 @@
       "required": [
         "spec_version",
         "name"
+      ],
+      "type": "object"
+    },
+    "operator": {
+      "additionalProperties": false,
+      "description": "The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/agent",
+          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn. `--set '[operator]' model=<model>,command=<command>` changes an inline one for a run."
+        },
+        "brief": {
+          "description": "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
+          "type": "string"
+        },
+        "budget": {
+          "$ref": "#/$defs/operator-budget",
+          "description": "Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields)."
+        },
+        "enabled": {
+          "description": "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out.",
+          "type": "boolean"
+        },
+        "stuck_after": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+            }
+          ],
+          "description": "How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent"
       ],
       "type": "object"
     },

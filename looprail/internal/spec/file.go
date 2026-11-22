@@ -393,10 +393,12 @@ type File struct {
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
 	Config Config
-	Path   string
-	Dir    string
-	Hash   string
-	briefs map[string]string
+	// Operator is the [operator] table, or nil for a file without one.
+	Operator *Operator
+	Path     string
+	Dir      string
+	Hash     string
+	briefs   map[string]string
 	// inherited holds what the looprails that run this one define, which its
 	// steps may name too.
 	inherited inheritedNames
@@ -492,6 +494,7 @@ type rawFile struct {
 	Outputs        map[string]*rawOutput     `toml:"outputs"`
 	Limits         rawLimits                 `toml:"limits"`
 	Config         Config                    `toml:"config"`
+	Operator       *Operator                 `toml:"operator"`
 }
 
 // FieldError names the field that is wrong.
@@ -589,6 +592,7 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 		briefs:      map[string]string{},
 		Harnesses:   raw.Harnesses,
 		Config:      raw.Config,
+		Operator:    raw.Operator,
 		inherited:   inherited,
 		named:       map[string]bool{},
 		namedModels: map[string]bool{},

@@ -18,3 +18,20 @@ agent = {
 }
 brief = "briefs/missing.md"
 ```
+
+This file fails with `operator.brief: open briefs/operator.md: <the system's error>`:
+
+```toml
+[metadata]
+spec_version = "0.3.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[operator]
+agent = {
+  command = ["claude-agent-acp"]
+}
+brief = "briefs/operator.md"
+```

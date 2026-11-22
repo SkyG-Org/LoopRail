@@ -122,19 +122,35 @@ outputs.o.description: needs spec_version 0.2.0; this file declares 0.1.0
 outputs.o.from: needs spec_version 0.2.0; this file declares 0.1.0
 ```
 
-<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.3.0; this looprail supports up to 0.2.0, so upgrade looprail`:
+Adding this to the end of the [base file](README.md#base-file):
+
+```toml
+[operator]
+agent = {
+  command = ["claude-agent-acp"]
+}
+```
+
+It fails with:
+
+```
+operator: needs spec_version 0.3.0; this file declares 0.1.0
+operator.agent: needs spec_version 0.3.0; this file declares 0.1.0
+```
+
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.4.0; this looprail supports up to 0.3.0, so upgrade looprail`:
 
 ```toml
 [metadata]
 name = "x"
-spec_version = "0.3.0"
+spec_version = "0.4.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.2.0"`:
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.3.0"`:
 
 ```toml
 [metadata]
@@ -146,7 +162,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.2.0"`:
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.3.0"`:
 
 ```toml
 [metadata]
@@ -206,6 +222,27 @@ enable_nix = "yes"
 ```toml
 on_fail = "a"
 max_loops = 2.5
+```
+
+This file fails with `operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number`:
+
+```toml
+[metadata]
+spec_version = "0.3.0"
+name = "x"
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+
+[operator]
+agent = {
+  command = ["claude-agent-acp"]
+}
+
+[operator.budget]
+max_turn_seconds = 2.5
 ```
 
 <a id="whole-number-range"></a>**`whole-number-range`**: A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.max_loops: line 11: 1e+300 is not a whole number`:
