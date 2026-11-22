@@ -306,7 +306,7 @@ func TestMCPWithoutLayersIsUnchanged(t *testing.T) {
 	}
 	var resources struct{ Resources []struct{ URI string } }
 	c.ok("resources/list", `{}`, &resources)
-	if len(resources.Resources) != 1+len(lrinfo.SpecPages()) {
+	if len(resources.Resources) != 2+len(lrinfo.SpecPages()) {
 		t.Errorf("resources %+v", resources)
 	}
 	c.fails("resources/read", `{"uri":"`+mcpserver.RunAppURI+`"}`)
@@ -336,7 +336,7 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 		uris = append(uris, r.URI)
 	}
 	slices.Sort(uris)
-	want := []string{mcpserver.GuideURI, mcpserver.RunAppURI, mcpserver.RunsAppURI}
+	want := []string{mcpserver.GuideURI, mcpserver.CLIURI, mcpserver.RunAppURI, mcpserver.RunsAppURI}
 	for _, p := range lrinfo.SpecPages() {
 		want = append(want, mcpserver.SpecPageURI(p.Name))
 	}

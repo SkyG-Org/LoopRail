@@ -27,6 +27,9 @@ const (
 	// SpecURI is the index of the spec, and SpecURI/<page> each page.
 	SpecURI  = lrinfo.SpecURI
 	GuideURI = "looprail://guide"
+	// CLIURI is every command of the command line as JSON, what
+	// looprail help --json prints.
+	CLIURI = "looprail://cli"
 )
 
 //go:embed guide.md
@@ -46,6 +49,7 @@ Tools:
 - get_looprail_file_spec returns the looprail file format one page at a time: with no page the index, which says what a looprail is and names every page, and with page that page, such as kinds/api. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
 - get_looprail_guide returns the guide to running and writing looprails, the same text as the resource ` + GuideURI + `.
 - get_looprail_migration returns the migration guides a looprail file needs, from the spec_version it declares to the spec this looprail reads; with from and to, the guides between two versions, and with nothing, their index. Each guide is the resource ` + SpecURI + `/migrations/<version>, and each proposal ` + SpecURI + `/proposals/<NNNN>. Call it when validate_looprail names it.
+- get_looprail_cli returns the looprail command line as JSON, what looprail help --json prints: each command's arguments, flags, exit codes and the shape of its --json output. With command, such as run or runs resume, only that command. Every command is the resource ` + CLIURI + `. Read it before you call a looprail command you have not used.
 
 Read the guide before you write or change a looprail file, and validate the file after.`
 
@@ -59,6 +63,10 @@ type Options struct {
 	// Global makes list_looprails list only the global scope by default.
 	Global     bool
 	Supervisor *supervisor.Supervisor
+	// CLI is what looprail help --json prints for a command, such as run or
+	// runs resume, and for every command when it is empty. The CLI tool and
+	// resource answer with an error when it is nil.
+	CLI func(ctx context.Context, command string) (string, error)
 	// Log takes the server's own lines, such as why a looprail has no tool.
 	Log io.Writer
 	// RescanEvery is how often the looprail folders are looked at for
@@ -121,6 +129,7 @@ func New(o Options) *Server {
 		spec.add(s, h, toolNames[i], spec.desc)
 	}
 	s.AddResource(&mcp.Resource{URI: GuideURI, Name: "looprail-guide", Description: guideDesc, MIMEType: "text/markdown"}, h.guideResource)
+	s.AddResource(&mcp.Resource{URI: CLIURI, Name: "looprail-cli", Description: cliDesc + " The same text as looprail help --json.", MIMEType: "application/json"}, h.cliResource)
 	for _, p := range lrinfo.SpecPages() {
 		uri := SpecPageURI(p.Name)
 		desc := p.Title + ": " + p.Summary + " The same text as looprail spec " + p.Name + "."
@@ -331,6 +340,33 @@ func (h *handlers) spec(_ context.Context, _ *mcp.CallToolRequest, in specIn) (*
 
 func (h *handlers) guide(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 	return text(guide), nil, nil
+}
+
+type cliIn struct {
+	Command string `json:"command,omitempty" jsonschema:"the command to describe, such as run or runs resume; every command when left out"`
+}
+
+func (h *handlers) cliText(ctx context.Context, command string) (string, error) {
+	if h.o.CLI == nil {
+		return "", errors.New("this server has no command line to describe")
+	}
+	return h.o.CLI(ctx, command)
+}
+
+func (h *handlers) cli(ctx context.Context, _ *mcp.CallToolRequest, in cliIn) (*mcp.CallToolResult, any, error) {
+	s, err := h.cliText(ctx, in.Command)
+	if err != nil {
+		return nil, nil, err
+	}
+	return text(s), nil, nil
+}
+
+func (h *handlers) cliResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	s, err := h.cliText(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "application/json", Text: s}}}, nil
 }
 
 func (h *handlers) specResource(page string) mcp.ResourceHandler {

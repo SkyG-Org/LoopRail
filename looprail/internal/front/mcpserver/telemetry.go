@@ -27,6 +27,7 @@ const (
 	unknownKey    = "unknown"
 	guidePage     = "guide"
 	migrationPage = "migration"
+	cliPage       = "cli"
 )
 
 // usage counts what one MCP session does, for its mcp events. Agents poll
@@ -242,6 +243,8 @@ func toolPage(name string, params json.RawMessage) string {
 		return guidePage
 	case "get_looprail_migration":
 		return migrationPage
+	case "get_looprail_cli":
+		return cliPage
 	}
 	return ""
 }
@@ -250,8 +253,11 @@ func toolPage(name string, params json.RawMessage) string {
 // is not looprail's, and unknown for a looprail resource the server does
 // not have.
 func resourcePage(uri string) string {
-	if uri == GuideURI {
+	switch uri {
+	case GuideURI:
 		return guidePage
+	case CLIURI:
+		return cliPage
 	}
 	if page, ok := specPages().uris[uri]; ok {
 		return page
