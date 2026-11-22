@@ -136,7 +136,7 @@ func (r *Record) Resolution(res engine.Resolution) {
 	defer r.mu.Unlock()
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResolution, Step: res.Step, Item: res.Item, Text: res.Answer,
 		Data: logs.ResolutionData{ID: r.ids[questionKey(res.Step, res.Item)], Answer: res.Answer, Recommended: res.Recommended,
-			Matched: res.Matched(), Failed: res.Failed.UTC(), Asked: res.Asked.UTC(), Answered: res.Answered.UTC(), Moving: res.Moving.UTC(),
+			Matched: res.Matched(), Verdict: res.Verdict, Fixed: res.Fixed, Failed: res.Failed.UTC(), Asked: res.Asked.UTC(), Answered: res.Answered.UTC(), Moving: res.Moving.UTC(),
 			ToAnswer: res.ToAnswer().Seconds(), ToMoving: res.ToMoving().Seconds()}})
 }
 
