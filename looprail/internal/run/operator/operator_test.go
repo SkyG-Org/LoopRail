@@ -449,13 +449,73 @@ func TestJournalEntryIsChecked(t *testing.T) {
 	}
 }
 
+func TestToolServerIsGivenTheSecrets(t *testing.T) {
+	got := ToolServer([]string{"/bin/looprail"}, "/runs/a", map[string]string{"B_TOKEN": "b", "A_TOKEN": "a"})
+	if got.Env["A_TOKEN"] != "a" || got.Env["B_TOKEN"] != "b" || got.Env[SecretsEnv] != "A_TOKEN,B_TOKEN" {
+		t.Errorf("env %v", got.Env)
+	}
+	if !slices.Equal(SecretNames(got.Env[SecretsEnv]), []string{"A_TOKEN", "B_TOKEN"}) || SecretNames("") != nil {
+		t.Errorf("names %v", SecretNames(got.Env[SecretsEnv]))
+	}
+	if got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil); got.Env != nil {
+		t.Errorf("env with no secrets %v", got.Env)
+	}
+}
+
+// TestTheFolderHidesWhatItWrites writes a secret into each file the folder
+// hides, and reads back [env.TOKEN] in its place.
+func TestTheFolderHidesWhatItWrites(t *testing.T) {
+	f := open(t)
+	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") })
+	if err := f.AppendNote(Note{Step: "a", Text: "used s3cret", Issues: []string{"leaked s3cret"}}); err != nil {
+		t.Fatal(err)
+	}
+	_, answer, err := f.WriteAnswer("the token is s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteReflection("the token is s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "Use s3cret.", Commands: []string{"login s3cret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := f.NewTurn(TurnInvestigation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := f.Journal(turn.N)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []Entry{
+		{Kind: EntryResponse, Response: &Response{WhatHappened: "s3cret", LikelyCause: "s3cret", HowSure: "s3cret", Feedback: "s3cret", WouldHelp: "s3cret"}},
+		{Kind: EntryAnswer, Answer: &Recommendation{Choice: "retry", Feedback: "s3cret", Evidence: "s3cret"}},
+		{Kind: EntryGiveUp, GiveUp: &GiveUp{LookedAt: []string{"s3cret"}, RuledOut: []string{"s3cret"}, WouldHelp: []string{"s3cret"}}},
+		{Kind: EntryAccessRequest, Access: &AccessRequest{What: "s3cret", Why: "s3cret"}},
+		{Kind: EntryLoopChange, LoopChange: &LoopChange{Diff: "s3cret", Reason: "s3cret"}},
+		{Kind: EntryNote, Note: &Note{Text: "s3cret"}},
+	} {
+		if err := j.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{f.NotesPath(), answer, f.ReflectionPath(), f.ProposalPath(n), j.Path()} {
+		b, err := os.ReadFile(path)
+		if err != nil || strings.Contains(string(b), "s3cret") || !strings.Contains(string(b), "[env.TOKEN]") {
+			t.Errorf("%s: %q %v", filepath.Base(path), b, err)
+		}
+	}
+}
+
 func TestToolServer(t *testing.T) {
-	got := ToolServer([]string{"/bin/looprail"}, "/runs/a")
+	got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil)
 	if got.Name != ToolsServerName || got.Command != "/bin/looprail" || !slices.Equal(got.Args, []string{ToolsCommand, "/runs/a"}) {
 		t.Errorf("%+v", got)
 	}
 	self := []string{"/bin/test", "-test.run=x", "--"}
-	got = ToolServer(self, "/runs/a")
+	got = ToolServer(self, "/runs/a", nil)
 	if got.Command != "/bin/test" || !slices.Equal(got.Args, []string{"-test.run=x", "--", ToolsCommand, "/runs/a"}) {
 		t.Errorf("%+v", got)
 	}

@@ -112,6 +112,38 @@ func (e Entry) check() error {
 	return nil
 }
 
+// Hidden is e with hide applied to its text.
+func (e Entry) Hidden(hide func(string) string) Entry {
+	if e.Note != nil {
+		n := e.Note.Hidden(hide)
+		e.Note = &n
+	}
+	if e.Answer != nil {
+		a := *e.Answer
+		a.Feedback, a.Evidence = hide(a.Feedback), hide(a.Evidence)
+		e.Answer = &a
+	}
+	if e.Access != nil {
+		a := AccessRequest{What: hide(e.Access.What), Why: hide(e.Access.Why)}
+		e.Access = &a
+	}
+	if e.GiveUp != nil {
+		g := GiveUp{LookedAt: hideAll(hide, e.GiveUp.LookedAt), RuledOut: hideAll(hide, e.GiveUp.RuledOut), WouldHelp: hideAll(hide, e.GiveUp.WouldHelp)}
+		e.GiveUp = &g
+	}
+	if e.LoopChange != nil {
+		c := LoopChange{Diff: hide(e.LoopChange.Diff), Reason: hide(e.LoopChange.Reason)}
+		e.LoopChange = &c
+	}
+	if e.Response != nil {
+		r := *e.Response
+		r.WhatHappened, r.LikelyCause, r.HowSure = hide(r.WhatHappened), hide(r.LikelyCause), hide(r.HowSure)
+		r.Feedback, r.WouldHelp = hide(r.Feedback), hide(r.WouldHelp)
+		e.Response = &r
+	}
+	return e
+}
+
 const journalFile = "journal.jsonl"
 
 // Journal is the append-only record of a turn's tool calls, in its turn's
@@ -119,6 +151,7 @@ const journalFile = "journal.jsonl"
 // is new when a tool call ends.
 type Journal struct {
 	path string
+	hide func(string) string
 }
 
 // Journal opens the journal of turn n, which must have been made.
@@ -127,17 +160,19 @@ func (f *Folder) Journal(n int) (*Journal, error) {
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("turn %d was never made", n)
 	}
-	return &Journal{path: filepath.Join(dir, journalFile)}, nil
+	return &Journal{path: filepath.Join(dir, journalFile), hide: f.hidden}, nil
 }
 
 // Path is the journal's file.
 func (j *Journal) Path() string { return j.path }
 
-// Append adds e as one line, stamping its time when it has none.
+// Append adds e, its secrets hidden, as one line, stamping its time when
+// it has none.
 func (j *Journal) Append(e Entry) error {
 	if err := e.check(); err != nil {
 		return err
 	}
+	e = e.Hidden(j.hide)
 	if e.Time.IsZero() {
 		e.Time = time.Now().UTC()
 	}

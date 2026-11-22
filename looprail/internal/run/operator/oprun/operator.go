@@ -10,8 +10,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,9 +66,12 @@ const (
 // Operator is a run's operator. It is an engine.Operator, an
 // engine.Observer and an operator.Handle.
 type Operator struct {
-	cfg        Config
-	dir, cwd   string
-	folder     *operator.Folder
+	cfg      Config
+	dir, cwd string
+	folder   *operator.Folder
+	// hide hides the run's secrets, as the session's Hide does, also once
+	// the session is closed.
+	hide       func(string) string
 	stuckAfter time.Duration
 	turnLimit  time.Duration
 	noteLimit  time.Duration
@@ -87,9 +92,10 @@ type Operator struct {
 	mu    sync.Mutex
 	state state
 	queue []*job
-	// loops is each step's latest loop, and status its latest status, by
-	// stepKey.
+	// loops is each step's latest loop, retries its latest retry of that
+	// loop, and status its latest status, by stepKey.
 	loops        map[string]int
+	retries      map[string]int
 	status       map[string]string
 	investigated map[string]bool
 	timers       map[string]*time.Timer
@@ -150,9 +156,11 @@ func newOperator(cfg Config) (*Operator, error) {
 		}
 		cfg.Self = []string{self}
 	}
-	o := &Operator{cfg: cfg, dir: dir, cwd: cwd, folder: folder,
+	hide := kinds.HideEnv(slices.Collect(maps.Keys(kinds.SecretEnv(cfg.File))))
+	folder.HideWith(hide)
+	o := &Operator{cfg: cfg, dir: dir, cwd: cwd, folder: folder, hide: hide,
 		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap,
-		loops: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
 	if o.stuckAfter <= 0 {
 		o.stuckAfter = op.StuckWait()
 	}
@@ -345,7 +353,8 @@ func (o *Operator) End(ctx context.Context, code int) {
 }
 
 // Investigate runs one investigation of the failure q asks about, at most
-// one per failure of a step's loop and none for a fix step's, and returns
+// one per failure of a step's loop or of a person's retry of it, and none
+// for a fix step's, and returns
 // the response built from what its tools journalled. It returns nothing
 // when it did not investigate or the operator failed.
 func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.OperatorResponse, error) {
@@ -353,7 +362,8 @@ func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.
 		return nil, nil
 	}
 	o.mu.Lock()
-	key := stepKey(q.Step, q.Item) + "~" + strconv.Itoa(o.loops[stepKey(q.Step, q.Item)])
+	unit := stepKey(q.Step, q.Item)
+	key := unit + "~" + strconv.Itoa(o.loops[unit]) + "~" + strconv.Itoa(o.retries[unit])
 	again := o.investigated[key]
 	o.investigated[key] = true
 	o.mu.Unlock()
@@ -396,7 +406,7 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	if o.state != live {
 		return
 	}
-	o.loops[key] = ev.Loops
+	o.loops[key], o.retries[key] = ev.Loops, ev.Retry
 	prev := o.status[key]
 	o.status[key] = ev.Status
 	if ev.Status == engine.Running {

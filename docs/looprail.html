@@ -2576,7 +2576,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </tbody>
 </table></div>
 <ul>
-<li>Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure.</li>
+<li>Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure. A step that fails again after a person&#39;s retry has a new failure.</li>
 <li>A turn that runs out of budget is ended with a give-up that holds what it has so far.</li>
 </ul>
 
@@ -2590,7 +2590,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <li>The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.</li>
 <li>It writes only inside <code>operator/</code>: its notes, scripts, proposals, answers and reflection.</li>
 <li>Its scripts run in a <a href="#format-analysis-in-a-sandbox">sandbox</a> with no file, network or clock, and only the data handed to it.</li>
-<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything a run writes, so from everything the operator reads.</li>
+<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, proposals, answers and reflection.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#its-budget-and-its-slot"><span>Previous</span>Its budget and its slot</a><a class="next" href="#measuring-time-to-resolution"><span>Next</span>Measuring time to resolution</a></nav>

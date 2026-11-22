@@ -150,33 +150,54 @@ func sendAnswer(ctx context.Context, dir string, a rundir.AnswerRequest) error {
 	if err != nil {
 		return err
 	}
+	return awaitAnswer(ctx, dir, a.ID, reply, func(dir string) error {
+		_, err := rundir.Owner(dir)
+		return err
+	})
+}
+
+// awaitAnswer waits until the reply file reply says the run refused the
+// answer to question id, or the run's record shows it answered. gone is
+// what says the run in dir ended: an error once no process holds it.
+func awaitAnswer(ctx context.Context, dir, id, reply string, gone func(dir string) error) error {
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
 	tick := time.NewTicker(answerPoll)
 	defer tick.Stop()
 	took := false
-	for {
+	// recorded reads the reply and, once the run took the answer, whether
+	// the question is still open.
+	recorded := func() (bool, error) {
 		if !took {
 			out, ok, err := rundir.AnswerReply(dir, reply)
 			switch {
 			case err != nil:
-				return err
+				return false, err
 			case ok && out.Error != "":
-				return fmt.Errorf("the run refused the answer: %s", out.Error)
+				return false, fmt.Errorf("the run refused the answer: %s", out.Error)
 			case ok:
 				took = true
 			}
 		}
-		if took {
-			act, err := rundir.ReadActivity(dir)
-			if err != nil {
+		if !took {
+			return false, nil
+		}
+		act, err := rundir.ReadActivity(dir)
+		if err != nil {
+			return false, err
+		}
+		return !slices.ContainsFunc(act.Open, func(q rundir.Question) bool { return q.ID == id }), nil
+	}
+	for {
+		if done, err := recorded(); err != nil || done {
+			return err
+		}
+		if err := gone(dir); err != nil {
+			// The run may have recorded the answer and ended since the
+			// read above: read once more before calling it lost.
+			if done, err := recorded(); err != nil || done {
 				return err
 			}
-			if !slices.ContainsFunc(act.Open, func(q rundir.Question) bool { return q.ID == a.ID }) {
-				return nil
-			}
-		}
-		if _, err := rundir.Owner(dir); err != nil {
 			return fmt.Errorf("the run in %s ended before it recorded the answer", dir)
 		}
 		select {

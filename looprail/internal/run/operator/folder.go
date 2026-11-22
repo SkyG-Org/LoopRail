@@ -32,6 +32,23 @@ var ErrEscapes = errors.New("the path leaves the operator folder")
 // Folder is the operator folder of one run. It writes nowhere else.
 type Folder struct {
 	root string
+	// hide is applied to the text of what the folder writes; nil hides
+	// nothing.
+	hide func(string) string
+}
+
+// HideWith has the folder hide what it writes with hide: the run's
+// secrets, as LRP-0025's D12 has them hidden from everything the run
+// writes. It covers notes.md, the answers, reflection.md, the proposals
+// and the journal entries.
+func (f *Folder) HideWith(hide func(string) string) { f.hide = hide }
+
+// hidden is s with the folder's secrets hidden.
+func (f *Folder) hidden(s string) string {
+	if f.hide == nil {
+		return s
+	}
+	return f.hide(s)
 }
 
 // Open opens the operator folder of the run folder runDir, which must exist.

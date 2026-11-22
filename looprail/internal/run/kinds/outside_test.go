@@ -72,3 +72,25 @@ headers = { Authorization = "Bearer {{ env.OUTSIDE_TOKEN }}" }
 		t.Errorf("turn %+v, %v", turn, err)
 	}
 }
+
+func TestSecretEnvAndHideEnvHideAsTheSessionDoes(t *testing.T) {
+	t.Setenv("OUTSIDE_TOKEN", "s3cret-value")
+	f := parseFile(t, `
+[[step.post]]
+kind = "api"
+description = "Posts."
+method = "POST"
+url = "https://example.com/notes"
+headers = { Authorization = "Bearer {{ env.OUTSIDE_TOKEN }} {{ env.OUTSIDE_UNSET }}" }
+`)
+	if got := SecretEnv(f); len(got) != 1 || got["OUTSIDE_TOKEN"] != "s3cret-value" {
+		t.Errorf("secret env %v", got)
+	}
+	hide := HideEnv([]string{"OUTSIDE_TOKEN", "OUTSIDE_UNSET"})
+	if got := hide("the token is s3cret-value"); got != "the token is [env.OUTSIDE_TOKEN]" {
+		t.Errorf("hidden %q", got)
+	}
+	if got := HideEnv(nil)("s3cret-value"); got != "s3cret-value" {
+		t.Errorf("nothing to hide hid %q", got)
+	}
+}

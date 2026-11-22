@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -301,6 +302,26 @@ func TestNotesTools(t *testing.T) {
 	c.call("notes.read", nil, &notes)
 	if notes.Total != 2 || notes.Notes[0].Issues[0] != "no tests" {
 		t.Errorf("notes.read = %+v", notes)
+	}
+}
+
+// TestTheToolsHideTheSecretsTheyAreGiven gives the server a secret as the
+// run's operator does, and finds it hidden in the note, the proposal and the
+// response the tools write.
+func TestTheToolsHideTheSecretsTheyAreGiven(t *testing.T) {
+	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
+	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN")
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	turn := startTurn(t, f.runDir, operator.TurnInvestigation)
+	c.call("notes.write", map[string]any{"step": "code", "text": "It sent s3cret-value.", "issues": []string{"leaks s3cret-value"}}, nil)
+	c.call("propose.fix_step", map[string]any{"kind": "shell", "description": "Log in with s3cret-value.", "run": []string{"login s3cret-value"}}, nil)
+	c.call("respond", map[string]any{"what_happened": "It sent s3cret-value.", "likely_cause": "s3cret-value is in the brief.", "how_sure": "high"}, nil)
+	for _, rel := range []string{"notes.md", "proposals/1.toml", filepath.Join("turns", strconv.Itoa(turn.N), "journal.jsonl")} {
+		b, err := os.ReadFile(filepath.Join(f.runDir, "operator", rel))
+		if err != nil || strings.Contains(string(b), "s3cret-value") || !strings.Contains(string(b), "[env.OPTOOLS_TOKEN]") {
+			t.Errorf("%s = %q, %v", rel, b, err)
+		}
 	}
 }
 
