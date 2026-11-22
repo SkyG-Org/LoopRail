@@ -59,6 +59,11 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	23: {"limits", "limits.agent", "limits.shell", "limits.decision-model", "limit.max_parallel"},
 }, "0.2.0": {
 	24: {"outputs", "looprail-output.description", "looprail-output.from"},
+}, "0.3.0": {
+	25: {
+		"operator", "operator.enabled", "operator.agent", "operator.brief", "operator.stuck_after", "operator.budget",
+		"operator-budget.max_turn_seconds", "operator-budget.max_tokens_per_investigation",
+	},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -98,6 +103,8 @@ var placeTables = map[string]string{
 	"decision-model.llm":    "decision-llm",
 	"decl.items":            "item",
 	"override.agent":        "agent",
+	"operator.agent":        "agent",
+	"operator.budget":       "operator-budget",
 }
 
 // placeBases are the tables that share the fields of a base table, except

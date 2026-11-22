@@ -165,6 +165,10 @@ var (
 	ruleRunNested   = rules.New(rules.Looprails, "looprail-nested", "A looprail step of the looprail a looprail step names fails.", "%s:\n%v")
 	ruleRunNoAgents = rules.New(rules.Looprails, "looprail-override-no-agent", "A looprail step has overrides, but its looprail has no agent or agent-gate step.", "%s has no agent or agent-gate step for an override to replace")
 	ruleOutputFrom  = rules.New(rules.Looprails, "looprail-output-from", "An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs.", "must be one reference to a step's outputs, such as {{ steps.build.outputs.path }}")
+
+	ruleOperatorAgent      = rules.New(rules.Operator, "operator-agent-required", "`[operator]` has no `agent`.", "is required; the operator runs on an agent, inline or { name = \"<agent>\" }")
+	ruleOperatorStuckAfter = rules.New(rules.Operator, "operator-stuck-after", "The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`.", "%q is not a duration above zero, such as 30m or 2h")
+	ruleOperatorBudgetLow  = rules.New(rules.Operator, "operator-budget-low", "A field of `[operator.budget]` is below 1.", "%d is below 1")
 )
 
 func at(field string, r *rules.Rule, args ...any) FieldError {

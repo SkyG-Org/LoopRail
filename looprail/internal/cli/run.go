@@ -174,7 +174,7 @@ const (
 func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
 	type given struct{ set, file string }
 	var raw []given
-	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION (repeatable)", func(s string) error {
+	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, a named agent's model, provider, command, llm or config.OPTION, or with [operator] the operator's model or command (repeatable)", func(s string) error {
 		raw = append(raw, given{set: s})
 		return nil
 	})

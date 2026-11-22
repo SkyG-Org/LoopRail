@@ -52,7 +52,7 @@ func (v *validator) refs(s *Step) {
 		}
 	}
 	if s.Brief != "" {
-		if text, ok := v.readBrief(s); ok {
+		if text, ok := v.readBrief(s.Field+".brief", s.Brief); ok {
 			s.BriefText = text
 			s.BriefT = v.template(sc, s.Field+".brief", text)
 		}
