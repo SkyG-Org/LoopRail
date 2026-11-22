@@ -4893,6 +4893,7 @@ accept = &#34;ok&#34;</code></pre>
 <li>Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in <code>[step.&lt;name&gt;.outputs]</code>.</li>
 <li>A step must set exactly those. A missing or undeclared output, a wrong type or a value out of bounds fails the step.</li>
 <li>An api or mcp step picks them out of an answer that may hold more.</li>
+<li>A looprail step declares no outputs of its own: it gets them from the looprail it runs. See <a href="#format-looprail-outputs">Looprail outputs</a>.</li>
 </ul>
 <h3 id="format-outputs-a-kind-sets">Outputs a kind sets</h3>
 <div class="tablewrap"><table>
@@ -4904,6 +4905,7 @@ accept = &#34;ok&#34;</code></pre>
 <tr><td>agent-gate</td><td><code>verdict</code>, a string, besides those it declares</td></tr>
 <tr><td>api</td><td><code>status_code</code>, an int, and <code>body</code>, a string, besides those it declares: see <a href="#format-api-steps"><code>api</code> steps</a></td></tr>
 <tr><td>mcp</td><td><code>text</code>, a string, besides those it declares: see <a href="#format-mcp-steps"><code>mcp</code> steps</a></td></tr>
+<tr><td>looprail</td><td>the <code>[outputs]</code> of the looprail it runs: see <a href="#format-looprail-outputs">Looprail outputs</a></td></tr>
 <tr><td>decision-model</td><td>one per question, of the same name: see <a href="#format-questions">Questions</a></td></tr>
 </tbody>
 </table></div>
