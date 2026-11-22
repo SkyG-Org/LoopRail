@@ -8,7 +8,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 
 ### Operator fields
 
-Written as `[operator]`. The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.
+Written as `[operator]`. The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget. Only the top run's file's table runs; a looprail a looprail step runs keeps its table for when it is run on its own.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
@@ -87,7 +87,8 @@ run = ["make test"]
 - It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run's events and does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
 - It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run writes one `operator.failed` event, the status shows it, and the failure question stands as it would without an operator (see [Failure](failure.md)).
-- One operator covers a run and every looprail step in it. A looprail a looprail step runs may have an `[operator]` table, and loads with it, but only the top run's operator ever runs.
+- One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares.
+- A looprail a looprail step runs may have an `[operator]` table, and loads with it, but that table never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.
 - It never investigates the failure of a fix step it proposed.
 - `{{ env.<NAME> }}` values are hidden from everything the run writes, so from everything the operator reads.
 

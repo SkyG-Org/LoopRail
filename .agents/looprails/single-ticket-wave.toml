@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "0.3.0"
 name = "single-ticket-wave"
 description = "Takes one GitHub issue too big for one coder to a merged pull request: opens its branch and draft pull request first, has wave-implement build it in waves on that branch, pushing as it goes, then merges the pull request and removes the worktree."
 
@@ -49,6 +49,25 @@ max_parallel = 8
 
 [limits.shell]
 max_parallel = 4
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
 
 [[step.ticket]]
 kind = "shell"

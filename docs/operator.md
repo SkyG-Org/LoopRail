@@ -10,7 +10,7 @@ It proposes, and a person decides. It cannot answer a question, cancel a run or 
 
 - It is not a step: it is outside the step order and has no `on_fail`.
 - The run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
-- One operator covers a run and every looprail step in it.
+- One operator covers a run and every looprail step in it, and it is the top file's. An `[operator]` table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as [the spec](spec/operator.md#how-the-operator-runs) says.
 - It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first.
 - When it fails, the run records `operator.failed`, the status shows why, and the failure's question stands as it did without it.
 

@@ -70,6 +70,25 @@ llm = [
   },
 ]
 
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
+
 [[step.duplicates]]
 kind = "agent"
 description = "Searches the open issues for ones that overlap the new one in topic, symptom or proposed change."

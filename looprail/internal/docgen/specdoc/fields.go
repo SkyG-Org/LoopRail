@@ -91,7 +91,7 @@ var tables = map[string]tableInfo{
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 	"operator": {
 		Title: "Operator", Where: "`[operator]`",
-		Desc: "The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget.",
+		Desc: "The run's operator: the agent it runs on, a brief added to its default one, when it checks on a quiet step, and its budget. Only the top run's file's table runs; a looprail a looprail step runs keeps its table for when it is run on its own.",
 	},
 	"operator-budget": {
 		Title: "Operator budget", Where: "`[operator.budget]`",

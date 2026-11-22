@@ -189,9 +189,9 @@ a:hover {
 img.mark {
     width: 1.8rem;
     height: 1.8rem;
-    border-radius: 50%;
-    object-fit: cover;
-    box-shadow: 0 0 0 2px var(--gold);
+    border-radius: 0;
+    background: none;
+    object-fit: contain;
 }
 .face {
     width: 4.4rem;

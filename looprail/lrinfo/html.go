@@ -56,7 +56,7 @@ type Doc struct {
 	Title string
 	Brand string
 	Lead  string
-	// Icon is the product's picture as a data URI, from Icon.
+	// Icon is the product's mark as a data URI, such as one from Icon.
 	Icon string
 	// Favicon is the browser tab's icon as a URL. With none, Icon is.
 	Favicon string
