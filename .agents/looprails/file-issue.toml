@@ -3,6 +3,9 @@ spec_version = "0.3.0"
 name = "file-issue"
 description = "Files one GitHub issue: looks for open duplicates, rates its effort and priority, creates it with its type and area labels and issue type, and sets its Priority and Effort issue fields."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", "area": "cli", "type": "bug"}'
 # The body is written in the layout the github-issues skill gives. Three

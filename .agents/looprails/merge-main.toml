@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "merge-main"
 description = "Merges origin/main into the checkout's branch, has the code loop resolve conflicts or fix the checks a clean merge broke, and commits the merge without pushing."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/live-trace"}'
 # A checkout with uncommitted or untracked changes fails at once. A merge that

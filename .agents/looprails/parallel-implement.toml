@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "parallel-implement"
 description = "Implements a list of tasks at once, each in its own worktree with a coder picked by its category, then merges them in order into one branch, with an agent resolving the conflicts."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/parallel-implement.toml '{"branch": "feature/json-flags", "tasks": "[{\"task\": \"Add --json to validate\", \"category\": \"easy\"}, {\"task\": \"Add --json to run\", \"category\": \"hard\"}]"}'
 # tasks is a JSON list of {"task", "category": "easy" or "hard", "id"?}, up to

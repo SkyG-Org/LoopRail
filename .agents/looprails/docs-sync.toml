@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "docs-sync"
 description = "Checks a checkout's change against the docs and updates the ones it makes out of date."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, on its own change or on a
 # worktree's:
 #   looprail run .agents/looprails/docs-sync.toml

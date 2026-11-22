@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "worktree"
 description = "Makes the worktree and branch for a change from an up-to-date origin/main, or from base, or keeps the one an earlier run made."
 
+[config]
+enable_nix = true
+
 # Run from the main checkout, inside nix develop:
 #   looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/live-trace"}'
 # The worktree is made at <worktrees_root>/<branch>, with every run of

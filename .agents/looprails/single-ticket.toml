@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "single-ticket"
 description = "Takes one GitHub issue from a worktree through the code loop, a draft pull request, a docs sync and a merge with main to its merge, then removes the worktree."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
 # The branch is <type>/<issue>/<slug> (bug or chore from the labels, feature
