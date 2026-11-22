@@ -42,7 +42,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Shared test waits go in `internal/waitfor`.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
-- Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`.
+- Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
 
 ### The packages looprail-dev runs
 

@@ -63,6 +63,8 @@ type mcpHarness struct {
 	sess   *mcp.ClientSession
 	code   chan int
 	stderr *lockedBuffer
+	// stdout holds the bytes the server wrote, as the client read them.
+	stdout *lockedBuffer
 }
 
 // startMCP serves the MCP server for the project folder dir over pipes, as
@@ -71,10 +73,10 @@ func startMCP(t *testing.T, dir string, args ...string) *mcpHarness {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	h := &mcpHarness{t: t, dir: dir, code: make(chan int, 1), stderr: &lockedBuffer{}}
+	h := &mcpHarness{t: t, dir: dir, code: make(chan int, 1), stderr: &lockedBuffer{}, stdout: &lockedBuffer{}}
 	self := selfCommand(t)
 	go func() {
-		code := serveMCP(context.Background(), append([]string{"--dir", dir}, args...), inR, outW, h.stderr, self)
+		code := serveMCP(context.Background(), append([]string{"--dir", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
 		outW.Close()
 		h.code <- code
 	}()

@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"testing"
+	"time"
 )
 
 // NoticeText is the first-run notice. install prints it every time.
@@ -57,12 +58,37 @@ func WaitForTest() {
 }
 
 // ResetForTest waits for the background sends, then forgets the version,
-// that Start ran and any SetTerminalForTest, so the next test starts clean.
-// Outside a test binary it does nothing.
+// that Start ran, any SetTerminalForTest and any SetSendTimeoutForTest, so
+// the next test starts clean. Outside a test binary it does nothing.
 func ResetForTest() {
 	if testing.Testing() {
 		std.reset()
 		std.setTerminal(isTerminal)
+		std.setTimeout(sendTimeout)
+	}
+}
+
+// SetSendTimeoutForTest bounds each send to d instead of the 2 s a release
+// waits, until ResetForTest, so a test against a hanging collector ends
+// soon. Outside a test binary it does nothing.
+func SetSendTimeoutForTest(d time.Duration) {
+	if testing.Testing() {
+		std.setTimeout(d)
+	}
+}
+
+// setTimeout changes the timeout only while no sender runs, since the
+// sender reads it without the lock.
+func (c *client) setTimeout(d time.Duration) {
+	for {
+		c.mu.Lock()
+		if !c.sending {
+			c.http.Timeout = d
+			c.mu.Unlock()
+			return
+		}
+		c.mu.Unlock()
+		c.wait()
 	}
 }
 
