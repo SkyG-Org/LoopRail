@@ -10,9 +10,10 @@ export def "main task" [] { help main task }
 # Writes TASK to .tmp/task/task.md. The feedback, written to
 # .tmp/task/feedback.md, is FEEDBACK followed by the must_fix findings of the
 # last review (.tmp/review/findings.md), which it takes over; with neither,
-# an old feedback.md is removed. It also removes the check and test failure
-# files of earlier runs, and empties the checkout's scratch folder, which
-# looprail-dev then uses as TMPDIR and GOTMPDIR. Prints {"base": <tree>,
+# an old feedback.md is removed. It also removes the check failure and flaky
+# files and the test failure file of earlier runs, and empties the checkout's
+# scratch folder, which looprail-dev then uses as TMPDIR and GOTMPDIR. Prints
+# {"base": <tree>,
 # "tmpdir": <folder>}: the checkout's tree before the coder starts, for
 # `looprail-dev diff compute`, and the scratch folder.
 export def "main task init" [
@@ -30,6 +31,7 @@ export def "main task init" [
   if ($notes | is-empty) { rm --force $file } else { $notes | save --raw --force $file }
   rm --force $findings
   rm --force (failure-dir $top | path join "*.failure" | into glob)
+  rm --force (failure-dir $top | path join "*.flaky" | into glob)
   rm --force (tests-failure-file $top)
   let scratch = scratch-dir $top
   rm --recursive --force $scratch
