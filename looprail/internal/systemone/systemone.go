@@ -50,7 +50,6 @@ var backends = map[string]Backend{
 	"jev": {BaseURL: "https://api.typesafe.ai/v1", AuthEnv: "TYPESAFE_API_KEY", DefaultModel: "jev-latest"},
 }
 
-// Lookup returns the backend of a provider.
 func Lookup(provider string) (Backend, bool) {
 	b, ok := backends[provider]
 	return b, ok
@@ -119,7 +118,6 @@ type Response struct {
 	Usage   Usage             `json:"usage"`
 }
 
-// Usage is the tokens a request spent.
 type Usage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
@@ -228,7 +226,6 @@ func (a *Answer) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Kind says what went wrong with a call.
 type Kind string
 
 const (
@@ -301,7 +298,6 @@ func (c *Client) Decide(ctx context.Context, req Request) (*Response, error) {
 	}
 }
 
-// Models lists the names of the models the key can use.
 func (c *Client) Models(ctx context.Context) ([]string, error) {
 	data, err := c.call(ctx, http.MethodGet, "/models", nil, statusKind)
 	if err != nil {
