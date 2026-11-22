@@ -21,6 +21,8 @@ import (
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -139,10 +141,13 @@ type Config struct {
 	// track counts the questions of the run and of the looprails it runs.
 	track *tracker
 	// operator makes the run's operator once its record is open, and may
-	// return nil for none. Nil is a run with no operator. A looprail step's
-	// run gets its parent's, with the child's steps prefixed, and never
-	// makes one of its own. Only tests set it.
+	// return nil for none. Nil makes one when the file enables it and the
+	// run is no child. A looprail step's run gets its parent's, with the
+	// child's steps prefixed, and never makes one of its own. Tests set it
+	// to make their own.
 	operator func(OperatorSeat) Operator
+	// child is a looprail step's run.
+	child bool
 }
 
 // Report is what a run tells its caller about itself once it ends: whether
@@ -270,9 +275,21 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		rec.Log().Observe(ro.Record)
 	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
+	makeOperator := cfg.operator
+	if makeOperator == nil && !cfg.child && f.OperatorEnabled() {
+		makeOperator = newOperator
+	}
 	slots := cfg.Slots
 	if slots == nil {
-		slots = engine.NewSlots(cfg.Limits)
+		limits := cfg.Limits
+		if makeOperator != nil {
+			limits = maps.Clone(limits)
+			if limits == nil {
+				limits = map[string]int{}
+			}
+			limits[oprun.LimitKey] = 1
+		}
+		slots = engine.NewSlots(limits)
 		lo, _ := cfg.Front.(LimitsObserver)
 		slots.Observe(func(usage map[string]engine.Usage) {
 			rec.Limits(usage)
@@ -291,8 +308,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	var op Operator
-	if cfg.operator != nil {
-		op = cfg.operator(OperatorSeat{Dir: cfg.Dir, File: f, Emit: operatorSink(rec, cfg.Front)})
+	if makeOperator != nil {
+		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front)})
+	}
+	if h, ok := op.(operator.Handle); ok {
+		if of, ok := cfg.Front.(OperatorFront); ok {
+			of.SetOperator(h)
+		}
 	}
 	runners := kinds.Runners()
 	maps.Copy(runners, cfg.runners)
@@ -335,6 +357,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		e.Resume = &resume.Checkpoint
 	}
 	code := e.Run(ctx)
+	if en, ok := op.(ender); ok {
+		en.End(ctx, code)
+	}
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps = true, resume != nil, ended.get()
 		if resume != nil {
