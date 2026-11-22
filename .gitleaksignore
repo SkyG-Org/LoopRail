@@ -6,3 +6,6 @@ looprail/internal/telemetry/telemetry.go:generic-api-key:29
 # A fake page token in a test that checks a wrong token is refused.
 5067b5975314247bb20ae9783f7d0578f615bac5:looprail/internal/front/web/control_test.go:generic-api-key:78
 looprail/internal/front/web/control_test.go:generic-api-key:78
+# A fake page token in a test that checks a request with a wrong token is refused.
+818a2d6d96966b07120562dca1421ad2ca100be7:looprail/internal/front/web/operator_test.go:generic-api-key:198
+looprail/internal/front/web/operator_test.go:generic-api-key:198
