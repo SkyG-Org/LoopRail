@@ -188,9 +188,10 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 
 A usage or rate limit fails the step with the outcome `limited`. `on_fail` does not loop on it, and the step goes to its failover. A turn is `limited` when:
 
-- the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`, or
-- its message starts with `API Error: 429` or `API Error: 529`, or
-- its last line starts like a limit notice, such as `You've hit your limit`.
+- the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`,
+- its message starts with `API Error: 429` or `API Error: 529`,
+- its last line starts like a limit notice, such as `You've hit your limit`, or
+- an HTTP provider answers `429`, or `403` with the code `upgrade_required` (see [providers](spec/providers.md)).
 
 The last case applies to an error with no `errorKind`, and to a turn with any stop reason except `refusal`, `end_turn` included. claude-agent-acp sends a 529 with the kind `server_error`. An error that only mentions a 429, a quota or a rate limit further in is still a crash.
 

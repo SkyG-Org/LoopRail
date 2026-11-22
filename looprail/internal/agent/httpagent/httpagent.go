@@ -4,9 +4,11 @@
 package httpagent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -65,10 +67,75 @@ type Turn struct {
 	Usage Usage
 }
 
+// APIError is a request the provider answered with an error status, read
+// from the OpenAI-shaped error body. Limited is a rate or plan limit: any
+// 429, and a 403 with the code upgrade_required, Command Code's answer to a
+// plan with no API access.
+type APIError struct {
+	Provider string
+	Status   int
+	Message  string
+	Code     string
+	Type     string
+	Limited  bool
+	err      *openai.Error
+}
+
+// maxBody caps how much of a body with no error message an APIError shows.
+const maxBody = 300
+
+func (e *APIError) Error() string {
+	var b strings.Builder
+	if e.Limited {
+		fmt.Fprintf(&b, "%s refused the request: %s", e.Provider, http.StatusText(e.Status))
+	} else {
+		fmt.Fprintf(&b, "%s answered %d %s", e.Provider, e.Status, http.StatusText(e.Status))
+	}
+	if e.Message != "" {
+		fmt.Fprintf(&b, ": %s", e.Message)
+	}
+	if detail := cmp.Or(e.Code, e.Type); detail != "" {
+		fmt.Fprintf(&b, " (%s)", detail)
+	}
+	return b.String()
+}
+
+func (e *APIError) Unwrap() error { return e.err }
+
+// classify turns openai-go's error for an answered request, which prints the
+// raw request and body, into an APIError. Any other error is returned as it
+// is.
+func classify(provider string, err error) error {
+	var status *openai.Error
+	if !errors.As(err, &status) {
+		return err
+	}
+	e := &APIError{Provider: provider, Status: status.StatusCode, Message: status.Message, Code: status.Code, Type: status.Type, err: status}
+	if e.Message == "" {
+		e.Message = bodyText(status)
+	}
+	e.Limited = e.Status == http.StatusTooManyRequests || e.Status == http.StatusForbidden && e.Code == "upgrade_required"
+	return e
+}
+
+// bodyText is the start of the body of an error with no message in it.
+func bodyText(status *openai.Error) string {
+	if status.Response == nil || status.Response.Body == nil {
+		return ""
+	}
+	body, _ := io.ReadAll(io.LimitReader(status.Response.Body, maxBody+1))
+	text := strings.Join(strings.Fields(string(body)), " ")
+	if len(text) > maxBody {
+		text = strings.ToValidUTF8(text[:maxBody], "") + "…"
+	}
+	return text
+}
+
 // Session is one conversation: every turn sends the messages before it.
 type Session struct {
-	chat  openai.ChatCompletionService
-	model string
+	chat     openai.ChatCompletionService
+	provider string
+	model    string
 
 	mu       sync.Mutex
 	messages []openai.ChatCompletionMessageParamUnion
@@ -82,7 +149,7 @@ func Start(spec Spec) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Session{chat: openai.NewChatCompletionService(opts...), model: spec.Model}, nil
+	return &Session{chat: openai.NewChatCompletionService(opts...), provider: spec.Provider, model: spec.Model}, nil
 }
 
 // CheckModel checks the spec as Start does, then asks the provider for its
@@ -95,7 +162,7 @@ func CheckModel(ctx context.Context, spec Spec) error {
 	models := openai.NewModelService(opts...)
 	page, err := models.List(ctx)
 	if err != nil {
-		return fmt.Errorf("listing the models: %w", err)
+		return fmt.Errorf("listing the models: %w", classify(spec.Provider, err))
 	}
 	if !slices.ContainsFunc(page.Data, func(m openai.Model) bool { return m.ID == spec.Model }) {
 		return fmt.Errorf("provider %s does not list the model %s", spec.Provider, spec.Model)
@@ -149,7 +216,7 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 	messages := append(slices.Clip(s.messages), openai.UserMessage(text))
 	res, err := s.chat.New(ctx, openai.ChatCompletionNewParams{Model: s.model, Messages: messages})
 	if err != nil {
-		return Turn{}, fmt.Errorf("chat completion: %w", err)
+		return Turn{}, fmt.Errorf("chat completion: %w", classify(s.provider, err))
 	}
 	turn := Turn{Usage: Usage{
 		InputTokens:  int(res.Usage.PromptTokens - res.Usage.PromptTokensDetails.CachedTokens),
