@@ -8,8 +8,6 @@ The binary stands alone: a machine that only runs looprails needs no systemd-nsp
 
 ## Get the binary
 
-| How |
-
 CI builds x86_64-linux. The other two platforms are the release assets.
 
 ### Latest release
