@@ -1,0 +1,219 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+)
+
+// runInAnother starts looprail run --std on the looprail text in another process,
+// and writes nothing to its stdin, which stays open until the test ends. It
+// returns the run folder, its stdout, and a wait for its exit.
+func runInAnother(t *testing.T, text string) (dir string, stdout *lockedBuffer, wait func() error) {
+	t.Helper()
+	dir = filepath.Join(t.TempDir(), "run")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout = &lockedBuffer{}
+	var stderr lockedBuffer
+	cmd := exec.Command(self, "run", "--std", "--dir", dir, writeLooprail(t, text))
+	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
+	cmd.Stdout, cmd.Stderr = stdout, &stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var exit error
+	go func() { exit = cmd.Wait(); close(done) }()
+	t.Cleanup(func() {
+		stdin.Close()
+		cmd.Process.Kill()
+		<-done
+		if t.Failed() {
+			t.Logf("stderr of the run: %s", stderr.String())
+		}
+	})
+	return dir, stdout, func() error {
+		t.Helper()
+		select {
+		case <-done:
+			return exit
+		case <-time.After(30 * time.Second):
+			t.Fatal("the run did not end")
+		}
+		return nil
+	}
+}
+
+// waitOpen waits until n questions of the run in dir are open.
+func waitOpen(t *testing.T, dir string, n int) []rundir.Question {
+	t.Helper()
+	var open []rundir.Question
+	waitfor.WaitFor(t, fmt.Sprintf("%d open questions", n), func() bool {
+		act, err := rundir.ReadActivity(dir)
+		open = act.Open
+		return err == nil && len(open) == n
+	})
+	return open
+}
+
+// cli runs a looprail command in this process, as a second process would.
+func cli(args ...string) (code int, stdout, stderr string) {
+	var out, errb bytes.Buffer
+	code = Run(context.Background(), args, nil, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestAnswerRetriesAStepOfAStdRun(t *testing.T) {
+	work := t.TempDir()
+	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "flaky"
+
+[[step.ci]]
+kind = "shell"
+description = "Fails the first time."
+run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; echo FAIL TestLogin; exit 1; fi"]
+`, work))
+	q := waitOpen(t, dir, 1)[0]
+
+	code, out, errOut := cli("status", dir)
+	if code != 0 {
+		t.Fatalf("status exit %d: %s", code, errOut)
+	}
+	for _, want := range []string{"Waiting on you:", "question " + q.ID + ", step ci", "choices: retry, skip, stop", "error: run[0]", "looprail answer " + dir + " --id " + q.ID + " <retry | skip | stop>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in status:\n%s", want, out)
+		}
+	}
+	code, out, errOut = cli("status", "--json", dir)
+	var report struct {
+		Waiting []rundir.Question `json:"waiting"`
+	}
+	if err := json.Unmarshal([]byte(out), &report); code != 0 || err != nil || len(report.Waiting) != 1 || report.Waiting[0].ID != q.ID {
+		t.Errorf("status --json: exit %d %v %+v %s", code, err, report, errOut)
+	}
+
+	if code, _, errOut := cli("answer", dir, "investigate"); code != 1 || !strings.Contains(errOut, "retry, skip, stop") {
+		t.Errorf("an action not offered: exit %d, %s", code, errOut)
+	}
+	if code, _, errOut := cli("answer", "--id", "9-9", dir, "retry"); code != 1 || !strings.Contains(errOut, "9-9 is not open") || !strings.Contains(errOut, q.ID) {
+		t.Errorf("an unknown id: exit %d, %s", code, errOut)
+	}
+	if code, _, errOut := cli("answer", dir); code != 2 || !strings.Contains(errOut, "usage") {
+		t.Errorf("no action: exit %d, %s", code, errOut)
+	}
+	if exists(filepath.Join(work, "passed")) {
+		t.Fatal("ci ran again before any answer")
+	}
+
+	code, out, errOut = cli("answer", dir, "retry")
+	if code != 0 || !strings.Contains(out, "answered question "+q.ID+" of step ci with retry") {
+		t.Fatalf("answer retry: exit %d, %s %s", code, out, errOut)
+	}
+	if err := wait(); err != nil {
+		t.Fatalf("the run: %v\nstdout: %s", err, stdout.String())
+	}
+	if !exists(filepath.Join(work, "passed")) {
+		t.Error("ci did not run again")
+	}
+	if strings.Contains(stdout.String(), `"event":"error"`) {
+		t.Errorf("the run reported an error on stdout: %s", stdout.String())
+	}
+
+	if code, _, errOut := cli("answer", dir, "retry"); code != 1 || !strings.Contains(errOut, "is not running") {
+		t.Errorf("an answer to an ended run: exit %d, %s", code, errOut)
+	}
+	if code, out, _ := cli("status", dir); code != 0 || strings.Contains(out, "Waiting on you") {
+		t.Errorf("status of the ended run: exit %d\n%s", code, out)
+	}
+}
+
+func TestAnswerNeedsAnIDWhenTwoWait(t *testing.T) {
+	dir, _, wait := runInAnother(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "two"
+
+[[step.a]]
+kind = "shell"
+description = "Fails."
+run = ["exit 1"]
+
+[[step.b]]
+kind = "shell"
+description = "Fails too."
+run = ["exit 1"]
+`)
+	open := waitOpen(t, dir, 2)
+	code, _, errOut := cli("answer", dir, "skip")
+	if code != 1 || !strings.Contains(errOut, "2 questions wait") || !strings.Contains(errOut, "--id") {
+		t.Errorf("two open and no --id: exit %d, %s", code, errOut)
+	}
+	for _, q := range open {
+		if !strings.Contains(errOut, q.ID+"  step "+q.Step) {
+			t.Errorf("the list does not name %s: %s", q.ID, errOut)
+		}
+	}
+	for _, q := range open {
+		if code, out, errOut := cli("answer", "--id", q.ID, dir, "skip"); code != 0 {
+			t.Fatalf("answer %s: exit %d, %s %s", q.ID, code, out, errOut)
+		}
+	}
+	if err := wait(); err != nil {
+		t.Errorf("the run: %v", err)
+	}
+}
+
+func TestHelpDescribesAnswer(t *testing.T) {
+	code, out, _ := cli("help", "answer")
+	for _, want := range []string{"looprail answer", "--id", "--text", "--project"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("help answer: exit %d, no %q in:\n%s", code, want, out)
+		}
+	}
+	code, out, _ = cli("help", "--json", "answer")
+	var got struct {
+		Commands []struct {
+			Name      string `json:"name"`
+			Arguments []struct {
+				Name     string `json:"name"`
+				Required bool   `json:"required"`
+			} `json:"arguments"`
+			ExitCodes []struct {
+				Code int `json:"code"`
+			} `json:"exit_codes"`
+		} `json:"commands"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || len(got.Commands) != 1 {
+		t.Fatalf("help --json answer: exit %d, %v\n%s", code, err, out)
+	}
+	c := got.Commands[0]
+	if c.Name != "answer" || len(c.Arguments) != 3 || c.Arguments[0].Name != "run" || !c.Arguments[0].Required {
+		t.Errorf("arguments: %+v", c)
+	}
+	var codes []int
+	for _, e := range c.ExitCodes {
+		codes = append(codes, e.Code)
+	}
+	if fmt.Sprint(codes) != "[0 1 2]" {
+		t.Errorf("exit codes %v", codes)
+	}
+}

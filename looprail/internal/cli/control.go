@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/front/web"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 )
 
@@ -108,10 +109,11 @@ func controlOwner(dir, action string) error {
 var keepControlSignal sync.Once
 
 // listen takes each control request rundir.ControlSignal brings for the
-// run in dir and does it, until the function it returns is called. It
-// listens before the run takes its folder, so a request never finds a
-// process that would die of the signal.
-func (c *runControl) listen(dir string, stderr io.Writer) func() {
+// run in dir and does it, until the function it returns is called: an
+// action through do, and an answer into answers, whose outcome it writes to
+// the request's reply file. It listens before the run takes its folder, so
+// a request never finds a process that would die of the signal.
+func (c *runControl) listen(dir string, answers *flow.Answers, stderr io.Writer) func() {
 	keepControlSignal.Do(func() { signal.Notify(make(chan os.Signal, 1), rundir.ControlSignal) })
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, rundir.ControlSignal)
@@ -124,14 +126,12 @@ func (c *runControl) listen(dir string, stderr io.Writer) func() {
 				return
 			case <-signals:
 			}
-			action, err := rundir.TakeControl(dir)
-			if err == nil && action != "" {
-				err = c.do(action)
-			}
+			reqs, err := rundir.TakeControl(dir)
 			if err != nil {
 				fmt.Fprintf(stderr, "looprail: %v\n", err)
-			} else if action != "" {
-				fmt.Fprintf(stderr, "looprail: another process asked the run to %s\n", action)
+			}
+			for _, r := range reqs {
+				c.take(dir, r, answers, stderr)
 			}
 		}
 	}()
@@ -139,5 +139,25 @@ func (c *runControl) listen(dir string, stderr io.Writer) func() {
 		signal.Stop(signals)
 		close(done)
 		<-stopped
+	}
+}
+
+// take does one control request another process sent.
+func (c *runControl) take(dir string, r rundir.Request, answers *flow.Answers, stderr io.Writer) {
+	if r.Action != rundir.ActionAnswer {
+		if err := c.do(r.Action); err != nil {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+		} else {
+			fmt.Fprintf(stderr, "looprail: another process asked the run to %s\n", r.Action)
+		}
+		return
+	}
+	a := *r.Answer
+	err := answers.Put(a.ID, engine.Answer{Action: a.Action, Text: a.Text})
+	if err == nil {
+		fmt.Fprintf(stderr, "looprail: another process answered question %s\n", a.ID)
+	}
+	if rerr := rundir.ReplyAnswer(dir, a, err); rerr != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", rerr)
 	}
 }
