@@ -22,10 +22,20 @@ type childFront struct {
 	mu      sync.Mutex
 	outputs map[string]map[string]any
 	inputs  map[string]map[string]any
+	events  []engine.Event
+	asked   []engine.Question
+	// answer answers each question; with none, every answer is stop.
+	answer func(engine.Question) engine.Answer
 }
 
-func (f *childFront) Ask(context.Context, engine.Question) (engine.Answer, error) {
-	return engine.Answer{}, nil
+func (f *childFront) Ask(_ context.Context, q engine.Question) (engine.Answer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, q)
+	if f.answer == nil {
+		return engine.Answer{Action: engine.ActionStop}, nil
+	}
+	return f.answer(q), nil
 }
 func (f *childFront) Resume(context.Context, CheckpointInfo) (bool, error) { return false, nil }
 func (f *childFront) Changed(ev engine.Event, steps []engine.StepState) {
@@ -39,6 +49,7 @@ func (f *childFront) Changed(ev engine.Event, steps []engine.StepState) {
 func (f *childFront) ChildChanged(ev engine.Event, st *engine.StepState) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.events = append(f.events, ev)
 	if st != nil && st.Outputs != nil {
 		f.outputs[ev.Step] = st.Outputs
 	}
