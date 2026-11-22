@@ -15,8 +15,9 @@ description = "Takes one GitHub issue too big for one coder to a merged pull req
 # it. The pull request merges with a merge commit once merge-main passes,
 # closing it and the issue, and the branch is deleted on origin. A merge
 # GitHub refuses, such as one main moved under, goes back to merge-main at
-# most twice. What the review left goes into one follow-up issue before the
-# worktree is removed. GitHub CI is not waited on.
+# most twice. What the review left goes into one follow-up issue, filed
+# through file-issue.toml without asking a person, before the worktree is
+# removed. GitHub CI is not waited on.
 
 [inputs.static]
 issue = {
@@ -151,18 +152,41 @@ run = ["looprail-dev pr merge {{ steps.pr.outputs.url }}"]
 on_fail = "merge"
 max_loops = 2
 
-[[step.followups]]
+[[step.findings]]
 kind = "shell"
-description = "Files one follow-up issue with every finding the review left, by category, or none when it left none."
+description = "Lists the one follow-up issue to file with every finding the review left, by category, or none when it left none."
 needs = ["land"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev review followup {{ inputs.issue }} {{ steps.ticket.outputs.title }} {{ steps.pr.outputs.url }} > $LOOPRAIL_OUTPUTS"]
 
-[step.followups.outputs]
-url = {
-  type = "string",
-  description = "The follow-up issue's URL, empty when the review left no findings."
+[step.findings.outputs]
+items = {
+  type = "list",
+  description = "The follow-up issue to file, as file-issue.toml takes it, or no item when the review left no findings.",
+  items = {
+    title = {
+      type = "string"
+    },
+    body = {
+      type = "string"
+    },
+    area = {
+      type = "enum",
+      values = ["engine", "spec", "cli", "web", "mcp", "agents", "install", "telemetry", "docs", "repo-quality"]
+    },
+    type = {
+      type = "enum",
+      values = ["follow-up"]
+    }
+  }
 }
+
+[[step.followups]]
+kind = "looprail"
+description = "Files the follow-up issue through file-issue.toml, without asking a person, and hands back its url; files nothing when the review left no findings."
+needs = ["findings"]
+for_each = "{{ steps.findings.outputs.items }}"
+looprail = ".agents/looprails/file-issue.toml"
 
 [[step.cleanup]]
 kind = "shell"
