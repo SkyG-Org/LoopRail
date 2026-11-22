@@ -370,3 +370,147 @@ brief = "brief.md"
 		t.Errorf("exit %d", code)
 	}
 }
+
+func writeSetFile(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sets.json")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A relay's token passed with --set-file reaches the harness's env, and
+// never the arguments of looprail or of the harness, which other users can
+// read in /proc/<pid>/cmdline, nor the run folder.
+func TestRunSetFileKeepsTheTokenOutOfTheArguments(t *testing.T) {
+	const token = "token-from-the-set-file"
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
+	seen := t.TempDir()
+	envFile, argvFile := filepath.Join(seen, "env"), filepath.Join(seen, "argv")
+	wf := filepath.Join(dir, "wf.toml")
+	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
+name = "s"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = `+agentVector(t, "-env-file", envFile, "-argv-file", argvFile, "-reply", "{}")+` }
+brief = "brief.md"
+env = { KEPT = "file" }
+`), 0o644)
+	sets := writeSetFile(t, `{"*": ["env.RELAY_TOKEN=`+token+`"], "code": ["env.RELAY_URL=http://relay/u/a,b"]}`)
+	run := filepath.Join(t.TempDir(), "run")
+	args := []string{"run", "--std", "--dir", run, "--set", "code", "env.RELAY_URL=http://before", "--set-file", sets, "--set", "*", "env.LATER=argv", wf, "{}"}
+	s := start(t, nil, args...)
+	if code := s.exit(); code != 0 {
+		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
+	}
+	env := readEnv(t, envFile)
+	for _, want := range []string{"RELAY_TOKEN=" + token, "RELAY_URL=http://relay/u/a,b", "LATER=argv", "KEPT=file"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("the harness's env has no %s", want)
+		}
+	}
+	if strings.Contains(strings.Join(args, " "), token) {
+		t.Error("looprail's arguments hold the token")
+	}
+	if argv := readLog(t, argvFile); argv == "" || strings.Contains(argv, token) {
+		t.Errorf("the harness's arguments hold the token, or were not written: %q", argv)
+	}
+	filepath.WalkDir(run, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if b, _ := os.ReadFile(path); strings.Contains(string(b), token) {
+			t.Errorf("%s holds the token", path)
+		}
+		return nil
+	})
+}
+
+// --set-file and --set apply in the order given, a later one winning.
+func TestSetFileTakesItsPlaceAmongTheSets(t *testing.T) {
+	sets := writeSetFile(t, `{"code": ["env.A=file", "model=file-model"]}`)
+	for _, tt := range []struct {
+		args []string
+		want spec.AgentSet
+	}{
+		{[]string{"--set-file", sets, "--set", "code", "env.A=argv"}, spec.AgentSet{Model: new("file-model"), Env: map[string]string{"A": "argv"}}},
+		{[]string{"--set", "code", "env.A=argv", "--set", "code", "model=argv-model", "--set-file", sets}, spec.AgentSet{Model: new("file-model"), Env: map[string]string{"A": "file"}}},
+		{[]string{"--set-file", sets, "--set-file", writeSetFile(t, `{"code": ["env.B=second"]}`)}, spec.AgentSet{Model: new("file-model"), Env: map[string]string{"A": "file", "B": "second"}}},
+	} {
+		opts, err := parseRunArgs(append(tt.args, "wf.toml"), io.Discard)
+		if err != nil {
+			t.Fatalf("%q: %v", tt.args, err)
+		}
+		if want := (spec.Sets{"code": tt.want}); !reflect.DeepEqual(opts.sets, want) {
+			t.Errorf("%q: %+v", tt.args, opts.sets)
+		}
+	}
+}
+
+func TestDoctorAndValidateTakeASetFile(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
+	wf := filepath.Join(dir, "wf.toml")
+	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "0.1.0"
+name = "s"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = `+agentVector(t)+` }
+brief = "brief.md"
+env = { KEPT = "file" }
+`), 0o644)
+	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=http://relay-secret"]}`), wf)
+	if code != 0 {
+		t.Fatalf("doctor: exit %d: %v", code, r)
+	}
+	if s := byField(r["steps"], "step", "code"); fmt.Sprint(s["env"]) != "[KEPT RELAY]" {
+		t.Errorf("doctor: code %v", s)
+	}
+	if b, _ := json.Marshal(r); strings.Contains(string(b), "relay-secret") {
+		t.Errorf("doctor printed an env value: %s", b)
+	}
+
+	var out, errOut strings.Builder
+	if code := Run(context.Background(), []string{"validate", "--set-file", writeSetFile(t, `{"code": ["env.RELAY=x"]}`), wf}, strings.NewReader(""), &out, &errOut); code != 0 {
+		t.Errorf("validate: exit %d, stderr %s", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := Run(context.Background(), []string{"validate", "--set-file", writeSetFile(t, `{"nosuch": ["model=x"]}`), wf}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), `no step is named "nosuch"`) {
+		t.Errorf("validate with an unknown step: exit %d, stderr %s", code, errOut.String())
+	}
+}
+
+func TestASetFileErrorNeverPrintsAnEnvValue(t *testing.T) {
+	for _, text := range []string{
+		`{"code": ["env.PATH=SECRET-VALUE"]}`,
+		`{"code": ["bogus=1,env.A=SECRET-VALUE"]}`,
+		`{"code": "env.A=SECRET-VALUE"}`,
+		`{"code": ["env.A=SECRET-VALUE"`,
+		`SECRET-VALUE`,
+	} {
+		file := writeSetFile(t, text)
+		for _, cmd := range [][]string{{"run", "--std"}, {"doctor", "--json"}, {"validate"}} {
+			var errOut strings.Builder
+			code := Run(context.Background(), append(cmd, "--set-file", file, "wf.toml"), strings.NewReader(""), io.Discard, &errOut)
+			if code != 2 || strings.Contains(errOut.String(), "SECRET-VALUE") || !strings.Contains(errOut.String(), "--set-file "+file) {
+				t.Errorf("%s %q: exit %d, stderr %s", cmd[0], text, code, errOut.String())
+			}
+		}
+	}
+	for file, want := range map[string]string{"-": "stdin carries the looprail", filepath.Join(t.TempDir(), "none.json"): "no such file"} {
+		var errOut strings.Builder
+		if code := Run(context.Background(), []string{"run", "--std", "--set-file", file, "wf.toml"}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), want) {
+			t.Errorf("--set-file %s: exit %d, stderr %s", file, code, errOut.String())
+		}
+	}
+}
