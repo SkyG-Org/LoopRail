@@ -1599,6 +1599,7 @@ details.fields > summary:focus-visible {
 <li><a href="#event-checkpoint">checkpoint</a></li>
 <li><a href="#event-step">step</a></li>
 <li><a href="#event-question">question</a></li>
+<li><a href="#event-operator">operator</a></li>
 <li><a href="#event-limits">limits</a></li>
 <li><a href="#event-live">live</a></li>
 <li><a href="#event-done">done</a></li>
@@ -9732,11 +9733,12 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </thead>
 <tbody>
 <tr><td><code>inputs</code></td><td>the form&#39;s schema</td><td><code>inputs</code></td></tr>
-<tr><td><code>question</code></td><td>the question id</td><td><code>text</code></td></tr>
+<tr><td><code>question</code></td><td>the question id, its choices and, for a failure, what failed</td><td><code>action</code>, <code>text</code> or both</td></tr>
 <tr><td><code>checkpoint</code></td><td></td><td><code>continue</code>, true or false</td></tr>
 </tbody>
 </table></div>
 <p>A question leaves the pending requests when its step, or its item of a <code>for_each</code> step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.</p>
+<p>A run with an operator sends a failure&#39;s question again, under the same id, once the operator responded: the request takes its response and its choices, <code>fix</code> among them when it proposed a fix step, and no second request opens. A status shows the operator&#39;s note on each step&#39;s line, its state, and its response under the request, above the choices, with the full command or brief of a proposed fix and the call that gives the recommended answer. The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-changelog"><span>Previous</span>Changelog</a><a class="next" href="#mcp-tools"><span>Next</span>Tools</a></nav>
 </section>
@@ -9751,8 +9753,8 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#tool-start_looprail"><code>start_looprail</code><span>Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form&#39;s schema. A progressToken gets progress notifications while it waits.</span></a>
 <a href="#tool-resume_looprail"><code>resume_looprail</code><span>Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.</span></a>
 <a href="#tool-cancel_looprail"><code>cancel_looprail</code><span>Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.</span></a>
-<a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
-<a href="#tool-provide_looprail_input"><code>provide_looprail_input</code><span>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.</span></a>
+<a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
+<a href="#tool-provide_looprail_input"><code>provide_looprail_input</code><span>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.</span></a>
 <a href="#tool-get_looprail_capacity"><code>get_looprail_capacity</code><span>Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run&#39;s own max_parallel.</span></a>
 <a href="#tool-get_looprail_file_spec"><code>get_looprail_file_spec</code><span>Return the looprail file format, one page at a time.</span></a>
 <a href="#tool-get_looprail_guide"><code>get_looprail_guide</code><span>Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide.</span></a>
@@ -9831,7 +9833,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="tool-get_looprail_status" data-kind="MCP tool" data-name="get_looprail_status">
 <header><h3>get_looprail_status</h3><span class="badge mcp">MCP tool</span></header>
 <div class="body">
-<p>Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</p>
+<p>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -9846,15 +9848,15 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="tool-provide_looprail_input" data-kind="MCP tool" data-name="provide_looprail_input">
 <header><h3>provide_looprail_input</h3><span class="badge mcp">MCP tool</span></header>
 <div class="body">
-<p>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.</p>
+<p>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
 <tr><td><code>run_id</code> <span class="badge required">required</span></td><td>string</td><td>the run that waits</td></tr>
 <tr><td><code>id</code></td><td>string</td><td>the pending request&#39;s id, such as q2; may be left out when only one request of that kind is open</td></tr>
 <tr><td><code>inputs</code></td><td>object</td><td>answers an inputs request: values for the input form&#39;s fields</td></tr>
-<tr><td><code>text</code></td><td>string</td><td>answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent</td></tr>
-<tr><td><code>action</code></td><td>string</td><td>answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed</td></tr>
+<tr><td><code>action</code></td><td>string</td><td>answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step</td></tr>
 <tr><td><code>continue</code></td><td>boolean</td><td>answers a checkpoint request: true continues from the checkpoint, false starts from the first step</td></tr>
 </tbody>
 </table></div>
@@ -10024,6 +10026,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <p><code>looprail run --std</code> writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail&#39;s own messages go to stderr.</p>
 <p>A file that fails validation prints its errors on stderr, and stdout gets only <code>{&#34;event&#34;:&#34;done&#34;,&#34;exit&#34;:2}</code>. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with <code>stdin is closed</code>.</p>
 <p>Answer a question by its id, or by the step&#39;s name when no question with that id is waiting. A line that is not a JSON object, or holds none of <code>inputs</code>, <code>continue</code> and <code>answer</code>, gets <code>bad input</code>.</p>
+<p>A run with an operator adds lines and nothing else: an <code>operator</code> event for each thing the operator does, and a failure&#39;s <code>question</code> sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#mcp-optional-layers"><span>Previous</span>Optional layers</a><a class="next" href="#protocol-events"><span>Next</span>Events</a></nav>
 </section>
@@ -10035,6 +10038,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#event-checkpoint"><code>checkpoint</code><span>Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed.</span></a>
 <a href="#event-step"><code>step</code><span>A step, or one item of a for_each step, changed state.</span></a>
 <a href="#event-question"><code>question</code><span>A human step, or a failover, asks a person.</span></a>
+<a href="#event-operator"><code>operator</code><span>The run&#39;s operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder&#39;s operator/notes.md.</span></a>
 <a href="#event-limits"><code>limits</code><span>How many units hold a slot of each limit key, and how many wait for one.</span></a>
 <a href="#event-live"><code>live</code><span>A line of an agent&#39;s thinking, or a tool call of an agent, while its step runs.</span></a>
 <a href="#event-done"><code>done</code><span>Always the last line.</span></a>
@@ -10226,7 +10230,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="event-question" data-kind="Event" data-name="question">
 <header><h3>question</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
-<p>A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover&#39;s question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate&#39;s on_fail target, or the gate itself, names an agent whose session is live; a human step&#39;s carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover&#39;s ends in Continue, or stop?</p>
+<p>A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover&#39;s question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate&#39;s on_fail target, or the gate itself, names an agent whose session is live; a human step&#39;s carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover&#39;s ends in Continue, or stop? A question whose id already waits replaces it: the run&#39;s operator sends a failure&#39;s question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
   &#34;ask&#34;: &#34;Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/logs/0001/ci~1. Continue, or stop?&#34;,
   &#34;choices&#34;: [
@@ -10252,7 +10256,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
 <tr><td><code>ask</code></td><td>string</td><td>The question, as the step asked it.</td></tr>
-<tr><td><code>choices</code></td><td>array of string</td><td>The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step&#39;s declared choices. Absent when the question offers none.</td></tr>
+<tr><td><code>choices</code></td><td>array of string</td><td>The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step&#39;s declared choices, and fix once the run&#39;s operator proposed a fix step for the failure. Absent when the question offers none.</td></tr>
 <tr><td><code>event</code></td><td>string</td><td>Always question.</td></tr>
 <tr><td><code>failure</code></td><td>object</td><td>Set when a step failed and asks whether to go on.</td></tr>
 <tr><td><code>failure.error</code></td><td>string</td><td>The step&#39;s error, without the output tail.</td></tr>
@@ -10285,6 +10289,43 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>id</code></td><td>string</td><td>The question&#39;s id, q1, q2, ... in the order the run asks.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, when the step runs per item.</td></tr>
 <tr><td><code>step</code></td><td>string</td><td>The step that asks, named as in a step event.</td></tr>
+</tbody>
+</table></div>
+</details>
+</div>
+</article>
+<article class="card" id="event-operator" data-kind="Event" data-name="operator">
+<header><h3>operator</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<div class="body">
+<p>The run&#39;s operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder&#39;s operator/notes.md.</p>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{
+  &#34;event&#34;: &#34;operator&#34;,
+  &#34;kind&#34;: &#34;investigation&#34;,
+  &#34;seconds&#34;: 41.5,
+  &#34;step&#34;: &#34;test&#34;,
+  &#34;text&#34;: &#34;The fixture testdata/login.json was never copied to .tmp/.&#34;,
+  &#34;tokens&#34;: {
+    &#34;in&#34;: 18200,
+    &#34;out&#34;: 900
+  },
+  &#34;verdict&#34;: &#34;answer&#34;
+}</code></pre>
+<details class="fields"><summary>12 fields</summary>
+<div class="tablewrap"><table>
+<thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>edited</code></td><td>boolean</td><td>Set on a fix event when a person replaced the proposed command or brief with an answer&#39;s text.</td></tr>
+<tr><td><code>event</code></td><td>string</td><td>Always operator.</td></tr>
+<tr><td><code>item</code></td><td>integer</td><td>The for_each item it is about. Absent for any other step.</td></tr>
+<tr><td><code>kind</code></td><td>string</td><td>What the operator did: started, note, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran.</td></tr>
+<tr><td><code>seconds</code></td><td>number</td><td>How long the turn took. Absent for an event that is not a turn&#39;s.</td></tr>
+<tr><td><code>step</code></td><td>string</td><td>The step it is about, named as in step events. Absent when it is about the run itself.</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>The note for note, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none.</td></tr>
+<tr><td><code>tokens</code></td><td>object</td><td>What the operator&#39;s turn spent. Absent for an event that is not a turn&#39;s.</td></tr>
+<tr><td><code>tokens.context</code></td><td>integer</td><td>The context size of the turn.</td></tr>
+<tr><td><code>tokens.in</code></td><td>integer</td><td>Input tokens of the turn, cached tokens included.</td></tr>
+<tr><td><code>tokens.out</code></td><td>integer</td><td>Output tokens of the turn.</td></tr>
+<tr><td><code>verdict</code></td><td>string</td><td>How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer.</td></tr>
 </tbody>
 </table></div>
 </details>
@@ -10435,9 +10476,9 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
-<tr><td><code>action</code></td><td>string</td><td>One of the question&#39;s choices. For a failure, retry runs the step again with text as the person&#39;s feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent&#39;s live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none. For a human step it becomes the step&#39;s answer output.</td></tr>
+<tr><td><code>action</code></td><td>string</td><td>One of the question&#39;s choices. For a failure, retry runs the step again with text as the person&#39;s feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent&#39;s live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none, and fix runs the fix step the operator proposed, as the step fix-&lt;number&gt; of this run only. For a human step it becomes the step&#39;s answer output.</td></tr>
 <tr><td><code>answer</code></td><td>string</td><td>The question&#39;s id, or, for older producers, a step name when no question with that id is waiting.</td></tr>
-<tr><td><code>text</code></td><td>string</td><td>The answer as text, required when action is left out. Alone, it becomes a human step&#39;s answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, and with ask the question the agent answers. A failover answer with text alone is refused and asked again, unless the text is stop.</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>The answer as text, required when action is left out. Alone, it becomes a human step&#39;s answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, with ask the question the agent answers, and with fix the command or brief that replaces the proposed one, recorded as edited by a person. A failover answer with text alone is refused and asked again, unless the text is stop.</td></tr>
 </tbody>
 </table></div>
 </details>
