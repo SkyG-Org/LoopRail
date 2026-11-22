@@ -1,5 +1,6 @@
 # The findings the review loop leaves in a checkout.
 use shared.nu *
+use issue.nu [areas]
 
 # Commands for the review's findings.
 export def "main review" [] { help main review }
@@ -57,11 +58,20 @@ export def followup-body [issue: int, pr: string, found: list] {
   ] | str join "\n\n"
 }
 
-# File one follow-up issue with every finding the reviews left, by category.
+# The area of the follow-up of an issue with LABELS: the area its own
+# `area: <name>` label names, else repo-quality.
+export def followup-area [labels: list] {
+  let named = $labels | where {|l| $l | str starts-with "area: " } | each {|l| $l | str replace "area: " "" } | where {|a| $a in ($areas | columns) }
+  $named | append "repo-quality" | first
+}
+
+# List the one follow-up issue to file with every finding the reviews left,
+# by category, for file-issue.toml.
 #
 # Reads .tmp/review/findings.md (must_fix left unfixed),
-# optional-findings.md and ignored-findings.md. Files nothing when all are
-# empty. Prints {"url": <the issue's URL, or empty>}.
+# optional-findings.md and ignored-findings.md. Prints {"items": [...]}: one
+# item holding the follow-up's title, body, area (the reviewed issue's own,
+# else repo-quality) and type follow-up, or none when all are empty.
 export def "main review followup" [
   issue: int # the issue the reviewed change closes
   title: string # that issue's title
@@ -70,9 +80,15 @@ export def "main review followup" [
   let found = all-findings (root)
   if ($found | is-empty) {
     print --stderr "The reviews left no findings; no follow-up issue."
-    return ({ url: "" } | to json --raw)
+    return ({ items: [] } | to json --raw)
   }
-  let url = ^gh issue create --title $"Follow-ups for #($issue): ($title)" --label followup --type Task --body (followup-body $issue $pr $found) | str trim | lines | last
-  print --stderr $"Filed ($url) with ($found | get name | str join ', ')."
-  { url: $url } | to json --raw
+  let labels = ^gh issue view $issue --json labels | from json | get labels | each {|l| $l.name }
+  print --stderr $"A follow-up issue with ($found | get name | str join ', ')."
+  let item = {
+    title: $"Follow-ups for #($issue): ($title)"
+    body: (followup-body $issue $pr $found)
+    area: (followup-area $labels)
+    type: "follow-up"
+  }
+  { items: [$item] } | to json --raw
 }

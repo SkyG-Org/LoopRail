@@ -8,7 +8,7 @@ Every change runs through a looprail in [.agents/looprails/](.agents/looprails/)
 
 - **Coding on main?** if asked to code straight on main branch, always present the human a plan of what you are doing and a list of changes. Verify if a `code` or `implement` loop is needed.
 - **A quick, scoped ask** (a fix, a small feature, a docs change, with no ticket) runs `worktree.toml` to make an isolated worktree from an up-to-date `origin/main`, then `code.toml` in it. Only when the human explicitly asks for the change on main does `code.toml` run in the main checkout itself.
-- **A bigger ask** becomes a GitHub ticket first (use the `github-issues` skill), then runs through `single-ticket`, which takes it to a merged pull request.
+- **A bigger ask** becomes a GitHub ticket first, filed through `file-issue.toml` (use the `github-issues` skill), then runs through `single-ticket`, which takes it to a merged pull request.
 - **An ask too big for one ticket** runs through `plan-waves` first, which splits it into tasks and waves. With `create_issue`, it files them and gives back the `waves` string for `wave-tickets`.
 - **Several tickets** run through `wave-tickets`: independent tickets in one wave, and a later wave for tickets that build on earlier ones.
 - **A big ask the human wants built without tickets or pull requests** runs `wave-implement`, only when they ask for it. It ends with the branch merged into main and main pushed. A list of tasks the human gives, to build at once onto one branch, runs `parallel-implement` alone.

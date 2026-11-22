@@ -17,7 +17,7 @@ _looprail_dev_use() {
     task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
     review) subcommands=(
       'findings:print the must_fix findings of the last review'
-      'followup:file one follow-up issue with the review findings'
+      'followup:list the follow-up issue to file with the review findings'
     ) ;;
     worktree) subcommands=(
       'add:make a worktree on a new branch from origin/main'
@@ -66,7 +66,13 @@ _looprail_dev_use() {
     scope) subcommands=(
       'read:read the task to scope, as text or from an issue'
       'print:check the plan the planner wrote and print it'
-      'issues:file the plan as a parent issue with sub-issues per wave and task'
+      'issues:list the issues that file the plan, a parent, one per wave and per task'
+      'filed:record the issue filed for an item of the plan'
+      'link:link the filed issues as sub-issues of the parent and their wave'
+    ) ;;
+    issue) subcommands=(
+      'create:file an issue with its type and area labels and issue type'
+      'fields:set and read back the Priority and Effort issue fields'
     ) ;;
     release) subcommands=(
       'check:find the last release and whether looprail changed since it'
@@ -137,6 +143,14 @@ _looprail_dev_use() {
           _arguments '--issue=[the open issue to scope instead of the text]:issue:' '--dir=[the scope folder]:dir:_files -/' '1:task:' ;;
         'scope print' | 'scope issues')
           _arguments '--dir=[the scope folder]:dir:_files -/' '1:source:' ;;
+        'scope filed')
+          _arguments '--dir=[the scope folder]:dir:_files -/' '1:key:' '2:number:' '3:url:' ;;
+        'scope link')
+          _arguments '--dir=[the scope folder]:dir:_files -/' '1:source:' ;;
+        'issue create')
+          _arguments '--area=[the area]:area:(engine spec cli web mcp agents install telemetry docs repo-quality)' '--type=[the type]:type:(bug feature chore follow-up needs-scoping)' '--related=[the related issues, as a Markdown list]:related:' '1:title:' '2:body:' ;;
+        'issue fields')
+          _arguments '--priority=[the Priority]:priority:(Urgent High Medium Low)' '--effort=[the Effort]:effort:(High Medium Low)' '1:number:' ;;
         'release check')
           _arguments '1:since:' ;;
         'release build')
@@ -163,6 +177,7 @@ _looprail_dev() {
     'merge:merging origin/main into the branch'
     'branch:the local main and commits on the current branch'
     'ticket:GitHub issues as work for single-ticket'
+    'issue:filing GitHub issues with their labels and fields'
     "pr:the branch's pull request"
     "ci:main's CI and the branch that fixes it"
     'wave:tickets or planned tasks run in waves'
@@ -193,7 +208,7 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel foreach)' ;;
-        diff | task | review | worktree | merge | branch | ticket | pr | ci | wave | parallel | scope | release)
+        diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac
