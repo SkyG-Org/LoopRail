@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 )
@@ -22,8 +23,16 @@ import (
 const Version = "2026.01.01-000000-0000000"
 
 // VersionEnv carries Version to a test binary run again as the CLI, whose
-// TestMain calls ApplyVersion.
+// TestMain calls ApplyEnv.
 const VersionEnv = "LR_TEST_TELEMETRY_VERSION"
+
+// SendTimeout bounds each send of a test that turned telemetry on, so a
+// hanging collector costs the test half a second instead of two.
+const SendTimeout = 500 * time.Millisecond
+
+// SendTimeoutEnv carries the send timeout to a test binary run again as the
+// CLI, as a Go duration.
+const SendTimeoutEnv = "LR_TEST_TELEMETRY_SEND_TIMEOUT"
 
 // Reply is how the collector answers.
 type Reply int
@@ -179,7 +188,8 @@ func On(t testing.TB) *Collector {
 	return c
 }
 
-// OnAt turns telemetry on for one test against the collector at url.
+// OnAt turns telemetry on for one test against the collector at url, with
+// each send bounded by SendTimeout.
 func OnAt(t testing.TB, url string) {
 	t.Helper()
 	home := t.TempDir()
@@ -190,6 +200,15 @@ func OnAt(t testing.TB, url string) {
 	t.Setenv(VersionEnv, Version)
 	telemetry.SetVersion(Version)
 	t.Cleanup(telemetry.ResetForTest)
+	SetSendTimeout(t, SendTimeout)
+}
+
+// SetSendTimeout bounds each send of the test, and of the test binaries it
+// runs again as the CLI, to d.
+func SetSendTimeout(t testing.TB, d time.Duration) {
+	t.Helper()
+	t.Setenv(SendTimeoutEnv, d.String())
+	telemetry.SetSendTimeoutForTest(d)
 }
 
 func unset(t testing.TB, name string) {
@@ -197,11 +216,14 @@ func unset(t testing.TB, name string) {
 	os.Unsetenv(name)
 }
 
-// ApplyVersion gives a test binary run again as the CLI the version its
-// parent test set with On.
-func ApplyVersion() {
+// ApplyEnv gives a test binary run again as the CLI the version and the
+// send timeout its parent test set with On.
+func ApplyEnv() {
 	if v := os.Getenv(VersionEnv); v != "" {
 		telemetry.SetVersion(v)
+	}
+	if d, err := time.ParseDuration(os.Getenv(SendTimeoutEnv)); err == nil {
+		telemetry.SetSendTimeoutForTest(d)
 	}
 }
 
