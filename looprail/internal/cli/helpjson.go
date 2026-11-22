@@ -115,6 +115,25 @@ var commandDetails = map[string]commandDetail{
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 	},
+	"ask": {
+		arguments: []argument{
+			{name: "run", required: true, about: "A run folder, or the id of a run under --project."},
+			{name: "question", required: true, variadic: true, about: "The question to the operator. Words after the run are joined with spaces."},
+		},
+		exits: []exitCode{
+			{0, "The operator answered, and the answer was printed."},
+			{1, "No answer: the run's looprail has no enabled operator, or the operator failed or gave no answer."},
+			{2, "The invocation was wrong, or the run folder could not be found or read."},
+		},
+	},
+	"reflect": {
+		arguments: []argument{{name: "run", required: true, about: "A run folder, or the id of a run under --project. The run must have ended."}},
+		exits: []exitCode{
+			{0, "The operator reflected, and the reflection was printed."},
+			{1, "No reflection: the run is still going, its looprail has no enabled operator, or the operator failed or wrote none."},
+			{2, "The invocation was wrong, or the run folder could not be found or read."},
+		},
+	},
 	"list": {
 		exits:  exitsDone,
 		output: outputOf[catalog.Listing],

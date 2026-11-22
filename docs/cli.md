@@ -12,6 +12,8 @@ looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>
 looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text
+looprail ask [--project path] <run folder | run id> <question>
+looprail reflect [--project path] <run folder | run id>
 looprail runs [--json] [--dir path]
 looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
@@ -32,7 +34,7 @@ looprail version
 | `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
 | `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
 | `telemetry` | [Telemetry](telemetry.md) |
-| `answer`, and the rest | this page |
+| `answer`, `ask`, `reflect`, and the rest | this page |
 
 ## Arguments of run
 
@@ -60,7 +62,7 @@ Flags and the two arguments can come in any order.
 
 `telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
 
-Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
+Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer`, `ask`, `reflect` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
 ## answer
 
@@ -77,6 +79,28 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 | 0    | The run took the answer and recorded it. |
 | 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits with no `--id`, the question does not offer the action, or the run refused it. The message says which. |
 | 2    | The invocation was wrong, or the run folder could not be found or read. |
+
+## ask
+
+`looprail ask <run> "<question>"` puts a question to the run's [operator](glossary.md#operator), and prints the answer. It works on a running or an ended run, through the run folder, so `run --std` needs no MCP server.
+
+- The run is a run folder or a run id, found as `status` finds it, under `--project`. Words after the run are joined into the question.
+- While a `looprail run` process runs the run, the question goes to it through `control.json`, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
+- Either way the turn keeps the operator's `max_turn_seconds`, takes one turn at a time and writes only to the operator's folder.
+- The answer is also written to `operator/answers/<n>.md`, whose path goes to stderr.
+
+## reflect
+
+`looprail reflect <run>` has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while a process runs the run.
+
+- It opens the operator on the folder for one turn, prints the reflection, writes it to `operator/reflection.md` and records `operator.reflect` in the run's log. The path goes to stderr.
+- It needs no git and opens no pull request. A change it proposes to the looprail takes a new run, since a resume is refused once the file changed.
+
+| Exit | `ask` | `reflect` |
+| ---- | ----- | --------- |
+| 0    | The operator answered, and the answer was printed. | The operator reflected, and the reflection was printed. |
+| 1    | No answer: the looprail has no enabled operator, or the operator failed or gave no answer. | No reflection: the run is still going, the looprail has no enabled operator, or the operator failed or wrote none. |
+| 2    | The invocation was wrong, or the run folder could not be found or read. | The same. |
 
 ## validate
 

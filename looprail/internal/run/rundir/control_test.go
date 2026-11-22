@@ -158,3 +158,37 @@ func TestControlAnswerGetsItsReply(t *testing.T) {
 		t.Errorf("the reply was not removed once read: %v", err)
 	}
 }
+
+func TestControlAskGetsItsReply(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), holdRunEnv+"="+dir)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	waitfor.WaitFor(t, "the run to hold its folder", func() bool {
+		b, _ := os.ReadFile(filepath.Join(dir, RunLock))
+		return Owned(dir) && strings.TrimSpace(string(b)) == strconv.Itoa(cmd.Process.Pid)
+	})
+	if _, err := ControlAsk(dir, "  "); err == nil {
+		t.Error("an empty question was sent")
+	}
+	reply, err := ControlAsk(dir, "What is going on?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out AskOutcome
+	waitfor.WaitFor(t, "the run to reply", func() bool {
+		got, ok, err := AskReply(dir, reply)
+		out = got
+		return ok || err != nil
+	})
+	if out.Path != "operator/answers/1.md: What is going on?" || out.Error != "" || out.Ended {
+		t.Errorf("reply: %+v", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, reply)); !os.IsNotExist(err) {
+		t.Errorf("the reply was not removed once read: %v", err)
+	}
+}
