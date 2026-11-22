@@ -34,6 +34,11 @@ const (
 // RunProducer is the producer folder of the run itself.
 const RunProducer = "looprail"
 
+// OperatorProducer is the producer folder of the records a run's operator
+// writes once the run ended, such as an answer or a reflection. While the
+// run goes, its operator's records are the run's own.
+const OperatorProducer = "operator"
+
 // Option changes how a Log writes.
 type Option func(*settings)
 
@@ -106,6 +111,19 @@ const (
 // observe, when not nil, is called with each record after it is written,
 // in seq order and under the Log's lock: it must not block or call the Log.
 func Open(dir string, observe func(Record), opts ...Option) (*Log, error) {
+	return openLog(dir, observe, true, opts)
+}
+
+// Reopen opens the logs of the run folder dir for writing into its latest
+// session, logs/0001 when it has none, rather than starting the next, so a
+// run that ended can take more records, such as its operator's after it, and
+// still be continued as the session after. Only one Log may write a session
+// at a time.
+func Reopen(dir string, observe func(Record), opts ...Option) (*Log, error) {
+	return openLog(dir, observe, false, opts)
+}
+
+func openLog(dir string, observe func(Record), next bool, opts []Option) (*Log, error) {
 	cfg := settings{lines: fileLines, bytes: fileBytes, chunk: chunkSize, wait: chunkWait, hold: chunkHold}
 	for _, o := range opts {
 		o(&cfg)
@@ -120,7 +138,10 @@ func Open(dir string, observe func(Record), opts ...Option) (*Log, error) {
 	}
 	l := &Log{session: 1, observe: observe, cfg: cfg, producers: map[string]*producer{}}
 	if len(sessions) > 0 {
-		l.session = sessions[len(sessions)-1] + 1
+		l.session = sessions[len(sessions)-1]
+		if next {
+			l.session++
+		}
 	}
 	for i := len(sessions) - 1; i >= 0; i-- {
 		r, ok, err := newestInSession(filepath.Join(root, sessionName(sessions[i])))
@@ -162,6 +183,11 @@ func (l *Log) Session() int {
 // not nil, runs over every text and every string of data it writes.
 func (l *Log) Run(hide func(string) string) *Writer {
 	return l.writer(RunProducer, hide, false, "", 0, nil)
+}
+
+// Operator is a writer for the operator producer. hide is as for Run.
+func (l *Log) Operator(hide func(string) string) *Writer {
+	return l.writer(OperatorProducer, hide, false, "", 0, nil)
 }
 
 // Step is a writer for one step run, the producer <step>~<loop>, or

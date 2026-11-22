@@ -1,0 +1,183 @@
+package rundir
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strconv"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+)
+
+// OperatorDir is the folder of a run folder that the run's operator writes,
+// and the only one: its notes, reflection, answers, fix proposals, scripts
+// and the transcripts of its turns, as OperatorPaths names them.
+const OperatorDir = "operator"
+
+// OperatorPaths are the files of the operator folder, as LRP-0025 lays it
+// out.
+type OperatorPaths struct {
+	Dir string
+}
+
+// Operator are the operator folder's paths in the run folder dir.
+func Operator(dir string) OperatorPaths {
+	return OperatorPaths{Dir: filepath.Join(dir, OperatorDir)}
+}
+
+func (p OperatorPaths) Notes() string      { return filepath.Join(p.Dir, "notes.md") }
+func (p OperatorPaths) Reflection() string { return filepath.Join(p.Dir, "reflection.md") }
+func (p OperatorPaths) Scripts() string    { return filepath.Join(p.Dir, "scripts") }
+func (p OperatorPaths) Answer(n int) string {
+	return filepath.Join(p.Dir, "answers", strconv.Itoa(n)+".md")
+}
+func (p OperatorPaths) Proposal(n int) string {
+	return filepath.Join(p.Dir, "proposals", strconv.Itoa(n)+".toml")
+}
+func (p OperatorPaths) Turn(n int) string { return filepath.Join(p.Dir, "turns", strconv.Itoa(n)) }
+
+// The states of a run's operator: running from its start until the run
+// ends, stopped then, failed once it failed, and reflected once it wrote
+// the run's reflection.
+const (
+	OperatorRunning   = "running"
+	OperatorStopped   = "stopped"
+	OperatorFailed    = "failed"
+	OperatorReflected = "reflected"
+)
+
+// noteLimit is how much of a note state.json keeps, as status shows it. The
+// whole note is in operator/notes.md.
+const noteLimit = 300
+
+// OperatorState is the operator part of state.json: its state, why it
+// failed, and its latest note on the run and on each step, each cut to
+// noteLimit characters.
+type OperatorState struct {
+	State string            `json:"state"`
+	Error string            `json:"error,omitempty"`
+	Note  string            `json:"note,omitempty"`
+	Notes map[string]string `json:"notes,omitempty"`
+}
+
+func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
+	if s == nil {
+		s = &OperatorState{State: OperatorRunning}
+	}
+	switch ev.Kind {
+	case engine.OperatorStarted:
+		s.State, s.Error = OperatorRunning, ""
+	case engine.OperatorFailed:
+		s.State, s.Error = OperatorFailed, ev.Text
+	case engine.OperatorReflect:
+		s.State = OperatorReflected
+	case engine.OperatorNote:
+		note := cutNote(ev.Text)
+		if ev.Step == "" {
+			s.Note = note
+			break
+		}
+		if s.Notes == nil {
+			s.Notes = map[string]string{}
+		}
+		s.Notes[ev.Step] = note
+	}
+	return s
+}
+
+func cutNote(text string) string {
+	r := []rune(text)
+	if len(r) <= noteLimit {
+		return text
+	}
+	return string(r[:noteLimit-1]) + "…"
+}
+
+func operatorEntry(ev engine.OperatorEvent) logs.Entry {
+	d := logs.OperatorData{Event: ev.Kind, Seconds: ev.Seconds, Verdict: ev.Verdict, Edited: ev.Edited}
+	if ev.Tokens != nil {
+		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context}
+	}
+	return logs.Entry{Source: logs.SourceOperator, Kind: logs.KindOperator, Step: ev.Step, Item: ev.Item, Text: ev.Text, Data: d}
+}
+
+// Operator records what the run's operator did, in the run's log and in the
+// operator part of state.json. Once the record finished, AppendOperator
+// records it instead.
+func (r *Record) Operator(ev engine.OperatorEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.st.Finished != nil {
+		return
+	}
+	r.st.Operator = r.st.Operator.apply(ev)
+	r.keep(r.write())
+	r.run.Write(operatorEntry(ev))
+}
+
+// Revise records q as the revision of the open question of its step and
+// item, under the same id, and returns that id. It is false when no
+// question of that step and item is open.
+func (r *Record) Revise(q engine.Question) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id, ok := r.open[questionKey(q.Step, q.Item)]
+	if ok {
+		r.writeQuestion(id, q, true)
+	}
+	return id, ok
+}
+
+// Resolution records how the latest question of res's step and item was
+// resolved.
+func (r *Record) Resolution(res engine.Resolution) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindResolution, Step: res.Step, Item: res.Item, Text: res.Answer,
+		Data: logs.ResolutionData{ID: r.ids[questionKey(res.Step, res.Item)], Answer: res.Answer, Recommended: res.Recommended,
+			Matched: res.Matched(), Failed: res.Failed.UTC(), Asked: res.Asked.UTC(), Answered: res.Answered.UTC(), Moving: res.Moving.UTC(),
+			ToAnswer: res.ToAnswer().Seconds(), ToMoving: res.ToMoving().Seconds()}})
+}
+
+// AppendOperator records what the operator of a run that ended did, such as
+// answer a question or reflect: into the operator producer of the run's
+// latest session, and into the operator part of state.json. It leaves the
+// checkpoint and the run's own log alone, so the run can still be
+// continued and its open questions read as before. It fails while the run
+// goes, whose operator records through its Record.
+func AppendOperator(dir string, ev engine.OperatorEvent) error {
+	if held(dir, RunLock) {
+		return fmt.Errorf("the run in %s is still going: its operator records through the run", dir)
+	}
+	lock, err := Hold(dir, RunLock)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	// A run that died left its PID, which no one may take for a live one's
+	// while this holds the lock.
+	if err := lock.Truncate(0); err != nil {
+		return err
+	}
+	st, err := Read(dir)
+	if err != nil {
+		return err
+	}
+	log, err := logs.Reopen(dir, nil)
+	if err != nil {
+		return err
+	}
+	w := log.Operator(nil)
+	w.Write(operatorEntry(ev))
+	w.Close()
+	if err := log.Close(); err != nil {
+		return err
+	}
+	st.Operator = st.Operator.apply(ev)
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, StateFile), append(b, '\n'))
+}

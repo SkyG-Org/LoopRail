@@ -9,14 +9,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
-// Question is a question a run asked and nobody has answered yet.
+// Question is a question a run asked and nobody has answered yet: its id
+// in the run's log, the choices an answer may name, and the failure it asks
+// about, with the operator's response once it investigated.
 type Question struct {
-	Step string `json:"step"`
-	Item *int   `json:"item,omitempty"`
-	Ask  string `json:"ask"`
+	ID      string          `json:"id"`
+	Step    string          `json:"step"`
+	Item    *int            `json:"item,omitempty"`
+	Ask     string          `json:"ask"`
+	Choices []string        `json:"choices,omitempty"`
+	Failure *engine.Failure `json:"failure,omitempty"`
 }
 
 // Activity is what the run's own log says about a run: when it last
@@ -30,7 +36,7 @@ type Activity struct {
 // ReadActivity reads the looprail producer of the run folder's logs, not
 // those of its looprail steps. A folder without one has no activity. A
 // question of an earlier session can no longer be answered, so it is not
-// open.
+// open. A revised question takes the place of the one it revises.
 func ReadActivity(dir string) (Activity, error) {
 	var a Activity
 	page, err := logs.Search(dir, logs.Query{}, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
@@ -51,8 +57,10 @@ func ReadActivity(dir string) (Activity, error) {
 			if json.Unmarshal(r.Data, &d) != nil {
 				continue
 			}
-			order = append(order, d.ID)
-			open[d.ID] = Question{Step: r.Step, Item: r.Item, Ask: r.Text}
+			if _, ok := open[d.ID]; !ok {
+				order = append(order, d.ID)
+			}
+			open[d.ID] = Question{ID: d.ID, Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Failure: failureOf(d)}
 		case logs.KindAnswer:
 			var d logs.AnswerData
 			if json.Unmarshal(r.Data, &d) == nil {
@@ -67,6 +75,22 @@ func ReadActivity(dir string) (Activity, error) {
 		}
 	}
 	return a, nil
+}
+
+// failureOf is the failure a question's data holds, nil for a question
+// about none.
+func failureOf(d logs.QuestionData) *engine.Failure {
+	f := engine.Failure{Error: d.Failure, Output: d.Output, Log: d.Log, Summary: d.Summary, Reply: d.Reply, SessionError: d.SessionError}
+	if len(d.Operator) > 0 {
+		var op engine.OperatorResponse
+		if json.Unmarshal(d.Operator, &op) == nil {
+			f.Operator = &op
+		}
+	}
+	if f == (engine.Failure{}) {
+		return nil
+	}
+	return &f
 }
 
 // dirName is the folder under a project or home that holds looprail's runs
