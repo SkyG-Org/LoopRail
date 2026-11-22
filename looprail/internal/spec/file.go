@@ -442,7 +442,9 @@ func (f *File) Step(name string) *Step {
 	return nil
 }
 
-// Config is the file's [config] table.
+// Config holds the [config] table: settings for the whole file that change
+// how a run is set up rather than what it does, such as whether it runs
+// inside the Nix dev shell.
 type Config struct {
 	EnableNix bool `toml:"enable_nix"`
 }
@@ -451,6 +453,30 @@ type rawMetadata struct {
 	SpecVersion string `toml:"spec_version"`
 	Name        string `toml:"name"`
 	Description string `toml:"description"`
+}
+
+var (
+	configKeys   = tomlKeys(reflect.TypeFor[Config]())
+	metadataKeys = tomlKeys(reflect.TypeFor[rawMetadata]())
+)
+
+// tomlKeys lists the TOML keys of a struct's fields, in field order.
+func tomlKeys(t reflect.Type) []string {
+	var keys []string
+	for i := range t.NumField() {
+		if tag := tomlTag(t.Field(i)); tag != "" {
+			keys = append(keys, tag)
+		}
+	}
+	return keys
+}
+
+// joinOr lists names as "a, b or c".
+func joinOr(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
 type rawFile struct {
@@ -548,6 +574,9 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 	var raw rawFile
 	md, err := toml.Decode(text, &raw)
 	if err != nil {
+		if errs := unreadable(text); errs != nil {
+			return nil, errs
+		}
 		return nil, decodeError(err, src.JSON)
 	}
 	if !src.JSON {
@@ -584,16 +613,40 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 // [metadata]. It returns false when the file has no [metadata] or is of a
 // spec this looprail cannot read, so that nothing else about it is reported.
 func (f *File) readMetadata(md toml.MetaData, raw *rawFile) (Errors, bool) {
-	if !md.IsDefined("metadata") {
-		return Errors{at("metadata", ruleMetaRequired)}, false
-	}
 	m := raw.Metadata
 	f.Name, f.Description, f.SpecVersion = m.Name, m.Description, m.SpecVersion
-	fe, ok := checkVersion(m.SpecVersion)
+	return checkMetadata(md.IsDefined("metadata"), m.SpecVersion)
+}
+
+func checkMetadata(defined bool, specVersion string) (Errors, bool) {
+	if !defined {
+		return Errors{at("metadata", ruleMetaRequired)}, false
+	}
+	fe, ok := checkVersion(specVersion)
 	if fe == nil {
 		return nil, true
 	}
 	return Errors{*fe}, ok
+}
+
+// unreadable decodes only the [metadata] of a file the decoder rejects, and
+// returns its error when readMetadata would hide everything else, so that a
+// file of a spec this looprail cannot read reports that over a wrong value.
+// A syntax error, or a wrong value in [metadata] itself, fails this decode
+// too, and then the decode error stands.
+func unreadable(text string) Errors {
+	var only struct {
+		Metadata rawMetadata `toml:"metadata"`
+	}
+	md, err := toml.Decode(text, &only)
+	if err != nil {
+		return nil
+	}
+	errs, ok := checkMetadata(md.IsDefined("metadata"), only.Metadata.SpecVersion)
+	if ok {
+		return nil
+	}
+	return errs
 }
 
 const specVersionField = "metadata.spec_version"
@@ -678,11 +731,11 @@ func undecoded(md toml.MetaData) Errors {
 		case len(k) >= 2 && k[0] == "metadata":
 			k = k[:2]
 			rule = ruleMetadataKey
-			args = []any{k[1]}
+			args = []any{k[1], joinOr(metadataKeys)}
 		case len(k) >= 2 && k[0] == "config":
 			k = k[:2]
 			rule = ruleConfigKey
-			args = []any{k[1]}
+			args = []any{k[1], joinOr(configKeys)}
 		}
 		key := k.String()
 		if slices.ContainsFunc(reported, func(r string) bool { return key == r || strings.HasPrefix(key, r+".") }) {
