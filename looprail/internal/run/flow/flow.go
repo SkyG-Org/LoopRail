@@ -128,12 +128,21 @@ type Config struct {
 	Within []engine.Place
 	// Report, when not nil, is filled in as the run ends.
 	Report *Report
+	// Answers takes answers to the run's open questions from outside the
+	// front end, whichever of the two answers first. Nil takes them from the
+	// front end alone.
+	Answers *Answers
 
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
 	runners map[string]engine.Runner
 	// track counts the questions of the run and of the looprails it runs.
 	track *tracker
+	// operator makes the run's operator once its record is open, and may
+	// return nil for none. Nil is a run with no operator. A looprail step's
+	// run gets its parent's, with the child's steps prefixed, and never
+	// makes one of its own. Only tests set it.
+	operator func(OperatorSeat) Operator
 }
 
 // Report is what a run tells its caller about itself once it ends: whether
@@ -185,6 +194,16 @@ func (l *last) get() []engine.StepState {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.steps
+}
+
+// finished is when the step last ended, zero when it has not.
+func (l *last) finished(step string) time.Time {
+	for _, s := range l.get() {
+		if s.Name == step && s.Finished != nil {
+			return *s.Finished
+		}
+	}
+	return time.Time{}
 }
 
 // SetupError is a run that could not start: exit 2, before any step.
@@ -271,14 +290,22 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			})
 		}
 	}
+	var op Operator
+	if cfg.operator != nil {
+		op = cfg.operator(OperatorSeat{Dir: cfg.Dir, File: f, Emit: operatorSink(rec, cfg.Front)})
+	}
 	runners := kinds.Runners()
 	maps.Copy(runners, cfg.runners)
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
-		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track,
+		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, operator: op,
 	}
 	ended := &last{}
+	obs := observers{rec, cfg.Front, ended}
+	if op != nil {
+		obs = append(obs, op)
+	}
 	e := &engine.Engine{
 		File:      f,
 		Inputs:    inputs,
@@ -289,9 +316,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Tally:     tally,
 		Pool:      pool,
 		Within:    cfg.Within,
-		Attention: recorded{cfg.Front, rec, track},
+		Attention: &recorded{a: cfg.Front, rec: rec, track: track, answers: cfg.Answers, resolved: rec.Resolution, failed: ended.finished},
 		Limits:    cfg.Limits,
-		Observer:  observers{rec, cfg.Front, ended},
+		Observer:  obs,
 		RunDir:    cfg.Dir,
 		Log:       rec.Log(),
 		Output:    cfg.Output,
@@ -299,6 +326,10 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			Dir:  cfg.Dir,
 			Head: rundir.Head(f, cfg.Static),
 		},
+		Resolved: rec.Resolution,
+	}
+	if op != nil {
+		e.Operator = op
 	}
 	if resume != nil {
 		e.Resume = &resume.Checkpoint
@@ -429,20 +460,113 @@ func (o observers) Live(step string, item *int, kind engine.LiveKind, text strin
 	}
 }
 
-// recorded writes each question and its answer into the run record.
+// recorded writes each question, its revisions and its answer into the run
+// record, and takes the answer from the front end or from answers, which
+// ever comes first. It reports how each failure question was resolved to
+// resolved, with the answer reaching the engine as the run moving again,
+// and failed telling when the step failed.
 type recorded struct {
-	a     engine.Attention
-	rec   *rundir.Record
-	track *tracker
+	a        engine.Attention
+	rec      *rundir.Record
+	track    *tracker
+	answers  *Answers
+	resolved func(engine.Resolution)
+	failed   func(step string) time.Time
+
+	mu sync.Mutex
+	// revised holds the latest revision of each open question, by id.
+	revised map[string]engine.Question
 }
 
-func (r recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
+func (r *recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	id := r.rec.Question(q)
 	r.track.asked.Add(1)
-	answer, err := r.a.Ask(ctx, q)
+	asked := time.Now()
+	answer, err := r.answer(ctx, id, q)
+	r.mu.Lock()
+	if rq, ok := r.revised[id]; ok {
+		q = rq
+		delete(r.revised, id)
+	}
+	r.mu.Unlock()
 	if err == nil {
 		r.rec.Answer(id, q, answer)
 		r.track.answered(answer)
+		r.resolve(q, asked, answer)
 	}
 	return answer, err
+}
+
+func (r *recorded) answer(ctx context.Context, id string, q engine.Question) (engine.Answer, error) {
+	if r.answers == nil {
+		return r.a.Ask(ctx, q)
+	}
+	mail := r.answers.wait(id, q)
+	defer r.answers.withdraw(id)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type reply struct {
+		a   engine.Answer
+		err error
+	}
+	front := make(chan reply, 1)
+	go func() {
+		a, err := r.a.Ask(ctx, q)
+		front <- reply{a, err}
+	}()
+	select {
+	case got := <-front:
+		return got.a, got.err
+	case a := <-mail:
+		return a, nil
+	}
+}
+
+// Revise records q as the revision of the open question of its step and
+// item, and hands it to answers and the front end. It makes recorded an
+// engine.Reviser.
+func (r *recorded) Revise(q engine.Question) {
+	id, ok := r.rec.Revise(q)
+	if !ok {
+		return
+	}
+	r.mu.Lock()
+	if r.revised == nil {
+		r.revised = map[string]engine.Question{}
+	}
+	r.revised[id] = q
+	r.mu.Unlock()
+	if r.answers != nil {
+		r.answers.revise(id, q)
+	}
+	if rv, ok := r.a.(engine.Reviser); ok {
+		rv.Revise(q)
+	}
+}
+
+// resolve reports the resolution of the failure question q, when a moves
+// the run on: retry, skip or feedback with text, as q offers them, or stop.
+func (r *recorded) resolve(q engine.Question, asked time.Time, a engine.Answer) {
+	if q.Failure == nil || r.resolved == nil {
+		return
+	}
+	action := a.Action
+	switch {
+	case a.Stops():
+		action = engine.ActionStop
+	case !slices.Contains(q.Choices, action):
+		return
+	case action == engine.ActionFeedback && strings.TrimSpace(a.Text) != "":
+	case action != engine.ActionRetry && action != engine.ActionSkip:
+		return
+	}
+	now := time.Now()
+	res := engine.Resolution{Step: q.Step, Item: q.Item, Failed: r.failed(q.Step), Asked: asked, Answered: now, Moving: now, Answer: action}
+	if res.Failed.IsZero() || res.Failed.After(asked) {
+		res.Failed = asked
+	}
+	if op := q.Failure.Operator; op != nil && op.Recommended != nil {
+		res.Recommended = op.Recommended.Choice
+	}
+	r.resolved(res)
 }

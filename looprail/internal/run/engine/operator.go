@@ -1,0 +1,156 @@
+package engine
+
+import (
+	"context"
+	"time"
+)
+
+// The operator of LRP-0025 is one more agent in a run: it watches the run,
+// investigates each failure question and proposes an answer, but never
+// answers, cancels or resumes on its own. These are the seams through which
+// it reaches a run. An Engine with no Operator runs as it always has.
+
+// ActionFix runs the fix step the operator proposed for a failure. A failure
+// question offers it only once the operator's response holds a Fix.
+const ActionFix = "fix"
+
+// The verdicts of an investigation: VerdictAnswer when the operator responded
+// with its sections, VerdictGiveUp when it found no answer, which never
+// counts as resolved.
+const (
+	VerdictAnswer = "answer"
+	VerdictGiveUp = "give_up"
+)
+
+// Operator is what the engine calls when a failure question is posted. It
+// investigates while the question stays open, and returns its response, or
+// an error when the investigation itself failed.
+type Operator interface {
+	Investigate(context.Context, Question) (*OperatorResponse, error)
+}
+
+// Reviser is an Attention that can replace the open question of q's step
+// and item with q, keeping its id, so the operator's response and the fix
+// choice reach a question already asked. A question no longer open is left
+// alone.
+type Reviser interface {
+	Revise(Question)
+}
+
+// OperatorResponse is what the operator attaches to a failure question, in
+// the fixed sections of LRP-0025: what happened, the likely cause and how
+// sure it is, the recommended answer, a fix step when one helps, the access
+// it did not have and what else would help. A give_up response holds what it
+// looked at and ruled out in place of a cause.
+type OperatorResponse struct {
+	Verdict      string `json:"verdict"`
+	WhatHappened string `json:"what_happened"`
+	LikelyCause  string `json:"likely_cause,omitempty"`
+	// Confidence is how sure the operator is of the likely cause: high,
+	// medium or low.
+	Confidence    string          `json:"confidence,omitempty"`
+	Recommended   *Recommendation `json:"recommended,omitempty"`
+	Fix           *FixProposal    `json:"fix,omitempty"`
+	AccessMissing []AccessRequest `json:"access_missing,omitempty"`
+	WouldHelp     []string        `json:"would_help,omitempty"`
+	LookedAt      []string        `json:"looked_at,omitempty"`
+	RuledOut      []string        `json:"ruled_out,omitempty"`
+}
+
+// MissingAccess is the "access I did not have" section, one line per
+// request, which always appears: "none" when the operator asked for none.
+func (o *OperatorResponse) MissingAccess() []string {
+	if o == nil || len(o.AccessMissing) == 0 {
+		return []string{"none"}
+	}
+	out := make([]string, len(o.AccessMissing))
+	for i, a := range o.AccessMissing {
+		out[i] = a.What
+		if a.Why != "" {
+			out[i] += ": " + a.Why
+		}
+	}
+	return out
+}
+
+// Recommendation is the answer the operator recommends: one of the
+// question's choices, the feedback text to give with it, and the evidence it
+// rests on.
+type Recommendation struct {
+	Choice   string `json:"choice"`
+	Text     string `json:"text,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
+}
+
+// FixProposal is a fix step the operator proposes, written to
+// operator/proposals/<Number>.toml: a shell step with Commands or an agent
+// step with Brief. Answering fix runs it as the step fix-<Number> of this run
+// only.
+type FixProposal struct {
+	Number      int      `json:"number"`
+	Kind        string   `json:"kind"`
+	Description string   `json:"description"`
+	Commands    []string `json:"commands,omitempty"`
+	Brief       string   `json:"brief,omitempty"`
+}
+
+// AccessRequest is one thing the operator could not reach, and why it
+// would have helped.
+type AccessRequest struct {
+	What string `json:"what"`
+	Why  string `json:"why,omitempty"`
+}
+
+// The kinds of OperatorEvent, the operator.<kind> events of LRP-0025.
+// OperatorFix is a fix step a person ran, with whether they edited it.
+const (
+	OperatorStarted       = "started"
+	OperatorNote          = "note"
+	OperatorInvestigation = "investigation"
+	OperatorScript        = "script"
+	OperatorProposal      = "proposal"
+	OperatorGaveUp        = "gave_up"
+	OperatorReflect       = "reflect"
+	OperatorFailed        = "failed"
+	OperatorFix           = "fix"
+)
+
+// OperatorEvent is one thing the operator did. Step is the step it is about,
+// named as the run's front end shows it, and empty for the run itself.
+// Tokens and Seconds are what a turn spent, and Verdict how an investigation
+// ended.
+type OperatorEvent struct {
+	Kind    string
+	Step    string
+	Item    *int
+	Text    string
+	Tokens  *Tokens
+	Seconds float64
+	Verdict string
+	// Edited marks a fix step whose command or brief a person replaced.
+	Edited bool
+}
+
+// Resolution is how a failure question was resolved, the two times LRP-0025
+// measures: from the question being posted to the answer, and from the
+// failure to the run moving again, with the answer given and the one the
+// operator recommended, empty when it recommended none.
+type Resolution struct {
+	Step        string
+	Item        *int
+	Failed      time.Time
+	Asked       time.Time
+	Answered    time.Time
+	Moving      time.Time
+	Answer      string
+	Recommended string
+}
+
+// ToAnswer is the time from the question being posted to the answer.
+func (r Resolution) ToAnswer() time.Duration { return r.Answered.Sub(r.Asked) }
+
+// ToMoving is the time from the failure to the run moving again.
+func (r Resolution) ToMoving() time.Duration { return r.Moving.Sub(r.Failed) }
+
+// Matched says the answer given was the one the operator recommended.
+func (r Resolution) Matched() bool { return r.Recommended != "" && r.Recommended == r.Answer }
