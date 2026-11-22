@@ -1,6 +1,7 @@
 # A task scoped into waves of tasks that can be worked on at the same time.
 use shared.nu *
 use ticket.nu [issue-text]
+use issue.nu [areas]
 
 # Commands for scoping a task into waves of parallel tasks.
 export def "main scope" [] { help main scope }
@@ -68,6 +69,10 @@ def task-problems [task: any, where: string] {
   if $type not-in ($types | columns) {
     $problems ++= [$"($where) has the type \"($type)\"; use one of ($types | columns | str join ', ')"]
   }
+  let area = $task | get --optional area
+  if $area != null and (text-of $area) not-in ($areas | columns) {
+    $problems ++= [$"($where) has the area \"(text-of $area)\"; use one of ($areas | columns | str join ', '), or leave it out for repo-quality"]
+  }
   let category = text-of ($task | get --optional category)
   if $category not-in [easy hard] {
     $problems ++= [$"($where) has the category \"($category)\"; use easy or hard"]
@@ -124,7 +129,7 @@ export def shared-files [tasks: list] {
 # Everything wrong with a plan, empty when it is valid: a title and a
 # summary, waves numbered from 1 in order, each with a title, a goal and
 # tasks, each task with an id, a title, a body, a type, a category (easy
-# or hard) and the files it touches, and no file in two tasks of one wave,
+# or hard), an area if any, one file-issue.toml takes, and the files it touches, and no file in two tasks of one wave,
 # a folder a task names counting as every file in it.
 export def plan-problems [plan: any] {
   if ($plan | describe) !~ '^record' { return ["the plan is not a JSON object"] }
@@ -158,12 +163,18 @@ export def load-plan [dir: path] {
 
 def task-count [plan: record] { $plan.waves | get tasks | flatten | length }
 
+# A task's area: the one the planner gave it, else repo-quality.
+export def task-area [task: record] {
+  let area = text-of ($task | get --optional area)
+  if ($area | is-empty) { "repo-quality" } else { $area }
+}
+
 # The plan as Markdown: the summary, then each wave with its tasks.
 export def plan-markdown [plan: record, source: string] {
   let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
   let waves = $plan.waves | each {|w|
     let tasks = $w.tasks | each {|t|
-      [$"### ($t.id) ($t.title)" $"Type: ($t.type). Category: ($t.category). Files: ($t.files | each {|f| $'`($f)`' } | str join ', ')" $t.body] | str join "\n\n"
+      [$"### ($t.id) ($t.title)" $"Type: ($t.type). Area: (task-area $t). Category: ($t.category). Files: ($t.files | each {|f| $'`($f)`' } | str join ', ')" $t.body] | str join "\n\n"
     }
     [$"## Wave ($w.number): ($w.title)" $w.goal ...$tasks] | str join "\n\n"
   }
@@ -196,13 +207,6 @@ export def "main scope print" [
   { file: $file, waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text } | to json --raw
 }
 
-def issue-number [url: string] { $url | path basename | into int }
-
-def file-issue [title: string, body: string, type: string] {
-  let url = ^gh issue create --title $title --label $type --type ($types | get $type) --body $body | str trim | lines | last
-  { number: (issue-number $url), url: $url }
-}
-
 def add-sub-issue [parent: int, child: int] {
   let ids = [$parent $child] | each {|n| ^gh issue view $n --json id | from json | get id }
   ^gh api graphql -f 'query=mutation($parent: ID!, $child: ID!) { addSubIssue(input: { issueId: $parent, subIssueId: $child }) { issue { number } } }' -F $"parent=($ids.0)" -F $"child=($ids.1)" | ignore
@@ -212,38 +216,145 @@ def sections [...parts: string] {
   $parts | where {|p| $p | is-not-empty } | str join "\n\n"
 }
 
-# File the plan in the scope folder's plan.json as GitHub issues: a parent issue, a
-# sub-issue of it per wave, and a sub-issue of the wave's per task.
+# The area most of TASKS have, the first of them on a tie.
+def common-area [tasks: list] {
+  $tasks | each {|t| task-area $t } | uniq --count | sort-by {|a| 0 - $a.count } | first | get value
+}
+
+# The line of a wave's body that places it in the plan: PARENT is the parent
+# issue, `the plan "<title>"` until it is filed.
+def wave-about [plan: record, w: record, parent: string] {
+  $"Wave ($w.number) of ($plan.waves | length) of ($parent). Its tasks are worked on at the same time, once the wave before it is on main."
+}
+
+# The line of a task's body that places it in the plan: WAVE is ` (#<n>)`
+# once the wave's issue is filed, and PARENT as for wave-about.
+def task-about [w: record, t: record, wave: string, parent: string] {
+  $"Task ($t.id) of wave ($w.number)($wave) of ($parent)."
+}
+
+def plan-ref [plan: record] { $"the plan \"($plan.title)\"" }
+
+def task-key [t: record] { $"task-($t.id)" }
+
+def filed-dir [dir: path] { $dir | path join filed }
+
+# The issues that file PLAN, as file-issue.toml takes them, each with the key
+# scope filed records its number under: the parent, then each wave and its
+# tasks. Until they are filed, the waves and tasks name the plan by its title.
+export def plan-issues [plan: record, source: string] {
+  let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
+  let all_tasks = $plan.waves | get tasks | flatten
+  let parent = { key: "parent", title: $plan.title, body: (sections "## Summary" $plan.summary $from), area: (common-area $all_tasks), type: "feature" }
+  let rest = $plan.waves | each {|w|
+    let wave = {
+      key: $"wave-($w.number)"
+      title: $"Wave ($w.number): ($w.title)"
+      body: (sections "## Summary" $w.goal (wave-about $plan $w (plan-ref $plan)))
+      area: (common-area $w.tasks)
+      type: "feature"
+    }
+    let tasks = $w.tasks | each {|t|
+      let files = $t.files | each {|f| $"- `($f)`" } | str join "\n"
+      {
+        key: (task-key $t)
+        title: $t.title
+        body: (sections "## Summary" $t.body "## Files" $files (task-about $w $t "" (plan-ref $plan)))
+        area: (task-area $t)
+        type: $t.type
+      }
+    }
+    [$wave ...$tasks]
+  } | flatten
+  [$parent ...$rest]
+}
+
+# List the issues that file the plan in the scope folder's plan.json, for
+# file-issue.toml: a parent issue, one per wave and one per task.
 #
-# A task's issue gets its type as label and issue type (feature, bug or
-# chore); the parent and the waves are features. The parent's body links
-# every wave and task. Prints {"url": <the parent's URL>, "waves": <the task
-# issues as wave-tickets takes them, such as 16,17;19,20,21>}.
+# A task's issue takes its type (feature, bug or chore) and area (the plan's,
+# else repo-quality); the parent and the waves are features, in the area most
+# of their tasks have. Clears what an earlier run recorded as filed there.
+# Prints {"items": [{"key", "title", "body", "area", "type"}]}.
 export def "main scope issues" [
   source: string = "text" # where the task came from: text, or #<issue>, which the parent names
   --dir: string = "" # the scope folder; empty uses the run's own
 ] {
-  let plan = load-plan (scope-dir $dir)
-  let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
-  let parent = file-issue $plan.title (sections "## Summary" $plan.summary $from) "feature"
-  print --stderr $"Filed ($parent.url)."
+  let dir = scope-dir $dir
+  let plan = load-plan $dir
+  rm --recursive --force (filed-dir $dir)
+  { items: (plan-issues $plan $source) } | to json --raw
+}
+
+# Record the issue file-issue.toml filed for KEY, an item of scope issues, in
+# the scope folder, for scope link.
+export def "main scope filed" [
+  key: string # the item's key: parent, wave-<n> or task-<id>
+  number: int # the issue's number
+  url: string # the issue's URL
+  --dir: string = "" # the scope folder; empty uses the run's own
+] {
+  let filed = filed-dir (scope-dir $dir)
+  mkdir $filed
+  { number: $number, url: $url } | to json --raw | save --raw --force ($filed | path join $"($key).json")
+}
+
+# Replace FROM with TO in issue NUMBER's body, leaving the rest as filed,
+# with the related issues file-issue.toml added.
+def edit-body [number: int, from: string, to: string, --before: string = ""] {
+  let body = ^gh issue view $number --json body | from json | get body
+  let edited = if ($from | is-not-empty) {
+    $body | str replace $from $to
+  } else if ($before | is-not-empty) and ($body | str contains $before) {
+    $body | str replace $before $"($to)\n\n($before)"
+  } else {
+    $"($body | str trim)\n\n($to)"
+  }
+  if $edited == $body {
+    print --stderr $"#($number)'s body has no \"($from)\" to replace; left as it is."
+    return
+  }
+  ^gh issue edit $number --body $edited | ignore
+}
+
+# Link the plan's issues, which file-issue.toml filed and scope filed
+# recorded: each wave a sub-issue of the parent, and each task of its wave.
+#
+# Names the parent and the wave by number in the waves' and tasks' bodies,
+# and lists every wave and task in the parent's. Prints {"url": <the parent's
+# URL>, "waves": <the task issues as wave-tickets takes them, such as
+# 16,17;19,20,21>}.
+export def "main scope link" [
+  source: string = "text" # where the task came from: text, or #<issue>
+  --dir: string = "" # the scope folder; empty uses the run's own
+] {
+  let dir = scope-dir $dir
+  let plan = load-plan $dir
+  let filed = filed-dir $dir
+  let keys = plan-issues $plan $source | get key
+  let missing = $keys | where {|k| not ($filed | path join $"($k).json" | path exists) }
+  if ($missing | is-not-empty) {
+    error make --unspanned { msg: $"The plan's issues are not all filed: none recorded for ($missing | str join ', ')." }
+  }
+  let issue = {|key| open --raw ($filed | path join $"($key).json") | from json }
+  let parent = do $issue "parent"
   let waves = $plan.waves | each {|w|
-    let about = $"Wave ($w.number) of ($plan.waves | length) of #($parent.number). Its tasks are worked on at the same time, once the wave before it is on main."
-    let wave = file-issue $"Wave ($w.number): ($w.title)" (sections "## Summary" $w.goal $about) "feature"
+    let wave = do $issue $"wave-($w.number)"
     add-sub-issue $parent.number $wave.number
+    edit-body $wave.number (wave-about $plan $w (plan-ref $plan)) (wave-about $plan $w $"#($parent.number)")
     let tasks = $w.tasks | each {|t|
-      let files = $t.files | each {|f| $"- `($f)`" } | str join "\n"
-      let body = sections "## Summary" $t.body "## Files" $files $"Task ($t.id) of wave ($w.number) \(#($wave.number)\) of #($parent.number)."
-      let task = file-issue $t.title $body $t.type
+      let task = do $issue (task-key $t)
       add-sub-issue $wave.number $task.number
+      edit-body $task.number (task-about $w $t "" (plan-ref $plan)) (task-about $w $t $" \(#($wave.number)\)" $"#($parent.number)")
       { number: $task.number, id: $t.id, title: $t.title }
     }
-    print --stderr $"Filed ($wave.url) with ($tasks | length) tasks."
+    print --stderr $"Linked ($wave.url) with ($tasks | length) tasks."
     { number: $wave.number, title: $"Wave ($w.number): ($w.title)", tasks: $tasks }
   }
   let overview = $waves | each {|w|
     [$"- #($w.number) ($w.title)" ...($w.tasks | each {|t| $"  - #($t.number) ($t.id) ($t.title)" })]
   } | flatten | str join "\n"
-  ^gh issue edit $parent.number --body (sections "## Summary" $plan.summary $from "## Waves" $overview) | ignore
+  edit-body $parent.number "" (sections "## Waves" $overview) --before "## Related issues"
+  print --stderr $"Linked ($parent.url)."
   { url: $parent.url, waves: ($waves | each {|w| $w.tasks | get number | str join "," } | str join ";") } | to json --raw
 }

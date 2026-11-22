@@ -20,6 +20,7 @@ looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
 looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/feature-123-named-agents"}'
 looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
 looprail run .agents/looprails/release.toml
+looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", "area": "cli", "type": "bug"}'
 ```
 
 ## What each does
@@ -41,6 +42,7 @@ looprail run .agents/looprails/release.toml
 | `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews, then merges into main and pushes main. |
 | `single-ticket-wave.toml` | Takes one issue to a merged pull request through `wave-implement.toml`, pushing the branch as each wave lands. |
 | `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
+| `file-issue.toml`    | Files one issue: checks for open duplicates, rates effort and priority on Haiku, labels it and sets its issue fields. Every looprail that files an issue runs it. |
 
 
 ## Details
@@ -52,7 +54,8 @@ looprail run .agents/looprails/release.toml
 | `code.toml` | `merge_main` is the commit message for the work; single-ticket gives it, and it is empty otherwise. With it, once implement passes and main moved, the work is committed and origin/main merged in, and checks run on a clean merge. Conflicts or broken checks go back to implement as feedback at most twice, then the merge is committed, so the review sees merged code. Empty, nothing is merged or committed, which keeps `merge-main.toml`'s own code runs from merging again. |
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
 | `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `report.md` in its run folder. |
-| `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common, a folder a task names counting as every file in it. Overlapping tasks go in successive waves or become one task, and the summary says why. Gives back the `waves` string `wave-tickets.toml` takes. |
+| `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common, a folder a task names counting as every file in it. Overlapping tasks go in successive waves or become one task, and the summary says why. With `create_issue`, each issue goes through `file-issue.toml`, a task's with its type and area, `repo-quality` when the plan gives none. The issues are then linked as sub-issues. Gives back the `waves` string `wave-tickets.toml` takes. |
+| `file-issue.toml` | Gives back `url`, `number`, `priority` and `effort`. Its type sets the labels and issue type: `bug` is `bug` and `Bug`, `feature` is `feature` and `Feature`, `chore` is `chore` and `Task`, `follow-up` is `chore`, `followup` and `Task`, and `needs-scoping` is `chore`, `needs: scoping` and `Task`. Its area adds `area: <area>`, made when the repository lacks it. |
 | `release.toml` | Fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main. |
 
 `single-ticket.toml`:
@@ -60,7 +63,7 @@ looprail run .agents/looprails/release.toml
 1. Runs `code.toml` with `merge_main`, so origin/main is merged in before the review, and opens a draft pull request.
 2. Runs `docs-sync.toml` and `merge-main.toml`, which catches a move of main since and normally has nothing to do.
 3. Merges with a merge commit, which closes the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice.
-4. Puts what the reviews left into one follow-up issue.
+4. Puts what the reviews left into one follow-up issue, filed through `file-issue.toml`.
 
 `ci-fix.toml` does nothing when main's CI is green. Otherwise it:
 
@@ -92,7 +95,13 @@ looprail run .agents/looprails/release.toml
 1. Makes the issue's branch and worktree, as `single-ticket.toml` does, starts the branch with an empty commit, and opens the draft pull request that closes the issue.
 2. Runs `wave-implement.toml` on that branch with `push_remote` on and `land` off, so the pull request shows each wave as it lands.
 3. Runs `merge-main.toml` again, then merges the pull request with a merge commit, closing the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice.
-4. Puts what the review left into one follow-up issue, then removes the worktree and branch.
+4. Puts what the review left into one follow-up issue, filed through `file-issue.toml`, then removes the worktree and branch.
+
+`file-issue.toml`:
+
+1. A Haiku agent searches the open issues for ones that overlap. When it finds any, a person is asked whether to file anyway, with them under `## Related issues`, or to stop and file nothing. A `follow-up` never waits: they go under `## Related issues` and the issue is filed, so single-ticket's follow-up never pauses.
+2. Two more Haiku agents, at the same time, read only the title and body. One rates the effort and the other the priority, never `Urgent`, which is a person's call.
+3. Files the issue with `looprail-dev issue create`, then sets its Priority and Effort issue fields with `looprail-dev issue fields`, which reads them back and fails when they differ.
 
 ## The checks looprail
 

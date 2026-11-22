@@ -17,9 +17,11 @@ description = "Scopes a task, given as text or as a GitHub issue, into tasks and
 # wave starts once the one before it is on main. print checks the plan, writes it as
 # Markdown to plan.md beside it and prints it; a plan that breaks a rule goes
 # back to the planner, with what is wrong, at most 3 times. With
-# create_issue, issues files it: a parent issue, a sub-issue per wave and a
-# sub-issue of the wave's per task, and gives the task issues back as the
-# waves string wave-tickets takes. Nothing else is changed, committed or pushed.
+# create_issue, it files it: a parent issue, a sub-issue per wave and a
+# sub-issue of the wave's per task, each through file-issue.toml, which may
+# ask a person about a likely duplicate. issues then links them and gives the
+# task issues back as the waves string wave-tickets takes. Nothing else is
+# changed, committed or pushed.
 
 [inputs.static]
 task = {
@@ -43,6 +45,11 @@ scope_dir = {
   description = "The folder the task and the plan are written in, as an absolute path. Empty uses scope in this run's folder.",
   default = ""
 }
+
+# Each issue file-issue.toml files runs three Haiku agents; at most six run
+# at once.
+[limits.agent.claude-agent-acp]
+max_parallel = 6
 
 [agents.planner]
 lifetime = "step"
@@ -153,12 +160,58 @@ plan = {
   min_length = 1
 }
 
-[[step.issues]]
+[[step.list]]
 kind = "shell"
-description = "Files the plan as a parent issue, a sub-issue per wave and a sub-issue of the wave's per task, when create_issue is set."
+description = "Lists the issues that file the plan, a parent, one per wave and one per task, when create_issue is set."
 needs = ["print"]
 when = "{{ inputs.create_issue }}"
 run = ["looprail-dev scope issues {{ steps.read.outputs.source }} --dir {{ steps.read.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
+
+[step.list.outputs]
+items = {
+  type = "list",
+  description = "The issues to file, as file-issue.toml takes them, each with the key its number is recorded under: parent, wave-<n> or task-<id>.",
+  items = {
+    key = {
+      type = "string"
+    },
+    title = {
+      type = "string"
+    },
+    body = {
+      type = "string"
+    },
+    area = {
+      type = "enum",
+      values = ["engine", "spec", "cli", "web", "mcp", "agents", "install", "telemetry", "docs", "repo-quality"]
+    },
+    type = {
+      type = "enum",
+      values = ["bug", "feature", "chore"]
+    }
+  }
+}
+
+[[step.file]]
+kind = "looprail"
+description = "Files each issue of the plan through file-issue.toml, which looks for duplicates, rates its effort and priority and sets its fields."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+looprail = ".agents/looprails/file-issue.toml"
+
+[[step.filed]]
+kind = "shell"
+description = "Records each filed issue's number under its key in the scope folder."
+needs = ["file"]
+for_each = "{{ steps.file.outputs }}"
+run = ["looprail-dev scope filed {{ each.key }} {{ each.number }} {{ each.url }} --dir {{ steps.read.outputs.dir }}"]
+
+[[step.issues]]
+kind = "shell"
+description = "Makes each wave's issue a sub-issue of the parent and each task's one of its wave's, and names them in the bodies, when create_issue is set."
+needs = ["filed"]
+when = "{{ inputs.create_issue }}"
+run = ["looprail-dev scope link {{ steps.read.outputs.source }} --dir {{ steps.read.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
 
 [step.issues.outputs]
 url = {

@@ -14,6 +14,7 @@ use scope.nu *
 use release.nu *
 use ci.nu *
 use parallel.nu *
+use issue.nu *
 
 const looprail_dev = path self | path dirname
 
@@ -773,7 +774,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "check" "check list" "lint" "test" "gen" "run" "demo"
     "diff compute" "task init" "task failures" "task blocked" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
-    "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge"
+    "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge" "issue create" "issue fields" "scope filed" "scope link"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
     "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave finish"
     "parallel plan" "parallel merge" "parallel merged" "parallel cleanup"
@@ -800,10 +801,109 @@ def "test every command is nested under its use and no flat name is left" [] {
   assert not ($ticket.exit_code == 0) "looprail-dev ticket <issue> still runs"
 }
 
+def gh-calls [dir: path] { open --raw ($dir | path join calls) }
+
+def "test issue create labels the type and area, makes a missing area label and lists the related issues" [] {
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  [{ name: "area: repo-quality" } { name: "chore" }] | to json | save ($dir | path join labels.json)
+  assert equal (issue-labels "needs-scoping" "docs") { labels: [chore "needs: scoping" "area: docs"], type: "Task" }
+  assert equal (issue-body "B\n" "") "B"
+  let filed = with-gh $dir { main issue create "T" "## Summary\n\nB\n" --area cli --type follow-up --related "- #3 (open) https://x/3: the same crash" } | from json
+  assert equal $filed { url: "https://github.com/o/r/issues/42", number: 42 }
+  let calls = gh-calls $dir
+  assert str contains $calls "label create area: cli --description The looprail command line"
+  assert str contains $calls "--body ## Summary\n\nB\n\n## Related issues\n\n- #3 (open) https://x/3: the same crash --label chore --label followup --label area: cli --type Task"
+  "" | save --force ($dir | path join calls)
+  let bug = with-gh $dir { main issue create "U" "Body" --area repo-quality --type bug } | from json
+  assert equal $bug.number 43
+  let calls = gh-calls $dir
+  assert not ($calls | str contains "label create") "an area label that exists is made again"
+  assert str contains $calls "--body Body --label bug --label area: repo-quality --type Bug"
+  assert error { with-gh $dir { main issue create "V" "Body" --type nope } }
+  assert error { with-gh $dir { main issue create "V" "Body" --area nope } }
+  assert error { with-gh $dir { main issue create "two\nlines" "Body" } }
+  rm --recursive --force $dir
+}
+
+def "test issue fields sets Priority and Effort and fails when the read-back differs" [] {
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  let shows = {|priority, effort|
+    { data: { node: { issueFieldValues: { nodes: [{ name: $priority, field: { name: "Priority" } } {} { name: $effort, field: { name: "Effort" } }] } } } } | to json | save --force ($dir | path join fields.json)
+  }
+  do $shows "High" "Low"
+  assert equal (with-gh $dir { main issue fields 42 --priority High --effort Low } | from json) { priority: "High", effort: "Low" }
+  let calls = gh-calls $dir
+  assert str contains $calls "issue view 42 --json id"
+  assert str contains $calls 'setIssueFieldValue(input: { issueId: "I_42", issueFields: [{ fieldId: "IFSS_kgDOAvK2_Q", singleSelectOptionId: "IFSSO_kgDOBSlXVg" }, { fieldId: "IFSS_kgDOAvK3BQ", singleSelectOptionId: "IFSSO_kgDOBSlXZQ" }] })'
+  assert error { with-gh $dir { main issue fields 42 --priority High --effort Medium } }
+  "" | save --force ($dir | path join calls)
+  assert error { with-gh $dir { main issue fields 42 --priority Huge --effort Low } }
+  assert error { with-gh $dir { main issue fields 42 --priority High } }
+  assert not (gh-calls $dir | str contains "mutation") "a value that is not an option was set"
+  rm --recursive --force $dir
+}
+
+def "test the follow-up is listed for file-issue in the area of its issue, and none without findings" [] {
+  let top = repo
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  assert equal (with-gh $dir { cd $top; main review followup 7 "Fix it" "https://example/pr/1" } | from json) { items: [] }
+  assert equal (gh-calls $dir) "" "no findings asked gh anything"
+  mkdir ($top | path join .tmp review)
+  "## Leak\nThe handle leaks.\n" | save ($top | path join .tmp review findings.md)
+  { labels: [{ name: "bug" } { name: "area: cli" }] } | to json | save ($dir | path join issue-7.json)
+  let listed = with-gh $dir { cd $top; main review followup 7 "Fix it" "https://example/pr/1" } | from json
+  assert equal ($listed.items | length) 1
+  assert equal ($listed.items.0 | reject body) { title: "Follow-ups for #7: Fix it", area: "cli", type: "follow-up" }
+  assert str contains $listed.items.0.body "#### Leak"
+  assert not (gh-calls $dir | str contains "issue create") "review followup filed the issue itself"
+  assert equal (followup-area ["area: nope" "bug"]) "repo-quality"
+  rm --recursive --force $top $dir
+}
+
+def "test scope issues lists the issues of a plan and scope link links what file-issue filed" [] {
+  let top = repo
+  let scope = $top | path join scope
+  mkdir $scope
+  let task = {|id, files, area| { id: $id, title: $"Task ($id)", body: "B", type: "bug", category: "easy", files: $files, area: $area } }
+  let plan = { title: "A plan", summary: "Why.", waves: [{ number: 1, title: "One", goal: "Do it.", tasks: [(do $task "1.1" [a.go] "cli") (do $task "1.2" [b.go] "cli")] }] }
+  $plan | to json | save ($scope | path join plan.json)
+  let items = main scope issues "#3" --dir $scope | from json | get items
+  assert equal ($items | get key) [parent wave-1 task-1.1 task-1.2]
+  assert equal ($items | get area | uniq) [cli]
+  assert equal ($items | get type) [feature feature bug bug]
+  assert str contains $items.2.body "Task 1.1 of wave 1 of the plan \"A plan\"."
+  assert error { main scope link "#3" --dir $scope }
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  for i in ($items | enumerate) {
+    let n = 10 + $i.index
+    main scope filed $i.item.key $n $"https://github.com/o/r/issues/($n)" --dir $scope
+    { id: $"I_($n)", body: $"($i.item.body)\n\n## Related issues\n\n- #1" } | to json | save ($dir | path join $"issue-($n).json")
+  }
+  let linked = with-gh $dir { main scope link "#3" --dir $scope } | from json
+  assert equal $linked { url: "https://github.com/o/r/issues/10", waves: "12,13" }
+  let calls = gh-calls $dir
+  assert str contains $calls "-F parent=I_10 -F child=I_11"
+  assert str contains $calls "-F parent=I_11 -F child=I_13"
+  assert str contains $calls "Wave 1 of 1 of #10. Its tasks"
+  assert str contains $calls "Task 1.2 of wave 1 (#11) of #10.\n\n## Related issues"
+  assert str contains $calls "## Waves\n\n- #11 Wave 1: One\n  - #12 1.1 Task 1.1\n  - #13 1.2 Task 1.2\n\n## Related issues"
+  main scope issues "#3" --dir $scope | ignore
+  assert not ($scope | path join filed | path exists) "an earlier run's filed issues are kept"
+  rm --recursive --force $top $dir
+}
+
 # A gh on PATH that answers from the files in DIR and records every call in
 # DIR/calls: run list from list-<branch>.json, run view from view-<id>.json or
 # log.txt, and workflow run by copying dispatch-<branch>.json over the list and
-# printing the new run's URL, as gh does.
+# printing the new run's URL, as gh does. For issues, label list answers from
+# labels.json, issue create prints the URL of the next number from 42 on,
+# issue view answers from issue-<n>.json, else with the node id I_<n>, no
+# labels and an empty body, and api graphql answers the issue fields' read-back
+# from fields.json and anything else with an empty object.
 def fake-gh [dir: path] {
   let script = '#!/bin/sh
 echo "$*" >> "$FAKE_GH/calls"
@@ -812,6 +912,11 @@ case "$1 $2" in
   "run list") cat "$FAKE_GH/list-$(arg --branch "$@").json" 2>/dev/null || echo "[]" ;;
   "run view") case "$*" in *--log-failed*) cat "$FAKE_GH/log.txt" ;; *) cat "$FAKE_GH/view-$3.json" ;; esac ;;
   "workflow run") b=$(arg --ref "$@"); cp "$FAKE_GH/dispatch-$b.json" "$FAKE_GH/list-$b.json"; echo "https://github.com/o/r/actions/runs/dispatched" ;;
+  "label list") cat "$FAKE_GH/labels.json" 2>/dev/null || echo "[]" ;;
+  "label create" | "issue edit") ;;
+  "issue create") n=$(cat "$FAKE_GH/next" 2>/dev/null || echo 42); echo $((n + 1)) > "$FAKE_GH/next"; echo "https://github.com/o/r/issues/$n" ;;
+  "issue view") cat "$FAKE_GH/issue-$3.json" 2>/dev/null || echo "{\"id\": \"I_$3\", \"labels\": [], \"body\": \"\"}" ;;
+  "api graphql") case "$*" in *mutation*) echo "{}" ;; *) cat "$FAKE_GH/fields.json" ;; esac ;;
   *) echo "unexpected gh $*" >&2; exit 3 ;;
 esac
 '
@@ -958,6 +1063,10 @@ def main [] {
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
+    { name: "issue create labels the type and area, makes a missing area label and lists the related issues", run: { test issue create labels the type and area, makes a missing area label and lists the related issues } }
+    { name: "issue fields sets Priority and Effort and fails when the read-back differs", run: { test issue fields sets Priority and Effort and fails when the read-back differs } }
+    { name: "the follow-up is listed for file-issue in the area of its issue, and none without findings", run: { test the follow-up is listed for file-issue in the area of its issue, and none without findings } }
+    { name: "scope issues lists the issues of a plan and scope link links what file-issue filed", run: { test scope issues lists the issues of a plan and scope link links what file-issue filed } }
     { name: "ci check names a fix only for a red run and diagnose prefers the failure of the branch", run: { test ci check names a fix only for a red run and diagnose prefers the failure of the branch } }
     { name: "ci run prints only its JSON on stdout and what gh prints on stderr", run: { test ci run prints only its JSON on stdout and what gh prints on stderr } }
     { name: "ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict", run: { test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict } }

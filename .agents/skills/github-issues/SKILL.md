@@ -1,95 +1,38 @@
 ---
 name: github-issues
-description: Create GitHub issues for SkyG-Org/LoopRail with every required field and label filled in, as AGENTS.md asks. Use whenever a request is too big for a quick code run and must be turned into an issue for single-ticket or wave-tickets.
+description: File GitHub issues for SkyG-Org/LoopRail through the file-issue looprail, and write their bodies well. Use whenever a request is too big for a quick code run and must be turned into an issue for single-ticket or wave-tickets.
 ---
 
 # GitHub issues for SkyG-Org/LoopRail
 
-A quick ask runs `code.toml` in a worktree from `worktree.toml`, with no issue. A request too big for that becomes a GitHub issue, which runs through `single-ticket`; several issues run through `wave-tickets`. Every issue must be complete before it is filed.
+A quick ask runs `code.toml` in a worktree from `worktree.toml`, with no issue. A request too big for that becomes a GitHub issue, which runs through `single-ticket`; several issues run through `wave-tickets`.
 
-## 1. Pick the type label (exactly one)
+## File it with `file-issue.toml`
 
-`bug`, `feature`, or `chore`. Never two of these on one issue.
-
-## 2. Pick the area label
-
-Add `area: repo-quality` when the work is about keeping this repo healthy.
-
-## 3. GitHub issue type (`--type`)
-
-- `bug` -> `Bug`
-- `feature` -> `Feature`
-- `chore` -> `Task`
-
-## 4. Issue body (four parts)
-
-1. **What goes wrong** (Summary): the symptom, with a concrete example of what a user sees today.
-2. **Where**: files and functions that hold the behaviour.
-3. **Proposal**: shape of the fix, in numbered steps.
-4. **Acceptance criteria**: what must be true when done, so anyone can check without reading the diff.
-
-Use `## Summary`, `## Why`, `## Where`, `## Proposal`, `## Acceptance criteria` headings. Add `## Related issues` when vetting found any overlapping or related issues.
-
-## 0. Vet against similar issues (required before filing)
-
-Before creating anything, search GitHub for issues that overlap in topic, symptom, or proposed change — **open issues only** (never closed ones):
+Never file an issue by hand with `gh issue create`. Run `.agents/looprails/file-issue.toml` from the main checkout, through the looprail MCP tools (`looprail_file-issue`) or with `looprail run`:
 
 ```
-gh issue list --repo SkyG-Org/LoopRail --search "<keywords>" --state open --limit 20
+looprail run --web .agents/looprails/file-issue.toml '{"title": "...", "body": "...", "area": "cli", "type": "bug"}'
 ```
 
-Report the candidates to the human **with their full links** (one line each, why it might overlap). Then decide together whether to:
+It looks for open duplicates, asks the person when it finds any, rates effort and priority, files the issue with its labels and issue type, and sets its Priority and Effort issue fields. [The repo's looprails](../../../docs/repo-looprails.md) says what it does. Its inputs' descriptions list the values of `area` and `type`. Pass on to the person the question it asks about duplicates; never answer it yourself.
 
-- file a new issue (no meaningful overlap),
-- add to / comment on an existing issue instead of filing new,
-- file new but explicitly reference the related issue(s) (e.g. a `## Related issues` section in the body).
+Priority `Urgent` is only ever the person's call: the looprail never sets it. When the person says an issue is urgent, set it on the issue after it is filed, and never change an issue that already has it.
 
-Do not file until the human confirms the vetting result. Record the search query and the issues considered alongside the issue (in a `## Related issues` section of the body when any exist).
+## Write the body
 
-## 5. Create the issue
+Write the body for an agent that has only the issue. Use these headings, in order:
 
-```
-gh issue create --repo SkyG-Org/LoopRail \
-  --title "<what is wrong, in one line>" \
-  --label <type-label> --label area:repo-quality \
-  --type <Bug|Feature|Task> \
-  --body "<body>"
-```
+1. `## Summary`: what goes wrong, with a concrete example of what a user sees today.
+2. `## Why`: what it costs the user or the repo, so the priority can be judged.
+3. `## Where`: the files and functions that hold the behaviour.
+4. `## Proposal`: the shape of the fix, in numbered steps.
+5. `## Acceptance criteria`: what must be true when it is done, so anyone can check without reading the diff.
 
-Skip `--label area:repo-quality` when that area does not fit.
+The effort and priority agents read only the title and body. So name the user-visible symptom, how often it bites and how much code it reaches. The looprail adds `## Related issues` itself when it finds overlapping open issues.
 
-## 6. Fill the fields
+## Always give the full link
 
-Set on the project item:
+Whenever you report an issue to the human, whether a created issue, a related one or a list someone asked you to pull up, give its full link and its state, like `#14 (open) https://github.com/SkyG-Org/LoopRail/issues/14`. Never a bare number. For a pull request use `https://github.com/SkyG-Org/LoopRail/pull/<N>`. A list of issues is a list of links, one per line.
 
-- Status = `Todo`
-- Issue type = matching (Bug/Feature/Task)
-
-**Priority and Effort live in exactly one place: the repository's GitHub issue fields.** Never express them any other way: no `sev:` label, no project Priority or Effort field, no priority word in a label.
-
-- **Priority** = `Urgent`, `High`, `Medium` or `Low`
-- **Effort** = `High`, `Medium` or `Low`
-
-Never assign `Urgent` on your own. It is the person's call: use it only when the person says so for that issue, and never change an issue that already has it.
-
-Priority, ranked for UX and app stability above all else: `High` for a user-visible failure or UX gap, a hang, crash, leak, double run or data loss, or stability that bites often; `Medium` for a contained bug or a smaller feature; `Low` for polish, docs, chores, tests, hardening with no live bug and open decisions.
-
-Effort: `Low` (hours, one file), `Medium` (about a day), `High` (multi-day).
-
-`gh` has no command for issue fields, so use GraphQL: read the field and option ids, read the issue's node id, then set each value.
-
-```
-gh api graphql -H "GraphQL-Features: issue_fields" -f query='{ organization(login:"SkyG-Org") { issueFields(first:20) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } } }'
-
-gh api graphql -H "GraphQL-Features: issue_fields" -f query='mutation { setIssueFieldValue(input: { issueId: "<issue node id>", issueFields: [{ fieldId: "<Priority id>", singleSelectOptionId: "<option id>" }, { fieldId: "<Effort id>", singleSelectOptionId: "<option id>" }] }) { issue { number } } }'
-```
-
-As of 2026-11-10 the ids are: Priority `IFSS_kgDOAvK2_Q` (Urgent `IFSSO_kgDOBSlXVQ`, High `IFSSO_kgDOBSlXVg`, Medium `IFSSO_kgDOBSlXWA`, Low `IFSSO_kgDOBSlXWw`), Effort `IFSS_kgDOAvK3BQ` (High `IFSSO_kgDOBSlXYA`, Medium `IFSSO_kgDOBSlXYQ`, Low `IFSSO_kgDOBSlXZQ`). Re-read them with the first query if a mutation fails. Read the values back after setting them, and report what the issue now shows. If the mutation is refused (missing scope), say so and leave the fields unset rather than guessing.
-
-Verify the type label, area, issue type, issue-field priority and effort, and the vetting result (related issues considered) with the human before filing.
-
-## 7. Always give the full link
-
-Whenever you report an issue to the human — a vetting candidate, a `## Related issues` entry, a created issue, or a list someone asked you to pull up — give its full link and its state, like `#14 (open) https://github.com/SkyG-Org/LoopRail/issues/14`. Never a bare number. For a pull request use `https://github.com/SkyG-Org/LoopRail/pull/<N>`. A list of issues is a list of links, one per line.
-
-Only ever show **open** issues. Drop closed and merged ones from vetting results, `## Related issues` lists and any list someone asks for, unless the human names one. When a closed issue really is the parent of the work (e.g. the merged PR a follow-up came from), say so in one line without making it a list entry.
+Only ever show **open** issues, unless the human names a closed one. When a closed issue really is the parent of the work, such as the merged PR a follow-up came from, say so in one line without making it a list entry.

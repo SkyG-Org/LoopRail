@@ -34,6 +34,7 @@ Read the task, then read the code it touches (AGENTS.md, the packages, the docs 
           "title": "one line, what to do",
           "body": "what to do and why, where (the files and functions), the steps, and the acceptance criteria someone can check without reading the diff",
           "type": "feature",
+          "area": "cli",
           "category": "hard",
           "files": ["looprail/internal/cli/validate.go", "README.md"]
         }
@@ -45,6 +46,7 @@ Read the task, then read the code it touches (AGENTS.md, the packages, the docs 
 
 - `number` counts the waves from 1 in order, and `id` is `<wave>.<task>`.
 - `type` is `feature`, `bug` or `chore`, and becomes the task's issue label and type.
+- `area` is what the task is about, and becomes its issue's `area: <area>` label: `engine` (the run engine and flow), `spec` (the file format, load rules and LRPs), `cli` (the `looprail` command line), `web` (render and the web pages), `mcp` (the MCP server), `agents` (harnesses and providers), `install` (`looprail install` and its targets), `telemetry`, `docs` (docs only) or `repo-quality` (this repo's dev tooling, CI, checks and looprails). Left out, it is `repo-quality`.
 - `category` is `easy` or `hard`, and picks the coder that works on the task when the plan is implemented: `hard` for work that needs design judgement, touches a contract or spans several packages, `easy` for a contained change with an obvious shape. When in doubt, `hard`.
 - `files` is every file the task creates or changes, as paths from the repo root, or a folder ending in `/` for every file in it. It is what keeps the tasks of a wave apart, so make it complete: a plan with two tasks of one wave whose `files` overlap is sent back.
 - `body` is Markdown, written for an agent that has only the issue: use `## Summary`, `## Where`, `## Proposal` and `## Acceptance criteria`.
