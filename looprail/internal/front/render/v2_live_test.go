@@ -11,7 +11,7 @@ import (
 
 func v2Live(t *testing.T) string {
 	t.Helper()
-	page, err := V2.Live(loadFixture(t, "ship.toml"), fixtures)
+	page, err := Live(loadFixture(t, "ship.toml"), fixtures)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestV2LivePage(t *testing.T) {
 		`<section id="requests" class="requests" aria-label="What the run asks" hidden></section>`,
 		`<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span>`,
 		`<span class="runcheckpoint"></span>`,
-		`Served by looprail run --web2`, v2.LiveCSS, v2.LiveJS,
+		`Served by looprail run --web`, v2.LiveCSS, v2.LiveJS,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the live V2 page has no %.80s", want)
@@ -69,7 +69,7 @@ func TestV2LivePage(t *testing.T) {
 
 func TestV2StaticPageIsNotLive(t *testing.T) {
 	for name, page := range map[string]string{"file": v2File(t), "folder": v2Folder(t)} {
-		for _, gone := range []string{v2.LiveJS, v2.LiveCSS, `id="runbar"`, `id="requests"`, "runwhere", "EventSource", "--web2"} {
+		for _, gone := range []string{v2.LiveJS, v2.LiveCSS, `id="runbar"`, `id="requests"`, "runwhere", "EventSource", "--web"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the static V2 %s page has %.80s", name, gone)
 			}
@@ -77,7 +77,7 @@ func TestV2StaticPageIsNotLive(t *testing.T) {
 	}
 }
 
-// liveScenario renders fixture with V2.Live, injects the prelude that fakes
+// liveScenario renders fixture with Live, injects the prelude that fakes
 // the server and then testdata/script, and runs it in headless Chromium at
 // a phone's size and a desktop's.
 func liveScenario(t *testing.T, fixture, script string) {
@@ -89,7 +89,7 @@ func liveScenario(t *testing.T, fixture, script string) {
 		}
 		t.Skip("chromium not found; run the test in nix develop")
 	}
-	page, err := V2.Live(loadFixture(t, fixture), fixtures)
+	page, err := Live(loadFixture(t, fixture), fixtures)
 	if err != nil {
 		t.Fatal(err)
 	}

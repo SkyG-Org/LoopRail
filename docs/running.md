@@ -11,7 +11,7 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Mode     | Command                        | Who answers                       | Use it for                                                        |
 | -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
 | Terminal | `looprail run tidy.toml`       | You, under a live list of [steps](glossary.md#step). | Running a looprail by hand and watching it.                       |
-| Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the graph in view, or with no terminal.      |
+| Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the Line in view, or with no terminal.      |
 | Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
 | Agent    | `looprail mcp`                 | The agent, through the [MCP](glossary.md#mcp) tools. | An agent that starts, watches, answers, cancels and [resumes](glossary.md#resume) runs. |
 
@@ -21,7 +21,7 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 
 ## In a terminal
 
-`run` without `--std`, `--web` or `--web2` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
+`run` without `--std` or `--web` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
 
 - It first asks for each [static input](glossary.md#static-input) that is missing or wrong.
 - If the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
@@ -39,14 +39,6 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - It opens the page as [`render`](cli.md#render) does. If nothing opens it, it says so and keeps serving.
 - The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.
 - Commands' output goes to stderr, as with `--std`.
-
-| On the page | What it is |
-| ----------- | ---------- |
-| Questions | At the top of every view: missing inputs, questions from steps, and whether to continue from a checkpoint. Several can be open at once. |
-| Graph | The opening view, with Follow live on: the steps, a searchable list, and each step's output from its log records, files, tokens and attempts. |
-| Overview | Open questions first, then the work grouped by top looprail step and by state. |
-| Failure modal | The error, the `summary`, and a button per choice. Click a failed box, or Answer the failure, to open it. |
-| Keys | On desktop: the arrow keys or `j` and `k` move between steps, `Esc` goes back to the graph, and `/` filters. |
 
 - A step keeps its first attempt and its latest four.
 - A step's Files lists stop at 200 entries and say how many they left out.
@@ -70,13 +62,11 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - `count` is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says `capped: true`.
 - Two of `before`, `after` and `around`, a value that is no record `id`, or an `item`, `loop` or `count` that is not a number is status 400 with `{"error": "..."}`.
 - `GET <address>search/events` takes `q`, `step`, `item`, `loop`, `source` and `kind` the same way, and sends each new record it matches as a `record` event.
-- `POST <address>control` takes `{"action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes. The classic page draws no button for it.
+- `POST <address>control` takes `{"action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - Ctrl-C stops the run and keeps its checkpoint.
 
-`run --web2` takes what `--web` takes and works as it does, on a page in the new design. [`render --v2`](cli.md#render) describes that design. `--web2` with `--web` or `--std` is exit 2.
-
-| On the `--web2` page | What it is |
+| On the `--web` page | What it is |
 | -------------------- | ---------- |
 | Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
 | Line | The opening view: each stop's state, the stop the run is at, its runs, and a [`for_each`](glossary.md#for_each) step's rows, as [Line, live](cli.md#render) says. |
@@ -85,7 +75,7 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Setup | The agents, decision models and [limits](glossary.md#limits) the run uses, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](cli.md#render) says. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. |
 | Failure modal | The error, the `summary`, and a button per choice. |
-| Theme | The light and dark switch, as on `render --v2`'s page. |
+| Theme | The light and dark switch, as on `render`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
 | Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked `operator`. |
 | Operator's response | Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a [fix step](glossary.md#fix-step), the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer `fix`, with the field's text as its text when you edited it. |
@@ -95,7 +85,7 @@ How the controls differ from Ctrl-C:
 - [Pause](glossary.md#pause) lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
 - Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
-- The controls also work from `status --web2` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
+- The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
 
 The operator's endpoints, each refused from elsewhere as an answer is:
 
@@ -103,7 +93,7 @@ The operator's endpoints, each refused from elsewhere as an answer is:
 - `POST <address>reflect` takes `{}` and answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
 - `GET <address>note?step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
 - Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
-- `status --web2` shows the notes, the operator's state and its responses from the run's record, and offers no ask and no Self-reflect.
+- `status --web` shows the notes, the operator's state and its responses from the run's record, and offers no ask and no Self-reflect.
 
 ## From an agent
 
@@ -195,7 +185,7 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 - If the harness does not offer `agent.model`, the step asks a person which model to use.
 - looprail allows every tool call the harness asks about.
 - The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`.
-- Shell steps' output goes to the run folder and, with `--std`, `--web` or `--web2`, to stderr. It never goes to stdout.
+- Shell steps' output goes to the run folder and, with `--std` or `--web`, to stderr. It never goes to stdout.
 - A looprail step's steps are named `<looprail step>[<item>]/<step>` on stdout. Answer such a question by that name or by its id.
 
 ### Usage limits

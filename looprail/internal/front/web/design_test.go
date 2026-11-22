@@ -55,44 +55,18 @@ func servedPage(t *testing.T, w *Web) []byte {
 	return page
 }
 
-// The page a Web serves is the live page of the design it was made with.
-func TestWebServesItsDesign(t *testing.T) {
+func TestWebServesTheLivePage(t *testing.T) {
 	f, base := loadDesignLooprail(t)
-	classic, err := render.Live(f, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v2, err := render.V2.Live(f, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Equal(classic, v2) {
-		t.Fatal("the classic and V2 live pages are the same")
-	}
-	for _, c := range []struct {
-		name   string
-		design render.Design
-		want   []byte
-	}{
-		{"classic", render.Classic, classic},
-		{"v2", render.V2, v2},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			w := New(c.design, "127.0.0.1:1", "test", nil)
-			if err := w.Begin(f, base); err != nil {
-				t.Fatal(err)
-			}
-			if page := servedPage(t, w); !bytes.Equal(page, c.want) {
-				t.Errorf("the page is not the %s live page", c.name)
-			}
-		})
-	}
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	if err := w.Begin(f, base); err != nil {
 		t.Fatal(err)
 	}
 	page := servedPage(t, w)
-	for _, want := range []string{"Served by looprail run --web2", `id="runbar"`, "EventSource"} {
+	want, err := render.Live(f, base)
+	if err != nil || !bytes.Equal(page, want) {
+		t.Fatalf("served page differs from live render: %v", err)
+	}
+	for _, want := range []string{"Served by looprail run --web", `id="runbar"`, "EventSource"} {
 		if !bytes.Contains(page, []byte(want)) {
 			t.Errorf("the V2 page has no %q", want)
 		}

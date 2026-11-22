@@ -5,12 +5,12 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
-looprail render [--v2] [--raw | --out file] [looprail|folder]
+looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
-looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>
+looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
 looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text
 looprail ask [--project path] <run folder | run id> <question>
 looprail reflect [--project path] <run folder | run id>
@@ -158,23 +158,21 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 | none           | Writes `looprail-<name>-*.html` to the temp dir, prints its path and opens it. |
 | `--raw`        | Prints the page to stdout. Writes and opens nothing.                 |
 | `--out <file>` | Writes the page to the file. Opens nothing.                          |
-| `--v2`         | Draws the new design, described below. It works with `--raw`, `--out`, a file or a folder. Without it the page is the one above, which `run --web` also serves. `run --web2` serves this design live. |
 
 - The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
-- The page has an Overview and a Graph. Without JavaScript it shows every step's card.
 - Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written.
 - The address names the step, so you can link to it.
 - `--raw` and `--out` together are exit 2.
 - A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written.
 
-Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a picker (`--v2`: a chooser).
+Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a chooser.
 
 - Subfolders are left out. The page is named after the folder.
 - A file that does not load is listed with its errors, which also go to stderr.
 - It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
-`render --v2` draws the same looprails in an autumn palette, on a Line view and a Setup view, with no graph.
+The Line view shows how the steps run. The Setup view shows their configuration.
 
 - **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a [`shell-gate`](glossary.md#gate) is a shield, and the inputs are a door.
 - **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
@@ -187,9 +185,9 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
   - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
   - Inline agents: each agent and [agent-gate](glossary.md#agent-gate) step's provider, command, model and limit key `agent.<command[0]>`.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
-- **Setup, live.** On `run --web2` the Limits table holds the run's `--limit` as well, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and the home's kind limits. On `status --web2` a key the run's `--limit` set shows once the run reports its slots.
-- **Line, live.** On `run --web2` and `status --web2` the Line also shows the run.
-- **Controls, live.** On `run --web2`, and on `status --web2` while a process holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
+- **Setup, live.** On `run --web` the Limits table holds the run's `--limit` as well, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and the home's kind limits. On `status --web` a key the run's `--limit` set shows once the run reports its slots.
+- **Line, live.** On `run --web` and `status --web` the Line also shows the run.
+- **Controls, live.** On `run --web`, and on `status --web` while a process holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line. Clicking it opens the item's stream.
   - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. A stop on the track opens that step's detail, and the label opens the item's own line in place, to any depth.

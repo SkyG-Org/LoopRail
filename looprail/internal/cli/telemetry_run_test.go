@@ -575,7 +575,6 @@ func TestVia(t *testing.T) {
 		{runOptions{std: true}, telemetry.ViaStd},
 		{runOptions{std: true, viaMCP: true}, telemetry.ViaMCP},
 		{runOptions{web: true, viaMCP: true}, telemetry.ViaWeb},
-		{runOptions{web2: true}, telemetry.ViaWeb2},
 	} {
 		if got := c.opts.via(); got != c.want {
 			t.Errorf("%+v: %s, want %s", c.opts, got, c.want)

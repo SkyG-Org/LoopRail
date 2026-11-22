@@ -1,6 +1,6 @@
-// v2-status.js feeds the live V2 page status --web2 served the snapshot and
+// v2-status.js feeds the live V2 page status --web served the snapshot and
 // the records it gave for a run that asks, from window.statusFed, and
-// checks the page draws the run as run --web2's does: an episode per step
+// checks the page draws the run as run --web's does: an episode per step
 // run in the trail, a settled step's rows fetched through search, the
 // notes beside the nodes, the for_each items by name, and the question
 // marked to be answered where the run was started, with nothing to answer
@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(names.join() === 'a,b', 'the each items are named ' + JSON.stringify(names));
  await until(() => noteOf(node('each[0]', '.rl-r.is-rail')), 'the note of the item a');
 
- // ---- the question, where run --web2 shows it, with no way to answer it ----
+ // ---- the question, where run --web shows it, with no way to answer it ----
  const card = $('#requests [data-kind="question"]');
  check(card && !$('#requests').hidden && card.classList.contains('is-elsewhere'), 'the question is not shown as one asked elsewhere: ' + (card && card.outerHTML.slice(0, 300)));
  check($('.lrq-ask', card).textContent === 'Ship it?' && /where the run was started/.test(card.textContent), 'the question card says ' + card.textContent);

@@ -1,8 +1,8 @@
 // v2.js drives the V2 page in a headless browser and marks the body
 // data-test="passed" when every check holds. The page is the fixtures'
 // folder, or with ?page=file ship.toml alone. The folder's run ends with the
-// dark theme chosen; the test then opens the folder again with ?phase=reload
-// in the same profile, to check that the choice survived.
+// dark theme chosen; the test opens a fresh copy in the same browser to check
+// that the saved choice applies when the page loads again.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 window.addEventListener('error', e => { document.body.dataset.failure = e.message + ' at ' + e.lineno; });
 const query = new URLSearchParams(location.search);
@@ -46,9 +46,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  try {
   if (query.get('phase') === 'reload') {
-   check(startTheme === 'dark', 'the theme chosen did not survive the reload: ' + startTheme);
-   check(getComputedStyle(document.body).backgroundColor === 'rgb(31, 22, 17)', 'the dark theme is not applied: ' + getComputedStyle(document.body).backgroundColor);
-   document.body.dataset.test = 'passed';
+   parent.postMessage({ theme: startTheme, background: getComputedStyle(document.body).backgroundColor }, '*');
    return;
   }
   // This listener runs before the page's own, which route the page.
@@ -174,6 +172,21 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(document.documentElement.dataset.theme === 'light' && localStorage.getItem('looprail-theme') === 'light', 'the theme button did not switch back');
   click(toggle);
   check(localStorage.getItem('looprail-theme') === 'dark', 'the theme button did not save dark again');
+  // Load the rendered file again in this session, so the new document reads
+  // the choice without racing a browser shutdown and profile flush.
+  const frame = document.createElement('iframe');
+  const loaded = new Promise(resolve => {
+   window.addEventListener('message', function onTheme(event) {
+    if (event.source !== frame.contentWindow) return;
+    window.removeEventListener('message', onTheme);
+    resolve(event.data);
+   });
+  });
+  frame.src = '?phase=reload';
+  document.body.appendChild(frame);
+  const saved = await loaded;
+  check(saved.theme === 'dark', 'the theme chosen did not survive the reload: ' + saved.theme);
+  check(saved.background === 'rgb(31, 22, 17)', 'the reloaded page did not apply dark: ' + saved.background);
   document.body.dataset.test = 'passed';
  } catch (e) {
   document.body.dataset.failure = e.message;

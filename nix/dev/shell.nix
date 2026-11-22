@@ -48,7 +48,7 @@ pkgs.mkShell {
     # The pi extension's log readers run under node in its tests.
     nodejs
   ] ++ lib.optionals stdenv.hostPlatform.isLinux [
-    # TestResponsiveRunNavigation drives looprail's live page in it.
+    # The web check exercises the static and live pages in headless Chromium.
     chromium
   ];
   # zsh and bash find looprail-dev's completions through these. A zsh that

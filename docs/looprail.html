@@ -2011,7 +2011,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 </thead>
 <tbody>
 <tr><td>Terminal</td><td><code>looprail run tidy.toml</code></td><td>You, under a live list of <a href="#glossary-step">steps</a>.</td><td>Running a looprail by hand and watching it.</td></tr>
-<tr><td>Browser</td><td><code>looprail run --web tidy.toml</code></td><td>You, on the page it opens.</td><td>Running by hand with the graph in view, or with no terminal.</td></tr>
+<tr><td>Browser</td><td><code>looprail run --web tidy.toml</code></td><td>You, on the page it opens.</td><td>Running by hand with the Line in view, or with no terminal.</td></tr>
 <tr><td>Program</td><td><code>looprail run --std tidy.toml</code></td><td>The program, in JSON lines.</td><td>A program that drives runs.</td></tr>
 <tr><td>Agent</td><td><code>looprail mcp</code></td><td>The agent, through the <a href="#glossary-mcp">MCP</a> tools.</td><td>An agent that starts, watches, answers, cancels and <a href="#glossary-resume">resumes</a> runs.</td></tr>
 </tbody>
@@ -2026,7 +2026,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 </section>
 <section id="in-a-terminal" data-title="In a terminal">
 <h2>In a terminal</h2>
-<p><code>run</code> without <code>--std</code>, <code>--web</code> or <code>--web2</code> is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.</p>
+<p><code>run</code> without <code>--std</code> or <code>--web</code> is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.</p>
 <ul>
 <li>It first asks for each <a href="#glossary-static-input">static input</a> that is missing or wrong.</li>
 <li>If the run folder holds a <a href="#glossary-checkpoint">checkpoint</a> and you passed neither <code>--continue</code> nor <code>--fresh</code>, it asks whether to continue.</li>
@@ -2048,18 +2048,6 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.</li>
 <li>Commands&#39; output goes to stderr, as with <code>--std</code>.</li>
 </ul>
-<div class="tablewrap"><table>
-<thead>
-<tr><th>On the page</th><th>What it is</th></tr>
-</thead>
-<tbody>
-<tr><td>Questions</td><td>At the top of every view: missing inputs, questions from steps, and whether to continue from a checkpoint. Several can be open at once.</td></tr>
-<tr><td>Graph</td><td>The opening view, with Follow live on: the steps, a searchable list, and each step&#39;s output from its log records, files, tokens and attempts.</td></tr>
-<tr><td>Overview</td><td>Open questions first, then the work grouped by top looprail step and by state.</td></tr>
-<tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice. Click a failed box, or Answer the failure, to open it.</td></tr>
-<tr><td>Keys</td><td>On desktop: the arrow keys or <code>j</code> and <code>k</code> move between steps, <code>Esc</code> goes back to the graph, and <code>/</code> filters.</td></tr>
-</tbody>
-</table></div>
 <ul>
 <li>A step keeps its first attempt and its latest four.</li>
 <li>A step&#39;s Files lists stop at 200 entries and say how many they left out.</li>
@@ -2088,14 +2076,13 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li><code>count</code> is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says <code>capped: true</code>.</li>
 <li>Two of <code>before</code>, <code>after</code> and <code>around</code>, a value that is no record <code>id</code>, or an <code>item</code>, <code>loop</code> or <code>count</code> that is not a number is status 400 with <code>{&#34;error&#34;: &#34;...&#34;}</code>.</li>
 <li><code>GET &lt;address&gt;search/events</code> takes <code>q</code>, <code>step</code>, <code>item</code>, <code>loop</code>, <code>source</code> and <code>kind</code> the same way, and sends each new record it matches as a <code>record</code> event.</li>
-<li><code>POST &lt;address&gt;control</code> takes <code>{&#34;action&#34;: &#34;pause&#34;}</code>, <code>&#34;resume&#34;</code> or <code>&#34;kill&#34;</code>, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes. The classic page draws no button for it.</li>
+<li><code>POST &lt;address&gt;control</code> takes <code>{&#34;action&#34;: &#34;pause&#34;}</code>, <code>&#34;resume&#34;</code> or <code>&#34;kill&#34;</code>, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.</li>
 <li>When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run&#39;s exit code.</li>
 <li>Ctrl-C stops the run and keeps its checkpoint.</li>
 </ul>
-<p><code>run --web2</code> takes what <code>--web</code> takes and works as it does, on a page in the new design. <a href="#render"><code>render --v2</code></a> describes that design. <code>--web2</code> with <code>--web</code> or <code>--std</code> is exit 2.</p>
 <div class="tablewrap"><table>
 <thead>
-<tr><th>On the <code>--web2</code> page</th><th>What it is</th></tr>
+<tr><th>On the <code>--web</code> page</th><th>What it is</th></tr>
 </thead>
 <tbody>
 <tr><td>Questions</td><td>At the top of both views: the inputs form, a step&#39;s question, and whether to continue from a checkpoint.</td></tr>
@@ -2105,7 +2092,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <tr><td>Setup</td><td>The agents, decision models and <a href="#glossary-limits">limits</a> the run uses, with each limit&#39;s <a href="#glossary-slot">slots</a> in use and waiting, as <a href="#render">Setup, live</a> says.</td></tr>
 <tr><td>Step detail</td><td>A step&#39;s output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step&#39;s state.</td></tr>
 <tr><td>Failure modal</td><td>The error, the <code>summary</code>, and a button per choice.</td></tr>
-<tr><td>Theme</td><td>The light and dark switch, as on <code>render --v2</code>&#39;s page.</td></tr>
+<tr><td>Theme</td><td>The light and dark switch, as on <code>render</code>&#39;s page.</td></tr>
 <tr><td>Controls</td><td>Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads <code>pausing</code>, then <code>paused</code>.</td></tr>
 <tr><td>Operator</td><td>With an <a href="#glossary-operator">operator</a>, a line under a stop holds its latest <a href="#glossary-note">note</a> on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked <code>operator</code>.</td></tr>
 <tr><td>Operator&#39;s response</td><td>Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a <a href="#glossary-fix-step">fix step</a>, the access it did not have and what else would help. The fix&#39;s command or brief is in a field you can edit, and Fix posts the answer <code>fix</code>, with the field&#39;s text as its text when you edited it.</td></tr>
@@ -2116,7 +2103,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li><a href="#glossary-pause">Pause</a> lets the running steps finish and starts no new step, <code>for_each</code> item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.</li>
 <li>Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent&#39;s <a href="#glossary-harness">harness</a> is killed with no grace for <code>session/cancel</code>. looprail prints <code>looprail: a person killed the run</code> on stderr and exits with the run&#39;s exit code, as <a href="#exit-codes"><code>run</code></a> gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.</li>
 <li>Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.</li>
-<li>The controls also work from <code>status --web2</code> (see <a href="#watching-a-run">watching a run</a>), for a run another process runs.</li>
+<li>The controls also work from <code>status --web</code> (see <a href="#watching-a-run">watching a run</a>), for a run another process runs.</li>
 </ul>
 <p>The operator&#39;s endpoints, each refused from elsewhere as an answer is:</p>
 <ul>
@@ -2124,7 +2111,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li><code>POST &lt;address&gt;reflect</code> takes <code>{}</code> and answers <code>{&#34;reflection&#34;: &#34;...&#34;, &#34;path&#34;: &#34;...&#34;}</code>. It is status 409 while the run goes, while a reflection runs, and with no operator.</li>
 <li><code>GET &lt;address&gt;note?step=&lt;name&gt;</code> answers the operator&#39;s latest note on the step, the run&#39;s with no step, as <code>{&#34;note&#34;: &#34;...&#34;, &#34;issues&#34;: [...]}</code>, read from <code>operator/notes.md</code>. It is status 404 when there is none.</li>
 <li>Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.</li>
-<li><code>status --web2</code> shows the notes, the operator&#39;s state and its responses from the run&#39;s record, and offers no ask and no Self-reflect.</li>
+<li><code>status --web</code> shows the notes, the operator&#39;s state and its responses from the run&#39;s record, and offers no ask and no Self-reflect.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#in-a-terminal"><span>Previous</span>In a terminal</a><a class="next" href="#from-an-agent"><span>Next</span>From an agent</a></nav>
@@ -2170,7 +2157,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>If the harness does not offer <code>agent.model</code>, the step asks a person which model to use.</li>
 <li>looprail allows every tool call the harness asks about.</li>
 <li>The harness gets looprail&#39;s environment, with the step&#39;s <code>env</code> merged over it, then <code>LOOPRAIL_CURRENT_RUN_DIR</code>.</li>
-<li>Shell steps&#39; output goes to the run folder and, with <code>--std</code>, <code>--web</code> or <code>--web2</code>, to stderr. It never goes to stdout.</li>
+<li>Shell steps&#39; output goes to the run folder and, with <code>--std</code> or <code>--web</code>, to stderr. It never goes to stdout.</li>
 <li>A looprail step&#39;s steps are named <code>&lt;looprail step&gt;[&lt;item&gt;]/&lt;step&gt;</code> on stdout. Answer such a question by that name or by its id.</li>
 </ul>
 <h3 id="usage-limits">Usage limits</h3>
@@ -2545,7 +2532,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <p>Every answer and reflection is a file in the run folder first. Each mode only shows it, so nothing needs git or GitHub.</p>
 <div class="tablewrap"><table>
 <thead>
-<tr><th>What</th><th>Terminal</th><th>Browser (<code>--web2</code>)</th><th><code>--std</code> and MCP</th></tr>
+<tr><th>What</th><th>Terminal</th><th>Browser (<code>--web</code>)</th><th><code>--std</code> and MCP</th></tr>
 </thead>
 <tbody>
 <tr><td>A note on a step</td><td>A line under the step.</td><td>A line under the step&#39;s stop; a tap opens the whole note and its issues.</td><td>In <code>looprail status</code> under the step, and in <code>get_looprail_status</code>&#39;s steps.</td></tr>
@@ -2557,7 +2544,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </table></div>
 <ul>
 <li>With no terminal, a line that starts with <code>?</code> is a question to the operator and never an answer.</li>
-<li><code>status --web2</code> shows the notes, the operator&#39;s state and its responses, and offers no ask and no Self-reflect.</li>
+<li><code>status --web</code> shows the notes, the operator&#39;s state and its responses, and offers no ask and no Self-reflect.</li>
 <li>On <code>--std</code> the operator&#39;s work is <code>operator</code> events, and <a href="#protocol">PROTOCOL.md</a> lists them.</li>
 </ul>
 
@@ -2634,7 +2621,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <p>Set it to an absolute path and every project shares the folder.</p>
 <ul>
 <li><code>runs</code> and <code>statusline</code> then show all their runs.</li>
-<li><code>runs resume</code>, <code>status --web</code> and <code>status --web2</code> find a run&#39;s project from its <code>state.json</code>.</li>
+<li><code>runs resume</code> and <code>status --web</code> find a run&#39;s project from its <code>state.json</code>.</li>
 <li>An <code>mcp</code> server lists only its own project&#39;s runs that left a checkpoint, <a href="#mcp">as they ended</a>. A global one, with <code>--global</code>, lists them all.</li>
 </ul>
 
@@ -2805,7 +2792,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </section>
 <section id="watching-a-run" data-title="Watching a run">
 <h2>Watching a run</h2>
-<p><code>status</code> reads a run&#39;s folder, so it needs no running process and never answers a question. Only <code>status --web2</code> acts on the run: it may pause, resume and kill it. Name the run by its folder, with <code>--dir</code>, or by its id, as <code>looprail runs</code> lists it.</p>
+<p><code>status</code> reads a run&#39;s folder, so it needs no running process and never answers a question. Only <code>status --web</code> acts on the run: it may pause, resume and kill it. Name the run by its folder, with <code>--dir</code>, or by its id, as <code>looprail runs</code> lists it.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr><th>Call</th><th>Does</th></tr>
@@ -2815,20 +2802,19 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <tr><td><code>status --json</code></td><td>Prints the record and the checkpoint.</td></tr>
 <tr><td><code>status --watch</code></td><td>Follows the run from any terminal, for a harness such as Zed that shows no progress. It prints the log records too.</td></tr>
 <tr><td><code>status --web</code></td><td>Serves <a href="#in-a-browser">the browser page</a> for a run started elsewhere, such as through <code>looprail mcp</code>.</td></tr>
-<tr><td><code>status --web2</code></td><td>Serves <code>run --web2</code>&#39;s page, in the new design, the same way.</td></tr>
 </tbody>
 </table></div>
 <ul>
 <li><code>--watch</code> updates about once a second. At a terminal it shows the run&#39;s last 10 log records under the steps, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.</li>
-<li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> and <code>--web2</code> exit the same way.</li>
+<li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> exits the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
 <li><code>--watch</code>, <code>status</code> and <code>runs</code> show a paused run as <code>pausing</code> or <code>paused</code>.</li>
-<li><code>--web</code> and <code>--web2</code> read the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
-<li><code>--web2</code> shows what <code>run --web2</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
-<li><code>--web2</code> shows a question where <code>run --web2</code> does, marked to be answered where the run was started. A failure&#39;s card holds what the failure modal shows: its error, explanation, the end of its output and its log folder. <code>--web</code> shows a question as a line under its step.</li>
-<li><code>--web</code> and <code>--web2</code> take <code>--addr</code> as <code>run --web</code> does. Either with the other, <code>--json</code> or <code>--watch</code> is exit 2.</li>
+<li><code>--web</code> reads the run folders and their <code>logs/</code> about once a second, without the run&#39;s lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from <code>logs/</code>.</li>
+<li><code>--web</code> shows what <code>run --web</code> shows for the run, with its limits as of the run&#39;s last change. It lacks only what <code>logs/</code> does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.</li>
+<li><code>--web</code> shows a question where <code>run --web</code> does, marked to be answered where the run was started. A failure&#39;s card holds what the failure modal shows: its error, explanation, the end of its output and its log folder.</li>
+<li><code>--web</code> takes <code>--addr</code> as <code>run --web</code> does. Combining it with <code>--json</code> or <code>--watch</code> is exit 2.</li>
 <li>Answer a question where the run was started, or with <a href="#answer"><code>looprail answer</code></a> while a <code>looprail run</code> process holds <code>run.lock</code>.</li>
-<li>While a <code>looprail run</code> process holds <code>run.lock</code>, the <code>--web2</code> page offers <a href="#in-a-browser">the controls</a> of <code>run --web2</code>, for a run started in another terminal or through <code>looprail mcp</code> alike. They leave once the run is over or no process holds it.</li>
+<li>While a <code>looprail run</code> process holds <code>run.lock</code>, the <code>--web</code> page offers <a href="#in-a-browser">the controls</a> of <code>run --web</code>, for a run started in another terminal or through <code>looprail mcp</code> alike. They leave once the run is over or no process holds it.</li>
 <li>A control or an answer appends a line to <code>control.json</code> and sends SIGUSR1 to the PID in <code>run.lock</code>, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.</li>
 </ul>
 
@@ -2848,12 +2834,12 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </section>
 <section id="commands" data-title="Commands">
 <h2>Commands</h2>
-<pre><code>looprail run [--std | --web | --web2 [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+<pre><code>looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
-looprail render [--v2] [--raw | --out file] [looprail|folder]
+looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
-looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
+looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
 looprail answer [--project path] [--id question] &lt;run folder | run id&gt; &lt;action&gt; [text] | --text text
 looprail ask [--project path] &lt;run folder | run id&gt; &lt;question&gt;
 looprail reflect [--project path] &lt;run folder | run id&gt;
@@ -3045,25 +3031,23 @@ looprail version</code></pre>
 <tr><td>none</td><td>Writes <code>looprail-&lt;name&gt;-*.html</code> to the temp dir, prints its path and opens it.</td></tr>
 <tr><td><code>--raw</code></td><td>Prints the page to stdout. Writes and opens nothing.</td></tr>
 <tr><td><code>--out &lt;file&gt;</code></td><td>Writes the page to the file. Opens nothing.</td></tr>
-<tr><td><code>--v2</code></td><td>Draws the new design, described below. It works with <code>--raw</code>, <code>--out</code>, a file or a folder. Without it the page is the one above, which <code>run --web</code> also serves. <code>run --web2</code> serves this design live.</td></tr>
 </tbody>
 </table></div>
 <ul>
 <li>The page opens with <code>$BROWSER</code>, else <code>xdg-open</code> (Linux, with a display) or <code>open</code> (macOS). If none opens it, <code>render</code> serves it on <code>http://127.0.0.1:&lt;port&gt;/</code> until Ctrl-C.</li>
-<li>The page has an Overview and a Graph. Without JavaScript it shows every step&#39;s card.</li>
 <li>Picking a step shows what it reads and writes, its <a href="#glossary-needs"><code>needs</code></a>, <a href="#glossary-when"><code>when</code></a>, <a href="#glossary-for_each"><code>for_each</code></a> and <a href="#glossary-on_fail"><code>on_fail</code></a>, and its <a href="#glossary-brief">brief</a> with <code>{{ }}</code> references as written.</li>
 <li>The address names the step, so you can link to it.</li>
 <li><code>--raw</code> and <code>--out</code> together are exit 2.</li>
 <li>A file that does not load prints <code>validate</code>&#39;s errors on stderr and exits 2, before anything is written.</li>
 </ul>
-<p>Given a folder, <code>render</code> draws its <code>.toml</code> and <code>.json</code> files on one page, with an index and a picker (<code>--v2</code>: a chooser).</p>
+<p>Given a folder, <code>render</code> draws its <code>.toml</code> and <code>.json</code> files on one page, with an index and a chooser.</p>
 <ul>
 <li>Subfolders are left out. The page is named after the folder.</li>
 <li>A file that does not load is listed with its errors, which also go to stderr.</li>
 <li>It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.</li>
 <li>With no argument, it draws the current directory&#39;s <code>.agents/looprails</code>, and exits 2 when there is none.</li>
 </ul>
-<p><code>render --v2</code> draws the same looprails in an autumn palette, on a Line view and a Setup view, with no graph.</p>
+<p>The Line view shows how the steps run. The Setup view shows their configuration.</p>
 <ul>
 <li><strong>Shapes.</strong> Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a <a href="#glossary-gate"><code>shell-gate</code></a> is a shield, and the inputs are a door.</li>
 <li><strong>Line.</strong> A looprail opens on its Line view (<code>#&lt;looprail&gt;~line</code>), drawn top to bottom as a rail. An address of the old Graph view, <code>#&lt;looprail&gt;~graph</code> or <code>#&lt;looprail&gt;~steps</code>, opens the Line.</li>
@@ -3076,9 +3060,9 @@ looprail version</code></pre>
 <li>Decision models: the <code>llm</code> rows, <code>jev-latest</code> for a row that names no model, and the limit key <code>decision-model.&lt;provider&gt;</code>.</li>
 <li>Inline agents: each agent and <a href="#glossary-agent-gate">agent-gate</a> step&#39;s provider, command, model and limit key <code>agent.&lt;command[0]&gt;</code>.</li>
 <li>Limits: each key the run uses, its <code>max_parallel</code>, and where it comes from: <code>--limit</code>, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.</li>
-<li><strong>Setup, live.</strong> On <code>run --web2</code> the Limits table holds the run&#39;s <code>--limit</code> as well, each key&#39;s <a href="#glossary-slot">slots</a> in use and waiting as the run goes, and the home&#39;s kind limits. On <code>status --web2</code> a key the run&#39;s <code>--limit</code> set shows once the run reports its slots.</li>
-<li><strong>Line, live.</strong> On <code>run --web2</code> and <code>status --web2</code> the Line also shows the run.</li>
-<li><strong>Controls, live.</strong> On <code>run --web2</code>, and on <code>status --web2</code> while a process holds <code>run.lock</code>, the run bar offers <a href="#glossary-pause">Pause</a>/Resume and Kill. See <a href="#in-a-browser">in a browser</a>.</li>
+<li><strong>Setup, live.</strong> On <code>run --web</code> the Limits table holds the run&#39;s <code>--limit</code> as well, each key&#39;s <a href="#glossary-slot">slots</a> in use and waiting as the run goes, and the home&#39;s kind limits. On <code>status --web</code> a key the run&#39;s <code>--limit</code> set shows once the run reports its slots.</li>
+<li><strong>Line, live.</strong> On <code>run --web</code> and <code>status --web</code> the Line also shows the run.</li>
+<li><strong>Controls, live.</strong> On <code>run --web</code>, and on <code>status --web</code> while a process holds <code>run.lock</code>, the run bar offers <a href="#glossary-pause">Pause</a>/Resume and Kill. See <a href="#in-a-browser">in a browser</a>.</li>
 <li>A <code>for_each</code> stop opens downward into a row per item, once the run reported the step&#39;s list. Before that it shows no count and no rows, and a count has a total only once the list is known.</li>
 <li>A plain step&#39;s row is the item&#39;s label, state, time and last line. Clicking it opens the item&#39;s stream.</li>
 <li>A looprail step&#39;s row is the item&#39;s label and a small track of its run&#39;s steps, each the small shape of its kind in its state, with the step that runs named. A nested <code>for_each</code> shows its count of items passed. A stop on the track opens that step&#39;s detail, and the label opens the item&#39;s own line in place, to any depth.</li>
@@ -3207,7 +3191,7 @@ looprail version</code></pre>
 <ul>
 <li>&#34;Once&#34; is <code>notice_shown</code> in <code>config.json</code>, set before the notice prints, so a home it cannot write to never prints it.</li>
 <li><code>/dev/null</code> does not count as a terminal.</li>
-<li>It never prints under <code>run --std</code>, <code>--web</code>, <code>--web2</code> or <code>mcp</code>, nor for any other command.</li>
+<li>It never prints under <code>run --std</code>, <code>--web</code> or <code>mcp</code>, nor for any other command.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#telemetry-seeing-it"><span>Previous</span>Seeing it</a><a class="next" href="#telemetry-events"><span>Next</span>Events</a></nav>
@@ -3267,7 +3251,7 @@ looprail version</code></pre>
 <tr><th>Field</th><th>Type</th><th>What</th></tr>
 </thead>
 <tbody>
-<tr><td><code>via</code></td><td>enum</td><td>How the run was driven: mcp, tui, web, web2 or std.</td></tr>
+<tr><td><code>via</code></td><td>enum</td><td>How the run was driven: mcp, tui, web or std.</td></tr>
 <tr><td><code>mode</code></td><td>enum</td><td>fresh, or continue for a run resumed from its checkpoint.</td></tr>
 <tr><td><code>outcome</code></td><td>enum</td><td>passed, failed, cancelled, interrupted or not_started.</td></tr>
 <tr><td><code>exit</code></td><td>integer</td><td>The run&#39;s exit code.</td></tr>

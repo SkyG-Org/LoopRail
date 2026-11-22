@@ -76,8 +76,8 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
 		},
-		conflicts: [][]string{{"std", "web", "web2"}, {"continue", "fresh"}},
-		requires:  map[string][]string{"addr": {"web", "web2"}, "force": {"continue"}, "redo": {"continue"}},
+		conflicts: [][]string{{"std", "web"}, {"continue", "fresh"}},
+		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}},
 		exits:     exitsRun,
 	},
 	"runs": {
@@ -93,11 +93,11 @@ var commandDetails = map[string]commandDetail{
 	},
 	"status": {
 		arguments: []argument{{name: "run", about: "A run folder, or the id of a run under --project. Needed when --dir is not given."}},
-		conflicts: [][]string{{"json", "watch", "web", "web2"}},
-		requires:  map[string][]string{"addr": {"web", "web2"}},
+		conflicts: [][]string{{"json", "watch", "web"}},
+		requires:  map[string][]string{"addr": {"web"}},
 		exits: []exitCode{
-			{0, "Printed the run, or with --watch, --web or --web2, the run passed."},
-			{1, "With --watch, --web or --web2, the run failed or its process died."},
+			{0, "Printed the run, or with --watch or --web, the run passed."},
+			{1, "With --watch or --web, the run failed or its process died."},
 			{2, "The invocation was wrong, or the run folder could not be read."},
 			{130, "Ctrl-C stopped watching. The run goes on."},
 		},
