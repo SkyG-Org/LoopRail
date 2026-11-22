@@ -273,7 +273,7 @@ var protocolFields = map[string]wireField{
 	"step.outcome":                  {Type: "string", What: "limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise."},
 	"step.started_at":               {Type: "string", What: "When the step started, RFC 3339."},
 	"step.finished_at":              {Type: "string", What: "When the step ended, RFC 3339. Absent while it runs."},
-	"step.model":                    {Type: "string", What: "The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`."},
+	"step.model":                    {Type: "string", What: "The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`."},
 	"step.brief":                    {Type: "string", What: "The absolute path of an agent step's brief."},
 	"step.input":                    {Type: "string", What: "One line on what the step is given."},
 	"step.output":                   {Type: "string", What: "One line on what the step produced."},
@@ -301,7 +301,7 @@ var protocolFields = map[string]wireField{
 	"step.waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
 	"step.retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops."},
 	"step.feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
-	"step.session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
+	"step.session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, the live row hit a usage limit, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
 
 	"question.event": {Type: "string", What: "Always question."},
 	"question.id":    {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks."},
