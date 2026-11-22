@@ -2,6 +2,10 @@ def "nu-complete looprail-dev lint" [] { [go nix all] }
 def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel foreach] }
+def "nu-complete looprail-dev issue area" [] { [engine spec cli web mcp agents install telemetry docs repo-quality] }
+def "nu-complete looprail-dev issue type" [] { [bug feature chore follow-up needs-scoping] }
+def "nu-complete looprail-dev issue priority" [] { [Urgent High Medium Low] }
+def "nu-complete looprail-dev issue effort" [] { [High Medium Low] }
 
 def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
 
@@ -94,6 +98,19 @@ export extern "looprail-dev ticket read" [
   root?: path
   --wave
 ]
+export extern "looprail-dev issue" []
+export extern "looprail-dev issue create" [
+  title: string
+  body: string
+  --area: string@"nu-complete looprail-dev issue area"
+  --type: string@"nu-complete looprail-dev issue type"
+  --related: string
+]
+export extern "looprail-dev issue fields" [
+  number: int
+  --priority: string@"nu-complete looprail-dev issue priority"
+  --effort: string@"nu-complete looprail-dev issue effort"
+]
 export extern "looprail-dev pr" []
 export extern "looprail-dev pr open" [
   issue: int
@@ -176,6 +193,16 @@ export extern "looprail-dev scope print" [
   --dir: path
 ]
 export extern "looprail-dev scope issues" [
+  source?: string
+  --dir: path
+]
+export extern "looprail-dev scope filed" [
+  key: string
+  number: int
+  url: string
+  --dir: path
+]
+export extern "looprail-dev scope link" [
   source?: string
   --dir: path
 ]
