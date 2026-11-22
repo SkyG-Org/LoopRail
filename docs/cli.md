@@ -173,6 +173,8 @@ The error for a page that does not exist names the pages.
 
 `looprail help --json` prints every command as one JSON object, for agents and programs. `looprail help --json <command>`, such as `run` or `runs resume`, prints only that command.
 
+The MCP server gives the same JSON as the resource `looprail://cli`, and as the tool `get_looprail_cli`, whose `command` names one command. See [MCP](../looprail/MCP.md#resources).
+
 - The top level has `schema_version`, `version`, `spec_version` and `commands`.
 - Each command has `name`, `group`, `summary`, `description`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.

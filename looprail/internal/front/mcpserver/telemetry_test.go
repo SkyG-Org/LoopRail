@@ -60,7 +60,7 @@ func startSession(t *testing.T, project, home, client string, every time.Duratio
 	t.Helper()
 	h := &telemetryHarness{t: t, out: &syncBuffer{}}
 	h.sup = supervisor.New(supervisor.Config{Scope: project, Cwd: project, Command: []string{"false"}})
-	s := New(Options{Version: "test", Dir: project, Home: home, Supervisor: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every})
+	s := New(Options{Version: "test", Dir: project, Home: home, Supervisor: h.sup, Log: &syncBuffer{}, DefaultWait: time.Millisecond, TelemetryEvery: every, CLI: stubCLI})
 	st, ct := mcp.NewInMemoryTransports()
 	var err error
 	h.ss, err = s.Connect(context.Background(), tapTransport{Transport: st, out: h.out}, nil)
@@ -77,6 +77,8 @@ func startSession(t *testing.T, project, home, client string, every time.Duratio
 	})
 	return h
 }
+
+func stubCLI(context.Context, string) (string, error) { return "{}\n", nil }
 
 // end closes the session and waits for the server to end it.
 func (h *telemetryHarness) end() {
@@ -216,8 +218,10 @@ func TestMCPPagesNameOnlyPagesTheServerHas(t *testing.T) {
 	}
 	h.call("get_looprail_guide", nil)
 	h.call("get_looprail_migration", nil)
+	h.call("get_looprail_cli", map[string]any{"command": "run"})
 	h.read(GuideURI)
 	h.read(SpecURI)
+	h.read(CLIURI)
 	if _, err := h.sess.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: SpecURI + "/kinds/api.md"}); err == nil {
 		t.Fatal("a resource the server does not have was read")
 	}
@@ -227,7 +231,7 @@ func TestMCPPagesNameOnlyPagesTheServerHas(t *testing.T) {
 	if len(ev) != 1 {
 		t.Fatalf("mcp events = %v, want one", ev)
 	}
-	wantCounts(t, "pages", ev[0]["pages"], map[string]int{"index": 2, "kinds/api": 1, "unknown": 2, "guide": 2, "migration": 1})
+	wantCounts(t, "pages", ev[0]["pages"], map[string]int{"index": 2, "kinds/api": 1, "unknown": 2, "guide": 2, "migration": 1, "cli": 2})
 }
 
 func TestMCPSessionWithNoCallsRecordsNothing(t *testing.T) {
