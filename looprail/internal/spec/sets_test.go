@@ -96,6 +96,38 @@ brief = "brief.md"
 	return f
 }
 
+func TestParseSetFile(t *testing.T) {
+	str := func(s string) *string { return &s }
+	got, err := ParseSetFile([]byte(`{
+		"*": ["env.TOKEN=star", "env.TOKEN=star-again,with a comma"],
+		"code": ["model=opus,command=[\"my agent\"]", "env.URL=http://relay/u/a,b"],
+		"@coder": ["llm=1"],
+		"none": []
+	}`))
+	want := Sets{
+		"*":      {Env: map[string]string{"TOKEN": "star-again,with a comma"}},
+		"code":   {Model: str("opus"), Command: []string{"my agent"}, Env: map[string]string{"URL": "http://relay/u/a,b"}},
+		"@coder": {LLM: new(1)},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v %v", got, err)
+	}
+	for text, want := range map[string]string{
+		`{"code": ["env.SECRET-VALUE"]`:            "not JSON, at byte",
+		`{"code": "env.A=SECRET-VALUE"}`:           "write it as a JSON object of a step to a list of its settings",
+		`["env.A=SECRET-VALUE"]`:                   "write it as a JSON object",
+		`{"code": ["env.A=x"]} SECRET-VALUE`:       "not JSON, at byte",
+		`{"code": ["env.PATH=SECRET-VALUE"]}`:      "--set code env.PATH: PATH is reserved",
+		`{"code": ["bogus=1,env.A=SECRET-VALUE"]}`: `"bogus" is not a key`,
+		`{"": ["model=x"]}`:                        "name a step",
+	} {
+		_, err := ParseSetFile([]byte(text))
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "SECRET-VALUE") {
+			t.Errorf("%s: %v, want %q", text, err, want)
+		}
+	}
+}
+
 func TestApplySets(t *testing.T) {
 	f := setsFixture(t)
 	sets := Sets{}
