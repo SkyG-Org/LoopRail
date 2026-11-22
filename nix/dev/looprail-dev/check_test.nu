@@ -376,12 +376,37 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   rm --recursive --force $top $r.origin
 }
 
+def "test the lrp check takes a draft LRP that the change implements" [] {
+  let r = format-repo
+  let top = $r.top
+  let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
+  "---\nlrp: 1\nstatus: draft\nsince:\n---\n" | save $lrp
+  "---\nlrp: 0\nsince: 0.1.0\n---\n\nMore.\n" | save --force ($top | path join looprail/internal/spec/lrp/proposals/0000-proposals.md)
+  ^git -C $top add -A
+  ^git -C $top commit -q -m "draft LRP"
+  ^git -C $top push -q origin feature/x:refs/heads/main
+  ^git -C $top fetch -q origin
+  let problems = {|| lrp-problems $top $top false | str join "\n" }
+  assert equal (do $problems) ""
+  edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
+  edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
+  edit $top looprail/internal/spec/lrp/proposals/0000-proposals.md "More." "Edited."
+  assert str contains (do $problems) "No new LRP was added" "an edit to an implemented LRP does not count"
+  "---\nlrp: 1\nstatus: draft\nsince:\n---\n\nEdited.\n" | save --force $lrp
+  assert str contains (do $problems) "No new LRP was added" "an edit to a draft that leaves it a draft does not count"
+  "---\nlrp: 1\nstatus: implemented\nsince: 0.1.1\n---\n" | save --force $lrp
+  assert str contains (do $problems) "No new LRP has since: 0.2.0"
+  "---\nlrp: 1\nstatus: implemented\nsince: 0.2.0\n---\n" | save --force $lrp
+  assert equal (do $problems) "" "implementing a draft LRP from main passes"
+  rm --recursive --force $top $r.origin
+}
+
 def "test the lrp check fails a version bump with no LRP and points to the rule" [] {
   let r = format-repo
   let top = $r.top
   edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
   let found = lrp-problems $top $top false
-  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/internal/spec/lrp/proposals/."]
+  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/internal/spec/lrp/proposals/, and no draft one implemented."]
   let failed = run-checks $top [lrp]
   assert equal $failed [lrp]
   let failure = open --raw (failure-dir $top | path join lrp.failure)
@@ -888,6 +913,7 @@ def main [] {
     { name: "task init empties a scratch folder in the cache that looprail-dev then uses", run: { test task init empties a scratch folder in the cache that looprail-dev then uses } }
     { name: "task failures lists failed checks and tests and fails the gate", run: { test task failures lists failed checks and tests and fails the gate } }
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
+    { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
     { name: "task blocked fails the gate with the coder note and task init clears it", run: { test task blocked fails the gate with the coder note and task init clears it } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
