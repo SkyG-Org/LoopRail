@@ -221,7 +221,7 @@ export def "main ci run" [
     print --stderr $"Taking ($reused.url) for ($sha | str substring 0..6)."
     $reused.databaseId
   } else {
-    ^gh workflow run $workflow --ref $branch
+    dispatch $branch
     dispatched $branch $sha ($before | get databaseId) $interval
   }
   let run = wait-run $id $interval $timeout
@@ -243,6 +243,16 @@ export def "main ci verdict" [
     return
   }
   error make --unspanned { msg: $"CI is red:\n($problems)" }
+}
+
+# Dispatches the workflow on BRANCH. What gh prints, such as the new run's URL,
+# goes to stderr, so `ci run`'s stdout holds only its JSON.
+def dispatch [branch: string] {
+  let result = ^gh workflow run $workflow --ref $branch | complete
+  print --stderr --no-newline $result.stdout $result.stderr
+  if $result.exit_code != 0 {
+    error make --unspanned { msg: $"gh workflow run ($workflow) --ref ($branch): ($result.stderr | str trim)" }
+  }
 }
 
 # The id of the run the dispatch on BRANCH started for SHA: a run of SHA not
