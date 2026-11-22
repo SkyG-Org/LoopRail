@@ -27,6 +27,8 @@ The providers are:
 
 - `jev`: Not built yet: a step that reaches it fails with "not implemented".
 
+Naming a decision model:
+
 - A step of a looprail this one runs may name the decision model too.
 - A looprail that defines the name again must give it the same rows.
 - It may not share its name with a named agent.

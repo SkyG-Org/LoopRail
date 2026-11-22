@@ -575,6 +575,42 @@ main li {
 main li::marker {
     color: var(--gold);
 }
+main li > ul,
+main li > ol {
+    margin: 0.2rem 0;
+}
+main li > p {
+    margin: 0.3rem 0;
+}
+main li:has(> input[type="checkbox"]),
+main li:has(> p > input[type="checkbox"]) {
+    list-style: none;
+}
+main li input[type="checkbox"] {
+    margin: 0 0.45rem 0 -1.3rem;
+    accent-color: var(--accent);
+    vertical-align: -0.1rem;
+}
+em {
+    font-style: italic;
+}
+del {
+    color: var(--muted);
+}
+blockquote {
+    max-width: 48rem;
+    margin: 0.9rem 0;
+    padding: 0.2rem 1rem;
+    border-left: 0.25rem solid var(--gold);
+    border-radius: 0 0.5rem 0.5rem 0;
+    background: var(--accent-soft);
+    color: var(--soft);
+}
+hr {
+    margin: 1.6rem 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+}
 code,
 pre,
 kbd {

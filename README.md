@@ -21,7 +21,6 @@ The file spec is human and agent readable. You don't need a PHD to understand wh
 A complete [looprail](docs/glossary.md#looprail) is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent's prompt is its [brief](docs/glossary.md#brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
 
 <!-- BEGIN generated file docs/examples/tidy/tidy.toml -->
-
 ```toml
 [metadata]
 spec_version = "0.1.0"
@@ -51,7 +50,6 @@ agent = {
 brief = "briefs/check.md"
 accept = "clean"
 ```
-
 <!-- END generated file docs/examples/tidy/tidy.toml -->
 
 - The file lists its inputs, each with a type. A run asks for any that are missing and checks them all before anything runs.

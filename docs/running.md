@@ -39,7 +39,6 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - It opens the page as [`render`](cli.md#render) does. If nothing opens it, it says so and keeps serving.
 - The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.
 - Commands' output goes to stderr, as with `--std`.
-
 - A step keeps its first attempt and its latest four.
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
