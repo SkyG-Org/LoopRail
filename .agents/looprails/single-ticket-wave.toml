@@ -18,6 +18,9 @@ description = "Takes one GitHub issue too big for one coder to a merged pull req
 # most twice. What the review left goes into one follow-up issue before the
 # worktree is removed. GitHub CI is not waited on.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 issue = {
   type = "int",

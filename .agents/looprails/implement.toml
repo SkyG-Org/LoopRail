@@ -10,6 +10,9 @@ description = "Implements a task in a checkout, lints it, runs every check and t
 # and so does a coder that stops and writes why to .tmp/task/blocked.md.
 # Nothing is committed or pushed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 task = {
   type = "string",

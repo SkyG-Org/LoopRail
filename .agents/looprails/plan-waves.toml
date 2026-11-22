@@ -21,6 +21,9 @@ description = "Scopes a task, given as text or as a GitHub issue, into tasks and
 # sub-issue of the wave's per task, and gives the task issues back as the
 # waves string wave-tickets takes. Nothing else is changed, committed or pushed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 task = {
   type = "string",

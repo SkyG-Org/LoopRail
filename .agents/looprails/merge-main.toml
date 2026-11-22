@@ -15,6 +15,9 @@ description = "Merges origin/main into the checkout's branch, has the code loop 
 # fast-forward or a branch already holding main runs neither. Nothing is
 # pushed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 worktree = {
   type = "string",

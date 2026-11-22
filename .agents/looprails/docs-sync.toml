@@ -10,6 +10,9 @@ description = "Checks a checkout's change against the docs and updates the ones 
 #   looprail run .agents/looprails/docs-sync.toml '{"against": "looprail-2026.11.01-abc1234", "worktree": ".worktrees/feature-1-x"}'
 # It edits files only; nothing is committed or pushed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 against = {
   type = "string",

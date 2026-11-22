@@ -11,6 +11,9 @@ description = "Makes the worktree and branch for a change from an up-to-date ori
 # its base. A folder there that is not a worktree on branch fails the run
 # rather than being reused.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 branch = {
   type = "string",

@@ -19,6 +19,9 @@ description = "Implements a task, merges origin/main in when asked, reviews the 
 # the coder only fixes them. That happens once: findings the second review
 # leaves ask a person. Nothing is pushed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 task = {
   type = "string",

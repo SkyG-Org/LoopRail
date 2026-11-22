@@ -19,6 +19,9 @@ description = "Implements a list of tasks at once, each in its own worktree with
 # are removed. With push_remote, the branch is then pushed to origin; nothing
 # else is pushed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 tasks = {
   type = "string",

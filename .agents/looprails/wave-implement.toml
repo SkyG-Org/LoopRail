@@ -27,6 +27,9 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 # pushed after each wave, after the fixes and after the merge with main. No
 # pull request is opened.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 task = {
   type = "string",

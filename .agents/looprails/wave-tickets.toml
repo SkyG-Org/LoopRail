@@ -22,6 +22,9 @@ description = "Takes tickets in waves, runs single-ticket on every ticket of a w
 # continue it or stop; on continue, a wave with a ticket still open is the last,
 # and the report names the open tickets.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 waves = {
   type = "string",

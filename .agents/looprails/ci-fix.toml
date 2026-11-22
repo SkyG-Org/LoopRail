@@ -23,6 +23,9 @@ description = "Fixes main's CI when its latest run is red: the code loop fixes i
 # the pull request is marked ready and merged with a merge commit, which
 # deletes the branch on origin, and the worktree is then removed.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 worktrees_root = {
   type = "string",

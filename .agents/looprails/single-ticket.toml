@@ -23,6 +23,9 @@ description = "Takes one GitHub issue from a worktree through the code loop, a d
 # GitHub refuses, such as one main moved under, goes back to merge-main at most
 # twice, without syncing the docs again.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 issue = {
   type = "int",

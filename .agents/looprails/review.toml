@@ -17,6 +17,9 @@ description = "Reviews the worktree's change once against main and sorts the fin
 # Findings never fail the run: the review is an agent step, not a gate,
 # because a gate that rejects with nowhere to send the rejection asks a person.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 worktree = {
   type = "string",

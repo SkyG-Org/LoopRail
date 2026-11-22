@@ -12,6 +12,9 @@ description = "Runs every repository check at once and lists the ones that faile
 # failures step still run; any other exit means the check itself broke, and
 # asks a person.
 
+[config]
+enable_nix = true
+
 [inputs.static]
 worktree = {
   type = "string",
