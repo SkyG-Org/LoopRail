@@ -27,6 +27,8 @@ _looprail_dev_use() {
       'main:merge origin/main into the branch without committing'
       'broken:list the fix for checks a clean merge broke'
       'commit:commit the open merge'
+      'early:commit the work and merge origin/main in before the review'
+      'settle:commit the early merge or send it back to the coder'
     ) ;;
     branch) subcommands=(
       'update-main:fast-forward the local main to origin/main'
@@ -93,6 +95,10 @@ _looprail_dev_use() {
           _arguments '1:path:_files -/' ;;
         'merge broken')
           _arguments '1:conflicted:(true false)' ;;
+        'merge early')
+          _arguments '1:message:' ;;
+        'merge settle')
+          _arguments '1:message:' '2:conflicted:(true false)' ;;
         'branch commit')
           _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
         'ticket read')

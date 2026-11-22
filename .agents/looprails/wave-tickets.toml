@@ -8,7 +8,10 @@ description = "Takes tickets in waves, runs single-ticket on every ticket of a w
 # The waves are one string: tickets separated by commas, waves by semicolons,
 # up to 50 of them. Use it when later tickets build on earlier ones, so they
 # must not start until the earlier ones are on main; tickets that do not depend
-# on each other go in the same wave.
+# on each other go in the same wave, and plan-waves keeps tickets whose
+# files overlap out of one. Each ticket merges origin/main in before its
+# review, so what a ticket of the wave landed reaches the others before
+# theirs, and a conflict goes back to their coder at once.
 #
 # plan picks the first wave that still has an open ticket, and w runs
 # single-ticket on each of its open tickets at the same time, so a ticket's

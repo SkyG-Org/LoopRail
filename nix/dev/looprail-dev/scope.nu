@@ -93,16 +93,39 @@ def wave-problems [wave: any, n: int] {
     $problems ++= (task-problems $t.item $"task ($t.index + 1) of wave ($n)")
   }
   if ($problems | is-not-empty) { return $problems }
-  let shared = $tasks | each {|t| $t.files | each {|f| { file: $f, id: $t.id } } } | flatten | group-by file | items {|file, rows|
-    if ($rows | length) > 1 { $"wave ($n): ($file) is touched by tasks ($rows | get id | str join ', '); two tasks of one wave must not touch one file, so move one to a later wave or merge them" }
-  } | compact
-  $problems ++ $shared
+  $problems ++ (shared-files $tasks | each {|s|
+    $"wave ($n): tasks ($s.a) and ($s.b) both touch ($s.files | str join ', '); two tasks of one wave must not touch one file, or a file in a folder the other names, so put one in a later wave or merge them into one task, and say why in the summary"
+  })
+}
+
+def clean-path [file: string] {
+  $file | str trim | str replace --regex '^(\./)+' '' | str replace --regex '/+$' ''
+}
+
+# Whether two paths of a plan touch the same file: they are the same, or one
+# is a folder that holds the other.
+export def paths-overlap [a: string, b: string] {
+  let a = clean-path $a
+  let b = clean-path $b
+  $a == $b or ($b | str starts-with $"($a)/") or ($a | str starts-with $"($b)/")
+}
+
+# Each pair of TASKS whose files overlap, as {"a": <id>, "b": <id>, "files":
+# [<the overlapping paths of a>]}.
+export def shared-files [tasks: list] {
+  $tasks | enumerate | each {|x|
+    $tasks | skip ($x.index + 1) | each {|y|
+      let files = $x.item.files | where {|f| $y.files | any {|g| paths-overlap $f $g } }
+      if ($files | is-not-empty) { { a: $x.item.id, b: $y.id, files: $files } }
+    } | compact
+  } | reduce --fold [] {|pairs, all| $all ++ $pairs }
 }
 
 # Everything wrong with a plan, empty when it is valid: a title and a
 # summary, waves numbered from 1 in order, each with a title, a goal and
 # tasks, each task with an id, a title, a body, a type, a category (easy
-# or hard) and the files it touches, and no file in two tasks of one wave.
+# or hard) and the files it touches, and no file in two tasks of one wave,
+# a folder a task names counting as every file in it.
 export def plan-problems [plan: any] {
   if ($plan | describe) !~ '^record' { return ["the plan is not a JSON object"] }
   mut problems = []

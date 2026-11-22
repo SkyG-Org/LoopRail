@@ -5,7 +5,7 @@ use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use shared.nu [merge-base go-packages packages_file snapshot failure-dir sanitize-branch nix-files]
+use shared.nu [merge-base merging go-packages packages_file snapshot failure-dir sanitize-branch nix-files]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
@@ -201,6 +201,12 @@ def "test task init takes over the review findings as feedback" [] {
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
   do { cd $top; main task init "the task" } | ignore
   assert equal (open --raw ($dir | path join feedback.md)) "## Bug\nbroken\n"
+  mkdir ($top | path join .tmp merge)
+  "Resolve the merge." | save ($top | path join .tmp merge feedback.md)
+  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
+  do { cd $top; main task init "the task" --feedback "fix it" } | ignore
+  assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\nResolve the merge.\n\n## Bug\nbroken\n"
+  assert not ($top | path join .tmp merge feedback.md | path exists)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
   do { cd $top; main review findings --clear }
   assert not ($top | path join .tmp review findings.md | path exists)
@@ -281,6 +287,75 @@ def "test merge main opens a conflicted merge and merge commit closes it" [] {
   do { cd $top; main merge commit } | ignore
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
   rm --recursive --force $top $origin $other
+}
+
+def "test merge early merges main before the review only when asked and main moved" [] {
+  let top = repo
+  ".tmp/\n" | save ($top | path join .gitignore)
+  ^git -C $top add .gitignore
+  ^git -C $top commit -q -m ignore
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top fetch -q origin
+  ^git clone -q $origin $other
+  ^git -C $other config user.email test@example.com
+  ^git -C $other config user.name test
+  let none = { conflicted: false, clean: [] }
+  let feedback = $top | path join .tmp merge feedback.md
+  "work\n" | save --force ($top | path join file.txt)
+  assert equal (do { cd $top; main merge early "" } | from json) $none
+  assert equal (do { cd $top; main merge early "Work (#1)" } | from json) $none
+  assert equal (^git -C $top rev-list --count HEAD | str trim) "2"
+  do { cd $top; main merge settle "Work (#1)" false } | ignore
+  "main side\n" | save --force ($other | path join file.txt)
+  ^git -C $other commit -q -am main
+  ^git -C $other push -q origin main
+  let opened = do { cd $top; main merge early "Work (#1)" } | from json
+  assert equal $opened { conflicted: true, clean: [] }
+  assert equal (^git -C $top log -1 --format=%s HEAD | str trim) "Work (#1)"
+  assert (merging $top)
+  do { cd $top; main merge settle "" true } | ignore
+  assert not ($feedback | path exists)
+  assert error { do { cd $top; main merge settle "Work (#1)" true } }
+  assert str contains (open --raw $feedback) "file.txt"
+  assert (merging $top)
+  "resolved\n" | save --force ($top | path join file.txt)
+  ^git -C $top add file.txt
+  assert equal (do { cd $top; main merge early "Work (#1)" } | from json) $none
+  assert not (merging $top)
+  assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
+  "other\n" | save ($other | path join other.txt)
+  ^git -C $other add other.txt
+  ^git -C $other commit -q -m other
+  ^git -C $other push -q origin main
+  "more\n" | save ($top | path join more.txt)
+  let clean = do { cd $top; main merge early "Fix (#1)" } | from json
+  assert equal [$clean.conflicted ($clean.clean | get worktree)] [false [$top]]
+  assert equal (^git -C $top log -1 --format=%s HEAD | str trim) "Fix (#1)"
+  mkdir (failure-dir $top)
+  "broke\n" | save (failure-dir $top | path join vet.failure)
+  assert error { do { cd $top; main merge settle "Fix (#1)" false } }
+  assert str contains (open --raw $feedback) "vet"
+  rm (failure-dir $top | path join vet.failure)
+  do { cd $top; main merge settle "Fix (#1)" false } | ignore
+  assert not (merging $top)
+  assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
+  rm --recursive --force $top $origin $other
+}
+
+def "test a plan keeps tasks whose files overlap out of one wave" [] {
+  let task = {|id, files| { id: $id, title: "T", body: "B", type: "feature", category: "easy", files: $files } }
+  let plan = {|tasks| { title: "P", summary: "S", waves: [{ number: 1, title: "W", goal: "G", tasks: $tasks }] } }
+  assert (paths-overlap "a/b/" "./a/b/c.js")
+  assert (paths-overlap "x.go" "x.go")
+  assert not (paths-overlap "a/b" "a/bc.js")
+  assert equal (plan-problems (do $plan [(do $task "1.1" [a.go]) (do $task "1.2" [b.go])])) []
+  let shared = plan-problems (do $plan [(do $task "1.1" [web/v2/ a.go]) (do $task "1.2" [web/v2/page.js]) (do $task "1.3" [a.go])])
+  assert equal ($shared | length) 2
+  assert str contains $shared.0 "tasks 1.1 and 1.2 both touch web/v2/"
+  assert str contains $shared.1 "tasks 1.1 and 1.3 both touch a.go"
 }
 
 def "test ticket-of names the branch and worktree and keeps the comments" [] {
@@ -468,7 +543,7 @@ def "test every command is nested under its use and no flat name is left" [] {
   let nested = [
     "check" "check list" "lint" "test" "gen" "run" "demo"
     "diff compute" "task init" "review findings" "review followup"
-    "worktree add" "worktree remove" "merge main" "merge broken" "merge commit"
+    "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
     "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave finish"
@@ -608,6 +683,8 @@ def main [] {
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }
+    { name: "merge early merges main before the review only when asked and main moved", run: { test merge early merges main before the review only when asked and main moved } }
+    { name: "a plan keeps tasks whose files overlap out of one wave", run: { test a plan keeps tasks whose files overlap out of one wave } }
     { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }

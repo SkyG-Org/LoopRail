@@ -29,7 +29,7 @@ looprail run .agents/looprails/release.toml
 | `checks.toml`        | Runs every `looprail-dev check` at once. A failed check leaves `.tmp/checks/<name>.failure`.                     |
 | `implement.toml`     | An Opus coder does `task` in `worktree`. Check failures go back to it at most 20 times, then a person is asked.  |
 | `review.toml`        | A Sonnet review against main. An audit sorts findings into `must_fix`, `optional_fix` and `ignore`.              |
-| `code.toml`          | `implement.toml`, then `review.toml`. Must_fix findings go back once, then a person is asked.                    |
+| `code.toml`          | `implement.toml`, then, with `merge_main`, a merge of origin/main, then `review.toml`. Must_fix findings go back once, then a person is asked. |
 | `worktree.toml`      | Makes `<worktrees_root>/<branch as one folder name>` on a new branch from an up-to-date origin/main, or from `base`, tracking nothing. |
 | `merge-main.toml`    | Merges origin/main into a clean checkout's branch and commits. Conflicts and broken checks go to `code.toml`. Never pushes. |
 | `docs-sync.toml`     | Agents update the docs a change made stale, then `looprail-dev gen` runs.                                        |
@@ -49,15 +49,16 @@ looprail run .agents/looprails/release.toml
 | ---- | ------ |
 | `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. |
 | `review.toml` | Writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`. Posts nothing to GitHub. |
+| `code.toml` | `merge_main` is the commit message for the work; single-ticket gives it, and it is empty otherwise. With it, once implement passes and main moved, the work is committed and origin/main merged in, and checks run on a clean merge. Conflicts or broken checks go back to implement as feedback at most twice, then the merge is committed, so the review sees merged code. Empty, nothing is merged or committed, which keeps `merge-main.toml`'s own code runs from merging again. |
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
 | `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `report.md` in its run folder. |
-| `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common. Gives back the `waves` string `wave-tickets.toml` takes. |
+| `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common, a folder a task names counting as every file in it. Overlapping tasks go in successive waves or become one task, and the summary says why. Gives back the `waves` string `wave-tickets.toml` takes. |
 | `release.toml` | Fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main. |
 
 `single-ticket.toml`:
 
-1. Runs `code.toml` and opens a draft pull request.
-2. Runs `docs-sync.toml` and `merge-main.toml`.
+1. Runs `code.toml` with `merge_main`, so origin/main is merged in before the review, and opens a draft pull request.
+2. Runs `docs-sync.toml` and `merge-main.toml`, which catches a move of main since and normally has nothing to do.
 3. Merges with a merge commit, which closes the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice.
 4. Puts what the reviews left into one follow-up issue.
 
