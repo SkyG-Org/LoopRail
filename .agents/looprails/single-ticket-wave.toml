@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "single-ticket-wave"
 description = "Takes one GitHub issue too big for one coder to a merged pull request: opens its branch and draft pull request first, has wave-implement build it in waves on that branch, pushing as it goes, then merges the pull request and removes the worktree."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/single-ticket-wave.toml '{"issue": 123}'
 # The branch is <type>/<issue>/<slug> and the worktree <worktrees_root>/<the

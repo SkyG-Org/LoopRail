@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "review"
 description = "Reviews the worktree's change once against main and sorts the findings into must_fix, optional_fix and ignore, all locally."
 
+[config]
+enable_nix = true
+
 # The audit leaves the findings in the worktree's .tmp/review/:
 #   findings.md           the must_fix findings of this pass (gone when there
 #                         are none)

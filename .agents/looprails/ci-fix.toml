@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "ci-fix"
 description = "Fixes main's CI when its latest run is red: the code loop fixes it on a branch, a draft pull request opens, the workflow runs on the branch, a red run sends the fix back to the code loop, and the pull request merges with a merge commit once it is green."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/ci-fix.toml
 # CI is .github/workflows/main-checks.yml. Its latest run on main that was not

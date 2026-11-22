@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "code"
 description = "Implements a task, merges origin/main in when asked, reviews the result, and sends the review's must_fix findings back to implement at most once."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
 # implement and review get this run's inputs of the same names. With

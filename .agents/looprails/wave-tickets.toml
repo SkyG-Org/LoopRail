@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "wave-tickets"
 description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it is merged and closed."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
 # The waves are one string: tickets separated by commas, waves by semicolons,

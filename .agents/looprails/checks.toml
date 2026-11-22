@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "checks"
 description = "Runs every repository check at once and lists the ones that failed."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, on the checkout looprail starts in or on worktree:
 #   looprail run .agents/looprails/checks.toml
 #   looprail run .agents/looprails/checks.toml '{"worktree": ".worktrees/named-agents"}'

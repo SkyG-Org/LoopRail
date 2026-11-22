@@ -3,6 +3,9 @@ spec_version = "0.1.0"
 name = "plan-waves"
 description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan and, when asked, files it as a parent issue with a sub-issue per wave and per task."
 
+[config]
+enable_nix = true
+
 # Run inside nix develop, from the main checkout, with gh logged in:
 #   looprail run .agents/looprails/plan-waves.toml '{"task": "Add a --json flag to every command"}'
 #   looprail run .agents/looprails/plan-waves.toml '{"issue": 123, "create_issue": true}'
