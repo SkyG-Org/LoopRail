@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "0.3.0"
 name = "worktree"
 description = "Makes the worktree and branch for a change from an up-to-date origin/main, or from base, or keeps the one an earlier run made."
 
@@ -32,6 +32,25 @@ base = {
   min_length = 1,
   default = "origin/main"
 }
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
 
 [[step.setup]]
 kind = "shell"

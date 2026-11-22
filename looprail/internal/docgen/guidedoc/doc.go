@@ -339,10 +339,6 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	icon, err := lrinfo.Icon(picture)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", iconFile, err)
-	}
 	large, err := lrinfo.Picture(picture, 480)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", iconFile, err)
@@ -360,8 +356,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 		Title:   "LoopRail guide",
 		Brand:   "LoopRail",
 		Lead:    lead,
-		Icon:    icon,
-		Favicon: render.Favicon,
+		Icon:    render.Favicon,
 		Picture: large,
 		Starts:  starts,
 		Bar:     bar,

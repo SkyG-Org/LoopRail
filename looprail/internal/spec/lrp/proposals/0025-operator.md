@@ -49,7 +49,8 @@ Nothing is added to a step. There are no tiers, no per-step access lists, no per
 - Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, the operator's `give_up` is called for it with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run's events; it does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
 - It takes one turn at a time. Events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.
-- It is not a step and has no `on_fail`. When it fails, the run writes one `operator.failed` event, the status shows it, and the failure question stands as it does today. It never investigates the failure of a fix step it proposed, and one operator covers a run and every looprail step in it: a child looprail starts none of its own.
+- It is not a step and has no `on_fail`. When it fails, the run writes one `operator.failed` event, the status shows it, and the failure question stands as it does today. It never investigates the failure of a fix step it proposed.
+- One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares. A child looprail, one a looprail step runs, starts none of its own. Its `[operator]` table is checked at load but never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.
 - Secrets are handled as today: `{{ env.<NAME> }}` values are hidden from everything the run writes, so from everything the operator reads.
 
 ### What it does on each event
