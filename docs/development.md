@@ -10,6 +10,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - It also holds every command a looprail's shell steps run. The steps call nothing else.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
 - Looprails run inside `nix develop`.
+- On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its many launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 
 `looprail-dev` is the build from when the shell was entered.
 
