@@ -1,0 +1,41 @@
+/* The run's operator on the live page: the mark on what it wrote, the note
+   line under a stop of the Line, its panel under what the run asks, and
+   its response under a failure question. */
+.op-mark {
+  display: inline-block; padding: 0 .35rem; font: 700 .68rem/1.5 var(--sans); letter-spacing: .03em; text-transform: uppercase;
+  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px; vertical-align: .08em;
+}
+
+.rl-op { margin: .1rem 0 .35rem 3rem; font-size: .82rem }
+.rl-opnote {
+  display: flex; gap: .45rem; align-items: baseline; width: 100%; min-height: 32px; padding: .2rem .4rem; text-align: left;
+  font: inherit; color: var(--muted); background: none; border: 0; border-radius: 3px; cursor: pointer;
+}
+.rl-opnote:hover, .rl-opnote[aria-expanded="true"] { color: var(--fg); background: var(--code) }
+.rl-optext { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.rl-opbody { margin: .3rem 0 .2rem .4rem; padding-left: .6rem; border-left: 2px solid var(--accent) }
+.rl-opbody > * + * { margin-top: .3rem }
+.rl-opsub { font-weight: 650 }
+.rl-opissues { margin: 0; padding-left: 1.2rem }
+
+.lop { flex: none; padding: .6rem 1.25rem .75rem; background: var(--panel); border-bottom: 1px solid var(--line) }
+.lop[hidden], .lop [hidden] { display: none }
+.lop > * { max-width: 60rem; margin-left: auto; margin-right: auto }
+.lop > * + * { margin-top: .5rem }
+.lop-head { font-size: .92rem; font-weight: 650 }
+.lop-state { font-weight: 500; color: var(--muted) }
+.lop.is-failed .lop-state { color: var(--st-failed) }
+.lop-note { font-size: .88rem }
+.lop-ask .btn { margin-top: .4rem }
+.lop-answers { display: grid; gap: .5rem }
+.lop-q { font-weight: 650; white-space: pre-wrap }
+.lop-a, .lop-reflection { padding: .45rem .7rem; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 3px; overflow-wrap: anywhere }
+.lop-a > * + *, .lop-reflection > * + * { margin-top: .35rem }
+
+.lrq-op { padding: .5rem .7rem; background: var(--code); border-left: 3px solid var(--accent); border-radius: 3px; font-size: .88rem }
+.lrq-op > * + * { margin-top: .35rem }
+.lrq-op h4 { font-size: .82rem; font-weight: 700 }
+.lrq-oplist { margin: 0; padding-left: 1.2rem }
+.lrq-fix { display: block; width: 100%; padding: .45rem .6rem; font: .85rem/1.4 var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 3px }
+.lrq-rec { margin-left: .4rem; padding: 0 .3rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; border: 1px solid currentColor; border-radius: 3px }
+.btn.is-recommended { border-color: var(--accent) }
