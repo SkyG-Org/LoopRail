@@ -154,7 +154,7 @@ func States() []State {
 		{string(supervisor.NeedsInput), "A step asks a person a question, or the run asks whether to continue from a checkpoint."},
 		{string(supervisor.Passed), "Every step passed or was skipped."},
 		{string(supervisor.Failed), "A step failed, the file was not valid, or the run could not start. The last output says why."},
-		{string(supervisor.Cancelled), "cancel_looprail, or the client closing, stopped it. Its checkpoint is kept."},
+		{string(supervisor.Cancelled), "cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept."},
 		{string(supervisor.Interrupted), "Its process stopped before it finished and left a checkpoint. It is never started again on its own."},
 	}
 }

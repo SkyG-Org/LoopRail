@@ -28,7 +28,7 @@ func TestInterruptedNeedsADeadOwner(t *testing.T) {
 	if _, err := Open(dir, st, true); err == nil {
 		t.Error("a second record opened the same folder")
 	}
-	if err := rec.Finish(1); err != nil {
+	if err := rec.Finish(1, EndFailed); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = Read(dir)

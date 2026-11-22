@@ -1692,11 +1692,11 @@ Explanation: &lt;what the agent found&gt;</code></pre>
 {&#34;event&#34;:&#34;step&#34;,&#34;step&#34;:&#34;check&#34;,&#34;status&#34;:&#34;running&#34;,&#34;loops&#34;:1,&#34;accepted&#34;:false,&#34;model&#34;:&#34;claude-agent-acp sonnet&#34;,&#34;input&#34;:&#34;brief check.md [needs format]&#34;}
 {&#34;event&#34;:&#34;live&#34;,&#34;step&#34;:&#34;check&#34;,&#34;kind&#34;:&#34;tool&#34;,&#34;text&#34;:&#34;done: Read hello/hello.go&#34;}
 {&#34;event&#34;:&#34;step&#34;,&#34;step&#34;:&#34;check&#34;,&#34;status&#34;:&#34;passed&#34;,&#34;loops&#34;:1,&#34;accepted&#34;:true,&#34;model&#34;:&#34;claude-agent-acp sonnet&#34;,&#34;input&#34;:&#34;brief check.md [needs format]&#34;,&#34;output&#34;:&#34;verdict=clean&#34;}
-{&#34;event&#34;:&#34;done&#34;,&#34;exit&#34;:0,&#34;changes&#34;:{&#34;added&#34;:0,&#34;removed&#34;:0,&#34;files_read&#34;:1}}</code></pre>
+{&#34;event&#34;:&#34;done&#34;,&#34;exit&#34;:0,&#34;end&#34;:&#34;passed&#34;,&#34;changes&#34;:{&#34;added&#34;:0,&#34;removed&#34;:0,&#34;files_read&#34;:1}}</code></pre>
 <ul>
 <li>A <code>step</code> event comes each time a step changes. Its <code>status</code> is <code>pending</code>, <code>running</code>, <code>passed</code>, <code>failed</code> or <code>skipped</code>, as below.</li>
 <li>A <code>live</code> event is what a running agent is doing.</li>
-<li><code>done</code> is the last line, with the exit code.</li>
+<li><code>done</code> is the last line, with the exit code and <code>end</code>, how the run ended.</li>
 <li>A failure is a <code>question</code> event with an <code>id</code>. A program answers it by that id with a line on stdin, such as <code>{&#34;answer&#34;: &#34;q1&#34;, &#34;action&#34;: &#34;stop&#34;}</code>.</li>
 <li>Stdout carries nothing but events: commands&#39; output and looprail&#39;s own messages go to stderr.</li>
 </ul>
@@ -2635,7 +2635,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <ul>
 <li><code>runs</code> and <code>statusline</code> then show all their runs.</li>
 <li><code>runs resume</code>, <code>status --web</code> and <code>status --web2</code> find a run&#39;s project from its <code>state.json</code>.</li>
-<li>An <code>mcp</code> server lists only its own project&#39;s interrupted runs. A global one, with <code>--global</code>, lists them all.</li>
+<li>An <code>mcp</code> server lists only its own project&#39;s runs that left a checkpoint, <a href="#mcp">as they ended</a>. A global one, with <code>--global</code>, lists them all.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#measuring-time-to-resolution"><span>Previous</span>Measuring time to resolution</a><a class="next" href="#what-a-run-folder-holds"><span>Next</span>What a run folder holds</a></nav>
@@ -2647,7 +2647,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <tr><th>Path</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <a href="#glossary-for_each"><code>for_each</code></a> steps run over, the <a href="#glossary-limits">limits</a> in use, <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run <a href="#glossary-pause">paused</a>, and <a href="#the-operator-folder"><code>operator</code></a> for a run with an operator. Replaced after every change.</td></tr>
+<tr><td><code>state.json</code></td><td>The looprail, the folder it started in, its hash, the inputs, every step&#39;s status, the lists <a href="#glossary-for_each"><code>for_each</code></a> steps run over, the <a href="#glossary-limits">limits</a> in use, <code>pause</code>, <code>pausing</code> or <code>paused</code> while a person has the run <a href="#glossary-pause">paused</a>, <a href="#the-operator-folder"><code>operator</code></a> for a run with an operator, and once it ends its <code>exit</code> code and <code>end</code>: <code>passed</code>, <code>failed</code>, <code>cancelled</code> or <code>interrupted</code>. Replaced after every change.</td></tr>
 <tr><td><code>logs/</code></td><td>Every log of the run, as JSONL records. <a href="#the-logs">The logs</a> say how it is laid out.</td></tr>
 <tr><td><code>steps/&lt;step&gt;/&lt;loop&gt;/</code></td><td>That run of the step: its outputs, and the run folder of a looprail step.</td></tr>
 <tr><td><code>checkpoint.json</code></td><td>What finished, for <code>--continue</code>.</td></tr>
@@ -9997,7 +9997,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <p>Each run is a child process, <code>looprail run --std</code>, in its own run folder, <code>&lt;LOOPRAIL_RUN_DIR&gt;/&lt;file name&gt;-&lt;8 hex digits&gt;</code> (<code>.tmp/agents/looprail/runs</code> when that is unset).</p>
 <ul>
 <li><code>cancel_looprail</code> sends SIGINT to the run&#39;s process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.</li>
-<li>A run found at startup that stopped before it finished is <code>interrupted</code>. It is never started again on its own.</li>
+<li>A run found at startup is listed as its record says it ended: <code>interrupted</code> when it stopped before it finished, <code>cancelled</code> when a signal or the client stopped it, or else <code>failed</code>, with its exit code and an error naming it. Its note says where it was found. It is never started again on its own.</li>
 <li>If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM. The server marks its runs with <code>LOOPRAIL_KILL_AFTER</code> and <code>LOOPRAIL_VIA=mcp</code>, which the run unsets so its steps never inherit them.</li>
 </ul>
 <p>A run waits on a pending request of one of three kinds:</p>
@@ -10252,7 +10252,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr id="state-needs_input" data-kind="State" data-name="needs_input"><td><code>needs_input</code></td><td>A step asks a person a question, or the run asks whether to continue from a checkpoint.</td></tr>
 <tr id="state-passed" data-kind="State" data-name="passed"><td><code>passed</code></td><td>Every step passed or was skipped.</td></tr>
 <tr id="state-failed" data-kind="State" data-name="failed"><td><code>failed</code></td><td>A step failed, the file was not valid, or the run could not start. The last output says why.</td></tr>
-<tr id="state-cancelled" data-kind="State" data-name="cancelled"><td><code>cancelled</code></td><td>cancel_looprail, or the client closing, stopped it. Its checkpoint is kept.</td></tr>
+<tr id="state-cancelled" data-kind="State" data-name="cancelled"><td><code>cancelled</code></td><td>cancel_looprail, the client closing, or a stop signal from outside stopped it. Its checkpoint is kept.</td></tr>
 <tr id="state-interrupted" data-kind="State" data-name="interrupted"><td><code>interrupted</code></td><td>Its process stopped before it finished and left a checkpoint. It is never started again on its own.</td></tr>
 </tbody>
 </table></div>
@@ -10304,7 +10304,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li><strong><code>tasks/list</code></strong> lists every run the server owns or found.</li>
 <li><strong><code>tasks/get</code></strong> gives the task, with the run in <code>_meta.&#34;looprail/run&#34;</code>: its status, its static <code>inputs</code> and its last 50 <code>events</code>, oldest first.</li>
 <li><strong><code>tasks/cancel</code></strong> works like <code>cancel_looprail</code> and keeps the checkpoint. A run that has ended is refused.</li>
-<li><strong><code>tasks/result</code></strong> waits until the run ends, then answers what <code>get_looprail_status</code> says, with <code>_meta.&#34;io.modelcontextprotocol/related-task&#34;</code>.</li>
+<li><strong><code>tasks/result</code></strong> waits until the run ends, then answers what <code>get_looprail_status</code> says, with <code>_meta.&#34;io.modelcontextprotocol/related-task&#34;</code>. A <code>notifications/cancelled</code> naming the request ends the wait, and the request gets no answer.</li>
 <li><strong><code>notifications/tasks/status</code></strong> comes once for each state a run enters.</li>
 </ul>
 <p>A run still starts with <code>start_looprail</code> or a looprail&#39;s tool and is answered with <code>provide_looprail_input</code>. The server does not take task-augmented <code>tools/call</code>.</p>
@@ -10320,14 +10320,14 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </tbody>
 </table></div>
 <p>The tools that report runs carry <code>_meta.ui.resourceUri</code>: <code>list_looprails</code> points to the runs app, and <code>start_looprail</code>, <code>resume_looprail</code>, <code>cancel_looprail</code>, <code>get_looprail_status</code>, <code>provide_looprail_input</code> and each looprail&#39;s tool point to the run app.</p>
-<p>The apps call the same tools, plus one only they see: <code>get_looprail_events</code> (<code>run_id</code>, <code>limit</code>), with <code>_meta.ui.visibility</code> <code>[&#34;app&#34;]</code>. The run view asks for the run every two seconds while it is live. An open app never keeps a run going after the server ends.</p>
+<p>The apps call the same tools, plus one only they see: <code>get_looprail_events</code> (<code>run_id</code>, <code>limit</code>), with <code>_meta.ui.visibility</code> <code>[&#34;app&#34;]</code>. The run view asks for the run every two seconds while it is live, and keeps the focus and caret of a field being typed in. An open app never keeps a run going after the server ends.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#mcp-resources"><span>Previous</span>Resources</a><a class="next" href="#protocol"><span>Next</span>The stdio protocol</a></nav>
 </section>
 <section id="protocol" data-title="The stdio protocol">
 <h2>The stdio protocol</h2>
 <p><code>looprail run --std</code> writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail&#39;s own messages go to stderr.</p>
-<p>A file that fails validation prints its errors on stderr, and stdout gets only <code>{&#34;event&#34;:&#34;done&#34;,&#34;exit&#34;:2}</code>. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with <code>stdin is closed</code>.</p>
+<p>A file that fails validation prints its errors on stderr, and stdout gets only the done line, <code>{&#34;event&#34;:&#34;done&#34;,&#34;exit&#34;:2,&#34;end&#34;:&#34;failed&#34;}</code>. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with <code>stdin is closed</code>.</p>
 <p>Answer a question by its id, or by the step&#39;s name when no question with that id is waiting. A line that is not a JSON object, or holds none of <code>inputs</code>, <code>continue</code> and <code>answer</code>, gets <code>bad input</code>.</p>
 <p>A run with an operator adds lines and nothing else: an <code>operator</code> event for each thing the operator does, and a failure&#39;s <code>question</code> sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.</p>
 
@@ -10692,7 +10692,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="event-done" data-kind="Event" data-name="done">
 <header><h3>done</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
-<p>Always the last line. exit is the run&#39;s exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong.</p>
+<p>Always the last line. exit is the run&#39;s exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
   &#34;changes&#34;: {
     &#34;added&#34;: 1231,
@@ -10700,10 +10700,11 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
     &#34;files_read&#34;: 42,
     &#34;removed&#34;: 123
   },
+  &#34;end&#34;: &#34;passed&#34;,
   &#34;event&#34;: &#34;done&#34;,
   &#34;exit&#34;: 0
 }</code></pre>
-<details class="fields"><summary>7 fields</summary>
+<details class="fields"><summary>8 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -10712,6 +10713,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>changes.files_edited</code></td><td>integer</td><td>Distinct files the run&#39;s agents edited. Left out when none.</td></tr>
 <tr><td><code>changes.files_read</code></td><td>integer</td><td>Distinct files the run&#39;s agents read.</td></tr>
 <tr><td><code>changes.removed</code></td><td>integer</td><td>Lines the run&#39;s edits removed.</td></tr>
+<tr><td><code>end</code></td><td>string</td><td>How the run ended: passed, failed (a person&#39;s stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers.</td></tr>
 <tr><td><code>event</code></td><td>string</td><td>Always done.</td></tr>
 <tr><td><code>exit</code></td><td>integer</td><td>The run&#39;s exit code.</td></tr>
 </tbody>

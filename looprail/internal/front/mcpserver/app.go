@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"strings"
@@ -50,7 +51,7 @@ func AppHTML(uri string) string {
 	return ""
 }
 
-func (c *extConn) readApp(_ string, params json.RawMessage) (any, error) {
+func (c *extConn) readApp(_ context.Context, _ string, params json.RawMessage) (any, error) {
 	uri := uriOf(params)
 	page := AppHTML(uri)
 	if page == "" {
@@ -107,7 +108,7 @@ func eventsToolJSON() map[string]any {
 	}
 }
 
-func (c *extConn) eventsCall(_ string, params json.RawMessage) (any, error) {
+func (c *extConn) eventsCall(_ context.Context, _ string, params json.RawMessage) (any, error) {
 	var p struct {
 		Arguments eventsIn `json:"arguments"`
 	}

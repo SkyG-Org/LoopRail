@@ -171,9 +171,17 @@ func (s *Supervisor) Changes(since uint64) ([]Change, uint64, <-chan struct{}) {
 	return slices.Clone(s.changes[i:]), s.seq, s.changed
 }
 
+// Changed returns a channel closed at the next change, without the change
+// log Changes copies.
+func (s *Supervisor) Changed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changed
+}
+
 // Discover finds the runs under RunsDir that left a checkpoint, and reports
-// them as interrupted, or as failed when their record says they ended. It
-// runs once; every other method calls it first.
+// them as their record says they ended: cancelled, interrupted, or failed.
+// It runs once; every other method calls it first.
 func (s *Supervisor) Discover() {
 	s.discover.Do(s.scan)
 }
@@ -202,13 +210,15 @@ func (s *Supervisor) scan() {
 		if !ok {
 			continue
 		}
-		state := Failed
-		if rundir.Interrupted(dir, st) {
-			state = Interrupted
-		}
+		state := discoveredState(dir, st)
 		r := newRun(e.Name(), dir, absIn(project, st.File))
 		r.project = project
 		r.looprail, r.state, r.started, r.finished, r.changes = st.Looprail, state, st.Started, st.Finished, st.Changes
+		r.exit, r.end = st.Exit, st.End
+		if state == Failed && st.Exit != nil {
+			r.errors = []string{fmt.Sprintf("looprail run exited %d before the server restarted", *st.Exit)}
+		}
+		r.note = fmt.Sprintf("found in %s when the server started; resume_looprail continues it", s.RunsDir())
 		r.discovered = true
 		r.reported = state
 		r.changed = st.Started
@@ -232,6 +242,19 @@ func (s *Supervisor) scan() {
 	if len(found) > 0 {
 		s.logf("found %d interrupted run(s) in %s", len(found), s.RunsDir())
 	}
+}
+
+// discoveredState is the state of a run found in dir with the record st:
+// interrupted when its process died before it finished, else as the record
+// says it ended, and failed for a record an older looprail wrote.
+func discoveredState(dir string, st rundir.State) State {
+	switch {
+	case rundir.Interrupted(dir, st) || st.End == rundir.EndInterrupted:
+		return Interrupted
+	case st.End == rundir.EndCancelled:
+		return Cancelled
+	}
+	return Failed
 }
 
 func (s *Supervisor) add(r *run) {
@@ -524,9 +547,9 @@ func (s *Supervisor) exited(r *run, p *proc, ps *os.ProcessState, waitErr error)
 	switch {
 	case exit == 0:
 		r.state = Passed
-	case p.cancelled:
+	case p.cancelled || r.end == rundir.EndCancelled:
 		r.state = Cancelled
-	case !r.sawDone && rundir.HasCheckpoint(r.dir):
+	case r.end == rundir.EndInterrupted || !r.sawDone && rundir.HasCheckpoint(r.dir):
 		r.state = Interrupted
 	default:
 		r.state = Failed
