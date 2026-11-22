@@ -13,6 +13,7 @@ use wave.nu *
 use scope.nu *
 use release.nu *
 use ci.nu *
+use parallel.nu *
 
 const looprail_dev = path self | path dirname
 
@@ -433,6 +434,32 @@ def "test worktree add makes an untracked branch from origin/main and reuses onl
   mkdir ($top | path join plain feature-q)
   assert error { do { cd $top; main worktree add feature/q plain } }
   rm --recursive --force $top $origin
+}
+
+def "test parallel cleanup removes a merged task worktree reached through a link" [] {
+  let top = repo | path expand
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let links = ^mktemp -d -t looprail-link.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  let link = $links | path join repo
+  ^ln -s $top $link
+  do { cd $link; main parallel plan '[{"task": "Add a", "category": "easy"}]' feat .worktrees } | ignore
+  let tasks = $top | path join .worktrees feat .tmp parallel tasks.json
+  assert equal (open --raw $tasks | from json | get dir) [($top | path join .worktrees feat--1)]
+  open --raw $tasks | from json | update dir {|t| $link | path join .worktrees $t.branch } | to json | save --raw --force $tasks
+  do { cd $link; main worktree add feat--1 .worktrees --base feat } | ignore
+  let task = $top | path join .worktrees feat--1
+  "a\n" | save ($task | path join a.txt)
+  ^git -C $task add a.txt
+  ^git -C $task commit -q -m "Add a"
+  let feat = $link | path join .worktrees feat
+  ^git -C $feat merge -q --no-ff --no-edit feat--1
+  do { cd $feat; main parallel cleanup } | ignore
+  assert not ($task | path exists)
+  assert ((^git -C $top branch --list feat--1 | str trim) | is-empty)
+  assert not ($tasks | path exists)
+  rm --recursive --force $top $origin $links
 }
 
 def "test sanitize-branch makes one folder name" [] {
@@ -917,6 +944,7 @@ def main [] {
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
     { name: "task blocked fails the gate with the coder note and task init clears it", run: { test task blocked fails the gate with the coder note and task init clears it } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
+    { name: "parallel cleanup removes a merged task worktree reached through a link", run: { test parallel cleanup removes a merged task worktree reached through a link } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }
     { name: "merge early merges main before the review only when asked and main moved", run: { test merge early merges main before the review only when asked and main moved } }

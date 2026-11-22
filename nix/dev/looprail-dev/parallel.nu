@@ -1,6 +1,6 @@
 # Tasks worked on at once, each in its own worktree, then merged in order into one branch.
 use shared.nu *
-use worktree.nu [add-worktree worktrees]
+use worktree.nu [add-worktree worktrees-at]
 
 # Commands for tasks worked on at once and merged into one branch.
 export def "main parallel" [] { help main parallel }
@@ -56,8 +56,8 @@ export def parse-tasks [tasks: string, branch: string, root: string] {
 # Make BRANCH's worktree, and plan a worktree and branch from it for each task.
 #
 # The worktree is ROOT/<sanitized BRANCH>, made from origin/main, or kept when
-# an earlier run made it. The tasks are saved, with their worktrees' absolute
-# paths, to its .tmp/parallel/tasks.json for `parallel merge`. Prints
+# an earlier run made it. The tasks are saved, with their worktrees' real
+# absolute paths, to its .tmp/parallel/tasks.json for `parallel merge`. Prints
 # {"worktree": <BRANCH's worktree>, "items": [{"id", "title", "task",
 # "category", "branch", "base", "worktrees_root", "worktree"}]}, in the order
 # the tasks merge.
@@ -70,7 +70,9 @@ export def "main parallel plan" [
   let worktree = add-worktree $branch $root "origin/main"
   let file = tasks-file ($worktree | path expand)
   mkdir ($file | path dirname)
-  $items | insert dir {|t| $t.worktree | path expand } | to json | save --raw --force $file
+  # ROOT exists now, so expanding it resolves its links to the real path git reports.
+  let real_root = $root | path expand
+  $items | insert dir {|t| $real_root | path join ($t.worktree | path basename) } | to json | save --raw --force $file
   { worktree: $worktree, items: $items } | to json --raw
 }
 
@@ -161,14 +163,14 @@ export def "main parallel merged" [] {
 # branch is deleted with git branch -d from this worktree, so nothing is forced.
 export def "main parallel cleanup" [] {
   let top = root
-  let found = worktrees
   for task in (load-tasks $top) {
     if (rev $top $task.branch) == null { continue }
     if not (merged-into-head $top $task.branch) {
       print --stderr $"($task.branch) is not merged; ($task.worktree) is kept."
       continue
     }
-    if ($found | where path == $task.dir | is-not-empty) { git-locked -C $top worktree remove $task.dir | ignore }
+    let found = worktrees-at $task.dir
+    if ($found | is-not-empty) { git-locked -C $top worktree remove $found.0.path | ignore }
     git-locked -C $top branch -d $task.branch | ignore
   }
   rm --force (tasks-file $top)
