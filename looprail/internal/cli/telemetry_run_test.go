@@ -1,22 +1,28 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
 )
@@ -271,6 +277,86 @@ run = ["test -f %s"]
 	wantFields(t, evs[1], map[string]any{"mode": "continue", "outcome": "passed", "exit": 0.0})
 }
 
+// TestRunEndOfAContinuedGate checks a continued run counts only its own
+// loops and rejects, while max_loops spans both.
+func TestRunEndOfAContinuedGate(t *testing.T) {
+	telemetryOn(t)
+	marker := filepath.Join(t.TempDir(), "ready")
+	wf := gateLooprail(t, "test -f "+marker, 1)
+	dir := filepath.Join(t.TempDir(), "run")
+	if code, _ := stdRun(t, "--dir", dir, wf, "{}"); code != 1 {
+		t.Fatalf("first run exit %d, want 1", code)
+	}
+	wantFields(t, runEnd(t), map[string]any{
+		"mode": "fresh", "outcome": "failed", "gate_rejects": 2.0, "loops_used": 1.0, "loops_exhausted": true,
+	})
+	os.WriteFile(marker, nil, 0o644)
+	if code, stderr := stdRun(t, "--continue", "--dir", dir, wf, "{}"); code != 0 {
+		t.Fatalf("continued run exit %d: %s", code, stderr)
+	}
+	evs := eventsNamed(queued(t), "run_end")
+	if len(evs) != 2 {
+		t.Fatalf("%d run_end events, want 2", len(evs))
+	}
+	wantFields(t, evs[1], map[string]any{
+		"mode": "continue", "outcome": "passed", "gate_rejects": 0.0, "loops_used": 0.0, "loops_exhausted": false,
+	})
+}
+
+// TestRunEndOfAnAheadGateThatRanOut checks a gate whose rejection goes
+// ahead, and runs out of loops, leaves a run that passes with no
+// loops_exhausted.
+func TestRunEndOfAnAheadGateThatRanOut(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "ahead"
+
+[[step.check]]
+kind = "shell-gate"
+description = "Always rejects."
+run = ["false"]
+accept_exit = [0]
+on_fail = "fix"
+max_loops = 1
+
+[[step.fix]]
+kind = "shell"
+description = "Passes."
+needs = ["check"]
+run = ["true"]
+`)
+	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	wantFields(t, runEnd(t), map[string]any{
+		"outcome": "passed", "gate_rejects": 2.0, "loops_used": 1.0, "loops_exhausted": false,
+	})
+}
+
+// TestRunEndOfAPersonsStop checks a run a person stopped is cancelled, with
+// no failed_kind and no step_failed.
+func TestRunEndOfAPersonsStop(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, e2eLooprail)
+	inputs, _ := json.Marshal(map[string]any{"title": "x", "work": t.TempDir()})
+	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, string(inputs))
+	s.want(s.until(), map[string]any{"event": "question", "step": "approve"})
+	s.send(`{"answer":"approve","text":"stop"}`)
+	if code := s.exit(); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	ev := runEnd(t)
+	wantFields(t, ev, map[string]any{"outcome": "cancelled", "exit": 1.0, "loops_exhausted": false})
+	if _, ok := ev["failed_kind"]; ok {
+		t.Errorf("a stopped run has failed_kind: %v", ev)
+	}
+	if errs := eventsNamed(queued(t), "error"); len(errs) != 0 {
+		t.Errorf("a stopped run queued errors: %v", errs)
+	}
+}
+
 func TestRunEndOfAnInvalidFile(t *testing.T) {
 	telemetryOn(t)
 	wf := writeLooprail(t, `
@@ -321,6 +407,135 @@ func TestRunErrorsOfBadArguments(t *testing.T) {
 	want := []string{"invalid_invocation run", "invalid_invocation run", "invalid_invocation status", "run_dir_unreadable status"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("errors %q, want %q", got, want)
+	}
+}
+
+func TestRunErrorsOfAMissingFile(t *testing.T) {
+	telemetryOn(t)
+	if code, _ := stdRun(t, filepath.Join(t.TempDir(), "zebra.toml"), "{}"); code != 2 {
+		t.Fatalf("exit %d, want 2", code)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
+	errs := eventsNamed(queued(t), "error")
+	if len(errs) != 1 {
+		t.Fatalf("errors %v, want one invalid_invocation", errs)
+	}
+	wantFields(t, errs[0], map[string]any{"class": "invalid_invocation", "where": "run"})
+	noContent(t, "zebra")
+}
+
+func TestRunErrorsOfInputsThatNeverCame(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, tinyLooprail)
+	if code, _ := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf); code != 2 {
+		t.Fatalf("exit %d, want 2", code)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
+	errs := eventsNamed(queued(t), "error")
+	if len(errs) != 1 {
+		t.Fatalf("errors %v, want one invalid_invocation", errs)
+	}
+	wantFields(t, errs[0], map[string]any{"class": "invalid_invocation", "where": "run"})
+}
+
+func TestRunCancelledAtTheInputsIsNoError(t *testing.T) {
+	telemetryOn(t)
+	wf := writeLooprail(t, tinyLooprail)
+	ctx, cancel := context.WithCancel(context.Background())
+	s := startCtx(t, ctx, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	s.want(s.until(), map[string]any{"event": "inputs"})
+	cancel()
+	if code := s.exit(); code != 2 {
+		t.Fatalf("exit %d, want 2", code)
+	}
+	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
+	if errs := eventsNamed(queued(t), "error"); len(errs) != 0 {
+		t.Errorf("a cancelled run queued errors: %v", errs)
+	}
+}
+
+// TestRunEndOfASIGTERMedSupervisedRun sends SIGTERM to a run an MCP server
+// would have started, as its own process, and checks it is interrupted, not
+// cancelled. It runs a few times, since the flag once raced the cancel.
+func TestRunEndOfASIGTERMedSupervisedRun(t *testing.T) {
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "waits"
+
+[[step.ask]]
+kind = "human"
+description = "Waits for a person."
+ask = "Go on?"
+`)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			telemetryOn(t)
+			cmd := exec.Command(self, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
+			cmd.Env = append(os.Environ(), asCLIEnv+"=1", supervisor.EnvKillAfter+"=1h")
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stdin.Close()
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stderr lockedBuffer
+			cmd.Stderr = &stderr
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			asked := make(chan bool, 1)
+			go func() {
+				sc := bufio.NewScanner(stdout)
+				for sc.Scan() {
+					if strings.Contains(sc.Text(), `"event":"question"`) {
+						asked <- true
+						io.Copy(io.Discard, stdout)
+						return
+					}
+				}
+				asked <- false
+			}()
+			ended := make(chan struct{})
+			go func() {
+				select {
+				case <-ended:
+				case <-time.After(30 * time.Second):
+					cmd.Process.Kill()
+				}
+			}()
+			defer close(ended)
+			if !<-asked {
+				cmd.Wait()
+				t.Fatalf("the run asked nothing: %s", stderr.String())
+			}
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Wait(); err == nil {
+				t.Fatalf("the run exited 0 after SIGTERM: %s", stderr.String())
+			}
+			wantFields(t, runEnd(t), map[string]any{"outcome": "interrupted"})
+		})
+	}
+}
+
+// TestStdRunPrintsNoNotice checks run --std never prints the notice, even
+// when its stderr is a terminal.
+func TestStdRunPrintsNoNotice(t *testing.T) {
+	telemetryOn(t)
+	telemetry.SetTerminalForTest(func(io.Writer) bool { return true })
+	wf := writeLooprail(t, tinyLooprail)
+	code, _, stderr := runCLI(t, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, `{"word":"w"}`)
+	if code != 0 || strings.Contains(stderr, telemetry.NoticeText()) {
+		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
 }
 
@@ -416,6 +631,54 @@ func TestRunOutcome(t *testing.T) {
 		tel := &runTelemetry{report: c.report}
 		if got := tel.outcome(c.ctx, c.code); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestRunEndClassification(t *testing.T) {
+	one := spec.Int(1)
+	file := &spec.File{Steps: []*spec.Step{
+		{Name: "gate", Kind: spec.KindShellGate, OnFail: "work", MaxLoops: &one},
+		{Name: "work", Kind: spec.KindShell},
+		{Name: "ask", Kind: spec.KindHuman},
+	}}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	now := time.Now()
+	work := engine.StepState{Name: "work", Kind: spec.KindShell, Status: engine.Passed, Finished: &now}
+	for _, c := range []struct {
+		name   string
+		ctx    context.Context
+		report flow.Report
+		code   int
+		want   telemetry.RunEndEvent
+	}{
+		{"a person's stop", context.Background(), flow.Report{Ran: true, Stopped: true, Steps: []engine.StepState{
+			work, {Name: "ask", Kind: spec.KindHuman, Status: engine.Failed, Finished: &now},
+		}}, 1, telemetry.RunEndEvent{Outcome: telemetry.OutcomeCancelled}},
+		{"a signal mid-gate", cancelled, flow.Report{Ran: true, Steps: []engine.StepState{
+			work, {Name: "gate", Kind: spec.KindShellGate, Status: engine.Failed, Returns: 1, Rejections: 1},
+		}}, 1, telemetry.RunEndEvent{Outcome: telemetry.OutcomeCancelled, GateRejects: 1, LoopsUsed: 1}},
+		{"a gate rejected at its cap", context.Background(), flow.Report{Ran: true, Steps: []engine.StepState{
+			work, {Name: "gate", Kind: spec.KindShellGate, Status: engine.Failed, Outcome: engine.Rejected, Returns: 1, Rejections: 2},
+		}}, 1, telemetry.RunEndEvent{Outcome: telemetry.OutcomeFailed, FailedKind: spec.KindShellGate, GateRejects: 2, LoopsUsed: 1, LoopsExhausted: true}},
+		{"an ahead gate at its cap", context.Background(), flow.Report{Ran: true, Steps: []engine.StepState{
+			work, {Name: "gate", Kind: spec.KindShellGate, Status: engine.Passed, Outcome: engine.Rejected, Returns: 1, Rejections: 2},
+		}}, 0, telemetry.RunEndEvent{Outcome: telemetry.OutcomePassed, GateRejects: 2, LoopsUsed: 1}},
+		{"a gate that crashed at its cap", context.Background(), flow.Report{Ran: true, Steps: []engine.StepState{
+			work, {Name: "gate", Kind: spec.KindShellGate, Status: engine.Failed, Returns: 1},
+		}}, 1, telemetry.RunEndEvent{Outcome: telemetry.OutcomeFailed, FailedKind: spec.KindShellGate, LoopsUsed: 1}},
+		{"a continued run", context.Background(), flow.Report{Ran: true, Continued: true, Before: map[string]int{"gate": 1}, Steps: []engine.StepState{
+			work, {Name: "gate", Kind: spec.KindShellGate, Status: engine.Passed, Accepted: true, Returns: 1},
+		}}, 0, telemetry.RunEndEvent{Outcome: telemetry.OutcomePassed, Mode: telemetry.ModeContinue}},
+	} {
+		tel := &runTelemetry{file: file, report: c.report}
+		got := tel.runEnd(c.ctx, c.code)
+		want := c.want
+		want.Mode = cmp.Or(want.Mode, telemetry.ModeFresh)
+		want.Exit, want.Ms, want.Steps = c.code, got.Ms, got.Steps
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, want)
 		}
 	}
 }

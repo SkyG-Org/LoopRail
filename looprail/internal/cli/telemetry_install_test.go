@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -177,4 +179,59 @@ func TestDoctorKeepsOutputWithTelemetry(t *testing.T) {
 	if events := telemetrytest.Queued(t); len(events) != 0 {
 		t.Errorf("doctor queued %v", events)
 	}
+}
+
+// TestDoctorPrintsTheNoticeOnceOnATerminal checks doctor prints the notice
+// on a terminal once per install, never with --json, and never when
+// telemetry is off.
+func TestDoctorPrintsTheNoticeOnceOnATerminal(t *testing.T) {
+	doctor := func(args ...string) string {
+		var out, errOut lockedBuffer
+		doctorCmd(context.Background(), args, &out, &errOut)
+		return errOut.String()
+	}
+	fresh := func(t *testing.T) string {
+		telemetrytest.On(t)
+		telemetry.SetTerminalForTest(func(io.Writer) bool { return true })
+		t.Setenv("PATH", t.TempDir())
+		t.Chdir(t.TempDir())
+		dir, err := telemetry.Dir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(dir, "config.json")
+	}
+	t.Run("once", func(t *testing.T) {
+		config := fresh(t)
+		if got := doctor(); got != telemetry.NoticeText() {
+			t.Errorf("first doctor stderr %q, want the notice", got)
+		}
+		if got := doctor(); got != "" {
+			t.Errorf("second doctor stderr %q, want nothing", got)
+		}
+		data, err := os.ReadFile(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg map[string]any
+		if err := json.Unmarshal(data, &cfg); err != nil || cfg["notice_shown"] != true {
+			t.Errorf("config.json %s, want notice_shown true", data)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		fresh(t)
+		if got := doctor("--json"); got != "" {
+			t.Errorf("doctor --json stderr %q, want nothing", got)
+		}
+	})
+	t.Run("off", func(t *testing.T) {
+		config := fresh(t)
+		t.Setenv(telemetry.EnvTelemetry, "off")
+		if got := doctor(); got != "" {
+			t.Errorf("doctor with telemetry off stderr %q, want nothing", got)
+		}
+		if _, err := os.Stat(config); !os.IsNotExist(err) {
+			t.Errorf("telemetry off wrote %s: %v", config, err)
+		}
+	})
 }

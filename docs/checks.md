@@ -29,7 +29,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
-| `web`         | `TestV2*` and `TestClassicPageIsUnchanged` in `internal/front/render`, `TestRenderV2*` in `internal/cli`: the `render --v2` scripts parse (`tsc`), the page draws no graph, the page's links land, the page works in headless Chromium (Line view, Setup view, step details, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, and the run bar's Pause, Resume and Kill), Setup never shows a key's value, and the classic page and the classic live page are byte for byte their goldens |
+| `web`         | `TestV2*` and `TestClassicPageIsUnchanged` in `internal/front/render`, `TestRenderV2*` in `internal/cli`: the `render --v2` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/v2-globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, and the run bar's Pause, Resume and Kill), Setup never shows a key's value, and the classic page and the classic live page are byte for byte their goldens. `LOOPRAIL_UPDATE_GOLDEN=1` rewrites the goldens, for review |
 | `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check and the implement loop's `task blocked` gate |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
@@ -89,11 +89,12 @@ They use your own environment and configuration, so the `acp` check leaves them 
 
 `looprail/internal/agent/httpagent/contract_test.go` checks what the HTTP client sends to a chat completions server and reads back, against an `httptest` server using the replies in `testdata/`. These tests always run and need no daemon or API key.
 
-- `TestOllamaContract`: a request goes to `POST {endpoint}/chat/completions` with `model` and `messages` and no `Authorization`.
-- `TestOllamaDefaultsToTheLocalDaemon`: the default endpoint is `http://127.0.0.1:11434/v1`.
-- `TestOpenAICompatibleContract`: the same for `openai-compatible`, plus `Authorization: Bearer` with the key from `auth_env`.
+- `TestContractReadsEachFixture`: each reply in `testdata/`, from ollama, OpenAI, OpenRouter and Command Code, is read for its text and its usage, a refusal is an error, and a cut-off reply is not. Each request goes to `POST {endpoint}/chat/completions` with only `model` and `messages`, and `Authorization: Bearer` only when the provider has a key.
+- `TestContractSendsTheConversation`: a second turn sends the first one back, the reply as it came.
+- `TestEachProviderHasItsDefaults`: each provider's default endpoint and key variable.
+- `TestEachProviderPostsToItsHost`, in `httpagent_test.go`, posts through a fake transport to each provider's default host.
 
-Both clients read `choices[0].message.content`.
+Every client reads `choices[0].message.content`. The Command Code reply is written from its docs, not recorded.
 
 `TestLiveOllama` (in `live_test.go`) asks the ollama at `OLLAMA_HOST`, or `127.0.0.1:11434`, for its tags, then asks its models of 4 GiB or less, smallest first, for `{}`.
 
@@ -102,7 +103,14 @@ Both clients read `choices[0].message.content`.
 - Any other error from `/v1/chat/completions` fails it, which means ollama changed the API.
 - `go test -short` skips it. With `LOOPRAIL_HARNESS_TESTS=1`, every other skip is a failure.
 
-Nothing calls api.openai.com or OpenRouter.
+Nothing calls api.openai.com, OpenRouter or Command Code.
+
+## goinfer generation tests
+
+`TestGoinfer*` in `looprail/internal/agent/localagent/goinfer_test.go` load the GGUF file `LOOPRAIL_TEST_GOINFER_MODEL` names, such as `qwen2.5-0.5b-instruct-q4_k_m.gguf`, and generate with it.
+
+- They skip without the variable or the file, or fail when `LOOPRAIL_HARNESS_TESTS=1` is set.
+- One holds a reply to a JSON schema with an enum, which exercises goinfer's grammar.
 
 ## System One live tests
 
@@ -118,7 +126,7 @@ Nothing calls api.openai.com or OpenRouter.
 `.github/workflows/contract-tests.yml` runs the contract tests.
 
 - Weekly, or by hand with `gh workflow run contract-tests`. Never on a push or pull request.
-- Each job installs a tool's latest release, deliberately unpinned.
+- Each job installs a tool's latest release, deliberately unpinned. The `goinfer` job installs nothing: goinfer is a module of looprail.
 - It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
 
 | Job      | Installs                                                        | Runs                                                               |
@@ -129,6 +137,7 @@ Nothing calls api.openai.com or OpenRouter.
 | `goose`  | `goose-cli` from nixpkgs-unstable                               | `TestACPContractGoose`                                             |
 | `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm           | `TestACPContractPi`                                                |
 | `ollama` | `ollama` from nixpkgs-unstable, serving `qwen2.5:0.5b` it pulls | the `internal/agent/httpagent` tests matching `Contract` or `Live` |
+| `goinfer` | nothing; it fetches Qwen2.5-0.5B-Instruct's Q4_K_M GGUF, pinned by revision and sha256, and caches it | the `internal/agent/localagent` tests matching `Goinfer` |
 
 - The jobs need no API keys.
 - A failed job opens the issue `Contract test failed: <tool>` with the end of its log, or comments on it if it is already open.

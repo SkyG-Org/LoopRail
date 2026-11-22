@@ -227,7 +227,7 @@
 {{- end }}
 {{- end }}
 {{- define "card" }}
-<article class="card {{ .Class }}" id="{{ .ID }}"{{ with .Path }} data-path="{{ . }}"{{ end }} data-order="{{ .Order }}"{{ with .Reads }} data-refs="{{ range . }}{{ .Ref }} {{ end }}"{{ end }}>
+<article class="card {{ .Class }}" id="{{ .ID }}"{{ with .Path }} data-path="{{ . }}"{{ end }}>
 <nav class="crumbs" aria-label="Looprails this step sits in">
 {{- range $i, $c := .Crumbs }}{{ if $i }}<span class="sep" aria-hidden="true">&rsaquo;</span>{{ end }}<a href="#{{ $c.ID }}">{{ $c.Name }}</a>{{ end -}}
 </nav>

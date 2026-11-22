@@ -40,9 +40,10 @@ type ItemState struct {
 // usage or rate limit. It is not a crash, so on_fail does not loop on it.
 const Limited = "limited"
 
-// Rejected is the outcome of a gate whose on_fail names a step downstream
-// of it, when its verdict or exit was not accepted. The gate counts as
-// passed, with accepted false, so that step and those before it run.
+// Rejected is the outcome of a gate whose verdict or exit was not accepted,
+// which tells it apart from a gate that crashed. A gate whose on_fail names
+// a step downstream of it then counts as passed, with accepted false, so
+// that step and those before it run.
 const Rejected = "rejected"
 
 // StepState is the engine's record of one step. It is what the todo shows.
@@ -66,6 +67,10 @@ type StepState struct {
 	Usage any `json:"usage,omitempty"`
 	// Returns counts how often on_fail sent this step back.
 	Returns int `json:"returns,omitempty"`
+	// Rejections counts how often this gate's verdict or exit was not
+	// accepted in this invocation: a continued run starts it at zero, and a
+	// gate that crashed adds none.
+	Rejections int `json:"-"`
 	// Failover says how a failure was handled when on_fail did not apply.
 	Failover string `json:"failover,omitempty"`
 	// Retry counts the times a person answered a failure of the step's

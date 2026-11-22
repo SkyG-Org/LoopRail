@@ -2,15 +2,12 @@ package render
 
 import (
 	"bytes"
-	"flag"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
-
-var update = flag.Bool("update", false, "rewrite the golden pages in testdata")
 
 // fixtures is the folder of looprails the golden pages and the v2 tests
 // draw: every step kind, a clean split, two on_fail edges and a looprail
@@ -41,7 +38,7 @@ func fixtureEntries(t *testing.T) []Entry {
 func golden(t *testing.T, name string, page []byte) {
 	t.Helper()
 	path := filepath.Join("testdata", name)
-	if *update {
+	if os.Getenv("LOOPRAIL_UPDATE_GOLDEN") != "" {
 		if err := os.WriteFile(path, page, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +48,7 @@ func golden(t *testing.T, name string, page []byte) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(page, want) {
-		t.Errorf("the page differs from %s; run go test -run %s -update and review the change", path, t.Name())
+		t.Errorf("the page differs from %s; run LOOPRAIL_UPDATE_GOLDEN=1 go test -run %s and review the change", path, t.Name())
 	}
 }
 

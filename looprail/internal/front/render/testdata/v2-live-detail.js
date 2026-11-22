@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   { name: 'docs[1]/stale', path: 'docs/stale', kind: 'decision-model', status: 'running', started: ago(4) }];
  const long = 'b'.repeat(300);
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship', inputs: { '': { task: 'Add a button', branch: long }, 'docs[0]/': { change: 'the readme' }, 'docs[1]/': { change: 'the guide' } } },
-  steps: [code, lint, vet, join, review, notify].concat(stale), requests: [], limits: {} });
+  steps: [code, lint, vet, join, review, notify, ...stale], requests: [], limits: {} });
 
  // Under the open stop of the Line view: state, time and lines, a decision
  // told apart from output, and a live line that closes nothing.

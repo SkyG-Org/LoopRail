@@ -475,6 +475,7 @@ func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front fr
 func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front frontend, stderr, output io.Writer, ran *runFolder, tel *runTelemetry) int {
 	data, src, err := opts.readLooprail(stdin)
 	if err != nil {
+		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -508,6 +509,7 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 	}
 	if b, ok := front.(beginner); ok {
 		if err := b.Begin(f, "."); err != nil {
+			tel.fail(telemetry.ClassOther)
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
@@ -527,6 +529,9 @@ func runFile(ctx context.Context, opts runOptions, stdin io.Reader, front fronte
 	}
 	static, err := collectInputs(ctx, f, given, front)
 	if err != nil {
+		if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+			tel.fail(telemetry.ClassInvalidInvocation)
+		}
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}

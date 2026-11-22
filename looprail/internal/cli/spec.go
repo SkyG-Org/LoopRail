@@ -34,7 +34,8 @@ func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
 		*page = "all"
 		out, err = lrinfo.SpecAll()
 	case len(pos) == 1:
-		*page = specdoc.PageName(pos[0])
+		// The page is named only once it is found, so a typed word is never recorded.
+		*page = "unknown"
 		out, err = lrinfo.SpecPageText(pos[0])
 	default:
 		*page = specdoc.IndexName
@@ -42,13 +43,15 @@ func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
 	}
 	var noPage specdoc.NoPageError
 	if errors.As(err, &noPage) {
-		*page = "unknown"
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 1
+	}
+	if len(pos) == 1 {
+		*page = specdoc.PageName(pos[0])
 	}
 	if _, err := stdout.Write(out); err != nil {
 		return 1

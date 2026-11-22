@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 )
 
@@ -18,8 +22,10 @@ type chatServer struct {
 	messages [][]map[string]string
 }
 
-// serveChat answers every chat completion with reply.
-func serveChat(t *testing.T, reply string) *chatServer {
+// serveChat answers the i-th chat completion with replies[i], and every one
+// after the last with the last. Each reply reports 3 prompt tokens, 1 of
+// them cached, and 2 completion tokens.
+func serveChat(t *testing.T, replies ...string) *chatServer {
 	t.Helper()
 	c := &chatServer{}
 	c.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,11 +38,12 @@ func serveChat(t *testing.T, reply string) *chatServer {
 			return
 		}
 		c.mu.Lock()
+		n := len(c.messages)
 		c.messages = append(c.messages, body.Messages)
 		c.mu.Unlock()
-		content, _ := json.Marshal(reply)
+		content, _ := json.Marshal(replies[min(n, len(replies)-1)])
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"id":"c","object":"chat.completion","created":1,"model":"qwen3","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":%s}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`, content)
+		fmt.Fprintf(w, `{"id":"c","object":"chat.completion","created":1,"model":"qwen3","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":%s}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5,"prompt_tokens_details":{"cached_tokens":1}}}`, content)
 	}))
 	t.Cleanup(c.Close)
 	return c
@@ -88,12 +95,107 @@ message = { type = "string", description = "The message." }
 func TestAMissingAuthEnvFailsTheStepWithItsName(t *testing.T) {
 	c := serveChat(t, `{"message":"done"}`)
 	t.Setenv("LOOPRAIL_TEST_OLLAMA_KEY", "")
-	r := runAgents(t, fmt.Sprintf(ollamaCoder, c.URL+"/v1")+`auth_env = "LOOPRAIL_TEST_OLLAMA_KEY"
-`+namedCode, nil)
-	if st := r.st.get("code"); r.code == 0 || st.Status == engine.Passed || !strings.Contains(st.Error, "LOOPRAIL_TEST_OLLAMA_KEY") {
-		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	t.Setenv("COMMAND_CODE_API_KEY", "")
+	for _, tc := range []struct{ name, row, want string }{
+		{"ollama", fmt.Sprintf(ollamaCoder, c.URL+"/v1") + "auth_env = \"LOOPRAIL_TEST_OLLAMA_KEY\"\n", "ollama: auth_env LOOPRAIL_TEST_OLLAMA_KEY is not set"},
+		{"commandcode", strings.Replace(fmt.Sprintf(ollamaCoder, c.URL+"/v1"), `provider = "ollama"`, `provider = "commandcode"`, 1), "commandcode: auth_env COMMAND_CODE_API_KEY is not set"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runAgents(t, tc.row+namedCode, nil)
+			if st := r.st.get("code"); r.code == 0 || st.Status == engine.Passed || !strings.Contains(st.Error, tc.want) {
+				t.Fatalf("exit %d, %+v, want an error with %q\n%s", r.code, st, tc.want, r.output)
+			}
+		})
 	}
 	if len(c.requests()) != 0 {
-		t.Error("the step sent a request without its key")
+		t.Error("a step sent a request without its key")
+	}
+}
+
+func TestAnOllamaRowTakesNoConfig(t *testing.T) {
+	c := serveChat(t, `{"message":"done"}`)
+	r := runAgents(t, fmt.Sprintf(ollamaCoder, c.URL+"/v1")+`config = { temp = 0.1, effort = "high" }
+`+namedCode, nil)
+	want := "provider ollama takes no config, but has effort, temp"
+	if st := r.st.get("code"); r.code == 0 || st.Status == engine.Passed || !strings.Contains(st.Error, want) {
+		t.Fatalf("exit %d, %+v, want an error with %q\n%s", r.code, st, want, r.output)
+	}
+	if n := len(c.requests()); n != 0 {
+		t.Errorf("a row with config sent %d requests", n)
+	}
+}
+
+func TestAnHTTPTurnsUsageIsRecorded(t *testing.T) {
+	c := serveChat(t, `{"message":"done"}`)
+	r := runAgents(t, fmt.Sprintf(ollamaCoder, c.URL+"/v1")+namedCode, nil)
+	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	b, err := os.ReadFile(filepath.Join(r.runDir, "steps", "code", "1", "usage.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got harness.Usage
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("usage.json: %v\n%s", err, b)
+	}
+	// The fake reports 3 prompt tokens, 1 of them cached, and 2 completion
+	// tokens.
+	if want := (harness.Usage{InputTokens: 2, OutputTokens: 2, CachedRead: 1, TotalTokens: 5}); got != want {
+		t.Errorf("usage %+v, want %+v", got, want)
+	}
+}
+
+// failThenPass is the replies of a step whose first try never ends with its
+// JSON: the try and its JSON fixes, the summary of its failure, then the
+// next try's answer.
+func failThenPass() []string {
+	return append(slices.Repeat([]string{"not json"}, 1+jsonFixes), "The agent never wrote the JSON.", `{"message":"second try"}`)
+}
+
+func TestAnHTTPStepTakesTheRetry(t *testing.T) {
+	c := serveChat(t, failThenPass()...)
+	r := runAgentsAnswering(t, fmt.Sprintf(ollamaCoder, c.URL+"/v1")+namedCode, nil, "retry|End with the message field.")
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Retry != 1 {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	reqs := c.requests()
+	if len(reqs) != len(failThenPass()) {
+		t.Fatalf("%d requests, want the try, %d fixes, the summary and the retry", len(reqs), jsonFixes)
+	}
+	// The run's session keeps every turn: each request before the last adds
+	// a user and an assistant message to the conversation.
+	last := reqs[len(reqs)-1]
+	if len(last) != 2*len(reqs)-1 {
+		t.Fatalf("the retry sent %d messages, want the %d turns before it and its own", len(last), len(reqs)-1)
+	}
+	if last[1]["role"] != "assistant" || last[1]["content"] != "not json" {
+		t.Errorf("the retry's conversation does not hold the first reply: %v", last[1])
+	}
+	if text := last[len(last)-1]["content"]; !strings.Contains(text, failedMarker) || !strings.Contains(text, "A person reviewed the failure and says: End with the message field.") {
+		t.Errorf("the retry's prompt:\n%s", text)
+	}
+}
+
+func TestAnHTTPRowFailsOverToANewSession(t *testing.T) {
+	c := serveChat(t, append(slices.Repeat([]string{"not json"}, 1+jsonFixes), `{"message":"second try"}`)...)
+	step := strings.Replace(namedCode, `brief = "brief.md"`, "brief = \"brief.md\"\nfailover = \"agent\"", 1)
+	r := runAgents(t, fmt.Sprintf(ollamaCoder, c.URL+"/v1")+step, nil)
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Failover == "" {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	reqs := c.requests()
+	// A failover asks the old session for no summary.
+	if len(reqs) != 1+jsonFixes+1 {
+		t.Fatalf("%d requests, want the try, its %d fixes and the failover", len(reqs), jsonFixes)
+	}
+	last := reqs[len(reqs)-1]
+	if len(last) != 1 || !strings.Contains(last[0]["content"], failedMarker) {
+		t.Errorf("the failover did not start a new conversation: %v", last)
+	}
+	if prev := reqs[len(reqs)-2]; strings.Contains(prev[len(prev)-1]["content"], failedMarker) {
+		t.Errorf("the failure went to the old session: %v", prev)
 	}
 }
