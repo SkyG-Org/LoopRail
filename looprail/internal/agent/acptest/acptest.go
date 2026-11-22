@@ -71,6 +71,7 @@ type options struct {
 	limit         bool
 	errMsg        string
 	errKind       string
+	errOn         string
 	crash         bool
 	prompts       string
 	replies       string
@@ -214,6 +215,7 @@ func serve(args []string) int {
 	fs.BoolVar(&opt.limit, "limit", false, "refuse the prompt with a usage limit")
 	fs.StringVar(&opt.errMsg, "error", "", "fail the prompt with this error message")
 	fs.StringVar(&opt.errKind, "error-kind", "", "the errorKind in the error's data, as claude-agent-acp sends")
+	fs.StringVar(&opt.errOn, "error-on", "", "fail with -error only a prompt that holds this text, answering the others")
 	fs.BoolVar(&opt.crash, "crash", false, "exit during the prompt")
 	fs.StringVar(&opt.prompts, "prompts", "", "append each prompt to this file")
 	fs.StringVar(&opt.replies, "replies", "", "the final message of each call in turn, split by ReplySeparator; the last one repeats")
@@ -430,7 +432,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		os.Exit(3)
 	case a.opt.limit:
 		return acp.PromptResponse{}, &acp.RequestError{Code: -32603, Message: "Internal error: You've hit your limit · resets 5pm (UTC)"}
-	case a.opt.errMsg != "" || a.opt.errKind != "":
+	case (a.opt.errMsg != "" || a.opt.errKind != "") && strings.Contains(text, a.opt.errOn):
 		re := &acp.RequestError{Code: -32603, Message: "Internal error: " + a.opt.errMsg}
 		if a.opt.errKind != "" {
 			re.Data = map[string]any{"errorKind": a.opt.errKind}
