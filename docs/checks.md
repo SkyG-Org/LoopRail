@@ -77,11 +77,11 @@ They use your own environment and configuration, so the `acp` check leaves them 
 
 `looprail/internal/install/pi` tests the pi extension that `looprail install` writes, with the `node`, `tsc` and `pi` that `nix develop` provides.
 
-| Test                            | What it checks                                                                                                                           | Needs       |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `TestExtensionTypeChecks`       | `index.ts` type-checks against the declarations of the `pi` on PATH                                                                      | `tsc`, `pi` |
-| `TestOpenQuestion*`, `TestLog*` | the log readers, cut out of `index.ts`                                                                                                   | `node`      |
-| `TestExtensionStateLogic`       | the whole extension against a stub pi, with its own clock: first look, end, question, resume, cancel, a question an hour old, two copies | `node`      |
+| Test                            | What it checks                                                                                                                                               | Needs       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `TestExtensionTypeChecks`       | `index.ts` type-checks against the declarations of the `pi` on PATH                                                                                          | `tsc`, `pi` |
+| `TestOpenQuestion*`, `TestLog*` | the log readers, cut out of `index.ts`                                                                                                                       | `node`      |
+| `TestExtensionStateLogic`       | the whole extension against a stub pi, with its own clock: first look, end, question, resume, cancel, a question an hour old, two copies, a load thrown away | `node`      |
 
 - A missing tool skips the test, or fails it when `CI` is set.
 
