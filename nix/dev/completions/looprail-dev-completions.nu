@@ -71,6 +71,13 @@ export extern "looprail-dev merge broken" [
   conflicted: bool
 ]
 export extern "looprail-dev merge commit" []
+export extern "looprail-dev merge early" [
+  message?: string
+]
+export extern "looprail-dev merge settle" [
+  message: string
+  conflicted: bool
+]
 export extern "looprail-dev branch" []
 export extern "looprail-dev branch update-main" []
 export extern "looprail-dev branch commit" [

@@ -7,11 +7,16 @@ description = "Takes one GitHub issue from a worktree through the code loop, a d
 #   looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
 # The branch is <type>/<issue>/<slug> (bug or chore from the labels, feature
 # otherwise; the slug from the title) and the worktree <worktrees_root>/<the
-# branch as one folder name>. The code loop's change is committed and pushed,
-# and the draft pull request opens on it (a run that goes again keeps the one
-# it opened). Then docs-sync updates the docs for everything the branch changed
-# since its merge-base with origin/main, in a commit of its own. The pull request merges with a merge commit once
-# merge-main passes, closing it and, through "Closes #<issue>", the issue, and
+# branch as one folder name>. The code loop merges origin/main into the
+# branch once implement passes and before its review, when main moved, so
+# conflicts with tickets merged meanwhile go back to the coder in the same
+# loop and the one review sees the merged code. The code loop's change is
+# committed and pushed, and the draft pull request opens on it (a run that
+# goes again keeps the one it opened). Then docs-sync updates the docs for
+# everything the branch changed since its merge-base with origin/main, in a
+# commit of its own. merge-main then catches a move of main during the review
+# or the docs sync, and normally finds nothing to do. The pull request merges
+# with a merge commit once merge-main passes, closing it and, through "Closes #<issue>", the issue, and
 # the branch is then deleted on origin. Every finding the reviews left
 # (must_fix left unfixed, optional_fix and ignore) goes into one follow-up issue,
 # by category, before the worktree is removed. GitHub CI is not waited on. A merge
@@ -46,7 +51,7 @@ issue = { type = "int", description = "The issue's number." }
 title = { type = "string", description = "The issue's title.", min_length = 1 }
 branch = { type = "string", description = "The branch of the change.", min_length = 1 }
 worktree = { type = "string", description = "The worktree's folder, relative to the main checkout.", min_length = 1 }
-items = { type = "list", description = "One item with the branch, the worktrees root, the worktree, the task and an empty against, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" }, against = { type = "string" } } }
+items = { type = "list", description = "One item with the branch, the worktrees root, the worktree, the task, an empty against and merge_main, the commit message for the work, which the looprail steps take as inputs.", items = { branch = { type = "string" }, worktrees_root = { type = "string" }, worktree = { type = "string" }, task = { type = "string" }, against = { type = "string" }, merge_main = { type = "string" } } }
 
 [[step.main]]
 kind = "shell"
@@ -62,14 +67,14 @@ looprail = ".agents/looprails/worktree.toml"
 
 [[step.code]]
 kind = "looprail"
-description = "The code loop implements the issue until the checks and the review pass."
+description = "The code loop implements the issue, merges origin/main in when main moved, and reviews the merged code, until the checks and the review pass."
 needs = ["setup"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/code.toml"
 
 [[step.commit]]
 kind = "shell"
-description = "Commits what the code loop changed and pushes the branch."
+description = "Commits what the code loop left uncommitted and pushes the branch."
 needs = ["code"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev branch commit {{ steps.ticket.outputs.title }} --issue {{ inputs.issue }} --push"]
@@ -100,7 +105,7 @@ run = ["looprail-dev branch commit 'Sync the docs' --issue {{ inputs.issue }} --
 
 [[step.merge]]
 kind = "looprail"
-description = "Merges origin/main into the branch, resolving conflicts or what the merge broke, and commits it."
+description = "Merges origin/main into the branch again when main moved since the code loop, resolving conflicts or what the merge broke, and commits it."
 needs = ["docs-commit"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/merge-main.toml"
