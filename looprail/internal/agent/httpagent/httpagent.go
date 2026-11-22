@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -28,7 +29,7 @@ var backends = map[string]backend{
 	"ollama":            {BaseURL: "http://127.0.0.1:11434/v1"},
 	"openai":            {BaseURL: "https://api.openai.com/v1", AuthEnv: "OPENAI_API_KEY"},
 	"openrouter":        {BaseURL: "https://openrouter.ai/api/v1", AuthEnv: "OPENROUTER_API_KEY"},
-	"commandcode":       {BaseURL: "https://api.commandcode.ai/provider", AuthEnv: "COMMAND_CODE_API_KEY"},
+	"commandcode":       {BaseURL: "https://api.commandcode.ai/provider/v1", AuthEnv: "COMMAND_CODE_API_KEY"},
 	"openai-compatible": {},
 }
 
@@ -46,6 +47,9 @@ type Spec struct {
 	Endpoint string
 	AuthEnv  string
 	Getenv   func(string) (string, bool)
+	// transport, for tests only, carries the requests in place of the
+	// network.
+	transport http.RoundTripper
 }
 
 // Usage is the tokens one turn spent.
@@ -117,6 +121,9 @@ func (spec Spec) options() ([]option.RequestOption, error) {
 		b.AuthEnv = spec.AuthEnv
 	}
 	opts := []option.RequestOption{option.WithBaseURL(b.BaseURL), option.WithMaxRetries(0)}
+	if spec.transport != nil {
+		opts = append(opts, option.WithHTTPClient(&http.Client{Transport: spec.transport}))
+	}
 	if b.AuthEnv != "" {
 		getenv := spec.Getenv
 		if getenv == nil {
@@ -152,7 +159,13 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 	if len(res.Choices) == 0 {
 		return turn, errors.New("chat completion: the reply has no choices")
 	}
-	turn.Text = res.Choices[0].Message.Content
+	msg := res.Choices[0].Message
+	// An empty reply without a refusal is a turn: models do send one, and the
+	// step asks again for its JSON.
+	if msg.Content == "" && msg.Refusal != "" {
+		return turn, fmt.Errorf("chat completion: the model refused: %s", msg.Refusal)
+	}
+	turn.Text = msg.Content
 	s.messages = append(messages, openai.AssistantMessage(turn.Text))
 	return turn, nil
 }
