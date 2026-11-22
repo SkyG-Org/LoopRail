@@ -24,8 +24,8 @@ func TestFakeAgent(t *testing.T) { acptest.Serve() }
 type askLog struct {
 	mu   sync.Mutex
 	asks []engine.Question
-	// answers are given in turn as text, or, after "retry|", as the action
-	// retry with the rest as its feedback.
+	// answers are given in turn as text, or, as "<action>|<text>", as that
+	// action with the rest as its text.
 	answers []string
 }
 
@@ -35,8 +35,8 @@ func (a *askLog) Ask(_ context.Context, q engine.Question) (engine.Answer, error
 	a.asks = append(a.asks, q)
 	if len(a.answers) >= len(a.asks) {
 		answer := a.answers[len(a.asks)-1]
-		if feedback, ok := strings.CutPrefix(answer, "retry|"); ok {
-			return engine.Answer{Action: engine.ActionRetry, Text: feedback}, nil
+		if action, text, ok := strings.Cut(answer, "|"); ok {
+			return engine.Answer{Action: action, Text: text}, nil
 		}
 		return engine.Answer{Text: answer}, nil
 	}

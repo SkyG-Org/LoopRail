@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
 
@@ -337,5 +338,52 @@ func TestAPinnedUnknownClaudeFamilyFailsTheRow(t *testing.T) {
 	}, pin)
 	if st := r.st.get("code"); st.Status != engine.Failed || !strings.Contains(st.Error, "family foo") || !strings.Contains(st.Error, "opus, sonnet, haiku") {
 		t.Errorf("%+v", st)
+	}
+}
+
+const namedCodeThenGate = namedCode + `
+[[step.ci]]
+kind = "shell-gate"
+description = "Runs ci."
+needs = ["code"]
+run = ["echo FAIL TestLogin; exit 1"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 1
+`
+
+// A person's ask about a gate's failure is a turn of the agent step whose
+// session answers: its tokens, its messages and its prompt and reply count
+// and land on that step.
+func TestATalkTurnIsBoundToItsStep(t *testing.T) {
+	const why = "The nil check went missing."
+	run := func(answers ...string) sessionRun {
+		replies := strings.Join([]string{`{"message": "done"}`, `{"message": "done"}`, "the summary", why}, acptest.ReplySeparator)
+		return runSessions(t, fmt.Sprintf(coder, "run")+namedCodeThenGate,
+			map[string][]string{"CODE": {"-calls", filepath.Join(t.TempDir(), "calls"), "-replies", replies}}, nil, answers...)
+	}
+	skipped, asked := run("skip|"), run("ask|why?", "skip|")
+	if len(asked.asks) != 2 || !strings.Contains(asked.asks[1].Failure.Reply, why) {
+		t.Fatalf("asks %+v\n%s", asked.asks, asked.output)
+	}
+	before, after := skipped.st.get("code").Tokens, asked.st.get("code").Tokens
+	if before == nil || after == nil || after.In <= before.In || after.Out <= before.Out {
+		t.Errorf("code's tokens %+v without the ask, %+v with it", before, after)
+	}
+	matches, _ := filepath.Glob(filepath.Join(asked.runDir, "steps", "code", "*", "ask-1"))
+	if len(matches) != 1 {
+		t.Fatalf("ask folders %q", matches)
+	}
+	for _, f := range []string{"prompt.md", "reply.md"} {
+		if _, err := os.Stat(filepath.Join(matches[0], f)); err != nil {
+			t.Errorf("the ask's %s: %v", f, err)
+		}
+	}
+	text := ""
+	for _, m := range stepRecords(t, asked.runDir, "code", logs.KindMessage) {
+		text += m.Text
+	}
+	if !strings.Contains(text, why) {
+		t.Errorf("code's messages %q lack the ask's reply", text)
 	}
 }
