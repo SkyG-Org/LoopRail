@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "code": "syntax",
+      "line": 2,
+      "column": 1,
+      "message": "got newline, want ':'"
+    }
+  ]
+}
