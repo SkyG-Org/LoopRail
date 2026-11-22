@@ -105,6 +105,9 @@ export def findings-file [top: path] { $top | path join .tmp review findings.md 
 
 export def tests-failure-file [top: path] { $top | path join .tmp tests.failure }
 
+# Where a coder that must not go on writes what it needs and why.
+export def blocked-file [top: path] { $top | path join .tmp task blocked.md }
+
 # The checkout's own temp folder, which `task init` makes: on disk under the
 # user's cache folder rather than in the /tmp tmpfs, and short enough for
 # Chromium's socket path, one per checkout.

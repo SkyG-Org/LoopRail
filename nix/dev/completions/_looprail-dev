@@ -6,7 +6,7 @@ _looprail_dev_check() {
     _arguments '--failed[list only the checks whose last run failed]' '--exit-code[with --failed, exit 1 when any check failed]'
     return
   fi
-  _arguments '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security)'
+  _arguments '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security)'
 }
 
 _looprail_dev_use() {
@@ -14,7 +14,7 @@ _looprail_dev_use() {
   local -a subcommands
   case $use in
     diff) subcommands=('compute:write the change in the checkout as a diff') ;;
-    task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed') ;;
+    task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
     review) subcommands=(
       'findings:print the must_fix findings of the last review'
       'followup:file one follow-up issue with the review findings'

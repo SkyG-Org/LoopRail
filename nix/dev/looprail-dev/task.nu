@@ -12,9 +12,9 @@ export def "main task" [] { help main task }
 # for a merge of origin/main (.tmp/merge/feedback.md) and the must_fix
 # findings of the last review (.tmp/review/findings.md), both of which it
 # takes over; with none, an old feedback.md is removed. It also removes the
-# check failure and flaky files and the test failure file of earlier runs,
-# and empties the checkout's scratch folder, which looprail-dev then uses as
-# TMPDIR and GOTMPDIR. Prints {"base": <tree>, "tmpdir": <folder>}: the
+# blocked file (.tmp/task/blocked.md), the check failure and flaky files and
+# the test failure file of earlier runs, and empties the checkout's scratch
+# folder, which looprail-dev then uses as TMPDIR and GOTMPDIR. Prints {"base": <tree>, "tmpdir": <folder>}: the
 # checkout's tree before the coder starts, for `looprail-dev diff compute`,
 # and the scratch folder.
 export def "main task init" [
@@ -30,6 +30,7 @@ export def "main task init" [
   let file = $dir | path join feedback.md
   if ($notes | is-empty) { rm --force $file } else { $notes | save --raw --force $file }
   for f in $taken { rm --force $f }
+  rm --force (blocked-file $top)
   rm --force (failure-dir $top | path join "*.failure" | into glob)
   rm --force (failure-dir $top | path join "*.flaky" | into glob)
   rm --force (tests-failure-file $top)
@@ -58,4 +59,18 @@ export def "main task failures" [
     exit 1
   }
   $json
+}
+
+# Fail when the coder stopped for a person, for the implement loop's gate.
+#
+# A coder whose task it must not do writes what it needs and why to
+# .tmp/task/blocked.md and ends its step. This prints that file on stderr and
+# exits 1, so the gate fails and the run asks a person with its text. With no
+# such file it prints nothing and passes.
+export def "main task blocked" [] {
+  let file = blocked-file (root)
+  if not ($file | path exists) { return }
+  print --stderr $"The coder stopped and asks for help, in ($file):\n"
+  print --stderr (open --raw $file)
+  exit 1
 }
