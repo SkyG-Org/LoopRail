@@ -45,7 +45,7 @@ Inside `nix develop`, run:
 - `looprail-dev gen --check`
 - `looprail-dev test affected`
 
-[Repository checks](docs/checks.md) says what each check covers.
+[Repository checks](docs/checks.md) says what each check covers. An agent running as a looprail step whose looprail runs these after it, as the implement loop's coder, skips this last pass and runs only what targets its change.
 
 ## Behaviour you must not break
 
