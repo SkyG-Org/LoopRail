@@ -31,7 +31,7 @@ agent = { command = ["claude-agent-acp"] }
 brief = "real.md"
 `
 
-// briefSection is the brief section of the card id, on either design.
+// briefSection is the brief section of the card id.
 func briefSection(t *testing.T, page, id string) string {
 	t.Helper()
 	card := strings.Index(page, ` id="`+id+`"`)
@@ -48,7 +48,7 @@ func briefSection(t *testing.T, page, id string) string {
 }
 
 // An empty brief and a brief of only whitespace both say the brief file is
-// empty, on both designs, and a real brief still shows its text.
+// empty, and a real brief still shows its text.
 func TestBlankBriefsSayTheBriefIsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range map[string]string{
@@ -65,25 +65,20 @@ func TestBlankBriefsSayTheBriefIsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	classic, err := HTML(f)
+	v2, err := HTML(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2, err := V2.HTML(f)
-	if err != nil {
-		t.Fatal(err)
+	page := string(v2)
+	for _, step := range []string{"none", "blank"} {
+		sec := briefSection(t, page, cardID(t, page, step))
+		if !strings.Contains(sec, `<p class="empty">The brief file is empty.</p>`) || strings.Contains(sec, `<pre class="brieftext">`) {
+			t.Errorf("the brief of %s does not say it is empty: %s", step, sec)
+		}
 	}
-	for design, page := range map[string]string{"classic": string(classic), "V2": string(v2)} {
-		for _, step := range []string{"none", "blank"} {
-			sec := briefSection(t, page, cardID(t, page, step))
-			if !strings.Contains(sec, `<p class="empty">The brief file is empty.</p>`) || strings.Contains(sec, `<pre class="brieftext">`) {
-				t.Errorf("%s: the brief of %s does not say it is empty: %s", design, step, sec)
-			}
-		}
-		sec := briefSection(t, page, cardID(t, page, "real"))
-		if !strings.Contains(sec, "<pre class=\"brieftext\"># Real\n\nDo the work.\n</pre>") || strings.Contains(sec, `class="empty"`) {
-			t.Errorf("%s: the real brief does not show its text: %s", design, sec)
-		}
+	sec := briefSection(t, page, cardID(t, page, "real"))
+	if !strings.Contains(sec, "<pre class=\"brieftext\"># Real\n\nDo the work.\n</pre>") || strings.Contains(sec, `class="empty"`) {
+		t.Errorf("the real brief does not show its text: %s", sec)
 	}
 }
 

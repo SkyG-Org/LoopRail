@@ -5,7 +5,7 @@
 // failure: its card offers the choices, and Answer the failure opens the
 // failure modal, as does looprail-answer for its path; looprail-answer for
 // the path of any other request brings its card into view. A question
-// marked elsewhere, as status --web2 shows one, is drawn with no way to
+// marked elsewhere, as status --web shows one, is drawn with no way to
 // answer it: it is answered where the run was started. Once the run's
 // operator investigated a failure, its card and modal show the operator's
 // response, marked as the operator's, with the recommended answer marked

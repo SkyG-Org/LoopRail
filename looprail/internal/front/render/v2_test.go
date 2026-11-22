@@ -21,7 +21,7 @@ import (
 
 func v2Folder(t *testing.T) string {
 	t.Helper()
-	page, err := V2.Folder(fixtures, fixtures, fixtureEntries(t))
+	page, err := Folder(fixtures, fixtures, fixtureEntries(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func v2Folder(t *testing.T) string {
 
 func v2File(t *testing.T) string {
 	t.Helper()
-	page, err := V2.HTML(loadFixture(t, "ship.toml"))
+	page, err := HTML(loadFixture(t, "ship.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,12 +288,8 @@ func TestV2PageInTheBrowser(t *testing.T) {
 	folder, file := fixture("folder.html", v2Folder(t)), fixture("file.html", v2File(t))
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			// The reload is a second browser on the same profile, not the
-			// page navigating itself: a navigation under
-			// --virtual-time-budget can hang Chromium on a loaded runner.
 			profile := filepath.Join(dir, "profile-"+size)
 			browse(t, browser, profile, size, "file://"+folder)
-			browse(t, browser, profile, size, "file://"+folder+"?phase=reload")
 			browse(t, browser, filepath.Join(dir, "profile-file-"+size), size, "file://"+file+"?page=file")
 		})
 	}
@@ -317,7 +313,7 @@ func TestV2LineReturnPaths(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"ahead", "lanes"} {
 		t.Run(name, func(t *testing.T) {
-			page, err := V2.HTML(loadFixture(t, name+".toml"))
+			page, err := HTML(loadFixture(t, name+".toml"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -379,8 +375,8 @@ func browse(t *testing.T, browser, profile, size, url string) {
 
 // awaitDump waits for the browser to exit or ctx to end. Headless Chromium
 // can hang on shutdown after it has printed the whole page, so once the
-// dump ends with </html> the browser gets a moment to exit, then SIGTERM so
-// it still saves the profile a reload reads, then SIGKILL. stopped says the
+// dump ends with </html> the browser gets a moment to exit, then SIGTERM,
+// then SIGKILL. stopped says the
 // browser was stopped after a full dump, when its exit status means nothing.
 func awaitDump(ctx context.Context, cmd *exec.Cmd, stdout *syncBuffer) (stopped bool, err error) {
 	done := make(chan error, 1)

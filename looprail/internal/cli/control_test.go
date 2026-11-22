@@ -146,10 +146,10 @@ func pauseResumeKill(t *testing.T, page, dir, work string) *pageEvents {
 	return ev
 }
 
-func TestWeb2PausesResumesAndKillsTheRun(t *testing.T) {
+func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 	wf, work := controlled(t)
 	dir := filepath.Join(t.TempDir(), "run")
-	r := startWeb(t, context.Background(), "--web2", "--dir", dir, wf)
+	r := startWeb(t, context.Background(), "--dir", dir, wf)
 	ev := pauseResumeKill(t, r.url, dir, work)
 	res := r.exit()
 	if res.code == 0 || !strings.Contains(res.stderr, "a person killed the run") {
@@ -161,7 +161,7 @@ func TestWeb2PausesResumesAndKillsTheRun(t *testing.T) {
 	}
 }
 
-func TestStatusWeb2ControlsARunOfAnotherProcess(t *testing.T) {
+func TestStatusWebControlsARunOfAnotherProcess(t *testing.T) {
 	wf, work := controlled(t)
 	dir := filepath.Join(t.TempDir(), "run")
 	self, err := os.Executable()
@@ -185,7 +185,7 @@ func TestStatusWeb2ControlsARunOfAnotherProcess(t *testing.T) {
 		_, err := rundir.Owner(dir)
 		return err == nil && exists(filepath.Join(dir, "state.json"))
 	})
-	r := startStatusWeb(t, nil, "--web2", dir)
+	r := startStatusWeb(t, nil, dir)
 	pauseResumeKill(t, r.url, dir, work)
 	select {
 	case err := <-ended:
@@ -200,7 +200,7 @@ func TestStatusWeb2ControlsARunOfAnotherProcess(t *testing.T) {
 		t.Errorf("stderr of the run: %s", stderr.String())
 	}
 	if code := r.exit(t); code == 0 {
-		t.Error("status --web2 of a killed run exited 0")
+		t.Error("status --web of a killed run exited 0")
 	}
 }
 

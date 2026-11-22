@@ -1,4 +1,4 @@
-// v2-status-failure.js feeds the live V2 page status --web2 served the
+// v2-status-failure.js feeds the live V2 page status --web served the
 // snapshot of a run that stops on its failed step ci, from
 // window.statusFed, and checks the failure's card shows the failure whole,
 // its error, the end of its output and its log folder, marked to be

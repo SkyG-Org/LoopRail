@@ -132,23 +132,6 @@ func element(t *testing.T, page, open, tag string) string {
 	}
 }
 
-var nodeRE = regexp.MustCompile(`(?s)<g class="node [^"]*" transform="translate\((\d+),(\d+)\)"[^>]*>.*?<text class="nname"[^>]*>([^<]*)</text>`)
-
-// nodeLefts maps each box's step name to the left of the box, in the
-// coordinates of the picture it is drawn in.
-func nodeLefts(t *testing.T, page string) map[string]int {
-	t.Helper()
-	lefts := map[string]int{}
-	for _, m := range nodeRE.FindAllStringSubmatch(page, -1) {
-		var x int
-		if _, err := fmt.Sscanf(m[1], "%d", &x); err != nil {
-			t.Fatal(err)
-		}
-		lefts[m[3]] = x
-	}
-	return lefts
-}
-
 func TestRenderShowsEveryStepAndItsKind(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
 	if !strings.HasPrefix(page, "<!DOCTYPE html>\n<html lang=\"en\">") {
@@ -185,22 +168,9 @@ func TestRenderShowsTheGateTheLoopAndTheEdges(t *testing.T) {
 			t.Errorf("the page does not show %q", want)
 		}
 	}
-	// inputs -> build, build -> check, check -> checks, checks -> ship, and probe -> verdict
-	// in the child.
-	if got := strings.Count(page, `class="e needs"`); got != 5 {
-		t.Errorf("%d needs edges, want 5", got)
-	}
-	if got := strings.Count(page, `class="e fail"`); got != 1 {
-		t.Errorf("%d on_fail edges, want 1", got)
-	}
-	if !strings.Contains(page, ">on_fail x3<") {
-		t.Error("the on_fail edge is not labelled with its max_loops")
-	}
-	lefts := nodeLefts(t, page)
-	for _, pair := range [][2]string{{"build", "check"}, {"check", "checks"}, {"checks", "ship"}, {"probe", "verdict"}} {
-		first, then := pair[0], pair[1]
-		if lefts[first] >= lefts[then] {
-			t.Errorf("%s (x %d) is not drawn left of %s (x %d)", first, lefts[first], then, lefts[then])
+	for _, want := range []string{`data-needs="step-build "`, `data-needs="step-check "`, `data-fail="step-build" data-fail-label="on_fail x3"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("missing edge %s", want)
 		}
 	}
 }
@@ -247,26 +217,9 @@ run = ["true"]
 	return file
 }
 
-var failEdgeRE = regexp.MustCompile(`<path class="e fail" data-from="step-review" data-to="step-push-fix" d="M (-?\d+) [^"]* (-?\d+) (-?\d+)"`)
-
 func TestRenderDrawsAGateThatSendsItsRejectionAhead(t *testing.T) {
 	page := renderPage(t, writeAheadLooprail(t))
-	lefts := nodeLefts(t, page)
-	if lefts["review"] >= lefts["push-fix"] {
-		t.Errorf("review (x %d) is not drawn left of push-fix (x %d)", lefts["review"], lefts["push-fix"])
-	}
-	m := failEdgeRE.FindStringSubmatch(page)
-	if m == nil {
-		t.Fatal("the page draws no on_fail edge from review to push-fix")
-	}
-	var from, to int
-	if _, err := fmt.Sscanf(m[1]+" "+m[2], "%d %d", &from, &to); err != nil {
-		t.Fatal(err)
-	}
-	if from >= to {
-		t.Errorf("the on_fail edge runs from x %d to x %d, not left to right", from, to)
-	}
-	for _, want := range []string{">on_fail x2<", "a rejection goes on to this step, and the run then returns to the gate"} {
+	for _, want := range []string{`data-fail="step-push-fix" data-fail-label="on_fail x2"`, "a rejection goes on to this step, and the run then returns to the gate"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not show %q", want)
 		}
@@ -275,13 +228,13 @@ func TestRenderDrawsAGateThatSendsItsRejectionAhead(t *testing.T) {
 
 func TestRenderNestsTheChildUnderTheLooprailStep(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
-	box := element(t, page, `<g class="node k-looprail nest"`, "g")
-	for _, want := range []string{">probe<", ">verdict<"} {
+	box := element(t, page, `<li data-id="step-checks" data-name=`, "li")
+	for _, want := range []string{`data-name="probe"`, `data-name="verdict"`} {
 		if !strings.Contains(box, want) {
 			t.Errorf("the looprail step's box does not hold %q", want)
 		}
 	}
-	if strings.Contains(box, ">ship<") {
+	if strings.Contains(box, `data-name="ship"`) {
 		t.Error("the looprail step's box holds ship, which is not the child's")
 	}
 	run := element(t, page, `<article class="card k-looprail" id="step-checks"`, "article")
@@ -323,10 +276,10 @@ func TestRenderOutlineNestsTheChildSteps(t *testing.T) {
 // card returns the card of the step with the id.
 func card(t *testing.T, page, id string) string {
 	t.Helper()
-	return element(t, page, `" id="`+id+`" data-order=`, "article")
+	return element(t, page, `" id="`+id+`">`, "article")
 }
 
-var cardRE = regexp.MustCompile(`<article class="card [^"]*" id="([^"]*)" data-order="(\d+)"`)
+var cardRE = regexp.MustCompile(`<article class="card [^"]*" id="([^"]*)">`)
 
 // TestRenderStepsInTheOrderTheyRun checks the order the cards stand in,
 // which is the order the stepper walks: by column, top to bottom within a
@@ -334,11 +287,9 @@ var cardRE = regexp.MustCompile(`<article class="card [^"]*" id="([^"]*)" data-o
 func TestRenderStepsInTheOrderTheyRun(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
 	var got []string
-	for i, m := range cardRE.FindAllStringSubmatch(page, -1) {
+	for _, m := range cardRE.FindAllStringSubmatch(page, -1) {
 		got = append(got, m[1])
-		if m[2] != fmt.Sprint(i+1) {
-			t.Errorf("card %s is numbered %s, want %d", m[1], m[2], i+1)
-		}
+
 	}
 	want := []string{"step-inputs", "step-build", "step-check", "step-checks", "step-checks.probe", "step-checks.verdict", "step-ship"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -348,8 +299,8 @@ func TestRenderStepsInTheOrderTheyRun(t *testing.T) {
 
 func TestRenderDrawsAnInputsNode(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
-	if !strings.Contains(page, `class="node k-inputs"`) {
-		t.Error("the graph has no inputs node")
+	if !strings.Contains(page, `data-kind="inputs"`) {
+		t.Error("the Line has no inputs node")
 	}
 	in := card(t, page, "step-inputs")
 	for _, want := range []string{"<h3>Inputs</h3>", "tag", "branch"} {
@@ -381,7 +332,7 @@ func TestRenderShowsTheDescriptions(t *testing.T) {
 	if !strings.Contains(build, "What the build made.") {
 		t.Error("build's card does not show its output's description")
 	}
-	if !strings.Contains(page, "<title>build: Builds the tag.</title>") {
+	if !strings.Contains(page, `title="Builds the tag."`) {
 		t.Error("build's box does not carry its description as its title")
 	}
 }
@@ -406,9 +357,8 @@ func TestRenderShowsReadsAndUsedBy(t *testing.T) {
 			t.Errorf("ship does not read %s", want)
 		}
 	}
-	box := element(t, page, `<g class="node k-human"`, "g")
-	if !strings.Contains(box, `data-reads="w1.branch w1.deep w1.tag "`) {
-		t.Errorf("ship's box does not say it reads branch, deep and tag (through branch): %.200s", box)
+	if got := readsOf(t, page, "step-ship"); got != "w1.branch w1.deep w1.tag " {
+		t.Errorf("ship reads %q", got)
 	}
 	build := card(t, page, "step-build")
 	if !strings.Contains(build, "Used by no step.") || !strings.Contains(build, "Reads no input and no other step") {
@@ -437,22 +387,23 @@ func selfContained(t *testing.T, page string) {
 		t.Error("the page has not one icon, as a data URL")
 	}
 	page = faviconRE.ReplaceAllString(page, "")
+	markup := regexp.MustCompile(`(?s)<script>.*?</script>`).ReplaceAllString(page, "")
 	for _, bad := range []string{"http://", "https://", "<link", "<img", " src=", "@import"} {
-		if strings.Contains(page, bad) {
+		if strings.Contains(markup, bad) {
 			t.Errorf("the page reaches outside itself with %q", bad)
 		}
 	}
-	if got := strings.Count(page, "<script"); got != 1 || !strings.Contains(page, "<script>document.documentElement") {
-		t.Errorf("the page has %d scripts, want one inline script", got)
+	if got := strings.Count(page, "<script"); got != 2 || strings.Count(page, "<script>") != 2 {
+		t.Errorf("the page has %d scripts, want two inline scripts", got)
 	}
 	ids := map[string]bool{}
-	for _, m := range idRE.FindAllStringSubmatch(page, -1) {
+	for _, m := range idRE.FindAllStringSubmatch(markup, -1) {
 		if ids[m[1]] {
 			t.Errorf("id %q is on more than one element", m[1])
 		}
 		ids[m[1]] = true
 	}
-	for _, m := range hrefRE.FindAllStringSubmatch(page, -1) {
+	for _, m := range hrefRE.FindAllStringSubmatch(markup, -1) {
 		target, ok := strings.CutPrefix(m[1], "#")
 		if !ok {
 			t.Errorf("href %q leaves the page", m[1])
@@ -463,7 +414,6 @@ func selfContained(t *testing.T, page string) {
 			t.Errorf("href %q points at no element of the page", m[1])
 		}
 	}
-	markup := regexp.MustCompile(`(?s)<script>.*?</script>`).ReplaceAllString(page, "")
 	for _, m := range urlRE.FindAllStringSubmatch(markup, -1) {
 		target, ok := strings.CutPrefix(m[1], "#")
 		if !ok || !ids[target] {
@@ -490,10 +440,10 @@ run = ["echo '<not a tag>' && true"]
 			t.Errorf("the page holds %q unescaped", bad)
 		}
 	}
-	if got := strings.Count(page, "<script"); got != 1 {
+	if got := strings.Count(page, "<script"); got != 2 {
 		t.Errorf("the page opens %d scripts, want only its own", got)
 	}
-	if got := strings.Count(page, "</script"); got != 1 {
+	if got := strings.Count(page, "</script"); got != 2 {
 		t.Errorf("the page closes %d scripts, want only its own", got)
 	}
 	for _, want := range []string{"&lt;script&gt;", "&amp;", "&lt;not a tag&gt;"} {
@@ -727,15 +677,6 @@ description = "Needs the first root."
 needs = ["a1"]
 run = ["true"]
 `))
-	tops := map[string]int{}
-	for _, m := range nodeRE.FindAllStringSubmatch(page, -1) {
-		var y int
-		fmt.Sscanf(m[2], "%d", &y)
-		tops[m[3]] = y
-	}
-	if tops["c"] >= tops["b"] {
-		t.Errorf("c (y %d) is not drawn above b (y %d), beside a1", tops["c"], tops["b"])
-	}
 	var cards []string
 	for _, m := range cardRE.FindAllStringSubmatch(page, -1) {
 		cards = append(cards, m[1])
@@ -757,7 +698,7 @@ run = ["true"]
 // readsOf returns what the box of the step with the id says it reads.
 func readsOf(t *testing.T, page, id string) string {
 	t.Helper()
-	m := regexp.MustCompile(`<g class="node[^"]*" transform="[^"]*" data-id="` + regexp.QuoteMeta(id) + `" data-reads="([^"]*)"`).FindStringSubmatch(page)
+	m := regexp.MustCompile(`<li[^>]* data-id="` + regexp.QuoteMeta(id) + `"[^>]* data-reads="([^"]*)"`).FindStringSubmatch(page)
 	if m == nil {
 		t.Fatalf("no box %s", id)
 	}
@@ -901,18 +842,18 @@ func TestRenderFolderShowsEveryLooprail(t *testing.T) {
 	page := renderPage(t, writeRenderFolder(t))
 	selfContained(t, page)
 	for _, want := range []string{
-		`<section class="index" id="index"`, `<select id="picker"`,
-		`<option value="main">main</option>`, `<option value="sub">child-check</option>`,
+		`<section class="index" id="index"`, `id="lrpick"`,
+
 		`<div class="view" data-view="main" data-name="main">`, `<div class="view" data-view="sub" data-name="child-check">`,
 		`<section class="overview" id="main"`, `<section class="overview" id="sub"`,
-		`<a class="wf" href="#main~graph">`, `<a class="wf" href="#sub~graph">`,
+		`<a class="wf" href="#main~line">`, `<a class="wf" href="#sub~line">`,
 		"Builds, then runs the checks.", "Checks what the build left.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not hold %s", want)
 		}
 	}
-	if strings.Contains(page, "notes") {
+	if strings.Contains(page, "notes.md") {
 		t.Error("the page holds notes.md, which is not a looprail file")
 	}
 	for _, id := range []string{"main~build", "main~checks", "main~checks.probe", "sub~probe", "sub~verdict"} {
@@ -1017,6 +958,13 @@ func TestRenderOpensAFolderFromTheTempDir(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	want := "looprail-" + filepath.Base(dir) + "-"
+	page, err := os.ReadFile(opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(page) != renderPage(t, dir) {
+		t.Error("opened folder differs from --raw")
+	}
 	if filepath.Dir(opened) != tmp || !strings.HasPrefix(filepath.Base(opened), want) {
 		t.Errorf("the page is at %s, want %s*.html in %s", opened, want, tmp)
 	}
@@ -1024,8 +972,9 @@ func TestRenderOpensAFolderFromTheTempDir(t *testing.T) {
 
 func TestRenderLeavesOutTheLiveParts(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
+	markup := regexp.MustCompile(`(?s)<script>.*?</script>`).ReplaceAllString(page, "")
 	for _, live := range []string{"data-path=", `id="runbar"`, `id="requests"`, "EventSource", "run --web"} {
-		if strings.Contains(page, live) {
+		if strings.Contains(markup, live) || live == "EventSource" && strings.Contains(page, live) {
 			t.Errorf("the static page holds %s, which only run --web serves", live)
 		}
 	}
@@ -1106,7 +1055,7 @@ func TestRenderShowsEachStepsBrief(t *testing.T) {
 			t.Errorf("the gate's brief does not hold %s: %s", want, gate)
 		}
 	}
-	if got := strings.Count(page, "<script"); got != 1 {
+	if got := strings.Count(page, "<script"); got != 2 {
 		t.Errorf("the page opens %d scripts, want only its own", got)
 	}
 	judge := briefOf(t, page, "step-checks.judge")

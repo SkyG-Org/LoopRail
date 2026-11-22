@@ -33,7 +33,6 @@ import (
 type runOptions struct {
 	std    bool
 	web    bool
-	web2   bool
 	addr   string
 	dir    string
 	limits map[string]int
@@ -54,10 +53,6 @@ type runOptions struct {
 	// viaMCP is set when the MCP server's supervisor started the run.
 	viaMCP bool
 }
-
-// served says whether the run is followed and answered in a browser, on
-// the page --web or --web2 serves.
-func (o runOptions) served() bool { return o.web || o.web2 }
 
 // frontend is everything the TUI, --std and --web do differently: how the
 // inputs are collected, how a person is asked, whether a run continues from
@@ -88,8 +83,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs := newFlags("run", stderr)
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on a page served on 127.0.0.1")
-	fs.BoolVar(&opts.web2, "web2", false, "as --web, on the page in the new design (render --v2), live")
-	fs.StringVar(&opts.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -122,14 +116,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		return opts, err
 	}
 	switch {
-	case opts.web && opts.web2:
-		return opts, errors.New("pass --web or --web2, not both")
 	case opts.web && opts.std:
 		return opts, errors.New("pass --web or --std, not both")
-	case opts.web2 && opts.std:
-		return opts, errors.New("pass --web2 or --std, not both")
-	case opts.addr != "" && !opts.served():
-		return opts, errors.New("--addr goes with --web or --web2")
+	case opts.addr != "" && !opts.web:
+		return opts, errors.New("--addr goes with --web")
 	case opts.force && !cont:
 		return opts, errors.New("--force goes with --continue")
 	case len(opts.redo) > 0 && !cont:
@@ -282,7 +272,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
 	// the process that runs the steps, so no step inherits it.
 	os.Unsetenv(telemetry.EnvVia)
-	if opts.served() {
+	if opts.web {
 		return runWeb(ctx, opts, stdin, stderr, webHooks{})
 	}
 	if !opts.std {
@@ -711,8 +701,7 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 	asJSON := fs.Bool("json", false, "print the record and checkpoint as JSON")
 	watch := fs.Bool("watch", false, "follow the run until it ends, and exit 0 when it passed or 1 when it failed")
 	inWeb := fs.Bool("web", false, "follow the run on a page served on 127.0.0.1 until it ends, and exit as --watch does")
-	inWeb2 := fs.Bool("web2", false, "as --web, on the page in the new design (render --v2), live")
-	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	addr := fs.String("addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
@@ -721,9 +710,9 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		*dir = pos[0]
 		pos = nil
 	}
-	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb, *inWeb2) || (*addr != "" && !*inWeb && !*inWeb2) {
+	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb) || (*addr != "" && !*inWeb) {
 		recordError(telemetry.ClassInvalidInvocation, whereStatus)
-		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>")
+		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>")
 		return 2
 	}
 	found, err := rundir.Find(*project, *dir)
@@ -732,12 +721,8 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if *inWeb || *inWeb2 {
-		design := render.Classic
-		if *inWeb2 {
-			design = render.V2
-		}
-		return statusWeb(ctx, found, *project, *addr, design, stderr, h, poll)
+	if *inWeb {
+		return statusWeb(ctx, found, *project, *addr, stderr, h, poll)
 	}
 	if *watch {
 		f, ok := stdout.(*os.File)

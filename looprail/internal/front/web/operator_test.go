@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
@@ -91,7 +90,7 @@ func next(t *testing.T, page *client) sent {
 }
 
 func TestANoteReachesAConnectedPageAndOneThatConnectsLater(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	w.ChildChanged(engine.Event{Step: "code", Status: engine.Passed}, nil)
 	page := &client{ch: make(chan []byte, 10)}
 	w.clients[page] = true
@@ -129,7 +128,7 @@ func TestTheWholeNoteIsReadFromTheRunFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	w.Located(dir)
 	w.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "code", Text: "code passed"})
 	rec := get(w, "note?step=code", "127.0.0.1:1")
@@ -139,7 +138,7 @@ func TestTheWholeNoteIsReadFromTheRunFolder(t *testing.T) {
 }
 
 func TestARevisedQuestionKeepsItsID(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	page := &client{ch: make(chan []byte, 10)}
 	w.clients[page] = true
 	q := engine.Question{Step: "review", Ask: "Step review failed.", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}}
@@ -172,7 +171,7 @@ func TestARevisedQuestionKeepsItsID(t *testing.T) {
 }
 
 func TestAskReturnsTheOperatorsAnswerAndIsRefusedFromElsewhere(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	if rec := postTo(w, "test", "ask", `{"question":"why?"}`, nil); rec.Code != http.StatusConflict {
 		t.Errorf("with no operator: %d %s", rec.Code, rec.Body)
 	}
@@ -212,7 +211,7 @@ func TestAskReturnsTheOperatorsAnswerAndIsRefusedFromElsewhere(t *testing.T) {
 }
 
 func TestReflectIsAConflictWhileTheRunGoes(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	w.flushWait = 0
 	w.SetOperator(&fakeHandle{reflection: "# Reflection"})
 	if rec := postTo(w, "test", "reflect", `{}`, nil); rec.Code != http.StatusConflict {
@@ -229,7 +228,7 @@ func TestReflectIsAConflictWhileTheRunGoes(t *testing.T) {
 }
 
 func TestLingerServesWhileAReflectionRuns(t *testing.T) {
-	w := New(render.V2, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	w.flushWait, w.reflectWait = 0, time.Hour
 	h := &fakeHandle{hold: make(chan struct{}), reflection: "done"}
 	w.SetOperator(h)
@@ -280,7 +279,7 @@ func TestLingerEndsAtOnceWithNoPageOrNoOperator(t *testing.T) {
 		"no operator": func(w *Web) { w.watching = 1 },
 		"no page":     func(w *Web) { w.handle = &fakeHandle{} },
 	} {
-		w := New(render.V2, "127.0.0.1:1", "test", nil)
+		w := New("127.0.0.1:1", "test", nil)
 		w.flushWait, w.reflectWait = 0, time.Hour
 		w.mu.Lock()
 		set(w)

@@ -1,7 +1,7 @@
 [metadata]
 spec_version = "0.1.0"
 name = "foreach"
-description = "A dummy rollout for trying how the v2 page shows for_each steps: 14 preflight checks under a shell cap, one of which fails once and sends the whole run back to plan, five services built and published, and three regions rolled out through a zone looprail, three levels deep, where one zone's probe fails once and loops back. Shell steps only, each waiting one to four seconds, so it costs no agent turns."
+description = "A dummy rollout for trying how the live page shows for_each steps: 14 preflight checks under a shell cap, one of which fails once and sends the whole run back to plan, five services built and published, and three regions rolled out through a zone looprail, three levels deep, where one zone's probe fails once and loops back. Shell steps only, each waiting one to four seconds, so it costs no agent turns."
 
 # Run it with: looprail-dev demo foreach
 

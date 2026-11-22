@@ -75,12 +75,12 @@ func (c *runControl) do(action string) error {
 // supervisor gives a child after SIGINT.
 const ownerKillAfter = 10 * time.Second
 
-// ownerNote is what status --web2 says beside the controls of a run another
+// ownerNote is what status --web says beside the controls of a run another
 // process runs.
 const ownerNote = "Kill asks the process running the run to end it at once. " +
 	"One that has not ended 10 s later is killed itself, and its step processes may then outlive it."
 
-// offerControl gives the page of status --web2 the pause state of the run in
+// offerControl gives the page of status --web the pause state of the run in
 // dir, and its controls while a looprail process holds the run's folder.
 func offerControl(w *web.Web, dir string, st rundir.State) {
 	w.Paused(st.Pause)

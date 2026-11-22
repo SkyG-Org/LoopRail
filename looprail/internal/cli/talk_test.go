@@ -252,7 +252,7 @@ func TestWebAskAndFeedback(t *testing.T) {
 	text, prompts := talkLooprail(t)
 	wf := filepath.Join(t.TempDir(), "wf.toml")
 	writeTalk(t, wf, text)
-	r := startWeb(t, context.Background(), "--web", "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, context.Background(), "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	page := follow(t, r.url)
 	q := page.findRequest(t, "question")
 	if !reflect.DeepEqual(q["choices"], talkChoices) {

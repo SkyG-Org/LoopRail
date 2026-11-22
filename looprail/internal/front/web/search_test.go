@@ -17,7 +17,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
 )
 
@@ -35,7 +34,7 @@ func recordText(i int) string {
 func loggedRun(t *testing.T, n int) *Web {
 	t.Helper()
 	dir := t.TempDir()
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	w.Located(dir)
 	l, err := logs.Open(dir, w.Record)
 	if err != nil {
@@ -171,7 +170,7 @@ func TestSearchRefusesABadParameter(t *testing.T) {
 }
 
 func TestSearchBeforeTheRunFolderIsKnownIsEmpty(t *testing.T) {
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	rec := get(w, "search", "127.0.0.1:1")
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"records":[],"before":"","after":""}` {
 		t.Fatalf("search: %d %s", rec.Code, rec.Body)
@@ -206,7 +205,7 @@ func TestAFollowedSearchGetsTheNewRecordsItMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := New(render.Classic, ln.Addr().String(), "test", nil)
+	w := New(ln.Addr().String(), "test", nil)
 	srv := httptest.NewUnstartedServer(w.Handler())
 	srv.Listener.Close()
 	srv.Listener = ln
@@ -277,11 +276,11 @@ func TestSearchPagesBothWaysAroundARecordAndCounts(t *testing.T) {
 
 // TestARecordHasOneIDOnEveryRoute writes a run with two loops of a looprail
 // step and a for_each item, and hands each record to one Web as the run
-// does, through the looprail step's prefix, and to another as status --web2
+// does, through the looprail step's prefix, and to another as status --web
 // does, from a Follower.
 func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 	dir := t.TempDir()
-	w := New(render.Classic, "127.0.0.1:1", "test", nil)
+	w := New("127.0.0.1:1", "test", nil)
 	w.Located(dir)
 	events := &client{ch: make(chan []byte, 100)}
 	w.clients[events] = true
@@ -335,7 +334,7 @@ func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fw := New(render.Classic, "127.0.0.1:1", "test", nil)
+	fw := New("127.0.0.1:1", "test", nil)
 	for _, r := range recs {
 		fw.Record(r)
 	}

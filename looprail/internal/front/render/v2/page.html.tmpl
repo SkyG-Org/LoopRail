@@ -157,12 +157,12 @@
 </div>
 </div>
 {{- end }}
-<p class="foot">{{ if .Live }}Served by looprail run --web2{{ else }}Rendered by looprail render{{ end }}{{ if .Folder }} from the folder {{ .Folder.Path }}{{ else }}{{ range .Views }}{{ with .Root.Path }} from {{ . }}{{ end }}{{ end }}{{ end }}.</p>
+<p class="foot">{{ if .Live }}Served by looprail run --web{{ else }}Rendered by looprail render{{ end }}{{ if .Folder }} from the folder {{ .Folder.Path }}{{ else }}{{ range .Views }}{{ with .Root.Path }} from {{ . }}{{ end }}{{ end }}{{ end }}.</p>
 </body>
 </html>
 {{- define "steps" }}
 {{- range .Nodes }}
-<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Card.Path }} data-path="{{ . }}"{{ end }}{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .Card.ForEach }} data-foreach{{ end }}>
+<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Path }} data-path="{{ . }}"{{ end }}{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .ForEach }} data-foreach{{ end }}>
 {{- with .Flow }}{{ if .Nodes }}<ol>{{ template "steps" . }}
 </ol>{{ end }}{{ end }}</li>
 {{- end }}

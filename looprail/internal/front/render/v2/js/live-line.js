@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // answerable is whether a stop has an Answer button: an open request, a
   // question or a failure, names it. A step that failed while the run goes
   // on by itself, as a gate that loops back, has none. A request marked
-  // elsewhere, as status --web2 shows one, is answered where the run was
+  // elsewhere, as status --web shows one, is answered where the run was
   // started, so its button only shows the question.
   function answerable(path) { return !L.over() && !!request(path); }
   function answerLabel(path) { var r = request(path); return r && r.elsewhere ? 'Show the question' : 'Answer'; }
