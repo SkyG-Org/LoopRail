@@ -87,6 +87,8 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Failure modal | The error, the `summary`, and a button per choice. |
 | Theme | The light and dark switch, as on `render --v2`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
+| Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked `operator`. |
+| Operator's response | Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a [fix step](glossary.md#fix-step), the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer `fix`, with the field's text as its text when you edited it. |
 
 How the controls differ from Ctrl-C:
 
@@ -94,6 +96,14 @@ How the controls differ from Ctrl-C:
 - Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
 - The controls also work from `status --web2` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
+
+The operator's endpoints, each refused from elsewhere as an answer is:
+
+- `POST <address>ask` takes `{"question": "..."}`, puts it to the operator and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
+- `POST <address>reflect` takes `{}` and answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
+- `GET <address>note?step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
+- Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
+- `status --web2` shows the notes, the operator's state and its responses from the run's record, and offers no ask and no Self-reflect.
 
 ## From an agent
 
