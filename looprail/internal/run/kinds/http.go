@@ -2,6 +2,7 @@ package kinds
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -66,6 +67,10 @@ func (c httpConversation) Prompt(ctx context.Context, text string) (harness.Turn
 	}}
 	if err == nil {
 		c.b.message(turn.Text)
+	}
+	// A rate or plan limit is the limited outcome, as on the ACP path.
+	if apiErr, ok := errors.AsType[*httpagent.APIError](err); ok && apiErr.Limited {
+		return out, &harness.LimitedError{Msg: apiErr.Error()}
 	}
 	return out, err
 }

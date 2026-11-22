@@ -23,6 +23,10 @@ With no `command`, these are called through their chat completions API:
 - looprail holds the conversation. Closing the session drops it.
 - The reply must end with the step's JSON object.
 - A refusal with no content fails the turn, naming the refusal.
+- A request the provider answers with an error status fails the turn with the provider, the status, the provider's message and its code, such as `commandcode answered 422 Unprocessable Entity: <message> (cmd_zdr_no_providers)`.
+- A `429`, and a `403` with the code `upgrade_required`, end the step with the limited outcome, naming the provider's message. Command Code sends that `403` when the plan has no API access.
+- looprail sends no `x-cmd-zdr` header, so Command Code's zero data retention routing is off.
+- Command Code's jev, `typesafe/jev`, is served at `/provider/v1/systemone`, not at chat completions: it is no `commandcode` row's `model`.
 
 ## Local models
 
