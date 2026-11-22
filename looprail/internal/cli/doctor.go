@@ -100,7 +100,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	fs := newFlags("doctor", stderr)
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	sets := spec.Sets{}
-	parseSets := setFlag(fs, sets)
+	parseSets := setFlag(fs, sets, nil)
 	args, err := pairSets(args)
 	if err == nil {
 		err = fs.Parse(args)

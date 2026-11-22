@@ -75,6 +75,7 @@ type options struct {
 	replies       string
 	calls         string
 	envFile       string
+	argvFile      string
 	think         string
 	air           bool
 	before        string
@@ -216,6 +217,7 @@ func serve(args []string) int {
 	fs.StringVar(&opt.replies, "replies", "", "the final message of each call in turn, split by ReplySeparator; the last one repeats")
 	fs.StringVar(&opt.calls, "calls", "", "count the calls in this file, for -replies")
 	fs.StringVar(&opt.envFile, "env-file", "", "write the environment it was started with to this file, one KEY=value per line")
+	fs.StringVar(&opt.argvFile, "argv-file", "", "write the arguments it was started with to this file, one a line")
 	fs.StringVar(&opt.think, "think", "", "stream this thought, a few characters a chunk, before replying")
 	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
 	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
@@ -228,6 +230,11 @@ func serve(args []string) int {
 	}
 	if opt.envFile != "" {
 		if err := os.WriteFile(opt.envFile, []byte(strings.Join(os.Environ(), "\n")+"\n"), 0o644); err != nil {
+			return 2
+		}
+	}
+	if opt.argvFile != "" {
+		if err := os.WriteFile(opt.argvFile, []byte(strings.Join(os.Args, "\n")+"\n"), 0o644); err != nil {
 			return 2
 		}
 	}
