@@ -33,6 +33,10 @@ export extern "looprail-dev gen" [
   what?: string@"nu-complete looprail-dev gen"
   --check
 ]
+export extern "looprail-dev gen pages" [
+  --check
+  --watch (-w)
+]
 export extern "looprail-dev demo" [
   name?: string@"nu-complete looprail-dev demo"
 ]

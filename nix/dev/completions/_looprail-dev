@@ -203,8 +203,13 @@ _looprail_dev() {
             '1:mode:(unit affected race all)' \
             '*:package:' ;;
         gen)
+          local -a watch_flags
+          if [[ $words[2] == pages ]]; then
+            watch_flags=('(--check -w --watch)'{-w,--watch}'[regenerate pages when a source changes]')
+          fi
           _arguments \
-            '--check[fail if generating changes any file]' \
+            '(-w --watch --check)--check[fail if generating changes any file]' \
+            "${watch_flags[@]}" \
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel foreach)' ;;
