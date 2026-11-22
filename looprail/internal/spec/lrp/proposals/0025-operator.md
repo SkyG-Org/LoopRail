@@ -2,9 +2,9 @@
 lrp: 25
 title: The operator
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 0.3.0
 supersedes:
 migration:
 ---

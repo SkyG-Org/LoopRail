@@ -96,7 +96,8 @@ func (s Sets) Add(step string, a AgentSet) {
 }
 
 // ParseSet parses the settings of one --set: model=<model>,command=<command>,
-// idle_limit=<limit>, any of them, or env.<NAME>=<value> after them. The
+// idle_limit=<limit>, any of them, or env.<NAME>=<value> after them. A
+// --set of the operator, OperatorSet, takes model and command alone. The
 // limit is a duration such as 10m, or unlimited. The command is its
 // words split on spaces, or a JSON array of strings for arguments that hold
 // a space or a comma. An empty model is the harness's default. An env value
@@ -113,7 +114,7 @@ func ParseSet(step, text string) (AgentSet, error) {
 		return fmt.Errorf("--set %s %s: %w", step, shown, err)
 	}
 	if step == "" || step == AgentPrefix {
-		return a, wrap(errors.New("name a step, '*' for every agent step, or @<agent> for a named agent"))
+		return a, wrap(errors.New("name a step, '*' for every agent step, @<agent> for a named agent, or " + OperatorSet + " for the operator's agent"))
 	}
 	if strings.HasPrefix(step, AgentPrefix) {
 		a, err := parseAgentSet(text)
@@ -133,6 +134,9 @@ func ParseSet(step, text string) (AgentSet, error) {
 				// The value is left out, since it may be a secret.
 				return a, fmt.Errorf("--set %s env.%s: %w", step, name, err)
 			}
+			if step == OperatorSet {
+				return a, fmt.Errorf("--set %s env.%s: %w", step, name, errOperatorKeys)
+			}
 			a.Env = map[string]string{name: value}
 			return a, nil
 		}
@@ -144,6 +148,9 @@ func ParseSet(step, text string) (AgentSet, error) {
 			value, rest, more = strings.Cut(value, ",")
 			a.Model = &value
 		case "idle_limit":
+			if step == OperatorSet {
+				return a, wrap(errOperatorKeys)
+			}
 			if a.IdleLimit != nil {
 				return a, wrap(errors.New("idle_limit is given twice"))
 			}
@@ -168,8 +175,12 @@ func ParseSet(step, text string) (AgentSet, error) {
 	return a, nil
 }
 
-// ParseSetFile parses a --set-file: a JSON object of a step, '*' or
-// @<agent>, to a list of settings, each one --set's as ParseSet takes them,
+// errOperatorKeys is the error of a --set '[operator]' key the operator's
+// agent does not take: it has no env and no idle_limit.
+var errOperatorKeys = errors.New("the operator's agent takes model and command")
+
+// ParseSetFile parses a --set-file: a JSON object of a step, '*',
+// @<agent> or OperatorSet, to a list of settings, each one --set's as ParseSet takes them,
 // applied in turn. It lets a caller pass an env value, such as a token,
 // without putting it in the arguments, which other users can read. An
 // error never shows the text, since it may hold a secret.
@@ -299,8 +310,10 @@ func parseCommand(text string) ([]string, string, bool, error) {
 // file and of the looprails its looprail steps run. A step named in the sets
 // wins over AllSteps, key by key. An override still replaces a looprail step's
 // agents for the items it matches, and the sets then apply over it, so a
-// --set always has the last word. A step that does not exist, or is not
-// an agent or agent-gate step, is an error.
+// --set always has the last word. OperatorSet changes the file's operator,
+// never one of a looprail it runs. A step that does not exist, or is not
+// an agent or agent-gate step, is an error, as is OperatorSet on a file
+// with no operator.
 func (f *File) ApplySets(sets Sets) error {
 	if len(sets) == 0 {
 		return nil
@@ -318,6 +331,10 @@ func (f *File) ApplySets(sets Sets) error {
 	for _, name := range sortedKeys(sets) {
 		if box, ok := strings.CutPrefix(name, AgentPrefix); ok {
 			errs = append(errs, checkAgentSet(name, sets[name], boxes[box], boxes)...)
+			continue
+		}
+		if name == OperatorSet {
+			errs = append(errs, f.checkOperatorSet(sets[name])...)
 			continue
 		}
 		s := steps[name]
@@ -347,6 +364,12 @@ func (f *File) ApplySets(sets Sets) error {
 			}
 		}
 	}
+	if set, ok := sets[OperatorSet]; ok && !set.empty() {
+		o := f.Operator
+		o.Set = &set
+		a := set.apply(*o.Agent)
+		o.Agent = &a
+	}
 	for _, name := range agents {
 		set := sets[AllSteps].over(sets[name])
 		s := steps[name]
@@ -365,6 +388,20 @@ func (f *File) ApplySets(sets Sets) error {
 		if set.IdleLimit != nil {
 			s.IdleLimit = *set.IdleLimit
 		}
+	}
+	return nil
+}
+
+// checkOperatorSet checks a --set of the operator's agent against the file.
+func (f *File) checkOperatorSet(set AgentSet) []string {
+	key := "--set " + OperatorSet
+	switch o := f.Operator; {
+	case o == nil || o.Agent == nil:
+		return []string{key + ": the looprail has no [operator] table"}
+	case set.IdleLimit != nil || set.Env != nil:
+		return []string{key + ": " + errOperatorKeys.Error()}
+	case o.Agent.Name != "" && (set.Model != nil || set.Command != nil):
+		return []string{fmt.Sprintf("%s: the operator uses the named agent %s, whose model and command are in its llm; set them with --set %s%s", key, o.Agent.Name, AgentPrefix, o.Agent.Name)}
 	}
 	return nil
 }

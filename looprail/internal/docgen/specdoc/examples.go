@@ -1628,6 +1628,55 @@ run = ["true"]
 		SchemaRejects: true,
 	},
 	{
+		Name: "operator", Section: "operator",
+		Title: "An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.",
+		TOML: `
+[metadata]
+spec_version = "0.3.0"
+name = "tests"
+
+[operator]
+agent = { command = ["claude-agent-acp"], model = "sonnet" }
+brief = "briefs/operator.md"
+stuck_after = "15m"
+
+[operator.budget]
+max_turn_seconds = 600
+max_tokens_per_investigation = 100000
+
+[[step.test]]
+kind = "shell"
+description = "Runs the tests."
+run = ["make test"]
+`,
+		Files: map[string]string{"briefs/operator.md": "The tests need the fixtures in testdata/.\n"},
+	},
+	{
+		Name: "operator-named", Section: "operator",
+		Title: "An operator on a named agent, which no step names: the operator's use counts. `enabled = false` turns it off for now, and the table is still checked.",
+		TOML: `
+[metadata]
+spec_version = "0.3.0"
+name = "tests"
+
+[agents.watcher]
+lifetime = "run"
+
+[[agents.watcher.llm]]
+provider = "claude"
+model = "haiku"
+
+[operator]
+enabled = false
+agent = { name = "watcher" }
+
+[[step.test]]
+kind = "shell"
+description = "Runs the tests."
+run = ["make test"]
+`,
+	},
+	{
 		Name: "named-agents", Section: "agents",
 		Title: "A coding loop: a coder whose session lasts through the CI gate's and the review's retries, with Opus 5.5 pinned on its Claude row, and a reviewer of its own on the sonnet alias.",
 		TOML: `
