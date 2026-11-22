@@ -146,7 +146,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 
 ## Limits across runs
 
-All runs in your home share a limit per step kind, whoever started them. A looprail's own [`limits` table](glossary.md#limits), or `--limit`, also cap its run.
+All runs in your home share a limit per step kind, whoever started them, counted in [slots](glossary.md#slot). A looprail's own [`limits` table](glossary.md#limits), or `--limit`, also cap its run.
 
 | Kinds                   | At once    |
 | ----------------------- | ---------- |

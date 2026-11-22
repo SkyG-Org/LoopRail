@@ -4,13 +4,22 @@ name = "ship"
 description = "Builds a change, checks it, has it reviewed and ships it."
 
 [inputs.static]
-task = { type = "string", description = "What to build." }
-branch = { type = "string", description = "The branch to ship from.", default = "main" }
+task = {
+  type = "string",
+  description = "What to build."
+}
+branch = {
+  type = "string",
+  description = "The branch to ship from.",
+  default = "main"
+}
 
 [[step.code]]
 kind = "agent"
 description = "The coder builds the task. It writes the change to the branch."
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "briefs/code.md"
 
 [[step.lint]]
@@ -38,7 +47,9 @@ max_loops = 3
 kind = "agent-gate"
 description = "Reviews the change against the task."
 needs = ["join"]
-agent = { command = ["claude-agent-acp"] }
+agent = {
+  command = ["claude-agent-acp"]
+}
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"
@@ -58,7 +69,9 @@ needs = ["approve"]
 when = "{{ steps.approve.outputs.answer == 'ship' }}"
 method = "POST"
 url = "https://notes.example.com/api/notes"
-body = { title = "{{ inputs.task }}" }
+body = {
+  title = "{{ inputs.task }}"
+}
 
 [[step.docs]]
 kind = "looprail"

@@ -161,7 +161,11 @@ name = "release"
 description = "Tag a release after the tests pass and a person agrees."
 
 [inputs.static]
-version = { type = "string", description = "The version to tag, without the leading v.", min_length = 1 }
+version = {
+  type = "string",
+  description = "The version to tag, without the leading v.",
+  min_length = 1
+}
 
 [[step.test]]
 kind = "shell"

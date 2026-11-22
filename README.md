@@ -12,7 +12,7 @@ A skill is a file of instructions an agent tries to follow. On a long task the m
 
 The file decides the order: what runs first, which command must pass, how many times a fix may loop, and when to ask a person. Agents do the judgment: writing the code, reviewing it, and deciding what a finding means.
 
-One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/glossary.md#mcp) tools. A run records what finished, so an interrupted run continues where it stopped.
+One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/glossary.md#mcp) tools. A run records what finished, its [checkpoint](docs/glossary.md#checkpoint), so an interrupted run continues where it stopped.
 
 The file spec is human and agent readable. You don't need a PHD to understand what is happening.
 
@@ -28,7 +28,11 @@ name = "tidy"
 description = "Formats a folder, then has an agent check the result."
 
 [inputs.static]
-target = { type = "string", description = "The folder to tidy.", min_length = 1 }
+target = {
+  type = "string",
+  description = "The folder to tidy.",
+  min_length = 1
+}
 
 [[step.format]]
 kind = "shell"
@@ -39,7 +43,10 @@ run = ["gofmt -w {{ inputs.target }}"]
 kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = {
+  command = ["claude-agent-acp"],
+  model = "sonnet"
+}
 brief = "briefs/check.md"
 accept = "clean"
 ```

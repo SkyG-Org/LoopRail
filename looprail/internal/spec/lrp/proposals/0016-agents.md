@@ -32,7 +32,9 @@ lifetime = "run"
 [[agents.coder.llm]]
 provider = "claude"
 model = "opus"
-config = { effort = "high" }
+config = {
+  effort = "high"
+}
 
 [[agents.coder.llm]]
 provider = "codex"
@@ -40,7 +42,9 @@ provider = "codex"
 [[step.code]]
 kind = "agent"
 description = "An agent fixes the issue."
-agent = { name = "coder" }
+agent = {
+  name = "coder"
+}
 brief = "briefs/code.md"
 ```
 

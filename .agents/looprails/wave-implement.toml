@@ -28,12 +28,38 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 # pull request is opened.
 
 [inputs.static]
-task = { type = "string", description = "The task to implement, as plain text.", min_length = 1 }
-base = { type = "string", description = "The branch on origin to start from; the work branch is made from it.", min_length = 1, default = "origin/main" }
-branch = { type = "string", description = "The work branch, reused when it has a worktree already; empty names it feature/<the plan's title as a slug>.", default = "" }
-push_remote = { type = "bool", description = "Whether to push the work branch to origin after each wave, after the review's fixes and after the merge with main.", default = false }
-land = { type = "bool", description = "Whether to merge the work branch into main and push main at the end, then remove its worktree; false leaves both for the looprail that runs this one.", default = true }
-worktrees_root = { type = "string", description = "The folder the worktrees live in, relative to the main checkout.", min_length = 1, default = ".worktrees" }
+task = {
+  type = "string",
+  description = "The task to implement, as plain text.",
+  min_length = 1
+}
+base = {
+  type = "string",
+  description = "The branch on origin to start from; the work branch is made from it.",
+  min_length = 1,
+  default = "origin/main"
+}
+branch = {
+  type = "string",
+  description = "The work branch, reused when it has a worktree already; empty names it feature/<the plan's title as a slug>.",
+  default = ""
+}
+push_remote = {
+  type = "bool",
+  description = "Whether to push the work branch to origin after each wave, after the review's fixes and after the merge with main.",
+  default = false
+}
+land = {
+  type = "bool",
+  description = "Whether to merge the work branch into main and push main at the end, then remove its worktree; false leaves both for the looprail that runs this one.",
+  default = true
+}
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
 
 # One coder per task of a wave, each holding its slot while its checks run.
 # Each harness the agents' llm rows name gets the same cap; these win over
@@ -55,9 +81,27 @@ max_parallel = 4
 [agents.fixer]
 lifetime = "run"
 llm = [
-  { provider = "claude", model = "opus", config = { effort = "high" } },
-  { provider = "codex", model = "gpt-6.2-astra", config = { reasoning_effort = "high" } },
-  { provider = "grok", model = "grok-4.7", config = { reasoning_effort = "high" } },
+  {
+    provider = "claude",
+    model = "opus",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
 ]
 
 [[step.prepare]]
@@ -66,8 +110,23 @@ description = "Names the scope folder, in this run's folder, that plan-waves pla
 run = ["looprail-dev wave prepare {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
 
 [step.prepare.outputs]
-dir = { type = "string", description = "The scope folder's absolute path.", min_length = 1 }
-items = { type = "list", description = "One item with the task and the scope folder, which plan-waves takes as inputs.", items = { task = { type = "string" }, scope_dir = { type = "string" } } }
+dir = {
+  type = "string",
+  description = "The scope folder's absolute path.",
+  min_length = 1
+}
+items = {
+  type = "list",
+  description = "One item with the task and the scope folder, which plan-waves takes as inputs.",
+  items = {
+    task = {
+      type = "string"
+    },
+    scope_dir = {
+      type = "string"
+    }
+  }
+}
 
 [[step.scope]]
 kind = "looprail"
@@ -83,9 +142,25 @@ needs = ["prepare", "scope"]
 run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} --scope {{ steps.prepare.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
 
 [step.start.outputs]
-branch = { type = "string", description = "The work branch the waves merge into.", min_length = 1 }
-worktree = { type = "string", description = "The branch's worktree, relative to the main checkout.", min_length = 1 }
-items = { type = "list", description = "One item with the worktree, which the looprail steps that run on the branch take as input.", items = { worktree = { type = "string" } } }
+branch = {
+  type = "string",
+  description = "The work branch the waves merge into.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The branch's worktree, relative to the main checkout.",
+  min_length = 1
+}
+items = {
+  type = "list",
+  description = "One item with the worktree, which the looprail steps that run on the branch take as input.",
+  items = {
+    worktree = {
+      type = "string"
+    }
+  }
+}
 
 [[step.next]]
 kind = "shell"
@@ -94,8 +169,26 @@ needs = ["start"]
 run = ["looprail-dev wave next {{ steps.start.outputs.worktree }} {{ inputs.worktrees_root }} {{ inputs.push_remote }} > $LOOPRAIL_OUTPUTS"]
 
 [step.next.outputs]
-wave = { type = "int", description = "The number of the wave that runs now, from 1, or 0 when every wave is merged.", min = 0 }
-items = { type = "list", description = "One item with the wave's tasks as a JSON list, the branch and the worktrees root, which parallel-implement takes as inputs; empty when every wave is merged.", items = { tasks = { type = "string" }, branch = { type = "string" }, worktrees_root = { type = "string" } } }
+wave = {
+  type = "int",
+  description = "The number of the wave that runs now, from 1, or 0 when every wave is merged.",
+  min = 0
+}
+items = {
+  type = "list",
+  description = "One item with the wave's tasks as a JSON list, the branch and the worktrees root, which parallel-implement takes as inputs; empty when every wave is merged.",
+  items = {
+    tasks = {
+      type = "string"
+    },
+    branch = {
+      type = "string"
+    },
+    worktrees_root = {
+      type = "string"
+    }
+  }
+}
 
 [[step.w]]
 kind = "looprail"
@@ -123,7 +216,10 @@ cwd = "{{ steps.start.outputs.worktree }}"
 run = ["looprail-dev review findings --json > $LOOPRAIL_OUTPUTS"]
 
 [step.pending.outputs]
-open = { type = "bool", description = "Whether the last review left must_fix findings." }
+open = {
+  type = "bool",
+  description = "Whether the last review left must_fix findings."
+}
 
 [[step.fix]]
 kind = "agent"
@@ -131,12 +227,20 @@ description = "The fixer fixes the must_fix findings the last review left, and c
 needs = ["pending"]
 when = "{{ steps.pending.outputs.open }}"
 cwd = "{{ steps.start.outputs.worktree }}"
-agent = { name = "fixer" }
-env = { ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5" }
+agent = {
+  name = "fixer"
+}
+env = {
+  ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5"
+}
 brief = "briefs/fix-review.md"
 
 [step.fix.outputs]
-summary = { type = "string", description = "What the fixer changed and why.", min_length = 1 }
+summary = {
+  type = "string",
+  description = "What the fixer changed and why.",
+  min_length = 1
+}
 
 [[step.review]]
 kind = "looprail"

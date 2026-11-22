@@ -1,0 +1,37 @@
+An llm row's or an inline agent's `provider` names who runs the model: an ACP harness, or a backend looprail calls itself. The page of [Agents](#agents) sets out the agents that name them.
+
+## Harnesses
+
+A `[harnesses.<name>]` table adds an ACP harness to the file, besides the built-in ones the [llm fields](#llm-fields) list. [Inline agents](#inline-agents) says how a harness is started.
+
+{% table "harness" %}
+## HTTP providers
+
+With no `command`, these are called through their chat completions API:
+
+| Provider | Default endpoint | Default key variable |
+|---|---|---|
+| `ollama` | `http://127.0.0.1:11434/v1` | none |
+| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
+| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
+| `commandcode` | `https://api.commandcode.ai/provider` | `COMMAND_CODE_API_KEY` |
+| `openai-compatible` | none: set `endpoint` | none |
+
+- `endpoint` and `auth_env` replace the defaults.
+- The key is sent as a bearer token. An unset key fails the session's start, naming the variable.
+- No tools and no `config`.
+- looprail holds the conversation. Closing the session drops it.
+- The reply must end with the step's JSON object.
+
+## Local models
+
+`goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
+
+- No harness and no network.
+- The conversation lives in memory and unloads with the session.
+- Each reply is held to the JSON object of the step's outputs.
+- One `config` option: `max_tokens`, the most tokens in a reply. Default 2048.
+
+{% examples "providers" %}
+
+{% lrps 16 %}

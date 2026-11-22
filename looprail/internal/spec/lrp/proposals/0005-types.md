@@ -41,8 +41,13 @@ findings = {
     type = "list",
     description = "One item per problem.",
     items = {
-        title = { type = "string" },
-        line = { type = "int", min = 1 }
+        title = {
+          type = "string"
+        },
+        line = {
+          type = "int",
+          min = 1
+        }
     }
 }
 ```
