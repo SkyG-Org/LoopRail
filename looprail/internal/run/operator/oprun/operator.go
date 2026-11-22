@@ -20,11 +20,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // LimitKey is the limit key whose slot a turn of the operator holds. A run

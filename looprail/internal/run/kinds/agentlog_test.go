@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
 // stepRecords is the records of step in the run folder, oldest first, of

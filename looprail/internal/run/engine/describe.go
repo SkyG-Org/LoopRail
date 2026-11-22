@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 const summaryWidth = 100

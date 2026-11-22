@@ -14,9 +14,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/optools"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 // operatorRunFolder is a run folder in a working folder of its own, made a

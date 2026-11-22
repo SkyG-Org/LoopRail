@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LoopRail guide</title>
+<title>Looprail guide</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K">
 <style>
 :root {
@@ -38,6 +38,7 @@
     --banner-ink: #40200a;
     --banner-soft: #6b4012;
     --button: #b4470a;
+    --rails: rgba(176, 72, 8, 0.12);
     --bar: 3.5rem;
 }
 @media (prefers-color-scheme: dark) {
@@ -73,6 +74,7 @@
         --banner-ink: #ffe9c2;
         --banner-soft: #e6c595;
         --button: #f5912a;
+        --rails: rgba(245, 145, 42, 0.08);
     }
 }
 :root[data-theme="dark"] {
@@ -107,6 +109,7 @@
     --banner-ink: #ffe9c2;
     --banner-soft: #e6c595;
     --button: #f5912a;
+    --rails: rgba(245, 145, 42, 0.08);
 }
 * {
     box-sizing: border-box;
@@ -127,6 +130,19 @@ body {
     background:
         radial-gradient(70rem 26rem at 72% -8rem, var(--glow), transparent) no-repeat,
         var(--bg);
+}
+/* Two faint, blurred railway tracks behind the page, each two rails over
+   sleepers. The SVG is a mask, so --rails colours them in either theme. */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--rails);
+    -webkit-mask: var(--rails-mask) center / cover no-repeat;
+    mask: var(--rails-mask) center / cover no-repeat;
+    --rails-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1.8'/%3E%3C/filter%3E%3Cpath id='a' d='M-100 950C400 900 700 700 1000 560S1500 420 1700 380'/%3E%3Cpath id='b' d='M-100 120C400 180 800 60 1100 140S1500 280 1700 240'/%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='-200' y='-200' width='2000' height='1400'%3E%3Crect x='-200' y='-200' width='2000' height='1400' fill='white'/%3E%3Cg fill='none' stroke='black' stroke-width='14'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill='none' stroke='white' filter='url(%23f)'%3E%3Cg stroke-width='30' stroke-dasharray='3 17' opacity='0.6'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3Cg stroke-width='18' mask='url(%23g)'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 ::selection {
     background: var(--mark);
@@ -993,6 +1009,7 @@ mark {
     }
 }
 @media print {
+    body::before,
     .bar,
     #toc {
         display: none;
@@ -1090,11 +1107,10 @@ details.fields > summary:focus-visible {
 <a class="skip" href="#content">Skip to content</a>
 <header class="bar">
 <button id="menu" class="icon" type="button" aria-label="Contents" aria-expanded="false">&#9776;</button>
-<a class="brand" href="#top"><img class="mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K" alt="">LoopRail</a>
+<a class="brand" href="#top"><img class="mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K" alt="">Looprail</a>
 <div class="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search this guide" aria-controls="results"><kbd>/</kbd>
 <div id="results" role="listbox" hidden></div></div>
 <a class="other" href="#quickstart">Quickstart</a>
-<a class="other" href="#glossary">Glossary</a>
 <button id="theme" class="icon" type="button" aria-label="Switch between light and dark">&#9680;</button>
 </header>
 <div class="layout">
@@ -1655,10 +1671,10 @@ details.fields > summary:focus-visible {
 </details>
 </nav>
 <main id="content">
-<div class="hero banner" id="top"><div class="words"><h1>LoopRail guide</h1><p class="lead">Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you! Enforcing every check and resume where it stopped.</p><p class="starts"><a href="#quickstart">Quickstart</a><a href="#glossary">Glossary</a><a href="#install">Install</a><a href="#mcp-tools">MCP tools</a><a href="#protocol">Stdio protocol</a></p></div><img class="picture" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K" alt=""></div>
+<div class="hero banner" id="top"><div class="words"><h1>Looprail guide</h1><p class="lead">Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Looprail is for you! Enforcing every check and resume where it stopped.</p><p class="starts"><a href="#quickstart">Quickstart</a><a href="#glossary">Glossary</a><a href="#install">Install</a><a href="#mcp-tools">MCP tools</a><a href="#protocol">Stdio protocol</a></p></div><img class="picture" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIgMiAyOCAyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjI2IiBoZWlnaHQ9IjI2IiByeD0iNCIgZmlsbD0iI2YyNzQyYiIvPjxwYXRoIGQ9Ik01IDNIMjdRMjkgMyAyOSA1VjEwTDMgN1Y1UTMgMyA1IDN6IiBmaWxsPSIjYTlhN2FiIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNSIgZmlsbD0iI2ZmZmRmNyIvPjxjaXJjbGUgY3g9IjE5LjIiIGN5PSIyMC44IiByPSIyLjEiIGZpbGw9IiMxNDEwMGMiLz48L3N2Zz4K" alt=""></div>
 <section id="summary" data-title="Summary">
 <h2>Summary</h2>
-<p>Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you: a file of steps that a runner executes in order, enforcing every check and resuming where it stopped.</p>
+<p>Looprails are what skills should have always been. A <strong>controlled workflow process</strong> that confines agents to what they do best, while providing gates that each agent has to abide by.</p>
 <p>A skill is a file of instructions an agent tries to follow. On a long task the model picks the order and the checks, and can quietly skip one. looprail puts that structure in a file a program runs. New here? Start with <a href="#quickstart">Your first looprail</a>, and look words up in the <a href="#glossary">glossary</a>.</p>
 <p>The file decides the order: what runs first, which command must pass, how many times a fix may loop, and when to ask a person. Agents do the judgment: writing the code, reviewing it, and deciding what a finding means.</p>
 <p>One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through <a href="#glossary-mcp">MCP</a> tools. A run records what finished, its <a href="#glossary-checkpoint">checkpoint</a>, so an interrupted run continues where it stopped.</p>
@@ -2032,9 +2048,9 @@ accept = &#34;clean&#34;</code></pre>
 <h3 id="install-get-the-binary">Get the binary</h3>
 <p>CI builds x86_64-linux. The other two platforms are the release assets.</p>
 <h4 id="install-latest-release">Latest release</h4>
-<p>Install LoopRail in <code>~/.local/bin</code> on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your <code>PATH</code> to run <code>looprail</code> by name.</p>
+<p>Install Looprail in <code>~/.local/bin</code> on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your <code>PATH</code> to run <code>looprail</code> by name.</p>
 <pre role="figure" aria-label="Shell code"><code class="language-sh">curl -fsSL https://looprails.skyg.ca/install.sh | sh</code></pre>
-<p>Download LoopRail for your platform below. We plan to open source LoopRail. For now, prebuilt binaries are available here.</p>
+<p>Download Looprail for your platform below. We plan to open source Looprail. For now, prebuilt binaries are available here.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -6219,7 +6235,7 @@ env = {
 tool = &#34;list_issues&#34;
 arguments = {
   owner = &#34;SkyG-Org&#34;,
-  repo = &#34;LoopRail&#34;,
+  repo = &#34;Looprail&#34;,
   state = &#34;OPEN&#34;
 }</code></pre>
 <p><a id="format-example-mcp-server"></a><strong>An mcp step reaches its server at <code>url</code> or starts it with <code>command</code>, never both.</strong> (<code>mcp-server</code>) Fails to load, breaking <a href="#format-mcp-server"><code>mcp-server</code></a>:</p>
@@ -14225,7 +14241,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#event-done"><code>done</code><span>Always the last line.</span></a>
 </div>
 <article class="card" id="event-inputs" data-kind="Event" data-name="inputs">
-<header><h3>inputs</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>inputs</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>Before anything runs, only when a static input is missing or wrong. An input with no default is required.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14267,7 +14283,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-error" data-kind="Event" data-name="error">
-<header><h3>error</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>error</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, and field when it is about one input or continue) or not waiting (with id or step for an answer, or message for inputs or continue).</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14292,7 +14308,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-checkpoint" data-kind="Event" data-name="checkpoint">
-<header><h3>checkpoint</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>checkpoint</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. Nothing runs until the reply comes.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14317,7 +14333,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-step" data-kind="Event" data-name="step">
-<header><h3>step</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>step</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named &lt;looprail step&gt;[&lt;item&gt;]/&lt;step&gt;.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14409,7 +14425,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-question" data-kind="Event" data-name="question">
-<header><h3>question</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>question</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14476,7 +14492,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-operator" data-kind="Event" data-name="operator">
-<header><h3>operator</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>operator</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14513,7 +14529,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-limits" data-kind="Event" data-name="limits">
-<header><h3>limits</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>limits</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>How many units hold a slot of each limit key, and how many wait for one. At most once every 250 ms, and only when the numbers changed; the last numbers always go out before done.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14544,7 +14560,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-live" data-kind="Event" data-name="live">
-<header><h3>live</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>live</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>A line of an agent's thinking, or a tool call of an agent, while its step runs. Not part of any step event, and not kept: a reader that wants a trail shows the last few. A thought goes out once its line is complete, at most 300 characters.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{
@@ -14568,7 +14584,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </div>
 </article>
 <article class="card" id="event-done" data-kind="Event" data-name="done">
-<header><h3>done</h3><span class="also">LoopRail writes it to stdout</span><span class="badge event">Event</span></header>
+<header><h3>done</h3><span class="also">Looprail writes it to stdout</span><span class="badge event">Event</span></header>
 <div class="body">
 <p>Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.</p>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/httpagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/httpagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // startHTTP starts a session of a row whose provider looprail calls over

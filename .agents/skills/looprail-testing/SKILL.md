@@ -1,6 +1,6 @@
 ---
 name: looprail-testing
-description: Use when choosing which tests to run for a change to the LoopRail repo, or when a test is flaky or races. It points to the doc that maps a change to the `looprail-dev test` mode and states the rules for writing deterministic tests.
+description: Use when choosing which tests to run for a change to the Looprail repo, or when a test is flaky or races. It points to the doc that maps a change to the `looprail-dev test` mode and states the rules for writing deterministic tests.
 ---
 
 # Choosing and writing tests

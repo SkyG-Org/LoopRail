@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // DefaultFixWait is how long a fix before a retry may take.

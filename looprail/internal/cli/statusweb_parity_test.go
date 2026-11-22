@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // writeParityLooprail writes a looprail with a shell step, an agent step

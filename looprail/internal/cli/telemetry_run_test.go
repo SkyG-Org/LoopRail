@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/flow"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 )
 
 // runEnd is the one run_end event the test's runs queued.

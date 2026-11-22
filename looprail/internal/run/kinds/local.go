@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/localagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/localagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // local is a conversation looprail runs in its own process, on a model it

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )

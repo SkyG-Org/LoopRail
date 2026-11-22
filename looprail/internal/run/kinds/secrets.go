@@ -13,10 +13,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 // secrets are the values of the variables an api or mcp step references as

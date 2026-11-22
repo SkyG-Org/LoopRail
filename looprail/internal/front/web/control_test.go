@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
 // postControl is the answer to POST control, under token, on w, with body

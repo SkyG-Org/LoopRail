@@ -3,7 +3,7 @@ package spec
 import (
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
 )
 
 // StepProviderMsg is the error of a decision-model step that sets provider.

@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/httpagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/httpagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // modelListed are the HTTP providers whose rows doctor checks against the

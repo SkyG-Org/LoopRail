@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 // telemetryEventsTable lists the fields every event carries, then each event

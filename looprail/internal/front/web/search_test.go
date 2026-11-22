@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
 // recordText is the text of the i-th of the records loggedRun writes: every

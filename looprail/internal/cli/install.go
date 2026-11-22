@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/install"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 func installCmd(args []string, stdout, stderr io.Writer) int {

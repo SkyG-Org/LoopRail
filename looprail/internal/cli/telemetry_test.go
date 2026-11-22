@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry/telemetrytest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 )
 
 // telemetryOn turns telemetry on against a collector that fails every

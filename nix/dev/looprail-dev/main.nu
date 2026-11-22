@@ -27,7 +27,7 @@ use shared.nu [use-scratch-dir]
 # temp files in its scratch folder.
 use-scratch-dir
 
-# Dev tooling for the LoopRail repo.
+# Dev tooling for the Looprail repo.
 def main [] {
   help main
 }

@@ -1,6 +1,6 @@
 package tmpl
 
-import "github.com/SkyG-Org/LoopRail/looprail/internal/spec/rules"
+import "github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
 
 var (
 	ruleUnclosed   = rules.New(rules.Templates, "template-unclosed", "A `{{` has no closing `}}`.", "{{ at position %d has no closing }}")

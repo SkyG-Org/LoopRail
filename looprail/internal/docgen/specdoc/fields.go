@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/kinds"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // field describes one field of the file at one place. fields is keyed by

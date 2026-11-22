@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
 type listFixture struct {

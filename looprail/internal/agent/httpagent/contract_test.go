@@ -16,8 +16,8 @@ import (
 
 	"github.com/openai/openai-go"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 const chatPath = "/v1/chat/completions"

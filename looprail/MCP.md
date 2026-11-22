@@ -1,6 +1,6 @@
 # MCP
 
-<img src="../assets/looprails.svg" alt="LoopRail" width="160" align="right">
+<img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
 `looprail mcp` is an MCP (Model Context Protocol) server over stdio. It lets an agent validate, list, start, watch, answer, stop and resume looprail runs through tools. Stdout carries MCP messages only. The server's own lines go to stderr.
 

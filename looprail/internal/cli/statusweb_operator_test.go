@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
 // status --web on a run folder whose operator wrote a note and responded

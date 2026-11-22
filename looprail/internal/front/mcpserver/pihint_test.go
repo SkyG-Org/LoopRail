@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/install/pi"
+	"github.com/SkyG-Org/Looprail/looprail/internal/install/pi"
 )
 
 // The pi extension swaps startHint for its own, finding it by its start.

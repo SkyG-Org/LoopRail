@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // failureCase is one failure that went to a person, from the step failing

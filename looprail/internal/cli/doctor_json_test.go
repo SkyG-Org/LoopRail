@@ -15,8 +15,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 )
 
 // fakePath makes PATH a fresh directory holding claude-agent-acp, a script

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/tui"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
 // overviewID is the one file's overview. A folder's looprails are named by

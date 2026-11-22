@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
 var fence = regexp.MustCompile("(?s)```(toml|json)\n(.*?)```")

@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/cli"
+	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
 )
 
 var version = "dev"

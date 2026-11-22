@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 const telemetryUsage = "looprail telemetry <off|on|status|show>"

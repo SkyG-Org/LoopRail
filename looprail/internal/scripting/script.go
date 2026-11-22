@@ -13,7 +13,7 @@ import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/scripting/internal/convert"
+	"github.com/SkyG-Org/Looprail/looprail/internal/scripting/internal/convert"
 )
 
 // Script is a validated, compiled script. It is safe for concurrent Run, and no

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // Checkpoint is what a run has finished, so a caller can continue it. Work

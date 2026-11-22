@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // supervised is for a run an MCP server started, which sets

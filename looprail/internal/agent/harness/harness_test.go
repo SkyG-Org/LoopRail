@@ -16,7 +16,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 )
 
 func TestFakeAgent(t *testing.T) { acptest.Serve() }

@@ -11,9 +11,9 @@ import (
 
 	"github.com/townsendmerino/goinfer/constrain"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/localagent"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/localagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // fakeModels stands in for goinfer: each model file answers with its own

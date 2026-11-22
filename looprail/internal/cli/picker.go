@@ -11,7 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/SkyG-Org/LoopRail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
 )
 
 // terminals returns stdin and stdout as files when both are terminals.

@@ -1,12 +1,12 @@
-# LoopRail
+# Looprail
 
-<img src="assets/looprails.svg" alt="LoopRail" width="160" align="right">
+<img src="assets/looprails.svg" alt="Looprail" width="160" align="right">
 
-Looprails are what skills should have always been. A **controlled workflow process** that confines agents to what they do best, while providing gates that each agent has to abide by.
+Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Looprail is for you! Enforcing every check and resume where it stopped.
 
 ## Summary
 
-Tired of agents skipping steps, babysitting CI, or ignoring failed checks? LoopRail is for you: a file of steps that a runner executes in order, enforcing every check and resuming where it stopped.
+Looprails are what skills should have always been. A **controlled workflow process** that confines agents to what they do best, while providing gates that each agent has to abide by.
 
 A skill is a file of instructions an agent tries to follow. On a long task the model picks the order and the checks, and can quietly skip one. looprail puts that structure in a file a program runs. New here? Start with [Your first looprail](docs/quickstart.md), and look words up in the [glossary](docs/glossary.md).
 
