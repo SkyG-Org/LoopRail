@@ -25,14 +25,12 @@ since = {
   default = ""
 }
 
-# claude-agent-acp only offers the alias sonnet, so the notes step pins it to
-# Sonnet 5.5 with ANTHROPIC_DEFAULT_SONNET_MODEL in its env.
 [agents.release-notes]
 lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "sonnet",
+    model = "claude-sonnet-5-5",
     config = {
       effort = "medium"
     }
@@ -110,9 +108,6 @@ needs = ["commit-docs"]
 when = "{{ steps.check.outputs.changed }}"
 agent = {
   name = "release-notes"
-}
-env = {
-  ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-5"
 }
 brief = "briefs/release-notes.md"
 

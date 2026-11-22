@@ -141,7 +141,7 @@ func (e *Engine) Run(ctx context.Context) int {
 	}
 	for _, s := range e.File.Steps {
 		n := &node{step: s, st: StepState{Name: s.Name, Kind: s.Kind, Status: Pending}}
-		n.st.Model, n.st.Brief, n.st.Input = describe(s, e.File.Dir)
+		n.st.Model, n.st.Brief, n.st.Input = describe(e.File, s)
 		n.st = restore(n.st, e.Resume)
 		r.nodes = append(r.nodes, n)
 		r.byName[s.Name] = n

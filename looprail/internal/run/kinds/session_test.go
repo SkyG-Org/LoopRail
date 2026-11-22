@@ -2,6 +2,7 @@ package kinds
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -225,5 +226,116 @@ func TestNoRowStartedNamesEachRowsError(t *testing.T) {
 		if !strings.Contains(st.Error, want) {
 			t.Errorf("the error lacks %q: %s", want, st.Error)
 		}
+	}
+}
+
+// claudeRows is a coder whose Claude row pins a version and whose codex row
+// follows it; both harnesses are the fake, through [harnesses].
+const claudeRows = `
+[harnesses.claude]
+command = %%CLAUDE
+
+[harnesses.codex]
+command = %%CODEX
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = %q
+
+[[agents.coder.llm]]
+provider = "codex"
+`
+
+func harnessEnv(t *testing.T, path string) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func TestAClaudeRowPinsItsVersionInItsOwnEnv(t *testing.T) {
+	for _, model := range []string{"claude-opus-5-5", "opus-5-5"} {
+		t.Run(model, func(t *testing.T) {
+			t.Setenv("ANTHROPIC_DEFAULT_OPUS_MODEL", "outer")
+			envFile := filepath.Join(t.TempDir(), "env")
+			r := runSessions(t, fmt.Sprintf(claudeRows, model)+namedCode, map[string][]string{
+				"CLAUDE": {"-models", "default,opus,sonnet", "-env-file", envFile, "-reply", `{"message":"done"}`},
+				"CODEX":  {"-reply", `{"message":"done"}`},
+			}, nil)
+			st := r.st.get("code")
+			if r.code != 0 || st.Status != engine.Passed {
+				t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+			}
+			if want := []string{"session/new", "session/set_config_option model=opus", "session/prompt"}; !slices.Equal(r.calls, want) {
+				t.Errorf("calls %q, want %q", r.calls, want)
+			}
+			env := harnessEnv(t, envFile)
+			if !slices.Contains(env, "ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5") || slices.Contains(env, "ANTHROPIC_DEFAULT_OPUS_MODEL=outer") {
+				t.Errorf("the Claude row's env does not pin claude-opus-5-5: %q", env)
+			}
+			if !strings.Contains(st.Model, "claude-opus-5-5 (alias opus)") {
+				t.Errorf("the step shows the model as %q", st.Model)
+			}
+		})
+	}
+}
+
+func TestAnotherRowOfTheAgentGetsNoClaudePin(t *testing.T) {
+	t.Setenv("ANTHROPIC_DEFAULT_OPUS_MODEL", "outer")
+	envFile := filepath.Join(t.TempDir(), "env")
+	r := runSessions(t, fmt.Sprintf(claudeRows, "claude-opus-5-5")+namedCode, map[string][]string{
+		"CLAUDE": {"-models", "default,sonnet", "-reply", `{"message":"done"}`},
+		"CODEX":  {"-env-file", envFile, "-reply", `{"message":"done"}`},
+	}, nil)
+	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	env := harnessEnv(t, envFile)
+	if !slices.Contains(env, "ANTHROPIC_DEFAULT_OPUS_MODEL=outer") {
+		t.Errorf("the codex row got the Claude row's pin: %q", env)
+	}
+}
+
+func TestAStepsEnvWinsOverTheRowsPin(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), "env")
+	step := strings.Replace(namedCode, `brief = "brief.md"`, "brief = \"brief.md\"\nenv = { ANTHROPIC_DEFAULT_OPUS_MODEL = \"claude-opus-5-1\" }", 1)
+	r := runSessions(t, fmt.Sprintf(claudeRows, "claude-opus-5-5")+step, map[string][]string{
+		"CLAUDE": {"-models", "default,opus", "-env-file", envFile, "-reply", `{"message":"done"}`},
+		"CODEX":  {"-reply", `{"message":"done"}`},
+	}, nil)
+	st := r.st.get("code")
+	if r.code != 0 || st.Status != engine.Passed {
+		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+	}
+	env := harnessEnv(t, envFile)
+	if !slices.Contains(env, "ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-1") || slices.Contains(env, "ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5") {
+		t.Errorf("the step's env did not win: %q", env)
+	}
+	if !strings.Contains(st.Model, "claude-opus-5-1 (alias opus)") {
+		t.Errorf("the step shows the model as %q", st.Model)
+	}
+}
+
+func TestAPinnedUnknownClaudeFamilyFailsTheRow(t *testing.T) {
+	pin := func(f *spec.File) error {
+		sets := spec.Sets{}
+		set, err := spec.ParseSet("@coder", "llm=0,model=claude-foo-1-0")
+		if err != nil {
+			return err
+		}
+		sets.Add("@coder", set)
+		return f.ApplySets(sets)
+	}
+	r := runSessions(t, fmt.Sprintf(claudeRows, "opus")+namedCode, map[string][]string{
+		"CLAUDE": {"-models", "default,opus", "-reply", `{"message":"done"}`},
+		"CODEX":  {"-reply", `{"message":"done"}`},
+	}, pin)
+	if st := r.st.get("code"); st.Status != engine.Failed || !strings.Contains(st.Error, "family foo") || !strings.Contains(st.Error, "opus, sonnet, haiku") {
+		t.Errorf("%+v", st)
 	}
 }

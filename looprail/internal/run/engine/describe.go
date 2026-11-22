@@ -14,8 +14,13 @@ import (
 const summaryWidth = 100
 
 // describe says what a step runs on and is given, from its definition.
-func describe(s *spec.Step, dir string) (model, brief, input string) {
-	if s.Agent != nil && (s.Kind == spec.KindAgent || s.Kind == spec.KindAgentGate) {
+func describe(f *spec.File, s *spec.Step) (model, brief, input string) {
+	dir := f.Dir
+	switch {
+	case s.Agent == nil || s.Kind != spec.KindAgent && s.Kind != spec.KindAgentGate:
+	case s.Agent.Name != "":
+		model = f.RowModel(s.Agent.Name, s.Env)
+	default:
 		model = strings.Join(append(append([]string{}, s.Agent.Command[:min(1, len(s.Agent.Command))]...), modelName(s.Agent.Model)), " ")
 	}
 	if s.Brief != "" {

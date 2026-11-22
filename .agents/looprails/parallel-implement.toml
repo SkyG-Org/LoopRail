@@ -57,14 +57,12 @@ max_parallel = 8
 [limits.shell]
 max_parallel = 4
 
-# claude-agent-acp only offers the aliases opus and sonnet: implement's code
-# step pins them to Opus 5.5 and Sonnet 5.5, and resolve pins opus in its env.
 [agents.hard-coder]
 lifetime = "item"
 llm = [
   {
     provider = "claude",
-    model = "opus",
+    model = "claude-opus-5-5",
     config = {
       effort = "high"
     }
@@ -90,7 +88,7 @@ lifetime = "item"
 llm = [
   {
     provider = "claude",
-    model = "sonnet",
+    model = "claude-sonnet-5-5",
     config = {
       effort = "high"
     }
@@ -116,7 +114,7 @@ lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "opus",
+    model = "claude-opus-5-5",
     config = {
       effort = "high"
     }
@@ -238,9 +236,6 @@ when = "{{ steps.merge.outputs.conflicted }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
 agent = {
   name = "merge-resolve"
-}
-env = {
-  ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-5"
 }
 brief = "briefs/merge-resolve.md"
 

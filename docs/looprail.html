@@ -2121,6 +2121,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>A step on a model that is not listed fails before its harness starts.</li>
 <li>A step that names no model gets the first on the list.</li>
 <li>A model a person picks must be on the list too.</li>
+<li>On a claude-agent-acp row, the list is checked against the versioned id as written, not the alias the session selects.</li>
 <li>A server&#39;s <code>env</code> names variables of looprail&#39;s environment to pass on, so their values stay out of the array.</li>
 </ul>
 
@@ -2321,6 +2322,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <li><code>env.NAME</code> comes last in its <code>--set</code>, because the value may contain a comma. Each variable takes its own flag.</li>
 <li><code>PATH</code>, <code>PWD</code> and names starting with <code>LOOPRAIL_</code> are refused.</li>
 <li>A step that names a named agent takes no <code>model</code> or <code>command</code> of its own.</li>
+<li><code>--set @&lt;agent&gt; model=</code> takes a versioned Claude id, <code>claude-opus-5-5</code> or <code>opus-5-5</code>, on a claude-agent-acp row. See <a href="#format-agents">named agents</a>.</li>
 <li><code>looprail validate --set ...</code> checks the sets without running anything.</li>
 <li>The checkpoint does not record the <code>--set</code>s, so a continue may pass different ones.</li>
 <li>looprail writes no <code>env.*</code> value into the run folder.</li>
@@ -2644,6 +2646,7 @@ looprail version</code></pre>
 <p><code>doctor</code> checks that the harnesses and models a looprail names can start. It runs no step, and exits 1 when a line fails.</p>
 <ul>
 <li>With a looprail, it validates the file and applies any <code>--set</code>. Then it starts each harness and model the file names, and checks the model is offered.</li>
+<li>It starts a named agent as a run does: its <code>llm</code> rows in order, until one starts. The line names the row, and a Claude row&#39;s pinned version with its alias. A row looprail calls over HTTP is not started.</li>
 <li>With none, it checks the five built-in providers: <code>claude-agent-acp</code>, <code>codex-acp</code>, <code>grok agent stdio</code>, <code>goose acp</code> and <code>pi-acp</code>.</li>
 <li>A harness that is not installed is not a failure. One that is installed and does not start is.</li>
 <li>It says whether <code>nix</code> and <code>nix-shell</code> are on <code>PATH</code>. A missing tool never fails <code>doctor</code>. They are the tools of <a href="#format-the-nix-dev-shell"><code>enable_nix</code></a>.</li>
@@ -2652,6 +2655,7 @@ looprail version</code></pre>
 <p><code>--json</code> prints the same checks as one object, including the models a step could switch to.</p>
 <ul>
 <li><code>harnesses</code> lists the built-in providers, then each harness the file names.</li>
+<li>A step that names an agent has <code>agent</code>, and once a row starts, <code>llm</code>, its index, and <code>pinned</code>, the Claude version it runs on.</li>
 <li><code>nix</code> has one entry per tool, with <code>tool</code>, <code>found</code> and, when found, <code>path</code>.</li>
 <li>Fields may be added later. None is renamed or removed.</li>
 <li>An empty array is <code>[]</code>, never <code>null</code>.</li>
@@ -4644,6 +4648,10 @@ run = [&#34;true&#34;]</code></pre>
 <li>a <code>[harnesses.&lt;name&gt;]</code> of the file, or</li>
 <li>a backend looprail calls itself, over <a href="#format-http-providers">HTTP</a> or on <a href="#format-local-models">local weights</a>.</li>
 <li><code>command</code> replaces the provider&#39;s own harness and arguments.</li>
+<li>A claude-agent-acp row may pin a model version: <code>model = &#34;claude-opus-5-5&#34;</code>, or <code>&#34;opus-5-5&#34;</code>.</li>
+<li>The session selects the family&#39;s alias, <code>opus</code>, and that row&#39;s harness alone starts with <code>ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5</code>.</li>
+<li>The other rows of the agent get no Claude variable, and a step&#39;s <code>env</code> that sets it wins.</li>
+<li>A family with no alias fails the load. Step events and <code>looprail doctor</code> show the pinned version.</li>
 </ul>
 <h4 id="format-sessions">Sessions</h4>
 <ul>
@@ -4680,14 +4688,14 @@ run = [&#34;true&#34;]</code></pre>
 </thead>
 <tbody>
 <tr><td><code>provider</code></td><td>string</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>Who runs the model: an ACP harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code> or <code>pi</code>, or a <code>[harnesses.&lt;name&gt;]</code> of the file), or a backend looprail calls itself (<code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code>, <code>goinfer</code> or <code>commandcode</code>). With <code>command</code>, any name is a label. Set <code>provider</code>, <code>command</code> or both.</td></tr>
-<tr><td><code>model</code></td><td>string</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>The model, as the provider names it; for <code>goinfer</code>, the path to a <code>.gguf</code> file, absolute or from the step&#39;s <code>cwd</code>.</td></tr>
+<tr><td><code>model</code></td><td>string</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>The model, as the provider names it; for <code>goinfer</code>, the path to a <code>.gguf</code> file, absolute or from the step&#39;s <code>cwd</code>. A claude-agent-acp row, provider <code>claude</code> with no <code>command</code> or a <code>command</code> that starts <code>claude-agent-acp</code>, takes an alias it offers (<code>default</code>, <code>opus</code>, <code>fable</code>, <code>sonnet</code> or <code>haiku</code>) or a versioned id, <code>claude-&lt;family&gt;-&lt;version&gt;</code> or <code>&lt;family&gt;-&lt;version&gt;</code>, such as <code>claude-opus-5-5</code> or <code>opus-5-5</code>, of the family <code>opus</code>, <code>sonnet</code> or <code>haiku</code>. A versioned id selects its family&#39;s alias and pins it, in that row&#39;s harness env only, with <code>ANTHROPIC_DEFAULT_&lt;FAMILY&gt;_MODEL=claude-&lt;family&gt;-&lt;version&gt;</code>; a step&#39;s <code>env</code> that sets the same variable wins.</td></tr>
 <tr><td><code>endpoint</code></td><td>string</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>The base URL of an HTTP backend: required for <code>openai-compatible</code>, and an override for <code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code> and <code>commandcode</code>. Any other provider, an ACP harness among them, takes none. Must start with <code>http://</code> or <code>https://</code>.</td></tr>
 <tr><td><code>auth_env</code></td><td>string</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>The name of the environment variable that holds the API key. The file never holds the key. Capital letters, digits and <code>_</code>, not starting with a digit.</td></tr>
 <tr><td><code>command</code></td><td>list of strings</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>The ACP harness and its arguments, in place of the provider&#39;s own. Must not be empty. Each entry: must not be empty.</td></tr>
 <tr><td><code>config</code></td><td>table of <code>&lt;option&gt;</code> to any value</td><td></td><td><a href="#format-lrp-0016-agents">0.1.0</a></td><td>Options of the session, such as <code>effort = &#34;high&#34;</code>, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false.</td></tr>
 </tbody>
 </table></div>
-<p><a id="format-example-named-agents"></a><strong>A coding loop: a coder whose session lasts through the CI gate&#39;s and the review&#39;s retries, and a reviewer of its own.</strong> (<code>named-agents</code>) Loads.</p>
+<p><a id="format-example-named-agents"></a><strong>A coding loop: a coder whose session lasts through the CI gate&#39;s and the review&#39;s retries, with Opus 5.5 pinned on its Claude row, and a reviewer of its own on the sonnet alias.</strong> (<code>named-agents</code>) Loads.</p>
 <pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
 spec_version = &#34;0.1.0&#34;
 name = &#34;code-loop&#34;
@@ -4704,7 +4712,7 @@ config = {
 
 [[agents.coder.llm]]
 provider = &#34;claude&#34;
-model = &#34;opus&#34;
+model = &#34;claude-opus-5-5&#34;
 
 [agents.reviewer]
 lifetime = &#34;step&#34;
@@ -5994,6 +6002,7 @@ run = [&#34;true&#34;]</code></pre>
 <tr><td><a href="#format-harnesses-name"><code>harnesses-name</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>An extra harness&#39;s name is empty or holds <code>&#34;</code>, <code>{</code> or <code>}</code>.</td><td>yes</td></tr>
 <tr><td><a href="#format-lifetime-cwd-env"><code>lifetime-cwd-env</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>Two steps share the session of a named agent whose <code>lifetime</code> is <code>item</code> or <code>run</code>, neither needs the other, and their literal <code>cwd</code> or their <code>env</code> differ.</td><td>no</td></tr>
 <tr><td><a href="#format-llm-auth-env"><code>llm-auth-env</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>An llm row&#39;s <code>auth_env</code> is not a variable name: capital letters, digits and <code>_</code>, not starting with a digit.</td><td>yes</td></tr>
+<tr><td><a href="#format-llm-claude-family"><code>llm-claude-family</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>A claude-agent-acp llm row&#39;s <code>model</code> is a versioned id, <code>claude-&lt;family&gt;-&lt;version&gt;</code> or <code>&lt;family&gt;-&lt;version&gt;</code>, of a family with no alias to select: only <code>opus</code>, <code>sonnet</code> and <code>haiku</code> have one.</td><td>no</td></tr>
 <tr><td><a href="#format-llm-config-value"><code>llm-config-value</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>A value of an llm row&#39;s <code>config</code> is not a string, a number or a boolean.</td><td>yes</td></tr>
 <tr><td><a href="#format-llm-endpoint"><code>llm-endpoint</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>An <code>openai-compatible</code> llm row has no <code>endpoint</code>, an <code>endpoint</code> is not an <code>http://</code> or <code>https://</code> URL, or a provider that takes no endpoint, such as an ACP harness, sets one.</td><td>no</td></tr>
 <tr><td><a href="#format-llm-harness"><code>llm-harness</code></a></td><td><a href="#format-rules-for-named-agents">named agents</a></td><td>An llm row sets neither <code>provider</code> nor <code>command</code>.</td><td>yes</td></tr>
@@ -6801,6 +6810,24 @@ lifetime = &#34;step&#34;
 [[agents.coder.llm]]
 provider = &#34;openrouter&#34;
 auth_env = &#34;sk-or-123&#34;</code></pre>
+<p><code>brief.md</code>:</p>
+<pre role="figure" aria-label="Markdown code"><code class="language-markdown">Do it.</code></pre>
+<p><a id="format-llm-claude-family"></a><strong><code>llm-claude-family</code></strong>: A claude-agent-acp llm row&#39;s <code>model</code> is a versioned id, <code>claude-&lt;family&gt;-&lt;version&gt;</code> or <code>&lt;family&gt;-&lt;version&gt;</code>, of a family with no alias to select: only <code>opus</code>, <code>sonnet</code> and <code>haiku</code> have one. This file, with the files below, fails with <code>agents.coder.llm[0].model: &#34;claude-foo-1-0&#34; names the Claude family &#34;foo&#34;, which has no alias; use one of opus, sonnet, haiku</code>:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.1.0&#34;
+name = &#34;x&#34;
+[[step.code]]
+kind = &#34;agent&#34;
+description = &#34;Codes.&#34;
+brief = &#34;brief.md&#34;
+agent = {
+  name = &#34;coder&#34;
+}
+[agents.coder]
+lifetime = &#34;step&#34;
+[[agents.coder.llm]]
+provider = &#34;claude&#34;
+model = &#34;claude-foo-1-0&#34;</code></pre>
 <p><code>brief.md</code>:</p>
 <pre role="figure" aria-label="Markdown code"><code class="language-markdown">Do it.</code></pre>
 <p><a id="format-llm-config-value"></a><strong><code>llm-config-value</code></strong>: A value of an llm row&#39;s <code>config</code> is not a string, a number or a boolean. This file, with the files below, fails with <code>agents.coder.llm[0].config.effort: must be a string, a number or true or false</code>:</p>
@@ -8551,7 +8578,7 @@ from = &#34;{{ steps.open.outputs.url }}&#34;</code></pre>
 <ul>
 <li>A step&#39;s <code>agent</code> is a table that sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both, with an optional <code>model</code>. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file&#39;s <code>[harnesses.&lt;provider&gt;]</code> or a built-in harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>, <code>pi</code>), and <code>command</code> wins. <code>model</code> is a name the harness offers through the session&#39;s model option, not an API model id.</li>
 <li><code>[harnesses.&lt;name&gt;]</code> holds <code>command</code>, a non-empty argv, and adds a harness a provider may name, or replaces a built-in one in this file.</li>
-<li><code>[agents.&lt;name&gt;]</code> is a named agent with two required fields: <code>lifetime</code>, <code>step</code>, <code>item</code> or <code>run</code>, how long its session lives; and <code>llm</code>, a non-empty list of <code>[[agents.&lt;name&gt;.llm]]</code> rows, the models it may run on, in order. A row sets <code>provider</code>, <code>command</code> or both, and may set <code>model</code>, <code>endpoint</code>, <code>auth_env</code> and <code>config</code>. A provider is an ACP harness, or a backend looprail calls itself (<code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code>, <code>goinfer</code> or <code>commandcode</code>). A session starts on the first row that starts, and stays on it.</li>
+<li><code>[agents.&lt;name&gt;]</code> is a named agent with two required fields: <code>lifetime</code>, <code>step</code>, <code>item</code> or <code>run</code>, how long its session lives; and <code>llm</code>, a non-empty list of <code>[[agents.&lt;name&gt;.llm]]</code> rows, the models it may run on, in order. A row sets <code>provider</code>, <code>command</code> or both, and may set <code>model</code>, <code>endpoint</code>, <code>auth_env</code> and <code>config</code>. A claude-agent-acp row&#39;s <code>model</code> may be a versioned id, <code>claude-&lt;family&gt;-&lt;version&gt;</code> or <code>&lt;family&gt;-&lt;version&gt;</code>, of the family <code>opus</code>, <code>sonnet</code> or <code>haiku</code>: the session selects the family&#39;s alias, and the row&#39;s harness alone starts with <code>ANTHROPIC_DEFAULT_&lt;FAMILY&gt;_MODEL</code> set to <code>claude-&lt;family&gt;-&lt;version&gt;</code>, unless the step&#39;s <code>env</code> sets it. A provider is an ACP harness, or a backend looprail calls itself (<code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code>, <code>goinfer</code> or <code>commandcode</code>). A session starts on the first row that starts, and stays on it.</li>
 <li>A step that names an agent sets neither <code>provider</code>, <code>command</code>, <code>model</code> nor <code>lifetime</code>. Every named agent must be named by a step, here or in a looprail this one runs, and a looprail that defines the name again must define it the same.</li>
 <li><code>brief</code> is the path of the step&#39;s prompt, relative to the looprail file. It is read at load, its references are checked, and its text, rendered as plain text, is the prompt. Its hash is part of the checkpoint, and a changed brief refuses <code>--continue</code>.</li>
 </ul>
@@ -8562,7 +8589,7 @@ lifetime = &#34;run&#34;
 
 [[agents.coder.llm]]
 provider = &#34;claude&#34;
-model = &#34;opus&#34;
+model = &#34;claude-opus-5-5&#34;
 config = {
   effort = &#34;high&#34;
 }
@@ -9409,7 +9436,7 @@ max_parallel = 4</code></pre>
 <tr><td><code>input</code></td><td>string</td><td>One line on what the step is given.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, from 0. Absent for a step that does not run per item.</td></tr>
 <tr><td><code>loops</code></td><td>integer</td><td>How many times the step has run, counting the one in flight.</td></tr>
-<tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step.</td></tr>
+<tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as <code>claude-agent-acp claude-opus-5-5</code>.</td></tr>
 <tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit, rejected for a gate whose rejection went ahead. Absent otherwise.</td></tr>
 <tr><td><code>output</code></td><td>string</td><td>One line on what the step produced.</td></tr>
 <tr><td><code>retry</code></td><td>integer</td><td>Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops.</td></tr>
