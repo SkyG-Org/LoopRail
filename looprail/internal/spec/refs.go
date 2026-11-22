@@ -2,6 +2,7 @@ package spec
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -75,6 +76,11 @@ func (v *validator) forEach(s *Step, sc *scope) {
 	}
 	d, ok := v.ref(scope{step: s}, field, r)
 	if !ok {
+		return
+	}
+	if d == nil && v.unloaded(r) {
+		s.ForEachRef = &r
+		sc.each = true
 		return
 	}
 	if d == nil || d.Type != "list" {
@@ -171,6 +177,13 @@ func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
 		}
 		return nil, ruleStepField.Err(p[2])
 	}
+	return stepOutput(target, p)
+}
+
+// stepOutput resolves steps.<name>.outputs, or one output of it. An output
+// of a looprail step whose looprail has not loaded is accepted, with no
+// declaration: LoadRuns checks it once the looprail loads.
+func stepOutput(target *Step, p []string) (*Decl, error) {
 	if target.ForEach != "" {
 		if len(p) > 3 {
 			return nil, ruleForEachOutputs.Err(p[1])
@@ -179,6 +192,9 @@ func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
 	}
 	if len(p) != 4 {
 		return nil, ruleOutputForm.Err(tmpl.QuoteName(p[1]))
+	}
+	if target.Kind == KindLooprail && target.Child == nil {
+		return nil, nil
 	}
 	d, ok := target.Out[p[3]]
 	if !ok {
@@ -324,10 +340,69 @@ func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
 			}
 		}
 	}
-	for k, d := range outputs(src) {
-		fields[k] = d
+	maps.Copy(fields, src.Out)
+	return fields, closed && !v.unloaded(r)
+}
+
+// unloaded tells whether r names a looprail step whose looprail has not
+// loaded yet, so what its outputs are is not known.
+func (v *validator) unloaded(r tmpl.Ref) bool {
+	p := r.Parts
+	if p[0] != "steps" || len(p) < 2 {
+		return false
 	}
-	return fields, closed
+	s := v.byName[p[1]]
+	return s != nil && s.Kind == KindLooprail && s.Child == nil
+}
+
+// fileOutputs checks the entries of [outputs]: each has a description, and
+// its from is one reference to the outputs of a step of the file.
+func (v *validator) fileOutputs() {
+	for i := range v.f.Outputs {
+		o := &v.f.Outputs[i]
+		field := "outputs." + tmpl.QuoteName(o.Name)
+		v.description(field, o.Description)
+		v.outputFrom(field+".from", o)
+	}
+}
+
+func (v *validator) outputFrom(field string, o *Output) {
+	t, err := tmpl.Parse(o.From)
+	if err != nil {
+		v.errs = append(v.errs, atErr(field, "", err))
+		return
+	}
+	r, ok := t.Single()
+	if !ok || r.Parts[0] != "steps" || len(r.Parts) < 3 || r.Parts[2] != "outputs" {
+		v.add(field, ruleOutputFrom)
+		return
+	}
+	target := v.byName[r.Parts[1]]
+	if target == nil {
+		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", ruleNoSuchStep.Err(r.Parts[1])))
+		return
+	}
+	d, err := stepOutput(target, r.Parts)
+	if err != nil {
+		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
+		return
+	}
+	o.Ref, o.Decl = r, d
+}
+
+// outputDecls declares what each entry of [outputs] holds, as the looprail
+// step that runs the file reads it.
+func (f *File) outputDecls() map[string]*Decl {
+	out := map[string]*Decl{}
+	for _, o := range f.Outputs {
+		d := Decl{}
+		if o.Decl != nil {
+			d = *o.Decl
+		}
+		d.Description = o.Description
+		out[o.Name] = &d
+	}
+	return out
 }
 
 func eachField(sc scope, p []string) (*Decl, error) {

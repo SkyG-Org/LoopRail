@@ -44,7 +44,7 @@ var SinceTable = sinceByLRP("0.1.0", map[int][]string{
 	12: {KindPlace(KindHuman), "step.ask", "step.choices"},
 	13: {KindPlace(KindAPI), "step.method", "step.url", "step.headers", "step.body"},
 	14: {KindPlace(KindMCP), "step.command", "step.tool", "step.arguments"},
-	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent"},
+	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent", "outputs", "looprail-output.description", "looprail-output.from"},
 	16: {
 		"agents", "harnesses", "step.agent", "step.brief",
 		"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
@@ -86,6 +86,7 @@ var placeTables = map[string]string{
 	"step.decision-model":   "step-decision-model",
 	"step.questions":        "question",
 	"step.outputs":          "output",
+	"outputs":               "looprail-output",
 	"step.override":         "override",
 	"named-agent.llm":       "llm",
 	"decision-model.llm":    "decision-llm",

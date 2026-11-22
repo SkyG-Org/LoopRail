@@ -54,7 +54,7 @@ description = "Runs a."
 run = ["echo {{ inputs.title }}"]
 ```
 
-<a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have. The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`.
+<a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have. The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`. The example [`looprail-output-missing`](../looprail-outputs.md#example-looprail-output-missing) fails with `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`. The example [`looprail-output-unknown`](../looprail-outputs.md#example-looprail-output-unknown) fails with `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`.
 
 <a id="output-ref-form"></a>**`output-ref-form`**: A reference to a step's outputs does not name exactly one output. Adding this to the end of the [base file](README.md#base-file) fails with `step.b.run[0]: {{ steps.a.outputs }}: name one output: steps.a.outputs.<output>`:
 
