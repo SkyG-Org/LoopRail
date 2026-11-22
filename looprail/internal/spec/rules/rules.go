@@ -33,9 +33,10 @@ var (
 	Looprails  = Group{"looprail-steps", "looprail steps"}
 	Limits     = Group{"limits", "limits"}
 	Briefs     = Group{"briefs", "briefs"}
+	Operator   = Group{"operator", "the operator"}
 )
 
-var Groups = []Group{File, Inputs, Types, Steps, Agents, Decisions, Loops, Templates, References, When, ForEach, Shell, Looprails, Limits, Briefs}
+var Groups = []Group{File, Inputs, Types, Steps, Agents, Decisions, Loops, Templates, References, When, ForEach, Shell, Looprails, Limits, Briefs, Operator}
 
 type Rule struct {
 	ID    string

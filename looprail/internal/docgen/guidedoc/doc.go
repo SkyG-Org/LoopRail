@@ -131,6 +131,7 @@ var files = func() map[string]lrinfo.File {
 		"examples.md":         {Home: "examples", Prefix: "examples-"},
 		"running.md":          {Home: "ways-to-run-one"},
 		"cli.md":              {Home: "commands"},
+		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
 		"telemetry.md":        {Home: "usage-telemetry", Prefix: "telemetry-"},
@@ -148,7 +149,7 @@ var files = func() map[string]lrinfo.File {
 }()
 
 // usageFiles are the hand-written guides whose sections the page shows.
-var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/run-folder.md", "../docs/cli.md"}
+var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/operator.md", "../docs/run-folder.md", "../docs/cli.md"}
 
 // wholeFiles are the hand-written guides the page shows as one section
 // each, their headings one level down.
@@ -171,12 +172,18 @@ var usageGroups = []lrinfo.Nav{
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
 		{ID: "examples"}, {ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"},
 	}},
+	{Label: "The operator", Sub: []lrinfo.Nav{
+		{ID: "what-the-operator-is"}, {ID: "turning-it-on"}, {ID: "what-it-does-on-each-event"},
+		{ID: "a-failure-from-question-to-fix-to-retry"}, {ID: "notes-and-stuck-checks"}, {ID: "asking-it-a-question"},
+		{ID: "self-reflect"}, {ID: "where-each-run-mode-shows-it"}, {ID: "its-budget-and-its-slot"},
+		{ID: "what-it-can-read-and-write"}, {ID: "measuring-time-to-resolution"},
+	}},
 	{Label: "The run folder", Sub: []lrinfo.Nav{
-		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "checkpoints"},
+		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
-		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "validate"}, {ID: "list"},
+		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "list"},
 		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }
@@ -650,7 +657,10 @@ func toolsTable(tools []mcpserver.Tool) string {
 	}
 	b.WriteString("\n")
 	for _, t := range tools {
-		fmt.Fprintf(&b, "### `%s`\n\n%s\n\n", t.Name, t.Description)
+		fmt.Fprintf(&b, "### `%s`\n\n", t.Name)
+		if oneLine(t.Description) != t.Description {
+			fmt.Fprintf(&b, "%s\n\n", t.Description)
+		}
 		if len(t.Args) > 0 {
 			b.WriteString("| Argument | Required | Type | What |\n| --- | --- | --- | --- |\n")
 			for _, a := range t.Args {

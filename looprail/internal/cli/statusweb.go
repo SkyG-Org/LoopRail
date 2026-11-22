@@ -44,13 +44,14 @@ func statusWeb(ctx context.Context, dir, project, addr string, design render.Des
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	return serveWeb(design, addr, "follow the run", stderr, h, func(w *web.Web) int {
+	return serveWeb(ctx, design, addr, "follow the run", stderr, h, func(w *web.Web) int {
 		// What the run wrote so far goes in before the page is up, so its
 		// first snapshot holds it.
 		w.Located(dir)
 		fd := newFeed(w, dir, design)
 		fd.poll(dir)
 		w.SetChanges(st.Changes)
+		w.SetOperatorState(st.Operator)
 		if err := w.Begin(f, base); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
@@ -67,6 +68,7 @@ func statusWeb(ctx context.Context, dir, project, addr string, design render.Des
 			}
 			fd.poll(dir)
 			w.SetChanges(st.Changes)
+			w.SetOperatorState(st.Operator)
 			offerControl(w, dir, st)
 			switch {
 			case st.Exit != nil:
@@ -140,8 +142,10 @@ func loadRecorded(st rundir.State, base string) (*spec.File, error) {
 // feed hands each record of a run folder and of its looprail steps' runs
 // to the page, in order and once: to its trail, a step record as the step's
 // event, a question and its answer as a request the page shows but cannot
-// answer, or as live lines when asks is not set, and any other as the live
-// line engine.LiveOf maps it to.
+// answer, or as live lines when asks is not set, what the operator did as
+// its event, and any other as the live line engine.LiveOf maps it to. A
+// revised question replaces the one of the same id, so the page shows the
+// operator's response.
 type feed struct {
 	w        *web.Web
 	follower *logs.Follower
@@ -173,6 +177,10 @@ func (fd *feed) poll(dir string) {
 	fd.states(dir, "", states)
 	for _, r := range recs {
 		fd.w.Record(r)
+		if r.Kind == logs.KindOperator {
+			fd.operator(r)
+			continue
+		}
 		if r.Step == "" {
 			continue
 		}
@@ -211,10 +219,26 @@ func (fd *feed) question(r logs.Record) {
 	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices}
 	f := engine.Failure{Error: d.Failure, Output: d.Output, Log: d.Log, Summary: d.Summary,
 		Reply: d.Reply, SessionError: d.SessionError}
+	if len(d.Operator) > 0 {
+		var op engine.OperatorResponse
+		if json.Unmarshal(d.Operator, &op) == nil {
+			f.Operator = &op
+		}
+	}
 	if f != (engine.Failure{}) {
 		q.Failure = &f
 	}
 	fd.w.Asked(r.Step+" "+d.ID, q)
+}
+
+// operator hands what the run's operator did, as r records it, to the
+// page: its notes and its state.
+func (fd *feed) operator(r logs.Record) {
+	var d logs.OperatorData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
+	}
+	fd.w.Operator(engine.OperatorEvent{Kind: d.Event, Step: r.Step, Item: r.Item, Text: r.Text, Verdict: d.Verdict, Edited: d.Edited})
 }
 
 // states adds the steps of the run folder dir, under prefix, and of its

@@ -1,0 +1,16 @@
+{
+  "diagnostics": [
+    {
+      "code": "undefined",
+      "line": 2,
+      "column": 12,
+      "message": "undefined: foo"
+    },
+    {
+      "code": "undefined",
+      "line": 2,
+      "column": 18,
+      "message": "undefined: bar"
+    }
+  ]
+}

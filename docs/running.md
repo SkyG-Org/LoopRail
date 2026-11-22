@@ -87,6 +87,8 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Failure modal | The error, the `summary`, and a button per choice. |
 | Theme | The light and dark switch, as on `render --v2`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
+| Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked `operator`. |
+| Operator's response | Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a [fix step](glossary.md#fix-step), the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer `fix`, with the field's text as its text when you edited it. |
 
 How the controls differ from Ctrl-C:
 
@@ -94,6 +96,14 @@ How the controls differ from Ctrl-C:
 - Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
 - The controls also work from `status --web2` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
+
+The operator's endpoints, each refused from elsewhere as an answer is:
+
+- `POST <address>ask` takes `{"question": "..."}`, puts it to the operator and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
+- `POST <address>reflect` takes `{}` and answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
+- `GET <address>note?step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
+- Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
+- `status --web2` shows the notes, the operator's state and its responses from the run's record, and offers no ask and no Self-reflect.
 
 ## From an agent
 
@@ -117,8 +127,10 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Its button.                    |
 | `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. |
 | `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. |
+| `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
 
 - The page's buttons each post `{"id", "action"}`.
+- With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
 - A fix's prompt and reply go in `fix-<n>/`, and an upstream agent's summary prompt and reply in `summary-<n>/`, in the failed step's folder. An ask's or a feedback's go in `ask-<n>/` or `feedback-<n>/`, in the folder of the agent step whose session answers.
@@ -132,6 +144,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | `--set <step> model=<model>,command=<command>,idle_limit=<limit>`                                        | An agent step's harness, model or [`idle_limit`](spec/kinds/agent.md) |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
+| `--set '[operator]' model=<model>,command=<command>`                                                     | The inline agent of the file's [operator](glossary.md#operator)       |
 
 Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set @coder llm=1`.
 
@@ -140,6 +153,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - A step that names a named agent takes no `model` or `command` of its own.
+- `[operator]` takes `model` and `command` alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with `--set @<agent>`. `*` does not reach it.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones.
@@ -147,7 +161,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 
 ### Keeping a secret out of the arguments
 
-Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*` or `@<agent>`, and each value a list of settings, each as one `--set` takes them.
+Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*`, `@<agent>` or `[operator]`, and each value a list of settings, each as one `--set` takes them.
 
 ```json
 { "*": ["env.RELAY_TOKEN=..."], "code": ["model=opus", "env.RELAY_URL=https://relay/u/a,b"] }

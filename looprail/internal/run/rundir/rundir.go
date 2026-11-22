@@ -1,6 +1,7 @@
 // Package rundir keeps the record of a run in its run folder: state.json
 // with every step's state, the run's own log under logs/ with every step
-// event, question and answer, and each unit's files under steps/.
+// event, question and answer, each unit's files under steps/, and what the
+// run's operator writes under operator/.
 package rundir
 
 import (
@@ -54,6 +55,8 @@ type State struct {
 	Limits map[string]engine.Usage `json:"limits,omitempty"`
 	// Each is the list each for_each step's current loop runs over, by step.
 	Each map[string][]any `json:"each,omitempty"`
+	// Operator is what the run's operator is doing, nil for a run with none.
+	Operator *OperatorState `json:"operator,omitempty"`
 }
 
 // How a run ended, as State.End and the std done event say it.
@@ -73,7 +76,11 @@ type Record struct {
 	log   *logs.Log
 	run   *logs.Writer
 	asked int
-	err   error
+	// open holds the id of each step's and item's open question, and ids
+	// the id of its latest question, open or not, by questionKey.
+	open map[string]string
+	ids  map[string]string
+	err  error
 	// lmu guards limits, the slots' latest usage, apart from mu.
 	lmu    sync.Mutex
 	limits map[string]engine.Usage
@@ -133,7 +140,7 @@ func open(dir string, st State, cont bool) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Record{dir: dir, st: st, log: log, run: log.Run(nil)}
+	r := &Record{dir: dir, st: st, log: log, run: log.Run(nil), open: map[string]string{}, ids: map[string]string{}}
 	if err := r.write(); err != nil {
 		log.Close()
 		return nil, err
@@ -157,7 +164,7 @@ func archive(dir string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	for _, name := range []string{StateFile, logsDir, stepsDir, CheckpointFile} {
+	for _, name := range []string{StateFile, logsDir, stepsDir, CheckpointFile, OperatorDir} {
 		if err := os.Rename(filepath.Join(dir, name), filepath.Join(dest, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -252,13 +259,32 @@ func (r *Record) Question(q engine.Question) string {
 	defer r.mu.Unlock()
 	r.asked++
 	id := fmt.Sprintf("%d-%d", r.log.Session(), r.asked)
-	data := logs.QuestionData{ID: id, Choices: q.Choices}
+	key := questionKey(q.Step, q.Item)
+	r.open[key], r.ids[key] = id, id
+	r.writeQuestion(id, q, false)
+	return id
+}
+
+func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
+	data := logs.QuestionData{ID: id, Choices: q.Choices, Revised: revised}
 	if f := q.Failure; f != nil {
 		data.Failure, data.Output, data.Log, data.Summary, data.Reply, data.SessionError =
 			f.Error, f.Output, f.Log, f.Summary, f.Reply, f.SessionError
+		if f.Operator != nil {
+			b, err := json.Marshal(f.Operator)
+			r.keep(err)
+			data.Operator = b
+		}
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: q.Step, Item: q.Item, Text: q.Ask, Data: data})
-	return id
+}
+
+// questionKey names the step and item a question is about.
+func questionKey(step string, item *int) string {
+	if item == nil {
+		return step
+	}
+	return fmt.Sprintf("%s\x00%d", step, *item)
 }
 
 // Answer records a's answer to the question q that Question gave id. Its
@@ -267,6 +293,9 @@ func (r *Record) Question(q engine.Question) string {
 func (r *Record) Answer(id string, q engine.Question, a engine.Answer) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if key := questionKey(q.Step, q.Item); r.open[key] == id {
+		delete(r.open, key)
+	}
 	text := a.Text
 	if text == "" {
 		text = a.Action
@@ -309,6 +338,9 @@ func (r *Record) Finish(exit int, end string) error {
 	defer r.mu.Unlock()
 	now := time.Now().UTC()
 	r.st.Finished, r.st.Exit, r.st.End, r.st.Pause = &now, &exit, end, ""
+	if op := r.st.Operator; op != nil && op.State == OperatorRunning {
+		op.State = OperatorStopped
+	}
 	r.keep(r.write())
 	r.run.Close()
 	r.keep(r.log.Close())

@@ -76,15 +76,25 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cancel)
 			}},
-		{"Report a run, or every run the server owns: under Show the user its state, steps table, tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask and the choices it offers), details such as the last output and last event time, and under Next the call to make next. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.",
+		{"Report a run, or every run the server owns: under Show the user its state, steps table (with the operator's note on each step's line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask, the operator's response with any fix step's full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator's recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.",
 			`{"run_id":"release-3f9a01c2","wait_seconds":120}`, statusIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},
-		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step), text or both for a question (id names the question), or continue for a checkpoint.",
+		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.",
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)
+			}},
+		{"Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. The run's looprail must enable an operator. While the run goes, its own operator answers in its live session, after the turn it is taking; once it ended, the operator is opened on the run folder for the answer. The answer is also written to operator/answers/<n>.md in the run folder. The operator only answers: it never answers the run's questions, cancels or resumes on its own.",
+			`{"run_id":"release-3f9a01c2","question":"What is going on?"}`, askIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.askOperator)
+			}},
+		{"Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run's looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run's log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.",
+			`{"run_id":"release-3f9a01c2"}`, runIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.reflect)
 			}},
 		{"Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel.",
 			"", struct{}{},
@@ -116,7 +126,7 @@ func toolSpecs() []toolSpec {
 
 var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
-	"get_looprail_status", "provide_looprail_input", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
+	"get_looprail_status", "provide_looprail_input", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
 	"get_looprail_migration", "get_looprail_cli",
 }
 

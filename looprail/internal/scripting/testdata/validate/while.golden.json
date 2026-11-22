@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "code": "resolve",
+      "line": 2,
+      "column": 5,
+      "message": "this Starlark dialect does not support while loops"
+    }
+  ]
+}

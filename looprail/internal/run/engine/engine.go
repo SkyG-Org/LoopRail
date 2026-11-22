@@ -343,6 +343,9 @@ type Failure struct {
 	// SessionError says why the last ask or feedback to the agent's live
 	// session, or the fix before a retry, failed or timed out.
 	SessionError string `json:"session_error,omitempty"`
+	// Operator is the operator's response once it investigated, nil before
+	// and with no operator.
+	Operator *OperatorResponse `json:"operator,omitempty"`
 }
 
 // Answer is a person's answer: one of the question's choices, or text, or
@@ -566,6 +569,12 @@ type Engine struct {
 	// Log is the run folder's log, which each unit's Task.Log writes to.
 	// Nil opens one in RunDir, closed when the run ends.
 	Log *logs.Log
+	// Operator investigates the run's failure questions. Nil is a run with
+	// no operator, which runs as it always has.
+	Operator Operator
+	// Resolved hears how each failure question was resolved, operator or
+	// not, so runs with it off and on compare. It may be nil.
+	Resolved func(Resolution)
 }
 
 type lockedWriter struct {

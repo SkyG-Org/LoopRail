@@ -1,6 +1,6 @@
 # Running and writing looprails
 
-A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index starts with the spec version this looprail reads, as `This is spec 0.2.0`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
+A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index starts with the spec version this looprail reads, as `This is spec 0.3.0`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
 
 Before you run a `looprail` command you have not used, call `get_looprail_cli` with it, such as `{"command": "runs resume"}`: it gives the command's arguments, flags, exit codes and the shape of its `--json` output, as `looprail help --json` does. The resource `looprail://cli` holds every command.
 
@@ -131,6 +131,22 @@ A checkpoint, of kind `checkpoint`: `true` continues from it, `false` starts fro
 ```
 
 Give one kind of answer: `inputs`, `text` or `action` (or both) for a question, or `continue`. `id` may be left out when only one request of that kind is open.
+
+## Ask the operator
+
+A looprail with an `[operator]` table has an operator beside its run. When the user asks what is going on, `ask_operator` puts their question to it, on a running run or an ended one, and answers with what it says. The answer is also written to `operator/answers/<n>.md` in the run folder:
+
+```json
+{"run_id": "release-3f9a01c2", "question": "Why is review slow?"}
+```
+
+Once the run ended, `reflect` has the operator look back at it, when the user asks for that. It answers with the reflection, a table per step, what went well, what was slow or broke, and the changes it proposes to the looprail as a diff, and writes it to `operator/reflection.md`. It is refused while the run goes. A change it proposes takes a new run, since a resume is refused once the file changed:
+
+```json
+{"run_id": "release-3f9a01c2"}
+```
+
+The operator only answers. Its recommended answer to a question is the user's to give.
 
 ## Stop and resume a run
 

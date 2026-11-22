@@ -220,3 +220,71 @@ func TestWatchShowsAPausedRun(t *testing.T) {
 	}
 	w.exit(t)
 }
+
+// operatorRun is a run folder whose operator wrote a note on build and
+// responded to the failure question of test, which stays open.
+func operatorRun(t *testing.T) (string, *rundir.Record) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "run")
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(), Steps: []engine.StepState{
+		{Name: "build", Kind: "shell", Status: engine.Passed}, {Name: "test", Kind: "shell", Status: engine.Running}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStarted})
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
+	q := engine.Question{Step: "test", Ask: "Step test failed: exit 1. Continue, or stop?",
+		Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}}
+	rec.Question(q)
+	f := *q.Failure
+	f.Operator = &engine.OperatorResponse{Verdict: engine.VerdictAnswer, WhatHappened: "The test could not open testdata/x.",
+		Recommended: &engine.Recommendation{Choice: engine.ActionRetry}}
+	q.Failure = &f
+	rec.Revise(q)
+	return dir, rec
+}
+
+func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
+	dir, rec := operatorRun(t)
+	defer rec.Finish(1, rundir.EndFailed)
+	var out lockedBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
+	code := make(chan int, 1)
+	go func() { code <- w.run(ctx) }()
+	waitfor.WaitFor(t, "the note and the response", func() bool {
+		screens := strings.Split(out.String(), "\x1b[H\x1b[J")
+		last := screens[len(screens)-1]
+		build, rest, ok := strings.Cut(last, "  build")
+		return ok && strings.Contains(build, "STATUS") &&
+			strings.Contains(rest, "\n       operator: Built in 3s; no warnings.\n") &&
+			strings.Contains(rest, "  test: Step test failed: exit 1. Continue, or stop?\n    The operator's response:\n"+
+				"      What happened: The test could not open testdata/x.\n      Recommended answer: retry\n")
+	})
+	cancel()
+	<-code
+}
+
+func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
+	dir, rec := operatorRun(t)
+	w := startWatch(t, dir)
+	waitfor.WaitFor(t, "the note and the response", func() bool {
+		out := w.out.String()
+		return strings.Contains(out, "  build  operator: Built in 3s; no warnings.\n") &&
+			strings.Contains(out, "  test  operator: The test could not open testdata/x.; it recommends retry\n")
+	})
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Text: "The run goes on."})
+	waitfor.WaitFor(t, "the run's note", func() bool { return strings.Contains(w.out.String(), "  run  operator: The run goes on.\n") })
+	if err := rec.Finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+	w.exit(t)
+	out := w.out.String()
+	for _, line := range []string{"build  operator:", "test  operator:"} {
+		if n := strings.Count(out, line); n != 1 {
+			t.Errorf("%q printed %d times, want once:\n%s", line, n, out)
+		}
+	}
+}

@@ -85,6 +85,7 @@ type options struct {
 	log           string
 	config        string
 	hang          bool
+	play          string
 }
 
 type agent struct {
@@ -229,6 +230,7 @@ func serve(args []string) int {
 	fs.StringVar(&opt.log, "log", "", "append a line to this file for each session/new, session/prompt and session/set_config_option, as Calls reads them")
 	fs.StringVar(&opt.config, "config", "", "comma-separated config options offered besides the model: <id>=<value>|<value>... for a select, <id>=bool for a boolean")
 	fs.BoolVar(&opt.hang, "hang", false, "hang in the prompt, ignoring session/cancel and the end of stdin, until killed")
+	fs.StringVar(&opt.play, "play", "", "play the prompts as the Plays in this JSON file say, ignoring the other prompt flags")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -426,6 +428,9 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		}
 		fmt.Fprint(f, text+PromptSeparator)
 		f.Close()
+	}
+	if a.opt.play != "" {
+		return a.playPrompt(ctx, p.SessionId, text)
 	}
 	switch {
 	case a.opt.crash:

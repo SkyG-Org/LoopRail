@@ -51,6 +51,9 @@ type Spec struct {
 	ReadOnly bool
 	// Commands lets a ReadOnly session run commands too.
 	Commands bool
+	// ServerTools lets a ReadOnly session call the tools of these MCP
+	// servers, by their names in MCPServers.
+	ServerTools []string
 	// Override asks a person whether a ReadOnly session may make a call it
 	// would refuse. Nil refuses it.
 	Override func(context.Context, RefusedCall) (Allowance, error)
@@ -238,7 +241,7 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting %s: %w", spec.Command[0], err)
 	}
-	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, override: spec.Override, onContext: spec.OnContext, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
+	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, onContext: spec.OnContext, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
 		onWaiting: spec.OnWaiting, onTask: spec.OnTask, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, log: stderr, banned: map[acp.ToolCallId]bool{},
 		applied: make(chan struct{}, 1)}
 	s := &Session{spec: spec, cmd: cmd, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
@@ -633,17 +636,18 @@ func (s *Session) Kill() error {
 
 // client answers what the harness asks of looprail during a turn.
 type client struct {
-	readOnly  bool
-	commands  bool
-	override  func(context.Context, RefusedCall) (Allowance, error)
-	onContext func(int)
-	onChange  func(Change)
-	onThought func(string)
-	onTool    func(ToolEvent)
-	onFile    func(FileEvent)
-	onMessage func(string)
-	onWaiting func(string)
-	onTask    func(bgtask.Update)
+	readOnly    bool
+	commands    bool
+	serverTools []string
+	override    func(context.Context, RefusedCall) (Allowance, error)
+	onContext   func(int)
+	onChange    func(Change)
+	onThought   func(string)
+	onTool      func(ToolEvent)
+	onFile      func(FileEvent)
+	onMessage   func(string)
+	onWaiting   func(string)
+	onTask      func(bgtask.Update)
 	// log hears each call a gate was refused.
 	log   io.Writer
 	tasks *bgtask.Tracker
@@ -730,11 +734,30 @@ func kindName(kind *acp.ToolKind) string {
 }
 
 // gateMay reports whether a gate may make the tool call. c.mu must be held.
-func (c *client) gateMay(kind *acp.ToolKind, title string) bool {
-	if readOnlyKind(kind) || c.commands && kind != nil && *kind == acp.ToolKindExecute || c.allowed[kindName(kind)] {
+func (c *client) gateMay(kind *acp.ToolKind, title string, meta map[string]any) bool {
+	if readOnlyKind(kind) || c.commands && kind != nil && *kind == acp.ToolKindExecute || c.allowed[kindName(kind)] || c.serverTool(title, meta) {
 		return true
 	}
 	return title == toolSearch && (kind == nil || *kind == acp.ToolKindOther)
+}
+
+// serverTool reports whether the call is of a tool of one of ServerTools'
+// servers. Claude Code names an MCP tool mcp__<server>__<tool>, and its
+// adapter names the server of a permission it asks for in the metadata.
+func (c *client) serverTool(title string, meta map[string]any) bool {
+	if len(c.serverTools) == 0 {
+		return false
+	}
+	cc, _ := meta["claudeCode"].(map[string]any)
+	server, _ := cc["mcpServer"].(map[string]any)
+	named, _ := server["name"].(string)
+	name := cmp.Or(toolName(meta), title)
+	for _, s := range c.serverTools {
+		if named == s || strings.HasPrefix(name, "mcp__"+s+"__") {
+			return true
+		}
+	}
+	return false
 }
 
 func derefString(s *string) string {
@@ -755,7 +778,7 @@ func (c *client) RequestPermission(ctx context.Context, p acp.RequestPermissionR
 	want := []acp.PermissionOptionKind{acp.PermissionOptionKindAllowOnce, acp.PermissionOptionKindAllowAlways}
 	why := "the harness offered no option that allows it"
 	c.mu.Lock()
-	refused := c.readOnly && !c.gateMay(p.ToolCall.Kind, derefString(p.ToolCall.Title))
+	refused := c.readOnly && !c.gateMay(p.ToolCall.Kind, derefString(p.ToolCall.Title), p.ToolCall.Meta)
 	c.mu.Unlock()
 	if refused && c.personAllows(ctx, p.ToolCall) {
 		refused = false
@@ -821,8 +844,11 @@ func (c *client) personAllows(ctx context.Context, tc acp.ToolCallUpdate) bool {
 }
 
 func (c *client) gateOnly() string {
-	if c.commands {
+	switch {
+	case c.commands:
 		return "a gate may only read, search, fetch and run commands"
+	case len(c.serverTools) > 0:
+		return "this session may only read, search, fetch and call the tools of " + strings.Join(c.serverTools, ", ")
 	}
 	return "a gate may only read, search and fetch"
 }
@@ -892,7 +918,7 @@ func (c *client) update(n acp.SessionNotification) (int, bool) {
 		c.fresh = true
 		// A call is announced before its permission is asked. It fails the
 		// step only once it runs: a refused one is rejected and never does.
-		if c.readOnly && !c.permitted[u.ToolCall.ToolCallId] && !c.gateMay(&u.ToolCall.Kind, u.ToolCall.Title) {
+		if c.readOnly && !c.permitted[u.ToolCall.ToolCallId] && !c.gateMay(&u.ToolCall.Kind, u.ToolCall.Title, u.ToolCall.Meta) {
 			c.banned[u.ToolCall.ToolCallId] = true
 			if running(u.ToolCall.Status) && c.refuse != nil {
 				c.refuse(&PermissionError{Tool: fmt.Sprintf("%q", u.ToolCall.Title), Why: c.gateOnly()})

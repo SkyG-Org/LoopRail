@@ -1,0 +1,57 @@
+package supervisor
+
+import (
+	"os"
+	"os/exec"
+	"slices"
+	"testing"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
+)
+
+func TestARevisedQuestionReplacesItsRequest(t *testing.T) {
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}}
+	feed(t, r,
+		`{"event":"question","id":"q1","step":"test","ask":"Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}`,
+		`{"event":"question","id":"q2","step":"other","ask":"?"}`,
+		`{"event":"question","id":"q1","step":"test","ask":"Continue, or stop?","choices":["retry","skip","stop","fix"],"failure":{"error":"exit 1","operator":{"verdict":"answer","what_happened":"No fixture.","recommended":{"choice":"fix"},"fix":{"number":1,"kind":"shell","description":"Copy it.","commands":["cp a b"]}}}}`,
+	)
+	if len(r.pending) != 2 || r.pending[0].ID != "q1" || r.pending[1].ID != "q2" {
+		t.Fatalf("pending %+v", r.pending)
+	}
+	q := r.pending[0]
+	if !slices.Contains(q.Choices, "fix") || q.Failure.Operator == nil || q.Failure.Operator.Fix.Commands[0] != "cp a b" {
+		t.Errorf("the revised request lacks the response: %+v", q)
+	}
+	r.pending = r.pending[1:]
+	feed(t, r, `{"event":"question","id":"q1","step":"test","ask":"Continue, or stop?","choices":["retry","skip","stop","fix"]}`)
+	if len(r.pending) != 1 || r.pending[0].ID != "q2" {
+		t.Errorf("a question answered waits again: %+v", r.pending)
+	}
+}
+
+func TestTheStatusHoldsTheOperator(t *testing.T) {
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	feed(t, r,
+		`{"event":"step","step":"test","status":"failed","loops":1}`,
+		`{"event":"operator","kind":"started"}`,
+		`{"event":"operator","kind":"note","text":"The run started."}`,
+		`{"event":"operator","kind":"note","step":"test","text":"The fixture is missing."}`,
+		`{"event":"operator","kind":"investigation","step":"test","tokens":{"in":10,"out":2},"seconds":3.5,"verdict":"answer"}`,
+	)
+	st := r.status()
+	if st.Steps[0].OperatorNote != "The fixture is missing." {
+		t.Errorf("steps %+v", st.Steps)
+	}
+	if *st.Operator != (Operator{State: rundir.OperatorRunning, Note: "The run started."}) {
+		t.Errorf("operator %+v", st.Operator)
+	}
+	feed(t, r, `{"event":"operator","kind":"failed","text":"the harness exited"}`)
+	if op := r.status().Operator; op.State != rundir.OperatorFailed || op.Error != "the harness exited" {
+		t.Errorf("after failing: %+v", op)
+	}
+	if newRun("y-1", t.TempDir(), "").status().Operator != nil {
+		t.Error("a run with no operator shows one")
+	}
+}

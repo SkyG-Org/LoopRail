@@ -1,0 +1,254 @@
+package optools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/scripting"
+)
+
+type notesWriteIn struct {
+	Step   string   `json:"step,omitempty" jsonschema:"The step the note is on, as run_status names it; none for a note on the run as a whole."`
+	Text   string   `json:"text" jsonschema:"One short paragraph on what happened."`
+	Issues []string `json:"issues,omitempty" jsonschema:"The issues seen, one line each; none when there were none."`
+}
+
+type scriptWriteIn struct {
+	Name   string `json:"name" jsonschema:"The script's name: letters, digits, - and _, saved as operator/scripts/<name>.star."`
+	Source string `json:"source" jsonschema:"The Starlark source. It defines def main(input): and returns a JSON-shaped value; it sees only the language's built-ins, so no file, network or clock."`
+}
+
+type scriptRunIn struct {
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input,omitempty"`
+}
+
+func (s *Server) ownTools() []tool {
+	return []tool{
+		{"notes.read", typed(s.notesRead),
+			"The notes the operator wrote so far on the run and its steps, oldest first, a page at a time."},
+		{"notes.write", typed(s.notesWrite),
+			"Append a note to operator/notes.md: one short paragraph on a step, or on the run when no step is named, and the issues seen. Status shows it on the step's line."},
+		{"script.write", typed(s.scriptWrite),
+			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name. A script that is not valid is not saved: its problems come back with line and column."},
+		{"script.run", s.addScriptRun,
+			"Run a saved script's main(input) with a JSON input, within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints. It returns the value, the printed lines and the step count, or the error, naming the limit when one ended it, and records the input and result as operator/scripts/<name>.<n>.json."},
+		{"script.list", typed(s.scriptList),
+			"The saved scripts and the numbers of their recorded runs."},
+	}
+}
+
+type notesOut struct {
+	Notes []operator.Note `json:"notes"`
+	Total int             `json:"total"`
+	Next  int             `json:"next_offset,omitempty"`
+}
+
+func (s *Server) notesRead(_ context.Context, in pageIn) (any, error) {
+	notes, err := s.folder.Notes()
+	if err != nil {
+		return nil, err
+	}
+	start, end, next, err := items(len(notes), in.Offset, in.Limit)
+	if err != nil {
+		return nil, err
+	}
+	out := notesOut{Notes: []operator.Note{}, Total: len(notes), Next: next}
+	for _, n := range notes[start:end] {
+		n.Text = cut(n.Text, maxTextBytes)
+		out.Notes = append(out.Notes, n)
+	}
+	return out, nil
+}
+
+type done struct {
+	Done string `json:"done"`
+	Path string `json:"path,omitempty"`
+}
+
+func (s *Server) notesWrite(_ context.Context, in notesWriteIn) (any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, j, err := s.turn()
+	if err != nil {
+		return nil, err
+	}
+	note := operator.Note{Step: in.Step, Text: in.Text, Issues: in.Issues}
+	if err := s.folder.AppendNote(note); err != nil {
+		return nil, err
+	}
+	if err := j.Append(operator.Entry{Kind: operator.EntryNote, Note: &note}); err != nil {
+		return nil, err
+	}
+	return done{Done: "the note was added", Path: "operator/notes.md"}, nil
+}
+
+type problem struct {
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type scriptWriteOut struct {
+	Valid    bool      `json:"valid"`
+	Path     string    `json:"path,omitempty"`
+	Problems []problem `json:"problems,omitempty"`
+}
+
+func scriptFile(name string) string { return name + ".star" }
+
+func (s *Server) scriptWrite(_ context.Context, in scriptWriteIn) (any, error) {
+	if _, err := s.folder.ScriptPath(in.Name); err != nil {
+		return nil, err
+	}
+	if err := scripting.Validate(scriptFile(in.Name), []byte(in.Source)); err != nil {
+		var se *scripting.Error
+		if !errors.As(err, &se) {
+			return nil, err
+		}
+		out := scriptWriteOut{Problems: []problem{}}
+		for _, d := range se.Diagnostics {
+			out.Problems = append(out.Problems, problem{Line: d.Pos.Line, Column: d.Pos.Col, Code: d.Code, Message: d.Msg})
+		}
+		return out, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, j, err := s.turn()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.folder.WriteScript(in.Name, in.Source); err != nil {
+		return nil, err
+	}
+	if err := j.Append(operator.Entry{Kind: operator.EntryScriptWritten, Script: &operator.ScriptEffect{Name: in.Name}}); err != nil {
+		return nil, err
+	}
+	return scriptWriteOut{Valid: true, Path: "operator/scripts/" + scriptFile(in.Name)}, nil
+}
+
+// scriptRunSchema is script.run's input: input is any JSON value, kept as
+// its text so a whole number stays one.
+var scriptRunSchema = &jsonschema.Schema{
+	Type: "object",
+	Properties: map[string]*jsonschema.Schema{
+		"name":  {Type: "string", Description: "The name of a script script_write saved."},
+		"input": {Description: "Any JSON value: the one argument of main. null by default."},
+	},
+	Required: []string{"name"},
+}
+
+func (s *Server) addScriptRun(m *mcp.Server, name, desc string) {
+	mcp.AddTool(m, &mcp.Tool{Name: name, Description: desc, InputSchema: scriptRunSchema}, adapt(s.scriptRun))
+}
+
+type scriptError struct {
+	Kind    string `json:"kind"`
+	Limit   string `json:"limit,omitempty"`
+	Message string `json:"message"`
+	Line    int    `json:"line,omitempty"`
+	Column  int    `json:"column,omitempty"`
+}
+
+type scriptRunOut struct {
+	Run    int          `json:"run"`
+	Value  any          `json:"value,omitempty"`
+	Prints []string     `json:"prints,omitempty"`
+	Steps  uint64       `json:"steps,omitempty"`
+	Error  *scriptError `json:"error,omitempty"`
+	Record string       `json:"record"`
+}
+
+func (s *Server) scriptRun(ctx context.Context, in scriptRunIn) (any, error) {
+	src, err := s.folder.ReadScript(in.Name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("there is no script %q: save it with %s first", in.Name, Name("script.write"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, j, err := s.turn()
+	if err != nil {
+		return nil, err
+	}
+	input := in.Input
+	if len(input) == 0 {
+		input = json.RawMessage("null")
+	}
+	script, err := scripting.Compile(scriptFile(in.Name), []byte(src))
+	var res *scripting.Result
+	if err == nil {
+		res, err = script.RunJSON(ctx, input, s.scriptOpts...)
+	}
+	run := operator.ScriptRun{Input: input}
+	out := scriptRunOut{}
+	if err != nil {
+		var se *scripting.Error
+		if !errors.As(err, &se) {
+			return nil, err
+		}
+		run.Error = se.Error()
+		out.Error = &scriptError{Kind: se.Kind.String(), Limit: se.Limit, Message: se.Error(), Line: se.Pos.Line, Column: se.Pos.Col}
+	} else {
+		value, err := res.JSON()
+		if err != nil {
+			return nil, err
+		}
+		run.Result = value
+		out.Value, out.Prints, out.Steps = json.RawMessage(value), res.Prints, res.Steps
+		if len(value) > maxPageBytes {
+			out.Value = cut(string(value), maxPageBytes)
+		}
+	}
+	n, err := s.folder.RecordScriptRun(in.Name, run)
+	if err != nil {
+		return nil, err
+	}
+	if err := j.Append(operator.Entry{Kind: operator.EntryScriptRun, Script: &operator.ScriptEffect{Name: in.Name, Run: n}}); err != nil {
+		return nil, err
+	}
+	out.Run, out.Record = n, fmt.Sprintf("operator/scripts/%s.%d.json", in.Name, n)
+	return out, nil
+}
+
+type scriptsOut struct {
+	Scripts []operator.Script `json:"scripts"`
+	Total   int               `json:"total"`
+	Next    int               `json:"next_offset,omitempty"`
+}
+
+func (s *Server) scriptList(_ context.Context, in pageIn) (any, error) {
+	all, err := s.folder.Scripts()
+	if err != nil {
+		return nil, err
+	}
+	start, end, next, err := items(len(all), in.Offset, in.Limit)
+	if err != nil {
+		return nil, err
+	}
+	out := scriptsOut{Scripts: []operator.Script{}, Total: len(all), Next: next}
+	out.Scripts = append(out.Scripts, all[start:end]...)
+	return out, nil
+}
+
+// joinLines folds a list into the lines of one text.
+func joinLines(lines []string) string {
+	var keep []string
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l != "" {
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "\n")
+}
