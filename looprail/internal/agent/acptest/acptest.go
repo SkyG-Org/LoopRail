@@ -55,6 +55,7 @@ func Serve() {
 
 type options struct {
 	models        string
+	authRequired  bool
 	noApply       bool
 	reply         string
 	failoverReply string
@@ -197,6 +198,7 @@ func serve(args []string) int {
 	var opt options
 	fs := flag.NewFlagSet(marker, flag.ContinueOnError)
 	fs.StringVar(&opt.models, "models", "", "comma-separated models offered")
+	fs.BoolVar(&opt.authRequired, "auth-required", false, "refuse session/new with ACP's auth_required error, as a harness that is not logged in does")
 	fs.BoolVar(&opt.noApply, "no-apply", false, "accept set_config_option but keep the model")
 	fs.StringVar(&opt.reply, "reply", "", "the final message")
 	fs.StringVar(&opt.failoverReply, "failover-reply", "", "the final message when the prompt tells of a failure")
@@ -357,6 +359,9 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 func (a *agent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
 	if err := a.record("session/new"); err != nil {
 		return acp.NewSessionResponse{}, err
+	}
+	if a.opt.authRequired {
+		return acp.NewSessionResponse{}, acp.NewAuthRequired(nil)
 	}
 	return acp.NewSessionResponse{SessionId: "s-1", ConfigOptions: a.configOptions()}, nil
 }

@@ -101,6 +101,44 @@ func TestModelNotOffered(t *testing.T) {
 	}
 }
 
+func TestAStartErrorNamesTheStage(t *testing.T) {
+	_, _, err := start(t, "", false, "-auth-required")
+	var serr *StartError
+	if !errors.As(err, &serr) {
+		t.Fatalf("err %v, want a *StartError", err)
+	}
+	if serr.Stage != "session/new" || serr.Agent != "fake" || serr.Version != "1" || serr.Protocol != acp.ProtocolVersionNumber {
+		t.Errorf("start error %+v, want session/new after fake 1 agreed to ACP %d", serr, acp.ProtocolVersionNumber)
+	}
+	var rerr *acp.RequestError
+	if !errors.As(err, &rerr) || rerr.Code != acp.NewAuthRequired(nil).Code {
+		t.Errorf("err %v, want it to wrap auth_required", err)
+	}
+	if !strings.HasPrefix(err.Error(), "session/new: ") {
+		t.Errorf("err %q, want it to name session/new", err)
+	}
+
+	_, err = Start(context.Background(), Spec{Command: []string{"/bin/sh", "-c", "exit 3"}, Cwd: t.TempDir()})
+	if !errors.As(err, &serr) || serr.Stage != "initialize" || serr.Protocol != 0 || serr.Agent != "" {
+		t.Errorf("err %v (%+v), want an initialize failure with nothing agreed", err, serr)
+	}
+
+	_, _, err = start(t, "huge", false, "-models", "small,big")
+	var bad *ModelNotOfferedError
+	if !errors.As(err, &bad) || bad.Model != "huge" {
+		t.Errorf("err %v, want it to wrap a ModelNotOfferedError", err)
+	}
+	if !errors.As(err, &serr) || serr.Stage != "model" {
+		t.Errorf("err %v, want a model stage", err)
+	}
+
+	_, _, err = startSpec(t, Spec{Config: map[string]string{"mode": "fast"}})
+	var config *ConfigNotOfferedError
+	if !errors.As(err, &config) || !errors.As(err, &serr) || serr.Stage != "config" {
+		t.Errorf("err %v, want a config stage wrapping a ConfigNotOfferedError", err)
+	}
+}
+
 func TestModelNotApplied(t *testing.T) {
 	_, _, err := start(t, "big", false, "-models", "small,big", "-no-apply")
 	if err == nil || !strings.Contains(err.Error(), "model big was not applied") {
@@ -519,6 +557,17 @@ func TestResolveCommandDoesNotShareRecipes(t *testing.T) {
 	}
 	if Recipes()[0].Command[0] != "claude-agent-acp" {
 		t.Errorf("recipes changed: %v", Recipes())
+	}
+}
+
+func TestProvidersAreACopy(t *testing.T) {
+	got := Providers()
+	if len(got) != len(Recipes()) || got[0] != Recipes()[0].Provider {
+		t.Fatalf("providers %v, recipes %v", got, Recipes())
+	}
+	got[0] = "changed"
+	if Providers()[0] != Recipes()[0].Provider {
+		t.Errorf("providers changed: %v", Providers())
 	}
 }
 

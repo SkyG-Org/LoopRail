@@ -20,6 +20,7 @@ An unset key has no cap.
 - A step that names an agent takes its slot when it starts and gives it back when it settles, as any step does.
 - Its session stays live between steps for as long as its lifetime (`step`, `item` or `run`) says, but holds no slot while idle.
 - A step that resumes a live session waits for a free slot like any other step, then gets the same session, with its conversation. One step at a time uses a session.
+- A person's `feedback` or `ask` on a failed gate takes the slots of the step whose session answers, waiting for them as that step would, within its time limit.
 
 ## Limits across looprail steps
 
