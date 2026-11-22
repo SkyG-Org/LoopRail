@@ -1,5 +1,5 @@
 ---
-lrp: 25
+lrp: 26
 title: Step timeouts and retries
 author: Ariel Sosnovsky
 status: draft
