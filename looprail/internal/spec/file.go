@@ -229,7 +229,9 @@ type Step struct {
 	Name string `toml:"-"`
 	// Field is how errors name the step: step.code.
 	Field string `toml:"-"`
-	// Out holds every output the step has, declared or set by its kind.
+	// Out holds every output the step has, declared or set by its kind. A
+	// looprail step's are the [outputs] of its looprail, once LoadRuns has
+	// loaded it.
 	Out map[string]*Decl `toml:"-"`
 	// Ahead is set on a gate whose on_fail names a step downstream of it: a
 	// rejection goes on to that step, and the run then returns to the gate.
@@ -260,6 +262,24 @@ type Override struct {
 	Agent *Agent         `toml:"agent"`
 }
 
+// Output is an entry of the file's [outputs] table: a value the looprail
+// hands back to the looprail step that runs it, taken from one of its steps.
+type Output struct {
+	Name        string
+	Description string
+	From        string
+	// Ref is the reference From holds, once the file is validated.
+	Ref tmpl.Ref
+	// Decl declares what Ref names. It is nil while the looprail step Ref
+	// names has not loaded the looprail it runs.
+	Decl *Decl
+}
+
+type rawOutput struct {
+	Description string `toml:"description"`
+	From        string `toml:"from"`
+}
+
 type Derived struct {
 	Name  string
 	Value string
@@ -276,6 +296,8 @@ type File struct {
 	Derived     []Derived
 	// Steps holds the steps in file order.
 	Steps []*Step
+	// Outputs holds the entries of [outputs] in file order.
+	Outputs []Output
 	// NamedAgents holds the named agents the file defines, and Harnesses its
 	// extra harnesses.
 	NamedAgents map[string]*NamedAgent
@@ -356,6 +378,7 @@ type rawFile struct {
 	Harnesses      map[string]*Harness       `toml:"harnesses"`
 	DecisionModels map[string]*DecisionModel `toml:"decision-models"`
 	Step           map[string][]*Step        `toml:"step"`
+	Outputs        map[string]*rawOutput     `toml:"outputs"`
 	Limits         rawLimits                 `toml:"limits"`
 	Config         Config                    `toml:"config"`
 }
@@ -420,6 +443,7 @@ type order struct {
 	steps   []string
 	static  []string
 	derived []string
+	outputs []string
 }
 
 func Parse(data []byte, src Source) (*File, error) {
@@ -597,6 +621,8 @@ func tomlOrder(md toml.MetaData) order {
 			ord.static = append(ord.static, k[2])
 		case len(k) == 3 && k[0] == "inputs" && k[1] == "derived":
 			ord.derived = append(ord.derived, k[2])
+		case len(k) == 2 && k[0] == "outputs":
+			ord.outputs = append(ord.outputs, k[1])
 		}
 	}
 	return ord
@@ -611,6 +637,11 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	}
 	for _, name := range ordered(ord.derived, raw.Inputs.Derived) {
 		f.Derived = append(f.Derived, Derived{Name: name, Value: raw.Inputs.Derived[name]})
+	}
+	for _, name := range ordered(ord.outputs, raw.Outputs) {
+		if o := raw.Outputs[name]; o != nil {
+			f.Outputs = append(f.Outputs, Output{Name: name, Description: o.Description, From: o.From})
+		}
 	}
 	f.NamedAgents = map[string]*NamedAgent{}
 	for name, a := range raw.Agents {
@@ -736,8 +767,9 @@ func normalize(v any, path string) (any, error) {
 
 func jsonOrder(data []byte) (order, error) {
 	var top struct {
-		Step   json.RawMessage `json:"step"`
-		Inputs struct {
+		Step    json.RawMessage `json:"step"`
+		Outputs json.RawMessage `json:"outputs"`
+		Inputs  struct {
 			Static  json.RawMessage `json:"static"`
 			Derived json.RawMessage `json:"derived"`
 		} `json:"inputs"`
@@ -749,6 +781,7 @@ func jsonOrder(data []byte) (order, error) {
 	ord.steps = jsonKeys(top.Step)
 	ord.static = jsonKeys(top.Inputs.Static)
 	ord.derived = jsonKeys(top.Inputs.Derived)
+	ord.outputs = jsonKeys(top.Outputs)
 	return ord, nil
 }
 

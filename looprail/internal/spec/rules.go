@@ -41,7 +41,7 @@ var (
 	ruleDerivedShared = rules.New(rules.Inputs, "derived-shares-name", "A derived input is named like a static input.", "a static input and a derived input share the name %q")
 	ruleDerivedRef    = rules.New(rules.Inputs, "derived-ref", "A derived input references anything but a static input.", "{{ %s }}: a derived input may only reference a static input")
 	ruleStepName      = rules.New(rules.Steps, "step-name", "A step name is empty or holds `\"`, `{` or `}`.", "a step name must not be empty or hold \", { or }")
-	ruleDescription   = rules.New(rules.Steps, "description-required", "A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none.", "is required")
+	ruleDescription   = rules.New(rules.Steps, "description-required", "A static input, a step, a declared output or an entry of `[outputs]` has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none.", "is required")
 	ruleKind          = rules.New(rules.Steps, "kind", "A step's `kind` is not one of the kinds.", "%q is not a kind; use one of %s")
 	ruleKindNeeds     = rules.New(rules.Steps, "kind-needs", "A step leaves out a field its kind needs.", "%s step needs %s")
 	ruleKindHasNo     = rules.New(rules.Steps, "kind-has-no", "A step sets a field its kind does not have, or outputs on a kind whose outputs are its own.", "%s step has no %s")
@@ -163,6 +163,7 @@ var (
 	ruleRunInvalid  = rules.New(rules.Looprails, "looprail-invalid", "The looprail a looprail step names does not load.", "%s is not valid:\n%v")
 	ruleRunNested   = rules.New(rules.Looprails, "looprail-nested", "A looprail step of the looprail a looprail step names fails.", "%s:\n%v")
 	ruleRunNoAgents = rules.New(rules.Looprails, "looprail-override-no-agent", "A looprail step has overrides, but its looprail has no agent or agent-gate step.", "%s has no agent or agent-gate step for an override to replace")
+	ruleOutputFrom  = rules.New(rules.Looprails, "looprail-output-from", "An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs.", "must be one reference to a step's outputs, such as {{ steps.build.outputs.path }}")
 )
 
 func at(field string, r *rules.Rule, args ...any) FieldError {

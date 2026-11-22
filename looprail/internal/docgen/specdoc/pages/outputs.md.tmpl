@@ -5,6 +5,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`.
 - Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in `[step.<name>.outputs]`.
 - A step must set exactly those. A missing or undeclared output, a wrong type or a value out of bounds fails the step.
 - An api or mcp step picks them out of an answer that may hold more.
+- A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
 
 ## Outputs a kind sets
 
@@ -14,6 +15,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`.
 | agent-gate | `verdict`, a string, besides those it declares |
 | api | `status_code`, an int, and `body`, a string, besides those it declares: see [`api` steps](#api-steps) |
 | mcp | `text`, a string, besides those it declares: see [`mcp` steps](#mcp-steps) |
+| looprail | the `[outputs]` of the looprail it runs: see [Looprail outputs](looprail-outputs.md) |
 | decision-model | one per question, of the same name: see [Questions](#questions) |
 
 A decision-model question sets:

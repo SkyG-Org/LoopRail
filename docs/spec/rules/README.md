@@ -73,7 +73,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`command-empty-arg`](steps.md#command-empty-arg) | [steps](steps.md) | An entry of an agent's or an llm row's `command` is empty. | yes |
 | [`command-required`](steps.md#command-required) | [steps](steps.md) | An inline agent's or an llm row's `command` is an empty list. | yes |
 | [`criteria-not-choice`](steps.md#criteria-not-choice) | [steps](steps.md) | A question that is not a `choice` sets `criteria`. | yes |
-| [`description-required`](steps.md#description-required) | [steps](steps.md) | A static input, a step or a declared output has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
+| [`description-required`](steps.md#description-required) | [steps](steps.md) | A static input, a step, a declared output or an entry of `[outputs]` has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
 | [`env-name`](steps.md#env-name) | [steps](steps.md) | A name in a step's `env` is not letters, digits and `_`, or starts with a digit. | yes |
 | [`env-nul`](steps.md#env-nul) | [steps](steps.md) | A value in a step's `env` holds a NUL character. | yes |
 | [`env-reserved`](steps.md#env-reserved) | [steps](steps.md) | A step's `env` sets a variable looprail uses itself. | yes |
@@ -172,6 +172,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`decision-models-redefine`](looprail-steps.md#decision-models-redefine) | [looprail steps](looprail-steps.md) | A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows. | no |
 | [`looprail-invalid`](looprail-steps.md#looprail-invalid) | [looprail steps](looprail-steps.md) | The looprail a looprail step names does not load. | no |
 | [`looprail-nested`](looprail-steps.md#looprail-nested) | [looprail steps](looprail-steps.md) | A looprail step of the looprail a looprail step names fails. | no |
+| [`looprail-output-from`](looprail-steps.md#looprail-output-from) | [looprail steps](looprail-steps.md) | An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs. | no |
 | [`looprail-override-no-agent`](looprail-steps.md#looprail-override-no-agent) | [looprail steps](looprail-steps.md) | A looprail step has overrides, but its looprail has no agent or agent-gate step. | no |
 | [`looprail-path`](looprail-steps.md#looprail-path) | [looprail steps](looprail-steps.md) | A looprail step's looprail path cannot be made absolute. | not known: no example |
 | [`looprail-self`](looprail-steps.md#looprail-self) | [looprail steps](looprail-steps.md) | A looprail step runs the file it is in, directly or through other looprails. | no |
