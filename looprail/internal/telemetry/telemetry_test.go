@@ -378,6 +378,28 @@ func TestNoticePrintsOnceToATerminal(t *testing.T) {
 	}
 }
 
+func TestSetTerminalForTestIsRestoredByReset(t *testing.T) {
+	telemetrytest.On(t)
+	var term bytes.Buffer
+	telemetrytest.Terminal(t, &term)
+	telemetry.ResetForTest()
+	telemetry.SetVersion(telemetrytest.Version)
+	telemetry.Notice(&term)
+	if term.Len() != 0 {
+		t.Fatalf("the notice took a buffer for a terminal after ResetForTest: %q", term.String())
+	}
+	var other bytes.Buffer
+	telemetrytest.Terminal(t, &term)
+	telemetry.Notice(&other)
+	if other.Len() != 0 {
+		t.Fatalf("Terminal made another writer a terminal: %q", other.String())
+	}
+	telemetry.Notice(&term)
+	if term.String() != telemetry.NoticeText() {
+		t.Fatalf("the terminal got %q, want the notice", term.String())
+	}
+}
+
 func TestDevNullIsNotATerminal(t *testing.T) {
 	f, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
