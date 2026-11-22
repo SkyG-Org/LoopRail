@@ -82,12 +82,20 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	return res
 }
 
-// unit is what one unit's session writes to and starts with.
+// unit is what one unit's session writes to and starts with. A session
+// outside the steps, as StartOutside starts, is read-only but for the tools
+// of serverTools, needs a harness that takes MCP servers, and hears each
+// tool call in onTool.
 type unit struct {
 	t       *engine.Task
 	log     *agentLog
 	runDir  string
 	servers []harness.MCPServer
+
+	readOnly    bool
+	serverTools []string
+	needMCP     bool
+	onTool      func(harness.ToolEvent)
 }
 
 // conversation is a session a step prompts: an ACP harness's, one over
@@ -233,6 +241,9 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent) (
 }
 
 func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM) (*live, error) {
+	if len(row.Command) == 0 && u.needMCP && (row.Provider == spec.ProviderGoinfer || slices.Contains(spec.HTTPProviders, row.Provider)) {
+		return nil, fmt.Errorf("provider %s runs without a harness, which cannot take the MCP servers this session needs", row.Provider)
+	}
 	if len(row.Command) == 0 && row.Provider == spec.ProviderGoinfer {
 		return a.startLocal(u, row)
 	}
@@ -488,7 +499,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	t, b := u.t, &binding{}
 	b.bind(&u)
 	s, err := harness.Start(ctx, harness.Spec{
-		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers,
+		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
 		Env:       append(harness.MergeEnv(harness.MergeEnv(os.Environ(), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
@@ -526,6 +537,9 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		OnTool: func(e harness.ToolEvent) {
 			if u := b.unit(); u != nil {
 				u.t.Hear(u.log.tool(e))
+				if u.onTool != nil {
+					u.onTool(e)
+				}
 			}
 		},
 		OnFile: func(e harness.FileEvent) {

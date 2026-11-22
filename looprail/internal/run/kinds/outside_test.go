@@ -1,0 +1,74 @@
+package kinds
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
+)
+
+func parseFile(t *testing.T, text string) *spec.File {
+	t.Helper()
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.3.0\"\nname = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestAnOutsideSessionNeedsAHarnessThatTakesMCPServers(t *testing.T) {
+	f := parseFile(t, `
+[operator]
+agent = { name = "ops" }
+
+[agents.ops]
+lifetime = "run"
+
+[[agents.ops.llm]]
+provider = "openai"
+model = "gpt-5"
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+`)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := StartOutside(ctx, OutsideSpec{File: f, Agent: &spec.Agent{Name: "ops"}, Name: "operator", Cwd: t.TempDir(), RunDir: t.TempDir(),
+		Servers: []harness.MCPServer{{Name: "ops", Command: "ops-tools"}}})
+	if err == nil || !strings.Contains(err.Error(), "provider openai runs without a harness, which cannot take the MCP servers") {
+		t.Errorf("err %v", err)
+	}
+}
+
+func TestAnOutsideSessionHidesTheFilesSecrets(t *testing.T) {
+	t.Setenv("OUTSIDE_TOKEN", "s3cret-value")
+	f := parseFile(t, `
+[[step.post]]
+kind = "api"
+description = "Posts."
+method = "POST"
+url = "https://example.com/notes"
+headers = { Authorization = "Bearer {{ env.OUTSIDE_TOKEN }}" }
+`)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, err := StartOutside(ctx, OutsideSpec{File: f, Agent: &spec.Agent{Command: acptest.Command(t, "TestFakeAgent", "-reply", "ok")}, Name: "operator",
+		Cwd: t.TempDir(), RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got := s.Hide("the token is s3cret-value"); got != "the token is [env.OUTSIDE_TOKEN]" {
+		t.Errorf("hidden %q", got)
+	}
+	turn, err := s.Prompt(ctx, "hello")
+	if err != nil || !strings.Contains(turn.Text, "ok") {
+		t.Errorf("turn %+v, %v", turn, err)
+	}
+}

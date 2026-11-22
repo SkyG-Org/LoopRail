@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 )
@@ -27,24 +29,50 @@ type Operator interface {
 	engine.Observer
 }
 
+// OperatorFront is a Front that holds the run's operator, to put a
+// person's questions and reflections to it.
+type OperatorFront interface {
+	SetOperator(operator.Handle)
+}
+
 // OperatorSeat is what a run gives the operator it makes: the run folder,
-// the looprail, and Emit, which records each OperatorEvent in the run record
-// and hands it to the front end.
+// the looprail, the run's slots, and Emit, which records each OperatorEvent
+// in the run record, or in the run folder once the record finished, and
+// hands it to the front end.
 type OperatorSeat struct {
-	Dir  string
-	File *spec.File
-	Emit func(engine.OperatorEvent)
+	Dir   string
+	File  *spec.File
+	Slots *engine.Slots
+	Emit  func(engine.OperatorEvent)
+}
+
+// ender is an Operator that stops as its run ends, after its final note.
+type ender interface {
+	End(ctx context.Context, code int)
 }
 
 // operatorSink is the Emit of a run's OperatorSeat.
-func operatorSink(rec *rundir.Record, front Front) func(engine.OperatorEvent) {
+func operatorSink(dir string, rec *rundir.Record, front Front) func(engine.OperatorEvent) {
 	oo, _ := front.(OperatorObserver)
 	return func(ev engine.OperatorEvent) {
-		rec.Operator(ev)
+		if !rec.Operator(ev) {
+			rundir.AppendOperator(dir, ev)
+		}
 		if oo != nil {
 			oo.Operator(ev)
 		}
 	}
+}
+
+// newOperator makes the operator of a top run whose file enables one. One
+// that cannot be made is recorded as failed, and the run goes on without.
+func newOperator(s OperatorSeat) Operator {
+	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots})
+	if err != nil {
+		s.Emit(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: err.Error()})
+		return nil
+	}
+	return op
 }
 
 // childOperator is the operator of the run whose looprail step runs a
@@ -69,6 +97,14 @@ func (c childOperator) Changed(ev engine.Event, steps []engine.StepState) {
 		named[i].Name = c.prefix + named[i].Name
 	}
 	c.op.Changed(ev, named)
+}
+
+// Live passes what a step of the child does on, named under the looprail
+// step, when the operator hears it.
+func (c childOperator) Live(step string, item *int, kind engine.LiveKind, text string) {
+	if l, ok := c.op.(engine.LiveObserver); ok {
+		l.Live(c.prefix+step, item, kind, text)
+	}
 }
 
 // Answers is a mailbox for answers to a run's open questions that come from

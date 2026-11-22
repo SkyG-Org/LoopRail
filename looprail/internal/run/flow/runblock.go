@@ -64,7 +64,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 		File: child, Static: static, Dir: dir, Mode: mode,
 		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Report: &report,
-		operator: op,
+		operator: op, child: true,
 	})
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("%s: %w", s.Looprail, err)}

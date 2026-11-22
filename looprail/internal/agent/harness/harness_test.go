@@ -515,9 +515,42 @@ func TestGateMayOnlyToolSearchByName(t *testing.T) {
 		{kind(acp.ToolKindOther), "Skill", false},
 		{kind(acp.ToolKindRead), "Read", true},
 	} {
-		if got := (&client{}).gateMay(c.kind, c.title); got != c.want {
+		if got := (&client{}).gateMay(c.kind, c.title, nil); got != c.want {
 			t.Errorf("gateMay(%v, %q) = %v", c.kind, c.title, got)
 		}
+	}
+}
+
+func TestGateMayCallTheToolsOfItsServers(t *testing.T) {
+	other := acp.ToolKindOther
+	named := func(tool string) map[string]any {
+		return map[string]any{"claudeCode": map[string]any{"toolName": tool}}
+	}
+	served := func(server string) map[string]any {
+		return map[string]any{"claudeCode": map[string]any{"mcpServer": map[string]any{"name": server, "source": "config"}}}
+	}
+	for _, c := range []struct {
+		name  string
+		title string
+		meta  map[string]any
+		want  bool
+	}{
+		{"by the tool name in the metadata", "notes_read", named("mcp__ops__notes_read"), true},
+		{"by the server of a permission", "Notes read", served("ops"), true},
+		{"by the title", "mcp__ops__notes_read", nil, true},
+		{"another server's tool", "mcp__other__notes_read", named("mcp__other__notes_read"), false},
+		{"another server's permission", "Notes read", served("other"), false},
+		{"a server whose name only starts the same", "mcp__opsx__notes_read", nil, false},
+		{"a tool that is no MCP tool", "Write", named("Write"), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := (&client{serverTools: []string{"ops"}}).gateMay(&other, c.title, c.meta); got != c.want {
+				t.Errorf("gateMay(%q, %v) = %v", c.title, c.meta, got)
+			}
+		})
+	}
+	if (&client{}).gateMay(&other, "mcp__ops__notes_read", named("mcp__ops__notes_read")) {
+		t.Error("a session with no ServerTools may call an MCP tool")
 	}
 }
 
@@ -598,5 +631,34 @@ func TestKillEndsAHangingHarnessAtOnce(t *testing.T) {
 	case <-turn:
 	case <-time.After(closeWait):
 		t.Error("the turn did not end with the harness")
+	}
+}
+
+func TestAReadOnlySessionCallsItsServersToolsAndNothingElse(t *testing.T) {
+	dir := t.TempDir()
+	called, edited := filepath.Join(dir, "called"), filepath.Join(dir, "edited")
+	play := filepath.Join(dir, "play.json")
+	acptest.WritePlays(t, play, acptest.Plays{Plays: []acptest.Play{{When: "go", Reply: "done", Calls: []acptest.PlayCall{
+		{Tool: "mcp__ops__notes_read", Append: called, Line: "notes"},
+		{Tool: "Edit main.go", Kind: string(acp.ToolKindEdit), Append: edited, Line: "edit"},
+		{Tool: "mcp__other__notes_write", Append: edited, Line: "other"},
+	}}}})
+	s, stderr, err := startSpec(t, Spec{ReadOnly: true, ServerTools: []string{"ops"}}, "-play", play)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := s.Prompt(ctx, "go"); err != nil {
+		t.Fatalf("the refused calls ended the turn: %v\n%s", err, stderr.String())
+	}
+	if _, err := os.Stat(called); err != nil {
+		t.Errorf("the server's tool was not called: %v", err)
+	}
+	if _, err := os.Stat(edited); err == nil {
+		t.Error("a call that is not the server's ran")
+	}
+	if got := stderr.String(); strings.Count(got, "looprail: refused") != 2 || !strings.Contains(got, "call the tools of ops") {
+		t.Errorf("stderr %q", got)
 	}
 }
