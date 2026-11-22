@@ -15,6 +15,11 @@ import (
 
 var errNixStdin = errors.New("looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell")
 
+// errNixSetFile is errNixStdin for a --set-file, as a pipe of /dev/fd/<n>.
+func errNixSetFile(file string) error {
+	return fmt.Errorf("looprail: enable_nix is on and --set-file %s cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell", file)
+}
+
 type loadedLooprail struct {
 	data []byte
 	src  spec.Source
@@ -55,6 +60,11 @@ func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
 	}
 	if !rereadable(opts.path) {
 		return errNixStdin
+	}
+	for _, file := range opts.setFiles {
+		if !rereadable(file) {
+			return errNixSetFile(file)
+		}
 	}
 	self, err := os.Executable()
 	if err != nil {
