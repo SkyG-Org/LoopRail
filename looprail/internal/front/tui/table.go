@@ -70,12 +70,21 @@ type tableOpts struct {
 	// the input and output summaries and showing a brief by its file name,
 	// as a link on a terminal that follows them.
 	width int
+	// notes are the operator's latest note on each step, by its name, each
+	// shown on a line under the step's row.
+	notes map[string]string
 }
 
 // Table lists the steps with their elapsed time, the model that runs them,
 // the tokens it spent, the brief, and a summary of each step's input and output.
 func Table(steps []engine.StepState, now time.Time) string {
-	return strings.Join(append(renderTable(steps, now, tableOpts{}), ""), "\n")
+	return TableNotes(steps, nil, now)
+}
+
+// TableNotes is Table with the operator's latest note on each step, by its
+// name, on a line under the step's row.
+func TableNotes(steps []engine.StepState, notes map[string]string, now time.Time) string {
+	return strings.Join(append(renderTable(steps, now, tableOpts{notes: notes}), ""), "\n")
 }
 
 var statusColor = map[string]string{
@@ -140,7 +149,37 @@ func buildTable(steps []engine.StepState, now time.Time, o tableOpts, clipTo int
 			{dash(s.Model), magenta, ""}, tokens, brief, {dash(clip(s.Input, clipTo)), "", ""}, output,
 		})
 	}
-	return grid(rows, o.color)
+	lines, wide := grid(rows, o.color)
+	if len(o.notes) == 0 {
+		return lines, wide
+	}
+	// The first line is the head, and each next one a step's row.
+	out := lines[:1:1]
+	for i, s := range steps {
+		out = append(out, lines[i+1])
+		if note := o.notes[s.Name]; note != "" {
+			out = append(out, noteLine(note, o.width, painter(o.color)))
+		}
+	}
+	return out, wide
+}
+
+// noteLimit is how many characters of a note show, as state.json keeps it.
+const noteLimit = 300
+
+// noteText is an operator's note on one line, cut to noteLimit characters.
+func noteText(text string) string {
+	r := []rune(strings.Join(strings.Fields(clean(text)), " "))
+	if len(r) <= noteLimit {
+		return string(r)
+	}
+	return string(r[:noteLimit-1]) + "…"
+}
+
+// noteLine is the operator's note on a step, as it shows under the step's
+// row: marked as the operator's, and cut to width when width is above 0.
+func noteLine(note string, width int, paint func(code, s string) string) string {
+	return paint(cyan, fit("       operator: "+noteText(note), width))
 }
 
 // grid lays rows out in columns two spaces apart, each line indented by two,
