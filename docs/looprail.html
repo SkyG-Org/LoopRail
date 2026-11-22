@@ -1146,6 +1146,8 @@ details.fields > summary:focus-visible {
 <li><a href="#arguments-of-run">Arguments of run</a></li>
 <li><a href="#exit-codes">Exit codes</a></li>
 <li><a href="#answer">answer</a></li>
+<li><a href="#ask">ask</a></li>
+<li><a href="#reflect">reflect</a></li>
 <li><a href="#validate">validate</a></li>
 <li><a href="#list">list</a></li>
 <li><a href="#doctor">doctor</a></li>
@@ -1571,6 +1573,8 @@ details.fields > summary:focus-visible {
 <li><a href="#tool-cancel_looprail">cancel_looprail</a></li>
 <li><a href="#tool-get_looprail_status">get_looprail_status</a></li>
 <li><a href="#tool-provide_looprail_input">provide_looprail_input</a></li>
+<li><a href="#tool-ask_operator">ask_operator</a></li>
+<li><a href="#tool-reflect">reflect</a></li>
 <li><a href="#tool-get_looprail_capacity">get_looprail_capacity</a></li>
 <li><a href="#tool-get_looprail_file_spec">get_looprail_file_spec</a></li>
 <li><a href="#tool-get_looprail_guide">get_looprail_guide</a></li>
@@ -2638,6 +2642,8 @@ looprail render [--v2] [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
 looprail answer [--project path] [--id question] &lt;run folder | run id&gt; &lt;action&gt; [text] | --text text
+looprail ask [--project path] &lt;run folder | run id&gt; &lt;question&gt;
+looprail reflect [--project path] &lt;run folder | run id&gt;
 looprail runs [--json] [--dir path]
 looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
@@ -2658,7 +2664,7 @@ looprail version</code></pre>
 <tr><td><code>runs</code>, <code>runs resume</code>, <code>status</code></td><td><a href="#the-runs-folder">The run folder</a></td></tr>
 <tr><td><code>install</code>, <code>statusline</code>, <code>hook post-tool-use</code></td><td><a href="#install">Installing looprail</a></td></tr>
 <tr><td><code>telemetry</code></td><td><a href="#usage-telemetry">Telemetry</a></td></tr>
-<tr><td><code>answer</code>, and the rest</td><td>this page</td></tr>
+<tr><td><code>answer</code>, <code>ask</code>, <code>reflect</code>, and the rest</td><td>this page</td></tr>
 </tbody>
 </table></div>
 
@@ -2700,7 +2706,7 @@ looprail version</code></pre>
 </tbody>
 </table></div>
 <p><code>telemetry</code> exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.</p>
-<p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code>, <code>answer</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
+<p>Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. <code>render</code>, <code>answer</code>, <code>ask</code>, <code>reflect</code> and <code>status</code> have their own rules, below and in <a href="#watching-a-run">The run folder</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#arguments-of-run"><span>Previous</span>Arguments of run</a><a class="next" href="#answer"><span>Next</span>answer</a></nav>
 </section>
@@ -2725,7 +2731,39 @@ looprail version</code></pre>
 </tbody>
 </table></div>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#exit-codes"><span>Previous</span>Exit codes</a><a class="next" href="#validate"><span>Next</span>validate</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#exit-codes"><span>Previous</span>Exit codes</a><a class="next" href="#ask"><span>Next</span>ask</a></nav>
+</section>
+<section id="ask" data-title="ask">
+<h2>ask</h2>
+<p><code>looprail ask &lt;run&gt; &#34;&lt;question&gt;&#34;</code> puts a question to the run&#39;s <a href="#glossary-operator">operator</a>, and prints the answer. It works on a running or an ended run, through the run folder, so <code>run --std</code> needs no MCP server.</p>
+<ul>
+<li>The run is a run folder or a run id, found as <code>status</code> finds it, under <code>--project</code>. Words after the run are joined into the question.</li>
+<li>While a <code>looprail run</code> process runs the run, the question goes to it through <code>control.json</code>, and its operator answers in its own session, after the turn it is taking. Once the run ended, <code>ask</code> opens the operator on the folder and starts a session of its own.</li>
+<li>Either way the turn keeps the operator&#39;s <code>max_turn_seconds</code>, takes one turn at a time and writes only to the operator&#39;s folder.</li>
+<li>The answer is also written to <code>operator/answers/&lt;n&gt;.md</code>, whose path goes to stderr.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answer"><span>Previous</span>answer</a><a class="next" href="#reflect"><span>Next</span>reflect</a></nav>
+</section>
+<section id="reflect" data-title="reflect">
+<h2>reflect</h2>
+<p><code>looprail reflect &lt;run&gt;</code> has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while a process runs the run.</p>
+<ul>
+<li>It opens the operator on the folder for one turn, prints the reflection, writes it to <code>operator/reflection.md</code> and records <code>operator.reflect</code> in the run&#39;s log. The path goes to stderr.</li>
+<li>It needs no git and opens no pull request. A change it proposes to the looprail takes a new run, since a resume is refused once the file changed.</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr><th>Exit</th><th><code>ask</code></th><th><code>reflect</code></th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>The operator answered, and the answer was printed.</td><td>The operator reflected, and the reflection was printed.</td></tr>
+<tr><td>1</td><td>No answer: the looprail has no enabled operator, or the operator failed or gave no answer.</td><td>No reflection: the run is still going, the looprail has no enabled operator, or the operator failed or wrote none.</td></tr>
+<tr><td>2</td><td>The invocation was wrong, or the run folder could not be found or read.</td><td>The same.</td></tr>
+</tbody>
+</table></div>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#ask"><span>Previous</span>ask</a><a class="next" href="#validate"><span>Next</span>validate</a></nav>
 </section>
 <section id="validate" data-title="validate">
 <h2>validate</h2>
@@ -2738,7 +2776,7 @@ looprail version</code></pre>
 <li>With <code>--json</code> the warnings go to stderr.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#answer"><span>Previous</span>answer</a><a class="next" href="#list"><span>Next</span>list</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#reflect"><span>Previous</span>reflect</a><a class="next" href="#list"><span>Next</span>list</a></nav>
 </section>
 <section id="list" data-title="list">
 <h2>list</h2>
@@ -9740,20 +9778,8 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <ul>
 <li><code>--dir</code> is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.</li>
 <li><code>--global</code> uses the home directory. Run folders go under <code>~/.looprail/runs</code>, and <code>list_looprails</code> lists only <code>~/.agents/looprails</code> unless asked for both.</li>
-<li><code>--kind-limit kind=N</code> (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. The server passes it on to each run it starts.</li>
+<li><code>--kind-limit kind=N</code> (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them, as <a href="#limits-across-runs">Limits across runs</a> says. The server passes it on to each run it starts. The old <code>--max-concurrent-runs</code> is still accepted, and ignored with a warning.</li>
 </ul>
-<div class="tablewrap"><table>
-<thead>
-<tr><th>Kind</th><th>Covers</th><th>Default limit</th></tr>
-</thead>
-<tbody>
-<tr><td><code>agent</code></td><td>agent and agent-gate steps</td><td>30</td></tr>
-<tr><td><code>shell</code></td><td>shell and shell-gate steps</td><td>10 per CPU</td></tr>
-<tr><td><code>mcp</code></td><td>mcp steps</td><td>50</td></tr>
-<tr><td><code>api</code></td><td>api and decision-model steps</td><td>50</td></tr>
-</tbody>
-</table></div>
-<p>Runs are not capped by count, so a start or resume is never refused for how many are active. A step whose kind is full waits for a free slot and says so in the run&#39;s output. Slots are the lock files <code>~/.looprail/slots/&lt;kind&gt;/slot-&lt;n&gt;.lock</code>. The old <code>--max-concurrent-runs</code> is still accepted, and ignored with a warning.</p>
 <p>The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. <code>looprail install</code> registers it with Claude Code, Codex, Grok, goose and pi. Restart the session of the harness (the agent program) afterwards.</p>
 <p>Each run is a child process, <code>looprail run --std</code>, in its own run folder, <code>&lt;LOOPRAIL_RUN_DIR&gt;/&lt;file name&gt;-&lt;8 hex digits&gt;</code> (<code>.tmp/agents/looprail/runs</code> when that is unset).</p>
 <ul>
@@ -9790,6 +9816,8 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#tool-cancel_looprail"><code>cancel_looprail</code><span>Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.</span></a>
 <a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
 <a href="#tool-provide_looprail_input"><code>provide_looprail_input</code><span>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.</span></a>
+<a href="#tool-ask_operator"><code>ask_operator</code><span>Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says.</span></a>
+<a href="#tool-reflect"><code>reflect</code><span>Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run&#39;s looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run&#39;s log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.</span></a>
 <a href="#tool-get_looprail_capacity"><code>get_looprail_capacity</code><span>Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run&#39;s own max_parallel.</span></a>
 <a href="#tool-get_looprail_file_spec"><code>get_looprail_file_spec</code><span>Return the looprail file format, one page at a time.</span></a>
 <a href="#tool-get_looprail_guide"><code>get_looprail_guide</code><span>Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide.</span></a>
@@ -9896,6 +9924,33 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </tbody>
 </table></div>
 <pre role="figure" aria-label="JSON code"><code class="language-json">{&#34;run_id&#34;:&#34;release-3f9a01c2&#34;,&#34;id&#34;:&#34;q2&#34;,&#34;action&#34;:&#34;skip&#34;}</code></pre>
+</div>
+</article>
+<article class="card" id="tool-ask_operator" data-kind="MCP tool" data-name="ask_operator">
+<header><h3>ask_operator</h3><span class="badge mcp">MCP tool</span></header>
+<div class="body">
+<p>Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. The run&#39;s looprail must enable an operator. While the run goes, its own operator answers in its live session, after the turn it is taking; once it ended, the operator is opened on the run folder for the answer. The answer is also written to operator/answers/&lt;n&gt;.md in the run folder. The operator only answers: it never answers the run&#39;s questions, cancels or resumes on its own.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>run_id</code> <span class="badge required">required</span></td><td>string</td><td>the run whose operator to ask, running or ended, as start_looprail or get_looprail_status gave it</td></tr>
+<tr><td><code>question</code> <span class="badge required">required</span></td><td>string</td><td>the question to put to the run&#39;s operator, such as what is going on or why a step failed</td></tr>
+</tbody>
+</table></div>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{&#34;run_id&#34;:&#34;release-3f9a01c2&#34;,&#34;question&#34;:&#34;What is going on?&#34;}</code></pre>
+</div>
+</article>
+<article class="card" id="tool-reflect" data-kind="MCP tool" data-name="reflect">
+<header><h3>reflect</h3><span class="badge mcp">MCP tool</span></header>
+<div class="body">
+<p>Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run&#39;s looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run&#39;s log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>run_id</code> <span class="badge required">required</span></td><td>string</td><td>the run&#39;s id, as start_looprail or get_looprail_status gave it</td></tr>
+</tbody>
+</table></div>
+<pre role="figure" aria-label="JSON code"><code class="language-json">{&#34;run_id&#34;:&#34;release-3f9a01c2&#34;}</code></pre>
 </div>
 </article>
 <article class="card" id="tool-get_looprail_capacity" data-kind="MCP tool" data-name="get_looprail_capacity">

@@ -48,6 +48,8 @@ func holdRun(dir string) int {
 					exit = 137
 				case ActionAnswer:
 					ReplyAnswer(dir, *r.Answer, fmt.Errorf("question %s is not open", r.Answer.ID))
+				case ActionAsk:
+					ReplyAsk(dir, *r.Ask, AskOutcome{Path: "operator/answers/1.md: " + r.Ask.Question})
 				}
 			}
 		}

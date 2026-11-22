@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/LoopRail/looprail/lrinfo"
@@ -43,6 +44,7 @@ Tools:
 - get_looprail_status reports a run: its state, its steps, what it waits for and its last output. With step, it also lists the files that step read and edited and the commands it ran. It waits up to wait_seconds (5 by default, 0 answers at once, at most 300) for a change; pass 60 to 120 while a run goes instead of polling quickly. A client that sends a progressToken gets progress notifications while either call waits.
 - Every status answer starts with "## Show the user": show the user that part (the state, the steps table, the tokens spent and the changes) after each call. It ends with "## Next", the one call to make next; follow it.
 - A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers it: inputs for the input form (its schema is in the pending request), action (one of the question's choices) or text for a question, named by the question's id, or continue for a checkpoint.
+- ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
 - cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found when the server started are listed by get_looprail_status and are never restarted on their own.
 - get_looprail_capacity shows the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold. A looprail's limits.*.max_parallel caps each run on its own.
 - Every looprail of the project and of the home directory also has its own tool, looprail_<name>, whose arguments are the looprail's inputs: it starts a run of that file, or with run_id resumes a stopped run of it. The list changes as the looprail files do.
@@ -327,6 +329,47 @@ func (h *handlers) capacity(context.Context, *mcp.CallToolRequest, struct{}) (*m
 	var b strings.Builder
 	writeCapacity(&b, c)
 	return text(b.String(), asJSON(c)), nil, nil
+}
+
+type askIn struct {
+	RunID    string `json:"run_id" jsonschema:"the run whose operator to ask, running or ended, as start_looprail or get_looprail_status gave it"`
+	Question string `json:"question" jsonschema:"the question to put to the run's operator, such as what is going on or why a step failed"`
+}
+
+func (h *handlers) askOperator(ctx context.Context, _ *mcp.CallToolRequest, in askIn) (*mcp.CallToolResult, any, error) {
+	dir, err := h.runDir(ctx, in.RunID)
+	if err != nil {
+		return nil, nil, err
+	}
+	answer, path, err := oprun.AskRun(ctx, dir, in.Question, h.o.Supervisor.Command())
+	if err != nil {
+		return nil, nil, err
+	}
+	return text(answer, "The answer is in "+path+". Show the user the answer above."), nil, nil
+}
+
+func (h *handlers) reflect(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
+	dir, err := h.runDir(ctx, in.RunID)
+	if err != nil {
+		return nil, nil, err
+	}
+	reflection, path, err := oprun.ReflectRun(ctx, dir, h.o.Supervisor.Command())
+	if err != nil {
+		return nil, nil, err
+	}
+	return text(reflection, "The reflection is in "+path+". "+oprun.ReflectNote+" Show the user the reflection above."), nil, nil
+}
+
+// runDir is the folder of the run the server knows by id.
+func (h *handlers) runDir(ctx context.Context, id string) (string, error) {
+	all, err := h.o.Supervisor.Status(ctx, id, 0)
+	if err != nil {
+		return "", err
+	}
+	if id == "" || len(all) != 1 {
+		return "", errors.New("name the run with run_id")
+	}
+	return all[0].Dir, nil
 }
 
 type specIn struct {

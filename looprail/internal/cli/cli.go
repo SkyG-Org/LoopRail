@@ -99,6 +99,10 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return statusCmd(ctx, args[1:], stdout, stderr)
 	case "answer":
 		return answerCmd(ctx, args[1:], stdout, stderr)
+	case "ask":
+		return askCmd(ctx, args[1:], stdout, stderr)
+	case "reflect":
+		return reflectCmd(ctx, args[1:], stdout, stderr)
 	case "runs":
 		return runsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "mcp":
