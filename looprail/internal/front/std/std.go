@@ -48,10 +48,10 @@ type Std struct {
 	done  bool
 
 	// smu guards whether the file's steps were listed, and the state each
-	// step listed before its own event went out with.
+	// step was listed with ahead of its own event.
 	smu    sync.Mutex
 	listed bool
-	early  map[string]string
+	early  map[string]engine.Event
 	// changes is the run's total as the latest step events carry it.
 	changes *engine.Changes
 
@@ -354,7 +354,7 @@ func (s *Std) Changed(ev engine.Event, steps []engine.StepState) {
 	if s.listed || steps == nil {
 		if early, ok := s.early[ev.Step]; ok && ev.Item == nil {
 			delete(s.early, ev.Step)
-			if early == ev.Status {
+			if sameState(early, ev) {
 				return
 			}
 		}
@@ -362,14 +362,14 @@ func (s *Std) Changed(ev engine.Event, steps []engine.StepState) {
 		return
 	}
 	s.listed = true
-	s.early = map[string]string{}
+	s.early = map[string]engine.Event{}
 	for _, st := range steps {
 		if st.Name == ev.Step {
 			s.emit(ev)
 			continue
 		}
 		if st.Status != engine.Pending {
-			s.early[st.Name] = st.Status
+			s.early[st.Name] = stateEvent(st)
 		}
 		s.emit(stateEvent(st))
 	}
@@ -382,6 +382,21 @@ func stateEvent(st engine.StepState) engine.Event {
 	return engine.Event{Step: st.Name, Kind: st.Kind, Status: st.Status, Loops: st.Loops, Accepted: st.Accepted, Error: st.Error,
 		Outcome: st.Outcome, Started: st.Started, Finished: st.Finished, Model: st.Model, Brief: st.Brief, Input: st.Input,
 		Output: st.Output, Tokens: st.Tokens, Changes: st.Changes, Files: st.Files, Waiting: st.Waiting, Retry: st.Retry, Feedback: st.Feedback, Session: st.Session}
+}
+
+// sameState says whether two events of one step tell a reader the same
+// thing: status, loop, retry, what it waits for and its token counts. An
+// event that carries changed files is never the same.
+func sameState(a, b engine.Event) bool {
+	return a.Status == b.Status && a.Loops == b.Loops && a.Retry == b.Retry &&
+		a.Waiting == b.Waiting && tokensOf(a) == tokensOf(b) && b.Files == nil
+}
+
+func tokensOf(ev engine.Event) engine.Tokens {
+	if ev.Tokens == nil {
+		return engine.Tokens{}
+	}
+	return *ev.Tokens
 }
 
 // Done sends the last limits event, if the numbers changed since the one
