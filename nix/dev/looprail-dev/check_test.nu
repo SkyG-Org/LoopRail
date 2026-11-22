@@ -5,7 +5,7 @@ use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use shared.nu [merge-base go-packages packages_file snapshot failure-dir sanitize-branch nix-files]
+use shared.nu [merge-base go-packages packages_file snapshot failure-dir tests-failure-file scratch-dir use-scratch-dir sanitize-branch nix-files]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
@@ -204,6 +204,43 @@ def "test task init takes over the review findings as feedback" [] {
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
   do { cd $top; main review findings --clear }
   assert not ($top | path join .tmp review findings.md | path exists)
+  rm --recursive --force $top (scratch-dir $top)
+}
+
+def "test task init empties a scratch folder in the cache that looprail-dev then uses" [] {
+  let top = repo
+  let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
+  with-env { XDG_CACHE_HOME: $cache } {
+    let first = do { cd $top; main task init "the task" } | from json
+    assert equal $first.tmpdir (scratch-dir $top)
+    assert ($first.tmpdir | str starts-with ($cache | path join lrt))
+    assert (($first.tmpdir | path basename | str length) == 8)
+    "left over" | save ($first.tmpdir | path join old)
+    let again = do { cd $top; main task init "the task" } | from json
+    assert equal $again.tmpdir $first.tmpdir
+    assert equal (ls $again.tmpdir | length) 0
+    let seen = do { cd $top; use-scratch-dir; [$env.TMPDIR $env.GOTMPDIR] }
+    assert equal $seen [$first.tmpdir $first.tmpdir]
+    rm --recursive $first.tmpdir
+    let unset = do { cd $top; use-scratch-dir; $env.GOTMPDIR? }
+    assert ($unset != $first.tmpdir)
+  }
+  rm --recursive --force $top $cache
+}
+
+def "test task failures lists failed checks and tests and fails the gate" [] {
+  let top = repo
+  let clean = do { cd $top; main task failures } | from json
+  assert equal $clean.failures []
+  mkdir (failure-dir $top)
+  "vet broke\n" | save (failure-dir $top | path join vet.failure)
+  "go test broke\n" | save (tests-failure-file $top)
+  let found = do { cd $top; main task failures } | from json
+  assert equal $found.failures.name [vet tests]
+  let gate = do { cd $top; ^nu --no-config-file -c $"use ($looprail_dev)/task.nu *; main task failures --exit-code" } | complete
+  assert equal $gate.exit_code 1
+  assert str contains $gate.stderr "vet broke"
+  assert str contains $gate.stderr "go test broke"
   rm --recursive --force $top
 }
 
@@ -467,7 +504,7 @@ def "test every command is nested under its use and no flat name is left" [] {
   let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
   let nested = [
     "check" "check list" "lint" "test" "gen" "run" "demo"
-    "diff compute" "task init" "review findings" "review followup"
+    "diff compute" "task init" "task failures" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
@@ -631,6 +668,8 @@ def main [] {
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
     { name: "task init takes over the review findings as feedback", run: { test task init takes over the review findings as feedback } }
+    { name: "task init empties a scratch folder in the cache that looprail-dev then uses", run: { test task init empties a scratch folder in the cache that looprail-dev then uses } }
+    { name: "task failures lists failed checks and tests and fails the gate", run: { test task failures lists failed checks and tests and fails the gate } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }

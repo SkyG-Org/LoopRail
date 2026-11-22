@@ -14,7 +14,7 @@ _looprail_dev_use() {
   local -a subcommands
   case $use in
     diff) subcommands=('compute:write the change in the checkout as a diff') ;;
-    task) subcommands=('init:write the task for the coder and record where the checkout starts') ;;
+    task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed') ;;
     review) subcommands=(
       'findings:print the must_fix findings of the last review'
       'followup:file one follow-up issue with the review findings'
@@ -81,6 +81,8 @@ _looprail_dev_use() {
       case "$use $words[1]" in
         'task init')
           _arguments '--feedback=[review feedback on work already done]:feedback:' '1:task:' ;;
+        'task failures')
+          _arguments '--exit-code[exit 1 when a check or the tests failed]' ;;
         'diff compute')
           _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
         'review findings')

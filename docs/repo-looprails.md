@@ -27,7 +27,7 @@ looprail run .agents/looprails/release.toml
 | File                 | What it does                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `checks.toml`        | Runs every `looprail-dev check` at once. A failed check leaves `.tmp/checks/<name>.failure`.                     |
-| `implement.toml`     | An Opus coder does `task` in `worktree`. Check failures go back to it at most 20 times, then a person is asked.  |
+| `implement.toml`     | An Opus coder does `task` in `worktree`; lint runs, then every check and the tests at once. Failures go back to it at most 20 times, then a person is asked. |
 | `review.toml`        | A Sonnet review against main. An audit sorts findings into `must_fix`, `optional_fix` and `ignore`.              |
 | `code.toml`          | `implement.toml`, then `review.toml`. Must_fix findings go back once, then a person is asked.                    |
 | `worktree.toml`      | Makes `<worktrees_root>/<branch as one folder name>` on a new branch from an up-to-date origin/main, or from `base`, tracking nothing. |
@@ -47,7 +47,7 @@ looprail run .agents/looprails/release.toml
 
 | File | Detail |
 | ---- | ------ |
-| `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. |
+| `implement.toml` | Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. The failing checks and tests of one round go back to the coder together. Its checkout gets a scratch folder under `~/.cache/lrt/`, which `looprail-dev` uses as `TMPDIR`, off the `/tmp` tmpfs. |
 | `review.toml` | Writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`. Posts nothing to GitHub. |
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
 | `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `report.md` in its run folder. |
