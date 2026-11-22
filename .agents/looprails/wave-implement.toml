@@ -85,7 +85,7 @@ lifetime = "run"
 llm = [
   {
     provider = "claude",
-    model = "claude-opus-5-5",
+    model = "opus",
     config = {
       effort = "high"
     }

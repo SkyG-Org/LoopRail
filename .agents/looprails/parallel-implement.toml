@@ -65,7 +65,7 @@ lifetime = "item"
 llm = [
   {
     provider = "claude",
-    model = "claude-opus-5-5",
+    model = "opus",
     config = {
       effort = "high"
     }
@@ -91,7 +91,7 @@ lifetime = "item"
 llm = [
   {
     provider = "claude",
-    model = "claude-sonnet-5-5",
+    model = "sonnet",
     config = {
       effort = "high"
     }
@@ -117,7 +117,7 @@ lifetime = "step"
 llm = [
   {
     provider = "claude",
-    model = "claude-opus-5-5",
+    model = "opus",
     config = {
       effort = "high"
     }
