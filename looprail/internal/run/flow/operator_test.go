@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/LoopRail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/spec"
 	"github.com/SkyG-Org/LoopRail/looprail/internal/waitfor"
@@ -63,6 +64,13 @@ type operatorFront struct {
 	revised   []engine.Question
 	asking    chan engine.Question
 	withdrawn int
+	handle    operator.Handle
+}
+
+func (f *operatorFront) SetOperator(h operator.Handle) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.handle = h
 }
 
 func newOperatorFront() *operatorFront {

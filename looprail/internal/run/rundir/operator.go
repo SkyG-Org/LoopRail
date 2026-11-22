@@ -103,17 +103,18 @@ func operatorEntry(ev engine.OperatorEvent) logs.Entry {
 }
 
 // Operator records what the run's operator did, in the run's log and in the
-// operator part of state.json. Once the record finished, AppendOperator
-// records it instead.
-func (r *Record) Operator(ev engine.OperatorEvent) {
+// operator part of state.json, and says whether it did. Once the record
+// finished it records nothing, and AppendOperator records it instead.
+func (r *Record) Operator(ev engine.OperatorEvent) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.st.Finished != nil {
-		return
+		return false
 	}
 	r.st.Operator = r.st.Operator.apply(ev)
 	r.keep(r.write())
 	r.run.Write(operatorEntry(ev))
+	return true
 }
 
 // Revise records q as the revision of the open question of its step and
