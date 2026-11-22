@@ -74,6 +74,32 @@ type Session struct {
 // Start checks the spec and readies the session. It sends nothing; the
 // first prompt is the first request.
 func Start(spec Spec) (*Session, error) {
+	opts, err := spec.options()
+	if err != nil {
+		return nil, err
+	}
+	return &Session{chat: openai.NewChatCompletionService(opts...), model: spec.Model}, nil
+}
+
+// CheckModel checks the spec as Start does, then asks the provider for its
+// models and fails unless it lists the spec's.
+func CheckModel(ctx context.Context, spec Spec) error {
+	opts, err := spec.options()
+	if err != nil {
+		return err
+	}
+	models := openai.NewModelService(opts...)
+	page, err := models.List(ctx)
+	if err != nil {
+		return fmt.Errorf("listing the models: %w", err)
+	}
+	if !slices.ContainsFunc(page.Data, func(m openai.Model) bool { return m.ID == spec.Model }) {
+		return fmt.Errorf("provider %s does not list the model %s", spec.Provider, spec.Model)
+	}
+	return nil
+}
+
+func (spec Spec) options() ([]option.RequestOption, error) {
 	b, ok := backends[spec.Provider]
 	if !ok {
 		return nil, fmt.Errorf("provider %q is not reached over HTTP; use one of %s", spec.Provider, strings.Join(slices.Sorted(maps.Keys(backends)), ", "))
@@ -102,7 +128,7 @@ func Start(spec Spec) (*Session, error) {
 		}
 		opts = append(opts, option.WithAPIKey(key))
 	}
-	return &Session{chat: openai.NewChatCompletionService(opts...), model: spec.Model}, nil
+	return opts, nil
 }
 
 // Prompt sends text after the conversation so far and returns the reply.

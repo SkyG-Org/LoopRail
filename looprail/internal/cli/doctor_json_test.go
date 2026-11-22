@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/SkyG-Org/LoopRail/looprail/internal/agent/acptest"
@@ -69,11 +72,15 @@ func wantKeys(t *testing.T, what string, m map[string]any, required, optional []
 }
 
 var (
-	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "providers", "nix"}
+	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "named_agents", "providers", "nix"}
 	harnessKeys  = []string{"command", "found", "ok", "models"}
 	harnessOpt   = []string{"path", "error", "name", "version", "default_model"}
 	stepKeys     = []string{"step", "kind", "model", "env", "ok"}
-	stepOpt      = []string{"description", "command", "provider", "error"}
+	stepOpt      = []string{"description", "agent", "llm", "command", "provider", "pinned", "error"}
+	agentKeys    = []string{"name", "lifetime", "steps", "llm", "ok"}
+	agentOpt     = []string{"row", "error"}
+	llmKeys      = []string{"index", "model", "checked"}
+	llmOpt       = []string{"provider", "pinned", "endpoint", "auth_env", "command", "config", "ok", "error", "note"}
 	providerKeys = []string{"name", "implemented"}
 )
 
@@ -88,6 +95,16 @@ func checkShape(t *testing.T, r map[string]any) {
 	}
 	for _, s := range r["steps"].([]any) {
 		wantKeys(t, "a step", s.(map[string]any), stepKeys, stepOpt)
+	}
+	for _, a := range r["named_agents"].([]any) {
+		wantKeys(t, "a named agent", a.(map[string]any), agentKeys, agentOpt)
+		for _, l := range a.(map[string]any)["llm"].([]any) {
+			row := l.(map[string]any)
+			wantKeys(t, "an llm row", row, llmKeys, llmOpt)
+			if _, has := row["ok"]; has != (row["checked"] == true) {
+				t.Errorf("an llm row has ok only when it was checked: %v", row)
+			}
+		}
 	}
 	for _, p := range r["providers"].([]any) {
 		wantKeys(t, "a provider", p.(map[string]any), providerKeys, []string{"note"})
@@ -427,5 +444,219 @@ func TestDoctorUsage(t *testing.T) {
 		if code := Run(context.Background(), append([]string{"doctor"}, args...), nil, &bytes.Buffer{}, &errOut); code != 2 || errOut.Len() == 0 {
 			t.Errorf("%q: exit %d, %s", args, code, errOut.String())
 		}
+	}
+}
+
+// countingHarness writes a harness script into dir that appends a line to
+// a log each time it starts, then runs the fake agent with flags. It
+// returns the script's command, as TOML, and the log's path.
+func countingHarness(t *testing.T, dir, name string, flags ...string) (string, string) {
+	t.Helper()
+	log := filepath.Join(dir, name+".log")
+	var words []string
+	for _, a := range acptest.Command(t, "TestFakeAgent", flags...) {
+		words = append(words, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
+	}
+	path := filepath.Join(dir, name)
+	script := fmt.Sprintf("#!/bin/sh\necho start >> '%s'\nexec %s\n", log, strings.Join(words, " "))
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("[%q]", path), log
+}
+
+func starts(t *testing.T, log string) int {
+	t.Helper()
+	data, _ := os.ReadFile(log)
+	return strings.Count(string(data), "start")
+}
+
+// serveModels answers GET <path>/models with the ids, and records the
+// Authorization header it was sent.
+func serveModels(t *testing.T, ids ...string) (*httptest.Server, *[]string) {
+	t.Helper()
+	var auth []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		mu.Lock()
+		auth = append(auth, r.Header.Get("Authorization"))
+		mu.Unlock()
+		var data []string
+		for _, id := range ids {
+			data = append(data, fmt.Sprintf(`{"id":%q,"object":"model","created":0,"owned_by":"x"}`, id))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"object":"list","data":[%s]}`, strings.Join(data, ","))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &auth
+}
+
+func TestDoctorJSONNamedAgents(t *testing.T) {
+	fakePath(t)
+	bin := t.TempDir()
+	claude, claudeLog := countingHarness(t, bin, "claude", "-models", "default,opus")
+	codex, codexLog := countingHarness(t, bin, "codex", "-models", "small")
+	srv, auth := serveModels(t, "vendor/listed")
+	t.Setenv("OPENROUTER_API_KEY", "sk-test")
+	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "child"
+
+[inputs.static]
+slug = { type = "string", description = "The slug." }
+
+[harnesses.claude]
+command = %s
+
+[harnesses.codex]
+command = %s
+
+[[step.fix]]
+kind = "agent"
+description = "Runs fix."
+agent = { name = "coder" }
+brief = "brief.md"
+`, claude, codex))
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "brief.md"), "x")
+	wf := filepath.Join(dir, "wf.toml")
+	writeFile(t, wf, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "d"
+
+[harnesses.claude]
+command = %s
+
+[harnesses.codex]
+command = %s
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+model = "claude-opus-5-5"
+
+[[agents.coder.llm]]
+provider = "codex"
+
+[agents.router]
+lifetime = "step"
+
+[[agents.router.llm]]
+provider = "openrouter"
+model = "vendor/unlisted"
+endpoint = %q
+
+[[agents.router.llm]]
+provider = "openrouter"
+model = "vendor/listed"
+endpoint = %q
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { name = "coder" }
+brief = "brief.md"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Runs review."
+agent = { name = "coder" }
+brief = "brief.md"
+accept = "ok"
+
+[[step.route]]
+kind = "agent"
+description = "Runs route."
+agent = { name = "router" }
+brief = "brief.md"
+
+[[step.run]]
+kind = "looprail"
+description = "Runs run."
+looprail = %q
+
+[[step.run.override]]
+match = { slug = "x" }
+agent = { name = "router" }
+`, claude, codex, srv.URL+"/api/v1", srv.URL+"/api/v1", child))
+
+	code, r := doctorJSON(t, wf)
+	checkShape(t, r)
+	if code != 0 || r["ok"] != true {
+		t.Fatalf("exit %d: %v", code, r)
+	}
+	agents := r["named_agents"].([]any)
+	if len(agents) != 2 {
+		t.Fatalf("named_agents %v", agents)
+	}
+	coder, router := byField(agents, "name", "coder"), byField(agents, "name", "router")
+	if coder["lifetime"] != "step" || fmt.Sprint(coder["steps"]) != "[code review run/fix]" || coder["ok"] != true || coder["row"] != 0.0 {
+		t.Errorf("coder %v", coder)
+	}
+	rows := coder["llm"].([]any)
+	first, second := rows[0].(map[string]any), rows[1].(map[string]any)
+	if first["index"] != 0.0 || first["provider"] != "claude" || first["model"] != "claude-opus-5-5" || first["pinned"] != "claude-opus-5-5" ||
+		first["checked"] != true || first["ok"] != true || !strings.HasSuffix(fmt.Sprint(first["command"]), "/claude]") {
+		t.Errorf("coder llm[0] %v", first)
+	}
+	if second["provider"] != "codex" || second["model"] != "" || second["checked"] != true || second["ok"] != true {
+		t.Errorf("coder llm[1] %v", second)
+	}
+	if n, m := starts(t, claudeLog), starts(t, codexLog); n != 2 || m != 2 {
+		t.Errorf("claude started %d times, codex %d: want each row checked once across the steps and the child, and each harness once more for the harnesses list", n, m)
+	}
+	for _, name := range []string{"code", "review", "run/fix"} {
+		if s := byField(r["steps"], "step", name); s == nil || s["agent"] != "coder" || s["llm"] != 0.0 || s["ok"] != true || s["model"] != "claude-opus-5-5" {
+			t.Errorf("%s %v", name, s)
+		}
+	}
+	rrows := router["llm"].([]any)
+	unlisted, listed := rrows[0].(map[string]any), rrows[1].(map[string]any)
+	if unlisted["ok"] != false || !strings.Contains(fmt.Sprint(unlisted["error"]), "openrouter: provider openrouter does not list the model vendor/unlisted") {
+		t.Errorf("router llm[0] %v", unlisted)
+	}
+	if listed["ok"] != true || listed["endpoint"] != srv.URL+"/api/v1" || listed["command"] != nil || router["row"] != 1.0 || router["ok"] != true {
+		t.Errorf("router %v", router)
+	}
+	if fmt.Sprint(*auth) != "[Bearer sk-test Bearer sk-test]" {
+		t.Errorf("the model list was asked with %v", *auth)
+	}
+	if s := byField(r["steps"], "step", "route"); s["llm"] != 1.0 || s["provider"] != "openrouter" || s["command"] != nil {
+		t.Errorf("route %v", s)
+	}
+	if s := byField(r["steps"], "step", "step.run.override[0]"); s == nil || s["kind"] != "override" || s["agent"] != "router" || s["ok"] != true {
+		t.Errorf("an override naming an agent: %v", s)
+	}
+	if steps := fmt.Sprint(router["steps"]); steps != "[route step.run.override[0]]" {
+		t.Errorf("router steps %s", steps)
+	}
+
+	_, r = doctorJSON(t, "--set", "@coder", "llm=1", wf)
+	coder = byField(r["named_agents"], "name", "coder")
+	first = coder["llm"].([]any)[0].(map[string]any)
+	if _, has := first["ok"]; has || coder["row"] != 1.0 || first["checked"] != false || first["error"] != nil || first["note"] != "--set @coder llm=1 pins another row" {
+		t.Errorf("--set @coder llm=1: %v", coder)
+	}
+	if s := byField(r["steps"], "step", "code"); s["llm"] != 1.0 || s["model"] != "" {
+		t.Errorf("--set @coder llm=1: code %v", s)
+	}
+
+	t.Setenv("OPENROUTER_API_KEY", "")
+	code, r = doctorJSON(t, wf)
+	router = byField(r["named_agents"], "name", "router")
+	if code != 1 || router["ok"] != false || !strings.Contains(fmt.Sprint(router["error"]), "auth_env OPENROUTER_API_KEY is not set") {
+		t.Errorf("no key: exit %d, %v", code, router)
+	}
+	if s := byField(r["steps"], "step", "route"); s["ok"] != false || s["agent"] != "router" {
+		t.Errorf("no key: route %v", s)
 	}
 }

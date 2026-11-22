@@ -202,3 +202,32 @@ func TestTheConversationGrowsAndAFailedTurnLeavesIt(t *testing.T) {
 		t.Error("a closed session sent a request")
 	}
 }
+
+func TestCheckModelAsksTheProviderForItsModels(t *testing.T) {
+	var paths, auths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths, auths = append(paths, r.Method+" "+r.URL.Path), append(auths, r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"object":"list","data":[{"id":"vendor/a","object":"model","created":0,"owned_by":"v"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	for _, provider := range []string{"openrouter", "commandcode"} {
+		paths, auths = nil, nil
+		keys := env(map[string]string{"OPENROUTER_API_KEY": "k1", "COMMAND_CODE_API_KEY": "k2"})
+		if err := CheckModel(context.Background(), Spec{Provider: provider, Model: "vendor/a", Endpoint: srv.URL + "/v1", Getenv: keys}); err != nil {
+			t.Errorf("%s: %v", provider, err)
+		}
+		err := CheckModel(context.Background(), Spec{Provider: provider, Model: "vendor/b", Endpoint: srv.URL + "/v1", Getenv: keys})
+		if err == nil || err.Error() != "provider "+provider+" does not list the model vendor/b" {
+			t.Errorf("%s: an unlisted model: %v", provider, err)
+		}
+		want := map[string]string{"openrouter": "Bearer k1", "commandcode": "Bearer k2"}[provider]
+		if fmt.Sprint(paths) != "[GET /v1/models GET /v1/models]" || auths[0] != want {
+			t.Errorf("%s: requests %v, auth %v", provider, paths, auths)
+		}
+	}
+	err := CheckModel(context.Background(), Spec{Provider: "commandcode", Model: "vendor/a", Endpoint: srv.URL + "/v1", Getenv: env(nil)})
+	if err == nil || err.Error() != "auth_env COMMAND_CODE_API_KEY is not set" || len(paths) != 2 {
+		t.Errorf("a missing key fails before any request: %v", err)
+	}
+}

@@ -166,7 +166,8 @@ brief = "brief.md"
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(text("claude-opus-5-5")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[0]: harness ") || !strings.Contains(out, ", model claude-opus-5-5 (alias opus)") {
+	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[0]: harness ") || !strings.Contains(out, ", model claude-opus-5-5 (alias opus)") ||
+		!strings.Contains(out, "ok    agent coder (lifetime step, steps code): llm[0] ok; llm[1] ok\n") {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	var stdout, stderr bytes.Buffer
@@ -177,8 +178,15 @@ brief = "brief.md"
 
 	os.WriteFile(wf, []byte(text("sonnet")), 0o644)
 	code, out, _ = doctor(t, wf)
-	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[1]: harness ") {
+	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[1]: harness ") ||
+		!strings.Contains(out, "ok    agent coder (lifetime step, steps code): llm[0] FAIL: ") || !strings.Contains(out, "; llm[1] ok\n") {
 		t.Errorf("a row that does not start goes on to the next: exit %d\n%s", code, out)
+	}
+
+	var pinned bytes.Buffer
+	Run(context.Background(), []string{"doctor", "--set", "@coder", "llm=1", wf}, nil, &pinned, &bytes.Buffer{})
+	if !strings.Contains(pinned.String(), "ok    agent coder (lifetime step, steps code): llm[0] -: --set @coder llm=1 pins another row; llm[1] ok\n") {
+		t.Errorf("--set @coder llm=1:\n%s", pinned.String())
 	}
 }
 
