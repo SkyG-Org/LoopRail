@@ -1,0 +1,210 @@
+[metadata]
+spec_version = "0.1.0"
+name = "ticket-apply"
+description = "Applies a ticket-review decision file to a repo's tickets: files the new feature and fix tickets, comments on and closes the originals, and posts a summary."
+
+# Run from the repo root, with gh logged in as the account that will act
+# (with the project scope, `gh auth refresh -s project`, for the roadmap project):
+#   looprail run .agents/looprails/ticket-apply.toml '{"repo": "owner/name", "decisions": "/path/to/review.json"}'
+#   looprail run .agents/looprails/ticket-apply.toml '{"repo": "owner/name", "decisions": "...", "dry_run": false, "discussion": 215}'
+# The decision file is the report's Copy JSON (version 2, see
+# briefs/tickets/CONVENTIONS.md), given as a path or as the JSON itself.
+# validate checks it and the tickets it names and makes the work folder
+# $LOOPRAIL_CURRENT_RUN_DIR/tickets. plan reads the live state of every
+# original ticket, finds the tickets an earlier run created by the marker
+# <!-- ticket-apply: <repo> <id> --> in their bodies, and writes plan.json:
+# what to create, comment, close and add to the project, and the drift
+# (originals already closed, created tickets closed since). plan-report
+# prints that plan as plan.md. With dry_run true, the default, the run ends
+# with the plan and the summary and changes nothing. With dry_run false,
+# approve asks a person, and only an answer of apply goes on: create files
+# one ticket per feature or fix group decided fix (a feature gets the label
+# feature and goes into the project, created when missing), comment-other
+# posts each note decided other on its original tickets, close posts on
+# every original ticket one comment that says where each item went and
+# closes it as not planned (an already closed one gets the comment only),
+# verify recounts everything and fails naming any mismatch, and summary
+# writes summary.md with every link and posts it to the discussion when one
+# is given. Each created ticket is appended to created.json as it is made,
+# so a cancelled run resumes without duplicates. The shell steps call
+# python3 .agents/looprails/scripts/tickets/ticket-apply/*.py and gh.
+
+[inputs.static]
+repo = {
+  type = "string",
+  description = "The GitHub repo, as owner/name.",
+  min_length = 3
+}
+decisions = {
+  type = "string",
+  description = "The decision file the review report's Copy JSON gave: a path, or the JSON itself when it starts with {.",
+  min_length = 1
+}
+project = {
+  type = "string",
+  description = "The GitHub project that holds the feature tickets, created when missing.",
+  min_length = 1,
+  default = "Looprails Roadmap"
+}
+dry_run = {
+  type = "bool",
+  description = "Plan and show what would happen, changing nothing on GitHub.",
+  default = true
+}
+allow_unset = {
+  type = "bool",
+  description = "Skip features and groups whose decision is still unset instead of failing on them.",
+  default = false
+}
+discussion = {
+  type = "int",
+  description = "The discussion to post the summary in; 0 posts nothing.",
+  min = 0,
+  default = 0
+}
+
+# Four GitHub writes at once at most, to stay under GitHub's secondary rate limit.
+[limits.shell]
+max_parallel = 4
+
+[[step.validate]]
+kind = "shell-gate"
+description = "Checks the decision file is version 2 with every item once, every decision reject, fix, other or unset, and every ticket it names in the repo, and makes the work folder."
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/validate.py {{ inputs.decisions }} {{ inputs.repo }} --allow-unset {{ inputs.allow_unset }}"]
+accept_exit = [0]
+
+[step.validate.outputs]
+workdir = {
+  type = "string",
+  description = "The work folder, $LOOPRAIL_CURRENT_RUN_DIR/tickets, which every later step reads and writes under.",
+  min_length = 1
+}
+
+[[step.plan]]
+kind = "shell"
+description = "Reads the live state of every original ticket, finds tickets an earlier run created by their marker, and writes plan.json with what to create, comment, close and add to the project, and the drift."
+needs = ["validate"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/plan.py {{ steps.validate.outputs.workdir }} {{ inputs.project }}"]
+
+[step.plan.outputs]
+summary = {
+  type = "string",
+  description = "One line with the counts of tickets to create, notes to post, originals to close, project adds, already created, skipped and drift.",
+  min_length = 1
+}
+creates = {
+  type = "list",
+  description = "The tickets to create, or existing feature tickets to add to the project, one per feature or group decided fix.",
+  items = {
+    key = {
+      type = "string"
+    },
+    title = {
+      type = "string"
+    },
+    kind = {
+      type = "enum",
+      values = ["feature", "group"]
+    },
+    action = {
+      type = "enum",
+      values = ["create", "project"]
+    },
+    workdir = {
+      type = "string"
+    }
+  }
+}
+others = {
+  type = "list",
+  description = "The features and groups decided other, whose note goes on their original tickets.",
+  items = {
+    key = {
+      type = "string"
+    },
+    workdir = {
+      type = "string"
+    }
+  }
+}
+closes = {
+  type = "list",
+  description = "The original tickets to comment on and close.",
+  items = {
+    number = {
+      type = "int"
+    },
+    workdir = {
+      type = "string"
+    }
+  }
+}
+drift = {
+  type = "int",
+  description = "How many tickets moved under the plan: originals already closed, or created tickets closed by someone else.",
+  min = 0
+}
+
+[[step.plan-report]]
+kind = "shell"
+description = "Renders plan.json as plan.md in the work folder and prints it, with every comment as it will be posted."
+needs = ["plan"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/plan_report.py {{ steps.validate.outputs.workdir }}"]
+
+[[step.approve]]
+kind = "human"
+description = "Asks whether to apply the plan; only apply goes on, and stop ends the run."
+needs = ["plan-report"]
+when = "{{ inputs.dry_run == false }}"
+ask = "{{ steps.plan.outputs.summary }} Apply it? (apply/stop)"
+choices = ["apply"]
+
+[[step.create]]
+kind = "shell"
+description = "Creates one ticket from the plan with the marker as its last line, labels a feature and adds it to the project, and records it in created.json; skips one already created."
+needs = ["approve"]
+when = "{{ inputs.dry_run == false && steps.approve.outputs.answer == 'apply' }}"
+for_each = "{{ steps.plan.outputs.creates }}"
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/create.py {{ each.workdir }} {{ each.key }} {{ inputs.project }}"]
+
+[[step.comment-other]]
+kind = "shell"
+description = "Posts the note of one feature or group decided other on each of its original tickets."
+needs = ["approve"]
+when = "{{ inputs.dry_run == false && steps.approve.outputs.answer == 'apply' }}"
+for_each = "{{ steps.plan.outputs.others }}"
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/comment_other.py {{ each.workdir }} {{ each.key }}"]
+
+[[step.close]]
+kind = "shell"
+description = "Posts on one original ticket the comment that says where each of its items went, retrying once, and closes it as not planned unless it is closed already."
+needs = ["create", "comment-other"]
+when = "{{ inputs.dry_run == false && steps.approve.outputs.answer == 'apply' }}"
+for_each = "{{ steps.plan.outputs.closes }}"
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/close.py {{ each.workdir }} {{ each.number }}"]
+
+[[step.verify]]
+kind = "shell-gate"
+description = "Recounts: every original closed, every created ticket open with its label and marker, and the project holding the planned feature tickets; fails naming any mismatch."
+needs = ["close"]
+when = "{{ inputs.dry_run == false && steps.approve.outputs.answer == 'apply' }}"
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/verify.py {{ steps.validate.outputs.workdir }}"]
+accept_exit = [0]
+
+[[step.summary]]
+kind = "shell"
+description = "Writes summary.md with every link from plan.json and the record files, prints it, and posts it to the discussion when one is given and the run was not a dry run."
+needs = ["verify"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-apply/summary.py {{ steps.validate.outputs.workdir }} {{ inputs.repo }} --discussion {{ inputs.discussion }} --dry-run {{ inputs.dry_run }}"]
+
+[step.summary.outputs]
+created = {
+  type = "int",
+  description = "How many tickets this run created.",
+  min = 0
+}
+closed = {
+  type = "int",
+  description = "How many original tickets carry their closing comment and are closed after this run; 0 on a dry run.",
+  min = 0
+}

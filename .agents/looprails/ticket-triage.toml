@@ -1,0 +1,250 @@
+[metadata]
+spec_version = "0.1.0"
+name = "ticket-triage"
+description = "Triages one new GitHub issue: splits it into items, places each against the roadmap's feature tickets and the open fix tickets, posts one comment with a suggestion, and does the one action a person picks."
+
+# Run from the repo root, with gh logged in and python3 on PATH:
+#   looprail run .agents/looprails/ticket-triage.toml '{"repo": "SkyG-Org/LoopRail", "issue": 123}'
+# fetch saves the issue to $LOOPRAIL_CURRENT_RUN_DIR/tickets/ticket.md and the
+# open feature-labelled issues, the open "Fix:" issues and the roadmap
+# project's items to open.json beside it. split (an opus-class agent) turns
+# the one issue into items with kind, category and difficulty, which
+# save-split writes to split.json. place (a sonnet-class agent) says of each
+# item whether it is a new feature for the roadmap, overlaps an open feature
+# or fix ticket, is already done on main, or is kept as is, names its feature
+# and component in words, and suggests one of label-feature, merge,
+# close-done or leave. suggest posts that as one comment on the issue and
+# changes nothing else. decide asks a person what to do, and act does only
+# that: label-feature adds the feature label and puts the issue in the
+# project (created when missing); merge comments on the overlapped issue and
+# closes this one as a duplicate; close-done closes it as completed with the
+# evidence in a comment; leave does nothing. Unlike the repo's other
+# looprails, the shell steps call python3 scripts under
+# .agents/looprails/scripts/tickets/ticket-triage/ and gh, not looprail-dev.
+
+[inputs.static]
+repo = {
+  type = "string",
+  description = "The GitHub repository the issue lives in, as owner/name.",
+  min_length = 3
+}
+issue = {
+  type = "int",
+  description = "The number of the open issue to triage.",
+  min = 1
+}
+project = {
+  type = "string",
+  description = "The title of the GitHub project that is the roadmap, created when label-feature finds none.",
+  min_length = 1,
+  default = "Looprails Roadmap"
+}
+
+[agents.splitter]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-opus-5-5",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+]
+
+[agents.placer]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+]
+
+# One ticket at a time: one agent and one shell command run at once.
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+[limits.agent.codex-acp]
+max_parallel = 1
+
+[limits.agent.grok]
+max_parallel = 1
+
+[limits.shell]
+max_parallel = 1
+
+[[step.fetch]]
+kind = "shell"
+description = "Makes the work folder, saves the issue's title, body and comments to ticket.md, and the open feature and Fix: issues and the project's items to open.json."
+run = ["python3 .agents/looprails/scripts/tickets/ticket-triage/fetch.py {{ inputs.repo }} {{ inputs.issue }} --project {{ inputs.project }} > $LOOPRAIL_OUTPUTS"]
+
+[step.fetch.outputs]
+workdir = {
+  type = "string",
+  description = "The absolute path of the work folder, $LOOPRAIL_CURRENT_RUN_DIR/tickets, that every later step reads and writes under.",
+  min_length = 1
+}
+title = {
+  type = "string",
+  description = "The issue's title.",
+  min_length = 1
+}
+
+[[step.split]]
+kind = "agent"
+description = "An agent splits the one issue into items, each a finding or a request with a category and a difficulty, changing nothing."
+needs = ["fetch"]
+agent = {
+  name = "splitter"
+}
+brief = "briefs/tickets/triage-split.md"
+
+[step.split.outputs]
+items = {
+  type = "list",
+  description = "The issue's items, k from 1 in the order they appear, each a finding or a request with its category, difficulty and the reason for the split.",
+  items = {
+    k = {
+      type = "int",
+      min = 1
+    },
+    kind = {
+      type = "enum",
+      values = ["finding", "request"]
+    },
+    text = {
+      type = "string",
+      min_length = 1
+    },
+    category = {
+      type = "enum",
+      values = ["test enhancements", "code clean up", "new feature", "feature enhancement", "security issue", "other"]
+    },
+    difficulty = {
+      type = "enum",
+      values = ["easy", "medium", "hard"]
+    },
+    reason = {
+      type = "string"
+    }
+  }
+}
+
+[[step.save-split]]
+kind = "shell"
+description = "Writes the split's items to split.json in the work folder."
+needs = ["split"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-triage/save_split.py {{ steps.fetch.outputs.workdir }} {{ steps.split.outputs.items }}"]
+
+[[step.place]]
+kind = "agent"
+description = "An agent places each item against the roadmap, the open fix tickets and main, names its feature and component, and suggests one action for the issue, changing nothing."
+needs = ["save-split"]
+agent = {
+  name = "placer"
+}
+brief = "briefs/tickets/triage-place.md"
+
+[step.place.outputs]
+placements = {
+  type = "list",
+  description = "One placement per item: new-feature for the roadmap, overlaps an open feature or fix ticket (named in overlaps_issue), done on main (with evidence), or keep, each with its feature and component in words.",
+  items = {
+    k = {
+      type = "int",
+      min = 1
+    },
+    placement = {
+      type = "enum",
+      values = ["new-feature", "overlaps", "done", "keep"]
+    },
+    overlaps_issue = {
+      type = "int",
+      min = 0
+    },
+    evidence = {
+      type = "string"
+    },
+    reason = {
+      type = "string",
+      min_length = 1
+    },
+    feature = {
+      type = "string",
+      min_length = 1
+    },
+    component = {
+      type = "string",
+      min_length = 1
+    }
+  }
+}
+suggestion = {
+  type = "enum",
+  description = "What to do with the issue: label it feature for the roadmap, merge it into the ticket it overlaps, close it as done, or leave it.",
+  values = ["label-feature", "merge", "close-done", "leave"]
+}
+why = {
+  type = "string",
+  description = "One or two sentences on why that suggestion.",
+  min_length = 1
+}
+
+[[step.suggest]]
+kind = "shell"
+description = "Posts one comment on the issue with the items, their placements and the suggestion, and changes nothing else."
+needs = ["place"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-triage/suggest.py {{ steps.fetch.outputs.workdir }} {{ inputs.repo }} {{ inputs.issue }} {{ steps.place.outputs.suggestion }} {{ steps.place.outputs.why }} --placements {{ steps.place.outputs.placements }} > $LOOPRAIL_OUTPUTS"]
+
+[step.suggest.outputs]
+comment_url = {
+  type = "string",
+  description = "The URL of the comment the step posted.",
+  min_length = 1
+}
+
+[[step.decide]]
+kind = "human"
+description = "Asks a person which of the four actions to take on the issue."
+needs = ["suggest"]
+ask = "{{ steps.place.outputs.suggestion }}: {{ steps.place.outputs.why }}. What now? (label-feature/merge/close-done/leave)"
+choices = ["label-feature", "merge", "close-done", "leave"]
+
+[[step.act]]
+kind = "shell"
+description = "Does the one action the person chose: labels the issue feature and adds it to the project, merges it into the overlapped issue, or closes it as done with the evidence."
+needs = ["decide"]
+when = "{{ steps.decide.outputs.answer != 'leave' }}"
+run = ["python3 .agents/looprails/scripts/tickets/ticket-triage/act.py {{ steps.fetch.outputs.workdir }} {{ inputs.repo }} {{ inputs.issue }} {{ steps.decide.outputs.answer }} --project {{ inputs.project }}"]

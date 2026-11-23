@@ -1,0 +1,795 @@
+[metadata]
+spec_version = "0.1.0"
+name = "ticket-review"
+description = "Splits a repo's tickets into items, judges each against a pinned commit, maps what is left to features and components, proposes fixes per group, consolidates them into new features and topic groups, and builds the decision report."
+
+# Run from the repo root, with gh logged in and python3 on PATH:
+#   looprail run .agents/looprails/ticket-review.toml '{"repo": "SkyG-Org/LoopRail"}'
+#   looprail run .agents/looprails/ticket-review.toml '{"repo": "SkyG-Org/LoopRail", "state": "all", "commit": "e8f3c79", "discussion": 42}'
+# Its shell steps call python3 .agents/looprails/scripts/tickets/... and gh,
+# not looprail-dev; the scripts need only the standard library. fetch makes
+# the work folder <run folder>/tickets, clones the repo read-only into
+# <work folder>/repo at `commit` or the default branch's head, and writes
+# the tickets. Every later step reads and writes under the work folder, and
+# the agents are told its path; the checkout is never written to. split
+# breaks each ticket into findings and requests with a category and a
+# difficulty, verdict judges each item (KEEP, DONE, DUPLICATE, OBSOLETE,
+# NOTE_ONLY or UNSURE) against the checkout, and check-verdicts sends the
+# items without a verdict, or with a DONE or OBSOLETE that cites no
+# evidence, through the judge once more; verdict-final then refuses to go
+# on while one is left, going back to check-verdicts at most twice. map
+# divides the codebase into features and components, which a person confirms
+# in confirm-map (`stop` ends the run). The KEEP and UNSURE items are each
+# given one feature, one component and a confidence; the high and medium
+# ones are grouped by feature x component and the low ones set aside in
+# low.json. propose writes one proposal per group, consolidate lists the
+# new features one by one and groups the rest by topic, and coverage checks
+# that every kept item appears exactly once, sending a miss back to
+# consolidate at most twice. report builds report/review-report.html, whose
+# Copy JSON button gives the decision file ticket-apply takes; publish puts
+# the report, the proposals and final-review.json in a secret gist and, with
+# `discussion` set, posts the links on that discussion. After every for_each
+# agent step a save step writes each entry to its own file in the work
+# folder, so the aggregating scripts read the folder. Nothing on GitHub is
+# changed but that one comment.
+
+[inputs.static]
+repo = {
+  type = "string",
+  description = "The GitHub repo whose tickets are reviewed, as owner/name.",
+  min_length = 3
+}
+state = {
+  type = "enum",
+  description = "Which tickets to review: the open ones, or all of them.",
+  values = ["open", "all"],
+  default = "open"
+}
+commit = {
+  type = "string",
+  description = "The commit the items are judged against; empty means the head of the default branch.",
+  default = ""
+}
+discussion = {
+  type = "int",
+  description = "The number of the repo discussion to post the report's links on; 0 posts nothing.",
+  min = 0,
+  default = 0
+}
+
+# The splitter and the judge get one session per ticket or item; the
+# architect and the assigner one per step or per item. Up to 20 agent steps
+# run at once on each harness, and 8 shell steps.
+[agents.splitter]
+lifetime = "item"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-opus-5-5",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+]
+
+[agents.judge]
+lifetime = "item"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+]
+
+[agents.assigner]
+lifetime = "item"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = {
+      effort = "medium"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "medium"
+    }
+  },
+]
+
+[agents.architect]
+lifetime = "item"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-fable-5-1",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+]
+
+[limits.agent.claude-agent-acp]
+max_parallel = 20
+
+[limits.agent.codex-acp]
+max_parallel = 20
+
+[limits.agent.grok]
+max_parallel = 20
+
+[limits.shell]
+max_parallel = 8
+
+[[step.fetch]]
+kind = "shell"
+description = "Makes the work folder, clones or fetches the repo read-only into it at the commit or the default branch's head, and lists the tickets with their comments."
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/fetch.py {{ inputs.repo }} {{ inputs.state }} {{ inputs.commit }} > $LOOPRAIL_OUTPUTS"]
+
+[step.fetch.outputs]
+workdir = {
+  type = "string",
+  description = "The absolute path of the work folder, <run folder>/tickets, which every later step reads and writes under.",
+  min_length = 1
+}
+commit = {
+  type = "string",
+  description = "The full sha of the commit the checkout is pinned at.",
+  min_length = 7
+}
+tickets = {
+  type = "list",
+  description = "The tickets to split, each with its number, title, the work folder, the repo and the commit.",
+  items = {
+    number = {
+      type = "int"
+    },
+    title = {
+      type = "string"
+    },
+    workdir = {
+      type = "string"
+    },
+    repo = {
+      type = "string"
+    },
+    commit = {
+      type = "string"
+    }
+  }
+}
+
+[[step.split]]
+kind = "agent"
+description = "Splits one ticket into findings and requests, each with a category and a difficulty."
+needs = ["fetch"]
+for_each = "{{ steps.fetch.outputs.tickets }}"
+agent = {
+  name = "splitter"
+}
+brief = "briefs/tickets/review-split.md"
+
+[step.split.outputs]
+items = {
+  type = "list",
+  description = "The ticket's items in ticket order, each a finding or a request with its text, category, difficulty and the reason for the difficulty.",
+  items = {
+    k = {
+      type = "int",
+      min = 1
+    },
+    kind = {
+      type = "enum",
+      values = ["finding", "request"]
+    },
+    text = {
+      type = "string",
+      min_length = 1
+    },
+    category = {
+      type = "enum",
+      values = ["test enhancements", "code clean up", "new feature", "feature enhancement", "security issue", "other"]
+    },
+    difficulty = {
+      type = "enum",
+      values = ["easy", "medium", "hard"]
+    },
+    reason = {
+      type = "string"
+    }
+  }
+}
+
+[[step.save-split]]
+kind = "shell"
+description = "Writes each split entry to split/<N>.json in the work folder."
+needs = ["split"]
+for_each = "{{ steps.split.outputs }}"
+run = ["python3 .agents/looprails/scripts/tickets/common/save.py {{ each.workdir }}/split {{ each.number }} {{ each }}"]
+
+[[step.items]]
+kind = "shell"
+description = "Flattens the split files into items.json, one row per item as <ticket>-<k>."
+needs = ["save-split"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/items.py {{ steps.fetch.outputs.workdir }} > $LOOPRAIL_OUTPUTS"]
+
+[step.items.outputs]
+items = {
+  type = "list",
+  description = "Every item, with its id, ticket, text, category and difficulty, and the work folder, repo and commit.",
+  items = {
+    id = {
+      type = "string"
+    },
+    number = {
+      type = "int"
+    },
+    k = {
+      type = "int"
+    },
+    kind = {
+      type = "string"
+    },
+    text = {
+      type = "string"
+    },
+    category = {
+      type = "string"
+    },
+    difficulty = {
+      type = "string"
+    },
+    title = {
+      type = "string"
+    },
+    workdir = {
+      type = "string"
+    },
+    repo = {
+      type = "string"
+    },
+    commit = {
+      type = "string"
+    }
+  }
+}
+
+[[step.verdict]]
+kind = "agent"
+description = "Decides whether one item is still needed on the pinned commit, with a reason code and evidence."
+needs = ["items"]
+for_each = "{{ steps.items.outputs.items }}"
+agent = {
+  name = "judge"
+}
+brief = "briefs/tickets/review-verdict.md"
+
+[step.verdict.outputs]
+verdict = {
+  type = "enum",
+  description = "Whether the item is still needed, done, a duplicate, obsolete, a note or undecided.",
+  values = ["KEEP", "DONE", "DUPLICATE", "OBSOLETE", "NOTE_ONLY", "UNSURE"]
+}
+code = {
+  type = "enum",
+  description = "The reason code behind the verdict.",
+  values = ["already-fixed", "superseded", "duplicate", "status-note", "still-needed", "unclear"]
+}
+reason = {
+  type = "string",
+  description = "One sentence on why.",
+  min_length = 1
+}
+evidence = {
+  type = "string",
+  description = "The paths with line numbers, commits or ticket numbers that show it; a DONE or OBSOLETE without any is sent back."
+}
+duplicate_of = {
+  type = "string",
+  description = "The item id or ticket number a DUPLICATE repeats, empty otherwise."
+}
+
+[[step.save-verdict]]
+kind = "shell"
+description = "Writes each verdict entry to verdicts/<id>.json in the work folder."
+needs = ["verdict"]
+for_each = "{{ steps.verdict.outputs }}"
+run = ["python3 .agents/looprails/scripts/tickets/common/save.py {{ each.workdir }}/verdicts {{ each.id }} {{ each }}"]
+
+[[step.check-verdicts]]
+kind = "shell"
+description = "Lists in flagged.json the items with no verdict, or a DONE or OBSOLETE with no evidence, each with its problem."
+needs = ["save-verdict"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/check_verdicts.py {{ steps.fetch.outputs.workdir }} > $LOOPRAIL_OUTPUTS"]
+
+[step.check-verdicts.outputs]
+flagged = {
+  type = "list",
+  description = "The items whose verdict needs another pass, as items.json rows plus the problem; empty skips the retry.",
+  items = {
+    id = {
+      type = "string"
+    },
+    number = {
+      type = "int"
+    },
+    k = {
+      type = "int"
+    },
+    kind = {
+      type = "string"
+    },
+    text = {
+      type = "string"
+    },
+    category = {
+      type = "string"
+    },
+    difficulty = {
+      type = "string"
+    },
+    title = {
+      type = "string"
+    },
+    workdir = {
+      type = "string"
+    },
+    repo = {
+      type = "string"
+    },
+    commit = {
+      type = "string"
+    },
+    problem = {
+      type = "string"
+    }
+  }
+}
+
+[[step.verdict-retry]]
+kind = "agent"
+description = "Judges each flagged item again, with the problem the first pass had in flagged.json; an empty list skips it."
+needs = ["check-verdicts"]
+for_each = "{{ steps.check-verdicts.outputs.flagged }}"
+agent = {
+  name = "judge"
+}
+brief = "briefs/tickets/review-verdict.md"
+
+[step.verdict-retry.outputs]
+verdict = {
+  type = "enum",
+  description = "Whether the item is still needed, done, a duplicate, obsolete, a note or undecided.",
+  values = ["KEEP", "DONE", "DUPLICATE", "OBSOLETE", "NOTE_ONLY", "UNSURE"]
+}
+code = {
+  type = "enum",
+  description = "The reason code behind the verdict.",
+  values = ["already-fixed", "superseded", "duplicate", "status-note", "still-needed", "unclear"]
+}
+reason = {
+  type = "string",
+  description = "One sentence on why.",
+  min_length = 1
+}
+evidence = {
+  type = "string",
+  description = "The paths with line numbers, commits or ticket numbers that show it; a DONE or OBSOLETE without any fails the gate."
+}
+duplicate_of = {
+  type = "string",
+  description = "The item id or ticket number a DUPLICATE repeats, empty otherwise."
+}
+
+[[step.save-retry]]
+kind = "shell"
+description = "Writes each retried verdict over verdicts/<id>.json in the work folder."
+needs = ["verdict-retry"]
+for_each = "{{ steps.verdict-retry.outputs }}"
+run = ["python3 .agents/looprails/scripts/tickets/common/save.py {{ each.workdir }}/verdicts {{ each.id }} {{ each }}"]
+
+[[step.verdict-final]]
+kind = "shell-gate"
+description = "Refuses to go on while an item has no verdict or a DONE or OBSOLETE has no evidence, going back to check-verdicts at most twice."
+needs = ["save-retry"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/verdict_final.py {{ steps.fetch.outputs.workdir }}"]
+accept_exit = [0]
+on_fail = "check-verdicts"
+max_loops = 2
+
+[[step.map]]
+kind = "agent"
+description = "Divides the codebase into features and components, each with a name, a summary and its code paths."
+needs = ["verdict-final"]
+agent = {
+  name = "architect"
+}
+brief = "briefs/tickets/review-map.md"
+
+[step.map.outputs]
+features = {
+  type = "list",
+  description = "The user-facing capabilities, F1 and on, each with a name, a summary and its main code paths.",
+  items = {
+    id = {
+      type = "string",
+      min_length = 2
+    },
+    name = {
+      type = "string",
+      min_length = 1
+    },
+    summary = {
+      type = "string",
+      min_length = 1
+    },
+    paths = {
+      type = "list"
+    }
+  }
+}
+components = {
+  type = "list",
+  description = "The code areas, C1 and on, each with a name, a summary and its main code paths.",
+  items = {
+    id = {
+      type = "string",
+      min_length = 2
+    },
+    name = {
+      type = "string",
+      min_length = 1
+    },
+    summary = {
+      type = "string",
+      min_length = 1
+    },
+    paths = {
+      type = "list"
+    }
+  }
+}
+
+[[step.save-map]]
+kind = "shell"
+description = "Writes components.json and components.md in the work folder from the map."
+needs = ["map"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/save_map.py {{ steps.fetch.outputs.workdir }} {{ inputs.repo }} {{ steps.fetch.outputs.commit }} --feature {{ steps.map.outputs.features }} --component {{ steps.map.outputs.components }}"]
+
+[[step.confirm-map]]
+kind = "human"
+description = "Asks the person to confirm the feature and component list; stop ends the run."
+needs = ["save-map"]
+ask = "The features and components are listed in {{ steps.fetch.outputs.workdir }}/components.md. Answer ok to assign the items to them, or stop to end the run."
+choices = ["ok"]
+
+[[step.keep]]
+kind = "shell"
+description = "Lists in keep.json the KEEP and UNSURE items, which go on to assignment."
+needs = ["confirm-map"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/keep.py {{ steps.fetch.outputs.workdir }} > $LOOPRAIL_OUTPUTS"]
+
+[step.keep.outputs]
+items = {
+  type = "list",
+  description = "The items still needed or undecided, as items.json rows plus the verdict.",
+  items = {
+    id = {
+      type = "string"
+    },
+    number = {
+      type = "int"
+    },
+    k = {
+      type = "int"
+    },
+    kind = {
+      type = "string"
+    },
+    text = {
+      type = "string"
+    },
+    category = {
+      type = "string"
+    },
+    difficulty = {
+      type = "string"
+    },
+    title = {
+      type = "string"
+    },
+    workdir = {
+      type = "string"
+    },
+    repo = {
+      type = "string"
+    },
+    commit = {
+      type = "string"
+    },
+    verdict = {
+      type = "string"
+    }
+  }
+}
+
+[[step.assign]]
+kind = "agent"
+description = "Gives one kept item one feature, one component and a confidence."
+needs = ["keep"]
+for_each = "{{ steps.keep.outputs.items }}"
+agent = {
+  name = "assigner"
+}
+brief = "briefs/tickets/review-assign.md"
+
+[step.assign.outputs]
+feature = {
+  type = "string",
+  description = "The feature id from components.md the item belongs to.",
+  min_length = 2
+}
+component = {
+  type = "string",
+  description = "The component id from components.md that holds the code the item is about.",
+  min_length = 2
+}
+confidence = {
+  type = "enum",
+  description = "How sure the fit is; low items are set aside for a person.",
+  values = ["high", "medium", "low"]
+}
+reason = {
+  type = "string",
+  description = "One sentence on why.",
+  min_length = 1
+}
+path = {
+  type = "string",
+  description = "The main file the item is about, relative to the repo root, or none."
+}
+
+[[step.save-assign]]
+kind = "shell"
+description = "Writes each assignment entry to assign/<id>.json in the work folder."
+needs = ["assign"]
+for_each = "{{ steps.assign.outputs }}"
+run = ["python3 .agents/looprails/scripts/tickets/common/save.py {{ each.workdir }}/assign {{ each.id }} {{ each }}"]
+
+[[step.group]]
+kind = "shell"
+description = "Buckets the high and medium items by feature x component into groups.json and groups/<F>-<C>.md, and sets the low ones aside in low.json."
+needs = ["save-assign"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/group.py {{ steps.fetch.outputs.workdir }} > $LOOPRAIL_OUTPUTS"]
+
+[step.group.outputs]
+groups = {
+  type = "list",
+  description = "One row per feature x component group, with its names, item ids, group file and the work folder.",
+  items = {
+    group = {
+      type = "string"
+    },
+    feature = {
+      type = "string"
+    },
+    component = {
+      type = "string"
+    },
+    feature_name = {
+      type = "string"
+    },
+    component_name = {
+      type = "string"
+    },
+    workdir = {
+      type = "string"
+    },
+    items = {
+      type = "list"
+    },
+    file = {
+      type = "string"
+    }
+  }
+}
+
+[[step.propose]]
+kind = "agent"
+description = "Reads one group's items and the code they name, and writes proposals/<F>-<C>.md with a fix per item."
+needs = ["group"]
+for_each = "{{ steps.group.outputs.groups }}"
+agent = {
+  name = "architect"
+}
+brief = "briefs/tickets/review-propose.md"
+
+[step.propose.outputs]
+summary = {
+  type = "string",
+  description = "A few sentences on what the group's items share and what the proposal does.",
+  min_length = 1
+}
+
+[[step.save-propose]]
+kind = "shell"
+description = "Writes each proposal entry to propose/<F>-<C>.json in the work folder."
+needs = ["propose"]
+for_each = "{{ steps.propose.outputs }}"
+run = ["python3 .agents/looprails/scripts/tickets/common/save.py {{ each.workdir }}/propose {{ each.group }} {{ each }}"]
+
+[[step.consolidate]]
+kind = "agent"
+description = "Lists the new features one by one, deduped, and groups the rest into test and nice-to-have groups by topic, every kept item once."
+needs = ["save-propose"]
+agent = {
+  name = "architect"
+}
+brief = "briefs/tickets/review-consolidate.md"
+
+[step.consolidate.outputs]
+features = {
+  type = "list",
+  description = "The new features, NF-01 and on, each with a title, a summary, its item ids, its ticket numbers and an effort.",
+  items = {
+    id = {
+      type = "string",
+      min_length = 2
+    },
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    summary = {
+      type = "string",
+      min_length = 1
+    },
+    items = {
+      type = "list"
+    },
+    originalTickets = {
+      type = "list"
+    },
+    effort = {
+      type = "enum",
+      values = ["easy", "medium", "hard"]
+    }
+  }
+}
+groups = {
+  type = "list",
+  description = "The test and nice-to-have groups, G-01 and on, each with a title, a summary, its item ids, its ticket numbers and the proposal file that covers it.",
+  items = {
+    id = {
+      type = "string",
+      min_length = 2
+    },
+    kind = {
+      type = "enum",
+      values = ["test", "nice-to-have"]
+    },
+    title = {
+      type = "string",
+      min_length = 1
+    },
+    summary = {
+      type = "string",
+      min_length = 1
+    },
+    items = {
+      type = "list"
+    },
+    originalTickets = {
+      type = "list"
+    },
+    proposal = {
+      type = "string"
+    }
+  }
+}
+
+[[step.save-consolidate]]
+kind = "shell"
+description = "Writes final-review.json, the decision file with every decision unset, from the consolidation and low.json."
+needs = ["consolidate"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/save_consolidate.py {{ steps.fetch.outputs.workdir }} {{ inputs.repo }} {{ steps.fetch.outputs.commit }} --feature {{ steps.consolidate.outputs.features }} --group {{ steps.consolidate.outputs.groups }}"]
+
+[[step.coverage]]
+kind = "shell-gate"
+description = "Checks that every kept high or medium item is in exactly one feature or group and no low one is, going back to consolidate at most twice with the misses in coverage.txt."
+needs = ["save-consolidate"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/coverage.py {{ steps.fetch.outputs.workdir }}"]
+accept_exit = [0]
+on_fail = "consolidate"
+max_loops = 2
+
+[[step.report]]
+kind = "shell"
+description = "Builds report/review-report.html in the work folder from the verdicts, the proposals and final-review.json."
+needs = ["coverage"]
+run = [
+  "python3 .agents/looprails/scripts/tickets/ticket-review/report.py {{ steps.fetch.outputs.workdir }}",
+  "echo report={{ steps.fetch.outputs.workdir }}/report/review-report.html >> $LOOPRAIL_OUTPUTS",
+]
+
+[step.report.outputs]
+report = {
+  type = "string",
+  description = "The absolute path of the report's HTML file.",
+  min_length = 1
+}
+
+[[step.publish]]
+kind = "shell"
+description = "Puts the report, the proposals and final-review.json in a secret gist and, when discussion is not 0, posts the links on that discussion."
+needs = ["report"]
+run = ["python3 .agents/looprails/scripts/tickets/ticket-review/publish.py {{ steps.fetch.outputs.workdir }} {{ inputs.repo }} {{ inputs.discussion }} > $LOOPRAIL_OUTPUTS"]
+
+[step.publish.outputs]
+gist_url = {
+  type = "string",
+  description = "The secret gist's URL.",
+  min_length = 1
+}
+
+[[step.done]]
+kind = "human"
+description = "Shows the gist and the report, and asks the person to review the report and paste its JSON into ticket-apply."
+needs = ["publish"]
+ask = "The review is in the secret gist {{ steps.publish.outputs.gist_url }}, and the report at {{ steps.report.outputs.report }}. Open the report, tick what to prune, decide each feature and group, and paste its Copy JSON into ticket-apply. Answer ok when you have it."
+choices = ["ok"]

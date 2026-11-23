@@ -23,6 +23,8 @@ pkgs.mkShell {
     delve
     git
     gh
+    # The ticket looprails' scripts run on it.
+    python3
     pre-commit
     nixpkgs-fmt
     looprail

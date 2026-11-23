@@ -5,7 +5,7 @@ This page covers the looprails in `.agents/looprails/`, which do the work on thi
 ## Running them
 
 - Run them from the main checkout, inside `nix develop`.
-- Their shell steps call only `looprail-dev`. [Development](development.md#environment) says when to re-enter the shell.
+- Their shell steps call only `looprail-dev`, except the three ticket looprails, whose shell steps call `python3 .agents/looprails/scripts/tickets/...` and `gh`. [Development](development.md#environment) says when to re-enter the shell.
 - Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
 - The coder agents keep one session per ticket or task, with `lifetime = "item"`, and wave-implement's fixer one per run. The other agents get one per step.
 
@@ -20,6 +20,9 @@ looprail run .agents/looprails/wave-tickets.toml '{"waves": "16,17;19,20,21"}'
 looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/feature-123-named-agents"}'
 looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
 looprail run .agents/looprails/release.toml
+looprail run .agents/looprails/ticket-review.toml '{"repo": "SkyG-Org/LoopRail", "discussion": 215}'
+looprail run .agents/looprails/ticket-apply.toml '{"repo": "SkyG-Org/LoopRail", "decisions": "decisions.json", "dry_run": false}'
+looprail run .agents/looprails/ticket-triage.toml '{"repo": "SkyG-Org/LoopRail", "issue": 123}'
 ```
 
 ## What each does
@@ -41,6 +44,9 @@ looprail run .agents/looprails/release.toml
 | `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews, then merges into main and pushes main. |
 | `single-ticket-wave.toml` | Takes one issue to a merged pull request through `wave-implement.toml`, pushing the branch as each wave lands. |
 | `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
+| `ticket-review.toml` | Splits a repo's tickets into items, judges each against a pinned commit, maps what is left to features and components, proposes fixes per group, and builds one HTML report whose Copy JSON is the decision file. Posts one comment at most. |
+| `ticket-apply.toml`  | Takes that decision file: files one ticket per feature or group decided `fix`, comments on every original ticket with where each item went, and closes them. `dry_run` (the default) only shows the plan. |
+| `ticket-triage.toml` | One new issue: splits it, places each item against the roadmap and the open fix tickets, comments its suggestion, and does what a person picks. |
 
 
 ## Details
@@ -93,6 +99,29 @@ looprail run .agents/looprails/release.toml
 2. Runs `wave-implement.toml` on that branch with `push_remote` on and `land` off, so the pull request shows each wave as it lands.
 3. Runs `merge-main.toml` again, then merges the pull request with a merge commit, closing the issue, and deletes the branch on origin. A refused merge goes back to merge-main at most twice.
 4. Puts what the review left into one follow-up issue, then removes the worktree and branch.
+
+## The ticket looprails
+
+The three share [`briefs/tickets/CONVENTIONS.md`](../.agents/looprails/briefs/tickets/CONVENTIONS.md): the work folder `<run folder>/tickets`, the item IDs `<ticket>-<k>`, the verdicts, and the version 2 decision file. Their scripts are python3 standard library only, and `gh` runs with the login of the environment.
+
+`ticket-review.toml` takes `repo`, `state` (`open` or `all`), an optional `commit` and `discussion`:
+
+1. `fetch` clones the repo read-only into the work folder at the commit, or the default branch's head, and writes each ticket with its comments.
+2. An Opus `splitter` breaks each ticket into findings and requests with a category and difficulty; a Sonnet `judge` gives each item KEEP, DONE, DUPLICATE, OBSOLETE, NOTE_ONLY or UNSURE against the checkout. A DONE or OBSOLETE without evidence goes through the judge again, and `verdict-final` loops back at most twice before asking a person.
+3. A Fable `architect` maps the codebase into features and components; `confirm-map` asks a person to confirm them (`stop` ends the run). The KEEP and UNSURE items get one feature, one component and a confidence; high and medium ones are grouped by feature x component, low ones set aside.
+4. The architect writes one proposal per group, then consolidates them into new features, listed one by one, and topic groups. `coverage` checks every kept item appears exactly once.
+5. `report` builds `report/review-report.html`: the prune sets with their evidence, the features and groups with reject / fix / other, and a Copy JSON button. `publish` puts it, the proposals and `final-review.json` in a secret gist and, with `discussion`, posts the links there.
+
+After every for_each agent step a save step writes each entry to its own file, so the scripts read the work folder.
+
+`ticket-apply.toml` takes `repo`, `decisions` (a path, or the JSON itself), `project` (`Looprails Roadmap` by default), `dry_run` (true by default), `allow_unset` and `discussion`:
+
+1. `validate` refuses a file that is not version 2, names an item twice, has a decision that is not reject, fix, other or unset, or an unset one without `allow_unset`, or names a ticket the repo does not have.
+2. `plan` reads every original ticket's live state, finds tickets an earlier run created by the marker `<!-- ticket-apply: <repo> <id> -->`, and writes the creates, comments, closes, project adds and the drift (tickets someone else closed). `plan-report` renders it as `plan.md`. With `dry_run`, the run ends here.
+3. `approve` asks "Apply it? (apply/stop)". Then `create` files the tickets, four at once, labelling features `feature` and adding them to the project, and records each in `created.json`, so a resumed run files nothing twice. `comment-other` posts each `other` note on its original tickets.
+4. `close` posts on every original one comment that lists each item and where it went, then closes it as not planned; an already closed ticket gets the comment only. `verify` recounts and fails naming any mismatch; `summary` writes and posts the links.
+
+`ticket-triage.toml` takes `repo`, `issue` and `project`. `fetch` saves the issue and lists the open `feature` and `Fix:` tickets; `split` and `place` (Opus, then Sonnet) say for each item whether it is a new feature, overlaps an open ticket, is already done on main, or should stay; `suggest` posts one comment with the items and a suggestion; `decide` asks a person (label-feature / merge / close-done / leave) and `act` does that one thing.
 
 ## The checks looprail
 
