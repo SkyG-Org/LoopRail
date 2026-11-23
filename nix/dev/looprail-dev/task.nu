@@ -79,6 +79,30 @@ export def "main task failures" [
   $json
 }
 
+# The fix a coder gets for what FOUND, the failures, lists.
+def broken-feedback [top: path, found: list] {
+  [
+    $"Every check and the tests ran on this checkout, and these failed: ($found | get name | str join ', '). Fix what each reports, and nothing else; `looprail-dev check <name>` runs one check and shows its output."
+    (failure-report $top $found)
+  ] | str join "\n\n"
+}
+
+# List the fix for the checks and tests that failed, for a looprail's for_each.
+#
+# Prints {"broken": [...]}: one item when a check or the tests failed (as
+# `task failures` lists them), with --task, the task the branch implements, the
+# fix as `feedback`, naming each failure with the end of its output, and the
+# checkout as `worktree`, the inputs implement.toml takes; empty otherwise.
+export def "main task broken" [
+  --task: string = "" # the task the branch implements
+] {
+  let top = root
+  let found = main task failures | from json | get failures
+  let task = if ($task | str trim | is-empty) { "No task was given for this branch's change: fix only what the feedback names." } else { $task }
+  let broken = if ($found | is-empty) { [] } else { [{ task: $task, feedback: (broken-feedback $top $found), worktree: $top }] }
+  { broken: $broken } | to json --raw
+}
+
 # Fail when the coder stopped for a person, for the implement loop's gate.
 #
 # A coder whose task it must not do writes what it needs and why to

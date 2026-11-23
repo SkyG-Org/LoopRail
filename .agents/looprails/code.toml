@@ -11,8 +11,9 @@ enable_nix = true
 # implement and review get this run's inputs of the same names. With
 # merge_main, the commit message single-ticket gives, sync commits the work
 # and merges origin/main in once implement passes, when the branch does not
-# hold it yet, so the review sees the merged code. checks runs on a clean
-# merge, and merged commits it, or sends its conflicts or the checks it broke
+# hold it yet, so the review sees the merged code. auto-fixes and then checks
+# run on a clean merge, so a merge that leaves generated files stale fixes
+# itself, and merged commits it, or sends its conflicts or the checks it broke
 # back to implement as feedback, at most twice; implement's checks and tests
 # then run on the resolution, and sync commits it. Without merge_main, as
 # for a quick ask and for merge-main's own code runs, sync and merged do
@@ -91,10 +92,17 @@ clean = {
   }
 }
 
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats, tidies and regenerates a clean merge, so one that leaves generated files stale fixes itself."
+needs = ["sync"]
+for_each = "{{ steps.sync.outputs.clean }}"
+looprail = ".agents/looprails/auto-fixes.toml"
+
 [[step.checks]]
 kind = "looprail"
 description = "Runs every check on a clean merge."
-needs = ["sync"]
+needs = ["auto-fixes"]
 for_each = "{{ steps.sync.outputs.clean }}"
 looprail = ".agents/looprails/checks.toml"
 

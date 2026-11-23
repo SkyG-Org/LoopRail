@@ -7,11 +7,27 @@ Enter `nix develop`, then run:
 - `looprail-dev check <name>` for one check.
 - `looprail-dev check all` for all of them. It reports every failure.
 
+What runs them:
+
+- The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
+- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a file, which also covers stale generated files.
+- An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
+
 Checks change nothing. To fix what they find (review the result yourself):
 
-- `looprail-dev lint all` fixes formatting.
-- `looprail-dev gen` regenerates the generated docs and schema.
-- `go mod tidy`, from `looprail/`, fixes dependency files.
+- `looprail-dev auto-fix all` runs every fixer of the auto-fix registry, in `nix/dev/looprail-dev/autofix.nu`. Each rewrites files so the check it names passes:
+
+  | Fixer        | Runs                                | Group | Check it fixes |
+  | ------------ | ----------------------------------- | ----- | -------------- |
+  | `go-format`  | `gofmt -w .` in `looprail/`         | `go`  | `go-format`    |
+  | `tidy`       | `go mod tidy` in `looprail/`        | `go`  | `tidy`         |
+  | `generated`  | `looprail-dev gen`                  | `go`  | `generated`    |
+  | `nix-format` | `nixpkgs-fmt` on the Nix files      | `nix` | `nix-format`   |
+
+  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it. The looprails run the auto-fixes before the checks, so formatting, `go.mod` and generated files never cost an agent a round.
+- `looprail-dev lint all` runs the formatters, then `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
+
+A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
 | Name          | What runs                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -23,14 +39,14 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP, telemetry and guide are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/examples.md` are current (a marker with no end is rejected), and `docs/looprail.html` splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and telemetry are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/examples.md` are current (a marker with no end is rejected), and the guide, built in memory since `docs/looprail.html` is not committed, splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
 | `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                 |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `web`         | `TestV2*` and `TestSite*` in `internal/front/render`, `TestRenderV2*`, `TestWebShowsWhereTheRunIs` and `TestStatusWebPageDraws*` in `internal/cli`: the `render` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/v2-globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, response panel, editable fix, Ask Operator view with its ask box and Self-reflect, the live status line on a failure, its trail, Stop and the swap to the response), Setup hides key values, and the default live page displays recorded questions and failures. `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check and the implement loop's `task blocked` gate |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review findings --json --task`, and the implement loop's `task blocked` and `task broken` gates |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
@@ -48,7 +64,7 @@ These checks catch regressions. They do not:
 
 Keep the rules in the testing skill.
 
-`looprail-dev test affected`, which you also run before you finish, can include external integration tests.
+`looprail-dev test affected` can include external integration tests.
 
 ## Harness contract tests
 

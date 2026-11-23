@@ -9,7 +9,6 @@ on:
   pull_request:
     paths:
       - site/**
-      - docs/looprail.html
       - looprail/internal/front/render/v2/**
       - nix/packages/looprail-site.nix
       - .github/workflows/site.yml
@@ -17,7 +16,6 @@ on:
     branches: [main]
     paths:
       - site/**
-      - docs/looprail.html
       - looprail/internal/front/render/v2/**
       - nix/packages/looprail-site.nix
       - .github/workflows/site.yml
