@@ -53,14 +53,22 @@ export def parse-tasks [tasks: string, branch: string, root: string] {
   $items
 }
 
+# The task the branch implements once every task in ITEMS is merged into it.
+def branch-task [items: list] {
+  let parts = $items | each {|t| $"## Task ($t.id)\n\n($t.task)" }
+  ["This branch merges these tasks, each worked on at the same time on its own branch." ...$parts] | str join "\n\n"
+}
+
 # Make BRANCH's worktree, and plan a worktree and branch from it for each task.
 #
 # The worktree is ROOT/<sanitized BRANCH>, made from origin/main, or kept when
 # an earlier run made it. The tasks are saved, with their worktrees' real
 # absolute paths, to its .tmp/parallel/tasks.json for `parallel merge`. Prints
 # {"worktree": <BRANCH's worktree>, "items": [{"id", "title", "task",
-# "category", "branch", "base", "worktrees_root", "worktree"}]}, in the order
-# the tasks merge.
+# "category", "branch", "base", "worktrees_root", "worktree"}], "checkout":
+# [{"worktree", "task"}]}: the tasks in the order they merge, and one item
+# with BRANCH's worktree and every task as one, for the looprail that checks
+# the branch once they are merged.
 export def "main parallel plan" [
   tasks: string # a JSON list of {"task", "category": "easy" or "hard", "id"?}
   branch: string # the branch every task merges into
@@ -73,7 +81,7 @@ export def "main parallel plan" [
   # ROOT exists now, so expanding it resolves its links to the real path git reports.
   let real_root = $root | path expand
   $items | insert dir {|t| $real_root | path join ($t.worktree | path basename) } | to json | save --raw --force $file
-  { worktree: $worktree, items: $items } | to json --raw
+  { worktree: $worktree, items: $items, checkout: [{ worktree: $worktree, task: (branch-task $items) }] } | to json --raw
 }
 
 def load-tasks [top: path] {

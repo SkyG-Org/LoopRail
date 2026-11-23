@@ -11,6 +11,6 @@ The task is between the markers.
 
 Your temp folder is `{{ steps.init.outputs.tmpdir }}`, on disk and short enough for Chromium's socket path. Run `go` with `TMPDIR={{ steps.init.outputs.tmpdir }} GOTMPDIR={{ steps.init.outputs.tmpdir }}`.
 
-While you work, also run `looprail-dev lint all` and `looprail-dev gen` when your change needs them. When you finish, lint, every check and all the tests run, and what fails comes back to you.
+When you finish, the formatting, `go mod tidy` and the generated files are fixed for you, then every check and all the tests run, and what fails comes back to you. Run `looprail-dev gen` while you work only when you need the generated files up to date.
 
 End with a JSON object holding `summary`: a few sentences on what you changed and why.

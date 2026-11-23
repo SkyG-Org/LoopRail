@@ -1,7 +1,7 @@
 [metadata]
 spec_version = "0.3.0"
 name = "parallel-implement"
-description = "Implements a list of tasks at once, each in its own worktree with a coder picked by its category, then merges them in order into one branch, with an agent resolving the conflicts."
+description = "Implements a list of tasks at once, each in its own worktree with a coder picked by its category, then merges them in order into one branch, with an agent resolving the conflicts, and checks and fixes the branch."
 
 [config]
 enable_nix = true
@@ -19,8 +19,10 @@ enable_nix = true
 # merge that conflicts stops there and goes to the merge-resolve agent; merged
 # then sends the run back to merge, which commits the resolution and goes on
 # with the next task. Once every task is merged, their worktrees and branches
-# are removed. With push_remote, the branch is then pushed to origin; nothing
-# else is pushed.
+# are removed, and verify.toml runs the auto-fixes, every check and the tests
+# on the branch, with implement.toml fixing what fails; commit commits what
+# they changed. With push_remote, the branch is then pushed to origin;
+# nothing else is pushed.
 
 [inputs.static]
 tasks = {
@@ -198,6 +200,18 @@ items = {
     }
   }
 }
+checkout = {
+  type = "list",
+  description = "One item with the branch's worktree and every task as one, which verify takes as inputs once the tasks are merged.",
+  items = {
+    worktree = {
+      type = "string"
+    },
+    task = {
+      type = "string"
+    }
+  }
+}
 
 [[step.setup]]
 kind = "looprail"
@@ -252,7 +266,7 @@ files = {
 
 [[step.resolve]]
 kind = "agent"
-description = "The merge-resolve agent resolves the open merge's conflicts, keeping both sides' intent, and checks the result."
+description = "The merge-resolve agent resolves the open merge's conflicts, keeping both sides' intent."
 needs = ["merge"]
 when = "{{ steps.merge.outputs.conflicted }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
@@ -287,10 +301,26 @@ needs = ["merged"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel cleanup"]
 
+# The tasks' own checks passed in their worktrees, but not on the branch that
+# merges them, and the merge-resolve agent changed code that nothing checked.
+[[step.verify]]
+kind = "looprail"
+description = "Auto-fixes the merged branch, runs every check and the tests on it, and has the implement loop fix what fails."
+needs = ["cleanup"]
+for_each = "{{ steps.plan.outputs.checkout }}"
+looprail = ".agents/looprails/verify.toml"
+
+[[step.commit]]
+kind = "shell"
+description = "Commits what the auto-fixes and the fixes changed on the branch, when they changed anything."
+needs = ["verify"]
+cwd = "{{ steps.plan.outputs.worktree }}"
+run = ["looprail-dev branch commit 'Fix what the merged tasks broke'"]
+
 [[step.push]]
 kind = "shell"
 description = "Pushes the branch with every task merged, with push_remote."
-needs = ["cleanup"]
+needs = ["commit"]
 when = "{{ inputs.push_remote }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev branch push"]
