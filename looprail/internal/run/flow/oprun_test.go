@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -754,5 +755,139 @@ run = ["test -f %[1]s || { touch %[1]s; exit 3; }"]
 	}
 	if st, err := rundir.Read(r.dir); err != nil || st.Operator == nil || st.Operator.Title != title {
 		t.Errorf("the continued run's state %+v %v", st.Operator, err)
+	}
+}
+
+// watcher keeps what the operator's watcher heard: each work, each line
+// of each turn by its id, and each turn that ended.
+type watcher struct {
+	mu    sync.Mutex
+	works []operator.Work
+	lines map[string]map[int]string
+	turns []operator.TurnRecord
+}
+
+func (w *watcher) OperatorWork(work operator.Work) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.works = append(w.works, work)
+}
+
+func (w *watcher) OperatorLine(id string, n int, kind, text string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.lines == nil {
+		w.lines = map[string]map[int]string{}
+	}
+	if w.lines[id] == nil {
+		w.lines[id] = map[int]string{}
+	}
+	w.lines[id][n] = kind + ": " + text
+}
+
+func (w *watcher) OperatorTurn(r operator.TurnRecord) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.turns = append(w.turns, r)
+}
+
+// current is the turn the operator takes now, as the watcher last heard.
+func (w *watcher) current() *operator.TurnRecord {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.works) == 0 {
+		return nil
+	}
+	return w.works[len(w.works)-1].Current
+}
+
+func (w *watcher) turn(kind operator.TurnKind, ask string) *operator.TurnRecord {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range slices.Backward(w.turns) {
+		if r.Kind == kind && r.Ask == ask {
+			return &r
+		}
+	}
+	return nil
+}
+
+// TestTheWatcherFollowsEachTurn asks the operator of a run that ended a
+// question and finds the watcher heard the turn start, its lines live with
+// the run's secret hidden, and its end, as turn.json records it beside the
+// transcript. A second question it stops while it runs, and the stop ends
+// its turn.
+func TestTheWatcherFollowsEachTurn(t *testing.T) {
+	t.Setenv("OPRUN_TOKEN", "s3cret-value")
+	r := newOpRun(t)
+	r.play(
+		acptest.Play{When: "Hold on", Hang: true},
+		acptest.Play{When: "## Question", Reply: "It sent s3cret-value as its token.", Calls: []acptest.PlayCall{r.journal("respond", operator.Entry{Kind: operator.EntryResponse,
+			Response: &operator.Response{WhatHappened: "post passed."}})}},
+	)
+	f := r.file(`
+[operator]
+agent = { command = %OPERATOR }
+
+[[step.post]]
+kind = "api"
+description = "Posts."
+method = "POST"
+url = "https://example.com/notes"
+headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
+`)
+	w := &watcher{}
+	got := make(chan *oprun.Operator, 1)
+	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: newOperatorFront(), Output: io.Discard,
+		runners: map[string]engine.Runner{spec.KindAPI: ok}, operator: seatOperator(oprun.Config{Watch: w}, got)}); err != nil {
+		t.Fatal(err)
+	}
+	op := <-got
+	if _, _, err := op.Ask(context.Background(), "What was sent?"); err != nil {
+		t.Fatal(err)
+	}
+	asked := w.turn(operator.TurnAnswer, "What was sent?")
+	if asked == nil || asked.N == 0 || asked.Outcome != operator.OutcomeDone || !strings.Contains(asked.Result, "post passed.") || asked.Started == nil || asked.Ended == nil {
+		t.Fatalf("the answer's turn %+v", asked)
+	}
+	w.mu.Lock()
+	var lines []string
+	for id, byN := range w.lines {
+		for _, l := range byN {
+			lines = append(lines, id+" "+l)
+		}
+	}
+	w.mu.Unlock()
+	all := strings.Join(lines, "\n")
+	if strings.Contains(all, "s3cret-value") || !strings.Contains(all, "message: It sent [env.OPRUN_TOKEN] as its token.") || !strings.Contains(all, "tool: call: mcp__"+operator.ToolsServerName+"__respond") {
+		t.Errorf("the watcher heard the lines\n%s", all)
+	}
+	folder, err := operator.Open(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turns, err := folder.Turns()
+	if err != nil || len(turns) == 0 || turns[len(turns)-1].N != asked.N || turns[len(turns)-1].Outcome != operator.OutcomeDone || turns[len(turns)-1].Ask != "What was sent?" {
+		t.Fatalf("turns %+v %v", turns, err)
+	}
+	if text, err := folder.Transcript(asked.N); err != nil || !strings.Contains(text, "### message\n\nIt sent [env.OPRUN_TOKEN] as its token.") {
+		t.Errorf("transcript %q %v", text, err)
+	}
+
+	stopped := make(chan error, 1)
+	go func() {
+		_, _, err := op.Ask(context.Background(), "Hold on, why?")
+		stopped <- err
+	}()
+	waitfor.WaitFor(t, "the held question's turn", func() bool { c := w.current(); return c != nil && c.Ask == "Hold on, why?" })
+	if err := op.Stop(w.current().ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-stopped; err == nil || !strings.Contains(err.Error(), "stopped by you") {
+		t.Errorf("the stopped question answered %v", err)
+	}
+	if held := w.turn(operator.TurnAnswer, "Hold on, why?"); held == nil || held.Outcome != operator.OutcomeStopped || w.current() != nil {
+		t.Errorf("the stopped turn %+v, then %+v", held, w.current())
 	}
 }

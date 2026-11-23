@@ -16,3 +16,11 @@ func TestV2LiveOperator(t *testing.T) {
 func TestV2LiveTitle(t *testing.T) {
 	liveScenario(t, "ship.toml", "v2-live-title.js")
 }
+
+// The live V2 page shows the operator at work: the status line on a
+// failure's card and modal, the trail of its turn in the Ask Operator
+// view, Stop, a reload mid-turn, and the swap to its response, as
+// testdata/v2-live-opwork.js checks.
+func TestV2LiveOperatorWork(t *testing.T) {
+	liveScenario(t, "ship.toml", "v2-live-opwork.js")
+}
