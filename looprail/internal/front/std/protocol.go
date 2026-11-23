@@ -318,7 +318,7 @@ var protocolFields = map[string]wireField{
 	"question.failure.reply":                         {Type: "string", What: "What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any."},
 	"question.failure.session_error":                 {Type: "string", What: "Why the last ask or feedback to the agent's live session, or the fix that runs before a retry with feedback of a step that is not an agent step, failed or timed out. The question is asked again with it, and the step did not run again. Absent when the last session worked."},
 	"question.failure.operator":                      {Type: "object", What: "The run's operator's response once it investigated the failure, in the fixed sections of LRP-0025. It recommends; a person decides. Absent with no operator and before its response."},
-	"question.failure.operator.verdict":              {Type: "string", What: "answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved."},
+	"question.failure.operator.verdict":              {Type: "string", What: "answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page; neither of the last two counts as resolved."},
 	"question.failure.operator.what_happened":        {Type: "string", What: "What happened, in the operator's words."},
 	"question.failure.operator.likely_cause":         {Type: "string", What: "The likely cause. Absent when the operator gave up."},
 	"question.failure.operator.confidence":           {Type: "string", What: "How sure the operator is of the likely cause: high, medium or low."},
@@ -349,7 +349,7 @@ var protocolFields = map[string]wireField{
 	"operator.tokens.out":     {Type: "integer", What: "Output tokens of the turn."},
 	"operator.tokens.context": {Type: "integer", What: "The context size of the turn."},
 	"operator.seconds":        {Type: "number", What: "How long the turn took. Absent for an event that is not a turn's."},
-	"operator.verdict":        {Type: "string", What: "How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer."},
+	"operator.verdict":        {Type: "string", What: "How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page."},
 	"operator.edited":         {Type: "boolean", What: "Set on a fix event when a person replaced the proposed command or brief with an answer's text."},
 
 	"limits.event":  {Type: "string", What: "Always limits."},
