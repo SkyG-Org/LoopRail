@@ -150,11 +150,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(await T.select(outId), 'select found no output of tls');
  press('o');
  const tlsRow = () => $('.rl-r[data-node="check[1]"]', line);
- await until(() => M.sel.get('check') === 0 && tlsRow() && tlsRow().classList.contains('is-open') && $('.lv-err', tlsRow().nextElementSibling), 'o opening the failure of tls on the Line');
+ await until(() => M.sel.get('check') === 0 && tlsRow() && $('.lio-ov:not([hidden]) .lio-live .lv-err'), 'o opening the failure of tls in its modal');
+ check($('.lio-sub').textContent.startsWith('check[1]'), 'o opened the modal of ' + $('.lio-sub').textContent);
+ window.looprailIO.close(false);
  M.sel.delete('plan');
  T.reveal('plan~1');
  press('Enter');
  await until(() => M.sel.get('plan') === 0, 'Enter flipping plan\'s switch to run 1');
+ check($('.lio-ov:not([hidden])') && $('.lio-name').textContent === 'plan', 'Enter did not open the modal of plan');
+ window.looprailIO.close(false);
 
  // ---- t collapses and opens the panel ----
  press('t');
@@ -255,14 +259,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  await redrawn();
 
  // ---- the Line's and a step's details' own keys work as before ----
- const row = $(':scope > .rl-row', $('.rl-item[data-path="check"]'));
+ const row = $(':scope > .rl-row .rl-iob', $('.rl-item[data-path="check"]'));
  row.focus();
- const was = row.classList.contains('is-open');
  T.reveal('plan~1');
  M.sel.delete('plan');
  press('Enter', row);
  await frame();
- check(row.classList.contains('is-open') !== was && M.sel.get('plan') === undefined, 'Enter on a stop of the Line did not toggle it, or opened the trail\'s selection');
+ check(!$('.rl-det') && !$('.lio-ov:not([hidden])') && M.sel.get('plan') === undefined, 'Enter on a button of the Line opened the trail\'s selection');
  const cards = $$('.view:not([hidden]) .cards > .card'), name = () => $('.view:not([hidden]) .panel .name').textContent;
  const kept = sel() && sel().id;
  location.hash = '#' + cards[0].id;

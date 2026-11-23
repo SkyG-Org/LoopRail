@@ -98,7 +98,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => T.selected() && T.selected().id === diff.id && row(diff.id) && row(diff.id).classList.contains('is-sel'), 'the record of the note line selected in the trail');
  check(searches.slice(n0).some(q => q.get('around') === diff.id), 'the trail did not fetch the record around ' + diff.id);
  check(ep('check[10]', 2).parentElement.classList.contains('is-open'), 'the episode of c10 did not open');
- await until(() => c10().classList.contains('is-open') && $('.rl-r-more[data-in-node="check[10]"] .lv-feed'), 'the stream of c10 opened on the Line');
+ await until(() => $('.lio-ov:not([hidden]) .lio-live .lv-feed') && $('.lio-sub').textContent.startsWith('check[10]'), 'the stream of c10 opened in its modal');
+ window.looprailIO.close(false);
  check(!phone ? seen(row(diff.id)) : true, 'the selected row is not in view');
  check($('.ln-l[data-record="' + diff.id + '"]', noteOf(c10())).classList.contains('lk-sel'), 'the clicked note line is not marked');
  check(P.sheet() === sheet, 'the note click moved the sheet from ' + sheet + ' to ' + P.sheet());
@@ -129,7 +130,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => T.selected() && T.selected().id === 'plan~2', 'the plan header selected');
   await until(() => $('.lp-peek-t').textContent.startsWith('plan · '), 'the peek bar on plan, not ' + $('.lp-peek-t').textContent);
   check($('.lp-peek-t .mini.k-shell') && P.sheet() === 'peek', 'the peek bar has no shape, or the sheet moved to ' + P.sheet());
-  check(node('plan', '.rl-item').classList.contains('is-open') || $('.rl-det', node('plan', '.rl-item')), 'the plan tap did not open its detail');
+  check($('.lio-ov:not([hidden])') && $('.lio-name').textContent === 'plan', 'the plan tap did not open its modal');
+  window.looprailIO.close(false);
   check(plan.classList.contains('lk-sel'), 'the summary line is not marked');
   const d0 = drawn;
   await push({ type: 'record', record: rec(15, 'region[1]/zones', 'shell', 'call', 'sh rollout.sh zones us again', { data: { index: 1 } }) });

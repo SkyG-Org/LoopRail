@@ -694,11 +694,13 @@ window.looprailTrail = (function () {
     return { what: 'stream' };
   }
 
-  function openNode(e, w) {
+  // openNode shows the node of an episode on the Line; quiet when a click
+  // only selected it, so the modal of its details stays shut.
+  function openNode(e, w, quiet) {
     var N = window.looprailNodes;
     if (!N || !e) return null;
     var how = w ? what(w) : { what: e.bad ? 'failure' : 'detail' };
-    return N.open(e.key, e.loop, how.what, how.file);
+    return N.open(e.key, e.loop, how.what, how.file, quiet);
   }
 
   function rowAt(el) {
@@ -759,7 +761,7 @@ window.looprailTrail = (function () {
     selOf(x, at);
     setFollow(false);
     draw();
-    openNode(at.e, at.w);
+    openNode(at.e, at.w, true);
   }
 
   // ---- the selection, by what is drawn ----

@@ -136,11 +136,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  const zones = node('region[0]/zones', '.rl-ns');
  check(linesOf(zones).length === 1 && $('.ln-tx', linesOf(zones)[0]).textContent === R.summary('region[0]/zones', 1), 'the settled nested stop says ' + said(zones));
  check(noteOf(node('region[0]/zone[1]', '.rl-r.is-rail')), 'a nested looprail item row has no note');
- // An open mini-stop: its note beside the detail it opened.
+ // A mini-stop opens its step's modal, and nothing under the row.
  await tap(node('region[0]/zone', '.rl-ms'));
- const panel = $$('.rl-r-more[data-in-node="region[0]/zone"]').filter(p => $(':scope > .rl-r-of', p))[0];
- check(panel && $(':scope > .ln-note', panel) && /probe/.test($(':scope > .ln-note', panel).textContent), 'the open mini-stop has no note');
- await tap(node('region[0]/zone', '.rl-ms'));
+ check($('.lio-ov:not([hidden])') && $('.lio-name').textContent === 'zone' && !$$('.rl-r-more').some(p => $(':scope > .rl-r-of', p)), 'the mini-stop did not open its modal');
+ window.looprailIO.close(false);
  await tap($('.rl-r-lab', rail));
 
  // Every node drawn that has rows has a note, and every note a node.
@@ -164,16 +163,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  ls = linesOf(node('check[1]', '.rl-r'));
  check(/Read deploy\.yaml/.test(ls[0].textContent) && $('.ln-end', ls[0]).textContent.startsWith('✓'), 'the tool call reads ' + said(node('check[1]', '.rl-r')));
  await tap(ls[0]);
- check(opened.pop() === 'check[1],1,stream' && node('check[1]', '.rl-r').classList.contains('is-open') && $('.rl-r-more[data-in-node="check[1]"] .lv-feed'), 'the call\'s note line did not open the stream');
+ check(opened.pop() === 'check[1],1,stream' && $('.lio-sub').textContent.startsWith('check[1]') && $('.lio-ov:not([hidden]) .lio-live .lv-feed'), 'the call\'s note line did not open the stream');
  await feed(rec('check', 'shell', 'output', 'disk full\nno space left\n', { item: 2, block: 'o2', data: { index: 0 } }));
  await send({ type: 'step', step: checkView({ items: [{ index: 0, status: 'passed', ended: at(3) }, { index: 2, status: 'failed', error: 'exit 1\ndisk full' }] }) });
  ls = linesOf(node('check[2]', '.rl-r'));
  check(ls.length === 1 && ls[0].classList.contains('is-bad') && $('.ln-tg', ls[0]).textContent === 'out' && $('.ln-tx', ls[0]).textContent === 'disk full', 'the failure reads ' + said(node('check[2]', '.rl-r')));
  await tap(ls[0]);
- check(opened.pop() === 'check[2],1,failure' && $('.rl-r-more[data-in-node="check[2]"] .lv-err'), 'the failure\'s note line did not open the output');
+ check(opened.pop() === 'check[2],1,failure' && $('.lio-sub').textContent.startsWith('check[2]') && $('.lio-ov:not([hidden]) .lio-live .lv-err'), 'the failure\'s note line did not open the output');
  N.open = open;
- await tap($('.rl-r-main', node('check[1]', '.rl-r')));
- await tap($('.rl-r-main', node('check[2]', '.rl-r')));
+ window.looprailIO.close(false);
+ await frame();
 
  // Where the notes sit.
  const where = n => n.dataset.noteKey + ' at ' + Math.round(box(n).left) + '-' + Math.round(box(n).right) + ' ' + getComputedStyle(n).position;

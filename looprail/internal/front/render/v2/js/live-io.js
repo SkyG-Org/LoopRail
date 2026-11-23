@@ -1,10 +1,18 @@
-// live-io.js shows, on demand, what a node of the Line view took and gave
-// in the run: an In and out button on each stop opens, under it, the
-// inputs it reads with the values the run was given, what it wrote and the
-// files it touched; on an item's row, the each value it ran with and what
-// it wrote; on a looprail step's item, the inputs its run got and what it
-// gave back. live-rows.js draws the item's and the node's panels with
-// window.looprailIO.
+// live-io.js is the one way the Line view of the live page shows a node's
+// details: the In and out button on every stop, row and nested stop, and a
+// mini-stop of a track, opens them in a modal, a sheet up from the bottom
+// on a phone and centred on a desktop. Nothing opens under a node. The
+// modal holds, top to bottom, what the node does in the run (its state,
+// stream, outputs, files, items and attempts, as live-detail.js draws
+// them, and for an item its stream), what it took (the inputs a step
+// reads with the values the run was given; for an item the each value,
+// and what it wrote or its run gave back), then what its step is, read
+// from the step's card and the Setup of its looprail: what it reads and
+// writes, its flow, the looprail it runs, its brief, its scripts, its
+// agent and decision model with their llm rows, and the rest of its
+// configuration. While it is open the run's parts follow the run.
+// live-rows.js and live-track.js draw the buttons of the rows with
+// window.looprailIO, and live-nodes.js opens the modal of a node with it.
 window.looprailIO = (function () {
   'use strict';
   var L = window.looprailLive;
@@ -43,72 +51,286 @@ window.looprailIO = (function () {
     return out;
   }
 
-  function files(rec) {
-    var f = rec && rec.src && rec.src.files;
-    if (!f) return '';
-    var list = function (t, a) { return a && a.length ? '<p class="lv-sub">' + E(t) + ' · ' + a.length + '</p><ul class="lv-files">' + a.slice(0, 50).map(function (p) { return '<li>' + E(p) + '</li>'; }).join('') + '</ul>' : ''; };
-    return list('Read', f.read) + list('Edited', f.edited) + list('Ran', f.commands);
+  function txt(e) { return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }
+  function el(tag, cls, words) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (words !== undefined && words !== null) e.textContent = words;
+    return e;
   }
 
-  // step is the panel of a step s, run as name, in the run rec.
+  // took is what a step read in its run: the values the run was given for
+  // the inputs it reads.
+  function took(s, name) {
+    var v = values(given(s, name));
+    return v ? '<div class="rl-io">' + part('Given in this run', v, '') + '</div>' : '';
+  }
+
+  // A view is what the modal shows of a node: { step, title, sub, html,
+  // live }. html is what it took and gave, and live what it does in the
+  // run: { sig, make }, drawn again by make when sig changed.
+
+  // stop is the view of the stop of the step s at the page path path: every
+  // execution of it, with its attempts.
+  function stop(s, path) {
+    var x = s.path ? L.executions(path) : [], last = x[x.length - 1];
+    return {
+      step: s, title: s.name, sub: '', html: took(s, last ? last.name : path),
+      live: !s.path ? null : {
+        sig: JSON.stringify(x) + '|' + L.status(path) + '|' + L.requests().length,
+        make: function () { return window.looprailDetail.section(path) || el('p', 'lv-more', 'It has not run in this run yet.'); }
+      }
+    };
+  }
+
+  // step is the view of the step s, run as name, in the run rec of it that
+  // a row or a track shows.
   function step(s, name, rec) {
-    var reads = (s.reads || []).length ? '<div class="rl-chips">' + s.reads.map(function (r) { return '<span class="rl-chip">' + E(r) + '</span>'; }).join('') + '</div>' : '';
-    var h = part('Takes', reads + values(given(s, name)), 'It reads nothing named.');
-    var out = rec ? values(rec.outputs) + (rec.output ? '<pre class="lv-block">' + E(rec.output) + '</pre>' : '') : '';
-    h += part('Gave', out + files(rec), rec && window.looprailItems.settled(rec.status) ? 'It wrote nothing.' : 'Nothing yet.');
-    return '<div class="rl-io">' + h + '</div>';
+    var v = !rec ? null : rec.cur ? rec.v : Object.assign({}, rec.src, { name: rec.v.name, path: rec.v.path, kind: rec.v.kind });
+    return {
+      step: s, title: s.name, sub: name === s.name ? '' : name, html: took(s, name),
+      live: {
+        sig: JSON.stringify(v) + '|' + (rec ? window.looprailItems.state(rec, name) : ''),
+        make: function () { return v ? window.looprailDetail.body(v, rec.v.path) : el('p', 'lv-more', s.name + ' has not run in this run.'); }
+      }
+    };
   }
 
-  // item is the panel of item it of the run rec of a for_each step; rail
-  // when the step runs a looprail.
-  function item(rec, it, rail) {
+  // item is the view of item it of the run rec of the for_each step s;
+  // rail when the step runs a looprail. key names its stream.
+  function item(s, rec, it, rail, key) {
     var h = part('Ran with each', it.raw !== undefined && it.raw !== null ? '<pre class="lv-block">' + E(pretty(it.raw)) + '</pre>' : '', 'The run did not report its value.');
     if (rail) h += part('Its run got', values((L.run().inputs || {})[rec.v.name + '[' + it.index + ']/']), 'Its run has not started.');
     h += part(rail ? 'Gave back' : 'Wrote', values(it.outputs), window.looprailItems.settled(it.status) ? 'Nothing.' : 'Nothing yet.');
-    return '<div class="rl-io">' + h + '</div>';
+    var lines = it.lines || [], lastLine = lines[lines.length - 1];
+    return {
+      step: s, title: s.name + ' · ' + it.label, sub: rec.v.name + '[' + it.index + ']', html: '<div class="rl-io">' + h + '</div>',
+      live: rail ? null : {
+        sig: it.status + '|' + (it.error || '') + '|' + (it.retries || 0) + '|' + lines.length + ':' + (lastLine ? lastLine.kind + lastLine.text.length : ''),
+        make: function () {
+          var x = el('div', 'lv');
+          x.append(el('h3', 'lv-title', 'In this run · ' + L.says(it.status)));
+          if (it.error) x.append(el('pre', 'lv-err', it.error));
+          if (it.retries) x.append(el('p', 'lv-more', it.retries + (it.retries === 1 ? ' earlier try' : ' earlier tries') + ' of this item.'));
+          if (lines.length) x.append(window.looprailDetail.feed(lines, key));
+          else x.append(el('p', 'lv-more', it.status === 'pending' ? 'It has not started.' : 'The page has no lines of it.'));
+          return x;
+        }
+      }
+    };
   }
 
-  function button(key, open) {
-    return '<button type="button" class="btn rl-iob" data-tog="' + E(key) + '" data-on="' + (open ? 1 : 0) + '" aria-expanded="' + open + '" title="Inputs and outputs">In and out</button>';
+  // ---- what the step is, from its card and the Setup of its looprail
+
+  function section(title) { var s = el('section', 'lio-sec'); s.append(el('h3', '', title)); return s; }
+  // copy is a copy of a part of the page for the modal: without its
+  // buttons, and its links to other steps as plain names, as the modal is
+  // the one place a step's details show.
+  function copy(e) {
+    var c = /** @type {HTMLElement} */ (e.cloneNode(true));
+    c.querySelectorAll('button, .open, .lv').forEach(function (b) { b.remove(); });
+    c.querySelectorAll('a[href^="#"]').forEach(function (a) { a.replaceWith.apply(a, Array.from(a.childNodes)); });
+    c.removeAttribute('id');
+    return c;
   }
 
-  // The stops: an In and out button among each run stop's actions, and its
-  // panel under it while open.
+  function list(rs) {
+    var dl = el('dl', 'lio-rows');
+    rs.forEach(function (r) { dl.append(el('dt', '', r.label), copy(r.dd)); });
+    return dl;
+  }
+  function named(card, attr, name) {
+    var view = card.closest('.view'), all = view ? view.querySelectorAll('.setup .sitem[data-' + attr + ']') : [];
+    return Array.prototype.filter.call(all, function (e) { return e.dataset[attr] === name; })[0] || null;
+  }
+
+  // MODEL are the rows of a card's Configuration that say who decides, and
+  // SCRIPT those that are what the step runs or sends, whatever its kind.
+  var MODEL = { agent: 1, 'decision-model': 1 }, SCRIPT = { run: 1, state: 1, accept: 1, ask: 1, command: 1, url: 1, body: 1, arguments: 1 };
+
+  function brief(sec, out) {
+    var s = section('Brief'), text = sec.querySelector('.brieftext');
+    s.append(el('p', 'lio-path', txt(sec.querySelector('.path'))));
+    if (text) {
+      var md = el('div', 'lio-brief md');
+      md.append.apply(md, Array.from(window.looprailMarkdown(text.textContent).childNodes));
+      if (window.looprailMarkdown.hasPlaceholder(text.textContent)) s.append(el('p', 'lv-more', 'The run fills in each {{ reference }} when the step starts.'));
+      s.append(md);
+    } else s.append(el('p', 'lv-more', 'The brief file is empty.'));
+    out.append(s);
+  }
+
+  function config(card, sec, out) {
+    var rs = [];
+    sec.querySelectorAll(':scope > dl > dt').forEach(function (dt) { rs.push({ label: txt(dt), dd: dt.nextElementSibling }); });
+    var scripts = rs.filter(function (r) { return SCRIPT[r.label]; }), rest = rs.filter(function (r) { return !SCRIPT[r.label] && !MODEL[r.label]; });
+    if (scripts.length) { var sc = section(scripts.length > 1 ? 'Scripts' : 'Script'); sc.append(list(scripts)); out.append(sc); }
+    rs.filter(function (r) { return MODEL[r.label]; }).forEach(function (r) {
+      var agent = r.label === 'agent', m = section(agent ? 'Agent' : 'Decision model'), name = txt(r.dd.querySelector('code'));
+      m.append(list([r]));
+      var def = (!agent || /a named agent/.test(r.dd.textContent)) && named(card, agent ? 'agent' : 'model', name);
+      if (def) def.querySelectorAll(':scope > .inhead, :scope > .from, :scope > ol.llm, :scope > dl').forEach(function (e) { m.append(copy(e)); });
+      out.append(m);
+    });
+    if (rest.length) { var c = section('Configuration'); c.append(list(rest)); out.append(c); }
+  }
+
+  // defined is what the step s is, the same for every run of it: each
+  // section of its card.
+  function defined(s) {
+    var out = document.createDocumentFragment(), card = s && s.id ? document.getElementById(s.id) : null;
+    if (!card) return out;
+    card.querySelectorAll(':scope > .secs > *').forEach(function (sec) {
+      var h = txt(sec.querySelector(':scope > h3'));
+      if (sec.classList.contains('brief')) brief(sec, out);
+      else if (h === 'Configuration') config(card, sec, out);
+      else { var c = copy(sec); c.classList.add('lio-sec'); out.append(c); }
+    });
+    return out;
+  }
+
+  // ---- the modal
+
+  var makers = new Map(), ov = null, sheet = null, title = null, sub = null, livePart = null, runPart = null, defPart = null, shown = null;
+
+  // offer names the view of the node key, which make gives each time the
+  // modal draws it; button is its In and out button.
+  function offer(key, make) { makers.set(key, make); }
+  function button(key, make) {
+    offer(key, make);
+    return '<button type="button" class="btn rl-iob" data-io="' + E(key) + '" aria-haspopup="dialog" title="What it does in the run, its inputs and outputs, brief, scripts and models">In and out</button>';
+  }
+
+  function build() {
+    ov = el('div', 'lio-ov');
+    ov.hidden = true;
+    var scrim = el('div', 'lio-scrim');
+    sheet = el('div', 'lio-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'lio-title');
+    var head = el('div', 'lio-head'), names = el('div', 'lio-names'), x = el('button', 'btn lio-x');
+    title = el('h2', '');
+    title.id = 'lio-title';
+    sub = el('p', 'lio-sub');
+    names.append(title, sub);
+    x.type = 'button';
+    x.title = 'Close';
+    x.setAttribute('aria-label', 'Close');
+    x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>';
+    head.append(names, x);
+    var body = el('div', 'lio-body');
+    livePart = el('div', 'lio-live');
+    runPart = el('div', 'lio-run');
+    defPart = el('div', 'lio-def');
+    body.append(livePart, runPart, defPart);
+    sheet.append(head, body);
+    ov.append(scrim, sheet);
+    ov.addEventListener('click', function (e) {
+      var t = /** @type {Element} */ (e.target);
+      // An Answer in the modal gives way to the question it calls up.
+      if (t === scrim || t.closest('.lio-x') || t.closest('.lv-answer')) close(!t.closest('.lv-answer'));
+    });
+    document.body.append(ov);
+  }
+
+  // draw fills the modal with the view of the node shown; whole when it
+  // just opened, else only what the run changed.
+  function draw(whole) {
+    var make = shown && makers.get(shown), v = make && make();
+    if (!v) return false;
+    if (whole) {
+      var K = window.LooprailKit, s = v.step;
+      title.innerHTML = K.mini(s.kind, 28) + '<span class="lio-name">' + E(v.title) + '</span><span class="pill k-' + E(s.kind) + '">' + K.icon(s.kind) + E(s.kind) + '</span>';
+      defPart.replaceChildren(defined(s));
+      livePart.replaceChildren();
+      delete livePart.dataset.sig;
+    }
+    sub.textContent = [v.sub, v.step.desc].filter(Boolean).join(' · ');
+    if (!v.live) livePart.replaceChildren();
+    else if (livePart.dataset.sig !== v.live.sig) {
+      livePart.dataset.sig = v.live.sig;
+      window.looprailDetail.put(livePart, v.live.make());
+    }
+    if (runPart.dataset.sig !== v.html) { runPart.dataset.sig = v.html; runPart.innerHTML = v.html; }
+    return true;
+  }
+
+  function opener() {
+    return Array.prototype.filter.call(document.querySelectorAll('.railhost .line [data-io]'), function (b) { return b.dataset.io === shown; })[0] || null;
+  }
+
+  // open shows the modal of the node key, and answers its body, or null
+  // when no node drawn has the key.
+  function open(key) {
+    if (!ov) build();
+    // It shows before it is drawn, so a stream opens at its newest line.
+    var was = shown, hid = ov.hidden;
+    shown = key;
+    ov.hidden = false;
+    // A view that cannot be drawn never leaves a half-drawn modal up.
+    var ok = false;
+    try { ok = draw(true); } finally { if (!ok) { shown = hid ? null : was; ov.hidden = hid; } }
+    if (!ok) { if (shown) draw(true); return null; }
+    document.body.classList.add('lio-open');
+    var body = /** @type {HTMLElement} */ (sheet.querySelector('.lio-body'));
+    body.scrollTop = 0;
+    /** @type {HTMLElement} */ (sheet.querySelector('.lio-x')).focus({ preventScroll: true });
+    return body;
+  }
+
+  function close(back) {
+    if (!ov || ov.hidden) return;
+    var b = back && opener();
+    ov.hidden = true;
+    document.body.classList.remove('lio-open');
+    shown = null;
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  function isOpen() { return !!ov && !ov.hidden; }
+
+  // An In and out button opens the modal, and nothing else on the line
+  // hears the click.
+  document.addEventListener('click', function (e) {
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.railhost .line [data-io]'));
+    if (!b) return;
+    e.stopPropagation();
+    e.preventDefault();
+    open(b.dataset.io);
+  }, true);
+  // Esc closes it, and Tab stays inside it.
+  window.addEventListener('keydown', function (e) {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (e.key !== 'Tab') return;
+    var f = Array.prototype.filter.call(sheet.querySelectorAll('button, a[href], summary, [tabindex]'), function (x) { return x.getClientRects().length > 0; });
+    var first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (!sheet.contains(a)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+  }, true);
+
+  // The stops: an In and out button among the actions of every stop, the
+  // looprail's inputs too.
   document.addEventListener('DOMContentLoaded', function () {
-    var root = document.querySelector('.railhost .line'), line = window.looprailLine, M = window.looprailItems;
-    if (!root || !line || !M) return;
+    var root = document.querySelector('.railhost .line'), line = window.looprailLine;
+    if (!root || !line) return;
     function paint() {
-      root.querySelectorAll('.rl-item[data-path]').forEach(function (/** @type {HTMLElement} */ it) {
-        var path = it.dataset.path, x = L.executions(path), row = it.querySelector(':scope > .rl-row'), tx = row.querySelector('.rl-tx');
-        var key = 'io|' + path, open = M.on(key, false), s = line.step(it.dataset.id), b = /** @type {HTMLElement} */ (tx.querySelector('.rl-iob'));
-        if (!x.length || !s) { if (b) b.remove(); return; }
-        if (!b) {
-          var acts = tx.querySelector(':scope > .rl-acts');
-          if (!acts) { acts = document.createElement('div'); acts.className = 'rl-acts'; tx.append(acts); }
-          acts.insertAdjacentHTML('beforeend', button(key, open));
-          b = /** @type {HTMLElement} */ (acts.lastChild);
-        }
-        b.dataset.on = open ? '1' : '0';
-        b.setAttribute('aria-expanded', open);
-        var p = /** @type {HTMLElement} */ (it.querySelector(':scope > .rl-iop'));
-        if (!open) { if (p) p.remove(); return; }
-        var v = x[x.length - 1], html = step(s, v.name, M.record(v, M.sel.get(v.name)));
-        if (x.length > 1) html = '<p class="lv-more">The last of ' + x.length + ' executions, ' + E(v.name) + '.</p>' + html;
-        if (p && p.dataset.sig === html) return;
-        if (!p) {
-          p = document.createElement('div');
-          p.className = 'rl-iop';
-          var before = it.querySelector(':scope > .rl-fes, :scope > .rl-sub');
-          it.insertBefore(p, before);
-        }
-        p.dataset.sig = html;
-        p.innerHTML = html;
+      root.querySelectorAll('.rl-item[data-id]').forEach(function (/** @type {HTMLElement} */ it) {
+        var path = it.dataset.path || '', id = it.dataset.id, tx = it.querySelector(':scope > .rl-row .rl-tx');
+        if (tx.querySelector('.rl-iob') || !line.step(id)) return;
+        var acts = tx.querySelector(':scope > .rl-acts');
+        if (!acts) { acts = document.createElement('div'); acts.className = 'rl-acts'; tx.append(acts); }
+        acts.insertAdjacentHTML('beforeend', button('io|' + (path || '#' + id), function () { var s = line.step(id); return s ? stop(s, path) : null; }));
       });
+      // The rows painted after this named their views anew.
+      Promise.resolve().then(function () { if (isOpen() && !draw(false)) close(false); });
     }
     L.onPaint(paint);
     document.addEventListener('looprail-line-drawn', paint);
     document.addEventListener('looprail-rows', paint);
   });
 
-  return { step: step, item: item, button: button, values: values };
+  return { step: step, item: item, button: button, offer: offer, values: values, open: open, close: close, isOpen: isOpen };
 })();

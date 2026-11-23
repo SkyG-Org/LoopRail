@@ -72,6 +72,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  location.hash = opmode.getAttribute('href');
  const view = $('.opview');
  await until(() => visible(view), 'the Ask Operator view');
+ // On a desktop the page itself does not scroll, so the view does.
+ const scrolls = getComputedStyle(view).overflowY === 'auto';
+ check(scrolls && (innerWidth < 900 || view.getBoundingClientRect().bottom <= innerHeight + 1), 'the Ask Operator view cannot scroll: ' + getComputedStyle(view).overflowY + ', down to ' + view.getBoundingClientRect().bottom + ' of ' + innerHeight);
  check($('.lop-turn', view).textContent.includes('investigating code'), 'Now shows ' + $('.lop-nowbody', view).textContent);
  const feed = () => $('.lop-feed', view);
  check($('.lv-thought', feed()) && $('.lv-tool.lv-call', feed()), 'the trail shows ' + feed().innerHTML);

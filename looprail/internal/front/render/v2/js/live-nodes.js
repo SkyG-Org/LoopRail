@@ -17,14 +17,15 @@
 //   find(key, loop)       The element drawn for it, else the nearest drawn:
 //                         the fold that hides it, the row above it, its
 //                         stop; null when none is.
-//   open(key, loop, what, file)  Shows the run of the node: flips the run
-//                         switch, opens the rows, folds and lines down to
-//                         it, scrolls to it and opens what: 'stream' (calls,
-//                         thinking and messages), 'failure' (the failed
-//                         output), 'files' (the fold of file, else the last
-//                         file), or 'detail', the default. A step with no
-//                         switch shows an earlier run in the attempts of
-//                         its detail, which it opens. It answers the
+//   open(key, loop, what, file, quiet)  Shows the run of the node: flips
+//                         the run switch, opens the rows, folds and lines
+//                         down to it and scrolls to it. Unless quiet, it
+//                         then opens its modal (live-io.js) at what:
+//                         'stream' (calls, thinking and messages),
+//                         'failure' (the failed output), 'files' (the fold
+//                         of file, else the last file), or 'detail', the
+//                         default. A step with no switch shows an earlier
+//                         run in the attempts of its detail, which it opens. It answers the
 //                         element, or null, changing nothing, when the page
 //                         cannot show that run. When margin notes drawn
 //                         in the second after move it, it comes back into
@@ -182,12 +183,11 @@ window.looprailNodes = (function () {
     return way && { it: it, name: at0.name, sel: sel, toggles: way.toggles, filters: way.filters, attempt: way.attempt, stop: !rest };
   }
 
-  // here is the button that opens in place the steps of the looprail step
-  // whose stop is nearest k, when they are not open yet.
-  function here(k) {
-    var at0 = stopOf(k), b = at0 && at0.name !== k && !at0.it.hasAttribute('data-foreach') && at0.it.querySelector(':scope > .rl-row .rl-act[data-act="here"]');
-    var sub = b && at0.it.querySelector(':scope > .rl-sub');
-    return sub && sub.hidden ? b : null;
+  // door is the Go inside button of the looprail step whose stop is
+  // nearest k, a node inside it.
+  function door(k) {
+    var at0 = stopOf(k);
+    return at0 && at0.name !== k && !at0.it.hasAttribute('data-foreach') ? /** @type {HTMLElement} */ (at0.it.querySelector(':scope > .rl-row .rl-act[data-act="in"]')) : null;
   }
 
   // part is what to bring into view in the box of the node, for what.
@@ -205,28 +205,27 @@ window.looprailNodes = (function () {
 
   function cssq(t) { return t.replace(/["\\]/g, '\\$&'); }
 
-  // boxes are where the detail of the node shown at el opened, the fold
-  // of its execution and of its attempt first, opened.
-  function boxes(el, k, loop, attempt) {
-    var out = el.classList.contains('rl-item') ? [el.querySelector(':scope > .rl-was'), el.querySelector(':scope > .rl-det')]
-      : marked('[data-in-node]').filter(function (e) { return e.dataset.inNode === k && (!given(loop) || !given(e.dataset.inLoop) || +e.dataset.inLoop === +loop); });
-    out = out.filter(Boolean);
+  // shownIn opens, in the modal's body, the fold of the node's execution
+  // and of its attempt, and answers what to bring into view there.
+  function shownIn(body, k, attempt, what, file) {
+    var at = body;
     [k + '|exec', attempt].forEach(function (fk) {
-      for (var i = 0; fk && i < out.length; i++) {
-        var d = out[i].querySelector('details[data-k="' + cssq(fk) + '"]');
-        if (d) { window.looprailDetail.fold(d); out.unshift(d); return; }
-      }
+      var d = fk && body.querySelector('details[data-k="' + cssq(fk) + '"]');
+      if (d) { window.looprailDetail.fold(d); at = d; }
     });
-    return out;
+    return part(at, what, file) || (at === body ? null : at);
   }
 
-  function open(k, loop, what, file) {
+  function open(k, loop, what, file, quiet) {
     var M = window.looprailItems, line = window.looprailLine, L = window.looprailLive;
     if (!M || !line || !L || !host()) return null;
     var v = L.step(k.replace(/\[\d+\]$/, ''));
     if (!kept(v, loop)) return null;
-    var r = route(k, loop), b = !r && here(k);
-    if (b) { b.click(); r = route(k, loop); if (!r) b.click(); }
+    // A node inside a looprail step shows once the line went inside it,
+    // and the line comes back out when the node is not there either.
+    var r = route(k, loop);
+    for (var ins = 0, d = !r && door(k); d; d = !r && door(k)) { d.click(); ins++; r = route(k, loop); }
+    if (!r) while (ins-- > 0) { var back = /** @type {HTMLElement} */ (host().querySelector('.rl-back')); if (back) back.click(); }
     if (!r) return null;
     if (r.it.dataset.node === r.name && r.sel !== (M.sel.has(r.name) ? M.sel.get(r.name) : null)) {
       if (r.sel === null) M.sel.delete(r.name); else M.sel.set(r.name, r.sel);
@@ -236,12 +235,13 @@ window.looprailNodes = (function () {
     document.dispatchEvent(new Event('looprail-rows'));
     var el = r.stop ? r.it : main(k, r.attempt ? null : loop);
     if (!el) return null;
-    if (r.stop) line.open(el);
-    var bs = boxes(el, k, r.attempt ? null : loop, r.attempt), to = null;
-    for (var i = 0; !to && i < bs.length; i++) to = part(bs[i], what, file);
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    opened = { to: to || el, until: Date.now() + 1000 };
-    line.reveal(opened.to, reduced);
+    opened = { to: el, until: Date.now() + 1000 };
+    line.reveal(el, reduced);
+    if (quiet) return el;
+    var b = /** @type {HTMLElement} */ (el.matches('[data-io]') ? el : el.querySelector(el.classList.contains('rl-item') ? ':scope > .rl-row .rl-iob' : '.rl-iob'));
+    var body = b && window.looprailIO.open(b.dataset.io), to = body && shownIn(body, k, r.attempt, what, file);
+    if (to) to.scrollIntoView({ block: 'nearest' });
     return el;
   }
 
