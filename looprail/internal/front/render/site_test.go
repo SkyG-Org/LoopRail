@@ -33,6 +33,26 @@ func sitePage(t *testing.T) string {
 	return string(b)
 }
 
+// GuidePage builds the guide the site serves as guide/index.html. The guide
+// is generated, not committed, and its generator imports render, so
+// site_guide_test.go, an external test, sets this to guidedoc.Page.
+var GuidePage func() ([]byte, error)
+
+// guidePage is the guide, built in memory from the module root as its
+// generator expects.
+func guidePage(t *testing.T) string {
+	t.Helper()
+	if GuidePage == nil {
+		t.Fatal("GuidePage is not set; site_guide_test.go sets it")
+	}
+	t.Chdir(filepath.Join(siteRoot, "looprail"))
+	b, err := GuidePage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 func v2Text(t *testing.T, name string) string {
 	t.Helper()
 	b, err := v2Files.ReadFile("v2/" + name)
@@ -177,12 +197,9 @@ func TestSiteLinksLand(t *testing.T) {
 		}
 		ids[m[1]] = true
 	}
-	guide, err := os.ReadFile(filepath.Join(siteRoot, "docs/looprail.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	guide := guidePage(t)
 	anchors := map[string]bool{}
-	for _, m := range idAttr.FindAllStringSubmatch(string(guide), -1) {
+	for _, m := range idAttr.FindAllStringSubmatch(guide, -1) {
 		anchors[m[1]] = true
 	}
 	for _, m := range hrefAttr.FindAllStringSubmatch(body(page), -1) {
@@ -194,7 +211,7 @@ func TestSiteLinksLand(t *testing.T) {
 			}
 		case strings.HasPrefix(href, "guide/#"):
 			if !anchors[strings.TrimPrefix(href, "guide/#")] {
-				t.Errorf("the link %s lands nowhere in docs/looprail.html", href)
+				t.Errorf("the link %s lands nowhere in the guide", href)
 			}
 		case href == "./", href == "guide/", href == "install.sh", strings.HasPrefix(href, "downloads/"):
 		default:
