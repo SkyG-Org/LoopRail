@@ -1,4 +1,4 @@
-{ package }:
+{ lib, package }:
 let
   targets = builtins.fromJSON (builtins.readFile ./release-targets.json);
   buildTarget = { os, arch }: ''
@@ -8,8 +8,18 @@ let
 in
 package.overrideAttrs (_: {
   pname = "looprail-site";
+  # The guide is generated here, not committed: its generator runs from the
+  # module root and reads README.md, docs/ and assets/ beside it.
+  src = lib.fileset.toSource {
+    root = ../..;
+    fileset = lib.fileset.unions [ ../../README.md ../../docs ../../assets ../../looprail ];
+  };
+  modRoot = "looprail";
+  # The same modules as the binary's, so the vendorHash is one.
+  inherit (package) goModules;
   buildPhase = ''
     runHook preBuild
+    go run ./cmd/looprail-gen -pages
     mkdir -p dist
     ${builtins.concatStringsSep "\n" (map buildTarget targets)}
     (cd dist && sha256sum looprail-* > SHA256SUMS)
@@ -20,7 +30,7 @@ package.overrideAttrs (_: {
   installPhase = ''
     mkdir -p "$out/guide"
     cp ${../../site/index.html} "$out/index.html"
-    cp ${../../docs/looprail.html} "$out/guide/index.html"
+    cp ../docs/looprail.html "$out/guide/index.html"
     cp ${./install.sh} "$out/install.sh"
     mv dist "$out/downloads"
   '';
