@@ -1,16 +1,17 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check lint test gen run demo diff task review worktree merge branch ticket issue pr ci wave parallel scope release"
+    opts="check auto-fix lint test gen run demo diff task review worktree merge branch ticket issue pr ci wave parallel scope release"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
       check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
+      auto-fix) opts="list all go nix go-format tidy generated nix-format" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
       demo) opts="home parallel foreach" ;;
       diff) opts="compute" ;;
-      task) opts="init failures blocked" ;;
+      task) opts="init failures broken blocked" ;;
       review) opts="findings followup" ;;
       worktree) opts="add remove" ;;
       merge) opts="main broken commit early settle" ;;
@@ -40,7 +41,8 @@ _looprail_dev() {
       "task init") opts="--feedback" ;;
       "task failures") opts="--exit-code --report" ;;
       "diff compute") opts="--fetch" ;;
-      "review findings") opts="--clear --exit-code --json" ;;
+      "review findings") opts="--clear --exit-code --json --task" ;;
+      "task broken") opts="--task" ;;
       "worktree add") opts="--base" ;;
       "merge main") opts="--task" ;;
       "merge broken") opts="true false --task" ;;

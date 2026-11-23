@@ -10,14 +10,24 @@ Enter `nix develop`, then run:
 What runs them:
 
 - The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
-- CI runs every check, the lint and the tests on `main`.
+- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a file, which also covers stale generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
 Checks change nothing. To fix what they find (review the result yourself):
 
-- `looprail-dev lint all` fixes formatting.
-- `looprail-dev gen` regenerates the generated docs and schema.
-- `go mod tidy`, from `looprail/`, fixes dependency files.
+- `looprail-dev auto-fix all` runs every fixer of the auto-fix registry, in `nix/dev/looprail-dev/autofix.nu`. Each rewrites files so the check it names passes:
+
+  | Fixer        | Runs                                | Group | Check it fixes |
+  | ------------ | ----------------------------------- | ----- | -------------- |
+  | `go-format`  | `gofmt -w .` in `looprail/`         | `go`  | `go-format`    |
+  | `tidy`       | `go mod tidy` in `looprail/`        | `go`  | `tidy`         |
+  | `generated`  | `looprail-dev gen`                  | `go`  | `generated`    |
+  | `nix-format` | `nixpkgs-fmt` on the Nix files      | `nix` | `nix-format`   |
+
+  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it. The looprails run the auto-fixes before the checks, so formatting, `go.mod` and generated files never cost an agent a round.
+- `looprail-dev lint all` runs the formatters, then `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
+
+A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
 | Name          | What runs                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |

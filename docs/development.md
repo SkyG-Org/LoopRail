@@ -6,7 +6,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 `nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
 
-- `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `lint`, `test`, `gen`, `run` and `demo`.
+- `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
 - It also holds every command a looprail's shell steps run. The steps call nothing else.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
 - Looprails run inside `nix develop`.
