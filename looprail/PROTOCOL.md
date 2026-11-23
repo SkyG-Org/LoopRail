@@ -179,7 +179,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `input` | string | One line on what the step is given. |
 | `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
 | `loops` | integer | How many times the step has run, counting the one in flight. |
-| `model` | string | The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
+| `model` | string | The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
 | `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |
@@ -187,7 +187,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `run_changes.added` | integer | Lines the run's edits added so far. |
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
 | `run_changes.removed` | integer | Lines the run's edits removed so far. |
-| `session` | string | Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first. |
+| `session` | string | Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, the live row hit a usage limit, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first. |
 | `started_at` | string | When the step started, RFC 3339. |
 | `status` | string | The step's status: pending, running, passed, failed or skipped. |
 | `step` | string | The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step. |
