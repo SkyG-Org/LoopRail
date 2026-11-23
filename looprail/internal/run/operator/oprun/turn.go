@@ -375,6 +375,8 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 			text += " Issues: " + strings.Join(e.Note.Issues, "; ")
 		}
 		return engine.OperatorEvent{Kind: engine.OperatorNote, Step: e.Note.Step, Text: hide(text)}, true
+	case operator.EntryTitle:
+		return engine.OperatorEvent{Kind: engine.OperatorTitle, Text: operator.CleanTitle(hide(e.Title.Text))}, true
 	case operator.EntryScriptWritten:
 		return engine.OperatorEvent{Kind: engine.OperatorScript, Step: t.j.step, Item: t.j.item, Text: "wrote script " + e.Script.Name}, true
 	case operator.EntryScriptRun:

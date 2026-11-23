@@ -1,12 +1,13 @@
 // live.js is the core of the live V2 page: it follows the run's events from
-// events, beside the page, holds the run's state, paints the run bar and
-// the run folder, and posts answers to answer and a person's pause, resume
+// events, beside the page, holds the run's state, paints the run bar, the
+// run's title and the run folder, and posts answers to answer and a person's pause, resume
 // or kill to control. It posts a question to the run's operator to ask
 // and a Self-reflect to reflect, and reads the operator's whole note on a
 // step from note. It paints no node, row, request or card: the other live scripts do, through window.looprailLive,
 // which is defined as this file is read, so they can register at once.
 //
-//   run()                 The run view: state, loop, dir, checkpoint, exit,
+//   run()                 The run view: state, loop, title (the run's title
+//                         its operator set), dir, checkpoint, exit,
 //                         verdict, resume, changes, inputs, pause (pausing
 //                         or paused while a person has the run paused),
 //                         controls (whether the page may pause, resume and
@@ -320,7 +321,14 @@
     return elapsed(from, over ? Math.max(from, to) : null);
   }
 
+  // paintWhere shows the run folder and checkpoint in the header, and the
+  // run's title, once its operator set one, above the looprail's name.
   function paintWhere() {
+    document.querySelectorAll('.runtitle').forEach(function (e) {
+      e.textContent = run.title || '';
+      e.toggleAttribute('hidden', !run.title);
+      e.parentElement.classList.toggle('titled', !!run.title);
+    });
     document.querySelectorAll('.rundir').forEach(function (e) { e.textContent = run.dir || ''; e.parentElement.hidden = !run.dir; });
     document.querySelectorAll('.runcheckpoint').forEach(function (e) { e.textContent = run.checkpoint || ''; e.parentElement.hidden = !run.checkpoint; });
   }

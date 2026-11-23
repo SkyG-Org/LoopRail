@@ -20,6 +20,7 @@ const Dir = "operator"
 const (
 	notesFile      = "notes.md"
 	reflectionFile = "reflection.md"
+	titleFile      = "title.txt"
 	answersDir     = "answers"
 	proposalsDir   = "proposals"
 	scriptsDir     = "scripts"
@@ -39,8 +40,8 @@ type Folder struct {
 
 // HideWith has the folder hide what it writes with hide: the run's
 // secrets, as LRP-0025's D12 has them hidden from everything the run
-// writes. It covers notes.md, the answers, reflection.md, the proposals
-// and the journal entries.
+// writes. It covers notes.md, title.txt, the answers, reflection.md, the
+// proposals and the journal entries.
 func (f *Folder) HideWith(hide func(string) string) { f.hide = hide }
 
 // hidden is s with the folder's secrets hidden.
@@ -87,6 +88,9 @@ func (f *Folder) Path(rel string) (string, error) {
 
 // NotesPath is the path of notes.md.
 func (f *Folder) NotesPath() string { return filepath.Join(f.root, notesFile) }
+
+// TitlePath is the path of title.txt.
+func (f *Folder) TitlePath() string { return filepath.Join(f.root, titleFile) }
 
 // ReflectionPath is the path of reflection.md.
 func (f *Folder) ReflectionPath() string { return filepath.Join(f.root, reflectionFile) }

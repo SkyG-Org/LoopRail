@@ -13,8 +13,12 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// Format writes a record as the step list looprail status prints.
+// Format writes a record as the step list looprail status prints, under
+// the run's title when its operator set one.
 func Format(w io.Writer, st State) {
+	if op := st.Operator; op != nil && op.Title != "" {
+		fmt.Fprintf(w, "%s\n", op.Title)
+	}
 	switch {
 	case st.Exit != nil:
 		fmt.Fprintf(w, "%s: finished, exit %d\n", st.Looprail, *st.Exit)
