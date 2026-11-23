@@ -1,4 +1,4 @@
-Write the release notes for LoopRails, for everything on main since `{{ steps.check.outputs.base }}` (the last looprail release is `{{ steps.check.outputs.previous }}`). You are a step of a looprail: change no file, commit nothing, start no looprail and file no ticket.
+Write the release notes for LoopRails, for everything on main since `{{ steps.check.outputs.base }}` (the last looprail release is `{{ steps.check.outputs.previous }}`). Load `.agents/skills/review-persona/SKILL.md` before anything else, and follow it. Change no file.
 
 - Read what changed with `git log --first-parent {{ steps.check.outputs.base }}..HEAD` and `git diff {{ steps.check.outputs.base }} HEAD -- {{ steps.check.outputs.paths }}`.
 - Find the pull requests the merges came from, and the issues they close, with `gh pr list --state merged --search <sha>` and `gh pr view <n> --json title,body,closingIssuesReferences`. Get the repo with `gh repo view --json nameWithOwner`.

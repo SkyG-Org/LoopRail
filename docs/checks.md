@@ -7,6 +7,12 @@ Enter `nix develop`, then run:
 - `looprail-dev check <name>` for one check.
 - `looprail-dev check all` for all of them. It reports every failure.
 
+What runs them:
+
+- The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
+- CI runs every check, the lint and the tests on `main`.
+- An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
+
 Checks change nothing. To fix what they find (review the result yourself):
 
 - `looprail-dev lint all` fixes formatting.
@@ -48,7 +54,7 @@ These checks catch regressions. They do not:
 
 Keep the rules in the testing skill.
 
-`looprail-dev test affected`, which you also run before you finish, can include external integration tests.
+`looprail-dev test affected` can include external integration tests.
 
 ## Harness contract tests
 

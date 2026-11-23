@@ -91,6 +91,6 @@ looprail-dev <use> --help
 - `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/internal/cli/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns. `foreach` runs a dummy rollout of shell and shell-gate steps that shows for_each in every shape, with looprail steps three levels deep and a probe that loops back once, and costs no agent turns.
 - `test` and `gen` are in the `looprail-testing` and `looprail-codegen` skills.
 
-Before you finish: `looprail-dev lint all`, `looprail-dev gen --check`, then the test mode the `looprail-testing` skill picks for the change.
+After a change to `nix/dev/looprail-dev/*.nu`, re-enter `nix develop`: "Environment" in `docs/development.md` says why.
 
 If you add or rename a mode or flag in `nix/dev/looprail-dev/`, update the completions in `nix/dev/completions/` and this file.

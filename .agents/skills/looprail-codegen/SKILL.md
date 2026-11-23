@@ -7,8 +7,7 @@ description: Use when a change to the Looprail repo touches the looprail file fo
 
 1. Read "Generated files" in `docs/development.md`. It says which source each generated file comes from, how the spec's pages are laid out, and what a new load check needs.
 2. Change the source, never the output.
-3. Run `looprail-dev gen`, and commit what it rewrites.
-4. Run `looprail-dev gen --check` before you push.
+3. Run `looprail-dev gen`, and keep what it rewrites in the same change.
 
 The telemetry events, their fields and the error classes are a generated table too, in `docs/telemetry.md`: change the structs and `desc` tags in `internal/telemetry/events.go`.
 
