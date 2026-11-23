@@ -333,8 +333,8 @@ func TestV2LineReturnPaths(t *testing.T) {
 // virtual time budget, which a loaded machine, running every package's
 // tests at once, can take well over that budget in wall time to spend. A
 // browser that prints the whole page and then hangs on exit is stopped and
-// judged by its page, as awaitDump says.
-func browse(t *testing.T, browser, profile, size, url string) {
+// judged by its page, as awaitDump says. flags go to the browser as well.
+func browse(t *testing.T, browser, profile, size, url string, flags ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -344,7 +344,8 @@ func browse(t *testing.T, browser, profile, size, url string) {
 	// extensions a machine's policy forces into every profile, whose
 	// background pages can keep the browser busy past the timeout.
 	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--disable-extensions",
-		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=20000", "--dump-dom", url}
+		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=20000"}
+	args = append(append(args, flags...), "--dump-dom", url)
 	cmd := exec.Command(browser, args...)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") })
 	// Its own process group, so stopping the browser stops its helpers too.
