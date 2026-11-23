@@ -8,11 +8,16 @@ import (
 	"testing"
 )
 
+// The committed generated files are current. The guide, docs/looprail.html,
+// is not committed, so it is not among them.
 func TestGeneratedGuideIsCurrent(t *testing.T) {
 	t.Chdir("../../..")
 	files, err := Files()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := files[pageFile]; ok {
+		t.Errorf("Files holds %s, which is not committed", pageFile)
 	}
 	for path, want := range files {
 		got, err := os.ReadFile(path)
@@ -63,11 +68,11 @@ func TestShowFilesCopiesEachFileIn(t *testing.T) {
 
 func TestThePageSplitsTheGuideFromTheSpec(t *testing.T) {
 	t.Chdir("../../..")
-	files, err := Files()
+	b, err := Page()
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := string(files[pageFile])
+	page := string(b)
 	guide, specPart, ok := strings.Cut(page, `<p class="part">Specification</p>`)
 	if !ok || !strings.Contains(guide, `<p class="part">User guide</p>`) {
 		t.Fatal("the contents have no User guide and Specification parts")

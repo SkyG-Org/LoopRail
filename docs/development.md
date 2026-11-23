@@ -108,13 +108,13 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
 | The marked tables of `docs/telemetry.md` | The event structs, `Envelope` and `ErrorClasses` in `internal/telemetry/events.go` |
 | The marked copies in `README.md` and `docs/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
-| `docs/looprail.html` | The user docs, the diagrams in `assets/diagrams/` and the files above, laid out by `internal/docgen/guidedoc` and drawn by `lrinfo`, which renders their Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. `looprail-dev gen pages` writes only this page |
+| `docs/looprail.html` | The user docs, the diagrams in `assets/diagrams/` and the files above, laid out by `internal/docgen/guidedoc` and drawn by `lrinfo`, which renders their Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. `looprail-dev gen pages` writes only this page. Git ignores it, and the site's build, `nix build .#looprail-site`, generates it again, as [The website](site.md) says |
 
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
-- Run `looprail-dev gen pages --watch` to build `docs/looprail.html` and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
+- Run `looprail-dev gen pages --watch` to build `docs/looprail.html` locally and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one.
 - The generator writes every page of `docs/spec/` and removes one it no longer writes. Add a new page to Git, and commit a removed one.
-- `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when a file is stale. The first also fails on a missing or extra page of `docs/spec/`.
+- `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when a committed file is stale. They never read `docs/looprail.html`: the tests of the page build it in memory. The first also fails on a missing or extra page of `docs/spec/`.
 
 The spec's pages:
 
