@@ -140,6 +140,7 @@ Update the matching doc in the same change.
 | What a run shows or how it is answered | [Running a looprail](running.md) |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](run-folder.md) |
 | Install or upgrade | [Installing looprail](looprail-install.md) |
+| A harness or provider looprail knows | [Setting up agents](agent-setup.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
 | A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in the `direct-persona` skill when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
