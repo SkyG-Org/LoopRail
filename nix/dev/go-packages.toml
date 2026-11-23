@@ -58,7 +58,7 @@ shell = [{
 }]
 web = [
   {
-    run = "^TestV2",
+    run = "^(TestV2|TestSite)",
     packages = ["./internal/front/render"]
   },
   {
@@ -86,3 +86,7 @@ web = [
 "README.md" = ["looprail/internal/docgen/guidedoc"]
 "assets/looprails.svg" = ["looprail/internal/docgen/guidedoc"]
 "assets/diagrams/" = ["looprail/internal/docgen/guidedoc"]
+"site/" = ["looprail/internal/front/render"]
+"docs/looprail.html" = ["looprail/internal/front/render"]
+"nix/packages/install.sh" = ["looprail/internal/front/render"]
+"nix/packages/release-targets.json" = ["looprail/internal/front/render"]

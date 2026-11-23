@@ -1,0 +1,87 @@
+name: site
+
+# Checks the landing page, site/index.html, on a pull request that touches it
+# or the look it copies, on main, and by hand: the HTML validates, and
+# screenshots at 1200 and 375 px, light and dark, are kept as an artifact so a
+# palette or layout change can be seen on the pull request. The page's own
+# behaviour is TestSite* in the web check. docs/site.md describes it.
+on:
+  pull_request:
+    paths:
+      - site/**
+      - docs/looprail.html
+      - looprail/internal/front/render/v2/**
+      - nix/packages/looprail-site.nix
+      - .github/workflows/site.yml
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/looprail.html
+      - looprail/internal/front/render/v2/**
+      - nix/packages/looprail-site.nix
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+# The runners start under steam-run, which exports LD_PRELOAD (extest, 32-bit).
+env:
+  LD_PRELOAD: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: HTML validity and screenshots
+    runs-on: [self-hosted, nixos]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      # vnu's CSS checker takes a var() inside color-mix() for a bad colour;
+      # the filter drops only that message.
+      - name: The HTML validates
+        run: >-
+          nix shell --inputs-from . nixpkgs#validator-nu --command
+          vnu --Werror
+          --filterpattern 'CSS: “[a-z-]+”: “var\(--[a-z-]+(, var\(--[a-z-]+\))?\)” is not a “color” value\.'
+          site/index.html
+      # A headless window is never narrower than 500 px, so the phone's
+      # width is a frame of 375 px in a 500 px window.
+      - name: Screenshots
+        run: |
+          mkdir -p shots
+          cp site/index.html shots/index.html
+          shot() {
+            name=$1 width=$2 height=$3
+            shift 3
+            url="file://$PWD/shots/index.html" window="$width,$height"
+            if [ "$width" -lt 500 ]; then
+              printf '<!DOCTYPE html><html><head><style>html, body { margin: 0 } iframe { border: 0; display: block }</style></head><body><iframe src="index.html" width="%s" height="%s"></iframe></body></html>' \
+                "$width" "$height" > "shots/frame-$name.html"
+              url="file://$PWD/shots/frame-$name.html" window="500,$height"
+            fi
+            nix develop --command env -u LD_LIBRARY_PATH timeout 120 chromium --headless=new --no-sandbox --no-zygote \
+              --disable-gpu --disable-dev-shm-usage --disable-extensions --hide-scrollbars --allow-file-access-from-files \
+              --user-data-dir="$RUNNER_TEMP/profile-$name" --virtual-time-budget=6000 --window-size="$window" "$@" \
+              --screenshot="$PWD/shots/$name.png" "$url"
+          }
+          shot 1200-light 1200 900
+          shot 1200-dark 1200 900 --force-dark-mode
+          shot 1200-light-page 1200 5600
+          shot 1200-dark-page 1200 5600 --force-dark-mode
+          shot 375-light 375 812
+          shot 375-dark 375 812 --force-dark-mode
+          shot 375-light-page 375 9800
+          shot 375-dark-page 375 9800 --force-dark-mode
+          ls -l shots/*.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site-screenshots
+          path: shots/*.png
+          if-no-files-found: error
