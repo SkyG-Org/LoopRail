@@ -84,6 +84,10 @@ type Web struct {
 	// reflect. runNote is its latest note on the run, whole.
 	handle  operator.Handle
 	runNote string
+	// work is what the operator does now, and turns the turns of it that
+	// ended, oldest first.
+	work  opWorkView
+	turns []operator.TurnRecord
 	// watching counts the pages following the events, and heard says some
 	// page was following when the run ended.
 	watching int
@@ -155,6 +159,8 @@ type operatorView struct {
 	Ask bool `json:"ask,omitempty"`
 	// Reflecting says a reflection runs.
 	Reflecting bool `json:"reflecting,omitempty"`
+	// Stop says the page may stop the operator's turns.
+	Stop bool `json:"stop,omitempty"`
 }
 
 type attemptView struct {

@@ -42,6 +42,9 @@ type Config struct {
 	File *spec.File
 	// Emit records each thing the operator does.
 	Emit func(engine.OperatorEvent)
+	// Watch, when set, hears the operator at work: its turns, their lines
+	// and the queue behind them. New hands it the turns the folder holds.
+	Watch operator.Watcher
 	// Slots holds a slot of LimitKey while a turn runs. Nil holds none.
 	Slots *engine.Slots
 	// Self is the command that starts looprail, for the tool server.
@@ -100,6 +103,8 @@ type Operator struct {
 	investigated map[string]bool
 	timers       map[string]*time.Timer
 	cur          *turnState
+	// seq numbers the jobs, for their ids.
+	seq int
 }
 
 // New makes the operator of a live run and starts it: its session starts
@@ -116,6 +121,13 @@ func New(cfg Config) (*Operator, error) {
 	}
 	o.ctx, o.cancel = context.WithCancel(context.Background())
 	o.done, o.wake = make(chan struct{}), make(chan struct{}, 1)
+	if cfg.Watch != nil {
+		if turns, err := o.folder.Turns(); err == nil {
+			for _, r := range turns {
+				cfg.Watch.OperatorTurn(r)
+			}
+		}
+	}
 	o.enqueue(&job{kind: operator.TurnNote, prompt: runStartedPrompt(), limit: o.noteLimit})
 	go o.work()
 	return o, nil
@@ -181,10 +193,15 @@ func newOperator(cfg Config) (*Operator, error) {
 
 // job is one turn waiting to be taken. done, when set, hears its result.
 type job struct {
+	// id names the job while it waits and runs, queued says since when.
+	id     string
+	queued time.Time
 	kind   operator.TurnKind
 	prompt string
 	step   string
 	item   *int
+	// ask is a person's question, for an answer.
+	ask    string
 	limit  time.Duration
 	tokens int
 	// ctx, when set, is the caller's: the turn ends when it does.
@@ -201,9 +218,18 @@ func (j *job) finish(r turnResult) {
 	}
 }
 
-// errStopped is what a job hears once the operator stopped without taking
-// it.
-var errStopped = errors.New("the operator stopped")
+// record is what j is for, as a front end shows it before it starts.
+func (j *job) record() operator.TurnRecord {
+	return operator.TurnRecord{ID: j.id, Kind: j.kind, Step: j.step, Item: j.item, Ask: j.ask, Queued: j.queued}
+}
+
+var (
+	// errStopped is what a job hears once the operator stopped without
+	// taking it.
+	errStopped = errors.New("the operator stopped")
+	// errStoppedByYou ends a turn a person stopped.
+	errStoppedByYou = errors.New("stopped by you")
+)
 
 func (o *Operator) work() {
 	defer close(o.done)
@@ -219,11 +245,14 @@ func (o *Operator) work() {
 		}
 		res := o.take(o.ctx, j)
 		if res.err != nil && o.ctx.Err() == nil {
+			o.closeTurn(j, res)
 			j.finish(res)
 			o.fail(res.err)
 			return
 		}
-		j.finish(o.settle(j, res))
+		res = o.settle(j, res)
+		o.closeTurn(j, res)
+		j.finish(res)
 	}
 }
 
@@ -236,6 +265,7 @@ func (o *Operator) next() *job {
 		o.mu.Unlock()
 		if j != nil {
 			if j.ctx != nil && j.ctx.Err() != nil {
+				o.dropped(j, operator.OutcomeCancelled)
 				j.finish(turnResult{cancelled: true})
 				continue
 			}
@@ -262,6 +292,7 @@ func (o *Operator) pop() *job {
 	}
 	j := o.queue[i]
 	o.queue = append(o.queue[:i], o.queue[i+1:]...)
+	o.publish()
 	return j
 }
 
@@ -272,12 +303,79 @@ func (o *Operator) enqueue(j *job) bool {
 	if o.state != live {
 		return false
 	}
+	o.push(j)
+	return true
+}
+
+// push gives j its id, queues it and wakes the worker. o.mu must be held.
+func (o *Operator) push(j *job) {
+	o.name(j)
 	o.queue = append(o.queue, j)
+	o.publish()
 	select {
 	case o.wake <- struct{}{}:
 	default:
 	}
-	return true
+}
+
+// name gives j its id and the time it was queued. o.mu must be held.
+func (o *Operator) name(j *job) {
+	o.seq++
+	j.id, j.queued = "t"+strconv.Itoa(o.seq), time.Now().UTC()
+}
+
+// publish hands the watcher the current turn and the queue. o.mu must be
+// held, so it hears each change in order.
+func (o *Operator) publish() {
+	if o.cfg.Watch == nil {
+		return
+	}
+	var w operator.Work
+	if o.cur != nil {
+		r := o.cur.rec
+		w.Current = &r
+	}
+	for _, j := range o.queue {
+		w.Queue = append(w.Queue, j.record())
+	}
+	o.cfg.Watch.OperatorWork(w)
+}
+
+// Stop ends the turn id while it runs, or drops it from the queue. The
+// operator goes on with its next turn.
+func (o *Operator) Stop(id string) error {
+	o.mu.Lock()
+	if t := o.cur; t != nil && t.rec.ID == id {
+		o.mu.Unlock()
+		t.cancel(errStoppedByYou)
+		return nil
+	}
+	i := slices.IndexFunc(o.queue, func(j *job) bool { return j.id == id })
+	if i < 0 {
+		o.mu.Unlock()
+		return operator.ErrNoSuchTurn
+	}
+	j := o.queue[i]
+	o.queue = slices.Delete(o.queue, i, i+1)
+	o.publish()
+	o.mu.Unlock()
+	o.dropped(j, operator.OutcomeStopped)
+	j.finish(turnResult{stopped: true})
+	return nil
+}
+
+// dropped tells the watcher of a job that left the queue without a turn.
+func (o *Operator) dropped(j *job, outcome string) {
+	if o.cfg.Watch == nil {
+		return
+	}
+	r := j.record()
+	now := time.Now().UTC()
+	r.Ended, r.Outcome = &now, outcome
+	if j.kind == operator.TurnInvestigation && outcome == operator.OutcomeStopped {
+		r.Verdict = engine.VerdictStopped
+	}
+	o.cfg.Watch.OperatorTurn(r)
 }
 
 // submit queues j and waits for its result, or for ctx.
@@ -306,6 +404,7 @@ func (o *Operator) fail(err error) {
 	left := o.queue
 	o.queue = nil
 	o.stopTimers()
+	o.publish()
 	o.mu.Unlock()
 	o.emit(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: err.Error()})
 	for _, j := range left {
@@ -348,6 +447,7 @@ func (o *Operator) End(ctx context.Context, code int) {
 	o.stopTimers()
 	left := o.queue
 	o.queue = nil
+	o.publish()
 	o.mu.Unlock()
 	for _, j := range left {
 		j.finish(turnResult{err: errStopped})
@@ -377,6 +477,11 @@ func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.
 	}
 	res, err := o.submit(ctx, &job{kind: operator.TurnInvestigation, prompt: investigationPrompt(q, o.tokenCap),
 		step: q.Step, item: q.Item, limit: o.turnLimit, tokens: o.tokenCap, q: &q})
+	if res.stopped {
+		o.emit(engine.OperatorEvent{Kind: engine.OperatorInvestigation, Step: q.Step, Item: q.Item, Verdict: engine.VerdictStopped,
+			Text: "stopped by a person", Tokens: &res.tokens, Seconds: res.seconds})
+		return &engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}, nil
+	}
 	if err != nil || res.cancelled {
 		return nil, nil
 	}
@@ -432,11 +537,7 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	default:
 		return
 	}
-	o.queue = append(o.queue, &job{kind: operator.TurnNote, prompt: prompt, step: ev.Step, limit: o.noteLimit})
-	select {
-	case o.wake <- struct{}{}:
-	default:
-	}
+	o.push(&job{kind: operator.TurnNote, prompt: prompt, step: ev.Step, limit: o.noteLimit})
 }
 
 // Live hears what a running unit does, which resets its stuck timer.
@@ -472,11 +573,7 @@ func (o *Operator) stuck(key, step string) {
 			return
 		}
 	}
-	o.queue = append(o.queue, &job{kind: operator.TurnStuckCheck, prompt: stuckPrompt(key, o.stuckAfter), step: step, limit: o.noteLimit, stuck: key})
-	select {
-	case o.wake <- struct{}{}:
-	default:
-	}
+	o.push(&job{kind: operator.TurnStuckCheck, prompt: stuckPrompt(key, o.stuckAfter), step: step, limit: o.noteLimit, stuck: key})
 }
 
 // stopTimers stops every stuck timer. o.mu must be held.
@@ -492,7 +589,7 @@ var errLive = errors.New("the run is still going: a reflection is made once it e
 // Ask puts a person's question to the operator, and writes the answer to
 // the next answers/<n>.md.
 func (o *Operator) Ask(ctx context.Context, question string) (string, string, error) {
-	res, err := o.handleTurn(ctx, &job{kind: operator.TurnAnswer, prompt: questionPrompt(question), limit: o.turnLimit})
+	res, err := o.handleTurn(ctx, &job{kind: operator.TurnAnswer, prompt: questionPrompt(question), limit: o.turnLimit, ask: question})
 	if err != nil {
 		return "", "", err
 	}
@@ -541,10 +638,12 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 	switch st {
 	case live:
 		res, err := o.submit(ctx, j)
-		if err != nil {
+		switch {
+		case err != nil:
 			return res, err
-		}
-		if res.cancelled {
+		case res.stopped:
+			return res, errStoppedByYou
+		case res.cancelled:
 			return res, ctx.Err()
 		}
 		return res, nil
@@ -562,11 +661,20 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 		return turnResult{}, fmt.Errorf("starting the operator: %w", err)
 	}
 	defer o.closeSession()
+	o.mu.Lock()
+	o.name(j)
+	o.mu.Unlock()
 	res := o.take(ctx, j)
 	if res.err != nil {
+		o.closeTurn(j, res)
 		return res, res.err
 	}
-	return o.settle(j, res), nil
+	res = o.settle(j, res)
+	o.closeTurn(j, res)
+	if res.stopped {
+		return res, errStoppedByYou
+	}
+	return res, nil
 }
 
 // turnLock is the file of the operator folder an offline turn holds, so the

@@ -109,13 +109,17 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | ---- | -------- | ------------------ | --------------- |
 | The run's title | In the title line, before the file. | Above the looprail's name, in large text, with the name kept under it. | Above the run's name in `looprail status`, and in `get_looprail_status`'s first line, as `Run <id> (<looprail>): <title> is running`. |
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
-| The response to a failure | Under the question, above the choices. | A panel under the question. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
+| Its work while it investigates a failure | Nothing until the response. | One line on the question's card and modal: what it does now, its time, `watch` and `✕ stop`, with its last lines on hover. | Nothing until the response. |
+| The response to a failure | Under the question, above the choices. | A panel under the question, in place of that line, with "How the operator got there" folded under it. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
 | The `fix` choice | Type `fix`, or `fix:` and the text to run instead. Ctrl+E puts the proposed command or brief in the input to edit. | A Fix button, with the command or brief in a field you can edit. | Answer `fix`, with text to edit it, through `looprail answer` or `provide_looprail_input`. |
-| Asking it | `?`, then the question. | A box in the operator's panel. | `looprail ask`, MCP `ask_operator`. |
-| Self-reflect | `r` once the run ended. | An action once the run ended. | `looprail reflect`, MCP `reflect`. |
+| Asking it | `?`, then the question. | The box in the Ask Operator view, with a status line until the answer, then the answer under Past questions. | `looprail ask`, MCP `ask_operator`. |
+| Self-reflect | `r` once the run ended. | An action in the Ask Operator view once the run ended, with a status line until the reflection. | `looprail reflect`, MCP `reflect`. |
+| What it does now | Nothing. | The Ask Operator view: its current turn with its live trail, its queue, and its past turns. | Nothing: the live trail is not on `--std` or MCP. |
+| Stopping a turn | Nothing. | `✕ stop` on the turn, running or queued. | Nothing. |
 
 - With no terminal, a line that starts with `?` is a question to the operator and never an answer.
-- `status --web` shows the title, the notes, the operator's state and its responses, and offers no ask and no Self-reflect.
+- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.
+- A stopped turn ends there and the operator takes its next one. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - On `--std` the operator's work is `operator` events, and [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
 
 ## Its budget and its slot
@@ -150,12 +154,12 @@ The goal the operator is measured on is the time from a failure question being p
 | `to_moving_seconds` | From the failure to the run moving again, a fix step included. |
 | `answer`, `recommended` | The choice a person gave, and the one the operator recommended, empty when it recommended none. |
 | `matched` | Whether the two are the same. |
-| `verdict` | How the investigation ended: `answer` or `give_up`. Empty with no operator. |
+| `verdict` | How the investigation ended: `answer`, `give_up`, or `stopped` when a person stopped it. Empty with no operator. |
 | `fixed` | Whether a fix step ran for the failure. |
 
 - [The logs](run-folder.md#the-logs) lay out the records and their other keys.
 - To compare, run the same looprail with the operator off, with `enabled = false`, and on, then compare each run's `to_moving_seconds`.
-- A `give_up` verdict is not a resolved failure, and `matched` says how often a person took the operator's advice.
+- A `give_up` or `stopped` verdict is not a resolved failure, and `matched` says how often a person took the operator's advice.
 
 ```sh
 cat <run folder>/logs/*/looprail/*.jsonl \

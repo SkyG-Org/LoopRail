@@ -92,7 +92,8 @@ func (w *Web) SetOperator(h operator.Handle) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.handle = h
-	w.operator().Ask = h != nil
+	_, stops := h.(operator.Stopper)
+	w.operator().Ask, w.operator().Stop = h != nil, stops
 	w.broadcast(message{Type: "run", Run: &w.run})
 }
 
