@@ -1,28 +1,22 @@
-# Formatting, vet and staticcheck.
+# Formatting, vet and staticcheck, for people at work in the checkout.
 use shared.nu *
+use autofix.nu [fixers]
+
+# The auto-fix registry's formatter of NAME as a lint step.
+def formatter [name: string] {
+  let fixer = fixers | get $name
+  { name: $name, run: { do $fixer.run (root) } }
+}
 
 def go-lint-steps [] {
   [
-    { name: "gofmt -w", run: { cd (go-dir); ^gofmt -w . } }
+    (formatter go-format)
     { name: "go vet", run: { cd (go-dir); ^go vet ./... } }
     { name: "staticcheck", run: { cd (go-dir); ^staticcheck ./... } }
   ]
 }
 
-def nix-lint-steps [] {
-  [
-    {
-      name: "nixpkgs-fmt"
-      run: {
-        cd (root)
-        let files = nix-files (root)
-        # With no file, nixpkgs-fmt formats stdin, so it never gets an empty
-        # list and its stdin is always empty.
-        if ($files | is-not-empty) { null | ^nixpkgs-fmt ...$files }
-      }
-    }
-  ]
-}
+def nix-lint-steps [] { [(formatter nix-format)] }
 
 def lint-steps [target: string] {
   match $target {
@@ -43,8 +37,10 @@ def lint-pattern [target: string] {
 
 # Fix and check formatting, vet and staticcheck. TARGET is go, nix or all.
 #
-# Formatters rewrite files in place. staticcheck and go vet have no fixer, so
-# they only report.
+# The formatters are the auto-fix registry's go-format and nix-format, which
+# rewrite files in place. go vet and staticcheck have no fixer, so they only
+# report. The looprails run `looprail-dev auto-fix` instead, and the vet and
+# staticcheck checks.
 export def "main lint" [
   target: string = "all" # go, nix or all
   --watch (-w) # rerun on every change
@@ -66,4 +62,3 @@ export def "main lint" [
     }
   }
 }
-

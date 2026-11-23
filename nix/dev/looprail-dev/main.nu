@@ -4,6 +4,7 @@
 # `looprail-dev worktree add`; shared.nu holds the helpers more than one needs.
 use check.nu *
 use lint.nu *
+use autofix.nu *
 use test.nu *
 use gen.nu *
 use run.nu *
