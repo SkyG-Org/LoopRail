@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -336,7 +337,14 @@ func TestV2LineReturnPaths(t *testing.T) {
 // judged by its page, as awaitDump says. flags go to the browser as well.
 func browse(t *testing.T, browser, profile, size, url string, flags ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	browseWithin(t, 20*time.Second, browser, profile, size, url, flags...)
+}
+
+// browseWithin is browse with a virtual time budget of its own, for a page
+// whose checks need longer. The deadline grows with the budget.
+func browseWithin(t *testing.T, budget time.Duration, browser, profile, size, url string, flags ...string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), budget*9/2)
 	defer cancel()
 	// As in TestResponsiveRunNavigation: --no-zygote lets Chromium start on
 	// the CI runner, and nix develop's LD_LIBRARY_PATH points a system
@@ -344,7 +352,7 @@ func browse(t *testing.T, browser, profile, size, url string, flags ...string) {
 	// extensions a machine's policy forces into every profile, whose
 	// background pages can keep the browser busy past the timeout.
 	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--disable-extensions",
-		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=20000"}
+		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=" + strconv.FormatInt(budget.Milliseconds(), 10)}
 	args = append(append(args, flags...), "--dump-dom", url)
 	cmd := exec.Command(browser, args...)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") })
