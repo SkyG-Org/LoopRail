@@ -41,8 +41,8 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 | `wave-tickets.toml`  | Runs `single-ticket.toml` on each wave's open tickets at once, one wave after another.                           |
 | `plan-waves.toml`    | A Fable planner splits `task` or `issue` into tasks and waves. With `create_issue`, it files them.               |
 | `release.toml`       | On a clean main with gh logged in, builds and publishes the GitHub release `looprail-<version>`.                 |
-| `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Pushes it only with `push_remote`. |
-| `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews, then merges into main and pushes main. |
+| `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Then runs `verify.toml` on it (auto-fixes, every check and the tests, with `implement.toml` fixing what fails) and commits what that changed. Pushes it only with `push_remote`. |
+| `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews (`implement.toml` fixes the must_fix findings), then merges into main and pushes main. |
 | `single-ticket-wave.toml` | Takes one issue to a merged pull request through `wave-implement.toml`, pushing the branch as each wave lands. |
 | `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
 | `file-issue.toml`    | Files one issue: checks for open duplicates, rates effort and priority on Haiku, labels it and sets its issue fields. Every looprail that files an issue runs it. |
