@@ -126,12 +126,17 @@ func (w *watcher) changes(st rundir.State, act rundir.Activity, seen map[string]
 	return seen
 }
 
-// operatorChanges prints a line for each new note of the operator, and one
-// when it failed. Their keys in seen start with a byte no step name can.
+// operatorChanges prints a line for the run's title the operator set, one
+// for each new note of the operator, and one when it failed. Their keys in
+// seen start with a byte no step name can.
 func (w *watcher) operatorChanges(st rundir.State, now time.Time, seen map[string]string) {
 	op := st.Operator
 	if op == nil {
 		return
+	}
+	if op.Title != "" && seen["\x00title"] != op.Title {
+		seen["\x00title"] = op.Title
+		fmt.Fprintf(w.out, "%s  run  title: %s\n", now.Format(time.TimeOnly), op.Title)
 	}
 	// The run's own note goes under the empty name, which sorts first.
 	notes := maps.Clone(op.Notes)

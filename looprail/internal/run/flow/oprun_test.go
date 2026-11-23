@@ -672,6 +672,92 @@ run = ["true"]
 	}
 }
 
+// titleFront answers every question with stop and keeps what the operator
+// did.
+type titleFront struct {
+	childFront
+	ops []engine.OperatorEvent
+}
+
+func (f *titleFront) Operator(ev engine.OperatorEvent) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ops = append(f.ops, ev)
+}
+
+func (f *titleFront) titles() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, ev := range f.ops {
+		if ev.Kind == engine.OperatorTitle {
+			out = append(out, ev.Text)
+		}
+	}
+	return out
+}
+
+// TestTheOperatorTitlesTheRunAndAResumeKeepsIt has the operator set the
+// run's title in its first turn, which reads the run's inputs, then
+// continues the stopped run, whose title comes from the run folder before
+// the operator sets one again.
+func TestTheOperatorTitlesTheRunAndAResumeKeepsIt(t *testing.T) {
+	r := newOpRun(t)
+	const title = "Fix flaky V2 trail test"
+	r.play(acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{
+		r.journal("notes_title", operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: title}}),
+		r.note("", "The run started."),
+	}})
+	flag := filepath.Join(r.work, "failed-once")
+	f := r.file(fmt.Sprintf(`
+[operator]
+agent = { command = %%OPERATOR }
+
+[[step.ci]]
+kind = "shell"
+description = "Fails once."
+run = ["test -f %[1]s || { touch %[1]s; exit 3; }"]
+`, flag))
+	first := &titleFront{childFront: childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}}
+	if code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: first, Output: io.Discard}); err != nil || code == 0 {
+		t.Fatalf("the first run: exit %d, %v", code, err)
+	}
+	if got := first.titles(); !slices.Equal(got, []string{title}) {
+		t.Errorf("the first run's titles %q", got)
+	}
+	st, err := rundir.Read(r.dir)
+	if err != nil || st.Operator == nil || st.Operator.Title != title {
+		t.Errorf("state %+v %v", st.Operator, err)
+	}
+	prompt, _ := os.ReadFile(filepath.Join(r.dir, operator.Dir, "turns", "1", "prompt.md"))
+	for _, want := range []string{"run.inputs", "notes.title"} {
+		if !strings.Contains(string(prompt), want) {
+			t.Errorf("the run-started prompt does not name %s:\n%s", want, prompt)
+		}
+	}
+
+	// The fake harness journals only; the tool would also have written
+	// title.txt.
+	folder, err := operator.Open(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := folder.WriteTitle(title); err != nil {
+		t.Fatal(err)
+	}
+	r.play(acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{r.note("", "The run continued.")}})
+	again := &titleFront{childFront: childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}}
+	if code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Continue, Front: again, Output: io.Discard}); err != nil || code != 0 {
+		t.Fatalf("the continued run: exit %d, %v", code, err)
+	}
+	if got := again.titles(); !slices.Equal(got, []string{title}) {
+		t.Errorf("the continued run's titles %q", got)
+	}
+	if st, err := rundir.Read(r.dir); err != nil || st.Operator == nil || st.Operator.Title != title {
+		t.Errorf("the continued run's state %+v %v", st.Operator, err)
+	}
+}
+
 // watcher keeps what the operator's watcher heard: each work, each line
 // of each turn by its id, and each turn that ended.
 type watcher struct {

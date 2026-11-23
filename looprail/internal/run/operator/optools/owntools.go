@@ -21,6 +21,10 @@ type notesWriteIn struct {
 	Issues []string `json:"issues,omitempty" jsonschema:"The issues seen, one line each; none when there were none."`
 }
 
+type notesTitleIn struct {
+	Title string `json:"title" jsonschema:"A few words on what this run is doing, drawn from its inputs, on one line."`
+}
+
 type scriptWriteIn struct {
 	Name   string `json:"name" jsonschema:"The script's name: letters, digits, - and _, saved as operator/scripts/<name>.star."`
 	Source string `json:"source" jsonschema:"The Starlark source. It defines def main(input): and returns a JSON-shaped value; it sees only the language's built-ins, so no file, network or clock."`
@@ -37,6 +41,8 @@ func (s *Server) ownTools() []tool {
 			"The notes the operator wrote so far on the run and its steps, oldest first, a page at a time."},
 		{"notes.write", typed(s.notesWrite),
 			"Append a note to operator/notes.md: one short paragraph on a step, or on the run when no step is named, and the issues seen. Status shows it on the step's line."},
+		{"notes.title", typed(s.notesTitle),
+			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky V2 trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it."},
 		{"script.write", typed(s.scriptWrite),
 			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name. A script that is not valid is not saved: its problems come back with line and column."},
 		{"script.run", s.addScriptRun,
@@ -89,6 +95,28 @@ func (s *Server) notesWrite(_ context.Context, in notesWriteIn) (any, error) {
 		return nil, err
 	}
 	return done{Done: "the note was added", Path: "operator/notes.md"}, nil
+}
+
+type titleOut struct {
+	Title string `json:"title"`
+	Path  string `json:"path"`
+}
+
+func (s *Server) notesTitle(_ context.Context, in notesTitleIn) (any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, j, err := s.turn()
+	if err != nil {
+		return nil, err
+	}
+	title, err := s.folder.WriteTitle(in.Title)
+	if err != nil {
+		return nil, err
+	}
+	if err := j.Append(operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: title}}); err != nil {
+		return nil, err
+	}
+	return titleOut{Title: title, Path: "operator/title.txt"}, nil
 }
 
 type problem struct {

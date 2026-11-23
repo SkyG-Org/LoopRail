@@ -78,7 +78,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | ---- | -- |
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer` | What looprail asked, and what a human answered. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
-| `operator` | One thing the operator did. `data.event` is `started`, `note`, `investigation`, `script`, `proposal`, `gave_up`, `reflect`, `failed`, or `fix` for a fix step a person ran, with `edited` when they changed it. |
+| `operator` | One thing the operator did. `data.event` is `started`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect`, `failed`, or `fix` for a fix step a person ran, with `edited` when they changed it. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
 | `thought`, `message` | A piece of an agent's thinking or message. |
 | `call`, `result` | A call starting, and ending: an agent's tool, a shell command, an api request or an mcp tool. |
@@ -98,6 +98,7 @@ A run with an operator gives it `operator/`, the only place it writes, as [the s
 ```text
 operator/
   notes.md               a short note after each step, with the issues it saw
+  title.txt              the run's title, one line, replaced each time it is set
   reflection.md          the reflection on the run, once asked for
   answers/<n>.md         its answer to a person's question
   proposals/<n>.toml     a fix step it proposed
@@ -107,7 +108,7 @@ operator/
 ```
 
 - Every thing it does is also an `operator` record in the run's own log. Once the run ended, an answer or a reflection goes to the `operator` producer of the latest session, so the checkpoint, `runs resume` and the open questions stay as they were.
-- `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
+- `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, the run's `title`, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
 - `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died.
 
@@ -156,7 +157,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 | Call | Does |
 | ---- | ---- |
-| `status` | Prints the step list from `state.json`. |
+| `status` | Prints the step list from `state.json`, under the run's [title](operator.md#the-runs-title) once its operator set one. |
 | `status --json` | Prints the record and the checkpoint. |
 | `status --watch` | Follows the run from any terminal, for a harness such as Zed that shows no progress. It prints the log records too. |
 | `status --web` | Serves [the browser page](running.md#in-a-browser) for a run started elsewhere, such as through `looprail mcp`. |

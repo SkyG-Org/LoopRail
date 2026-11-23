@@ -12,6 +12,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -114,6 +115,30 @@ func TestANoteReachesAConnectedPageAndOneThatConnectsLater(t *testing.T) {
 	w.Operator(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: "the harness quit"})
 	if op := w.view().Operator; op == nil || op.Note != "The run started." || op.State != "failed" || op.Error != "the harness quit" {
 		t.Errorf("the run's operator is %+v", op)
+	}
+}
+
+func TestTheRunsTitleReachesThePage(t *testing.T) {
+	w := New("127.0.0.1:1", "test", nil)
+	page := &client{ch: make(chan []byte, 10)}
+	w.clients[page] = true
+	if b, _ := json.Marshal(w.view()); strings.Contains(string(b), `"title"`) {
+		t.Errorf("a run with no title sends one: %s", b)
+	}
+	w.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky V2 trail test"})
+	if m := next(t, page); m.Type != "run" || m.Run == nil || m.Run.Title != "Fix flaky V2 trail test" {
+		t.Fatalf("the page heard %+v", m)
+	}
+	if got := w.snapshot().Run.Title; got != "Fix flaky V2 trail test" {
+		t.Errorf("a page that connects later gets the title %q", got)
+	}
+	w.SetOperatorState(&rundir.OperatorState{State: rundir.OperatorRunning, Title: "Issue #123: named agents"})
+	if m := next(t, page); m.Run == nil || m.Run.Title != "Issue #123: named agents" {
+		t.Errorf("the record's title reached the page as %+v", m)
+	}
+	w.SetOperatorState(&rundir.OperatorState{State: rundir.OperatorRunning})
+	if got := w.view().Title; got != "Issue #123: named agents" {
+		t.Errorf("a record with no title dropped it: %q", got)
 	}
 }
 

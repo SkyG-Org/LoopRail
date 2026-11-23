@@ -16,6 +16,7 @@ type EntryKind string
 
 const (
 	EntryNote          EntryKind = "note"
+	EntryTitle         EntryKind = "title"
 	EntryScriptWritten EntryKind = "script_written"
 	EntryScriptRun     EntryKind = "script_run"
 	EntryAnswer        EntryKind = "answer"
@@ -25,6 +26,11 @@ const (
 	EntryLoopChange    EntryKind = "loop_change"
 	EntryResponse      EntryKind = "response"
 )
+
+// Title is the run's title the operator set, as title.txt holds it.
+type Title struct {
+	Text string `json:"text"`
+}
 
 // ScriptEffect names a script written, or the run of one.
 type ScriptEffect struct {
@@ -81,6 +87,7 @@ type Entry struct {
 	Kind       EntryKind       `json:"kind"`
 	Time       time.Time       `json:"time"`
 	Note       *Note           `json:"note,omitempty"`
+	Title      *Title          `json:"title,omitempty"`
 	Script     *ScriptEffect   `json:"script,omitempty"`
 	Answer     *Recommendation `json:"answer,omitempty"`
 	Proposal   *FixProposal    `json:"proposal,omitempty"`
@@ -93,6 +100,7 @@ type Entry struct {
 func (e Entry) check() error {
 	set := map[EntryKind]bool{
 		EntryNote:          e.Note != nil,
+		EntryTitle:         e.Title != nil,
 		EntryScriptWritten: e.Script != nil,
 		EntryScriptRun:     e.Script != nil,
 		EntryAnswer:        e.Answer != nil,
@@ -117,6 +125,9 @@ func (e Entry) Hidden(hide func(string) string) Entry {
 	if e.Note != nil {
 		n := e.Note.Hidden(hide)
 		e.Note = &n
+	}
+	if e.Title != nil {
+		e.Title = &Title{Text: hide(e.Title.Text)}
 	}
 	if e.Answer != nil {
 		a := *e.Answer

@@ -1185,6 +1185,7 @@ details.fields > summary:focus-visible {
 <li><a href="#what-the-operator-is">What the operator is</a></li>
 <li><a href="#turning-it-on">Turning it on</a></li>
 <li><a href="#what-it-does-on-each-event">What it does on each event</a></li>
+<li><a href="#the-runs-title">The run&#39;s title</a></li>
 <li><a href="#a-failure-from-question-to-fix-to-retry">A failure, from question to fix to retry</a>
 <ol class="sub">
 <li><a href="#running-a-fix">Running a fix</a></li>
@@ -2883,7 +2884,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <tbody>
 <tr>
 <td>The run starts</td>
-<td>Reads the file and the briefs, and writes a &quot;run started&quot; note.</td>
+<td>Reads the file, the briefs and the run's inputs, sets the <a href="#the-runs-title">run's title</a>, and writes a &quot;run started&quot; note.</td>
 </tr>
 <tr>
 <td>A step ends</td>
@@ -2911,9 +2912,21 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </tr>
 </tbody>
 </table></div>
-<p>The spec's <a href="#format-what-it-does-on-each-event">event table</a> is the source of this one.</p>
+<p>The spec's <a href="#format-what-it-does-on-each-event">event table</a> is the source of this one. The run's title is run behaviour beyond it, and changes no file.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#turning-it-on"><span>Previous</span>Turning it on</a><a class="next" href="#a-failure-from-question-to-fix-to-retry"><span>Next</span>A failure, from question to fix to retry</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#turning-it-on"><span>Previous</span>Turning it on</a><a class="next" href="#the-runs-title"><span>Next</span>The run&#39;s title</a></nav>
+</section>
+<section id="the-runs-title" data-title="The run&#39;s title">
+<h2>The run&#39;s title</h2>
+<p>On the run's start the operator gives the run a title of a few words, drawn from its inputs, that says what this run is doing, such as &quot;Fix flaky V2 trail test&quot; or &quot;Issue #123: named agents&quot;.</p>
+<ul>
+<li>It sets the title with the tool <code>notes.title</code>, which writes <code>operator/title.txt</code> and records an <code>operator</code> event of kind <code>title</code>. Setting it again replaces it.</li>
+<li>A title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and <code>{{ env.&lt;NAME&gt; }}</code> values hidden before it is cut.</li>
+<li>A <a href="#glossary-resume">resumed</a> run shows the title its folder holds until the operator sets a new one.</li>
+<li>With no operator, or before it sets a title, or when it failed, every front shows the run as it does without one.</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-it-does-on-each-event"><span>Previous</span>What it does on each event</a><a class="next" href="#a-failure-from-question-to-fix-to-retry"><span>Next</span>A failure, from question to fix to retry</a></nav>
 </section>
 <section id="a-failure-from-question-to-fix-to-retry" data-title="A failure, from question to fix to retry">
 <h2>A failure, from question to fix to retry</h2>
@@ -2955,7 +2968,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <li>The operator proposes one fix step per failure. A fix is proposed for the file only in a reflection.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-it-does-on-each-event"><span>Previous</span>What it does on each event</a><a class="next" href="#notes-and-stuck-checks"><span>Next</span>Notes and stuck checks</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-runs-title"><span>Previous</span>The run&#39;s title</a><a class="next" href="#notes-and-stuck-checks"><span>Next</span>Notes and stuck checks</a></nav>
 </section>
 <section id="notes-and-stuck-checks" data-title="Notes and stuck checks">
 <h2>Notes and stuck checks</h2>
@@ -3005,6 +3018,12 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>The run's title</td>
+<td>In the title line, before the file.</td>
+<td>Above the looprail's name, in large text, with the name kept under it.</td>
+<td>Above the run's name in <code>looprail status</code>, and in <code>get_looprail_status</code>'s first line, as <code>Run &lt;id&gt; (&lt;looprail&gt;): &lt;title&gt; is running</code>.</td>
+</tr>
 <tr>
 <td>A note on a step</td>
 <td>A line under the step.</td>
@@ -3057,7 +3076,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </table></div>
 <ul>
 <li>With no terminal, a line that starts with <code>?</code> is a question to the operator and never an answer.</li>
-<li><code>status --web</code> shows the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.</li>
+<li><code>status --web</code> shows the title, the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.</li>
 <li>A stopped turn ends there and the operator takes its next one. A stopped investigation leaves its failure question as it is with no operator, records an <code>operator.investigation</code> with the verdict <code>stopped</code>, and its <code>resolution</code> says so.</li>
 <li>On <code>--std</code> the operator's work is <code>operator</code> events, and <a href="#protocol">PROTOCOL.md</a> lists them.</li>
 </ul>
@@ -3097,13 +3116,13 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </section>
 <section id="what-it-can-read-and-write" data-title="What it can read and write">
 <h2>What it can read and write</h2>
-<p>It gets every tool, and a file cannot narrow the list. <a href="#format-operator-tools">The spec</a> lists them with what each returns.</p>
+<p>It gets every tool, and a file cannot narrow the list. <a href="#format-operator-tools">The spec</a> lists them with what each returns, and <code>notes.title</code> sets the <a href="#the-runs-title">run's title</a> beside them.</p>
 <ul>
 <li>It reads the run's state, events, logs, inputs, outputs and briefs, and the working folder. A result is a page, never a whole file.</li>
 <li>The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.</li>
-<li>It writes only inside <code>operator/</code>: its notes, scripts, proposals, answers and reflection.</li>
+<li>It writes only inside <code>operator/</code>: its notes, the run's title, scripts, proposals, answers and reflection.</li>
 <li>Its scripts run in a <a href="#format-analysis-in-a-sandbox">sandbox</a> with no file, network or clock, and only the data handed to it.</li>
-<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, proposals, answers and reflection.</li>
+<li><code>{{ env.&lt;NAME&gt; }}</code> values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers and reflection.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#its-budget-and-its-slot"><span>Previous</span>Its budget and its slot</a><a class="next" href="#measuring-time-to-resolution"><span>Next</span>Measuring time to resolution</a></nav>
@@ -3333,7 +3352,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </tr>
 <tr>
 <td><code>operator</code></td>
-<td>One thing the operator did. <code>data.event</code> is <code>started</code>, <code>note</code>, <code>investigation</code>, <code>script</code>, <code>proposal</code>, <code>gave_up</code>, <code>reflect</code>, <code>failed</code>, or <code>fix</code> for a fix step a person ran, with <code>edited</code> when they changed it.</td>
+<td>One thing the operator did. <code>data.event</code> is <code>started</code>, <code>note</code>, <code>title</code>, <code>investigation</code>, <code>script</code>, <code>proposal</code>, <code>gave_up</code>, <code>reflect</code>, <code>failed</code>, or <code>fix</code> for a fix step a person ran, with <code>edited</code> when they changed it.</td>
 </tr>
 <tr>
 <td><code>resolution</code></td>
@@ -3378,6 +3397,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <p>A run with an operator gives it <code>operator/</code>, the only place it writes, as <a href="#format-on-the-record">the spec</a> records it. <a href="#what-the-operator-is">The operator</a> says what each file is for.</p>
 <pre role="figure" aria-label="text code"><code class="language-text">operator/
   notes.md               a short note after each step, with the issues it saw
+  title.txt              the run&#39;s title, one line, replaced each time it is set
   reflection.md          the reflection on the run, once asked for
   answers/&lt;n&gt;.md         its answer to a person&#39;s question
   proposals/&lt;n&gt;.toml     a fix step it proposed
@@ -3386,7 +3406,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
   turns/&lt;n&gt;/             the transcript of each of its turns</code></pre>
 <ul>
 <li>Every thing it does is also an <code>operator</code> record in the run's own log. Once the run ended, an answer or a reflection goes to the <code>operator</code> producer of the latest session, so the checkpoint, <code>runs resume</code> and the open questions stay as they were.</li>
-<li><code>state.json</code>'s <code>operator</code> holds its <code>state</code> (<code>running</code>, <code>stopped</code> once the run ended, <code>failed</code>, or <code>reflected</code>), the <code>error</code> it failed with, and its latest <code>note</code> on the run and <code>notes</code> on each step, cut to 300 characters.</li>
+<li><code>state.json</code>'s <code>operator</code> holds its <code>state</code> (<code>running</code>, <code>stopped</code> once the run ended, <code>failed</code>, or <code>reflected</code>), the <code>error</code> it failed with, the run's <code>title</code>, and its latest <code>note</code> on the run and <code>notes</code> on each step, cut to 300 characters.</li>
 <li>A run with no operator has no <code>operator/</code>, no <code>operator</code> in <code>state.json</code> and no <code>operator</code> records.</li>
 <li><code>turn.json</code> holds the turn's <code>kind</code> (<code>note</code>, <code>stuck_check</code>, <code>investigation</code>, <code>answer</code> or <code>reflection</code>), the <code>step</code> and <code>item</code> it is about, the <code>ask</code> of a person's question, when it was <code>queued</code>, <code>started</code> and <code>ended</code>, its <code>outcome</code> (<code>done</code>, <code>stopped</code>, <code>cancelled</code>, <code>ran_out</code> or <code>failed</code>), an investigation's <code>verdict</code>, the <code>result</code> it gave, such as the answer, and its <code>error</code>. A turn with no <code>ended</code> is running, or its process died.</li>
 </ul>
@@ -3493,7 +3513,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <tbody>
 <tr>
 <td><code>status</code></td>
-<td>Prints the step list from <code>state.json</code>.</td>
+<td>Prints the step list from <code>state.json</code>, under the run's <a href="#the-runs-title">title</a> once its operator set one.</td>
 </tr>
 <tr>
 <td><code>status --json</code></td>
@@ -13889,7 +13909,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </tbody>
 </table></div>
 <p>A question leaves the pending requests when its step, or its item of a <code>for_each</code> step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending.</p>
-<p>A run with an operator sends a failure's question again, under the same id, once the operator responded: the request takes its response and its choices, <code>fix</code> among them when it proposed a fix step, and no second request opens. A status shows the operator's note on each step's line, its state, and its response under the request, above the choices, with the full command or brief of a proposed fix and the call that gives the recommended answer. The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.</p>
+<p>A run with an operator sends a failure's question again, under the same id, once the operator responded: the request takes its response and its choices, <code>fix</code> among them when it proposed a fix step, and no second request opens. A status names the run by the title the operator set, once it set one, and shows the operator's note on each step's line, its state, and its response under the request, above the choices, with the full command or brief of a proposed fix and the call that gives the recommended answer. The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-changelog"><span>Previous</span>Changelog</a><a class="next" href="#mcp-tools"><span>Next</span>Tools</a></nav>
 </section>
@@ -13904,7 +13924,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <a href="#tool-start_looprail"><code>start_looprail</code><span>Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form&#39;s schema. A progressToken gets progress notifications while it waits.</span></a>
 <a href="#tool-resume_looprail"><code>resume_looprail</code><span>Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.</span></a>
 <a href="#tool-cancel_looprail"><code>cancel_looprail</code><span>Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.</span></a>
-<a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
+<a href="#tool-get_looprail_status"><code>get_looprail_status</code><span>Report a run, or every run the server owns: under Show the user its state, after the run&#39;s title once its operator set one, steps table (with the operator&#39;s note on each step&#39;s line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step&#39;s with its full error, its explanation, the end of its output, its log, the agent&#39;s reply to an ask, the operator&#39;s response with any fix step&#39;s full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator&#39;s recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</span></a>
 <a href="#tool-provide_looprail_input"><code>provide_looprail_input</code><span>Answer a run&#39;s pending request: inputs for its input form, action (one of the question&#39;s choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run&#39;s operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.</span></a>
 <a href="#tool-ask_operator"><code>ask_operator</code><span>Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says.</span></a>
 <a href="#tool-reflect"><code>reflect</code><span>Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run&#39;s looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run&#39;s log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.</span></a>
@@ -13986,7 +14006,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <article class="card" id="tool-get_looprail_status" data-kind="MCP tool" data-name="get_looprail_status">
 <header><h3>get_looprail_status</h3><span class="badge mcp">MCP tool</span></header>
 <div class="body">
-<p>Report a run, or every run the server owns: under Show the user its state, steps table (with the operator's note on each step's line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask, the operator's response with any fix step's full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator's recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</p>
+<p>Report a run, or every run the server owns: under Show the user its state, after the run's title once its operator set one, steps table (with the operator's note on each step's line), tokens spent and changes (lines added and removed, files read), with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask, the operator's response with any fix step's full command or brief, and the choices it offers), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator's recommended answer. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -14548,10 +14568,10 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>edited</code></td><td>boolean</td><td>Set on a fix event when a person replaced the proposed command or brief with an answer's text.</td></tr>
 <tr><td><code>event</code></td><td>string</td><td>Always operator.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item it is about. Absent for any other step.</td></tr>
-<tr><td><code>kind</code></td><td>string</td><td>What the operator did: started, note, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran.</td></tr>
+<tr><td><code>kind</code></td><td>string</td><td>What the operator did: started, note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran.</td></tr>
 <tr><td><code>seconds</code></td><td>number</td><td>How long the turn took. Absent for an event that is not a turn's.</td></tr>
 <tr><td><code>step</code></td><td>string</td><td>The step it is about, named as in step events. Absent when it is about the run itself.</td></tr>
-<tr><td><code>text</code></td><td>string</td><td>The note for note, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none.</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>The note for note, the title for title, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none.</td></tr>
 <tr><td><code>tokens</code></td><td>object</td><td>What the operator's turn spent. Absent for an event that is not a turn's.</td></tr>
 <tr><td><code>tokens.context</code></td><td>integer</td><td>The context size of the turn.</td></tr>
 <tr><td><code>tokens.in</code></td><td>integer</td><td>Input tokens of the turn, cached tokens included.</td></tr>
