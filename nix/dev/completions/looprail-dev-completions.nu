@@ -18,6 +18,9 @@ export extern "looprail-dev check list" [
   --failed
   --exit-code
 ]
+export extern "looprail-dev hook" []
+export extern "looprail-dev hook pre-commit" []
+export extern "looprail-dev hook pre-push" []
 export extern "looprail-dev lint" [
   target?: string@"nu-complete looprail-dev lint"
   --watch (-w)

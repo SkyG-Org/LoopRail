@@ -1,0 +1,20 @@
+#!/bin/sh
+# Runs `looprail-dev hook <name>` for the hooks beside it, from the top of the
+# checkout: directly when looprail-dev is on the PATH, as it is inside
+# nix develop, and otherwise through `nix develop --command`, so the dev shell
+# is entered at most once per hook.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+# Git exports the repository's location to its hooks. The checks run git in
+# other repositories and worktrees too, so they find their own. The index a
+# commit is made from stays, as an absolute path.
+case ${GIT_INDEX_FILE:-} in
+  "" | /*) ;;
+  *) GIT_INDEX_FILE="$PWD/$GIT_INDEX_FILE" ;;
+esac
+[ "$1" = pre-commit ] || unset GIT_INDEX_FILE
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
+if command -v looprail-dev >/dev/null 2>&1; then
+  exec looprail-dev hook "$1"
+fi
+exec nix develop --command looprail-dev hook "$1"

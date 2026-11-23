@@ -10,6 +10,7 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 ```
 looprail-dev check <name>|all [--staged]
 looprail-dev check list [--failed [--exit-code]]
+looprail-dev hook pre-commit|pre-push
 looprail-dev task init [--feedback <text>]
 looprail-dev task failures [--exit-code] [--report]
 looprail-dev task blocked
@@ -57,7 +58,8 @@ looprail-dev demo [home|parallel|foreach]
 looprail-dev <use> --help
 ```
 
-- `check` runs read-only named checks: `conflicts`, `docs`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `web`, `tooling`, `nix-build`, `security`, or `all`. `--staged` checks an isolated index export. All are pre-commit hooks; setup, selection and coverage limits are in `docs/checks.md`. No hook installation or staging happens automatically.
+- `check` runs read-only named checks: `conflicts`, `docs`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy`, `generated`, `format`, `std`, `mcp`, `acp`, `shell`, `web`, `tooling`, `nix-build`, `security`, or `all`. `--staged` checks an isolated index export. Each has a hook tier in the registry. Coverage limits are in `docs/checks.md`, and checks never stage for you.
+- `hook pre-commit` runs the `commit` tier of checks with `--staged`, and `hook pre-push` the `push` tier and then `test affected`; each reports every failure and exits 1 on any. `nix develop` registers `.githooks`, which calls them, as `core.hooksPath`: "Git hooks" in `docs/checks.md`. Every commit, merge and push `looprail-dev` makes passes `--no-verify`.
 - `check list` prints `{"checks":[{"name":...}]}`, every name `check all` runs; `--failed` prints `{"failures":[{"name":...,"file":...}]}`, the checks whose `.tmp/checks/<name>.failure` exists. A check that fails is rerun once: failing both runs writes that file with the rerun's output and exits 1, passing only the rerun writes `.tmp/checks/<name>.flaky` with the first failure and exits 0, and a pass removes the file it did not write. `--exit-code` also exits 1 when any check failed, printing the failure files on stderr.
 - `task init` writes `.tmp/task/feedback.md` from `--feedback` followed by the task `merge settle` left (`.tmp/merge/feedback.md`) and the last review's must_fix findings (`.tmp/review/findings.md`), both of which it takes over, only when there is any. The task itself reaches the coder through its brief, so it writes none, and removes a `.tmp/task/task.md` an older version left. It removes `.tmp/task/blocked.md`, old `.tmp/checks/*.failure` and `*.flaky` files and `.tmp/tests.failure`, empties the checkout's scratch folder (`$XDG_CACHE_HOME` or `~/.cache`, then `lrt/<hash of the checkout path>`), and prints `{"base": <tree>, "tmpdir": <folder>}`: the checkout before the coder starts, and that folder. While the folder exists, every `looprail-dev` command run in that checkout sets `TMPDIR` and `GOTMPDIR` to it.
 - `task failures` prints `{"failures":[{"name":...,"file":...}]}`: the failed checks, as `check list --failed` does, and `tests` when `.tmp/tests.failure` exists. `--exit-code` prints the files on stderr and exits 1 when any is there, for the implement loop's gate. `--report` prints only `{"failed": <bool>, "report": <text>}`: whether anything failed, and each failure's name, file and the last 100 lines of its output, empty when nothing failed. The implement loop's `failures` step hands it to the fixer's brief. `test all --failure-file` writes `.tmp/tests.failure` before it starts and removes it only when the tests pass.
