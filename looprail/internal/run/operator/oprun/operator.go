@@ -108,11 +108,16 @@ type Operator struct {
 }
 
 // New makes the operator of a live run and starts it: its session starts
-// in the background, and its first turn writes the "run started" note.
+// in the background, and its first turn sets the run's title and writes
+// the "run started" note. A resumed run's title, kept in its folder, is
+// emitted at once, so it shows until the operator sets a new one.
 func New(cfg Config) (*Operator, error) {
 	o, err := newOperator(cfg)
 	if err != nil {
 		return nil, err
+	}
+	if title, err := o.folder.Title(); err == nil && title != "" {
+		o.emit(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: title})
 	}
 	o.ctx, o.cancel = context.WithCancel(context.Background())
 	o.done, o.wake = make(chan struct{}), make(chan struct{}, 1)

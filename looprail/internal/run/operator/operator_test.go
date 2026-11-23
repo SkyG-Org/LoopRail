@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 )
 
 func open(t *testing.T) *Folder {
@@ -116,6 +117,56 @@ func TestNoteIsFoldedOntoOneParagraph(t *testing.T) {
 	}
 	if err := f.AppendNote(Note{Step: "code", Text: " \n"}); err == nil {
 		t.Error("a note with no text was written")
+	}
+}
+
+func TestTitleIsSetReplacedAndCut(t *testing.T) {
+	f := open(t)
+	if got, err := f.Title(); err != nil || got != "" {
+		t.Errorf("no title.txt reads %q, %v", got, err)
+	}
+	if _, err := f.WriteTitle("  \n "); err == nil {
+		t.Error("an empty title was written")
+	}
+	if got, err := f.WriteTitle("  Fix flaky\n V2 trail test "); err != nil || got != "Fix flaky V2 trail test" {
+		t.Errorf("WriteTitle = %q, %v", got, err)
+	}
+	if got, err := f.WriteTitle("Issue #123: named agents"); err != nil || got != "Issue #123: named agents" {
+		t.Errorf("WriteTitle again = %q, %v", got, err)
+	}
+	if b, err := os.ReadFile(f.TitlePath()); err != nil || string(b) != "Issue #123: named agents\n" {
+		t.Errorf("title.txt = %q, %v", b, err)
+	}
+	long, err := f.WriteTitle(strings.Repeat("é", TitleLimit+20))
+	if err != nil || len([]rune(long)) != TitleLimit {
+		t.Errorf("a long title is %d characters, %v", len([]rune(long)), err)
+	}
+	if got, err := f.Title(); err != nil || got != long {
+		t.Errorf("Title = %q, %v", got, err)
+	}
+}
+
+// TestTitleDropsControlCharacters gives a title the escape codes an
+// untrusted input could carry, and reads back only its printable text, in
+// what WriteTitle returns, in title.txt and in a title.txt written by hand.
+func TestTitleDropsControlCharacters(t *testing.T) {
+	f := open(t)
+	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") })
+	got, err := f.WriteTitle("\x1b[2J\x1b[HFix\x07 flaky\x00\u009b31m test s3\x1bcret")
+	if err != nil || got != "[2J[HFix flaky31m test [env.TOKEN]" {
+		t.Errorf("WriteTitle = %q, %v", got, err)
+	}
+	if b, err := os.ReadFile(f.TitlePath()); err != nil || strings.ContainsFunc(string(b), func(r rune) bool { return r != '\n' && unicode.IsControl(r) }) {
+		t.Errorf("title.txt = %q, %v", b, err)
+	}
+	if err := os.WriteFile(f.TitlePath(), []byte("\x1b]0;owned\x07Fix it\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Title(); err != nil || got != "]0;ownedFix it" {
+		t.Errorf("Title = %q, %v", got, err)
+	}
+	if got := CleanTitle("a\x1b[31m\tb"); got != "a[31m b" {
+		t.Errorf("CleanTitle = %q", got)
 	}
 }
 
@@ -470,6 +521,10 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 	if err := f.AppendNote(Note{Step: "a", Text: "used s3cret", Issues: []string{"leaked s3cret"}}); err != nil {
 		t.Fatal(err)
 	}
+	// The secret ends past the title's cap, so it is hidden before the cut.
+	if _, err := f.WriteTitle(strings.Repeat("x", TitleLimit-3) + " s3cret"); err != nil {
+		t.Fatal(err)
+	}
 	_, answer, err := f.WriteAnswer("the token is s3cret")
 	if err != nil {
 		t.Fatal(err)
@@ -496,6 +551,7 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 		{Kind: EntryAccessRequest, Access: &AccessRequest{What: "s3cret", Why: "s3cret"}},
 		{Kind: EntryLoopChange, LoopChange: &LoopChange{Diff: "s3cret", Reason: "s3cret"}},
 		{Kind: EntryNote, Note: &Note{Text: "s3cret"}},
+		{Kind: EntryTitle, Title: &Title{Text: "s3cret"}},
 	} {
 		if err := j.Append(e); err != nil {
 			t.Fatal(err)
@@ -506,6 +562,9 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 		if err != nil || strings.Contains(string(b), "s3cret") || !strings.Contains(string(b), "[env.TOKEN]") {
 			t.Errorf("%s: %q %v", filepath.Base(path), b, err)
 		}
+	}
+	if b, err := os.ReadFile(f.TitlePath()); err != nil || strings.Contains(string(b), "s3c") || !strings.HasSuffix(string(b), " [e\n") {
+		t.Errorf("title.txt: %q %v", b, err)
 	}
 }
 

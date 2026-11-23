@@ -641,17 +641,23 @@ func changesNote(c *engine.Changes) string {
 	return "  changes: " + c.String()
 }
 
-// titleLine heads the screen: the program, the looprail file and the run's
-// tokens, with the version at the right edge when the window is wide enough
-// for it.
+// titleLine heads the screen: the program, the run's title once its
+// operator set one, the looprail file and the run's tokens, with the
+// version at the right edge when the window is wide enough for it.
 func (s snapshot) titleLine(width int, paint func(code, text string) string) string {
 	tokens := tokensNote(s.steps) + changesNote(s.changes)
-	line := paint(bold, "looprail") + "  " + paint(dim, s.title) + paint(cyan, tokens)
+	head := "looprail  "
+	line := paint(bold, "looprail") + "  "
+	if title := strings.Join(strings.Fields(clean(s.op.title)), " "); title != "" {
+		head += title + "  "
+		line += paint(bold, title) + "  "
+	}
+	line += paint(dim, s.title) + paint(cyan, tokens)
 	if s.version == "" {
 		return line
 	}
 	gap := "  "
-	if pad := width - len([]rune("looprail  "+s.title+tokens+s.version)); width > 0 && pad > 2 {
+	if pad := width - len([]rune(head+s.title+tokens+s.version)); width > 0 && pad > 2 {
 		gap = strings.Repeat(" ", pad)
 	}
 	return line + gap + paint(dim, s.version)

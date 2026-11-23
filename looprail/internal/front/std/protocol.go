@@ -340,10 +340,10 @@ var protocolFields = map[string]wireField{
 	"question.failure.operator.ruled_out":            {Type: "array of string", What: "What the operator ruled out, when it gave up."},
 
 	"operator.event":          {Type: "string", What: "Always operator."},
-	"operator.kind":           {Type: "string", What: "What the operator did: started, note, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran."},
+	"operator.kind":           {Type: "string", What: "What the operator did: started, note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran."},
 	"operator.step":           {Type: "string", What: "The step it is about, named as in step events. Absent when it is about the run itself."},
 	"operator.item":           {Type: "integer", What: "The for_each item it is about. Absent for any other step."},
-	"operator.text":           {Type: "string", What: "The note for note, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none."},
+	"operator.text":           {Type: "string", What: "The note for note, the title for title, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none."},
 	"operator.tokens":         {Type: "object", What: "What the operator's turn spent. Absent for an event that is not a turn's."},
 	"operator.tokens.in":      {Type: "integer", What: "Input tokens of the turn, cached tokens included."},
 	"operator.tokens.out":     {Type: "integer", What: "Output tokens of the turn."},

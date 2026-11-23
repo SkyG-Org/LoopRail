@@ -34,10 +34,12 @@ const (
 	operatorMark = "operator: "
 )
 
-// opView is what the screen shows of the run's operator: its latest note on
-// each step and on the run, why it failed, the latest question a person put
-// to it with its answer, and how to ask it one.
+// opView is what the screen shows of the run's operator: the run's title
+// it set, its latest note on each step and on the run, why it failed, the
+// latest question a person put to it with its answer, and how to ask it
+// one.
 type opView struct {
+	title    string
 	notes    map[string]string
 	note     string
 	failed   string
@@ -76,12 +78,15 @@ type asking struct {
 	changed chan struct{}
 }
 
-// Operator shows what the run's operator did: a note under its step, or a
-// line saying it failed. It makes the TUI a flow.OperatorObserver.
+// Operator shows what the run's operator did: the run's title in the
+// title line, a note under its step, or a line saying it failed. It makes
+// the TUI a flow.OperatorObserver.
 func (t *TUI) Operator(ev engine.OperatorEvent) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch ev.Kind {
+	case engine.OperatorTitle:
+		t.op.title = ev.Text
 	case engine.OperatorNote:
 		if ev.Step == "" {
 			t.op.note = ev.Text

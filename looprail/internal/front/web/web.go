@@ -118,6 +118,9 @@ func (w *Web) URL() string { return w.url }
 
 type runView struct {
 	Looprail string `json:"loop,omitempty"`
+	// Title is the run's title its operator set, shown above Looprail;
+	// empty until it sets one.
+	Title string `json:"title,omitempty"`
 	// Dir is the run folder and Checkpoint the checkpoint in it, both
 	// absolute.
 	Dir        string `json:"dir,omitempty"`

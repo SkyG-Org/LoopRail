@@ -31,7 +31,7 @@ agent = { command = ["claude-agent-acp"], model = "sonnet" }
 
 | Event | What the operator does |
 | ----- | ---------------------- |
-| The run starts | Reads the file and the briefs, and writes a "run started" note. |
+| The run starts | Reads the file, the briefs and the run's inputs, sets the [run's title](#the-runs-title), and writes a "run started" note. |
 | A step ends | Reads the step's log and writes one short paragraph and the issues it saw. No note when a step starts. |
 | A failure's question is posted | Investigates, then attaches its response to the question. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
@@ -39,7 +39,16 @@ agent = { command = ["claude-agent-acp"], model = "sonnet" }
 | A person asks a question | Answers from the status, its notes and the logs. |
 | The run ends | Writes a final note. A reflection becomes available. |
 
-The spec's [event table](spec/operator.md#what-it-does-on-each-event) is the source of this one.
+The spec's [event table](spec/operator.md#what-it-does-on-each-event) is the source of this one. The run's title is run behaviour beyond it, and changes no file.
+
+## The run's title
+
+On the run's start the operator gives the run a title of a few words, drawn from its inputs, that says what this run is doing, such as "Fix flaky V2 trail test" or "Issue #123: named agents".
+
+- It sets the title with the tool `notes.title`, which writes `operator/title.txt` and records an `operator` event of kind `title`. Setting it again replaces it.
+- A title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
+- A [resumed](glossary.md#resume) run shows the title its folder holds until the operator sets a new one.
+- With no operator, or before it sets a title, or when it failed, every front shows the run as it does without one.
 
 ## A failure, from question to fix to retry
 
@@ -98,6 +107,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 
 | What | Terminal | Browser (`--web`) | `--std` and MCP |
 | ---- | -------- | ------------------ | --------------- |
+| The run's title | In the title line, before the file. | Above the looprail's name, in large text, with the name kept under it. | Above the run's name in `looprail status`, and in `get_looprail_status`'s first line, as `Run <id> (<looprail>): <title> is running`. |
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
 | Its work while it investigates a failure | Nothing until the response. | One line on the question's card and modal: what it does now, its time, `watch` and `✕ stop`, with its last lines on hover. | Nothing until the response. |
 | The response to a failure | Under the question, above the choices. | A panel under the question, in place of that line, with "How the operator got there" folded under it. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
@@ -108,7 +118,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | Stopping a turn | Nothing. | `✕ stop` on the turn, running or queued. | Nothing. |
 
 - With no terminal, a line that starts with `?` is a question to the operator and never an answer.
-- `status --web` shows the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.
+- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.
 - A stopped turn ends there and the operator takes its next one. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - On `--std` the operator's work is `operator` events, and [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
 
@@ -126,13 +136,13 @@ The operator has a slot of its own, under the limit key `operator`, one per run.
 
 ## What it can read and write
 
-It gets every tool, and a file cannot narrow the list. [The spec](spec/operator.md#operator-tools) lists them with what each returns.
+It gets every tool, and a file cannot narrow the list. [The spec](spec/operator.md#operator-tools) lists them with what each returns, and `notes.title` sets the [run's title](#the-runs-title) beside them.
 
 - It reads the run's state, events, logs, inputs, outputs and briefs, and the working folder. A result is a page, never a whole file.
 - The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.
-- It writes only inside `operator/`: its notes, scripts, proposals, answers and reflection.
+- It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
 - Its scripts run in a [sandbox](spec/operator.md#analysis-in-a-sandbox) with no file, network or clock, and only the data handed to it.
-- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, proposals, answers and reflection.
+- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers and reflection.
 
 ## Measuring time to resolution
 
