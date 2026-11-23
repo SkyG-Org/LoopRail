@@ -23,17 +23,24 @@ This page covers the website: the landing page, what the `looprail-site` package
 
 One rail runs down the page, and the one-eyed robot rides it. In the hero it rides the `change` [looprail](glossary.md#looprail), is rejected once at review, goes back to code along the dashed path, and ships. Below the hero it rides to each section's chip as the reader scrolls, and its eye follows the pointer.
 
+- The reader is in the last section whose top has passed a line 42% down the window, or the top of the hero's rail when that is higher. So the hero's tour plays at the top of the page however tall the window is. At the page's foot the reader is in the last section.
+- At a chip the robot waits on the rail just above it, so its body clears the section's label and title.
+- The loop's right leg keeps clear of the page's edge, so the robot, which rides outside the loop, stays on screen at a phone's width.
+- The rail is redrawn when the page's width or height changes, as when the operator disclosure opens. A ride in progress goes on from where the robot is to its stop on the new rail. A phone's address bar showing or hiding changes neither, so it only moves the reading line.
+- The robot is drawn only when it, the lit span of track or its eye changed.
+
 | Section | Shows |
 | ------- | ----- |
 | Hero | The pitch, and the `change` looprail as a rail. |
 | Start | Installing, an agent starting a run through [MCP](glossary.md#mcp), and `looprail run --web`. |
-| Watch | A mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. |
-| Read | The `change` looprail as the Line, with seven callouts that highlight the TOML they come from. |
+| Watch | A mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height as it plays. |
+| Read | The `change` looprail as the Line, with seven callouts that highlight the TOML they come from. The TOML is coloured by token. |
 | Why | Why a looprail beats a skill. |
 | Spec | A card per part of the spec, each a link into the guide. |
 
 - The `change` looprail was written for the page. A test loads it, so it stays a valid file.
-- With `prefers-reduced-motion`, nothing drifts, pulses or rides: the robot stays parked at `code`, and the mock holds its first steps.
+- With `prefers-reduced-motion`, nothing drifts, pulses or rides, and the mock holds its first steps. The robot still makes the hero's tour and goes to each chip as the reader scrolls, but in hops. It appears at the next stop, and the track it skipped stays lit until the next hop. The stops pass, run and fail as in the full ride, and it waits at each stop as long as the ride there would have taken.
+- The TOML's tokens take render's kind colours: `--k-decision-model` for table headers, `--k-inputs` for keys, `--k-api` for strings, `--accent` for `{{ }}` templates, `--k-human` for numbers and `--k-mcp` for booleans. Each reads at 4.5:1 or more on `--code` in both themes. The tokens are spans inside the callouts' spans, so the text loads as it is.
 - On a phone the header and the figure are not sticky, and the figure scrolls sideways in its own box.
 
 ## Render's look
@@ -49,9 +56,15 @@ The page carries render's look rather than a copy that could drift:
 `TestSite*` in `internal/front/render`, part of the `web` check in [Repository checks](checks.md):
 
 - The page carries the four files as they are, and every custom property, keyframes and icon it shares with render matches.
-- The `change` looprail loads, the mock's Trail tags are the run page's, and the markup is balanced.
+- The `change` looprail loads with its highlight tags stripped, the mock's Trail tags are the run page's, and the markup is balanced.
 - Every link lands: on the page, on an anchor of `docs/looprail.html`, or on the downloads, which match the release targets.
-- Its script type-checks, and headless Chromium drives it at 1200 and 375 px, light and dark, and with reduced motion, served over HTTP.
+- Its script type-checks, and headless Chromium drives it, served over HTTP. It runs at 1200 and 375 px, light and dark, with reduced motion, and in a window 2057 px tall that shows several sections at the top. `testdata/site.js` checks:
+  - The hero's tour plays, also in the tall window, and with reduced motion it plays in hops, with the robot never seen between stops.
+  - The robot goes to each chip and stops clear of the heading's text. Its body stays inside the page's width all along the track.
+  - A rebuild during a ride does not make the robot jump, and the ride ends at the chip where it is now.
+  - The page keeps its height while the mock plays a whole loop.
+  - Each kind of TOML token has its own colour and reads at 4.5:1 or more on the `pre`.
+  - These checks take longer than render's, so they get a virtual time budget of 36 s.
 
 The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches the page, the guide, render's `v2/` folder or the package, on main, and by hand:
 
