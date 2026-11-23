@@ -273,8 +273,11 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 			resp.Result = res
 		}
 	}
-	err := c.Connection.Write(ctx, msg)
+	// The answer is counted before it is sent: a client that ends the
+	// session as soon as it has the answer would otherwise end it, and
+	// record the session's counts, before this call is in them.
 	c.usage.answered(resp)
+	err := c.Connection.Write(ctx, msg)
 	if tasks && (method == "initialize" || method == "server/discover") {
 		c.watchTasks()
 	}
@@ -391,8 +394,9 @@ func (c *extConn) respond(ctx context.Context, req *jsonrpc.Request, call func(c
 		}
 		resp.Result, resp.Error = nil, wire
 	}
-	c.Connection.Write(c.ctx, resp)
+	// Counted before it is sent, as in Write.
 	c.usage.answered(resp)
+	c.Connection.Write(c.ctx, resp)
 }
 
 func (c *extConn) notify(method string, params any) error {
