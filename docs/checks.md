@@ -10,14 +10,24 @@ Enter `nix develop`, then run:
 What runs them:
 
 - The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
-- CI runs every check, the lint and the tests on `main`.
+- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a file, which also covers stale generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
 Checks change nothing. To fix what they find (review the result yourself):
 
-- `looprail-dev lint all` fixes formatting.
-- `looprail-dev gen` regenerates the generated docs and schema.
-- `go mod tidy`, from `looprail/`, fixes dependency files.
+- `looprail-dev auto-fix all` runs every fixer of the auto-fix registry, in `nix/dev/looprail-dev/autofix.nu`. Each rewrites files so the check it names passes:
+
+  | Fixer        | Runs                                | Group | Check it fixes |
+  | ------------ | ----------------------------------- | ----- | -------------- |
+  | `go-format`  | `gofmt -w .` in `looprail/`         | `go`  | `go-format`    |
+  | `tidy`       | `go mod tidy` in `looprail/`        | `go`  | `tidy`         |
+  | `generated`  | `looprail-dev gen`                  | `go`  | `generated`    |
+  | `nix-format` | `nixpkgs-fmt` on the Nix files      | `nix` | `nix-format`   |
+
+  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it. The looprails run the auto-fixes before the checks, so formatting, `go.mod` and generated files never cost an agent a round.
+- `looprail-dev lint all` runs the formatters, then `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
+
+A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
 | Name          | What runs                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -36,7 +46,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `web`         | `TestV2*` and `TestSite*` in `internal/front/render`, `TestRenderV2*`, `TestWebShowsWhereTheRunIs` and `TestStatusWebPageDraws*` in `internal/cli`: the `render` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/v2-globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, response panel, editable fix, Ask Operator view with its ask box and Self-reflect, the live status line on a failure, its trail, Stop and the swap to the response), Setup hides key values, and the default live page displays recorded questions and failures. `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check and the implement loop's `task blocked` gate |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review findings --json --task`, and the implement loop's `task blocked` and `task broken` gates |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
