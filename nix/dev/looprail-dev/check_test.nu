@@ -239,20 +239,22 @@ def "test task init takes over the review findings as feedback" [] {
   "old" | save (failure-dir $top | path join vet.failure)
   mkdir ($top | path join .tmp review)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task init "the task" --feedback "fix it" } | ignore
-  assert equal (open --raw ($dir | path join task.md)) "the task"
+  mkdir $dir
+  "an old task" | save ($dir | path join task.md)
+  do { cd $top; main task init --feedback "fix it" } | ignore
+  assert not ($dir | path join task.md | path exists)
   assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\n## Bug\nbroken\n"
   assert not (failure-dir $top | path join vet.failure | path exists)
   assert not ($top | path join .tmp review findings.md | path exists)
-  do { cd $top; main task init "the task" } | ignore
+  do { cd $top; main task init } | ignore
   assert not ($dir | path join feedback.md | path exists)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task init "the task" } | ignore
+  do { cd $top; main task init } | ignore
   assert equal (open --raw ($dir | path join feedback.md)) "## Bug\nbroken\n"
   mkdir ($top | path join .tmp merge)
   "Resolve the merge." | save ($top | path join .tmp merge feedback.md)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task init "the task" --feedback "fix it" } | ignore
+  do { cd $top; main task init --feedback "fix it" } | ignore
   assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\nResolve the merge.\n\n## Bug\nbroken\n"
   assert not ($top | path join .tmp merge feedback.md | path exists)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
@@ -265,12 +267,12 @@ def "test task init empties a scratch folder in the cache that looprail-dev then
   let top = repo
   let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
   with-env { XDG_CACHE_HOME: $cache } {
-    let first = do { cd $top; main task init "the task" } | from json
+    let first = do { cd $top; main task init } | from json
     assert equal $first.tmpdir (scratch-dir $top)
     assert ($first.tmpdir | str starts-with ($cache | path join lrt))
     assert (($first.tmpdir | path basename | str length) == 8)
     "left over" | save ($first.tmpdir | path join old)
-    let again = do { cd $top; main task init "the task" } | from json
+    let again = do { cd $top; main task init } | from json
     assert equal $again.tmpdir $first.tmpdir
     assert equal (ls $again.tmpdir | length) 0
     let seen = do { cd $top; use-scratch-dir; [$env.TMPDIR $env.GOTMPDIR] }
@@ -286,11 +288,18 @@ def "test task failures lists failed checks and tests and fails the gate" [] {
   let top = repo
   let clean = do { cd $top; main task failures } | from json
   assert equal $clean.failures []
+  assert equal (do { cd $top; main task failures --report } | from json) { failed: false, report: "" }
   mkdir (failure-dir $top)
   "vet broke\n" | save (failure-dir $top | path join vet.failure)
-  "go test broke\n" | save (tests-failure-file $top)
+  1..120 | each {|n| $"line ($n)" } | str join "\n" | save (tests-failure-file $top)
   let found = do { cd $top; main task failures } | from json
   assert equal $found.failures.name [vet tests]
+  let reported = do { cd $top; main task failures --report } | from json
+  assert equal $reported.failed true
+  let report = $reported.report
+  assert str contains $report "## vet, in `.tmp/checks/vet.failure`\n\nvet broke\n\n## tests, in `.tmp/tests.failure`, the last 100 of its 120 lines\n\nline 21\n"
+  assert ($report | str ends-with "line 120")
+  "go test broke\n" | save --force (tests-failure-file $top)
   let gate = do { cd $top; ^nu --no-config-file -c $"use ($looprail_dev)/task.nu *; main task failures --exit-code" } | complete
   assert equal $gate.exit_code 1
   assert str contains $gate.stderr "vet broke"
@@ -309,7 +318,7 @@ def "test task blocked fails the gate with the coder note and task init clears i
   let stopped = do $gate
   assert equal $stopped.exit_code 1
   assert str contains $stopped.stderr "Needs an LRP for step timeouts."
-  do { cd $top; main task init "the task" } | ignore
+  do { cd $top; main task init } | ignore
   assert not (blocked-file $top | path exists)
   assert equal (do $gate).exit_code 0
   rm --recursive --force $top (scratch-dir $top)
@@ -437,6 +446,21 @@ def "test worktree add makes an untracked branch from origin/main and reuses onl
   rm --recursive --force $top $origin
 }
 
+def "test wave start hands the task on in its item and leaves no task file" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  let scope = $top | path join scope
+  mkdir $scope
+  let plan = { title: "A plan", summary: "Why.", waves: [{ number: 1, title: "One", goal: "Do it.", tasks: [{ id: "1.1", title: "T", body: "B", type: "feature", category: "easy", files: ["a.go"] }] }] }
+  $plan | to json | save ($scope | path join plan.json)
+  let started = do { cd $top; main wave start main .worktrees --scope $scope --task "the whole task" } | from json
+  assert equal $started { branch: "feature/a-plan", worktree: ".worktrees/feature-a-plan", items: [{ worktree: ".worktrees/feature-a-plan", task: "the whole task" }] }
+  assert not ($top | path join .worktrees feature-a-plan .tmp task | path exists)
+  rm --recursive --force $top $origin
+}
+
 def "test parallel cleanup removes a merged task worktree reached through a link" [] {
   let top = repo | path expand
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
@@ -492,6 +516,8 @@ def "test merge main opens a conflicted merge and merge commit closes it" [] {
   assert equal $opened.clean []
   assert equal ($opened.conflicts | get files) [[file.txt]]
   assert equal ($opened.conflicts.0.worktree) $top
+  assert str contains $opened.conflicts.0.task "No task was given"
+  assert str contains $opened.conflicts.0.feedback "conflicts in: file.txt"
   assert equal (merge-base $top) (^git -C $top rev-parse origin/main | str trim)
   assert equal (run-checks $top [conflicts]) [conflicts]
   "resolved\n" | save --force ($top | path join file.txt)
@@ -510,9 +536,10 @@ def "test merge main opens a conflicted merge and merge commit closes it" [] {
   assert equal ((do { cd $top; main merge broken false } | from json).broken) []
   mkdir (failure-dir $top)
   "broke\n" | save (failure-dir $top | path join vet.failure)
-  let broken = do { cd $top; main merge broken false } | from json
+  let broken = do { cd $top; main merge broken false --task "the branch's task" } | from json
   assert equal ($broken.broken | get worktree) [$top]
-  assert str contains $broken.broken.0.task "vet"
+  assert equal $broken.broken.0.task "the branch's task"
+  assert str contains $broken.broken.0.feedback "vet"
   assert equal ((do { cd $top; main merge broken true } | from json).broken) []
   do { cd $top; main merge commit } | ignore
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
@@ -1049,6 +1076,7 @@ def main [] {
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
     { name: "task blocked fails the gate with the coder note and task init clears it", run: { test task blocked fails the gate with the coder note and task init clears it } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
+    { name: "wave start hands the task on in its item and leaves no task file", run: { test wave start hands the task on in its item and leaves no task file } }
     { name: "parallel cleanup removes a merged task worktree reached through a link", run: { test parallel cleanup removes a merged task worktree reached through a link } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }
