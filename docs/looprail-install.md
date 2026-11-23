@@ -29,7 +29,7 @@ Download Looprail for your platform below. We plan to open source Looprail. For 
 
 Check the download with `sha256sum -c --ignore-missing SHA256SUMS`, then `chmod +x` it.
 
-Put it on `PATH`, with whatever your shell steps run and the harnesses your looprails name: the built-in `claude`, `codex`, `grok`, `goose`, `pi`, or one the file adds under `[harnesses]`.
+Put it on `PATH`, with whatever your shell steps run and [the harnesses your looprails name](agent-setup.md).
 
 ## Check it
 

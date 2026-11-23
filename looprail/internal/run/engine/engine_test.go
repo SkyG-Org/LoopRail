@@ -178,17 +178,15 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 			fake.fn["init"] = func(context.Context, *Task, int) Result {
 				return Result{Outputs: map[string]any{"base": "tree"}}
 			}
-			// Round PASSES finds nothing to fix; every round before it fails.
+			// failures reports a failure in every round but the one that passes,
+			// so fix runs only after a round that failed.
 			fake.fn["failures"] = func(_ context.Context, _ *Task, call int) Result {
 				failed := call != passes
 				report := ""
 				if failed {
-					report = "vet failed"
+					report = "## vet"
 				}
 				return Result{Outputs: map[string]any{"failed": failed, "report": report}}
-			}
-			fake.fn["fix"] = func(context.Context, *Task, int) Result {
-				return Result{Outputs: map[string]any{"summary": "fixed"}}
 			}
 			fake.fn["ci"] = func(_ context.Context, _ *Task, call int) Result {
 				if call == passes {
@@ -208,8 +206,6 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 					return "stop", nil
 				}),
 			}
-			// The coder runs once; each round lints, checks, fixes what failed
-			// and goes back to lint until ci passes or its 20 loops run out.
 			runs, fixes, wantCode, diffs, questions := passes, passes-1, 0, 1, 0
 			if passes == 0 {
 				runs, fixes, wantCode, diffs, questions = 21, 21, 1, 0, 1
@@ -217,7 +213,7 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			for name, want := range map[string]int{"init": 1, "code": 1, "lint": runs, "checks": runs, "failures": runs, "fix": fixes, "ci": runs, "diff": diffs} {
+			for name, want := range map[string]int{"init": 1, "code": 1, "auto-fixes": runs, "checks": runs, "tests": runs, "failures": runs, "fix": fixes, "ci": runs, "diff": diffs} {
 				if got := fake.calls[name]; got != want {
 					t.Errorf("%s ran %d times, want %d", name, got, want)
 				}
