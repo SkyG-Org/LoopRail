@@ -89,7 +89,7 @@ accept = "clean"
 | [MCP.md](looprail/MCP.md)                       | The MCP server: tools, arguments, states and resources                                                                |
 | [PROTOCOL.md](looprail/PROTOCOL.md)             | The `--std` line protocol: events, replies and fields                                                                 |
 
-The last three are generated from the code. `looprail-dev gen` also writes all of the above as one page you can send, [`docs/looprail.html`](docs/looprail.html).
+The last three are generated from the code. `looprail-dev gen pages` also lays all of the above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.
 
 ## Working on this repo
 
