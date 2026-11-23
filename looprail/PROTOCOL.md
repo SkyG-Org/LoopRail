@@ -250,7 +250,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `failure.operator.recommended.evidence` | string | What the recommendation rests on, such as log lines. |
 | `failure.operator.recommended.text` | string | The feedback text to answer with. Absent when none. |
 | `failure.operator.ruled_out` | array of string | What the operator ruled out, when it gave up. |
-| `failure.operator.verdict` | string | answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved. |
+| `failure.operator.verdict` | string | answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page; neither of the last two counts as resolved. |
 | `failure.operator.what_happened` | string | What happened, in the operator's words. |
 | `failure.operator.would_help` | array of string | What else would help find the cause. |
 | `failure.output` | string | The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's. |
@@ -293,7 +293,7 @@ The run's operator did something: it started, wrote a note on a step or on the r
 | `tokens.context` | integer | The context size of the turn. |
 | `tokens.in` | integer | Input tokens of the turn, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turn. |
-| `verdict` | string | How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer. |
+| `verdict` | string | How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page. |
 
 ### `limits`
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -32,11 +33,16 @@ type turnResult struct {
 	seconds float64
 	// ranOut says why the budget ended the turn, nil when it did not.
 	ranOut error
-	// cancelled is a turn whose caller or run stopped waiting for it.
+	// cancelled is a turn whose caller or run stopped waiting for it, and
+	// stopped one a person stopped.
 	cancelled bool
+	stopped   bool
 	// err is an error of the operator itself, which stops it.
 	err      error
 	response *engine.OperatorResponse
+	// turn is the turn's record once it started, and result what it gave.
+	turn   *operator.TurnRecord
+	result string
 }
 
 // open starts the operator's session.
@@ -100,6 +106,7 @@ func (o *Operator) setCurrent(t *turnState) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.cur = t
+	o.publish()
 }
 
 func (o *Operator) hear(kind, text string, chunk bool) {
@@ -143,30 +150,40 @@ func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	if err != nil {
 		return turnResult{err: err}
 	}
+	rec := j.record()
+	started := time.Now().UTC()
+	rec.N, rec.Started = turn.N, &started
+	if err := o.folder.WriteTurn(rec); err != nil {
+		return turnResult{err: err}
+	}
 	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), o.sess.Hide)
 	if err != nil {
-		return turnResult{err: err}
+		return turnResult{err: err, turn: &rec}
+	}
+	if w := o.cfg.Watch; w != nil {
+		tr.live = func(n int, kind, text string) { w.OperatorLine(rec.ID, n, kind, text) }
 	}
 	defer tr.close()
 	if err := o.folder.SetCurrent(turn); err != nil {
-		return turnResult{err: err}
+		return turnResult{err: err, turn: &rec}
 	}
 	tctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	t := &turnState{o: o, j: j, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: o.sess.Hide}
+	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: o.sess.Hide}
 	o.setCurrent(t)
 	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
 	start := time.Now()
 	reply, err := o.sess.Prompt(tctx, prompt)
 	limit.Stop()
-	o.setCurrent(nil)
 	t.read()
-	res := turnResult{text: o.sess.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(),
+	res := turnResult{text: o.sess.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(), turn: &rec,
 		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}}
 	cause := context.Cause(tctx)
 	switch {
 	case errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens):
 		res.ranOut = cause
+	case errors.Is(cause, errStoppedByYou):
+		res.stopped = true
 	case ctx.Err() != nil:
 		res.cancelled = true
 	case err != nil:
@@ -188,7 +205,7 @@ func concluded(entries []operator.Entry) bool {
 // investigation with its tokens, time and verdict, whose response it
 // builds.
 func (o *Operator) settle(j *job, res turnResult) turnResult {
-	if res.cancelled || res.err != nil {
+	if res.cancelled || res.stopped || res.err != nil {
 		return res
 	}
 	gaveUp := slices.ContainsFunc(res.entries, func(e operator.Entry) bool { return e.Kind == operator.EntryGiveUp })
@@ -196,10 +213,20 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorGaveUp, Step: j.step, Item: j.item, Verdict: engine.VerdictGiveUp,
 			Text: "no answer: " + res.ranOut.Error() + journalSoFar(res.entries), Tokens: &res.tokens, Seconds: res.seconds})
 	}
-	if j.kind != operator.TurnInvestigation {
+	switch j.kind {
+	case operator.TurnAnswer:
+		res.result = answerText(res)
+		return res
+	case operator.TurnReflection:
+		res.result = reflectionText(res)
+		return res
+	case operator.TurnInvestigation:
+	default:
+		res.result = res.text
 		return res
 	}
 	res.response = o.response(j.q, res)
+	res.result = res.response.WhatHappened
 	text := res.response.WhatHappened
 	if res.response.Verdict == engine.VerdictGiveUp {
 		text = "no answer: " + text
@@ -207,6 +234,47 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 	o.emit(engine.OperatorEvent{Kind: engine.OperatorInvestigation, Step: j.step, Item: j.item, Verdict: res.response.Verdict,
 		Text: text, Tokens: &res.tokens, Seconds: res.seconds})
 	return res
+}
+
+// closeTurn records how j's turn ended, in its turn.json once it started,
+// tells the watcher, and then clears the current turn.
+func (o *Operator) closeTurn(j *job, res turnResult) {
+	rec := j.record()
+	if res.turn != nil {
+		rec = *res.turn
+	}
+	ended := time.Now().UTC()
+	rec.Ended, rec.Result = &ended, o.hide(res.result)
+	switch {
+	case res.stopped:
+		rec.Outcome = operator.OutcomeStopped
+	case res.cancelled:
+		rec.Outcome = operator.OutcomeCancelled
+	case res.err != nil:
+		rec.Outcome, rec.Error = operator.OutcomeFailed, o.hide(res.err.Error())
+	case res.ranOut != nil:
+		rec.Outcome, rec.Error = operator.OutcomeRanOut, res.ranOut.Error()
+	default:
+		rec.Outcome = operator.OutcomeDone
+	}
+	switch {
+	case res.response != nil:
+		rec.Verdict = res.response.Verdict
+	case res.stopped && j.kind == operator.TurnInvestigation:
+		rec.Verdict = engine.VerdictStopped
+	}
+	if rec.N > 0 {
+		o.folder.WriteTurn(rec)
+	}
+	if o.cfg.Watch != nil {
+		o.cfg.Watch.OperatorTurn(rec)
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.cur != nil && o.cur.rec.ID == rec.ID {
+		o.cur = nil
+		o.publish()
+	}
 }
 
 // journalSoFar says what a turn that ran out had journalled.
@@ -329,6 +397,7 @@ func reflectionText(res turnResult) string {
 type turnState struct {
 	o       *Operator
 	j       *job
+	rec     operator.TurnRecord
 	journal *operator.Journal
 	tr      *transcript
 	cancel  context.CancelCauseFunc
@@ -396,14 +465,21 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 }
 
 // transcript writes what a turn's session said and did to its turn folder,
-// a block at a time, with the secrets hidden.
+// a block at a time, with the secrets hidden. live, when set, hears each
+// block as it grows: its number, its kind and the end of its text so far,
+// hidden as a whole, so a secret split across two chunks never shows.
 type transcript struct {
 	mu    sync.Mutex
 	f     *os.File
 	hide  func(string) string
 	kind  string
 	block strings.Builder
+	n     int
+	live  func(n int, kind, text string)
 }
+
+// liveText is how much of a block's end live hears.
+const liveText = 2000
 
 func newTranscript(path string, hide func(string) string) (*transcript, error) {
 	f, err := os.Create(path)
@@ -418,17 +494,35 @@ func newTranscript(path string, hide func(string) string) (*transcript, error) {
 func (t *transcript) add(kind, text string, chunk bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.f == nil {
+	if t.f == nil || text == "" {
 		return
 	}
 	if kind != t.kind || !chunk {
 		t.flush()
 	}
+	if t.block.Len() == 0 {
+		t.n++
+	}
 	t.kind = kind
 	t.block.WriteString(text)
+	if t.live != nil {
+		t.live(t.n-1, kind, tailText(strings.TrimRight(t.hide(t.block.String()), "\n"), liveText))
+	}
 	if !chunk {
 		t.flush()
 	}
+}
+
+// tailText is the last most bytes of s, cut on a rune.
+func tailText(s string, most int) string {
+	if len(s) <= most {
+		return s
+	}
+	s = s[len(s)-most:]
+	for len(s) > 0 && !utf8.RuneStart(s[0]) {
+		s = s[1:]
+	}
+	return "…" + s
 }
 
 // flush writes the block so far. t.mu must be held.
