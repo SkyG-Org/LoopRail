@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -306,9 +307,12 @@ setInterval(function () {
 </script></body></html>`
 
 // The page works in headless Chromium at a desktop's and a phone's width,
-// light and dark, and with reduced motion, served over HTTP as the site is:
-// the ride, the eye, the scroll, the mock with Pause, Resume and Kill, the
-// theme button, the callouts, and the layout, as testdata/site.js checks.
+// light and dark, with reduced motion, and in a window tall enough to show
+// several sections at once, served over HTTP as the site is: the ride, the
+// eye, the scroll, the rebuilds, the mock with Pause, Resume and Kill, the
+// theme button, the callouts, the TOML's colours and the layout, as
+// testdata/site.js checks. The checks wait for the hero's tour, a whole loop
+// of the mock and a ride to each chip, so they get a longer budget.
 func TestSiteInTheBrowser(t *testing.T) {
 	browser, err := exec.LookPath("chromium")
 	if err != nil {
@@ -339,6 +343,7 @@ func TestSiteInTheBrowser(t *testing.T) {
 		{"375-light", "500,800", "frame.html", nil},
 		{"375-dark", "500,800", "frame.html?dark", []string{"--force-dark-mode"}},
 		{"reduced-motion", "1200,900", "index.html?reduced", []string{"--force-prefers-reduced-motion"}},
+		{"1200-tall", "1200,2057", "index.html", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -352,7 +357,7 @@ func TestSiteInTheBrowser(t *testing.T) {
 				}
 				path = name
 			}
-			browse(t, browser, filepath.Join(dir, "profile-"+c.name), c.size, server.URL+"/"+path, c.flags...)
+			browseWithin(t, 36*time.Second, browser, filepath.Join(dir, "profile-"+c.name), c.size, server.URL+"/"+path, c.flags...)
 		})
 	}
 }
