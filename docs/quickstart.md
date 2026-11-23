@@ -3,14 +3,7 @@
 ## Before you start
 
 - **looprail**, from the [install guide](looprail-install.md).
-- [**ACP Capable Harness**](https://agentcommunicationprotocol.dev), Looprails relies heavily on the [ACP Protocol](https://agentcommunicationprotocol.dev) for integration with other harnesses. Here are some out-of-the-box harnesses or adapters you will want to have:
-
-  - [Claude ACP Adapter](https://github.com/agentclientprotocol/claude-agent-acp)
-  - [Codex ACP Adapter](https://github.com/agentclientprotocol/codex-acp)
-  - [Pi ACP Adapter](https://github.com/svkozak/pi-acp)
-  - [Goose](https://goose-docs.ai/)
-  - [Grok Agent Stdio](https://docs.x.ai/build/cli/headless-scripting#acp)
-
+- **An agent [harness](glossary.md#harness)**: the file below runs `claude-agent-acp`. [Setting up agents](agent-setup.md) says how to install and check it, or any other.
 - Run `looprail install` or `looprail install --global` these will install the MCP server and a helpful skill to get all your agents to know about Looprails natively.
 
 ## Write the file

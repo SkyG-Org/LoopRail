@@ -5,6 +5,7 @@
 use check.nu *
 use hook.nu *
 use lint.nu *
+use autofix.nu *
 use test.nu *
 use gen.nu *
 use run.nu *

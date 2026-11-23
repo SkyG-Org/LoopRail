@@ -16,6 +16,7 @@ use release.nu *
 use ci.nu *
 use parallel.nu *
 use issue.nu *
+use autofix.nu *
 
 const looprail_dev = path self | path dirname
 
@@ -295,6 +296,44 @@ def error-of [run: closure] {
   try { do $run; null } catch {|e| $e.msg }
 }
 
+def "test every fixer names a check that exists, and every fixer and group completes" [] {
+  let registry = fixers
+  for f in ($registry | transpose name fixer) {
+    assert ($f.fixer.check in (registry | columns)) $"the fixer ($f.name) names the check ($f.fixer.check), which does not exist"
+    assert ($f.fixer.group | is-not-empty) $"the fixer ($f.name) has no group"
+  }
+  let groups = fixer-groups $registry
+  for g in $groups { assert ($g not-in ($registry | columns)) $"the group ($g) is also a fixer's name" }
+  for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
+    let text = open --raw ($looprail_dev | path join .. completions $file)
+    for name in ([list] ++ $groups ++ ($registry | columns)) {
+      assert str contains $text $name $"($file) does not complete auto-fix ($name)"
+    }
+  }
+}
+
+def "test auto-fix lists the groups and runs the fixers of a group in order past one that fails" [] {
+  let top = repo
+  let ran = $top | path join ran
+  "" | save $ran
+  let fake = {
+    a: { group: one, check: vet, run: {|t| "a\n" | save --append ($t | path join ran) } }
+    b: { group: two, check: vet, run: {|t| "b\n" | save --append ($t | path join ran); error make --unspanned { msg: "boom" } } }
+    c: { group: one, check: vet, run: {|t| error make --unspanned { msg: "boom" } } }
+    d: { group: one, check: vet, run: {|t| "d\n" | save --append ($t | path join ran) } }
+  }
+  assert equal (fixer-groups $fake) [one two]
+  assert equal (fixers-of $fake one) [a c d]
+  assert equal (fixers-of $fake b) [b]
+  assert equal (fixers-of $fake all) [a b c d]
+  assert str contains (error-of { fixers-of $fake nosuch }) "use list, all, one, two, a, b, c, d"
+  assert equal (run-fixers $top (fixers-of $fake one) --registry $fake) [c]
+  assert equal (open --raw $ran) "a\nd\n"
+  assert equal (run-fixers $top [b] --registry $fake) [b]
+  assert equal (main auto-fix list | from json) { groups: (fixer-groups (fixers) | each {|g| { name: $g } }) }
+  rm --recursive --force $top
+}
+
 def "test the packages file is read from the given checkout and names the file and key it lacks" [] {
   let top = repo
   let file = $top | path join $packages_file
@@ -436,6 +475,23 @@ def "test task failures lists failed checks and tests and fails the gate" [] {
   assert equal $gate.exit_code 1
   assert str contains $gate.stderr "vet broke"
   assert str contains $gate.stderr "go test broke"
+  let broken = do { cd $top; main task broken --task "Add a" } | from json | get broken
+  assert equal ($broken | length) 1
+  assert equal $broken.0.task "Add a"
+  assert equal $broken.0.worktree $top
+  assert str contains $broken.0.feedback "these failed: vet, tests."
+  assert str contains $broken.0.feedback "## vet, in `.tmp/checks/vet.failure`"
+  rm --recursive --force (failure-dir $top) (tests-failure-file $top)
+  assert equal (do { cd $top; main task broken --task "Add a" } | from json) { broken: [] }
+  rm --recursive --force $top
+}
+
+def "test review findings lists the fix to run only when the review left findings" [] {
+  let top = repo
+  assert equal (do { cd $top; main review findings --json --task "Add a" } | from json) { open: false, items: [] }
+  mkdir ($top | path join .tmp review)
+  "## A finding\n" | save ($top | path join .tmp review findings.md)
+  assert equal (do { cd $top; main review findings --json --task "Add a" } | from json) { open: true, items: [{ task: "Add a", worktree: $top }] }
   rm --recursive --force $top
 }
 
@@ -604,6 +660,9 @@ def "test parallel cleanup removes a merged task worktree reached through a link
   do { cd $link; main parallel plan '[{"task": "Add a", "category": "easy"}]' feat .worktrees } | ignore
   let tasks = $top | path join .worktrees feat .tmp parallel tasks.json
   assert equal (open --raw $tasks | from json | get dir) [($top | path join .worktrees feat--1)]
+  let checkout = do { cd $link; main parallel plan '[{"task": "Add a", "category": "easy"}]' feat .worktrees } | from json | get checkout
+  assert equal $checkout.worktree [".worktrees/feat"]
+  assert str contains $checkout.0.task "## Task 1\n\nAdd a"
   open --raw $tasks | from json | update dir {|t| $link | path join .worktrees $t.branch } | to json | save --raw --force $tasks
   do { cd $link; main worktree add feat--1 .worktrees --base feat } | ignore
   let task = $top | path join .worktrees feat--1
@@ -932,8 +991,8 @@ def "test every command is nested under its use and no flat name is left" [] {
   let main = $looprail_dev | path join main.nu
   let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
   let nested = [
-    "check" "check list" "hook pre-commit" "hook pre-push" "lint" "test" "gen" "run" "demo"
-    "diff compute" "task init" "task failures" "task blocked" "review findings" "review followup"
+    "check" "check list" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
+    "diff compute" "task init" "task failures" "task broken" "task blocked" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge" "issue create" "issue fields" "scope filed" "scope link"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
@@ -1202,6 +1261,8 @@ def main [] {
     { name: "each hook runs its tier and pre-push the tests, reporting every failure", run: { test each hook runs its tier and pre-push the tests, reporting every failure } }
     { name: "every commit, merge and push looprail-dev makes skips the hooks", run: { test every commit, merge and push looprail-dev makes skips the hooks } }
     { name: "the tracked hooks call looprail-dev hook in a worktree and stop on failure", run: { test the tracked hooks call looprail-dev hook in a worktree and stop on failure } }
+    { name: "every fixer names a check that exists, and every fixer and group completes", run: { test every fixer names a check that exists, and every fixer and group completes } }
+    { name: "auto-fix lists the groups and runs the fixers of a group in order past one that fails", run: { test auto-fix lists the groups and runs the fixers of a group in order past one that fails } }
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
@@ -1212,6 +1273,7 @@ def main [] {
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
     { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
+    { name: "review findings lists the fix to run only when the review left findings", run: { test review findings lists the fix to run only when the review left findings } }
     { name: "task blocked fails the gate with the coder note and task init clears it", run: { test task blocked fails the gate with the coder note and task init clears it } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "wave start hands the task on in its item and leaves no task file", run: { test wave start hands the task on in its item and leaves no task file } }

@@ -18,7 +18,7 @@ _looprail_dev_use() {
       'pre-push:run the push tier of checks and the affected tests'
     ) ;;
     diff) subcommands=('compute:write the change in the checkout as a diff') ;;
-    task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
+    task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed' 'broken:list the fix for the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
     review) subcommands=(
       'findings:print the must_fix findings of the last review'
       'followup:list the follow-up issue to file with the review findings'
@@ -97,8 +97,10 @@ _looprail_dev_use() {
           _arguments '--exit-code[exit 1 when a check or the tests failed]' '--report[print only whether anything failed and the failures as text]' ;;
         'diff compute')
           _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
+        'task broken')
+          _arguments '--task=[the task the branch implements]:task:' ;;
         'review findings')
-          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' '--json[print only whether there are findings]' ;;
+          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' '--json[print whether there are findings and the fix to run, as JSON]' '--task=[the task the branch implements]:task:' ;;
         'review followup')
           _arguments '1:issue:' '2:title:' '3:pr:' ;;
         'worktree add')
@@ -172,6 +174,7 @@ _looprail_dev() {
   commands=(
     'check:run read-only named checks, or list them'
     'hook:the Git hooks, each a tier of the checks'
+    'auto-fix:rewrite what a command can fix: format, go mod tidy, generated files'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
     'gen:regenerate generated files'
@@ -198,6 +201,8 @@ _looprail_dev() {
     args)
       case $words[1] in
         check) _looprail_dev_check ;;
+        auto-fix)
+          _arguments '1:target:(list all go nix go-format tidy generated nix-format)' ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \

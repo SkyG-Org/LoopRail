@@ -1,3 +1,4 @@
+def "nu-complete looprail-dev auto-fix" [] { [list all go nix go-format tidy generated nix-format] }
 def "nu-complete looprail-dev lint" [] { [go nix all] }
 def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
@@ -21,6 +22,9 @@ export extern "looprail-dev check list" [
 export extern "looprail-dev hook" []
 export extern "looprail-dev hook pre-commit" []
 export extern "looprail-dev hook pre-push" []
+export extern "looprail-dev auto-fix" [
+  target?: string@"nu-complete looprail-dev auto-fix"
+]
 export extern "looprail-dev lint" [
   target?: string@"nu-complete looprail-dev lint"
   --watch (-w)
@@ -56,12 +60,16 @@ export extern "looprail-dev task failures" [
   --exit-code
   --report
 ]
+export extern "looprail-dev task broken" [
+  --task: string
+]
 export extern "looprail-dev task blocked" []
 export extern "looprail-dev review" []
 export extern "looprail-dev review findings" [
   --clear
   --exit-code
   --json
+  --task: string
 ]
 export extern "looprail-dev review followup" [
   issue: int

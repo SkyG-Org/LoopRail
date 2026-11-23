@@ -7,7 +7,7 @@ This page covers the looprails in `.agents/looprails/`, which do the work on thi
 - Run them from the main checkout, inside `nix develop`.
 - Their shell steps call only `looprail-dev`. [Development](development.md#environment) says when to re-enter the shell.
 - Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
-- The coder agents keep one session per ticket or task, with `lifetime = "item"`, and wave-implement's fixer one per run. The other agents get one per step.
+- The coder agents keep one session per ticket or task, with `lifetime = "item"`. The other agents get one per step.
 - Each turns on an [operator](operator.md) that runs on Haiku, or on Grok 4.5 when Haiku does not start. A run gets only the operator of the file it was started from.
 
 ```
@@ -29,7 +29,9 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 | File                 | What it does                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `checks.toml`        | Runs every `looprail-dev check` at once. A failed check leaves `.tmp/checks/<name>.failure`.                     |
-| `implement.toml`     | An Opus coder does `task` in `worktree`. Then, in rounds: the code is formatted, every check and the tests run at once, and the coder fixes what failed. After 20 rounds a person is asked. |
+| `auto-fixes.toml`    | Runs every `looprail-dev auto-fix` group at once: formatting, `go mod tidy` and `looprail-dev gen`, with no agent. |
+| `verify.toml`        | `auto-fixes.toml`, then every check and the tests, then `implement.toml` with what failed as `feedback`, when anything did. |
+| `implement.toml`     | An Opus coder does `task` in `worktree`. Then, in rounds: `auto-fixes.toml` runs, every check and the tests run at once, and the coder fixes what failed. After 20 rounds a person is asked. |
 | `review.toml`        | A Sonnet code audit of the change against main and `task`. An audit sorts findings into `must_fix`, `optional_fix` and `ignore`. |
 | `code.toml`          | `implement.toml`, then, with `merge_main`, a merge of origin/main, then `review.toml`. Must_fix findings go back once, then a person is asked. |
 | `worktree.toml`      | Makes `<worktrees_root>/<branch as one folder name>` on a new branch from an up-to-date origin/main, or from `base`, tracking nothing. |
@@ -39,8 +41,8 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 | `wave-tickets.toml`  | Runs `single-ticket.toml` on each wave's open tickets at once, one wave after another.                           |
 | `plan-waves.toml`    | A Fable planner splits `task` or `issue` into tasks and waves. With `create_issue`, it files them.               |
 | `release.toml`       | On a clean main with gh logged in, builds and publishes the GitHub release `looprail-<version>`.                 |
-| `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Pushes it only with `push_remote`. |
-| `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews, then merges into main and pushes main. |
+| `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Then runs `verify.toml` on it (auto-fixes, every check and the tests, with `implement.toml` fixing what fails) and commits what that changed. Pushes it only with `push_remote`. |
+| `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews (`implement.toml` fixes the must_fix findings), then merges into main and pushes main. |
 | `single-ticket-wave.toml` | Takes one issue to a merged pull request through `wave-implement.toml`, pushing the branch as each wave lands. |
 | `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
 | `file-issue.toml`    | Files one issue: checks for open duplicates, rates effort and priority on Haiku, labels it and sets its issue fields. Every looprail that files an issue runs it. |
@@ -50,10 +52,10 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 
 | File | Detail |
 | ---- | ------ |
-| `implement.toml` | The coder gets `task` in its brief. Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. The `code` step runs once. Each round after it runs lint, which only formats here, then every check and the tests; `failures` gathers what failed, with the end of each output, and `fix` gets it in its brief. `fix` names the same agent as `code`, so the session that wrote the change fixes it, and a round that failed sends the run back to lint. Its checkout gets a scratch folder under `~/.cache/lrt/`, which `looprail-dev` uses as `TMPDIR`, off the `/tmp` tmpfs. A coder that must not go on, as for a format change no LRP covers, writes why to `.tmp/task/blocked.md`; the `blocked` gate after it then fails and the run asks a person with that text, and `task init` clears the file. |
+| `implement.toml` | The coder gets `task` in its brief. Takes `feedback`. With that, or with must_fix findings a review left, the coder only fixes those. The `code` step runs once. Each round after it runs `auto-fixes.toml`, then every check and the tests, so vet and staticcheck run once per round; `failures` gathers what failed, with the end of each output, and `fix` gets it in its brief. A fixer that fails does not stop the round: the check that verifies it fails and reaches `fix`. `fix` names the same agent as `code`, so the session that wrote the change fixes it, and a round that failed sends the run back to `auto-fixes`. Its checkout gets a scratch folder under `~/.cache/lrt/`, which `looprail-dev` uses as `TMPDIR`, off the `/tmp` tmpfs. A coder that must not go on, as for a format change no LRP covers, writes why to `.tmp/task/blocked.md`; the `blocked` gate after it then fails and the run asks a person with that text, and `task init` clears the file. |
 | `review.toml` | The reviewer runs no code or tests: it looks for duplicate implementation, security problems and a change that does not match `task`. `task` is the task the change implements, handed down by the looprail that runs it and put in the reviewer's and the auditor's briefs; with none, the check against the task is skipped. Writes `.tmp/review/findings.md` and `.tmp/review/optional-findings.md`. Posts nothing to GitHub. |
-| `merge-main.toml` | Takes `task`, the task the branch implements. Its `code.toml` runs get that as their task and the merge's work as `feedback`, so their review checks the branch against what it is for. |
-| `code.toml` | `merge_main` is the commit message for the work; single-ticket gives it, and it is empty otherwise. With it, once implement passes and main moved, the work is committed and origin/main merged in, and checks run on a clean merge. Conflicts or broken checks go back to implement as feedback at most twice, then the merge is committed, so the review sees merged code. Empty, nothing is merged or committed, which keeps `merge-main.toml`'s own code runs from merging again. |
+| `merge-main.toml` | Runs `auto-fixes.toml` before the checks on a clean merge, so stale generated files fix themselves. Takes `task`, the task the branch implements. Its `code.toml` runs get that as their task and the merge's work as `feedback`, so their review checks the branch against what it is for. |
+| `code.toml` | `merge_main` is the commit message for the work; single-ticket gives it, and it is empty otherwise. With it, once implement passes and main moved, the work is committed and origin/main merged in, and `auto-fixes.toml` and the checks run on a clean merge. Conflicts or broken checks go back to implement as feedback at most twice, then the merge is committed, so the review sees merged code. Empty, nothing is merged or committed, which keeps `merge-main.toml`'s own code runs from merging again. |
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
 | `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `report.md` in its run folder. |
 | `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common, a folder a task names counting as every file in it. Overlapping tasks go in successive waves or become one task, and the summary says why. With `create_issue`, each issue goes through `file-issue.toml`, a task's with its type and area, `repo-quality` when the plan gives none. The issues are then linked as sub-issues. Gives back the `waves` string `wave-tickets.toml` takes. |
@@ -80,6 +82,7 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 2. Gives each task the branch `<branch>--<id>` from `branch`. It runs `implement.toml` with the Opus 5.5 coder for `hard` tasks and the Sonnet 5.5 coder for `easy` ones.
 3. Commits each task's worktree and merges its branch into `branch` in the list's order. A conflict goes to an Opus 5.5 merge-resolve agent.
 4. Removes the task worktrees and branches once all are merged.
+5. Runs `verify.toml` on `branch`, so the merges and the resolver's changes get the auto-fixes, every check and the tests, and a coder fixes what fails. Commits what that changed.
    With `push_remote`, it then pushes the branch.
 
 `wave-implement.toml`:
@@ -87,10 +90,10 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 1. Takes `task` as plain text, `base`, the branch on origin to start from (origin/main by default), and `worktrees_root`. A looprail that runs it may also give `branch`, `push_remote` and `land`.
 2. Has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`. The planner works in `scope/` in this run's folder, so two runs at once each build their own plan.
 3. Merges each wave into `branch`, by default `feature/<the plan's title>`, made from `base`, before the next wave starts from it.
-4. Sends the review's must_fix findings to an Opus 5.5 fixer at most twice, then asks a person.
+4. Sends the review's must_fix findings to `implement.toml` at most twice, then asks a person. Its `task init` takes them over as feedback, and its rounds run the auto-fixes, every check and the tests on the fix.
 5. Runs `merge-main.toml`, then merges the branch into main with a merge commit and pushes main, with no pull request. Then it removes the worktree and branch.
    With `land` false, it stops after `merge-main.toml` and leaves the branch and worktree to the looprail that runs it.
-6. With `push_remote`, pushes the branch after each wave, after the fixer's commit and after `merge-main.toml`.
+6. With `push_remote`, pushes the branch after each wave, after the fixes' commit and after `merge-main.toml`.
 
 `single-ticket-wave.toml`:
 
@@ -114,3 +117,14 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 3. `looprail-dev check list --failed` outputs `failures`: each failed check's name and failure file, empty when all passed.
 
 The looprail's gate accepts exit 1, so one failure does not stop the others. Any other exit asks a person.
+
+## The auto-fixes looprail
+
+`auto-fixes.toml` runs the auto-fix registry, `nix/dev/looprail-dev/autofix.nu`, the way `checks.toml` runs the checks. Its optional input `worktree` is the checkout to fix, `.` by default. "To fix what they find" in [Repository checks](checks.md) lists the fixers.
+
+1. `looprail-dev auto-fix list` prints `{"groups":[{"name":"go"}, {"name":"nix"}]}`. A group is the fixers that read or write the same files.
+2. `looprail-dev auto-fix {{ each.name }}` runs once per group, with `for_each`, so the groups run at the same time. The fixers of one group run one after another, in registry order: in `go`, `tidy` and `generated` read the Go files `go-format` rewrites, and `generated` the `go.mod` `tidy` rewrites.
+
+A fixer that fails prints its error and exits 0, so it never stops the run: the check that verifies it fails next, and reaches the fixing agent. Any other failure asks a person.
+
+`verify.toml` runs it after an agent whose change no implement loop checked, then every check and the tests. `looprail-dev task broken` turns what failed into one item of `task`, `feedback` and `worktree`, and `implement.toml` runs on it.

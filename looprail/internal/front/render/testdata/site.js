@@ -2,7 +2,8 @@
 // and marks the body data-test="passed" when every check holds. The query
 // says what the browser was started with: dark (--force-dark-mode),
 // reduced (--force-prefers-reduced-motion) and phone (the page sits in a
-// 375 px frame, as a headless window is never narrower than 500 px).
+// 375 px frame, as a headless window is never narrower than 500 px). A
+// window over 1500 px tall shows several sections at the top of the page.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 window.addEventListener('error', e => { document.body.dataset.failure = e.message + ' at ' + e.lineno; });
 const query = new URLSearchParams(location.search);
@@ -33,6 +34,26 @@ window.addEventListener('load', async function () {
  };
  new MutationObserver(note).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
 
+ // Every 16 ms: where the robot is and on which track, whether its body is
+ // inside the page's width, and the page's height while the disclosure is shut.
+ const samples = [], heights = new Set();
+ // aligned says the chips sit beside their headings and the track reaches the page's foot.
+ let aligned = () => false;
+ let outside = '', offStop = '';
+ const chips = () => $$('#rail .stop.chip');
+ const ringAt = s => { const r = $('rect.ring', s); return { x: +r.getAttribute('x') + +r.getAttribute('width') / 2, y: +r.getAttribute('y') + +r.getAttribute('height') / 2 }; };
+ // parkedAt: the robot waits on the rail just above a chip, and on a hero stop.
+ const parkedAt = (p, s) => { const c = ringAt(s); return Math.abs(p.x - c.x) < 1.5 && (s.classList.contains('hero') ? Math.abs(p.y - c.y) < 1.5 : p.y < c.y - 21 && p.y > c.y - 70); };
+ setInterval(() => {
+  const bot = $('#bot'), body = $('#body');
+  if (!bot || !at(bot)) return;
+  const p = at(bot), r = body.getBoundingClientRect();
+  samples.push({ track: $('#track'), p });
+  if (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5) outside = outside || r.left.toFixed(1) + ' to ' + r.right.toFixed(1) + ' at ' + JSON.stringify(p);
+  if (reduced && !$$('#rail .stop').some(s => parkedAt(p, s))) offStop = offStop || JSON.stringify(p);
+  if (!$('details.op').open) heights.add($('#page').offsetHeight);
+ }, 16);
+
  try {
   check(matchMedia('(prefers-reduced-motion: reduce)').matches === reduced, 'the browser did not apply prefers-reduced-motion as asked');
   check(matchMedia('(prefers-color-scheme: dark)').matches === dark, 'the browser did not apply the dark scheme as asked');
@@ -46,6 +67,8 @@ window.addEventListener('load', async function () {
   check($$('#rail .stop.chip').length === $$('[data-chip]').length - 1, 'a section has no chip on the rail');
   check($$('#rail .stop .mini').length === 10 && $$('#fig [data-mini] .mini').length === 7, 'the kit did not draw every shape');
   check(!!$('#rail .stop.hero .mini.k-agent'), 'the code stop is not the robot');
+  // At the top of the page the hero's tour plays, however tall the window: no chip runs.
+  check(chips().every(c => c.classList.contains('st-pending')), 'at the top of the page a chip runs: ' + chips().map(c => c.getAttribute('class')).join(', '));
 
   // Narrow screens drop the sticky header and figure; the figure scrolls in its own box.
   const fig = $('#fig');
@@ -61,7 +84,7 @@ window.addEventListener('load', async function () {
 
   // The chips sit beside their headings and the track reaches the page's
   // foot, also after the page grows, as when the operator disclosure opens.
-  const aligned = () => {
+  aligned = () => {
    const page = $('#page').getBoundingClientRect(), chips = $$('#rail .stop.chip');
    if (+$('#rail').getAttribute('height') !== $('#page').offsetHeight) return false;
    return $$('[data-chip]').slice(1).every((sec, i) => {
@@ -111,27 +134,78 @@ window.addEventListener('load', async function () {
   window.dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth - 1, clientY: innerHeight - 1 }));
   check(eye().x > 4 && eye().y > 4, 'the eye does not look down and right at the pointer: ' + JSON.stringify(eye()));
 
-  if (reduced) await stillChecks(); else await rideChecks();
+  // The TOML is highlighted: headers, keys, strings, numbers, booleans and
+  // templates each in a colour of their own, all readable on the pre.
+  const toml = $('pre > span[data-n="1"]').parentElement, ink = {};
+  const tokens = { h: '[[step.code]]', k: 'spec_version', s: '"briefs/code.md"', n: '5', t: '{{ inputs.branch }}' };
+  for (const [c, text] of Object.entries(tokens)) check($$('.tk-' + c, toml).some(e => e.textContent === text), 'the TOML does not mark ' + text + ' as .tk-' + c);
+  check(!$('pre [data-n] [data-n], .tk-h [class], .tk-k [class]'), 'a highlight span holds a callout or another token');
+  const rgb = c => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  const lum = c => { const v = rgb(c).map(x => x / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  for (const c of ['h', 'k', 's', 'n', 'b', 't']) {
+   const probe = document.createElement('span');
+   probe.className = 'tk-' + c; toml.appendChild(probe); ink[c] = style(probe).color; probe.remove();
+   const ratio = contrast(ink[c], style(toml).backgroundColor);
+   check(ratio >= 4.5, '.tk-' + c + ' reads at ' + ratio.toFixed(2) + ':1 on the pre');
+  }
+  check(new Set([...Object.values(ink), style(toml).color]).size === 7, 'two kinds of TOML token share a colour: ' + JSON.stringify(ink));
 
-  // The scroll drives the robot from chip to chip.
-  // A rebuild replaces the rail's elements, so each check reads them anew.
-  const why = $('#why'), chips = () => $$('#rail .stop.chip'), parked = at($('#bot'));
-  window.scrollTo({ top: why.getBoundingClientRect().top + scrollY - 100, behavior: 'instant' });
-  window.dispatchEvent(new Event('scroll'));
-  await until(() => chips()[3].classList.contains('st-running'), 'the why chip to run', 4000);
-  check(chips().slice(0, 3).every(c => c.classList.contains('st-passed')) && chips()[4].classList.contains('st-pending'), 'the chips before why are not passed and the one after pending');
-  const bot = at($('#bot')), chip = $('rect.ring', chips()[3]);
-  const chipY = +chip.getAttribute('y') + +chip.getAttribute('height') / 2;
-  if (reduced) check(bot.x === parked.x && bot.y === parked.y, 'with reduced motion the robot left code');
-  else check(Math.abs(bot.y - chipY) < 4, 'the robot did not ride to the why chip: ' + bot.y + ' for ' + chipY);
+  if (reduced) await steppedChecks(); else await rideChecks();
+  check(!outside, 'the robot left the page: its body spans ' + outside + ' in ' + document.documentElement.clientWidth);
+  check(heights.size === 1, 'the page changed height while the mock played: ' + [...heights].join(' '));
   document.body.dataset.test = 'passed';
  } catch (e) {
   document.body.dataset.failure = e.message;
  }
 
+ // chipTour: the scroll takes the robot to each section's chip in turn. It
+ // waits just above the chip, its body clear of the heading's label and
+ // title. A section the window cannot bring to the top, as in a tall window,
+ // is passed over; the last one runs at the foot of the page.
+ async function chipTour() {
+  const secs = $$('[data-chip]').slice(1), most = document.documentElement.scrollHeight - innerHeight;
+  for (const [i, sec] of secs.entries()) {
+   const top = sec.getBoundingClientRect().top + scrollY - 100;
+   if (top > most - 4 && i < secs.length - 1) continue;
+   window.scrollTo({ top, behavior: 'instant' });
+   window.dispatchEvent(new Event('scroll'));
+   await until(() => chips()[i].classList.contains('st-running'), 'the ' + sec.id + ' chip to run', 4000);
+   check(chips().slice(0, i).every(c => c.classList.contains('st-passed')) && chips().slice(i + 1).every(c => c.classList.contains('st-pending')), 'at ' + sec.id + ' the chips before are not passed and those after pending');
+   const p = at($('#bot'));
+   check(parkedAt(p, chips()[i]), 'the robot did not stop at the ' + sec.id + ' chip: ' + JSON.stringify(p) + ' for ' + JSON.stringify(ringAt(chips()[i])));
+   const b = $('#body').getBoundingClientRect(), range = document.createRange();
+   range.selectNodeContents($('h2', sec));
+   for (const t of range.getClientRects()) check(b.right <= t.left || b.left >= t.right || b.bottom <= t.top || b.top >= t.bottom, 'at ' + sec.id + ' the robot covers its heading: body ' + [b.left, b.top, b.right, b.bottom].map(Math.round) + ', text ' + [t.left, t.top, t.right, t.bottom].map(Math.round));
+  }
+ }
+
+ // rebuildChecks: the page grows while the robot rides from the last chip
+ // up to Read's, which rebuilds the rail and moves Read down. The ride goes
+ // on from where the robot is, without a jump, and ends at Read's chip
+ // where it is now.
+ async function rebuildChecks() {
+  const op = $('details.op');
+  window.scrollTo({ top: $('#read').getBoundingClientRect().top + scrollY - 40, behavior: 'instant' });
+  window.dispatchEvent(new Event('scroll'));
+  await sleep(300);
+  check(!chips()[2].classList.contains('st-running'), 'the ride to read ended within 300 ms');
+  const old = $('#track'), mark = samples.length;
+  op.open = true;
+  await until(() => $('#track') !== old, 'the rail to be rebuilt as the page grew', 2000);
+  await sleep(40);
+  check(!chips()[2].classList.contains('st-running'), 'the rebuild ended the ride at once');
+  await until(() => chips()[2].classList.contains('st-running'), 'the read chip to run after the rebuild', 4000);
+  check(parkedAt(at($('#bot')), chips()[2]), 'after the rebuild the robot did not stop at the read chip where it now is');
+  const ride = samples.slice(mark), jump = Math.max(...ride.slice(1).map((s, i) => Math.hypot(s.p.x - ride[i].p.x, s.p.y - ride[i].p.y)));
+  check(jump < 100, 'the robot jumped ' + Math.round(jump) + ' px when the rail was rebuilt');
+  op.open = false;
+  await until(aligned, 'the chips to follow their headings after the disclosure closed');
+ }
  // rideChecks: the hero ride is rejected at review, goes back along the
  // dashed path to code and ships, while the mock fails a check, sends the
- // run back, and obeys Pause, Resume and Kill.
+ // run back, finishes, starts again, and obeys Pause, Resume and Kill. Once
+ // the tour has played, the scroll drives the robot from chip to chip.
  async function rideChecks() {
   check(style($('#hot')).animationName === 'drift', 'the hot track does not drift');
   await until(() => seen.has('divider'), 'the mock to send the run back', 9000);
@@ -142,8 +216,19 @@ window.addEventListener('load', async function () {
   check(+$('#mpupil').getAttribute('cy') > 20, 'the Line head robot does not look down at the active stop');
   check(style($('.rl-item.is-active > .rl-row > .mini')).animationName === 'rl-pulse', 'the active stop does not pulse');
   check(style($('#runstate'), '::before').animationName === 'live-pulse', 'the running pill does not pulse');
+  await Promise.all([mockChecks(), (async () => {
+   await until(() => seen.has('hero3:failed') && seen.has('back') && seen.has('hero4:running'), 'the ride to be rejected at review, go back and ship', 9000);
+   await chipTour();
+   await rebuildChecks();
+  })()]);
+ }
 
+ // mockChecks: the mock plays to the end and starts again, then Pause, Resume and Kill work.
+ async function mockChecks() {
   const pause = $('#pause'), kill = $('#kill'), pill = () => $('#runstate').textContent, count = () => $$('#trail .tr-r').length;
+  await until(() => seen.has('it-ship:passed'), 'the mock to ship', 9000);
+  check(pill() === 'passed' && pause.hidden && kill.hidden, 'the mock did not end as passed');
+  await until(() => pill() === 'running' && $('#it-ship').classList.contains('st-pending'), 'the mock to start again', 5000);
   click(pause);
   check(pill() === 'pausing' && pause.textContent === 'Resume', 'Pause did not start pausing');
   await until(() => pill() === 'paused', 'the run to pause', 3000);
@@ -159,29 +244,30 @@ window.addEventListener('load', async function () {
   check(pill() === 'killed' && pause.hidden && kill.textContent === 'Replay', 'Kill did not end the run');
   check(style($('#mon .cont')).display === 'block' && $('#mon .cont').textContent.includes('looprail run --continue'), 'a killed run does not show how to continue it');
   check($$('.tr-div').some(d => d.textContent === 'looprail: a person killed the run'), 'the trail does not record the kill');
+  await sleep(300);
   click(kill);
   check(pill() === 'running' && !pause.hidden && count() === 0, 'Replay did not start the mock again');
-
-  await until(() => seen.has('hero3:failed') && seen.has('back') && seen.has('hero4:running'), 'the ride to be rejected at review, go back and ship', 9000);
  }
 
- // stillChecks: with reduced motion nothing drifts, pulses or rides: the
- // robot stays at code, and the mock holds its first steps.
- async function stillChecks() {
-  const stops = $$('#rail .stop.hero'), parked = at($('#bot'));
-  check(stops[0].classList.contains('st-passed') && stops[1].classList.contains('st-running'), 'with reduced motion the robot is not parked at code');
-  const ring = $('rect.ring', stops[1]), x = +ring.getAttribute('x') + +ring.getAttribute('width') / 2;
-  check(Math.abs(parked.x - x) < 2, 'the robot is not at the code stop: ' + parked.x + ' for ' + x);
-  for (const sel of ['#hot', '.stop.st-running .ring', '.rl-item.is-active > .rl-row > .mini']) check(style($(sel)).animationName === 'none', sel + ' still moves');
+ // steppedChecks: with reduced motion nothing drifts or pulses and the mock
+ // holds its first steps, but the robot still makes the hero's tour and goes
+ // to each chip, in hops: it is only ever seen at a stop, never between two.
+ async function steppedChecks() {
+  for (const sel of ['#hot', '.rl-item.is-active > .rl-row > .mini']) check(style($(sel)).animationName === 'none', sel + ' still moves');
   check(style($('#runstate'), '::before').animationName === 'none', 'the running pill still pulses');
+  await until(() => $('#rail .stop.st-running'), 'a hero stop to run');
+  check(style($('#rail .stop.st-running .ring')).animationName === 'none', 'the running stop still pulses');
   const held = $$('#trail .tr-r').length;
   await sleep(2500);
-  const now = at($('#bot'));
-  check(now.x === parked.x && now.y === parked.y, 'the robot moved');
   check($$('#trail .tr-r').length === held && held > 0, 'the mock is not holding still');
   click($('#pause'));
   check($('#runstate').textContent === 'paused', 'Pause does not pause a held mock');
   click($('#pause'));
   check($('#runstate').textContent === 'running', 'Resume does not resume a held mock');
+  await until(() => seen.has('hero3:failed') && seen.has('back') && seen.has('hero4:running'), 'the stepped tour to be rejected at review, go back and ship', 14000);
+  check(parkedAt(at($('#bot')), $$('#rail .stop.hero')[4]), 'the robot is not at ship when ship runs');
+  check(style($('#hot')).animationName === 'none', 'the hot track drifts');
+  await chipTour();
+  check(!offStop, 'with reduced motion the robot was seen between stops: ' + offStop);
  }
 });
