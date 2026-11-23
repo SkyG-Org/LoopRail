@@ -38,6 +38,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `nix/`, `flake.nix` | The Nix files. |
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
 | `README.md`, `docs/` | The docs. |
+| `site/` | The landing page, which [The website](site.md) covers. |
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal.
@@ -142,6 +143,7 @@ Update the matching doc in the same change.
 | A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
 | A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in `AGENTS.md` when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
+| The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](glossary.md) |
 | A looprail in `docs/examples/`, or what the quickstart runs | [Worked examples](examples.md), and [Your first looprail](quickstart.md) when it changes what `tidy` prints |
 | A rule for agents | `AGENTS.md` |

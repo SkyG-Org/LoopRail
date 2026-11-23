@@ -88,9 +88,9 @@ _looprail_dev_use() {
     args)
       case "$use $words[1]" in
         'task init')
-          _arguments '--feedback=[review feedback on work already done]:feedback:' '1:task:' ;;
+          _arguments '--feedback=[review feedback on work already done]:feedback:' ;;
         'task failures')
-          _arguments '--exit-code[exit 1 when a check or the tests failed]' ;;
+          _arguments '--exit-code[exit 1 when a check or the tests failed]' '--report[print only whether anything failed and the failures as text]' ;;
         'diff compute')
           _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
         'review findings')
@@ -101,8 +101,10 @@ _looprail_dev_use() {
           _arguments '--base=[the commit or branch to start from]:base:' '1:branch:' '2:root:_files -/' ;;
         'worktree remove')
           _arguments '1:path:_files -/' ;;
+        'merge main')
+          _arguments '--task=[the task the branch implements]:task:' ;;
         'merge broken')
-          _arguments '1:conflicted:(true false)' ;;
+          _arguments '--task=[the task the branch implements]:task:' '1:conflicted:(true false)' ;;
         'merge early')
           _arguments '1:message:' ;;
         'merge settle')
@@ -132,7 +134,7 @@ _looprail_dev_use() {
         'wave prepare')
           _arguments '1:task:' ;;
         'wave start')
-          _arguments '--branch=[the branch to work on]:branch:' '--scope=[the scope folder plan-waves planned in]:scope:_files -/' '1:base:' '2:root:_files -/' ;;
+          _arguments '--branch=[the branch to work on]:branch:' '--scope=[the scope folder plan-waves planned in]:scope:_files -/' '--task=[the task the branch implements]:task:' '1:base:' '2:root:_files -/' ;;
         'wave next')
           _arguments '1:worktree:_files -/' '2:root:_files -/' '3:push_remote:(true false)' ;;
         'wave finish')
