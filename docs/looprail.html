@@ -3559,9 +3559,9 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </section>
 <section id="commands" data-title="Commands">
 <h2>Commands</h2>
-<pre><code>looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
-looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
-looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
+<pre><code>looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [looprail]
+looprail validate [--json] [--set step|@agent|[operator] key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] &lt;run folder | run id&gt;
@@ -3779,7 +3779,7 @@ looprail version</code></pre>
 <h2>validate</h2>
 <p><code>validate &lt;looprail&gt;</code> loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.</p>
 <ul>
-<li><code>--set</code> and <code>--set-file</code>, for steps and <code>@agent</code>, are checked against the file, and their errors are listed too.</li>
+<li><code>--set</code> and <code>--set-file</code>, for steps, <code>@agent</code> and <code>[operator]</code>, are checked against the file, and their errors are listed too. <code>[operator]</code> takes its model or command, as <a href="#what-the-operator-is">the operator</a> says.</li>
 <li><code>--json</code> prints each error with <code>field</code>, <code>message</code> and the <code>rule</code> it breaks. The rules are in <a href="#format-load-rules">the spec</a>.</li>
 <li>A valid file that sets a deprecated field gets a warning line and still exits 0. An example: <code>warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar</code>.</li>
 <li>A warning for a file a looprail step runs starts with that file's path.</li>
