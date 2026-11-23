@@ -154,6 +154,7 @@ var files = func() map[string]lrinfo.File {
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
+		"agent-setup.md":      {Home: "agent-setup", Prefix: "agent-setup-"},
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
@@ -176,6 +177,7 @@ var wholeFiles = []struct{ path, id, title string }{
 	{"../docs/quickstart.md", "quickstart", "Quickstart"},
 	{"../docs/glossary.md", "glossary", "Glossary"},
 	{installFile, "install", "Install"},
+	{"../docs/agent-setup.md", "agent-setup", "Setting up agents"},
 	{"../docs/examples.md", "examples", "Worked examples"},
 }
 
@@ -183,7 +185,7 @@ var wholeFiles = []struct{ path, id, title string }{
 // contents, under the user guide. A section that is neither here nor in
 // usageLeftOut fails the build of the page.
 var usageGroups = []lrinfo.Nav{
-	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}}},
+	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},

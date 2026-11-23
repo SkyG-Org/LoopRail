@@ -77,8 +77,10 @@ func TestThePageSplitsTheGuideFromTheSpec(t *testing.T) {
 	if !ok || !strings.Contains(guide, `<p class="part">User guide</p>`) {
 		t.Fatal("the contents have no User guide and Specification parts")
 	}
-	if !strings.Contains(guide, `href="#quickstart"`) || !strings.Contains(guide, `href="#glossary"`) {
-		t.Error("the user guide does not list the quickstart and the glossary")
+	for _, id := range []string{"quickstart", "glossary", "install", "agent-setup"} {
+		if !strings.Contains(guide, `href="#`+id+`"`) {
+			t.Errorf("the user guide does not list the section %s", id)
+		}
 	}
 	if !strings.Contains(specPart, `<details class="group" data-group="load-rules">`) {
 		t.Error("the load rules are not folded")
