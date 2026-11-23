@@ -1,0 +1,100 @@
+[metadata]
+spec_version = "0.3.0"
+name = "verify"
+description = "Auto-fixes a checkout, runs every check and the tests at once, and has implement.toml fix what failed."
+
+[config]
+enable_nix = true
+
+# Run inside nix develop, from the main checkout:
+#   looprail run .agents/looprails/verify.toml '{"task": "Add a --json flag to every command", "worktree": ".worktrees/json-flags"}'
+# The looprail that runs this one after an agent changed code, such as
+# parallel-implement once its merges are done, gets its auto-fixes, every
+# check and the tests as steps instead of the agent's word that they pass.
+# When anything fails, implement.toml runs with task, the task the branch
+# implements, and the failures as feedback, so a coder fixes them and its own
+# rounds run everything again until it passes. Nothing is committed or pushed.
+
+[inputs.static]
+task = {
+  type = "string",
+  description = "The task the checkout's change implements, for the coder that fixes what fails.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The checkout to verify, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
+
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats the code, tidies go.mod and regenerates the generated files."
+looprail = ".agents/looprails/auto-fixes.toml"
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs every check on the checkout at once, alongside the tests."
+needs = ["auto-fixes"]
+looprail = ".agents/looprails/checks.toml"
+
+# A test failure exits 1 and leaves .tmp/tests.failure, which broken lists.
+# Any other exit means the test run itself broke, and asks a person.
+[[step.tests]]
+kind = "shell-gate"
+description = "Runs the Go tests, without -race, alongside the checks, and leaves .tmp/tests.failure when they fail."
+needs = ["auto-fixes"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev test all --failure-file"]
+accept_exit = [0, 1]
+
+[[step.broken]]
+kind = "shell"
+description = "Lists the fix for the checks and the tests that failed, if any."
+needs = ["checks", "tests"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev task broken --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
+
+[step.broken.outputs]
+broken = {
+  type = "list",
+  description = "One item when a check or the tests failed, with the task, the fix as feedback and the checkout; otherwise empty.",
+  items = {
+    task = {
+      type = "string"
+    },
+    feedback = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    }
+  }
+}
+
+[[step.fix]]
+kind = "looprail"
+description = "The implement loop fixes what failed until every check and the tests pass."
+needs = ["broken"]
+for_each = "{{ steps.broken.outputs.broken }}"
+looprail = ".agents/looprails/implement.toml"
