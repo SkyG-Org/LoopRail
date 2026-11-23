@@ -158,9 +158,9 @@ looprail = ".agents/looprails/plan-waves.toml"
 
 [[step.start]]
 kind = "shell"
-description = "Makes the work branch and its worktree from the starting branch, and saves the plan and the task in it."
+description = "Makes the work branch and its worktree from the starting branch, and saves the plan in it."
 needs = ["prepare", "scope"]
-run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} --scope {{ steps.prepare.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} --scope {{ steps.prepare.outputs.dir }} --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
 
 [step.start.outputs]
 branch = {
@@ -175,9 +175,12 @@ worktree = {
 }
 items = {
   type = "list",
-  description = "One item with the worktree, which the looprail steps that run on the branch take as input.",
+  description = "One item with the worktree and the task, which the looprail steps that run on the branch take as inputs.",
   items = {
     worktree = {
+      type = "string"
+    },
+    task = {
       type = "string"
     }
   }

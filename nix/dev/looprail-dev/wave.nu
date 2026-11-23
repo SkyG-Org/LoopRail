@@ -130,14 +130,15 @@ export def "main wave prepare" [
 # branch on origin (main or origin/main both name origin/main), after it is
 # fetched, or kept when it is there already. The plan goes to the worktree's
 # .tmp/wave-implement/plan.json, keeping which waves are merged when it is the
-# plan an earlier run saved there, and the task to .tmp/task/task.md for the
-# review. Prints {"branch", "worktree", "items": [{"worktree"}]}, one item for
-# the looprail steps that run on the branch.
+# plan an earlier run saved there. Prints {"branch", "worktree", "items":
+# [{"worktree", "task"}]}, one item for the looprail steps that run on the
+# branch: review.toml and merge-main.toml take --task as the task it implements.
 export def "main wave start" [
   base: string = "main" # the branch on origin to start from
   root: string = ".worktrees" # the folder the worktrees live in
   --branch: string = "" # the branch to work on; empty names it from the plan's title
   --scope: string = "" # the scope folder plan-waves planned in; empty uses the run's own
+  --task: string = "" # the task the branch implements, handed on to its review
 ] {
   let scope = scope-dir $scope
   let plan = load-plan $scope
@@ -152,10 +153,7 @@ export def "main wave start" [
     $plan | to json | save --raw --force $file
     rm --force ($dir | path join done.json)
   }
-  let task = $worktree | path join .tmp task
-  mkdir $task
-  cp --force ($scope | path join task.md) ($task | path join task.md)
-  { branch: $branch, worktree: $worktree, items: [{ worktree: $worktree }] } | to json --raw
+  { branch: $branch, worktree: $worktree, items: [{ worktree: $worktree, task: $task }] } | to json --raw
 }
 
 # The first wave of the plan in WORKTREE that is not merged yet, as parallel-implement inputs.
