@@ -178,6 +178,16 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 			fake.fn["init"] = func(context.Context, *Task, int) Result {
 				return Result{Outputs: map[string]any{"base": "tree"}}
 			}
+			// failures reports a failure in every round but the one that passes,
+			// so fix runs only after a round that failed.
+			fake.fn["failures"] = func(_ context.Context, _ *Task, call int) Result {
+				failed := call != passes
+				report := ""
+				if failed {
+					report = "## vet"
+				}
+				return Result{Outputs: map[string]any{"failed": failed, "report": report}}
+			}
 			fake.fn["ci"] = func(_ context.Context, _ *Task, call int) Result {
 				if call == passes {
 					return Result{Accepted: true}
@@ -196,14 +206,14 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 					return "stop", nil
 				}),
 			}
-			runs, wantCode, diffs, questions := passes, 0, 1, 0
+			runs, fixes, wantCode, diffs, questions := passes, passes-1, 0, 1, 0
 			if passes == 0 {
-				runs, wantCode, diffs, questions = 21, 1, 0, 1
+				runs, fixes, wantCode, diffs, questions = 21, 21, 1, 0, 1
 			}
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			for name, want := range map[string]int{"init": 1, "code": runs, "checks": runs, "ci": runs, "diff": diffs} {
+			for name, want := range map[string]int{"init": 1, "code": 1, "auto-fixes": runs, "checks": runs, "tests": runs, "failures": runs, "fix": fixes, "ci": runs, "diff": diffs} {
 				if got := fake.calls[name]; got != want {
 					t.Errorf("%s ran %d times, want %d", name, got, want)
 				}

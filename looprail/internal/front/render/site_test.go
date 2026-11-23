@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -26,6 +27,26 @@ const siteRoot = "../../../.."
 func sitePage(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(siteRoot, "site/index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// GuidePage builds the guide the site serves as guide/index.html. The guide
+// is generated, not committed, and its generator imports render, so
+// site_guide_test.go, an external test, sets this to guidedoc.Page.
+var GuidePage func() ([]byte, error)
+
+// guidePage is the guide, built in memory from the module root as its
+// generator expects.
+func guidePage(t *testing.T) string {
+	t.Helper()
+	if GuidePage == nil {
+		t.Fatal("GuidePage is not set; site_guide_test.go sets it")
+	}
+	t.Chdir(filepath.Join(siteRoot, "looprail"))
+	b, err := GuidePage()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,12 +197,9 @@ func TestSiteLinksLand(t *testing.T) {
 		}
 		ids[m[1]] = true
 	}
-	guide, err := os.ReadFile(filepath.Join(siteRoot, "docs/looprail.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	guide := guidePage(t)
 	anchors := map[string]bool{}
-	for _, m := range idAttr.FindAllStringSubmatch(string(guide), -1) {
+	for _, m := range idAttr.FindAllStringSubmatch(guide, -1) {
 		anchors[m[1]] = true
 	}
 	for _, m := range hrefAttr.FindAllStringSubmatch(body(page), -1) {
@@ -193,7 +211,7 @@ func TestSiteLinksLand(t *testing.T) {
 			}
 		case strings.HasPrefix(href, "guide/#"):
 			if !anchors[strings.TrimPrefix(href, "guide/#")] {
-				t.Errorf("the link %s lands nowhere in docs/looprail.html", href)
+				t.Errorf("the link %s lands nowhere in the guide", href)
 			}
 		case href == "./", href == "guide/", href == "install.sh", strings.HasPrefix(href, "downloads/"):
 		default:
@@ -306,9 +324,12 @@ setInterval(function () {
 </script></body></html>`
 
 // The page works in headless Chromium at a desktop's and a phone's width,
-// light and dark, and with reduced motion, served over HTTP as the site is:
-// the ride, the eye, the scroll, the mock with Pause, Resume and Kill, the
-// theme button, the callouts, and the layout, as testdata/site.js checks.
+// light and dark, with reduced motion, and in a window tall enough to show
+// several sections at once, served over HTTP as the site is: the ride, the
+// eye, the scroll, the rebuilds, the mock with Pause, Resume and Kill, the
+// theme button, the callouts, the TOML's colours and the layout, as
+// testdata/site.js checks. The checks wait for the hero's tour, a whole loop
+// of the mock and a ride to each chip, so they get a longer budget.
 func TestSiteInTheBrowser(t *testing.T) {
 	browser, err := exec.LookPath("chromium")
 	if err != nil {
@@ -339,6 +360,7 @@ func TestSiteInTheBrowser(t *testing.T) {
 		{"375-light", "500,800", "frame.html", nil},
 		{"375-dark", "500,800", "frame.html?dark", []string{"--force-dark-mode"}},
 		{"reduced-motion", "1200,900", "index.html?reduced", []string{"--force-prefers-reduced-motion"}},
+		{"1200-tall", "1200,2057", "index.html", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -352,7 +374,7 @@ func TestSiteInTheBrowser(t *testing.T) {
 				}
 				path = name
 			}
-			browse(t, browser, filepath.Join(dir, "profile-"+c.name), c.size, server.URL+"/"+path, c.flags...)
+			browseWithin(t, 36*time.Second, browser, filepath.Join(dir, "profile-"+c.name), c.size, server.URL+"/"+path, c.flags...)
 		})
 	}
 }
