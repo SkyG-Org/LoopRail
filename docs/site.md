@@ -9,7 +9,7 @@ This page covers the website: the landing page, what the `looprail-site` package
 | Path | Holds |
 | ---- | ----- |
 | `index.html` | The landing page, `site/index.html`, as it is. |
-| `guide/index.html` | The guide, `docs/looprail.html`. |
+| `guide/index.html` | The guide, which the build generates with `looprail-gen -pages`, as `looprail-dev gen pages` writes `docs/looprail.html`. |
 | `install.sh` | `nix/packages/install.sh`, which downloads from the site. |
 | `downloads/` | `looprail-<os>-<arch>` for each target in `nix/packages/release-targets.json`, and `SHA256SUMS`. |
 
@@ -57,7 +57,7 @@ The page carries render's look rather than a copy that could drift:
 
 - The page carries the four files as they are, and every custom property, keyframes and icon it shares with render matches.
 - The `change` looprail loads with its highlight tags stripped, the mock's Trail tags are the run page's, and the markup is balanced.
-- Every link lands: on the page, on an anchor of `docs/looprail.html`, or on the downloads, which match the release targets.
+- Every link lands: on the page, on an anchor of the guide, which the test builds in memory, or on the downloads, which match the release targets.
 - Its script type-checks, and headless Chromium drives it, served over HTTP. It runs at 1200 and 375 px, light and dark, with reduced motion, and in a window 2057 px tall that shows several sections at the top. `testdata/site.js` checks:
   - The hero's tour plays, also in the tall window, and with reduced motion it plays in hops, with the robot never seen between stops.
   - The robot goes to each chip and stops clear of the heading's text. Its body stays inside the page's width all along the track.
@@ -66,7 +66,7 @@ The page carries render's look rather than a copy that could drift:
   - Each kind of TOML token has its own colour and reads at 4.5:1 or more on the `pre`.
   - These checks take longer than render's, so they get a virtual time budget of 36 s.
 
-The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches the page, the guide, render's `v2/` folder or the package, on main, and by hand:
+The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches the page, render's `v2/` folder or the package, on main, and by hand:
 
 - `vnu` validates the HTML. Its one filter drops a false report on `var()` inside `color-mix()`.
 - Headless Chromium takes screenshots at 1200 and 375 px, light and dark, of the first screen and of the whole page. They are the `site-screenshots` artifact of the run.
