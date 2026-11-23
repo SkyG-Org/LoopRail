@@ -15,8 +15,10 @@ enable_nix = true
 #   ignored-findings.md   the ignore findings, with why, kept between runs like
 #                         optional-findings.md (single-ticket files all three
 #                         in one follow-up issue).
-#   looprail run .agents/looprails/review.toml '{"worktree": ".worktrees/live-trace"}'
-# The task the change implements is in .tmp/task/task.md, which implement writes.
+#   looprail run .agents/looprails/review.toml '{"worktree": ".worktrees/live-trace", "task": "Add a --json flag to looprail validate"}'
+# task is the task the change implements, which the reviewer and the auditor
+# get in their briefs. The looprail that runs this one hands it down; with
+# none, the review skips its check against the task.
 # Findings never fail the run: the review is an agent step, not a gate,
 # because a gate that rejects with nowhere to send the rejection asks a person.
 
@@ -26,6 +28,11 @@ worktree = {
   description = "The checkout to review, relative to the directory looprail runs in.",
   min_length = 1,
   default = "."
+}
+task = {
+  type = "string",
+  description = "The task the change implements, which the review checks it against; empty skips that check.",
+  default = ""
 }
 
 [agents.reviewer]
