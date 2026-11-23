@@ -154,7 +154,7 @@ export def work-branch [top: path] {
 # Push the current branch to its own name on origin, never to main.
 export def push-branch [top: path] {
   let branch = work-branch $top
-  git-locked -C $top push --quiet origin $"($branch):refs/heads/($branch)" | ignore
+  git-locked -C $top push --quiet --no-verify origin $"($branch):refs/heads/($branch)" | ignore
   print --stderr $"Pushed ($branch)."
 }
 
@@ -197,7 +197,7 @@ export def commit-all [message: string, --issue: int, --push] {
   if (^git -C $top diff --cached --quiet | complete).exit_code == 0 {
     print "Nothing to commit."
   } else {
-    ^git -C $top commit --quiet -m $message
+    ^git -C $top commit --quiet --no-verify -m $message
     print (^git -C $top log -1 --oneline | str trim)
   }
   if $push { push-branch $top }

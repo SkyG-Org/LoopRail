@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git runs this before a commit; nix develop registers .githooks as
+# core.hooksPath. It runs `looprail-dev hook pre-commit`, the commit tier of
+# checks on what is staged. Skip it once with `git commit --no-verify`.
+exec "$(dirname "$0")/run" pre-commit

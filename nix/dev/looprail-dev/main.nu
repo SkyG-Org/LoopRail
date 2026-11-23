@@ -3,6 +3,7 @@
 # own file next to this one, its commands nested under the use's name, such as
 # `looprail-dev worktree add`; shared.nu holds the helpers more than one needs.
 use check.nu *
+use hook.nu *
 use lint.nu *
 use test.nu *
 use gen.nu *

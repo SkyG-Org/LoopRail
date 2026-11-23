@@ -1,6 +1,7 @@
 # Regression tests for the check runner, run by `looprail-dev check tooling`.
 use std/assert
 use check.nu *
+use hook.nu *
 use task.nu *
 use review.nu *
 use worktree.nu *
@@ -59,8 +60,8 @@ def "test a failure writes its file and a pass removes it" [] {
   mkdir $dir
   "stale" | save ($dir | path join tidy.failure)
   let fake = {
-    vet: {|c| "diagnostic output\n" | save --raw --append $c.log; error make --unspanned { msg: "boom" } }
-    tidy: {|c| null }
+    vet: { tier: commit, run: {|c| "diagnostic output\n" | save --raw --append $c.log; error make --unspanned { msg: "boom" } } }
+    tidy: { tier: commit, run: {|c| null } }
   }
   let failed = run-checks $top [vet tidy] --registry $fake
   assert equal $failed [vet]
@@ -77,11 +78,14 @@ def "test a check that fails once and passes its rerun is flaky, not failed" [] 
   "stale" | save ($dir | path join vet.failure)
   let marker = $top | path join ran
   let fake = {
-    vet: {|c|
-      if not ($marker | path exists) {
-        "" | save $marker
-        "first output\n" | save --raw --append $c.log
-        error make --unspanned { msg: "boom" }
+    vet: {
+      tier: commit
+      run: {|c|
+        if not ($marker | path exists) {
+          "" | save $marker
+          "first output\n" | save --raw --append $c.log
+          error make --unspanned { msg: "boom" }
+        }
       }
     }
   }
@@ -102,11 +106,14 @@ def "test a check that fails twice writes its failure from the rerun" [] {
   let count = $top | path join count
   "0" | save $count
   let fake = {
-    vet: {|c|
-      let n = (open --raw $count | into int) + 1
-      $n | into string | save --force $count
-      $"run ($n)\n" | save --raw --append $c.log
-      error make --unspanned { msg: "boom" }
+    vet: {
+      tier: commit
+      run: {|c|
+        let n = (open --raw $count | into int) + 1
+        $n | into string | save --force $count
+        $"run ($n)\n" | save --raw --append $c.log
+        error make --unspanned { msg: "boom" }
+      }
     }
   }
   assert equal (run-checks $top [vet] --registry $fake) [vet]
@@ -146,17 +153,142 @@ def "test a long Markdown file fails the docs check unless it is let off" [] {
   rm --recursive --force $top
 }
 
-def "test every check is a hook and completes" [] {
+def "test every check has one hook tier and completes" [] {
   let top = ^git rev-parse --show-toplevel | str trim
-  let names = registry | columns
-  let hooks = open ($top | path join .pre-commit-config.yaml) | get repos.0.hooks.id
-  assert equal ($hooks | sort) ($names | sort)
+  let checks = registry
+  assert equal (tier-problems $checks) []
+  let names = $checks | columns
+  let tiered = $tiers | each {|t| tier-checks $t } | flatten
+  assert equal ($tiered | sort) ($names | sort) "every check runs in exactly one hook"
+  assert equal ($tiered | uniq | length) ($tiered | length)
+  assert not ($top | path join .pre-commit-config.yaml | path exists) "the registry is the only list of checks"
   for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
     let text = open --raw ($top | path join nix dev completions $file)
     for name in $names {
       assert str contains $text $name $"($file) does not complete ($name)"
     }
   }
+}
+
+def "test a check with no tier or an unknown one stops the hooks" [] {
+  let run = {|c| null }
+  let fake = { vet: { tier: commit, run: $run }, bare: { run: $run }, odd: { tier: merge, run: $run }, closure: $run }
+  let problems = tier-problems $fake
+  assert equal ($problems | length) 3
+  assert str contains ($problems | str join "\n") "bare has no hook tier"
+  assert str contains ($problems | str join "\n") "odd has the hook tier merge"
+  assert str contains ($problems | str join "\n") "closure has no hook tier"
+  assert str contains (error-of { tier-checks commit --registry $fake }) "bare has no hook tier"
+  assert equal (tier-checks commit --registry { vet: { tier: commit, run: $run }, web: { tier: push, run: $run } }) [vet]
+}
+
+# A fake registry with a check of each tier that records its run, as
+# <name> <staged>, in the file RAN, and fails when its name is in FAIL.
+def tier-fake [ran: path, fail: list<string> = []] {
+  let check = {|name| {|c|
+    $"($name) ($c.staged)\n" | save --raw --append $ran
+    if $name in $fail { error make --unspanned { msg: $"($name) failed" } }
+  } }
+  {
+    go-format: { tier: commit, run: (do $check go-format) }
+    vet: { tier: commit, run: (do $check vet) }
+    std: { tier: push, run: (do $check std) }
+    web: { tier: push, run: (do $check web) }
+  }
+}
+
+def "test each hook runs its tier and pre-push the tests, reporting every failure" [] {
+  let top = repo
+  let ran = $top | path join ran
+  let tests = {|| "tests\n" | save --raw --append $ran }
+  assert equal (run-hook $top pre-commit --registry (tier-fake $ran) --tests $tests) []
+  assert equal (open --raw $ran | lines) ["go-format true" "vet true"]
+  rm $ran
+  assert equal (run-hook $top pre-push --registry (tier-fake $ran) --tests $tests) []
+  assert equal (open --raw $ran | lines) ["std false" "web false" tests]
+  rm $ran
+  let failing = {|| "tests\n" | save --raw --append $ran; error make --unspanned { msg: "a test failed" } }
+  assert equal (run-hook $top pre-push --registry (tier-fake $ran [std]) --tests $failing) [std tests]
+  assert equal (open --raw $ran | lines) ["std false" "std false" "web false" tests]
+  rm $ran
+  assert equal (run-hook $top pre-commit --registry (tier-fake $ran [go-format vet]) --tests $failing) [go-format vet]
+  assert not ((open --raw $ran | lines) | any {|l| $l == tests })
+  assert str contains (error-of { run-hook $top post-merge --registry (tier-fake $ran) }) "Unknown hook: post-merge"
+  rm --recursive --force $top
+}
+
+# Points TOP's hooks at a folder whose pre-commit, pre-push and
+# pre-merge-commit hooks always fail, so a commit, merge or push that runs a
+# hook fails.
+def failing-hooks [top: path] {
+  let dir = ^mktemp -d -t looprail-hooks.XXXXXX | str trim
+  for hook in [pre-commit pre-push pre-merge-commit] {
+    let file = $dir | path join $hook
+    "#!/bin/sh\necho hook ran >&2\nexit 1\n" | save $file
+    ^chmod +x $file
+  }
+  ^git -C $top config core.hooksPath $dir
+  $dir
+}
+
+def "test every commit, merge and push looprail-dev makes skips the hooks" [] {
+  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| ($f | path basename) != "check_test.nu" }
+  let calls = $sources | each {|f|
+    open --raw $f | lines | enumerate
+      | where {|l| $l.item =~ '\^git\b.*\s(commit|push|merge)\s' or $l.item =~ 'git-locked\b.*\s(commit|push|merge)\s' }
+      | where {|l| $l.item !~ '\smerge\s+--(no-commit|ff-only)\s' }
+      | each {|l| { file: ($f | path basename), line: ($l.index + 1), text: ($l.item | str trim) } }
+  } | flatten
+  assert ($calls | is-not-empty)
+  let hooked = $calls | where {|c| $c.text !~ '--no-verify' }
+  assert equal $hooked [] "a commit, merge or push in looprail-dev runs the hooks"
+  let top = repo
+  let hooks = failing-hooks $top
+  "more\n" | save --force ($top | path join file.txt)
+  assert error { ^git -C $top commit -q -am hooked } "the failing hooks run"
+  rm --recursive --force $top $hooks
+}
+
+# A command named looprail-dev in a folder of its own, which records each call
+# as <args> <GIT_DIR> in CALLS and exits 1 while the file FAIL exists.
+def fake-looprail-dev [dir: path] {
+  let file = $dir | path join looprail-dev
+  $"#!/bin/sh\necho \"$* ${GIT_DIR:-none} $\(pwd\)\" >> '($dir)/calls'\n[ ! -e '($dir)/fail' ]\n" | save $file
+  ^chmod +x $file
+}
+
+def "test the tracked hooks call looprail-dev hook in a worktree and stop on failure" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let bin = ^mktemp -d -t looprail-bin.XXXXXX | str trim
+  let hooks = $looprail_dev | path join .. .. .. .githooks
+  cp --recursive $hooks ($top | path join .githooks)
+  ^git -C $top add .githooks
+  ^git -C $top commit -q --no-verify -m hooks
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top config core.hooksPath .githooks
+  fake-looprail-dev $bin
+  do { cd $top; main worktree add feature/h .worktrees } | ignore
+  let wt = $top | path join .worktrees feature-h
+  with-env { PATH: ([$bin] ++ $env.PATH) } {
+    "work\n" | save ($wt | path join work.txt)
+    ^git -C $wt add work.txt
+    ^git -C $wt commit -q -m work
+    ^git -C $wt push -q origin feature/h:refs/heads/feature/h
+    "" | save ($bin | path join fail)
+    "more\n" | save --force ($wt | path join work.txt)
+    assert error { ^git -C $wt commit -q -am more }
+    ^git -C $wt commit -q --no-verify -am more
+    assert error { ^git -C $wt push -q origin feature/h:refs/heads/feature/h }
+    ^git -C $wt push -q origin --delete feature/h
+  }
+  let calls = open --raw ($bin | path join calls) | lines
+  let real = $wt | path expand
+  assert equal $calls [
+    $"hook pre-commit none ($real)" $"hook pre-push none ($real)" $"hook pre-commit none ($real)" $"hook pre-push none ($real)"
+  ]
+  rm --recursive --force $top $origin $bin
 }
 
 def error-of [run: closure] {
@@ -508,6 +640,7 @@ def "test merge main opens a conflicted merge and merge commit closes it" [] {
   ^git -C $other push -q origin main
   "branch side\n" | save --force ($top | path join file.txt)
   ^git -C $top commit -q -am branch
+  let hooks = failing-hooks $top
   "untracked\n" | save ($top | path join new.txt)
   assert error { do { cd $top; main merge main } }
   rm ($top | path join new.txt)
@@ -543,7 +676,7 @@ def "test merge main opens a conflicted merge and merge commit closes it" [] {
   assert equal ((do { cd $top; main merge broken true } | from json).broken) []
   do { cd $top; main merge commit } | ignore
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
-  rm --recursive --force $top $origin $other
+  rm --recursive --force $top $origin $other $hooks
 }
 
 def "test merge early merges main before the review only when asked and main moved" [] {
@@ -682,6 +815,7 @@ def "test branch update-main fast-forwards main, branch commit commits only chan
   assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
   do { cd $top; main worktree add feature/1/x .worktrees } | ignore
   let wt = $top | path join .worktrees feature-1-x
+  let hooks = failing-hooks $top
   assert equal (do { cd $wt; main branch commit "Nothing" }) null
   "work\n" | save ($wt | path join work.txt)
   do { cd $wt; main branch commit "Add work" --issue 1 --push } | ignore
@@ -703,7 +837,7 @@ def "test branch update-main fast-forwards main, branch commit commits only chan
   assert not ($wt | path exists)
   assert ((^git -C $top branch --list feature/1/x | str trim) | is-empty)
   assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
-  rm --recursive --force $top $origin $other
+  rm --recursive --force $top $origin $other $hooks
 }
 
 def "test a release compares main with since, the last release or the first commit" [] {
@@ -798,7 +932,7 @@ def "test every command is nested under its use and no flat name is left" [] {
   let main = $looprail_dev | path join main.nu
   let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
   let nested = [
-    "check" "check list" "lint" "test" "gen" "run" "demo"
+    "check" "check list" "hook pre-commit" "hook pre-push" "lint" "test" "gen" "run" "demo"
     "diff compute" "task init" "task failures" "task blocked" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge" "issue create" "issue fields" "scope filed" "scope link"
@@ -1063,7 +1197,11 @@ def main [] {
     { name: "a check that fails twice writes its failure from the rerun", run: { test a check that fails twice writes its failure from the rerun } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "a long Markdown file fails the docs check unless it is let off", run: { test a long Markdown file fails the docs check unless it is let off } }
-    { name: "every check is a hook and completes", run: { test every check is a hook and completes } }
+    { name: "every check has one hook tier and completes", run: { test every check has one hook tier and completes } }
+    { name: "a check with no tier or an unknown one stops the hooks", run: { test a check with no tier or an unknown one stops the hooks } }
+    { name: "each hook runs its tier and pre-push the tests, reporting every failure", run: { test each hook runs its tier and pre-push the tests, reporting every failure } }
+    { name: "every commit, merge and push looprail-dev makes skips the hooks", run: { test every commit, merge and push looprail-dev makes skips the hooks } }
+    { name: "the tracked hooks call looprail-dev hook in a worktree and stop on failure", run: { test the tracked hooks call looprail-dev hook in a worktree and stop on failure } }
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }

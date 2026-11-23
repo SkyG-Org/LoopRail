@@ -97,7 +97,7 @@ The last three are generated from the code. `looprail-dev gen` also writes all o
 | ---------------------------------------------- | ---------------------------------------------------------------- |
 | [AGENTS.md](AGENTS.md)                         | The rules an agent follows here                                  |
 | [Development](docs/development.md)             | The environment, where code goes, code style and generated files |
-| [Repository checks](docs/checks.md)            | The checks, the contract tests and the pre-commit setup          |
+| [Repository checks](docs/checks.md)            | The checks, the contract tests and the Git hooks                 |
 | [The website](docs/site.md)                    | The landing page, what the site publishes and how it is checked  |
 | [Updating the docs](docs/updating-docs.md)     | Finding, previewing, checking and committing a docs change       |
 | [The repo's looprails](docs/repo-looprails.md) | The looprails that implement, review, merge and release changes  |
