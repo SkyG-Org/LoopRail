@@ -5,10 +5,11 @@ use check.nu [failures]
 # Commands for the coder's task.
 export def "main task" [] { help main task }
 
-# Write the task for the coder and record where the checkout starts.
+# Write the feedback for the coder and record where the checkout starts.
 #
-# Writes TASK to .tmp/task/task.md. The feedback, written to
-# .tmp/task/feedback.md, is FEEDBACK followed by the task `merge settle` left
+# The task itself reaches the coder through its brief, so none is written
+# here, and a task.md an older looprail-dev left is removed. The feedback,
+# written to .tmp/task/feedback.md, is FEEDBACK followed by the task `merge settle` left
 # for a merge of origin/main (.tmp/merge/feedback.md) and the must_fix
 # findings of the last review (.tmp/review/findings.md), both of which it
 # takes over; with none, an old feedback.md is removed. It also removes the
@@ -18,13 +19,12 @@ export def "main task" [] { help main task }
 # checkout's tree before the coder starts, for `looprail-dev diff compute`,
 # and the scratch folder.
 export def "main task init" [
-  task: string # what to build or fix
   --feedback: string = "" # review feedback on work already done in the checkout
 ] {
   let top = root
   let dir = $top | path join .tmp task
   mkdir $dir
-  $task | save --raw --force ($dir | path join task.md)
+  rm --force ($dir | path join task.md)
   let taken = [(merge-feedback-file $top) (findings-file $top)]
   let notes = [$feedback ...($taken | each {|f| if ($f | path exists) { open --raw $f } else { "" } })] | where {|t| $t | str trim | is-not-empty } | str join "\n\n"
   let file = $dir | path join feedback.md
@@ -40,18 +40,36 @@ export def "main task init" [
   { base: (snapshot $top), tmpdir: $scratch } | to json --raw
 }
 
-# List what failed on the coder's last change, for the implement loop's gate.
+# Lines of each failure's output the fixer's brief keeps, from its end.
+const report_lines = 100
+
+# What failed, as text for the fixer's brief: per failure a heading with its
+# name and its file, relative to TOP, then the end of the file.
+export def failure-report [top: path, found: list] {
+  $found | each {|f|
+    let lines = open --raw $f.file | lines
+    let cut = if ($lines | length) > $report_lines { $", the last ($report_lines) of its ($lines | length) lines" } else { "" }
+    $"## ($f.name), in `($f.file | path relative-to $top)`($cut)\n\n($lines | last $report_lines | str join "\n")"
+  } | str join "\n\n"
+}
+
+# List what failed on the coder's last change, for the implement loop.
 #
 # Prints {"failures": [{"name": ..., "file": ...}]}: each check whose
 # .tmp/checks/<name>.failure exists, and "tests" when .tmp/tests.failure
 # does. With --exit-code it also prints each failure file on stderr and exits
-# 1 when anything failed.
+# 1 when anything failed, for the gate. With --report it prints only {"failed":
+# <whether anything failed>, "report": <text>}: the report holds each failure's
+# name, its file and the end of its output, and is empty when nothing failed.
+# The implement loop hands it to its fixer's brief.
 export def "main task failures" [
   --exit-code # exit 1 when a check or the tests failed
+  --report # print only whether anything failed and the failures as text for the fixer's brief
 ] {
   let top = root
   let tests = tests-failure-file $top
   let found = (failures $top) ++ (if ($tests | path exists) { [{ name: tests, file: $tests }] } else { [] })
+  if $report { return ({ failed: ($found | is-not-empty), report: (failure-report $top $found) } | to json --raw) }
   let json = { failures: $found } | to json --raw
   if $exit_code and ($found | is-not-empty) {
     print $json
