@@ -1,6 +1,6 @@
 # Development
 
-This page covers working on this repo's code: the environment, where code goes, code style, versioning, tests, generated files and which doc a change updates. The rules an agent follows are in [AGENTS.md](../AGENTS.md), and the checks in [Repository checks](checks.md).
+This page covers working on this repo's code: the environment, where code goes, code style, versioning, tests, generated files and which doc a change updates. The rules an agent follows are in [AGENTS.md](../AGENTS.md) and the skills it names, and the checks in [Repository checks](checks.md).
 
 ## Environment
 
@@ -80,7 +80,7 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |
 | `unit`     | `go test ./...` from `looprail/`                            | While editing.                              |
-| `affected` | The packages the branch's changes reach.                    | Before every push. The local gates run this. |
+| `affected` | The packages the branch's changes reach.                    | On a change made outside a looprail.        |
 | `race`     | `affected` with `-race`                                     | To prove a race fix on the test itself.     |
 | `all`      | `go test -count=1 ./...`                                    | A full run with nothing from the cache.     |
 
@@ -112,7 +112,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
 - Run `looprail-dev gen pages --watch` to build `docs/looprail.html` and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
-- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one. Run it before you push.
+- `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one.
 - The generator writes every page of `docs/spec/` and removes one it no longer writes. Add a new page to Git, and commit a removed one.
 - `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when a file is stale. The first also fails on a missing or extra page of `docs/spec/`.
 
@@ -141,11 +141,11 @@ Update the matching doc in the same change.
 | The run folder, checkpoints, `runs` or `status` | [The run folder](run-folder.md) |
 | Install or upgrade | [Installing looprail](looprail-install.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
-| A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in `AGENTS.md` when the routing changes |
+| A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in the `direct-persona` skill when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](glossary.md) |
 | A looprail in `docs/examples/`, or what the quickstart runs | [Worked examples](examples.md), and [Your first looprail](quickstart.md) when it changes what `tidy` prints |
-| A rule for agents | `AGENTS.md` |
+| A rule for agents | `AGENTS.md` when it holds for every agent. Otherwise the skill in `.agents/skills/` for the persona or the job it belongs to |
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.

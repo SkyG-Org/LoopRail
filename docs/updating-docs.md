@@ -1,6 +1,19 @@
 # Updating the docs
 
-This page covers the steps a contributor takes to change this repo's docs: finding the file to edit, previewing it, checking it and committing it. It links to the pages that hold the detail. The rules every doc follows are in the [Docs section of AGENTS.md](../AGENTS.md#docs), and are stated only there.
+This page covers the rules every doc in this repo follows, and the steps a contributor takes to change one: finding the file to edit, previewing it, checking it and committing it. It links to the pages that hold the detail.
+
+## The rules every doc follows
+
+- A Markdown file stays under 300 lines, unless there is a really good reason. `looprail-dev check docs` enforces it, and lists the files let off.
+- Each file opens by saying what it covers, and covers nothing else.
+- Each fact has one home. Another file links to it and does not restate it.
+- `README.md` is a map of the docs. It holds no detail of its own.
+- `AGENTS.md` holds only what every agent needs. A rule for one way of running goes in that persona's skill and a rule for one job in that job's skill, and a skill points to the human-facing doc instead of copying it.
+- Use tables for lookups and flat bullets for rules. Keep a paragraph to three sentences.
+- Define a term once, in `docs/glossary.md`, and link it there on its first use in a page.
+- Every doc is reachable from the tables in `README.md`.
+- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, the marked tables of `PROTOCOL.md`, `MCP.md` and `docs/telemetry.md`, and the marked copies of `docs/examples/` files in `README.md` and `docs/examples.md`. Change its source and run `looprail-dev gen`.
+- State these rules nowhere else.
 
 ## 1. Find the file to edit
 
@@ -39,4 +52,4 @@ Run these in order, inside `nix develop`:
 Commit the source you edited and every file `looprail-dev gen` rewrote, together in one change. A source committed without its output, or output without its source, fails `looprail-dev gen --check` for the next person.
 
 - `git status` after `looprail-dev gen` lists what it rewrote. `docs/looprail.html` is often among them.
-- [AGENTS.md](../AGENTS.md#git) says where to commit and how to push.
+- "Git" in the [`direct-persona` skill](../.agents/skills/direct-persona/SKILL.md) says where to commit and how to push.

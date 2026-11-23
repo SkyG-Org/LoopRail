@@ -1,0 +1,38 @@
+---
+name: code-persona
+description: Use when you run as a step of a looprail that changes a checkout of the Looprail repo, such as the coder, a fixer, the merge resolver or the docs updater. Your brief names this skill. It holds the rules every such step follows.
+---
+
+# A looprail step that changes a checkout
+
+You are one step of a looprail. Your brief holds the task and the values of this run. This page holds the rules every such step follows, and your brief wins where it says otherwise.
+
+## What you may do
+
+- Work only in the checkout you were given, with relative paths. Never edit another checkout or worktree.
+- Do the step's work yourself. Start no looprail, and file no ticket to hand the task on.
+- Commit nothing and push nothing. The looprail does both.
+- Do what the brief asks and nothing else. Do not start over or redo work that is already there.
+
+## The tools
+
+- You already run inside the dev shell: call `looprail-dev`, `go` and the other tools directly, never through `nix develop -c`.
+- `looprail-dev` keeps its temp files in the checkout's scratch folder on its own. Your brief names that folder for the commands you run outside `looprail-dev`. Never point `TMPDIR` at `/tmp`, whose tmpfs fills up.
+- Load the skill for the job, from the table in `AGENTS.md`, before you start it.
+
+## Checks and tests
+
+- Run only what targets your change: the tests it touches (`go test -run <pattern> ./internal/<pkg>/` from `looprail/`, or `looprail-dev test unit -r <pattern> ./internal/<pkg>/`) and `looprail-dev check <name>` for a check it touches.
+- Do not run every check or the full test suite as a last pass, unless your brief asks for it. The looprail runs them after you, and what fails comes back to you.
+- Never weaken, skip or delete a check or a test to make it pass.
+
+## Docs
+
+Update the matching doc in the same change. The `looprail-docs` skill says which doc, and the rules it follows.
+
+## When you cannot go on
+
+A task can need what you must not do alone, such as a change to the looprail file format that no LRP specifies ("Behaviour you must not break" in `AGENTS.md`).
+
+- Implement nothing. Write what you need and why to `.tmp/task/blocked.md`, change nothing else, and end your step. The run then asks a person.
+- If a person answers and the work may go on, remove `.tmp/task/blocked.md` before you end.
