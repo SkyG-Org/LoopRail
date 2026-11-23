@@ -53,6 +53,29 @@ func TestTheNewestFailureIsTakenFirst(t *testing.T) {
 	}
 }
 
+func TestTheRunStartedPromptAsksForATitleFromTheInputs(t *testing.T) {
+	p := runStartedPrompt()
+	for _, want := range []string{"run.inputs", "notes.title", "title"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the prompt does not say %s:\n%s", want, p)
+		}
+	}
+	if !strings.Contains(defaultBrief, "`notes.title`") {
+		t.Error("the default brief does not name notes.title")
+	}
+}
+
+// TestATitleEventDropsControlCharacters reads a title entry that carries
+// escape codes, as a journal written by other than the tool could, and
+// emits only its printable text.
+func TestATitleEventDropsControlCharacters(t *testing.T) {
+	ts := &turnState{hide: func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") }}
+	ev, ok := ts.event(operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: "\x1b[2JFix\nit s3cret"}})
+	if !ok || ev.Kind != engine.OperatorTitle || ev.Text != "[2JFix it [env.TOKEN]" {
+		t.Errorf("event %+v, %v", ev, ok)
+	}
+}
+
 func TestALimitedStepsPromptGivesTheResetTime(t *testing.T) {
 	p := stepLimitedPrompt(engine.Event{Step: "code", Error: "the harness hit a usage limit: You've hit your limit · resets 5pm (UTC)"})
 	if !strings.HasPrefix(p, headStepLimited+"code") || !strings.Contains(p, "When the limit resets: resets 5pm (UTC).") {

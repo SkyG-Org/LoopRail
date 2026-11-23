@@ -19,7 +19,7 @@ func TestNamesAreTheTicketsTools(t *testing.T) {
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
 		"log.read", "log.search", "log.summary", "log.fix",
 		"repo.list", "repo.read", "repo.git_status", "repo.git_log", "repo.git_diff",
-		"session.transcript", "notes.read", "notes.write", "script.write", "script.run", "script.list",
+		"session.transcript", "notes.read", "notes.write", "notes.title", "script.write", "script.run", "script.list",
 		"propose.answer", "propose.fix_step", "propose.loop_change", "request_access", "give_up", "respond",
 	}
 	if got := Names(true); !slices.Equal(got, want) {
@@ -305,6 +305,39 @@ func TestNotesTools(t *testing.T) {
 	}
 }
 
+func TestNotesTitleSetsReplacesAndCutsTheTitle(t *testing.T) {
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	if msg := c.fails("notes.title", map[string]any{"title": "x"}); !strings.Contains(msg, "no operator turn") {
+		t.Errorf("notes.title with no turn: %s", msg)
+	}
+	turn := startTurn(t, f.runDir, operator.TurnNote)
+	var out titleOut
+	c.call("notes.title", map[string]any{"title": " Fix flaky\nV2 trail test "}, &out)
+	if out.Title != "Fix flaky V2 trail test" || out.Path != "operator/title.txt" {
+		t.Errorf("notes.title = %+v", out)
+	}
+	c.call("notes.title", map[string]any{"title": "\x1b[2JIssue #1\x1b[0m"}, &out)
+	if out.Title != "[2JIssue #1[0m" {
+		t.Errorf("notes.title kept a control character: %q", out.Title)
+	}
+	c.call("notes.title", map[string]any{"title": strings.Repeat("a", 200)}, &out)
+	if len(out.Title) != operator.TitleLimit {
+		t.Errorf("a long title came back %d characters", len(out.Title))
+	}
+	b, err := os.ReadFile(filepath.Join(f.runDir, "operator", "title.txt"))
+	if err != nil || string(b) != out.Title+"\n" {
+		t.Errorf("title.txt = %q, %v", b, err)
+	}
+	entries := journal(t, f.runDir, turn)
+	if len(entries) != 3 || entries[0].Kind != operator.EntryTitle || entries[0].Title.Text != "Fix flaky V2 trail test" || entries[1].Title.Text != "[2JIssue #1[0m" || entries[2].Title.Text != out.Title {
+		t.Errorf("journal = %+v", entries)
+	}
+	if msg := c.fails("notes.title", map[string]any{"title": " "}); !strings.Contains(msg, "needs text") {
+		t.Errorf("an empty title: %s", msg)
+	}
+}
+
 // TestTheToolsHideTheSecretsTheyAreGiven gives the server a secret as the
 // run's operator does, and finds it hidden in the note, the proposal and the
 // response the tools write.
@@ -315,9 +348,10 @@ func TestTheToolsHideTheSecretsTheyAreGiven(t *testing.T) {
 	c := connect(t, f.runDir)
 	turn := startTurn(t, f.runDir, operator.TurnInvestigation)
 	c.call("notes.write", map[string]any{"step": "code", "text": "It sent s3cret-value.", "issues": []string{"leaks s3cret-value"}}, nil)
+	c.call("notes.title", map[string]any{"title": "Log in with s3cret-value"}, nil)
 	c.call("propose.fix_step", map[string]any{"kind": "shell", "description": "Log in with s3cret-value.", "run": []string{"login s3cret-value"}}, nil)
 	c.call("respond", map[string]any{"what_happened": "It sent s3cret-value.", "likely_cause": "s3cret-value is in the brief.", "how_sure": "high"}, nil)
-	for _, rel := range []string{"notes.md", "proposals/1.toml", filepath.Join("turns", strconv.Itoa(turn.N), "journal.jsonl")} {
+	for _, rel := range []string{"notes.md", "title.txt", "proposals/1.toml", filepath.Join("turns", strconv.Itoa(turn.N), "journal.jsonl")} {
 		b, err := os.ReadFile(filepath.Join(f.runDir, "operator", rel))
 		if err != nil || strings.Contains(string(b), "s3cret-value") || !strings.Contains(string(b), "[env.OPTOOLS_TOKEN]") {
 			t.Errorf("%s = %q, %v", rel, b, err)
@@ -484,6 +518,7 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 		{"repo.git_status", nil}, {"repo.git_log", nil}, {"repo.git_diff", nil},
 		{"session.transcript", map[string]any{"step": "code"}},
 		{"notes.write", map[string]any{"step": "code", "text": "x"}}, {"notes.read", nil},
+		{"notes.title", map[string]any{"title": "x"}},
 		{"script.write", map[string]any{"name": "s", "source": "def main(input):\n    return input\n"}},
 		{"script.run", map[string]any{"name": "s", "input": []int{1}}}, {"script.list", nil},
 		{"propose.answer", map[string]any{"choice": "skip"}},

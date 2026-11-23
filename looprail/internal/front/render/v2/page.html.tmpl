@@ -34,7 +34,8 @@
 </div>
 {{- end }}
 {{- range .Views }}
-<div class="title vtitle" data-view="{{ .ID }}">
+<div class="title vtitle" data-view="{{ .ID }}">{{ if $.Live }}
+<p class="runtitle" hidden></p>{{ end }}
 <h1>{{ if $.Folder }}<a class="lrpick-open" href="#{{ .ID }}~line" role="button" aria-haspopup="dialog" title="Choose a looprail">{{ .Root.Name }}</a>{{ else }}<a href="#{{ .ID }}~line" title="Show the line">{{ .Root.Name }}</a>{{ end }}{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}{{ if $.Live }}<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span><span class="path runwhere" hidden><span class="runlabel">checkpoint</span> <span class="runcheckpoint"></span></span>{{ end }}</h1>
 {{- with .Root.Description }}
 <p class="lead" title="{{ . }}">{{ . }}</p>

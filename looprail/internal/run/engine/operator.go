@@ -109,10 +109,12 @@ type AccessRequest struct {
 }
 
 // The kinds of OperatorEvent, the operator.<kind> events of LRP-0025.
-// OperatorFix is a fix step a person ran, with whether they edited it.
+// OperatorFix is a fix step a person ran, with whether they edited it, and
+// OperatorTitle the run's title the operator set, in Text.
 const (
 	OperatorStarted       = "started"
 	OperatorNote          = "note"
+	OperatorTitle         = "title"
 	OperatorInvestigation = "investigation"
 	OperatorScript        = "script"
 	OperatorProposal      = "proposal"

@@ -138,10 +138,11 @@ type Status struct {
 }
 
 // Operator is a run's operator as its events tell it: its state, why it
-// failed, and its latest note on the run.
+// failed, the run's title it set, and its latest note on the run.
 type Operator struct {
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
+	Title string `json:"title,omitempty"`
 	Note  string `json:"note,omitempty"`
 }
 
@@ -515,8 +516,8 @@ func (r *run) handleQuestion(ev event) {
 	r.pending = append(r.pending, req)
 }
 
-// handleOperator keeps the operator's state, why it failed, and its latest
-// note on the run and on each step.
+// handleOperator keeps the operator's state, why it failed, the run's
+// title, and its latest note on the run and on each step.
 func (r *run) handleOperator(ev event) {
 	if r.operator == nil {
 		r.operator = &Operator{State: rundir.OperatorRunning}
@@ -528,6 +529,8 @@ func (r *run) handleOperator(ev event) {
 		r.operator.State, r.operator.Error = rundir.OperatorFailed, ev.Text
 	case engine.OperatorReflect:
 		r.operator.State = rundir.OperatorReflected
+	case engine.OperatorTitle:
+		r.operator.Title = ev.Text
 	case engine.OperatorNote:
 		if ev.Step == "" {
 			r.operator.Note = ev.Text
