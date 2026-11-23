@@ -1,6 +1,6 @@
 # The repo's looprails
 
-This page covers the looprails in `.agents/looprails/`, which do the work on this repo. When to run which is in [AGENTS.md](../AGENTS.md#how-work-runs).
+This page covers the looprails in `.agents/looprails/`, which do the work on this repo. When to run which is in "How work runs" in the [`direct-persona` skill](../.agents/skills/direct-persona/SKILL.md).
 
 ## Running them
 
