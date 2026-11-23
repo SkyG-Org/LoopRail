@@ -263,6 +263,15 @@ func TestFormatShowsTheOperatorsNotes(t *testing.T) {
 	}
 }
 
+func TestFormatPutsTheRunsTitleAboveItsName(t *testing.T) {
+	steps := []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Passed, Loops: 1}}
+	var b bytes.Buffer
+	Format(&b, State{Looprail: "w", Steps: steps, Operator: (&OperatorState{}).apply(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky V2 trail test"})})
+	if !strings.HasPrefix(b.String(), "Fix flaky V2 trail test\nw: not finished") {
+		t.Errorf("no title above the name in:\n%s", b.String())
+	}
+}
+
 func TestWaitingListsEachOpenQuestion(t *testing.T) {
 	var none bytes.Buffer
 	Waiting(&none, "run", nil)

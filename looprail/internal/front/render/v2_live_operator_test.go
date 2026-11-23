@@ -9,3 +9,10 @@ import "testing"
 func TestV2LiveOperator(t *testing.T) {
 	liveScenario(t, "ship.toml", "v2-live-operator.js")
 }
+
+// The live V2 page shows the run's title its operator set above the
+// looprail's name, and its header as before while there is none, as
+// testdata/v2-live-title.js checks.
+func TestV2LiveTitle(t *testing.T) {
+	liveScenario(t, "ship.toml", "v2-live-title.js")
+}

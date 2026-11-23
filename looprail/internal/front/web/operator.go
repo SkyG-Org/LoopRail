@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -22,8 +23,8 @@ var (
 
 // Operator takes what the run's operator did. It makes Web a
 // flow.OperatorObserver. A note goes on its step's row, or the run's, and
-// the page hears it as a note message; a start, a failure and a reflection
-// change the operator's state.
+// the page hears it as a note message; a title goes above the looprail's
+// name; a start, a failure and a reflection change the operator's state.
 func (w *Web) Operator(ev engine.OperatorEvent) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -35,6 +36,8 @@ func (w *Web) Operator(ev engine.OperatorEvent) {
 		op.State, op.Error = rundir.OperatorFailed, ev.Text
 	case engine.OperatorReflect:
 		op.State = rundir.OperatorReflected
+	case engine.OperatorTitle:
+		w.run.Title = ev.Text
 	case engine.OperatorNote:
 		if ev.Step != "" {
 			s := w.step(ev.Step)
@@ -49,8 +52,8 @@ func (w *Web) Operator(ev engine.OperatorEvent) {
 	w.broadcast(message{Type: "run", Run: &w.run})
 }
 
-// SetOperatorState takes the operator's state as the run's record holds
-// it, for a page that follows a run from its folder.
+// SetOperatorState takes the operator's state and the run's title as the
+// run's record holds them, for a page that follows a run from its folder.
 func (w *Web) SetOperatorState(st *rundir.OperatorState) {
 	if st == nil {
 		return
@@ -58,10 +61,11 @@ func (w *Web) SetOperatorState(st *rundir.OperatorState) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	op := w.operator()
-	if op.State == st.State && op.Error == st.Error {
+	title := cmp.Or(st.Title, w.run.Title)
+	if op.State == st.State && op.Error == st.Error && w.run.Title == title {
 		return
 	}
-	op.State, op.Error = st.State, st.Error
+	op.State, op.Error, w.run.Title = st.State, st.Error, title
 	w.broadcast(message{Type: "run", Run: &w.run})
 }
 

@@ -285,10 +285,10 @@ The run's operator did something: it started, wrote a note on a step or on the r
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
 | `event` | string | Always operator. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, note, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
+| `kind` | string | What the operator did: started, note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
-| `text` | string | The note for note, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
+| `text` | string | The note for note, the title for title, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
 | `tokens` | object | What the operator's turn spent. Absent for an event that is not a turn's. |
 | `tokens.context` | integer | The context size of the turn. |
 | `tokens.in` | integer | Input tokens of the turn, cached tokens included. |

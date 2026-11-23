@@ -28,6 +28,8 @@ body.over .runbar .runtext { color: var(--fg) }
 .runbar .follow input { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0 }
 
 .title h1 .runwhere { display: inline-flex; gap: .35rem; align-items: baseline }
+.runtitle { font-size: 1.45rem; font-weight: 750; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere }
+.title.titled h1 { font-size: .95rem }
 .runlabel { font: 600 .68rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
 
 @keyframes live-pulse { 50% { opacity: .35 } }

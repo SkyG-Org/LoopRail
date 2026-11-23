@@ -73,9 +73,10 @@ func New(ctx context.Context, runDir string) (*Server, error) {
 // Git says the git tools are served.
 func (s *Server) Git() bool { return s.git }
 
-// The names of the tools, as LRP-0025 gives them. A harness refuses a dot
-// in a tool name, so the server writes each with an underscore in its
-// place: see Name.
+// The names of the tools, as LRP-0025 gives them, with notes.title, which
+// sets the run's title the fronts show. A harness refuses a dot in a tool
+// name, so the server writes each with an underscore in its place: see
+// Name.
 var (
 	readTools = []string{
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
@@ -85,7 +86,7 @@ var (
 	gitTools   = []string{"repo.git_status", "repo.git_log", "repo.git_diff"}
 	afterTools = []string{
 		"session.transcript",
-		"notes.read", "notes.write",
+		"notes.read", "notes.write", "notes.title",
 		"script.write", "script.run", "script.list",
 		"propose.answer", "propose.fix_step", "propose.loop_change",
 		"request_access", "give_up", "respond",

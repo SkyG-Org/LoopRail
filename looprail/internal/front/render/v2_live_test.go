@@ -34,7 +34,7 @@ func TestV2LivePage(t *testing.T) {
 		`<div id="runbar" class="runbar" role="status" aria-live="polite">`,
 		`<section id="requests" class="requests" aria-label="What the run asks" hidden></section>`,
 		`<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span>`,
-		`<span class="runcheckpoint"></span>`,
+		`<span class="runcheckpoint"></span>`, `<p class="runtitle" hidden></p>`,
 		`Served by looprail run --web`, v2.LiveCSS, v2.LiveJS,
 	} {
 		if !strings.Contains(page, want) {
@@ -69,7 +69,7 @@ func TestV2LivePage(t *testing.T) {
 
 func TestV2StaticPageIsNotLive(t *testing.T) {
 	for name, page := range map[string]string{"file": v2File(t), "folder": v2Folder(t)} {
-		for _, gone := range []string{v2.LiveJS, v2.LiveCSS, `id="runbar"`, `id="requests"`, "runwhere", "EventSource", "--web"} {
+		for _, gone := range []string{v2.LiveJS, v2.LiveCSS, `id="runbar"`, `id="requests"`, "runwhere", "runtitle", "EventSource", "--web"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the static V2 %s page has %.80s", name, gone)
 			}
