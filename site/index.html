@@ -110,6 +110,8 @@ section { position: relative; z-index: 1 } section.alt { background: var(--panel
 .e.gone { stroke: var(--st-passed) }
 .e.hot { stroke: var(--accent); stroke-width: 3.6; stroke-dasharray: 11 7; animation: drift .7s linear infinite }
 .e.hot.fail { stroke: var(--fail); stroke-dasharray: 5 4; animation: drift 1.8s linear infinite }
+/* With no hot span to show, the masked track holds still rather than repaint a page-tall path every frame. */
+.e.hot.off { animation-play-state: paused }
 .e.fail { stroke: var(--fail); stroke-dasharray: 5 4; animation: drift 1.8s linear infinite }
 @keyframes drift { to { stroke-dashoffset: -18 } }
 .mini .ic { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
@@ -138,9 +140,13 @@ section { position: relative; z-index: 1 } section.alt { background: var(--panel
 .runstate.st-running::before, .runstate.st-asking::before { animation: live-pulse 1.6s ease-in-out infinite }
 @keyframes live-pulse { 50% { opacity: .35 } }
 .mon .clock { font-variant-numeric: tabular-nums; color: var(--fg) } .mon .bar .sp { flex: 1 }
-.mon .bar .btn { padding: .15rem .6rem; font-size: .78rem } .mon .bar .btn.kill { color: var(--fail) } .mon .bar .btn.armed { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 12%, transparent) }
-.mon .cont { display: none; padding: .45rem .8rem; border-bottom: 1px solid var(--line); font-size: .82rem; color: var(--muted) } .mon.killed .cont { display: block }
-.mon .main { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; height: 360px }
+/* The parts of the bar whose text changes as the mock plays keep one width and their place, so the bar never rewraps and the page keeps its height. */
+.mon .bar .runstate { width: 7.4em } .mon .clock { display: inline-block; width: 3.2em }
+.mon .bar .meter { display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums } #tokens { width: 13ch } #changes { width: 29ch; max-width: 100% }
+.mon .bar .btn { padding: .15rem .6rem; font-size: .78rem; justify-content: center } .mon .bar .btn.kill { color: var(--fail) } .mon .bar .btn.armed { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 12%, transparent) }
+.mon .bar #pause { width: 5.6em } .mon .bar #kill { width: 7.8em } .mon .bar .btn[hidden] { display: inline-flex; visibility: hidden }
+.mon .cont { display: none; position: absolute; z-index: 1; left: 0; right: 0; top: 0; padding: .45rem .8rem; background: var(--bg); border-bottom: 1px solid var(--line); font-size: .82rem; color: var(--muted) } .mon.killed .cont { display: block }
+.mon .main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 15rem; height: 360px }
 @media (max-width: 760px) { .mon .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 9rem; height: 430px } }
 .mon .line { position: relative; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 10px 20px }
 .rl-head { display: flex; align-items: center; gap: 10px; padding: 2px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px }
@@ -188,6 +194,9 @@ section { position: relative; z-index: 1 } section.alt { background: var(--panel
 pre span[data-n] { display: block; margin: 0 -.75rem; padding: 0 .75rem; border-left: 3px solid transparent } pre span.hi { border-left-color: var(--accent); background: var(--hover) }
 pre span.flash { animation: rail-flash 1.2s ease-out }
 @keyframes rail-flash { 0%, 55% { background: color-mix(in srgb, var(--accent) 24%, transparent) } 100% { background: transparent } }
+/* The TOML's tokens, in the theme's kind colours: each reads at 4.5:1 or more on --code in both themes. */
+.tk-h { color: var(--k-decision-model); font-weight: 700 } .tk-k { color: var(--k-inputs) } .tk-s { color: var(--k-api) }
+.tk-t { color: var(--accent); font-weight: 700 } .tk-n { color: var(--k-human) } .tk-b { color: var(--k-mcp) }
 /* Why rails beat skills */
 .why { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)) }
 .why .card h3 { color: var(--k-agent) }
@@ -291,10 +300,10 @@ looprail install</code></pre>
   <details class="card op"><summary>Ask the operator what failed</summary><p>Give a looprail an <code>[operator]</code> table and one more agent watches the run: it writes a note after each step, investigates a failure and recommends an answer. Ask it <code>looprail ask change-3f9a01c2 "Which check failed?"</code> and it reads the logs to answer. It proposes; a person decides. <a href="guide/#what-the-operator-is">The operator</a></p></details>
   <div class="mon" id="mon" role="region" aria-label="A mock of the run page">
     <div class="bar"><b>change</b><span>Run <code>change-3f9a01c2</code> · inputs <code>issue=222 slug=spec-versioning</code></span><span class="sp"></span>
-      <span class="runstate st-running" id="runstate" role="status">running</span><span class="clock" id="clock">0:00</span><span id="tokens">0 tokens · changes: +0 -0, 0 files read</span>
+      <span class="runstate st-running" id="runstate" role="status">running</span><span class="clock" id="clock">0:00</span><span class="meter" id="tokens">0 tokens</span><span class="meter" id="changes">changes: +0 -0, 0 files read</span>
       <button class="btn" id="pause" type="button">Pause</button><button class="btn kill" id="kill" type="button">Kill</button></div>
-    <div class="cont">looprail: a person killed the run. It kept its checkpoint: <code>looprail run --continue .agents/looprails/change.toml</code></div>
     <div class="main">
+    <div class="cont">looprail: a person killed the run. It kept its checkpoint: <code>looprail run --continue .agents/looprails/change.toml</code></div>
       <div class="line">
         <div class="rl-head"><svg viewBox="2 2 28 28" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="4" fill="var(--f-agent)"/><path d="M5 3H27Q29 3 29 5V10L3 7V5Q3 3 5 3z" fill="var(--f-cap)"/><circle cx="20" cy="20" r="5" fill="var(--f-eye)"/><circle id="mpupil" cx="19.2" cy="20.8" r="2.1" fill="var(--f-pupil)"/></svg>
           <div><div class="rl-hint">Line · follow live</div><div class="rl-sum" id="sum">6 steps · all pending</div></div></div>
@@ -344,65 +353,65 @@ looprail install</code></pre>
       <div class="note" data-n="7" tabindex="0"><b class="n">7</b><div><h3>A person at the end</h3><p>A human step asks and offers its choices as buttons. Answering <code>stop</code> ends the run.</p></div></div>
     </div>
     <p class="said">This <code>change</code> looprail was written for this page, and loads with <code>looprail validate</code>. The <a href="guide/#examples">worked examples</a> are real ones, and <a href="guide/#format-a-first-looprail">a first looprail</a> starts from nothing.</p>
-<pre><span data-n="1">[metadata]
-spec_version = "0.1.0"
-name = "change"
+<pre><span data-n="1"><span class="tk-h">[metadata]</span>
+<span class="tk-k">spec_version</span> = <span class="tk-s">"0.1.0"</span>
+<span class="tk-k">name</span> = <span class="tk-s">"change"</span>
 
-[inputs.static]
-issue = { type = "int", description = "The issue.", min = 1 }
-slug  = { type = "string", description = "The slug.", min_length = 1 }
+<span class="tk-h">[inputs.static]</span>
+<span class="tk-k">issue</span> = { <span class="tk-k">type</span> = <span class="tk-s">"int"</span>, <span class="tk-k">description</span> = <span class="tk-s">"The issue."</span>, <span class="tk-k">min</span> = <span class="tk-n">1</span> }
+<span class="tk-k">slug</span>  = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span>, <span class="tk-k">description</span> = <span class="tk-s">"The slug."</span>, <span class="tk-k">min_length</span> = <span class="tk-n">1</span> }
 
-[inputs.derived]
-branch = "feature/{{ inputs.issue }}/{{ inputs.slug }}"
+<span class="tk-h">[inputs.derived]</span>
+<span class="tk-k">branch</span> = <span class="tk-s">"feature/<span class="tk-t">{{ inputs.issue }}</span>/<span class="tk-t">{{ inputs.slug }}</span>"</span>
 </span><span data-n="4">
-[limits.shell]
-max_parallel = 2
+<span class="tk-h">[limits.shell]</span>
+<span class="tk-k">max_parallel</span> = <span class="tk-n">2</span>
 </span><span data-n="3">
-[[step.branch]]
-kind = "shell"
-description = "Makes the branch for the change."
-run = ["git switch -c {{ inputs.branch }}"]
+<span class="tk-h">[[step.branch]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"shell"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"Makes the branch for the change."</span>
+<span class="tk-k">run</span> = [<span class="tk-s">"git switch -c <span class="tk-t">{{ inputs.branch }}</span>"</span>]
 
-[[step.code]]
-kind = "agent"
-description = "An agent fixes the issue on the branch."
-</span><span data-n="2">needs = ["branch"]
-</span><span data-n="3">agent = { command = ["claude-agent-acp"], model = "opus" }
-brief = "briefs/code.md"
-failover = "agent"
+<span class="tk-h">[[step.code]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"agent"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"An agent fixes the issue on the branch."</span>
+</span><span data-n="2"><span class="tk-k">needs</span> = [<span class="tk-s">"branch"</span>]
+</span><span data-n="3"><span class="tk-k">agent</span> = { <span class="tk-k">command</span> = [<span class="tk-s">"claude-agent-acp"</span>], <span class="tk-k">model</span> = <span class="tk-s">"opus"</span> }
+<span class="tk-k">brief</span> = <span class="tk-s">"briefs/code.md"</span>
+<span class="tk-k">failover</span> = <span class="tk-s">"agent"</span>
 </span><span data-n="5">
-[[step.checks]]
-kind = "shell-gate"
-description = "The tests must pass."
-</span><span data-n="2">needs = ["code"]
-</span><span data-n="5">run = ["go test ./..."]
-accept_exit = [0]
-</span><span data-n="6">on_fail = "code"
-max_loops = 5
+<span class="tk-h">[[step.checks]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"shell-gate"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"The tests must pass."</span>
+</span><span data-n="2"><span class="tk-k">needs</span> = [<span class="tk-s">"code"</span>]
+</span><span data-n="5"><span class="tk-k">run</span> = [<span class="tk-s">"go test ./..."</span>]
+<span class="tk-k">accept_exit</span> = [<span class="tk-n">0</span>]
+</span><span data-n="6"><span class="tk-k">on_fail</span> = <span class="tk-s">"code"</span>
+<span class="tk-k">max_loops</span> = <span class="tk-n">5</span>
 </span><span data-n="4">
-[[step.lint]]
-kind = "shell-gate"
-description = "go vet must pass."
-needs = ["code"]
-run = ["go vet ./..."]
-accept_exit = [0]
+<span class="tk-h">[[step.lint]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"shell-gate"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"go vet must pass."</span>
+<span class="tk-k">needs</span> = [<span class="tk-s">"code"</span>]
+<span class="tk-k">run</span> = [<span class="tk-s">"go vet ./..."</span>]
+<span class="tk-k">accept_exit</span> = [<span class="tk-n">0</span>]
 </span><span data-n="5">
-[[step.review]]
-kind = "agent-gate"
-description = "A reviewer reads the diff and gives a verdict."
-</span><span data-n="2">needs = ["checks", "lint"]
-</span><span data-n="5">agent = { command = ["claude-agent-acp"], model = "sonnet" }
-brief = "briefs/review.md"
-accept = "approve"
-</span><span data-n="6">on_fail = "code"
-max_loops = 1
+<span class="tk-h">[[step.review]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"agent-gate"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"A reviewer reads the diff and gives a verdict."</span>
+</span><span data-n="2"><span class="tk-k">needs</span> = [<span class="tk-s">"checks"</span>, <span class="tk-s">"lint"</span>]
+</span><span data-n="5"><span class="tk-k">agent</span> = { <span class="tk-k">command</span> = [<span class="tk-s">"claude-agent-acp"</span>], <span class="tk-k">model</span> = <span class="tk-s">"sonnet"</span> }
+<span class="tk-k">brief</span> = <span class="tk-s">"briefs/review.md"</span>
+<span class="tk-k">accept</span> = <span class="tk-s">"approve"</span>
+</span><span data-n="6"><span class="tk-k">on_fail</span> = <span class="tk-s">"code"</span>
+<span class="tk-k">max_loops</span> = <span class="tk-n">1</span>
 </span><span data-n="7">
-[[step.ship]]
-kind = "human"
-description = "Asks a person whether to merge."
-needs = ["review"]
-ask = "Merge {{ inputs.branch }} into main?"
-choices = ["merge", "hold"]</span></pre>
+<span class="tk-h">[[step.ship]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"human"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"Asks a person whether to merge."</span>
+<span class="tk-k">needs</span> = [<span class="tk-s">"review"</span>]
+<span class="tk-k">ask</span> = <span class="tk-s">"Merge <span class="tk-t">{{ inputs.branch }}</span> into main?"</span>
+<span class="tk-k">choices</span> = [<span class="tk-s">"merge"</span>, <span class="tk-s">"hold"</span>]</span></pre>
   </div>
   </div>
 </div></section>
@@ -519,8 +528,8 @@ document.addEventListener('DOMContentLoaded', function () {
   var stops = [
     { name: 'branch', kind: 'shell', sub: 'git switch -c' }, { name: 'code', kind: 'agent', sub: 'agent, opus' }, { name: 'checks', kind: 'shell-gate', sub: 'go test, exit 0' },
     { name: 'review', kind: 'agent-gate', sub: 'verdict = approve' }, { name: 'ship', kind: 'human', sub: 'a person decides' }];
-  var R = 1.25, OFF = 30, total = 0, builtH = 0, track, gone, hot, maskp, bot, body, pupil, axle, heroL = [], chipL = [], ringsHero = [], ringsChip = [], ptr = null;
-  var cur = 0, from = 0, to = 0, t0 = 0, dur = 0, moving = false, active = -1, k = -1, dwell = 0, back = false;
+  var R = 1.25, OFF = 30, HALF = 13 * R, total = 0, builtH = 0, builtW = 0, stageTop = 0, track, gone, hot, maskp, bot, body, pupil, axle, heroL = [], chipL = [], ringsHero = [], ringsChip = [], ptr = null;
+  var cur = 0, from = 0, to = 0, t0 = 0, dur = 0, moving = false, dest = 0, leg = null, painted = '', active = -1, k = -1, dwell = 0, back = false;
   // At review the robot is rejected once and goes back to code, then ships.
   var plan = [{ i: 1 }, { i: 2 }, { i: 3, fail: true }, { i: 1, back: true }, { i: 2 }, { i: 3 }, { i: 4, end: true }, { i: 0, reset: true }];
   function ease(t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
@@ -528,73 +537,92 @@ document.addEventListener('DOMContentLoaded', function () {
     return '<g class="stop ' + cls + '"><rect class="ring" x="' + (x - s / 2 - 5) + '" y="' + (y - s / 2 - 5) + '" width="' + (s + 10) + '" height="' + (s + 10) + '" rx="11"/>' +
       '<g class="shape" transform="translate(' + (x - s / 2) + ' ' + (y - s / 2) + ')">' + K.mini(kind, s) + '</g></g>';
   }
-  // build draws the rail for the page as laid out now. A rebuild keeps the ride where it was: the stops' states, the section, and the step of the tour, ending a move at its stop.
+  // build draws the rail for the page as laid out now. A rebuild keeps the ride where it was: the stops' states, the section and the step of the tour, and a ride in progress goes on from where the robot is to its stop on the new track.
   function build() {
-    var was = { hero: ringsHero.map(function (r) { return r.getAttribute('class'); }), chip: ringsChip.map(function (r) { return r.getAttribute('class'); }) }, wasMoving = moving;
+    var was = { hero: ringsHero.map(function (r) { return r.getAttribute('class'); }), chip: ringsChip.map(function (r) { return r.getAttribute('class'); }) };
+    var ride = moving ? track.getPointAtLength(cur) : null, left = t0 + dur - performance.now();
     var pr = page.getBoundingClientRect(), narrow = innerWidth < 700, S = narrow ? 28 : 36, r = 18;
     var inr = document.querySelector('.in').getBoundingClientRect(), RX = inr.left - pr.left + parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rx')) * 16;
     var st = $('stage').getBoundingClientRect(), sx = st.left - pr.left, sw = st.width, TY = st.top - pr.top + (narrow ? 36 : 56);
-    var pad = narrow ? 26 : 64, xs = stops.map(function (s, i) { return sx + pad + (sw - 2 * pad) * i / (stops.length - 1); });
-    var lastX = Math.min(pr.width - 8, xs[4] + (narrow ? 30 : 52)), RY = TY + (narrow ? 58 : 82), H = page.offsetHeight;
+    // The loop's right leg stays far enough from the page's edge for the robot, which rides outside it, to stay on screen.
+    var pad = narrow ? 26 : 64, tail = narrow ? 30 : 52, edge = pr.width - OFF - HALF - 4, x0 = sx + pad, x4 = Math.min(sx + sw - pad, edge - tail);
+    var xs = stops.map(function (s, i) { return x0 + (x4 - x0) * i / (stops.length - 1); });
+    var lastX = Math.min(edge, xs[4] + tail), RY = TY + (narrow ? 58 : 82), H = page.offsetHeight;
     var d = 'M' + RX + ' 0V' + (TY - r) + 'A' + r + ' ' + r + ' 0 0 0 ' + (RX + r) + ' ' + TY + 'H' + (lastX - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + lastX + ' ' + (TY + r) +
       'V' + (RY - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (lastX - r) + ' ' + RY + 'H' + (RX + r) + 'A' + r + ' ' + r + ' 0 0 0 ' + RX + ' ' + (RY + r) + 'V' + H;
     var out = ['<defs><mask id="hotm" maskUnits="userSpaceOnUse" x="0" y="0" width="' + pr.width + '" height="' + H + '"><path id="maskp" d="' + d + '" fill="none" stroke="#fff" stroke-width="8"/></mask></defs>',
-      '<path class="e" id="track" d="' + d + '"/>', '<path class="e gone" id="gone" d="' + d + '"/>', '<path class="e hot" id="hot" d="' + d + '" mask="url(#hotm)"/>'];
+      '<path class="e" id="track" d="' + d + '"/>', '<path class="e gone" id="gone" d="' + d + '"/>', '<path class="e hot off" id="hot" d="' + d + '" mask="url(#hotm)"/>'];
     stops.forEach(function (s, i) { out.push(stop(xs[i], TY, S, s.kind, 'hero') + '<text class="lbl" x="' + xs[i] + '" y="' + (TY + S / 2 + 18) + '">' + s.name + '</text><text class="sub" x="' + xs[i] + '" y="' + (TY + S / 2 + 33) + '">' + s.sub + '</text>'); });
+    // At a chip the robot waits just above it, its body clear of the heading's text.
     var chips = [];
-    sections.forEach(function (sec, i) { if (i === 0) return; var h = sec.querySelector('h2').getBoundingClientRect(), y = h.top - pr.top + Math.min(h.height, 44) / 2; chips.push(y); out.push(stop(RX, y, 32, sec.dataset.chip, 'chip st-pending')); });
+    sections.forEach(function (sec, i) {
+      if (i === 0) return;
+      var h = sec.querySelector('h2').getBoundingClientRect(), y = h.top - pr.top + Math.min(h.height, 44) / 2;
+      chips.push({ y: y, park: Math.min(h.height, 44) / 2 + HALF + 4 }); out.push(stop(RX, y, 32, sec.dataset.chip, 'chip st-pending'));
+    });
     out.push('<g class="bot" id="bot"><line class="axle" id="axle" x1="0" y1="0" x2="0" y2="0"/><circle class="wheel" r="4.5"/><g id="body"><rect x="-13" y="-13" width="26" height="26" rx="4" fill="var(--f-agent)"/><path d="M-11 -13H11Q13 -13 13 -11V-6L-13 -9V-11Q-13 -13 -11 -13z" fill="var(--f-cap)"/><circle cx="4" cy="4" r="5" fill="var(--f-eye)"/><circle id="pupil" cx="3.2" cy="4.8" r="2.1" fill="var(--f-pupil)"/></g></g>');
-    builtH = H; rail.setAttribute('width', pr.width); rail.setAttribute('height', H); rail.innerHTML = out.join('');
+    builtH = H; builtW = innerWidth; stageTop = st.top + scrollY; rail.setAttribute('width', pr.width); rail.setAttribute('height', H); rail.innerHTML = out.join('');
     track = $('track'); gone = $('gone'); hot = $('hot'); maskp = $('maskp'); bot = $('bot'); body = $('body'); pupil = $('pupil'); axle = $('axle'); total = track.getTotalLength();
     ringsHero = [].slice.call(rail.querySelectorAll('.stop.hero')); ringsChip = [].slice.call(rail.querySelectorAll('.stop.chip'));
-    heroL = xs.map(function (x) { return lenAt(x, TY); }); chipL = chips.map(function (y) { return lenAt(RX, y); });
-    moving = false;
-    if (active < 0) {
-      cur = heroL[reduced ? 1 : 0];
-      if (reduced) { state(ringsHero, 0, 'passed'); state(ringsHero, 1, 'running'); }
-      return;
-    }
+    heroL = xs.map(function (x) { return lenAt(x, TY); }); chipL = chips.map(function (c) { return lenAt(RX, c.y) - c.park; });
+    moving = false; leg = null; painted = '';
+    if (active < 0) { cur = heroL[0]; return; }
     was.hero.forEach(function (c, i) { ringsHero[i].setAttribute('class', c); }); was.chip.forEach(function (c, i) { ringsChip[i].setAttribute('class', c); });
-    cur = to = active > 0 ? chipL[active - 1] : k >= 0 ? heroL[plan[k].i] : heroL[reduced ? 1 : 0];
-    if (wasMoving) arrived(performance.now());
+    if (ride) { cur = lenAt(ride.x, ride.y); go(dest, Math.max(250, left)); } else cur = to = spot(dest);
   }
   function lenAt(x, y) { var best = 0, bd = 1e12; for (var l = 0; l <= total; l += 3) { var p = track.getPointAtLength(l), dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (dd < bd) { bd = dd; best = l; } } return best; }
   function state(list, i, st) { list[i].setAttribute('class', 'stop ' + (list === ringsHero ? 'hero' : 'chip') + (st ? ' st-' + st : '')); }
-  function go(L, ms) { from = cur; to = L; t0 = performance.now(); dur = ms || Math.min(2400, Math.max(500, Math.abs(L - cur) / .9)); moving = true; }
+  // spot(n) is where the robot stops: the hero's stops are 0 to 4, the sections' chips 5 on.
+  function spot(n) { return n < stops.length ? heroL[n] : chipL[n - stops.length]; }
+  // go sends the robot to spot n. It rides there; with reduced motion it appears there at once, the leg it skipped stays lit, and it waits as long as the ride would have taken.
+  function go(n, ms) {
+    var L = spot(n), now = performance.now();
+    dest = n; from = cur; to = L; t0 = now; dur = ms || Math.min(2400, Math.max(500, Math.abs(L - cur) / .9));
+    if (!reduced) { moving = true; return; }
+    leg = [Math.min(cur, L), Math.max(cur, L)]; cur = L; arrived(now); paint();
+  }
+  // paint draws the robot, the passed track and the hot span, and only when one of them or the eye changed.
   function paint() {
     if (!track) return;
+    var key = cur + ' ' + to + ' ' + moving + ' ' + back + ' ' + leg + ' ' + (ptr ? ptr.x + ',' + ptr.y : '');
+    if (key === painted) return; painted = key;
     var p = track.getPointAtLength(cur), q = track.getPointAtLength(Math.min(total, cur + 1)), tx = q.x - p.x, ty = q.y - p.y, n = Math.hypot(tx, ty) || 1, nx = ty / n, ny = -tx / n;
     bot.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')'); axle.setAttribute('x2', nx * OFF); axle.setAttribute('y2', ny * OFF);
     body.setAttribute('transform', 'translate(' + nx * OFF + ' ' + ny * OFF + ') scale(' + R + ')');
     gone.setAttribute('stroke-dasharray', cur + ' ' + total);
-    var a = Math.min(cur, to), b = Math.max(cur, to); maskp.setAttribute('stroke-dasharray', moving ? '0 ' + a + ' ' + (b - a) + ' ' + total : '0 ' + total);
-    hot.classList.toggle('fail', back);
+    var span = moving ? [Math.min(cur, to), Math.max(cur, to)] : leg || [0, 0];
+    maskp.setAttribute('stroke-dasharray', span[1] > span[0] ? '0 ' + span[0] + ' ' + (span[1] - span[0]) + ' ' + total : '0 ' + total);
+    hot.classList.toggle('fail', back); hot.classList.toggle('off', !(span[1] > span[0]));
     if (ptr) { var ex = p.x + nx * OFF + 4 * R, ey = p.y + ny * OFF + 4 * R, dx = ptr.x - ex, dy = ptr.y - ey, d = Math.hypot(dx, dy) || 1, kk = Math.min(2.4, d / 40); pupil.setAttribute('cx', 4 + dx / d * kk); pupil.setAttribute('cy', 4 + dy / d * kk); }
   }
   function arrived(now) {
     if (active > 0) { state(ringsChip, active - 1, 'running'); return; }
-    var p = plan[k];
-    if (!p) { state(ringsHero, 0, 'running'); dwell = now + 900; return; }
+    var p = plan[k], wait = reduced ? dur : 0;
+    if (!p) { state(ringsHero, 0, 'running'); dwell = now + 900 + wait; return; }
     if (p.fail) state(ringsHero, 3, 'failed'); else if (p.reset) { ringsHero.forEach(function (r, i) { state(ringsHero, i, ''); }); state(ringsHero, 0, 'running'); } else state(ringsHero, p.i, 'running');
-    back = false; dwell = now + (p.end ? 2200 : p.fail ? 700 : 900);
+    if (!reduced) back = false;
+    dwell = now + (p.end ? 2200 : p.fail ? 700 : 900) + wait;
   }
   function tourNext() {
     k = (k + 1) % plan.length; var p = plan[k], prev = k === 0 ? 0 : plan[k - 1].i;
-    if (p.back) { back = true; [1, 2].forEach(function (i) { state(ringsHero, i, ''); }); } else if (!p.reset) state(ringsHero, prev, 'passed'); else ringsHero.forEach(function (r, i) { state(ringsHero, i, i === 4 ? 'passed' : ''); });
-    go(heroL[p.i], p.reset ? 1400 : p.back ? 1100 : 900);
+    back = !!p.back;
+    if (p.back) [1, 2].forEach(function (i) { state(ringsHero, i, ''); }); else if (!p.reset) state(ringsHero, prev, 'passed'); else ringsHero.forEach(function (r, i) { state(ringsHero, i, i === 4 ? 'passed' : ''); });
+    go(p.i, p.reset ? 1400 : p.back ? 1100 : 900);
   }
-  // A section's chip runs while the reader is in it, and the robot rides to it; with reduced motion it stays parked at code.
+  // A section's chip runs while the reader is in it, and the robot goes to it.
   function setActive(i) {
     if (i === active) return; active = i;
-    ringsChip.forEach(function (r, j) { state(ringsChip, j, j < i - 1 ? 'passed' : j === i - 1 ? (reduced ? 'running' : '') : 'pending'); });
-    if (reduced) return;
+    ringsChip.forEach(function (r, j) { state(ringsChip, j, j < i - 1 ? 'passed' : j === i - 1 ? '' : 'pending'); });
     back = false;
-    if (i === 0) { k = -1; ringsHero.forEach(function (r, j) { state(ringsHero, j, ''); }); go(heroL[0]); }
-    else { ringsHero.forEach(function (r, j) { state(ringsHero, j, 'passed'); }); go(chipL[i - 1]); }
+    if (i === 0) { k = -1; ringsHero.forEach(function (r, j) { state(ringsHero, j, ''); }); go(0); }
+    else { ringsHero.forEach(function (r, j) { state(ringsHero, j, 'passed'); }); go(stops.length + i - 1); }
   }
+  // The reader is in the last section whose top has passed a line 42% down the window, or the top of the hero's rail
+  // if that is higher, so the hero's tour plays at the top of the page however tall the window; at the page's foot, the last section.
   function onScroll() {
-    var y = innerHeight * .42, a = 0;
+    var y = Math.min(innerHeight * .42, stageTop), a = 0;
     sections.forEach(function (s, i) { if (s.getBoundingClientRect().top <= y) a = i; });
+    if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) a = sections.length - 1;
     setActive(a);
   }
   function frame(now) {
@@ -603,10 +631,12 @@ document.addEventListener('DOMContentLoaded', function () {
     paint(); requestAnimationFrame(frame);
   }
   var rt; function rebuild() { clearTimeout(rt); rt = setTimeout(function () { build(); onScroll(); paint(); draw(); }, 60); }
-  build(); onScroll(); paint(); addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', rebuild); addEventListener('load', rebuild);
+  build(); onScroll(); paint(); addEventListener('scroll', onScroll, { passive: true }); addEventListener('load', rebuild);
+  // A phone's address bar showing or hiding resizes the window but not the page: that moves only the reading line.
+  addEventListener('resize', function () { if (innerWidth !== builtW || page.offsetHeight !== builtH) rebuild(); else onScroll(); });
   // The page can grow without the window changing, as when a disclosure opens: the chips follow their headings.
   if (window.ResizeObserver) new ResizeObserver(function () { if (page.offsetHeight !== builtH) rebuild(); }).observe(page);
-  if (!reduced) requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
   addEventListener('pointermove', function (ev) { var m = rail.getScreenCTM(); if (!m) return; var pt = rail.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; ptr = pt.matrixTransform(m.inverse()); paint(); });
 
   // Watch it: a condensed mock of run --web, looping. The Trail's tags are the run page's.
@@ -659,7 +689,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var a = act.getBoundingClientRect(), dx = a.left + a.width / 2 - (e.left + e.width * .64), dy = a.top + a.height / 2 - (e.top + e.height * .64), d = Math.hypot(dx, dy) || 1;
     p.setAttribute('cx', 20 + dx / d * 2.4); p.setAttribute('cy', 20 + dy / d * 2.4);
   }
-  function tok(n) { tokens = n; $('tokens').textContent = tokens.toLocaleString('en') + ' tokens · changes: +' + added + ' -' + removed + ', ' + read + ' files read'; }
+  function tok(n) { tokens = n; $('tokens').textContent = tokens.toLocaleString('en') + ' tokens'; $('changes').textContent = 'changes: +' + added + ' -' + removed + ', ' + read + ' files read'; }
   function reset() {
     over = killed = pausing = paused = false; sec = 0; added = removed = read = newc = 0; tok(0); trail.innerHTML = ''; groups = {}; calls = {}; $('newpill').textContent = '0 new'; $('clock').textContent = '0:00';
     steps.forEach(function (s) { set(s.n, 'pending', '', ''); }); pill('running', 'running'); mon.classList.remove('killed');
