@@ -323,7 +323,8 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	var op Operator
 	if makeOperator != nil {
-		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front)})
+		watch, _ := cfg.Front.(operator.Watcher)
+		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch})
 	}
 	if h, ok := op.(operator.Handle); ok {
 		if of, ok := cfg.Front.(OperatorFront); ok {

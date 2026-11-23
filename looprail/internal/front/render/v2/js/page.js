@@ -102,8 +102,9 @@ document.addEventListener('DOMContentLoaded', function () {
   // The modes an address can name. Graph, and Steps before it folded into
   // Graph, were views of their own, and Overview came before the Line view:
   // an address that names one of them opens the Line. Setup opens the
-  // agents, decision models and limits the looprail runs with.
-  var modes = ['line', 'setup', 'graph', 'steps', 'overview'];
+  // agents, decision models and limits the looprail runs with, and
+  // Operator, on a live page that offers it, the Ask Operator view.
+  var modes = ['line', 'setup', 'operator', 'graph', 'steps', 'overview'];
 
   function route(user) {
     var parts = window.looprailHash(), id = parts.id, whole = parts.id + '~' + parts.mode;
@@ -112,7 +113,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (parts.mode && modes.indexOf(parts.mode) < 0 && owner.has(whole)) id = whole;
     var v = owner.get(id) || only;
     var prevMode = mode, prevView = cur.view, prevDepth = depth;
-    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : 'line';
+    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : v && parts.mode === 'operator' && $('.modes [data-to="operator"]') ? 'operator' : 'line';
     depth = 0;
     if (mode === 'detail') {
       var st = history.state;
@@ -169,7 +170,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (user && narrow.matches && mode === 'detail') window.scrollTo(0, v.detail.getBoundingClientRect().top + window.scrollY);
     if (user && mode === 'detail') { var h = $('h2', v.panel); if (h) { h.tabIndex = -1; h.focus({preventScroll:true}); } }
     var wf = only ? pageTitle : v.name + ' - ' + pageTitle;
-    document.title = id ? $('.name', v.cards[i]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : wf;
+    document.title = id ? $('.name', v.cards[i]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
     $$('.modes a').forEach(function (a) { if (a.dataset.to === mode) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     mark(v);
     if (id) reveal(v, id, user ? motion() : 'auto');
@@ -350,7 +351,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // The Line view has keys of its own.
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || keeps(e.target) || mode === 'line') return;
     var v = cur.view;
-    if (mode === 'setup' && e.key !== 'Escape') return;
+    if ((mode === 'setup' || mode === 'operator') && e.key !== 'Escape') return;
     if (!e.shiftKey && (e.key === 'ArrowRight' || e.key === 'j')) step(1);
     else if (!e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'k')) step(-1);
     else if (e.key === 'Escape' && narrow.matches && panelOpen()) setPanel(false, false);

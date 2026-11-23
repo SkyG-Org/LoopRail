@@ -38,7 +38,7 @@
     --banner-ink: #40200a;
     --banner-soft: #6b4012;
     --button: #b4470a;
-    --rails: rgba(176, 72, 8, 0.12);
+    --rails: rgba(176, 72, 8, 0.25);
     --bar: 3.5rem;
 }
 @media (prefers-color-scheme: dark) {
@@ -74,7 +74,7 @@
         --banner-ink: #ffe9c2;
         --banner-soft: #e6c595;
         --button: #f5912a;
-        --rails: rgba(245, 145, 42, 0.08);
+        --rails: rgba(245, 145, 42, 0.16);
     }
 }
 :root[data-theme="dark"] {
@@ -109,7 +109,7 @@
     --banner-ink: #ffe9c2;
     --banner-soft: #e6c595;
     --button: #f5912a;
-    --rails: rgba(245, 145, 42, 0.08);
+    --rails: rgba(245, 145, 42, 0.16);
 }
 * {
     box-sizing: border-box;
@@ -142,7 +142,7 @@ body::before {
     background: var(--rails);
     -webkit-mask: var(--rails-mask) center / cover no-repeat;
     mask: var(--rails-mask) center / cover no-repeat;
-    --rails-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1.8'/%3E%3C/filter%3E%3Cpath id='a' d='M-100 950C400 900 700 700 1000 560S1500 420 1700 380'/%3E%3Cpath id='b' d='M-100 120C400 180 800 60 1100 140S1500 280 1700 240'/%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='-200' y='-200' width='2000' height='1400'%3E%3Crect x='-200' y='-200' width='2000' height='1400' fill='white'/%3E%3Cg fill='none' stroke='black' stroke-width='14'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill='none' stroke='white' filter='url(%23f)'%3E%3Cg stroke-width='30' stroke-dasharray='3 17' opacity='0.6'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3Cg stroke-width='18' mask='url(%23g)'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    --rails-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1.3'/%3E%3C/filter%3E%3Cpath id='a' d='M-100 950C400 900 700 700 1000 560S1500 420 1700 380'/%3E%3Cpath id='b' d='M-100 120C400 180 800 60 1100 140S1500 280 1700 240'/%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='-200' y='-200' width='2000' height='1400'%3E%3Crect x='-200' y='-200' width='2000' height='1400' fill='white'/%3E%3Cg fill='none' stroke='black' stroke-width='14'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/mask%3E%3C/defs%3E%3Cg fill='none' stroke='white' filter='url(%23f)'%3E%3Cg stroke-width='30' stroke-dasharray='3 17' opacity='0.6'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3Cg stroke-width='18' mask='url(%23g)'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23b'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 ::selection {
     background: var(--mark);
@@ -2441,11 +2441,19 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 </tr>
 <tr>
 <td>Operator</td>
-<td>With an <a href="#glossary-operator">operator</a>, a line under a stop holds its latest <a href="#glossary-note">note</a> on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked <code>operator</code>.</td>
+<td>With an <a href="#glossary-operator">operator</a>, a line under a stop holds its latest <a href="#glossary-note">note</a> on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. Everything the operator wrote is marked <code>operator</code>.</td>
+</tr>
+<tr>
+<td>Ask Operator</td>
+<td>A third button beside Line and Setup, for a run with an operator. A dot pulses on it while the operator takes a turn, and it says what the turn is for, such as &quot;investigating build&quot; (only the dot on a phone). Its view shows, top to bottom: the operator's state and its note on the run; Now, the turn it takes with its live trail of thoughts, messages and tool calls, or that it is idle; Queued, the turns waiting behind it; the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes; Past questions, newest first; and History, its other turns. Each finished turn opens to what it gave, with its transcript folded under &quot;How the operator got there&quot;. The ask box shows nowhere else.</td>
+</tr>
+<tr>
+<td>Stop</td>
+<td>A <code>✕ stop</code> on each turn the operator takes or has queued ends that turn, or drops it, without waiting for its budget. The operator goes on with its next turn. A stopped question shows <code>stopped</code>, and a stopped investigation leaves its failure answerable as with no operator.</td>
 </tr>
 <tr>
 <td>Operator's response</td>
-<td>Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a <a href="#glossary-fix-step">fix step</a>, the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer <code>fix</code>, with the field's text as its text when you edited it.</td>
+<td>While the operator investigates a failure, or has it queued, its card and modal show one line above the choices: what the operator does now, in plain words, how long it has gone, <code>watch</code>, which opens Ask Operator, and <code>✕ stop</code>. Hovering, focusing or tapping it shows its last 5 trail lines. The response then takes its place, under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a <a href="#glossary-fix-step">fix step</a>, the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer <code>fix</code>, with the field's text as its text when you edited it.</td>
 </tr>
 </tbody>
 </table></div>
@@ -2460,9 +2468,12 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <ul>
 <li><code>POST &lt;address&gt;ask</code> takes <code>{&quot;question&quot;: &quot;...&quot;}</code>, puts it to the operator and answers <code>{&quot;answer&quot;: &quot;...&quot;, &quot;path&quot;: &quot;...&quot;}</code>, <code>path</code> the <code>operator/answers/&lt;n&gt;.md</code> it was written to. It is status 400 with no question, and 409 when the page offers no ask.</li>
 <li><code>POST &lt;address&gt;reflect</code> takes <code>{}</code> and answers <code>{&quot;reflection&quot;: &quot;...&quot;, &quot;path&quot;: &quot;...&quot;}</code>. It is status 409 while the run goes, while a reflection runs, and with no operator.</li>
+<li>Both also answer with <code>turn</code>, the record of the turn that answered, as <code>operator/turns/&lt;n&gt;/turn.json</code> holds it, also when they fail. A page's events end with the run, so the page shows a question or reflection asked after the end from the reply.</li>
 <li><code>GET &lt;address&gt;note?step=&lt;name&gt;</code> answers the operator's latest note on the step, the run's with no step, as <code>{&quot;note&quot;: &quot;...&quot;, &quot;issues&quot;: [...]}</code>, read from <code>operator/notes.md</code>. It is status 404 when there is none.</li>
+<li><code>POST &lt;address&gt;stop</code> takes <code>{&quot;id&quot;: &quot;...&quot;}</code>, the id the page has for a turn running or queued, and stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when the page cannot stop the operator.</li>
+<li><code>GET &lt;address&gt;turn?n=&lt;n&gt;</code> answers the transcript of the operator's turn <code>n</code> as <code>{&quot;transcript&quot;: &quot;...&quot;}</code>, read from <code>operator/turns/&lt;n&gt;/transcript.md</code>. It is status 404 when there is none.</li>
 <li>Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.</li>
-<li><code>status --web</code> shows the notes, the operator's state and its responses from the run's record, and offers no ask and no Self-reflect.</li>
+<li><code>status --web</code> shows the notes, the operator's state and its responses from the run's record, and its turns from <code>operator/turns/</code>: the one it takes shows its transcript a block at a time, as it is written. It offers no ask, no Self-reflect and no Stop.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#in-a-terminal"><span>Previous</span>In a terminal</a><a class="next" href="#from-an-agent"><span>Next</span>From an agent</a></nav>
@@ -3001,9 +3012,15 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <td>In <code>looprail status</code> under the step, and in <code>get_looprail_status</code>'s steps.</td>
 </tr>
 <tr>
+<td>Its work while it investigates a failure</td>
+<td>Nothing until the response.</td>
+<td>One line on the question's card and modal: what it does now, its time, <code>watch</code> and <code>✕ stop</code>, with its last lines on hover.</td>
+<td>Nothing until the response.</td>
+</tr>
+<tr>
 <td>The response to a failure</td>
 <td>Under the question, above the choices.</td>
-<td>A panel under the question.</td>
+<td>A panel under the question, in place of that line, with &quot;How the operator got there&quot; folded under it.</td>
 <td>Under &quot;Waiting on you&quot; in <code>looprail status</code>, in the question's <code>failure.operator</code>, and in the status call.</td>
 </tr>
 <tr>
@@ -3015,20 +3032,33 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <tr>
 <td>Asking it</td>
 <td><code>?</code>, then the question.</td>
-<td>A box in the operator's panel.</td>
+<td>The box in the Ask Operator view, with a status line until the answer, then the answer under Past questions.</td>
 <td><code>looprail ask</code>, MCP <code>ask_operator</code>.</td>
 </tr>
 <tr>
 <td>Self-reflect</td>
 <td><code>r</code> once the run ended.</td>
-<td>An action once the run ended.</td>
+<td>An action in the Ask Operator view once the run ended, with a status line until the reflection.</td>
 <td><code>looprail reflect</code>, MCP <code>reflect</code>.</td>
+</tr>
+<tr>
+<td>What it does now</td>
+<td>Nothing.</td>
+<td>The Ask Operator view: its current turn with its live trail, its queue, and its past turns.</td>
+<td>Nothing: the live trail is not on <code>--std</code> or MCP.</td>
+</tr>
+<tr>
+<td>Stopping a turn</td>
+<td>Nothing.</td>
+<td><code>✕ stop</code> on the turn, running or queued.</td>
+<td>Nothing.</td>
 </tr>
 </tbody>
 </table></div>
 <ul>
 <li>With no terminal, a line that starts with <code>?</code> is a question to the operator and never an answer.</li>
-<li><code>status --web</code> shows the notes, the operator's state and its responses, and offers no ask and no Self-reflect.</li>
+<li><code>status --web</code> shows the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.</li>
+<li>A stopped turn ends there and the operator takes its next one. A stopped investigation leaves its failure question as it is with no operator, records an <code>operator.investigation</code> with the verdict <code>stopped</code>, and its <code>resolution</code> says so.</li>
 <li>On <code>--std</code> the operator's work is <code>operator</code> events, and <a href="#protocol">PROTOCOL.md</a> lists them.</li>
 </ul>
 
@@ -3107,7 +3137,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 </tr>
 <tr>
 <td><code>verdict</code></td>
-<td>How the investigation ended: <code>answer</code> or <code>give_up</code>. Empty with no operator.</td>
+<td>How the investigation ended: <code>answer</code>, <code>give_up</code>, or <code>stopped</code> when a person stopped it. Empty with no operator.</td>
 </tr>
 <tr>
 <td><code>fixed</code></td>
@@ -3118,7 +3148,7 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
 <ul>
 <li><a href="#the-logs">The logs</a> lay out the records and their other keys.</li>
 <li>To compare, run the same looprail with the operator off, with <code>enabled = false</code>, and on, then compare each run's <code>to_moving_seconds</code>.</li>
-<li>A <code>give_up</code> verdict is not a resolved failure, and <code>matched</code> says how often a person took the operator's advice.</li>
+<li>A <code>give_up</code> or <code>stopped</code> verdict is not a resolved failure, and <code>matched</code> says how often a person took the operator's advice.</li>
 </ul>
 <pre role="figure" aria-label="Shell code"><code class="language-sh">cat &lt;run folder&gt;/logs/*/looprail/*.jsonl \
   | jq -s &#39;[.[] | select(.kind == &#34;resolution&#34;) | {step, answer: .data.answer, seconds: .data.to_moving_seconds, matched: .data.matched}]&#39;</code></pre>
@@ -3352,11 +3382,13 @@ agent = { command = [&#34;claude-agent-acp&#34;], model = &#34;sonnet&#34; }</co
   answers/&lt;n&gt;.md         its answer to a person&#39;s question
   proposals/&lt;n&gt;.toml     a fix step it proposed
   scripts/               its analysis scripts, each run&#39;s input and result beside it
+  turns/&lt;n&gt;/turn.json    what each of its turns was for and how it ended
   turns/&lt;n&gt;/             the transcript of each of its turns</code></pre>
 <ul>
 <li>Every thing it does is also an <code>operator</code> record in the run's own log. Once the run ended, an answer or a reflection goes to the <code>operator</code> producer of the latest session, so the checkpoint, <code>runs resume</code> and the open questions stay as they were.</li>
 <li><code>state.json</code>'s <code>operator</code> holds its <code>state</code> (<code>running</code>, <code>stopped</code> once the run ended, <code>failed</code>, or <code>reflected</code>), the <code>error</code> it failed with, and its latest <code>note</code> on the run and <code>notes</code> on each step, cut to 300 characters.</li>
 <li>A run with no operator has no <code>operator/</code>, no <code>operator</code> in <code>state.json</code> and no <code>operator</code> records.</li>
+<li><code>turn.json</code> holds the turn's <code>kind</code> (<code>note</code>, <code>stuck_check</code>, <code>investigation</code>, <code>answer</code> or <code>reflection</code>), the <code>step</code> and <code>item</code> it is about, the <code>ask</code> of a person's question, when it was <code>queued</code>, <code>started</code> and <code>ended</code>, its <code>outcome</code> (<code>done</code>, <code>stopped</code>, <code>cancelled</code>, <code>ran_out</code> or <code>failed</code>), an investigation's <code>verdict</code>, the <code>result</code> it gave, such as the answer, and its <code>error</code>. A turn with no <code>ended</code> is running, or its process died.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#the-logs"><span>Previous</span>The logs</a><a class="next" href="#checkpoints"><span>Next</span>Checkpoints</a></nav>
@@ -14476,7 +14508,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>failure.operator.recommended.evidence</code></td><td>string</td><td>What the recommendation rests on, such as log lines.</td></tr>
 <tr><td><code>failure.operator.recommended.text</code></td><td>string</td><td>The feedback text to answer with. Absent when none.</td></tr>
 <tr><td><code>failure.operator.ruled_out</code></td><td>array of string</td><td>What the operator ruled out, when it gave up.</td></tr>
-<tr><td><code>failure.operator.verdict</code></td><td>string</td><td>answer when the operator responded with its sections, give_up when it found no answer, which never counts as resolved.</td></tr>
+<tr><td><code>failure.operator.verdict</code></td><td>string</td><td>answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page; neither of the last two counts as resolved.</td></tr>
 <tr><td><code>failure.operator.what_happened</code></td><td>string</td><td>What happened, in the operator's words.</td></tr>
 <tr><td><code>failure.operator.would_help</code></td><td>array of string</td><td>What else would help find the cause.</td></tr>
 <tr><td><code>failure.output</code></td><td>string</td><td>The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's.</td></tr>
@@ -14522,7 +14554,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>tokens.context</code></td><td>integer</td><td>The context size of the turn.</td></tr>
 <tr><td><code>tokens.in</code></td><td>integer</td><td>Input tokens of the turn, cached tokens included.</td></tr>
 <tr><td><code>tokens.out</code></td><td>integer</td><td>Output tokens of the turn.</td></tr>
-<tr><td><code>verdict</code></td><td>string</td><td>How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer.</td></tr>
+<tr><td><code>verdict</code></td><td>string</td><td>How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page.</td></tr>
 </tbody>
 </table></div>
 </details>

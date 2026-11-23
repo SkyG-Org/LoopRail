@@ -76,8 +76,10 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Failure modal | The error, the `summary`, and a button per choice. |
 | Theme | The light and dark switch, as on `render`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
-| Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. A panel under the questions says what the operator does, why it failed when it did, and its note on the run, with a box to ask it and, once the run ended, Self-reflect. Everything the operator wrote is marked `operator`. |
-| Operator's response | Under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a [fix step](glossary.md#fix-step), the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer `fix`, with the field's text as its text when you edited it. |
+| Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. Everything the operator wrote is marked `operator`. |
+| Ask Operator | A third button beside Line and Setup, for a run with an operator. A dot pulses on it while the operator takes a turn, and it says what the turn is for, such as "investigating build" (only the dot on a phone). Its view shows, top to bottom: the operator's state and its note on the run; Now, the turn it takes with its live trail of thoughts, messages and tool calls, or that it is idle; Queued, the turns waiting behind it; the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes; Past questions, newest first; and History, its other turns. Each finished turn opens to what it gave, with its transcript folded under "How the operator got there". The ask box shows nowhere else. |
+| Stop | A `✕ stop` on each turn the operator takes or has queued ends that turn, or drops it, without waiting for its budget. The operator goes on with its next turn. A stopped question shows `stopped`, and a stopped investigation leaves its failure answerable as with no operator. |
+| Operator's response | While the operator investigates a failure, or has it queued, its card and modal show one line above the choices: what the operator does now, in plain words, how long it has gone, `watch`, which opens Ask Operator, and `✕ stop`. Hovering, focusing or tapping it shows its last 5 trail lines. The response then takes its place, under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a [fix step](glossary.md#fix-step), the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer `fix`, with the field's text as its text when you edited it. |
 
 How the controls differ from Ctrl-C:
 
@@ -90,9 +92,12 @@ The operator's endpoints, each refused from elsewhere as an answer is:
 
 - `POST <address>ask` takes `{"question": "..."}`, puts it to the operator and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
 - `POST <address>reflect` takes `{}` and answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
+- Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. A page's events end with the run, so the page shows a question or reflection asked after the end from the reply.
 - `GET <address>note?step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
+- `POST <address>stop` takes `{"id": "..."}`, the id the page has for a turn running or queued, and stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when the page cannot stop the operator.
+- `GET <address>turn?n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`. It is status 404 when there is none.
 - Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
-- `status --web` shows the notes, the operator's state and its responses from the run's record, and offers no ask and no Self-reflect.
+- `status --web` shows the notes, the operator's state and its responses from the run's record, and its turns from `operator/turns/`: the one it takes shows its transcript a block at a time, as it is written. It offers no ask, no Self-reflect and no Stop.
 
 ## From an agent
 
