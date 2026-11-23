@@ -104,14 +104,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(here && here.classList.contains('st-running') && here.textContent.includes('running'), 'the crumb of docs does not show it runs');
  click($('.rl-back'));
  all();
- const inPlace = $('[data-act="here"]', stop('docs'));
- if (inPlace) {
-  click(inPlace);
-  check(!$('.rl-sub', stop('docs')).hidden, 'docs did not open in place');
-  shows('docs/stale', 'passed');
-  shows('docs/post', 'running');
-  click(inPlace);
- }
+ // The run's page opens no steps in place and has no Show brief: the
+ // brief is in the modal of In and out, which every stop has.
+ check(!$('[data-act="here"]') && !$('[data-act="brief"]'), 'the live line offers to show steps in place, or a brief');
+ check($$('.rl-item[data-path]').every(it => $(':scope > .rl-row .rl-iob', it)), 'a stop has no In and out');
  const line = $('.railhost .line');
  const resize = async width => {
   const n = linesDrawn;
@@ -139,7 +135,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(step('docs', 'passed'));
 
  // With Follow live on, the line keeps the running stop in view, but not
- // while a brief is open.
+ // while the modal of In and out is open.
  const scroller = $('.railhost .rl-scroll');
  line.style.height = '300px';
  await until(() => scroller.scrollHeight > scroller.clientHeight + 200, 'a line taller than its screen');
@@ -149,13 +145,25 @@ document.addEventListener('DOMContentLoaded', async function () {
   return r.top >= s.top && r.bottom <= s.bottom + 1;
  };
  check(!inView('approve'), 'approve is in view before the run gets there');
- click($('[data-act="brief"]', stop('code')));
- check(!$('.rl-ov').hidden, 'the brief of code did not open');
+ click($('.rl-iob', stop('code')));
+ const modal = $('.lio-ov');
+ check(modal && !modal.hidden && !$('.rl-iop'), 'In and out of code did not open a modal');
+ const heads = $$('.lio-sec > h3').map(h => h.textContent);
+ check($('.lio-name').textContent === 'code' && $('.lio-live .lv') && ['Reads', 'Writes', 'Brief', 'Agent'].every(t => heads.includes(t)), 'the modal of code holds ' + heads.join());
+ check(!$('.lio-body a[href^="#"]'), 'the modal links to a step\'s own page');
+ check($('.lio-brief') && $('.lio-brief').textContent.trim() !== '', 'the modal of code has no brief text');
  await send(step('vet', 'passed'));
  await send(step('approve', 'running'));
  check(stop('approve').classList.contains('is-active'), 'the running stop is not marked');
- check(scroller.scrollTop === 0, 'the line scrolled while a brief was open');
- click($('.rl-x'));
+ check(scroller.scrollTop === 0, 'the line scrolled while the modal was open');
+ click($('.lio-x'));
+ check(modal.hidden, 'the modal did not close');
+ // A stop that has not run has one too, with its script.
+ click($('.rl-iob', stop('lint')));
+ const script = $$('.lio-sec').filter(s => $('h3', s).textContent === 'Script')[0];
+ check(!modal.hidden && script && script.textContent.includes('echo lint'), 'the modal of lint shows no script: ' + $('.lio-body').textContent);
+ window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ check(modal.hidden, 'Esc did not close the modal');
  await send(step('review', 'passed'));
  await until(() => inView('approve'), 'the running stop in view once the brief closed');
  await send(step('approve', 'passed'));

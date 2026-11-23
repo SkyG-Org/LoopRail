@@ -5,7 +5,9 @@
 // list. on_fail paths run in a gutter on the left, one lane each, the
 // shortest innermost. A looprail step opens in place or is gone into, and
 // an agent's brief opens in a sheet. Everything is read from the rest of
-// the page, so the line always shows what a step's details show.
+// the page, so the line always shows what a step's details show. On the
+// live page a stop opens nothing: live-io.js gives it one In and out
+// button, whose modal holds all of it.
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var root = /** @type {HTMLElement} */ (document.querySelector('.railhost .line')), Kit = window.LooprailKit;
@@ -134,7 +136,9 @@ document.addEventListener('DOMContentLoaded', function () {
   function item(s, o) {
     var n = s.kind === 'looprail' ? inner(s).length : 0;
     var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + (s.forEach ? ' data-foreach' : '') + '>';
-    h += '<div class="rl-row k-' + E(s.kind) + '" role="button" tabindex="0" aria-expanded="false">' + Kit.mini(s.kind, 36);
+    // On the live page a stop opens nothing under it: its In and out
+    // button (live-io.js) opens its details in a modal.
+    h += '<div class="rl-row k-' + E(s.kind) + '"' + (window.looprailLive ? '' : ' role="button" tabindex="0" aria-expanded="false"') + '>' + Kit.mini(s.kind, 36);
     h += '<div class="rl-tx"><div class="rl-l1"><span class="rl-name">' + E(s.name) + '</span>' + pill(s.kind) + '</div>';
     if (!o.compact && s.desc) h += '<p class="rl-ds">' + E(first(s.desc)) + '</p>';
     var tags = (s.when ? '<span class="rl-tag">may be skipped</span>' : '') + (s.forEach ? '<span class="rl-tag">repeats per item</span>' : '');
@@ -145,10 +149,12 @@ document.addEventListener('DOMContentLoaded', function () {
     var acts = '';
     if (n) {
       var here = !o.lane && W - (o.ll + 12) - TEXT_W - 6 * (o.d + 1) - PAD >= MIN_TEXT_W;
-      if (here) acts += '<button type="button" class="btn rl-act" data-act="here" aria-expanded="false">Show ' + count(n, 'step') + ' here</button>';
+      // The live page shows a run's steps by going inside, never in place.
+      if (here && !window.looprailLive) acts += '<button type="button" class="btn rl-act" data-act="here" aria-expanded="false">Show ' + count(n, 'step') + ' here</button>';
       acts += '<button type="button" class="btn rl-act" data-act="in">Go inside ›</button>';
     }
-    if (s.brief) acts += '<button type="button" class="btn rl-act rl-brief" data-act="brief">Show brief</button>';
+    // On the live page the brief is in the modal of In and out.
+    if (s.brief && !window.looprailLive) acts += '<button type="button" class="btn rl-act rl-brief" data-act="brief">Show brief</button>';
     if (acts) h += '<div class="rl-acts">' + acts + '</div>';
     h += '</div></div>';
     if (n && !o.lane) h += '<div class="rl-sub" hidden></div>';
@@ -419,11 +425,11 @@ document.addEventListener('DOMContentLoaded', function () {
       else if (act.dataset.act === 'here') toggleHere(it, act);
       return;
     }
-    if (row && !t.closest('a')) toggleDetail(row.parentNode);
+    if (row && !t.closest('a') && !window.looprailLive) toggleDetail(row.parentNode);
   });
   root.addEventListener('keydown', function (e) {
     var t = /** @type {HTMLElement} */ (e.target);
-    if ((e.key === 'Enter' || e.key === ' ') && t.classList && t.classList.contains('rl-row')) { e.preventDefault(); toggleDetail(t.parentNode); }
+    if ((e.key === 'Enter' || e.key === ' ') && t.classList && t.classList.contains('rl-row') && !window.looprailLive) { e.preventDefault(); toggleDetail(t.parentNode); }
   });
   // fit draws the line again for its width, such as when the live page's
   // trail panel shows or is dragged: its rows anew when the width changed
@@ -468,9 +474,9 @@ document.addEventListener('DOMContentLoaded', function () {
       var s = cur && cur.steps.filter(function (t) { return t.path === p; })[0];
       return s ? inner(s).map(function (t) { return t.path; }).filter(Boolean) : [];
     },
-    // busy is whether the person has a stop's detail, an item's or a
-    // node's panel, or a brief open.
-    busy: function () { return !!$('.rl-row.is-open, .rl-fe .is-open') || !sheet.hidden; },
+    // busy is whether the person has a stop's detail, an item's own
+    // line, a brief or the modal of In and out open.
+    busy: function () { return !!$('.rl-row.is-open, .rl-fe .is-open') || !sheet.hidden || !!(window.looprailIO && window.looprailIO.isOpen()); },
     // step is the step of the looprail shown with the id, and kids the
     // steps directly inside the looprail step with the id, its inputs
     // left out, as the live page draws the rows of their items.
@@ -478,8 +484,6 @@ document.addEventListener('DOMContentLoaded', function () {
     kids: function (id) { return cur && step(id) ? inner(step(id)) : []; },
     // stepAt is the step of the looprail shown drawn at a page path.
     stepAt: function (p) { return cur && cur.steps.filter(function (t) { return t.path === p; })[0] || null; },
-    reveal: reveal,
-    // open opens the detail of the stop it, and leaves it open when it is.
-    open: function (it) { if (openId !== it.dataset.id || !$(':scope > .rl-det', it)) toggleDetail(it); }
+    reveal: reveal
   };
 });

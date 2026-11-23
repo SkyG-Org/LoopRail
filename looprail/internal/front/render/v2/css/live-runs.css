@@ -1,7 +1,6 @@
 /* The runs of a stop on the Line view of the live page, from live-runs.js:
    the switch of a stop's runs, the reason a gate sent its run back, the
-   on_fail path taken apart from one never used, an earlier run's panel,
-   and the In and out panels of live-io.js. */
+   on_fail path taken apart from one never used, and an earlier run's panel. */
 .line .rl-runbox { margin-top: 3px }
 .line .rl-runs { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin-top: 2px }
 .line .rl-run {
@@ -17,14 +16,9 @@
   margin: 4px 0 0; padding: 3px 8px; font-size: .8rem; line-height: 1.35; font-weight: 600; color: var(--fg); overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--fail) 9%, transparent); border-left: 3px solid var(--fail); border-radius: 0 3px 3px 0;
 }
-.line .rl-was, .line .rl-iop { margin: 2px 0 10px 46px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 3px; font-size: .86rem }
+.line .rl-was { margin: 2px 0 10px 46px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 3px; font-size: .86rem }
 .line .rl-was .rl-fe-was { margin: 0 0 4px }
-.line .rl-lane .rl-was, .line .rl-lane .rl-iop, .line .rl-sub .rl-iop { margin-left: 30px }
-.line .rl-io { display: grid; gap: 4px; min-width: 0 }
-.line .rl-io-part h4 { margin: 4px 0 3px; font: 700 .72rem/1.3 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
-.line .rl-io-part .lv-more { margin: 0 }
-.line .rl-io .lv-vals { margin: 4px 0 0 }
-.line .rl-io pre.lv-block { max-height: 14rem; overflow: auto; margin: 2px 0; padding: 6px 8px; font: 12px/1.45 var(--mono); background: var(--code); border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere }
+.line .rl-lane .rl-was { margin-left: 30px }
 
 .line .rl-svg .e.fail.taken { stroke-dasharray: none; stroke-width: 2.6; animation: none }
 .line .rl-svg .e.fail.unused { opacity: .4; animation: none }

@@ -46,13 +46,17 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'live', name: 'check', line: { item: 1, kind: 'log', text: 'tls is fine' } });
  check($('.rl-r-last', rows('check')[1]).textContent === 'tls is fine', 'a live line did not reach its row');
 
- // A row opens its stream, and its inputs and outputs.
+ // Pressing a row opens nothing; its In and out opens its stream, and its
+ // inputs and outputs, in the modal.
  await tap($('.rl-r-main', rows('check')[0]));
- let more = stop('check').querySelector('.rl-r.is-open + .rl-r-more');
- check(more && $$('.lv-l', more).map(e => e.textContent).join('|').includes('dns is fine'), 'the row did not open its stream');
+ check(!$('.rl-r-more', stop('check')) && !$('.lio-ov:not([hidden])'), 'pressing a row opened something');
  await tap($('.rl-iob', rows('check')[0]));
- const io = $$('.rl-io', stop('check'))[0];
- check(io && io.textContent.includes('Ran with each') && io.textContent.includes('"dns"') && io.textContent.includes('ok'), 'the row\'s inputs and outputs are ' + (io && io.textContent));
+ const io = $('.lio-ov:not([hidden]) .rl-io');
+ check(io && !$('.rl-io', stop('check')) && io.textContent.includes('Ran with each') && io.textContent.includes('"dns"') && io.textContent.includes('ok'), 'the row\'s inputs and outputs are ' + (io && io.textContent));
+ check($$('.lio-live .lv-l').map(e => e.textContent).join('|').includes('dns is fine'), 'the modal of the row has no stream');
+ check($('.lio-name').textContent === 'check · dns', 'the modal of the row is named ' + $('.lio-name').textContent);
+ await tap($('.lio-x'));
+ check($('.lio-ov').hidden, 'the modal of the row did not close');
 
  // A reset that cut the loop short leaves the next loop none of its lines:
  // its rows wait until they write their own.
@@ -127,10 +131,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  const deep = $$('.rl-nest .rl-nest .rl-ns', stop('region'));
  check(deep.length === 2 && deep[0].classList.contains('st-running') && $('.rl-ns-note', deep[0]).textContent === 'run 2' && $('.rl-ns-note', deep[1]).textContent === 'sent back ×1', 'the third level says ' + deep.map(e => e.textContent).join('|'));
 
- // A stop on the track opens that step's detail under the row.
+ // A stop on the track opens that step's detail in the modal.
  await tap($$('.rl-ms', rows('region')[0])[0]);
- const det = $(':scope > .rl-fes .rl-r-more .lv', stop('region'));
- check(det && det.textContent.includes('passed'), 'the track stop did not open its detail');
+ const det = $('.lio-ov:not([hidden]) .lio-live .lv');
+ check(det && det.textContent.includes('passed') && !$(':scope > .rl-fes .rl-r-more .lv', stop('region')), 'the track stop did not open its detail');
+ await tap($('.lio-x'));
 
  // Every run is the engine's number for it. A run cut short while it ran is
  // said, with its number, and the kept run after it is not run 1.

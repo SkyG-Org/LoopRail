@@ -1,6 +1,6 @@
 // live-notes.js hangs a margin note on each node drawn on the Line view of
-// the live V2 page: a stop, an item row, a looprail item row, a nested stop,
-// an open mini-stop (beside the detail it opened) and a fold. A note is the
+// the live V2 page: a stop, an item row, a looprail item row, a nested stop
+// and a fold. A note is the
 // node's newest rows from looprailRecords: a call and its result on one
 // line, a thought or a message as its growing last line, a failure's output
 // as its first line. A parent rolls up the newest row from inside it, with
@@ -155,11 +155,6 @@ document.addEventListener('DOMContentLoaded', function () {
     each('.rl-r[data-node]', function (e) { return node(e, e, e.classList.contains('is-rail') ? 2 : 1, null); });
     each('.rl-ns[data-node]', function (e) { return node(e, e, 1, null); });
     each('.rl-fold[data-hides]', function (e) { return node(e, e, 1, null, true); });
-    var panels = Array.prototype.filter.call(root.querySelectorAll('.rl-r-more[data-in-node]'), function (p) { return p.querySelector(':scope > .rl-r-of'); });
-    each('.rl-ms.is-open[data-node]', function (e) {
-      var row = e.closest('.rl-r'), p = panels.filter(function (p) { return p.dataset.inNode === e.dataset.node && row && row.parentNode === p.parentNode; })[0];
-      return p ? node(e, p, 2, p.querySelector(':scope > .rl-r-of').nextSibling) : null;
-    });
     return out;
   }
 
