@@ -15,9 +15,12 @@ package.overrideAttrs (_: {
     (cd dist && sha256sum looprail-* > SHA256SUMS)
     runHook postBuild
   '';
+  # The landing page is the site's index; the guide it links into is served
+  # beside it, and install.sh holds the site's address.
   installPhase = ''
-    mkdir -p "$out"
-    cp ${../../docs/looprail.html} "$out/index.html"
+    mkdir -p "$out/guide"
+    cp ${../../site/index.html} "$out/index.html"
+    cp ${../../docs/looprail.html} "$out/guide/index.html"
     cp ${./install.sh} "$out/install.sh"
     mv dist "$out/downloads"
   '';
