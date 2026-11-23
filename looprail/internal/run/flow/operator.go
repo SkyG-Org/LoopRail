@@ -38,12 +38,14 @@ type OperatorFront interface {
 // OperatorSeat is what a run gives the operator it makes: the run folder,
 // the looprail, the run's slots, and Emit, which records each OperatorEvent
 // in the run record, or in the run folder once the record finished, and
-// hands it to the front end.
+// hands it to the front end. Watch is the front end when it follows the
+// operator at work, nil otherwise.
 type OperatorSeat struct {
 	Dir   string
 	File  *spec.File
 	Slots *engine.Slots
 	Emit  func(engine.OperatorEvent)
+	Watch operator.Watcher
 }
 
 // ender is an Operator that stops as its run ends, after its final note.
@@ -67,7 +69,7 @@ func operatorSink(dir string, rec *rundir.Record, front Front) func(engine.Opera
 // newOperator makes the operator of a top run whose file enables one. One
 // that cannot be made is recorded as failed, and the run goes on without.
 func newOperator(s OperatorSeat) Operator {
-	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots})
+	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots, Watch: s.Watch})
 	if err != nil {
 		s.Emit(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: err.Error()})
 		return nil

@@ -102,12 +102,14 @@ operator/
   answers/<n>.md         its answer to a person's question
   proposals/<n>.toml     a fix step it proposed
   scripts/               its analysis scripts, each run's input and result beside it
+  turns/<n>/turn.json    what each of its turns was for and how it ended
   turns/<n>/             the transcript of each of its turns
 ```
 
 - Every thing it does is also an `operator` record in the run's own log. Once the run ended, an answer or a reflection goes to the `operator` producer of the latest session, so the checkpoint, `runs resume` and the open questions stay as they were.
 - `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
+- `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died.
 
 ## Checkpoints
 

@@ -11,7 +11,8 @@
 // response, marked as the operator's, with the recommended answer marked
 // on its choice, and a fix step's command or brief in a field a person may
 // edit: Fix posts the fix action, with the field's text when it was
-// edited. Every answer goes through looprailLive.answer, and clicks bind
+// edited. An investigation a person stopped shows only that it was
+// stopped. Every answer goes through looprailLive.answer, and clicks bind
 // by delegation on document.
 (function () {
   'use strict';
@@ -125,6 +126,12 @@
   function operatorPanel(holder, r, edit) {
     var o = responseOf(r);
     if (!o) return;
+    if (o.verdict === 'stopped') {
+      var quiet = el('p', 'lrq-opstopped');
+      quiet.append(el('span', 'op-mark', 'operator'), ' stopped by you');
+      holder.append(quiet);
+      return;
+    }
     var p = el('section', 'lrq-op'), gave = o.verdict === 'give_up';
     p.setAttribute('aria-label', 'The operator\'s response');
     var by = el('p', 'lrq-opby');

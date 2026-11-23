@@ -63,6 +63,28 @@
 //                         after a reconnect hands on only the records it
 //                         did not hand on before, by their id. A record
 //                         repaints nothing: a listener paints what it needs.
+//   work()                What the run's operator does now, null while the
+//                         page heard of no operator: current, its turn
+//                         with the lines it has so far, and queue, the
+//                         turns waiting behind it. A turn has id, n, kind
+//                         (note, stuck_check, investigation, answer or
+//                         reflection), step, item, ask, queued and
+//                         started; a line n, kind and text.
+//   turns()               The operator's turns that ended, oldest first,
+//                         with ended, outcome (done, stopped, cancelled,
+//                         ran_out or failed), verdict, result and error.
+//   onOperator(fn)        Registers fn(), called once per animation frame
+//                         after the operator's work or turns changed, and
+//                         after a snapshot or a run change.
+//   keepTurn(t)           Keeps the turn t that ended as turns() does, for
+//                         a turn an ask or a reflect answered with once
+//                         the run's events ended.
+//   stop(id)              Posts { id } to stop, to end or drop the
+//                         operator's turn id, and resolves to
+//                         { status, body }.
+//   transcript(n)         Gets the transcript of the operator's turn n,
+//                         and resolves to { status, body }, with
+//                         body.transcript. Neither throws.
 //   since()               When the page began to hold every record the run
 //                         writes: 0 when it saw the run from its start, as
 //                         when the first snapshot held fewer records than
@@ -82,6 +104,9 @@
   // snapshot carries, and IDS how many ids it remembers to seed again.
   var RECORDS = 50, KEPT = 10, IDS = 500;
   var tail = [], handed = new Set(), hearers = [], begun = null;
+  // OPLINES is how many lines of the operator's current turn the page
+  // keeps, as the server does.
+  var work = null, turns = [], opPainters = [], opDirty = false, OPLINES = 200;
 
   var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
@@ -156,6 +181,12 @@
     painters.forEach(function (fn) {
       try { fn(paths, full); } catch (e) { setTimeout(function () { throw e; }); }
     });
+    if (opDirty || full) {
+      opDirty = false;
+      opPainters.forEach(function (fn) {
+        try { fn(); } catch (e) { setTimeout(function () { throw e; }); }
+      });
+    }
     document.dispatchEvent(new Event('looprail-update'));
   }
 
@@ -202,6 +233,44 @@
     if (!v) return;
     v.note = note;
     touch(v.path);
+  }
+
+  function opTouch() {
+    opDirty = true;
+    queue();
+  }
+
+  // working takes the operator's work: the current turn keeps the lines it
+  // has while it stays the same turn.
+  function working(w) {
+    w = w || {};
+    var had = work && work.current, cur = w.current || null;
+    if (cur && !cur.lines) cur.lines = had && had.id === cur.id ? had.lines : [];
+    work = { current: cur, queue: w.queue || [] };
+    opTouch();
+  }
+
+  // opLine replaces line n of the current turn id, or adds it.
+  function opLine(id, line) {
+    var cur = work && work.current;
+    if (!cur || cur.id !== id || !line) return;
+    var at = -1;
+    for (var i = cur.lines.length - 1; i >= 0; i--) if (cur.lines[i].n === line.n) { at = i; break; }
+    if (at >= 0) cur.lines[at] = line;
+    else {
+      cur.lines.push(line);
+      if (cur.lines.length > OPLINES) cur.lines.splice(0, cur.lines.length - OPLINES);
+    }
+    opTouch();
+  }
+
+  // turned keeps a turn that ended, in place of the one of its number.
+  function turned(t) {
+    if (!t) return;
+    if (t.n) turns = turns.filter(function (x) { return x.n !== t.n; });
+    turns.push(t);
+    if (!work) work = { current: null, queue: [] };
+    opTouch();
   }
 
   function addRequest(r) {
@@ -257,6 +326,9 @@
     (m.steps || []).forEach(keep);
     (m.requests || []).forEach(addRequest);
     seed(m.records || []);
+    turns = m.turns || [];
+    work = null;
+    if (m.work) working(m.work);
     ended();
     repaint();
   }
@@ -280,6 +352,9 @@
       case 'limits': limits = m.limits || {}; repaint(); break;
       case 'run': run = m.run || run; ended(); repaint(); break;
       case 'record': record(m.record); break;
+      case 'op_work': working(m.work); break;
+      case 'op_line': opLine(m.id, m.op_line); break;
+      case 'op_turn': turned(m.turn); break;
     }
   }
 
@@ -384,14 +459,21 @@
 
   function reflect() { return post('reflect', {}, 'Self-reflect'); }
 
-  function note(step) {
+  function stop(id) { return post('stop', { id: id }, 'stop'); }
+
+  // get reads url as JSON and resolves to { status, body }.
+  function get(url, what) {
     return Promise.resolve()
-      .then(function () { return fetch('note?step=' + encodeURIComponent(step)); })
+      .then(function () { return fetch(url); })
       .then(function (res) {
         return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
       })
-      .catch(function (e) { return { status: 0, body: { error: 'Could not read the note: ' + e } }; });
+      .catch(function (e) { return { status: 0, body: { error: 'Could not read the ' + what + ': ' + e } }; });
   }
+
+  function note(step) { return get('note?step=' + encodeURIComponent(step), 'note'); }
+
+  function transcript(n) { return get('turn?n=' + encodeURIComponent(String(n)), 'transcript'); }
 
   function answerAt(path, item) {
     return !document.dispatchEvent(new CustomEvent('looprail-answer', { cancelable: true, detail: { path: path, item: item } }));
@@ -419,6 +501,12 @@
     elapsed: elapsed,
     records: function () { return tail.slice(); },
     onRecord: function (fn) { hearers.push(fn); },
+    work: function () { return work; },
+    turns: function () { return turns.slice(); },
+    keepTurn: turned,
+    onOperator: function (fn) { opPainters.push(fn); if (seen) opTouch(); },
+    stop: stop,
+    transcript: transcript,
     since: function () { return begun || 0; }
   };
 

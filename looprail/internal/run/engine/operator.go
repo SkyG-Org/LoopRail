@@ -15,11 +15,13 @@ import (
 const ActionFix = "fix"
 
 // The verdicts of an investigation: VerdictAnswer when the operator responded
-// with its sections, VerdictGiveUp when it found no answer, which never
-// counts as resolved.
+// with its sections, VerdictGiveUp when it found no answer, and
+// VerdictStopped when a person stopped it, neither of which counts as
+// resolved.
 const (
-	VerdictAnswer = "answer"
-	VerdictGiveUp = "give_up"
+	VerdictAnswer  = "answer"
+	VerdictGiveUp  = "give_up"
+	VerdictStopped = "stopped"
 )
 
 // Operator is what the engine calls when a failure question is posted. It
