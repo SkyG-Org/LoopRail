@@ -42,7 +42,7 @@
 </div>
 {{- end }}
 {{- range .Views }}
-<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a></nav>
+<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a>{{ if $.Live }}<a class="opmode" href="#{{ .ID }}~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a>{{ end }}</nav>
 {{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>

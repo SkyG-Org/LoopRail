@@ -19,6 +19,7 @@ interface Window {
   looprailLive: any;
   looprailMarkdown: any;
   looprailNodes: any;
+  looprailOp: any;
   looprailPanel: any;
   looprailRecords: any;
   looprailTrack: any;

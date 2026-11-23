@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -148,6 +150,11 @@ type feed struct {
 	// read again from the record is the same list until its loop changes.
 	lists  map[string]list
 	limits map[string]engine.Usage
+	// ended are the operator's turns handed on as ended, current the one
+	// the page shows as running, and lines how many of its lines it has.
+	ended   map[int]bool
+	current string
+	lines   int
 }
 
 type list struct {
@@ -156,7 +163,7 @@ type list struct {
 }
 
 func newFeed(w *web.Web, dir string) *feed {
-	return &feed{w: w, follower: logs.NewFollower(dir), lists: map[string]list{}}
+	return &feed{w: w, follower: logs.NewFollower(dir), lists: map[string]list{}, ended: map[int]bool{}}
 }
 
 // poll feeds the records written since the last poll of the run folder
@@ -200,6 +207,50 @@ func (fd *feed) poll(dir string) {
 			}
 		}
 	}
+	fd.turns(dir)
+}
+
+// turns hands the page the operator's turns as operator/turns/ holds them:
+// each that ended once, and the newest, while it has not ended, as the
+// turn it takes, with the lines its transcript holds so far. A transcript
+// is written a block at a time, so the block it is on shows once it ends.
+func (fd *feed) turns(dir string) {
+	f, err := operator.Open(dir)
+	if err != nil {
+		return
+	}
+	turns, err := f.Turns()
+	if err != nil || len(turns) == 0 {
+		return
+	}
+	for _, r := range turns {
+		if r.Ended != nil && !fd.ended[r.N] {
+			fd.ended[r.N] = true
+			fd.w.OperatorTurn(r)
+		}
+	}
+	last := turns[len(turns)-1]
+	if last.Ended != nil {
+		if fd.current != "" {
+			fd.current = ""
+			fd.w.OperatorWork(operator.Work{})
+		}
+		return
+	}
+	last.ID = "turn-" + strconv.Itoa(last.N)
+	if fd.current != last.ID {
+		fd.current, fd.lines = last.ID, 0
+		fd.w.OperatorWork(operator.Work{Current: &last})
+	}
+	text, err := f.Transcript(last.N)
+	if err != nil {
+		return
+	}
+	lines := operator.ParseTranscript(text)
+	for i := max(fd.lines-1, 0); i < len(lines); i++ {
+		fd.w.OperatorLine(last.ID, i, lines[i].Kind, lines[i].Text)
+	}
+	fd.lines = len(lines)
 }
 
 // question shows what r asks as the run page shows it, with the id its

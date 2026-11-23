@@ -2,10 +2,14 @@ package cli
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
 
 // status --web on a run folder whose operator wrote a note and responded
@@ -49,5 +53,53 @@ func TestStatusWebShowsTheOperatorsNotesAndResponses(t *testing.T) {
 		if code, _ := do(t, req); code != http.StatusConflict {
 			t.Errorf("a post to %s on the status page: %d", sub, code)
 		}
+	}
+}
+
+// status --web follows the operator's turns from operator/turns/: one that
+// ended goes to the page's history, and the newest, while it has not
+// ended, shows as the turn it takes, with the lines its transcript holds.
+func TestStatusWebFollowsTheOperatorsTurns(t *testing.T) {
+	parent, _, dir := openStatusRun(t)
+	parent.set("build", engine.Failed, nil)
+	parent.rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStarted})
+	f, err := operator.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, r := range []operator.TurnRecord{
+		{Kind: operator.TurnNote, Queued: now, Started: &now, Ended: &now, Outcome: operator.OutcomeDone, Result: "The run started."},
+		{Kind: operator.TurnInvestigation, Step: "build", Queued: now, Started: &now},
+	} {
+		turn, err := f.NewTurn(r.Kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.N = turn.N
+		if err := f.WriteTurn(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(f.TurnDir(2), "transcript.md"), []byte("### thought\n\nReading the log.\n\n### tool\n\ncall: log_read\n\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := startStatusWeb(t, nil, dir)
+	snap := snapshotOf(t, r.url)
+	turns, _ := snap["turns"].([]any)
+	if len(turns) != 1 || turns[0].(map[string]any)["result"] != "The run started." {
+		t.Errorf("the status page's past turns %v", snap["turns"])
+	}
+	work, _ := snap["work"].(map[string]any)
+	cur, _ := work["current"].(map[string]any)
+	lines, _ := cur["lines"].([]any)
+	if cur == nil || cur["step"] != "build" || cur["kind"] != "investigation" || len(lines) != 2 ||
+		lines[0].(map[string]any)["text"] != "Reading the log." || lines[1].(map[string]any)["text"] != "call: log_read" {
+		t.Errorf("the status page's current turn %v", work)
+	}
+	run, _ := snap["run"].(map[string]any)
+	if o, _ := run["operator"].(map[string]any); o == nil || o["stop"] != nil {
+		t.Errorf("the status page's operator %v: want no stop", run["operator"])
 	}
 }
