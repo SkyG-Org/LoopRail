@@ -11,8 +11,9 @@ import (
 )
 
 // OperatorDir is the folder of a run folder that the run's operator writes,
-// and the only one: its notes, reflection, answers, fix proposals, scripts
-// and the transcripts of its turns, as OperatorPaths names them.
+// and the only one: its notes, the run's title, reflection, answers, fix
+// proposals, scripts and the transcripts of its turns, as OperatorPaths
+// names them.
 const OperatorDir = "operator"
 
 // OperatorPaths are the files of the operator folder, as LRP-0025 lays it
@@ -27,6 +28,7 @@ func Operator(dir string) OperatorPaths {
 }
 
 func (p OperatorPaths) Notes() string      { return filepath.Join(p.Dir, "notes.md") }
+func (p OperatorPaths) Title() string      { return filepath.Join(p.Dir, "title.txt") }
 func (p OperatorPaths) Reflection() string { return filepath.Join(p.Dir, "reflection.md") }
 func (p OperatorPaths) Scripts() string    { return filepath.Join(p.Dir, "scripts") }
 func (p OperatorPaths) Answer(n int) string {
@@ -52,11 +54,12 @@ const (
 const noteLimit = 300
 
 // OperatorState is the operator part of state.json: its state, why it
-// failed, and its latest note on the run and on each step, each cut to
-// noteLimit characters.
+// failed, the run's title it set, and its latest note on the run and on
+// each step, each cut to noteLimit characters.
 type OperatorState struct {
 	State string            `json:"state"`
 	Error string            `json:"error,omitempty"`
+	Title string            `json:"title,omitempty"`
 	Note  string            `json:"note,omitempty"`
 	Notes map[string]string `json:"notes,omitempty"`
 }
@@ -72,6 +75,8 @@ func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
 		s.State, s.Error = OperatorFailed, ev.Text
 	case engine.OperatorReflect:
 		s.State = OperatorReflected
+	case engine.OperatorTitle:
+		s.Title = ev.Text
 	case engine.OperatorNote:
 		note := cutNote(ev.Text)
 		if ev.Step == "" {

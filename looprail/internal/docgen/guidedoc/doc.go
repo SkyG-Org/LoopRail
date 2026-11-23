@@ -173,7 +173,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "examples"}, {ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"},
 	}},
 	{Label: "The operator", Sub: []lrinfo.Nav{
-		{ID: "what-the-operator-is"}, {ID: "turning-it-on"}, {ID: "what-it-does-on-each-event"},
+		{ID: "what-the-operator-is"}, {ID: "turning-it-on"}, {ID: "what-it-does-on-each-event"}, {ID: "the-runs-title"},
 		{ID: "a-failure-from-question-to-fix-to-retry"}, {ID: "notes-and-stuck-checks"}, {ID: "asking-it-a-question"},
 		{ID: "self-reflect"}, {ID: "where-each-run-mode-shows-it"}, {ID: "its-budget-and-its-slot"},
 		{ID: "what-it-can-read-and-write"}, {ID: "measuring-time-to-resolution"},
