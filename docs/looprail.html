@@ -1602,6 +1602,14 @@ details.fields > summary:focus-visible {
 <li><a href="#format-open-questions-lrp-0026">Open questions (LRP-0026)</a></li>
 </ol>
 </li>
+<li><a href="#format-lrp-0029-run-state">LRP-0029: Run state</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0029">Motivation (LRP-0029)</a></li>
+<li><a href="#format-specification-lrp-0029">Specification (LRP-0029)</a></li>
+<li><a href="#format-examples-lrp-0029">Examples (LRP-0029)</a></li>
+<li><a href="#format-compatibility-lrp-0029">Compatibility (LRP-0029)</a></li>
+</ol>
+</li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
 <li><a href="#format-version-030">Version 0.3.0</a></li>
@@ -4601,6 +4609,12 @@ ask = &#34;Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}&#34;</cod
 <td><a href="#format-lrp-0026-step-timeouts-and-retries">LRP-0026: Step timeouts and retries</a></td>
 <td><code>proposals/0026</code></td>
 <td><code>looprail://spec/proposals/0026</code></td>
+<td>A draft feature proposal.</td>
+</tr>
+<tr>
+<td><a href="#format-lrp-0029-run-state">LRP-0029: Run state</a></td>
+<td><code>proposals/0029</code></td>
+<td><code>looprail://spec/proposals/0029</code></td>
 <td>A draft feature proposal.</td>
 </tr>
 <tr>
@@ -11564,6 +11578,14 @@ stuck_after = &#34;unlimited&#34;</code></pre>
 <td></td>
 <td><code>proposals/0026</code></td>
 </tr>
+<tr>
+<td><a href="#format-lrp-0029-run-state">LRP-0029</a></td>
+<td>Run state</td>
+<td>draft</td>
+<td>feature</td>
+<td></td>
+<td><code>proposals/0029</code></td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -13825,7 +13847,135 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li>Whether <code>mcp</code> steps, which share <code>url</code> and <code>headers</code> with api steps, should get the same fields. This LRP keeps to the three kinds the issue names.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0025-the-operator"><span>Previous</span>LRP-0025: The operator</a><a class="next" href="#format-lrp-0029-run-state"><span>Next</span>LRP-0029: Run state</a></nav>
+</section>
+<section id="format-lrp-0029-run-state" data-title="LRP-0029: Run state">
+<h2>LRP-0029: Run state</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LRP</td>
+<td>0029</td>
+</tr>
+<tr>
+<td>Author</td>
+<td>Ariel Sosnovsky</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>draft</td>
+</tr>
+<tr>
+<td>Type</td>
+<td>feature</td>
+</tr>
+<tr>
+<td>Source</td>
+<td><code>looprail/internal/spec/lrp/proposals/0029-run-state.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0029">Motivation (LRP-0029)</h3>
+<p>A run has no place to keep what it learns as it goes. A check step that finds errors can only hand them on as its outputs, which the next step must name, or write them to a file in the worktree, which nothing checks and every later step must parse. A loop that checks, fixes and checks again has nowhere to keep the errors still open, and a fixer that clears some of them has no way to say so but through outputs of its own, which the check step cannot read back.</p>
+<p>This LRP gives a file a <code>[state]</code> table: named, typed values that live for the whole run, that any step may read, and that agent and shell steps may change while they run. It is a feature: it adds a table and a reference namespace, and every file that loads today loads and means the same.</p>
+<h3 id="format-specification-lrp-0029">Specification (LRP-0029)</h3>
+<h4 id="format-declaring-state-lrp-0029">Declaring state (LRP-0029)</h4>
+<ul>
+<li>A file's top-level <code>[state.&lt;name&gt;]</code> declares one value, with the fields of an output: <code>type</code>, <code>description</code> (required), <code>values</code>, <code>min</code>, <code>max</code>, <code>min_length</code>, <code>max_length</code> and <code>items</code> (<a href="#format-lrp-0017-outputs">LRP-0017</a>). The types are those of an output: <code>string</code>, <code>enum</code>, <code>bool</code>, <code>int</code>, <code>float</code> and <code>list</code>.</li>
+<li><code>default</code> sets the value the run starts with, checked against the declaration when the file loads. Without it a <code>string</code> starts empty, a <code>bool</code> as <code>false</code>, an <code>int</code> as <code>0</code>, a <code>float</code> as <code>0.0</code> and a <code>list</code> empty. An <code>enum</code> with no <code>default</code> fails to load.</li>
+<li>A state name follows the rules of an output name, and may not be the name of an input or a step.</li>
+</ul>
+<h4 id="format-reading-state-lrp-0029">Reading state (LRP-0029)</h4>
+<ul>
+<li><code>state.&lt;name&gt;</code> is a reference (<a href="#format-lrp-0018-templates-and-references">LRP-0018</a>) wherever a step's reference may stand: in a brief, a <code>run</code> entry, <code>when</code>, <code>for_each</code>, a request field, and a child's <code>inputs</code>. It always has a value, so it never skips a step the way a reference with no value does.</li>
+<li>A step reads the state as it was when the step started. What another step changes while it runs is seen by the steps that start after the change.</li>
+<li>The reference takes the type of the declaration: a <code>when</code> that compares an <code>enum</code> is checked against its <code>values</code>, and a <code>for_each</code> over a <code>list</code> gets its <code>items</code>.</li>
+</ul>
+<h4 id="format-changing-state-lrp-0029">Changing state (LRP-0029)</h4>
+<p>Only <code>agent</code> and <code>shell</code> steps change state. There are two operations: <code>set</code> replaces a value, and <code>append</code> adds entries to a <code>list</code>. Each value is checked against its declaration before it is applied, and a value that fails the check changes nothing.</p>
+<ul>
+<li><strong>Agent.</strong> The agent's session gets a tool server of looprail's own, besides the servers the file names, with three tools: <code>state_get</code> returns one value or all of them, <code>state_set</code> sets one value, and <code>state_append</code> appends entries to a list. A failed check comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt lists the state the file declares, with each description.</li>
+<li><strong>Shell.</strong> <code>$LOOPRAIL_STATE</code> names a file holding the state as one JSON object, written when the step starts. <code>$LOOPRAIL_STATE_UPDATES</code> names a file, empty when the step starts, that the commands write to: <code>KEY=value</code> lines set a value, <code>KEY+=value</code> lines append to a list, and a <code>list</code> or an appended entry must be JSON, as in <code>$LOOPRAIL_OUTPUTS</code>. The file is read after each entry of <code>run</code>, its lines applied in order and then cleared, so a later entry and the steps that start after it see the change. A line that fails the check fails the step at that command, naming the state and the rule.</li>
+<li>A gate reads state and does not change it: an <code>agent-gate</code> gets no state tools, and a <code>shell-gate</code> gets <code>$LOOPRAIL_STATE</code> but no <code>$LOOPRAIL_STATE_UPDATES</code>. A <code>decision-model</code>, <code>human</code>, <code>api</code>, <code>mcp</code> or <code>looprail</code> step reads it through references only.</li>
+<li>Changes are applied in the order they reach the run. Steps running at once each read the state as it was when they started, so two that <code>set</code> the same value leave the last one's, and two that <code>append</code> to the same list leave both their entries.</li>
+<li>Each change is written to the step's log, with the step that made it.</li>
+</ul>
+<h4 id="format-state-across-runs-and-looprails-lrp-0029">State across runs and looprails (LRP-0029)</h4>
+<ul>
+<li>The state is kept in the run folder and in its checkpoint. <code>--continue</code> picks it up as it was, with or without <code>--redo</code>; a step run again does not undo what it changed. <code>on_fail</code> sending the run back to a step does not reset it either. Only <code>--fresh</code> starts from the defaults, as it starts the run over.</li>
+<li>State belongs to the file that declares it. A looprail a <code>looprail</code> step runs has its own, from its own <code>[state]</code> and defaults, and so does each run of a for_each looprail step. A child reads none of its parent's.</li>
+<li>A file's <code>[outputs.&lt;name&gt;].from</code> may name <code>{{ state.&lt;name&gt; }}</code> as well as a step's outputs (<a href="#format-lrp-0024-outputs-of-a-looprail">LRP-0024</a>). The output takes the state's type, holds the value the run ended with, and always has a value. That is how a parent reads a child's state: as the child's outputs, which a shell step of the parent may fold into the parent's own state.</li>
+</ul>
+<h4 id="format-load-rules-lrp-0029">Load rules (LRP-0029)</h4>
+<ul>
+<li>A <code>[state]</code> entry whose <code>type</code> is not one of the six, or whose <code>default</code>, <code>values</code> or bounds break the rules of an output, fails as the output would.</li>
+<li><code>state.&lt;name&gt;</code> naming no entry of <code>[state]</code> fails, naming the reference. <code>state</code> on its own, with no name, fails.</li>
+<li><code>[outputs.&lt;name&gt;].from</code> naming <code>state.&lt;name&gt;</code> is checked when the file loads, like one naming a step's outputs.</li>
+</ul>
+<h3 id="format-examples-lrp-0029">Examples (LRP-0029)</h3>
+<p><code>check-fix.toml</code> keeps the open errors in state. The check appends what it finds, the fixer clears what it fixed, and the loop ends when the check finds nothing:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[metadata]
+spec_version = &#34;0.3.0&#34;
+name = &#34;check-fix&#34;
+description = &#34;Runs the checks, fixes what they find, and checks again.&#34;
+
+[state.errors]
+type = &#34;list&#34;
+description = &#34;The check failures not yet fixed.&#34;
+items = { file = { type = &#34;string&#34; }, message = { type = &#34;string&#34; } }
+
+[state.passes]
+type = &#34;int&#34;
+description = &#34;How many times the check has run.&#34;
+
+[[step.check]]
+kind = &#34;shell&#34;
+description = &#34;Runs the checks and records what failed.&#34;
+run = [
+  &#34;./check.sh --json &gt; .tmp/errors.json&#34;,
+  &#34;echo \&#34;errors=$(cat .tmp/errors.json)\&#34; &gt;&gt; $LOOPRAIL_STATE_UPDATES&#34;,
+  &#34;echo \&#34;passes=$(( {{ state.passes }} + 1 ))\&#34; &gt;&gt; $LOOPRAIL_STATE_UPDATES&#34;,
+]
+
+[[step.fix]]
+kind = &#34;agent&#34;
+description = &#34;Fixes the open errors.&#34;
+needs = [&#34;check&#34;]
+when = &#34;{{ state.errors != [] }}&#34;
+agent = &#34;coder&#34;
+brief = &#34;fix.md&#34;
+on_fail = &#34;check&#34;
+
+[outputs.errors]
+description = &#34;The errors still open when the run ended.&#34;
+from = &#34;{{ state.errors }}&#34;</code></pre>
+<p><code>fix.md</code> tells the coder to call <code>state_get</code> for <code>errors</code>, fix each one, and <code>state_set</code> <code>errors</code> to the ones it could not fix. If it sets <code>errors</code> to a string, the tool refuses, says <code>errors</code> is a list, and the coder tries again.</p>
+<p><code>release.toml</code> runs it and keeps a tally of its own:</p>
+<pre role="figure" aria-label="TOML code"><code class="language-toml">[state.open_errors]
+type = &#34;int&#34;
+description = &#34;Errors left open by the check-fix run.&#34;
+
+[[step.child]]
+kind = &#34;looprail&#34;
+description = &#34;Checks and fixes the tree.&#34;
+looprail = &#34;check-fix.toml&#34;
+
+[[step.tally]]
+kind = &#34;shell&#34;
+description = &#34;Records how many errors the child left.&#34;
+needs = [&#34;child&#34;]
+run = [&#34;echo open_errors=$(echo &#39;{{ steps.child.outputs.errors }}&#39; | jq length) &gt;&gt; $LOOPRAIL_STATE_UPDATES&#34;]</code></pre>
+<p><code>check-fix.toml</code> fails to load if <code>[state.errors]</code> has no <code>description</code>, if a step reads <code>{{ state.nope }}</code>, or if <code>[state.mode]</code> is an <code>enum</code> with no <code>default</code>. A step's <code>env</code> may not set <code>LOOPRAIL_STATE</code> or <code>LOOPRAIL_STATE_UPDATES</code>, by the rule that reserves the prefix (<a href="#format-lrp-0006-steps">LRP-0006</a>).</p>
+<h3 id="format-compatibility-lrp-0029">Compatibility (LRP-0029)</h3>
+<p>Adds a table, a reference namespace, two environment variables of a shell step and a tool server of an agent step, and changes the meaning of no 0.2.0 file. A file with no <code>[state]</code> runs as today: no tool server is added, and the two variables are set to empty files.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0026-step-timeouts-and-retries"><span>Previous</span>LRP-0026: Step timeouts and retries</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
@@ -13866,7 +14016,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0026-step-timeouts-and-retries"><span>Previous</span>LRP-0026: Step timeouts and retries</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0029-run-state"><span>Previous</span>LRP-0029: Run state</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
