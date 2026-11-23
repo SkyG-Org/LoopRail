@@ -2,14 +2,19 @@ package oprun
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 func TestFixSteps(t *testing.T) {
@@ -113,5 +118,105 @@ func TestARetrysFailureIsInvestigatedAgain(t *testing.T) {
 	o.Investigate(gone, q)
 	if n := queued(); n != 2 {
 		t.Errorf("%d investigations after the retry failed, want 2", n)
+	}
+}
+
+// watched keeps what an operator's watcher heard.
+type watched struct {
+	mu    sync.Mutex
+	works []operator.Work
+	turns []operator.TurnRecord
+}
+
+func (w *watched) OperatorWork(work operator.Work) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.works = append(w.works, work)
+}
+
+func (w *watched) OperatorLine(string, int, string, string) {}
+
+func (w *watched) OperatorTurn(r operator.TurnRecord) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.turns = append(w.turns, r)
+}
+
+func (w *watched) queued() []operator.TurnRecord {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.works) == 0 {
+		return nil
+	}
+	return w.works[len(w.works)-1].Queue
+}
+
+// TestAStoppedInvestigationLeavesTheFailureAlone queues an investigation
+// and a note, stops both while they wait, and finds the investigation
+// answers with a stopped response the run records, the note dropped, and
+// both told to the watcher as stopped.
+func TestAStoppedInvestigationLeavesTheFailureAlone(t *testing.T) {
+	w := &watched{}
+	var mu sync.Mutex
+	var events []engine.OperatorEvent
+	o := &Operator{cfg: Config{Watch: w, Emit: func(ev engine.OperatorEvent) { mu.Lock(); events = append(events, ev); mu.Unlock() }},
+		wake: make(chan struct{}, 1), loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+	o.Changed(engine.Event{Step: "ci", Status: engine.Failed, Loops: 1, Started: &time.Time{}}, nil)
+	got := make(chan *engine.OperatorResponse, 1)
+	go func() {
+		resp, _ := o.Investigate(context.Background(), engine.Question{Step: "ci", Failure: &engine.Failure{Error: "exit 1"}})
+		got <- resp
+	}()
+	waitfor.WaitFor(t, "the investigation queued behind the note", func() bool { return len(w.queued()) == 2 })
+	queue := w.queued()
+	if queue[0].Kind != operator.TurnNote || queue[1].Kind != operator.TurnInvestigation || queue[1].Step != "ci" || queue[0].ID == queue[1].ID {
+		t.Fatalf("queued %+v", queue)
+	}
+	if err := o.Stop(queue[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	resp := <-got
+	if resp == nil || resp.Verdict != engine.VerdictStopped {
+		t.Fatalf("the stopped investigation answered %+v", resp)
+	}
+	if err := o.Stop(queue[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Stop(queue[0].ID); !errors.Is(err, operator.ErrNoSuchTurn) {
+		t.Errorf("stopping a turn twice: %v", err)
+	}
+	if left := w.queued(); len(left) != 0 {
+		t.Errorf("the queue holds %+v", left)
+	}
+	w.mu.Lock()
+	turns := slices.Clone(w.turns)
+	w.mu.Unlock()
+	if len(turns) != 2 || turns[0].Verdict != engine.VerdictStopped || turns[0].Outcome != operator.OutcomeStopped || turns[1].Outcome != operator.OutcomeStopped || turns[1].Kind != operator.TurnNote {
+		t.Errorf("the watcher heard %+v", turns)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 1 || events[0].Kind != engine.OperatorInvestigation || events[0].Verdict != engine.VerdictStopped || events[0].Step != "ci" {
+		t.Errorf("the run recorded %+v", events)
+	}
+}
+
+func TestATranscriptHearsEachBlockWhole(t *testing.T) {
+	var heard []string
+	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.T]") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.live = func(n int, kind, text string) { heard = append(heard, strconv.Itoa(n)+" "+kind+" "+text) }
+	tr.add("thought", "the s3", true)
+	tr.add("thought", "cret is set", true)
+	tr.add("tool", "call: log_read", false)
+	tr.add("tool", "done: log_read", false)
+	tr.add("message", "", true)
+	tr.add("message", "Done.", true)
+	tr.close()
+	want := []string{"0 thought the s3", "0 thought the [env.T] is set", "1 tool call: log_read", "2 tool done: log_read", "3 message Done."}
+	if !slices.Equal(heard, want) {
+		t.Errorf("heard %q, want %q", heard, want)
 	}
 }

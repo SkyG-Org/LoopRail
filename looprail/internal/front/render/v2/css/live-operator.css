@@ -1,6 +1,7 @@
 /* The run's operator on the live page: the mark on what it wrote, the note
-   line under a stop of the Line, its panel under what the run asks, and
-   its response under a failure question. */
+   line under a stop of the Line, the Ask Operator button and view, the
+   status line of a turn it takes, and its response under a failure
+   question. */
 .op-mark {
   display: inline-block; padding: 0 .35rem; font: 700 .68rem/1.5 var(--sans); letter-spacing: .03em; text-transform: uppercase;
   color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px; vertical-align: .08em;
@@ -18,19 +19,75 @@
 .rl-opsub { font-weight: 650 }
 .rl-opissues { margin: 0; padding-left: 1.2rem }
 
-.lop { flex: none; padding: .6rem 1.25rem .75rem; background: var(--panel); border-bottom: 1px solid var(--line) }
-.lop[hidden], .lop [hidden] { display: none }
-.lop > * { max-width: 60rem; margin-left: auto; margin-right: auto }
-.lop > * + * { margin-top: .5rem }
-.lop-head { font-size: .92rem; font-weight: 650 }
+.modes a.opmode[hidden] { display: none }
+.modes a.opmode { gap: .4rem; max-width: 22rem }
+.opdot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--line) }
+.opdot.is-on { background: var(--st-running); animation: live-pulse 1.6s ease-in-out infinite }
+.opdoing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
+.opdoing:empty { display: none }
+.opdoing::before { content: "· " }
+@media (max-width: 899px) { .opdoing, .lop-status .lop-dot { display: none } }
+
+.opview { display: none; padding: 1rem 1.25rem 2rem }
+.js body[data-mode="operator"] > .opview:not([hidden]) { display: block }
+.js body[data-mode="operator"] > .view { display: none !important }
+.opview [hidden] { display: none }
+.opview > * { max-width: 60rem; margin-left: auto; margin-right: auto }
+.opview > * + * { margin-top: .9rem }
+.lop-head { font-size: 1rem; font-weight: 650 }
 .lop-state { font-weight: 500; color: var(--muted) }
-.lop.is-failed .lop-state { color: var(--st-failed) }
+.opview.is-failed .lop-state { color: var(--st-failed) }
 .lop-note { font-size: .88rem }
+.lop-sub { font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .4rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line) }
+.lop-part > * + * { margin-top: .4rem }
+.lop-turn { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
+.lop-idle { color: var(--muted); font-size: .9rem }
+.lop-feed { max-height: 26rem; overflow-y: auto }
+.lop-queued { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .88rem }
+.lop-qd { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
 .lop-ask .btn { margin-top: .4rem }
-.lop-answers { display: grid; gap: .5rem }
-.lop-q { font-weight: 650; white-space: pre-wrap }
+.lop-pending { display: grid; gap: .4rem; margin-top: .5rem }
+.lop-wait > * + * { margin-top: .2rem }
+.lop-q { font-weight: 650; white-space: pre-wrap; overflow-wrap: anywhere }
+.lop-list { display: grid; gap: .3rem }
+.lop-done { background: var(--card); border: 1px solid var(--line); border-radius: 3px }
+.lop-done > summary { display: flex; gap: .6rem; align-items: baseline; min-height: 36px; padding: .35rem .6rem; cursor: pointer; font-size: .88rem }
+.lop-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lop-out { flex: none; font-size: .78rem; font-weight: 650; color: var(--muted) }
+.lop-done.is-stopped .lop-out, .lop-done.is-failed .lop-out, .lop-done.is-ran_out .lop-out { color: var(--st-failed) }
+.lop-at { flex: none; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums }
+.lop-donebody { padding: .2rem .6rem .6rem }
+.lop-donebody > * + * { margin-top: .4rem }
 .lop-a, .lop-reflection { padding: .45rem .7rem; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 3px; overflow-wrap: anywhere }
 .lop-a > * + *, .lop-reflection > * + * { margin-top: .35rem }
+.lop-how > summary { cursor: pointer; font-size: .82rem; color: var(--muted); min-height: 32px; display: flex; align-items: center }
+.lop-howbody { margin-top: .3rem; padding: .4rem .6rem; max-height: 30rem; overflow: auto; font-size: .84rem; background: var(--code); border-radius: 3px }
+
+/* A turn's status line: one line of fixed height, so a card never jumps
+   as it changes. */
+.lop-status {
+  position: relative; display: flex; align-items: center; gap: .4rem; height: 2.25rem; padding: 0 .6rem; font-size: .86rem;
+  background: var(--code); border-left: 3px solid var(--accent); border-radius: 3px; white-space: nowrap
+}
+.lop-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.lop-spin { flex: none; width: .8rem; height: .8rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: lop-spin .9s linear infinite }
+.lop-status.is-queued .lop-spin { animation: none; border-color: var(--line) }
+.lop-dot { color: var(--muted) }
+.lop-doing { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.lop-now { animation: lop-in .3s ease-out }
+.lop-clock { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }
+.lop-watch { flex: none; color: var(--accent) }
+.btn.lop-stop { flex: none; min-height: 28px; padding: 0 .5rem; font-size: .78rem }
+.lop-pop {
+  display: none; position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: .25rem; padding: .4rem .5rem; white-space: normal;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 4px 14px rgb(0 0 0 / .18)
+}
+.lop-pop .lv-feed { max-height: 12rem }
+.lop-status:hover .lop-pop, .lop-status:focus-within .lop-pop, .lop-status.is-open .lop-pop { display: block }
+@keyframes lop-spin { to { transform: rotate(360deg) } }
+@keyframes lop-in { from { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .lop-spin, .opdot.is-on, .lop-now { animation: none } }
+.lrq-opstopped { font-size: .86rem; color: var(--muted) }
 
 .lrq-op { padding: .5rem .7rem; background: var(--code); border-left: 3px solid var(--accent); border-radius: 3px; font-size: .88rem }
 .lrq-op > * + * { margin-top: .35rem }

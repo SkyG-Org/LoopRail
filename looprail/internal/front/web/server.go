@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
@@ -38,6 +39,13 @@ type message struct {
 	Record *record              `json:"record,omitempty"`
 	// Records are the run's last log records, oldest first.
 	Records []record `json:"records,omitempty"`
+	// Work is what the operator does now, OpLine a line of its current
+	// turn, named by ID, Turn a turn of it that ended and Turns those that
+	// ended, oldest first.
+	Work   *opWorkView           `json:"work,omitempty"`
+	OpLine *opLine               `json:"op_line,omitempty"`
+	Turn   *operator.TurnRecord  `json:"turn,omitempty"`
+	Turns  []operator.TurnRecord `json:"turns,omitempty"`
 }
 
 // client is one page following the events, or one search following the
@@ -110,8 +118,9 @@ func (w *Web) send(m message, to func(*client) bool) {
 // run's log records at /token/search and /token/search/events, takes
 // answers at /token/answer and a person's pause, resume or kill at
 // /token/control. It puts a question to the run's operator at /token/ask,
-// has it reflect at /token/reflect, and serves its whole note on a step
-// at /token/note. It refuses a request whose Host is not this server's
+// has it reflect at /token/reflect, stops one of its turns at /token/stop,
+// and serves its whole note on a step at /token/note and the transcript
+// of one of its turns at /token/turn. It refuses a request whose Host is not this server's
 // loopback address, and a post from another site.
 func (w *Web) Handler() http.Handler {
 	return http.HandlerFunc(w.serve)
@@ -149,7 +158,11 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		w.serveReflect(rw, r)
 	case sub == "note" && r.Method == http.MethodGet:
 		w.serveNote(rw, r)
-	case slices.Contains([]string{"", "events", "answer", "control", "search", "search/events", "ask", "reflect", "note"}, sub):
+	case sub == "stop" && r.Method == http.MethodPost:
+		w.serveStop(rw, r)
+	case sub == "turn" && r.Method == http.MethodGet:
+		w.serveTranscript(rw, r)
+	case slices.Contains([]string{"", "events", "answer", "control", "search", "search/events", "ask", "reflect", "note", "stop", "turn"}, sub):
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	default:
 		http.NotFound(rw, r)
@@ -285,7 +298,10 @@ func writeEvent(rw io.Writer, b []byte) error {
 }
 
 func (w *Web) snapshot() message {
-	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail, Records: w.records.list()}
+	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail, Records: w.records.list(), Turns: w.turns}
+	if w.run.Operator != nil {
+		m.Work = &w.work
+	}
 	for _, name := range w.order {
 		m.Steps = append(m.Steps, w.steps[name])
 	}
@@ -465,16 +481,21 @@ func (w *Web) peek(id string) (*request, []string) {
 	return nil, nil
 }
 
-// operatorReply is what ask, reflect and note answer with: the operator's
-// answer, its reflection, or a note and the issues it saw, with the file of
-// the run folder each was written to, or why it failed.
+// operatorReply is what ask, reflect, note and turn answer with: the
+// operator's answer, its reflection, a note and the issues it saw, or a
+// turn's transcript, with the file of the run folder each was written to,
+// or why it failed. Ask and reflect also answer with Turn, the record of
+// the turn that answered, so a page whose events ended with the run can
+// show it.
 type operatorReply struct {
-	Answer     string   `json:"answer,omitempty"`
-	Reflection string   `json:"reflection,omitempty"`
-	Note       string   `json:"note,omitempty"`
-	Issues     []string `json:"issues,omitempty"`
-	Path       string   `json:"path,omitempty"`
-	Error      string   `json:"error,omitempty"`
+	Turn       *operator.TurnRecord `json:"turn,omitempty"`
+	Answer     string               `json:"answer,omitempty"`
+	Reflection string               `json:"reflection,omitempty"`
+	Note       string               `json:"note,omitempty"`
+	Issues     []string             `json:"issues,omitempty"`
+	Transcript string               `json:"transcript,omitempty"`
+	Path       string               `json:"path,omitempty"`
+	Error      string               `json:"error,omitempty"`
 }
 
 // operatorCode is the status of a refusal or failure of the operator.
@@ -503,12 +524,14 @@ func (w *Web) serveAsk(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusBadRequest, operatorReply{Error: errNoQuestion.Error()})
 		return
 	}
+	asked := time.Now().UTC()
 	answer, path, err := w.ask(r.Context(), p.Question)
+	turn := w.turnSince(asked, func(t operator.TurnRecord) bool { return t.Kind == operator.TurnAnswer && t.Ask == p.Question })
 	if err != nil {
-		respond(rw, operatorCode(err), operatorReply{Error: err.Error()})
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
 		return
 	}
-	respond(rw, http.StatusOK, operatorReply{Answer: answer, Path: path})
+	respond(rw, http.StatusOK, operatorReply{Answer: answer, Path: path, Turn: turn})
 }
 
 // serveReflect has the operator of a run that ended reflect on it, refused
@@ -519,12 +542,14 @@ func (w *Web) serveReflect(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
 		return
 	}
+	asked := time.Now().UTC()
 	reflection, path, err := w.reflect(r.Context())
+	turn := w.turnSince(asked, func(t operator.TurnRecord) bool { return t.Kind == operator.TurnReflection })
 	if err != nil {
-		respond(rw, operatorCode(err), operatorReply{Error: err.Error()})
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
 		return
 	}
-	respond(rw, http.StatusOK, operatorReply{Reflection: reflection, Path: path})
+	respond(rw, http.StatusOK, operatorReply{Reflection: reflection, Path: path, Turn: turn})
 }
 
 // serveNote answers note?step=<name> with the operator's latest note on
