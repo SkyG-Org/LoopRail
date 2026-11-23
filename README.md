@@ -80,6 +80,7 @@ accept = "clean"
 | [Glossary](docs/glossary.md)                    | Every term the docs use, defined once, with where the spec sets it out                                                |
 | [Worked examples](docs/examples.md)             | The looprails in `docs/examples/`, what they print, and how they fail                                                 |
 | [Installing looprail](docs/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi                                         |
+| [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose, ollama, GGUF files and others     |
 | [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
 | [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
 | [The operator](docs/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
@@ -89,7 +90,7 @@ accept = "clean"
 | [MCP.md](looprail/MCP.md)                       | The MCP server: tools, arguments, states and resources                                                                |
 | [PROTOCOL.md](looprail/PROTOCOL.md)             | The `--std` line protocol: events, replies and fields                                                                 |
 
-The last three are generated from the code. `looprail-dev gen` also writes all of the above as one page you can send, [`docs/looprail.html`](docs/looprail.html).
+The last three are generated from the code. `looprail-dev gen pages` also lays all of the above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.
 
 ## Working on this repo
 

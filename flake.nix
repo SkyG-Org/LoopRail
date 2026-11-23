@@ -14,7 +14,7 @@
     {
       packages = nixpkgs.lib.genAttrs systems (system: {
         looprail = looprail system;
-        looprail-site = import ./nix/packages/looprail-site.nix { package = looprail system; };
+        looprail-site = import ./nix/packages/looprail-site.nix { inherit (nixpkgs) lib; package = looprail system; };
         default = looprail system;
         looprail-dev = looprailDev system;
       });

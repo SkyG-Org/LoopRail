@@ -37,43 +37,53 @@ const (
 var shownFiles = []string{"../README.md", "../docs/examples.md"}
 
 // Write regenerates the protocol, MCP and telemetry tables and the
-// interactive guide.
+// interactive guide. The guide, docs/looprail.html, is not committed: the
+// site's build makes it too.
 // Run it from the module root, looprail/.
 func Write() error {
-	files, err := Files()
+	g, err := build()
 	if err != nil {
 		return err
 	}
-	for path, data := range files {
+	for path, data := range g.files() {
 		if err := put(path, data); err != nil {
 			return err
 		}
 	}
-	return nil
+	return put(pageFile, g.page)
 }
 
-// Files is what Write would write, keyed by the path relative to the module root, looprail/:
-// the protocol, MCP and telemetry pages, and the interactive page.
+// Files is what Write would write that is committed, keyed by the path
+// relative to the module root, looprail/: the protocol, MCP and telemetry
+// pages, and the Markdown files that show the examples. The guide is left
+// out; Page makes it.
 func Files() (map[string][]byte, error) {
 	g, err := build()
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]byte{protocolFile: g.protocol, mcpFile: g.mcp, telemetryMD: g.telemetry, pageFile: g.page}
-	for path, data := range g.shown {
-		out[path] = data
+	return g.files(), nil
+}
+
+// Page is the interactive looprail guide, the page WritePage writes to
+// docs/looprail.html and the site serves as guide/index.html.
+// Run it from the module root, looprail/.
+func Page() ([]byte, error) {
+	g, err := build()
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return g.page, nil
 }
 
 // WritePage regenerates only the interactive looprail guide, docs/looprail.html.
 // Run it from the module root, looprail/.
 func WritePage() error {
-	g, err := build()
+	page, err := Page()
 	if err != nil {
 		return err
 	}
-	return put(pageFile, g.page)
+	return put(pageFile, page)
 }
 
 // generated is what build makes: the filled Markdown files and the page.
@@ -81,6 +91,15 @@ type generated struct {
 	protocol, mcp, telemetry, page []byte
 	// shown are the shownFiles, with the example files they show filled in.
 	shown map[string][]byte
+}
+
+// files are the committed files of g, keyed as Files keys them.
+func (g generated) files() map[string][]byte {
+	out := map[string][]byte{protocolFile: g.protocol, mcpFile: g.mcp, telemetryMD: g.telemetry}
+	for path, data := range g.shown {
+		out[path] = data
+	}
+	return out
 }
 
 func build() (generated, error) {
@@ -135,6 +154,7 @@ var files = func() map[string]lrinfo.File {
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
+		"agent-setup.md":      {Home: "agent-setup", Prefix: "agent-setup-"},
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
@@ -157,6 +177,7 @@ var wholeFiles = []struct{ path, id, title string }{
 	{"../docs/quickstart.md", "quickstart", "Quickstart"},
 	{"../docs/glossary.md", "glossary", "Glossary"},
 	{installFile, "install", "Install"},
+	{"../docs/agent-setup.md", "agent-setup", "Setting up agents"},
 	{"../docs/examples.md", "examples", "Worked examples"},
 }
 
@@ -164,7 +185,7 @@ var wholeFiles = []struct{ path, id, title string }{
 // contents, under the user guide. A section that is neither here nor in
 // usageLeftOut fails the build of the page.
 var usageGroups = []lrinfo.Nav{
-	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}}},
+	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},

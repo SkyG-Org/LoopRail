@@ -43,12 +43,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Lint rewrites nothing
+      # The auto-fixes format, tidy go.mod and regenerate the generated files,
+      # so a clean diff after them also covers gen --check.
+      - name: The auto-fixes rewrite nothing
         run: |
-          nix develop --command looprail-dev lint all
+          nix develop --command looprail-dev auto-fix all
           git diff --exit-code
-      - name: Generated files are current
-        run: nix develop --command looprail-dev gen --check
 
   test:
     name: tests (-race)
