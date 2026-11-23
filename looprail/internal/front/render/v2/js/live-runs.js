@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (chosen === null || chosen === undefined || s.forEach || !v.attempts || !v.attempts[chosen]) { if (p) p.remove(); return; }
     var a = v.attempts[chosen], sig = v.name + '|' + chosen + '|' + JSON.stringify(a);
     if (p && p.dataset.sig === sig) return;
-    if (!p) { p = document.createElement('div'); p.className = 'rl-was'; it.insertBefore(p, it.querySelector(':scope > .rl-iop, :scope > .rl-fes, :scope > .rl-sub')); }
+    if (!p) { p = document.createElement('div'); p.className = 'rl-was'; it.insertBefore(p, it.querySelector(':scope > .rl-fes, :scope > .rl-sub')); }
     p.dataset.sig = sig;
     var r = M.runs(v).filter(function (r) { return r.sel === chosen; })[0];
     p.innerHTML = '<p class="rl-fe-was">' + E(cap(M.said(r))) + ', an earlier run, as it ended.</p>';

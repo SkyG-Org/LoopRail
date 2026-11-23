@@ -86,40 +86,43 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(toggles() === before, 'opening a run not kept changed the page');
 
  // open flips the switch to run 1, unfolds the group, scrolls to the row
- // and opens its stream.
- let el = N.open('check[3]', 1, 'stream');
- check(el && el.matches('.rl-r.is-open[data-node="check[3]"][data-loop="1"]'), 'open answers ' + (el && el.outerHTML.slice(0, 120)));
+ // and opens its stream in the modal; quiet, it opens no modal.
+ const IO = window.looprailIO, modal = () => $('.lio-ov:not([hidden]) .lio-body');
+ let el = N.open('check[3]', 1, 'stream', undefined, true);
+ check(el && el.matches('.rl-r[data-node="check[3]"][data-loop="1"]') && !modal(), 'a quiet open answers ' + (el && el.outerHTML.slice(0, 120)) + ', or opened the modal');
+ el = N.open('check[3]', 1, 'stream');
+ check(el && el.matches('.rl-r[data-node="check[3]"][data-loop="1"]') && !$('.rl-r-more', stop('check')), 'open answers ' + (el && el.outerHTML.slice(0, 120)));
  check(runs('check').join() === 'run 1 ✗*,run 2 …', 'open did not flip the switch: ' + runs('check'));
  check($(':scope > .rl-fes .rl-fold .rl-fe-tog', stop('check')).dataset.on === '1', 'open did not unfold the group');
- const box = el.nextElementSibling;
- check(box && box.dataset.inNode === 'check[3]' && $$('.lv-l', box).some(l => l.textContent.includes('c3 is fine')), 'open did not open the stream');
- check(N.of($('.lv-l', box)).key === 'check[3]' && N.of($('.lv-l', box)).el === el, 'the stream does not belong to its row');
+ let box = modal();
+ check(box && $('.lio-sub').textContent.startsWith('check[3]') && $$('.lv-l', box).some(l => l.textContent.includes('c3 is fine')), 'open did not open the stream');
  await until(() => inView(el), 'the row in view');
 
  // With files, it opens the file's fold; with failure, the failed output.
  el = N.open('check[3]', 1, 'files');
- const file = $('details.lv-file', el.nextElementSibling);
+ const file = $('details.lv-file', modal());
  check(file && file.open && file.textContent.includes('a.go'), 'open did not open the file');
  el = N.open('check[11]', 1, 'failure');
- const err = el && $('.lv-err', el.nextElementSibling);
+ const err = el && $('.lv-err', modal());
  check(err && err.textContent.includes('no route to c11'), 'open did not show the failed output');
- await until(() => inView(err), 'the failed output in view');
+ IO.close(false);
 
  // A step three levels inside a looprail item opens each line down to it.
  check(!node('region[0]/zone[1]/probe', '.rl-ns'), 'the item\'s line is still open');
  el = N.open('region[0]/zone[1]/probe', 2);
- check(el && el.matches('.rl-ns.is-open') && el.dataset.node === 'region[0]/zone[1]/probe', 'open answers ' + (el && el.outerHTML.slice(0, 120)));
+ check(el && el.matches('.rl-ns') && el.dataset.node === 'region[0]/zone[1]/probe', 'open answers ' + (el && el.outerHTML.slice(0, 120)));
  check(node('region[0]', '.rl-r').classList.contains('is-open') && node('region[0]/zone[1]', '.rl-r').classList.contains('is-open'), 'open did not open each line down');
- check(el.nextElementSibling.dataset.inNode === 'region[0]/zone[1]/probe' && $('.lv', el.nextElementSibling), 'open did not open the step\'s detail');
+ check($('.lio-sub').textContent.startsWith('region[0]/zone[1]/probe') && $('.lio-live .lv', modal()), 'open did not open the step\'s detail');
  await until(() => inView(el), 'the nested step in view');
  // Its earlier run, which only its attempts keep, opens there.
  el = N.open('region[0]/zone[1]/probe', 1, 'failure');
- const att = el && $('details.lv-att[open]', el.nextElementSibling);
+ const att = el && $('details.lv-att[open]', modal());
  check(att && $('.lv-err', att).textContent === 'the probe failed', 'open did not open the earlier attempt\'s failure');
 
- // A stop opens its run and its detail.
+ // A stop opens its run and its modal.
  el = N.open('plan', 1);
- check(el === stop('plan') && runs('plan').join() === 'run 1 ✓*,run 2 ✓' && $(':scope > .rl-det', el) && $(':scope > .rl-was', el), 'open of a stop\'s run did not show it');
+ check(el === stop('plan') && runs('plan').join() === 'run 1 ✓*,run 2 ✓' && !$(':scope > .rl-det', el) && $(':scope > .rl-was', el) && $('.lio-name').textContent === 'plan' && $('.lio-live .lv', modal()), 'open of a stop\'s run did not show it');
+ IO.close(false);
 
  // The nodes drawn again tell, after an event and after a toggle.
  let n = drawn;

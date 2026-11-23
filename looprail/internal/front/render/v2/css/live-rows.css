@@ -17,7 +17,7 @@
 .line .rl-fe.is-empty .rl-fe-sum { padding: 6px 10px }
 .line .btn.rl-fe-tog, .line .btn.rl-iob { padding: .15rem .6rem; min-height: 28px; font-size: .76rem; font-weight: 600 }
 .line .btn.rl-iob { color: var(--muted) }
-.line .btn.rl-iob[data-on="1"], .line .btn.rl-fe-tog[aria-expanded="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent) }
+.line .btn.rl-fe-tog[aria-expanded="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent) }
 .line .rl-fe-loop, .line .rl-fe-was {
   margin: 0 10px 6px; padding: 5px 9px; font-size: .82rem; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--st-asking) 10%, var(--card)); border-left: 3px solid var(--st-asking); border-radius: 0 3px 3px 0;
@@ -30,7 +30,7 @@
 .line .rl-fe-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 .line .rl-fe-none { margin: 4px 10px 8px }
 
-/* A row: a button that opens the item's stream, then In and out. */
+/* A row: the item, then In and out, which opens its details in a modal. */
 .line .rl-r { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 0; border-top: 1px solid var(--line); min-width: 0 }
 .line .rl-r.is-open, .line .rl-r:hover { background: var(--hover) }
 .line .rl-r-main, .line .rl-r-lab, .line .rl-ns-main {
@@ -47,8 +47,6 @@
 .line .rl-r-last { font: .76rem/1.3 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .line .rl-r.st-failed .rl-r-last { color: var(--fail) }
 .line .rl-r-more { padding: 6px 10px 8px 24px; border-top: 1px dashed var(--line); min-width: 0 }
-.line .rl-r-more .lv { margin: 4px 0 }
-.line .rl-r-more .lv-feed { max-height: 14rem }
 .line .rl-r-of { margin: 0 0 2px; font: 600 .76rem var(--mono); color: var(--muted) }
 .line .rl-fold { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-top: 1px solid var(--line); color: var(--muted) }
 .line .rl-fold-n { position: relative; padding-left: 14px; font-weight: 600 }
@@ -78,7 +76,6 @@
 .line .rl-ms.st-pending .mini { opacity: .55 }
 .line .rl-ms.st-skipped .mini { opacity: .45; filter: grayscale(1) }
 .line .rl-ms.is-active .mini { animation: rl-pulse 1.6s ease-in-out infinite }
-.line .rl-ms.is-open .mini { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--st), 0 0 0 5px var(--accent) }
 .line .rl-ms-n { max-width: 60px; font: 600 .66rem/1.2 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .line .rl-ms-c, .line .rl-ms-loop {
   position: absolute; top: -7px; left: 18px; padding: 0 4px; font: 700 .62rem/1.35 var(--sans); white-space: nowrap; color: var(--fg);
@@ -90,7 +87,6 @@
 .line .rl-nest { padding: 4px 8px 6px 14px; background: color-mix(in srgb, var(--panel) 55%, var(--card)) }
 .line .rl-nl { position: relative; padding-left: 6px; border-left: 3px dashed color-mix(in srgb, var(--f-looprail) 70%, transparent) }
 .line .rl-ns { display: flex; align-items: center; gap: 6px; padding-right: 6px; border-radius: 3px }
-.line .rl-ns.is-open, .line .rl-ns:hover { background: var(--hover) }
 .line .rl-ns-main { flex: 1; flex-wrap: wrap; padding-left: 2px }
 .line .rl-ns .mini { flex: none; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--st) }
 .line .rl-ns.st-pending .mini { opacity: .55 }
@@ -108,3 +104,7 @@
 @media (prefers-reduced-motion: reduce) {
   .line .rl-r > * > .rl-r-name::before, .line .rl-ms .mini { animation: none !important }
 }
+/* Only an item's own line opens under a row: a plain row and a nested
+   stop are not pressed. */
+.line div.rl-r-main, .line div.rl-ns-main { cursor: default }
+.line .rl-r:not(.is-rail):hover { background: none }

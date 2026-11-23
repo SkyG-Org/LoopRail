@@ -43,11 +43,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship', inputs: { '': { task: 'Add a button', branch: long }, 'docs[0]/': { change: 'the readme' }, 'docs[1]/': { change: 'the guide' } } },
   steps: [code, lint, vet, join, review, notify, ...stale], requests: [], limits: {} });
 
- // Under the open stop of the Line view: state, time and lines, a decision
- // told apart from output, and a live line that closes nothing.
- click($('.rl-item[data-path="code"] > .rl-row'));
- await until(() => visible($('.rl-item[data-path="code"] > .rl-det > .lv')), 'the section under the open stop of code');
- const det = () => $('.rl-item[data-path="code"] > .rl-det > .lv');
+ // In the modal of the stop of the Line view: state, time and lines, a
+ // decision told apart from output, and a live line that closes nothing.
+ click($('.rl-item[data-path="code"] > .rl-row .rl-iob'));
+ await until(() => visible($('.lio-live > .lv')), 'the section in the modal of code');
+ check(!$('.rl-det'), 'In and out opened details under the stop');
+ const det = () => $('.lio-live > .lv');
  has(det(), 'running', 'the open stop');
  check(/^1m \d+s$/.test(text($('.lv-head .lv-time', det()))), 'the open stop shows the time ' + text($('.lv-head .lv-time', det())));
  has(det(), 'Building the button', 'the open stop');
@@ -56,7 +57,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.lv-feed .lv-tool.lv-done', det()) && $$('.lv-feed .lv-tool', det()).length === 1, 'a tool call and its end are not one line');
  await send({ type: 'live', name: 'code', line: { kind: 'message', text: 'A fresh line' } });
  has(det(), 'A fresh line', 'the open stop after a live line');
- check($('.rl-item[data-path="code"] > .rl-row.is-open'), 'a live line closed the open stop');
+ check(!$('.lio-ov').hidden, 'a live line closed the modal');
  const feedBox = $('.lv-feed', det());
  check(feedBox.scrollHeight <= feedBox.clientHeight + 1 || feedBox.scrollTop + feedBox.clientHeight >= feedBox.scrollHeight - 8, 'the newest line is not in view');
 
@@ -64,6 +65,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const tick = $('.lv-head .lv-time', det()), was = text(tick);
  await until(() => text(tick) !== was, 'the time to tick');
  check(tick.isConnected, 'the time ticked by a repaint');
+ click($('.lio-x'));
 
  // In the step's own view.
  location.hash = '#step-code';

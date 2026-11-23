@@ -14,15 +14,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent;
  const has = (text, part) => check(text.includes(part), JSON.stringify(text) + ' does not say ' + part);
 
- // The hooks: a row of the Line view has its path, and drawing the line,
- // opening a stop and showing a card each tell the live page.
+ // The hooks: a row of the Line view has its path, and drawing the line
+ // and showing a card each tell the live page. Pressing a stop opens
+ // nothing: its In and out button is the one way to its details.
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
  check(linesDrawn > 0, 'drawing the line did not dispatch looprail-line-drawn');
  const row = $('.rl-item[data-path="code"] > .rl-row');
  check(row && $$('.rl-item[data-path]').length >= 7, 'the rows of the line have no data-path');
  let n = linesDrawn;
  click(row);
- check(linesDrawn === n + 1, 'opening a stop did not dispatch looprail-line-drawn');
+ check(linesDrawn === n && !$('.rl-det') && !row.hasAttribute('role'), 'pressing a stop opened its details under it');
  cardsShown.length = 0;
  location.hash = '#step-code';
  await until(() => cardsShown.some(el => $('.name', el) && $('.name', el).textContent === 'code'), 'the card of code shown');

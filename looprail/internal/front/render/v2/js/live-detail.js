@@ -1,9 +1,9 @@
 // live-detail.js shows what each step of the run does on the live V2 page:
 // its state and time, its live output, what it wrote, its tokens, the files
 // it touched, its attempts and its items. A section of class lv goes under
-// the head of every card with a data-path, the copies page.js puts in a
-// panel among them, and in the .rl-det of an open stop of the Line view;
-// the rows of the Line view borrow its parts through looprailDetail.
+// the head of every card with a data-path and the copies page.js puts in a
+// panel among them; the modal of the Line view (live-io.js) borrows the
+// section and its parts through looprailDetail.
 // The card of a looprail's inputs shows the value the run was given for
 // each. A repaint keeps the details a reader opened, the scroll of the
 // panel and of each output box, and the focus; a running step's time ticks
@@ -351,16 +351,10 @@
   }
 
   function cardHead(c) { return c.querySelector(':scope > .chead'); }
-  function detHead(d) { return d.querySelector(':scope > p'); }
 
   function paintCard(c, fresh) {
     if (c.classList.contains('k-inputs')) { paintInputs(c); return; }
     if (c.dataset.path) paintIn(c, c.dataset.path, cardHead, fresh);
-  }
-
-  function paintDet(d) {
-    var it = d.parentElement;
-    if (it && it.dataset.path) paintIn(d, it.dataset.path, detHead, false);
   }
 
   function sel(path) { return '[data-path="' + (window.CSS && CSS.escape ? CSS.escape(path) : path.replace(/"/g, '\\"')) + '"]'; }
@@ -401,14 +395,12 @@
 
   function paintAll() {
     $$('.card[data-path], .card.k-inputs').forEach(function (c) { paintCard(c, false); });
-    $$('.rl-item[data-path] > .rl-det').forEach(paintDet);
   }
 
   live.onPaint(function (paths, all) {
     if (all) { paintAll(); return; }
     paths.forEach(function (path) {
       $$('.card' + sel(path)).forEach(function (c) { paintCard(c, false); });
-      $$('.rl-item' + sel(path) + ' > .rl-det').forEach(paintDet);
     });
   });
 
@@ -416,7 +408,6 @@
     var c = e.detail && e.detail.el;
     if (c && c.classList && c.classList.contains('card')) paintCard(c, true);
   });
-  document.addEventListener('looprail-line-drawn', function () { $$('.rl-item[data-path] > .rl-det').forEach(paintDet); });
 
   // A reader's opening or closing a fold holds for every copy of it.
   document.addEventListener('toggle', function (e) {
@@ -440,13 +431,22 @@
     $$('.lv [data-started]').forEach(function (t) { t.textContent = live.elapsed(t.dataset.started); });
   }, 1000);
 
-  // looprailDetail lends the rows of the Line view the parts a detail is
-  // made of: body(v, path) is what one execution shows, feed(lines, key)
-  // a stream of lines, values(obj) a list of names and values. fold(d)
-  // opens the fold d, as a file of a stream, and keeps it open across
-  // repaints.
+  // looprailDetail lends the modal of the Line view the parts a detail is
+  // made of: section(path) is the live section of a page path, body(v,
+  // path) what one execution shows, feed(lines, key) a stream of lines,
+  // values(obj) a list of names and values. put(host, fresh) makes fresh
+  // the one child of host, keeping the scroll of each output box and the
+  // focus. fold(d) opens the fold d, as a file of a stream, and keeps it
+  // open across repaints.
   window.looprailDetail = {
+    section: section,
     body: function (v, path) { var x = el('div', 'lv'); x.append(body(v, path, false)); return x; },
+    put: function (host, fresh) {
+      var old = host.firstElementChild;
+      if (old) { swap(old, fresh); return; }
+      host.append(fresh);
+      restoreFeeds(fresh);
+    },
     feed: feed,
     values: values,
     fold: function (d) { if (d.dataset.k) opened.set(d.dataset.k, true); d.open = true; }

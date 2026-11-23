@@ -182,7 +182,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(T.selected().id === tls.id && shown(more) && $('.mini.k-shell-gate', more) && more.textContent.includes('shell-gate') && $('b', more).textContent === 'check' &&
   $('.fl-mid', more).textContent === 'check[tls]' && $('.fl-min', more).textContent === 'each="tls"', 'the selected row opens to ' + more.textContent);
  const tlsLine = () => $('.railhost .line .rl-r[data-node="check[1]"]');
- await until(() => tlsLine() && tlsLine().classList.contains('is-open'), 'tls opened on the Line');
+ await until(() => tlsLine() && tlsLine().getClientRects().length > 0, 'tls shown on the Line');
+ check(!$('.lio-ov:not([hidden])'), 'selecting a row opened the modal');
  if (phone) {
   const r = rowOf(mcp.id), t = $('.fl-t', r).getBoundingClientRect(), x = $('.fl-x', r).getBoundingClientRect();
   check(x.top >= t.bottom - 1 && x.left - r.getBoundingClientRect().left < 20, 'a phone row is not two lines: ' + JSON.stringify([t, x]));

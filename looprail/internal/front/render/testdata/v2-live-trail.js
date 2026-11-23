@@ -235,7 +235,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $(':scope > .rl-row .rl-run.is-on', $('.rl-item[data-path="check"]')).textContent.startsWith('run 1'), 'run 1 on the switch');
  check(tlsOut().classList.contains('is-sel') && T.selected().id === tlsOut().dataset.id, 'the clicked row is not the selection');
  const tlsRow = () => $('.rl-r[data-node="check[1]"]', line);
- await until(() => tlsRow() && tlsRow().classList.contains('is-open') && $('.lv-err', tlsRow().nextElementSibling), 'the failure of tls opened on the Line');
+ await until(() => tlsRow() && tlsRow().getClientRects().length > 0, 'tls shown on the Line');
+ check(!$('.lio-ov:not([hidden])'), 'a click in the trail opened the modal');
  // A row of a folded item: c3 passed in run 2, behind the fold of ten.
  await push({ type: 'record', record: rec(16, 'check', 'shell', 'call', "sh rollout.sh check 'c3' again", { item: 3, loop: 2, data: { index: 77 } }) });
  await tap($('[data-act="quiet"]', sec('check', 2)));
@@ -243,7 +244,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $('.tr-r', sec('check[3]', 2)), 'the row of c3');
  check(!$('.rl-r[data-node="check[3]"]', line), 'c3 is not folded on the Line');
  click($$('.tr-r', sec('check[3]', 2)).pop());
- await until(() => M.sel.get('check') === undefined && $('.rl-r[data-node="check[3]"]', line) && $('.rl-r[data-node="check[3]"]', line).classList.contains('is-open'), 'c3 unfolded and opened on the Line');
+ await until(() => M.sel.get('check') === undefined && $('.rl-r[data-node="check[3]"]', line), 'c3 unfolded on the Line');
  // The greyed run 1 of a send-back flips the switch back.
  click(ep('plan', 1));
  await until(() => M.sel.get('plan') === 0, 'plan\'s run switch on run 1');
