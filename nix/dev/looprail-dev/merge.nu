@@ -25,17 +25,27 @@ def broken-task [names: list<string>] {
   ] | str join "\n\n"
 }
 
+const no_task = "No task was given for this branch's change. This run only merges origin/main into it, so there is no task to check the change against."
+
+# The task a merge's code run gets: TASK, the one the branch implements, so
+# its review checks the branch against that and not against the merge.
+def branch-task [task: string] { if ($task | str trim | is-empty) { $no_task } else { $task } }
+
 # Merge origin/main into the current branch, leaving the merge uncommitted.
 #
 # Fails when the checkout has uncommitted or untracked changes, or a merge is
 # already open. Fetches main, then merges origin/main with --no-commit. Prints
 # {"conflicted": <bool>, "conflicts": [...], "clean": [...]}, the lists for a
 # looprail step's for_each:
-# conflicts holds one item, with the resolution `task`, the checkout as
-# `worktree` and the conflicted `files`, when the merge conflicted; clean holds
-# one item, with the checkout as `worktree`, when it merged cleanly and is
-# open. A fast-forward or a branch already holding main leaves both empty.
-export def "main merge main" [] {
+# conflicts holds one item, with `task` (--task, the task the branch
+# implements, or a line saying none was given), the resolution as `feedback`,
+# the checkout as `worktree` and the conflicted `files`, when the merge
+# conflicted; clean holds one item, with the checkout as `worktree`, when it
+# merged cleanly and is open. A fast-forward or a branch already holding main
+# leaves both empty.
+export def "main merge main" [
+  --task: string = "" # the task the branch implements, for the review of the resolution
+] {
   let top = root
   if (merging $top) {
     error make --unspanned { msg: "A merge is already open; finish it or run git merge --abort first." }
@@ -51,23 +61,25 @@ export def "main merge main" [] {
   if $merge.exit_code != 0 and ($files | is-empty) {
     error make --unspanned { msg: $"git merge origin/main failed: exit status ($merge.exit_code)" }
   }
-  let conflicts = if ($files | is-empty) { [] } else { [{ task: (conflict-task $files), worktree: $top, files: $files }] }
+  let conflicts = if ($files | is-empty) { [] } else { [{ task: (branch-task $task), feedback: (conflict-task $files), worktree: $top, files: $files }] }
   let clean = if ($files | is-empty) and (merging $top) { [{ worktree: $top }] } else { [] }
   { conflicted: ($files | is-not-empty), conflicts: $conflicts, clean: $clean } | to json --raw
 }
 
 # List the fix for a clean merge that broke checks.
 #
-# Prints {"broken": [...]}: one item, with the fix `task` and the checkout as
-# `worktree`, when the merge had no conflicts, is open, and a check failed on
-# it (its .tmp/checks/<name>.failure exists); empty otherwise. A conflicted
-# merge was already checked by the code loop that resolved it.
+# Prints {"broken": [...]}: one item, with `task` as `merge main` gives it,
+# the fix as `feedback` and the checkout as `worktree`, when the merge had no
+# conflicts, is open, and a check failed on it (its .tmp/checks/<name>.failure
+# exists); empty otherwise. A conflicted merge was already checked by the code
+# loop that resolved it.
 export def "main merge broken" [
   conflicted: bool # whether the merge conflicted
+  --task: string = "" # the task the branch implements, for the review of the fix
 ] {
   let top = root
   let names = failures $top | get name
-  let broken = if $conflicted or ($names | is-empty) or not (merging $top) { [] } else { [{ task: (broken-task $names), worktree: $top }] }
+  let broken = if $conflicted or ($names | is-empty) or not (merging $top) { [] } else { [{ task: (branch-task $task), feedback: (broken-task $names), worktree: $top }] }
   { broken: $broken } | to json --raw
 }
 

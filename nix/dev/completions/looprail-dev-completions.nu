@@ -47,11 +47,11 @@ export extern "looprail-dev diff compute" [
 ]
 export extern "looprail-dev task" []
 export extern "looprail-dev task init" [
-  task: string
   --feedback: string
 ]
 export extern "looprail-dev task failures" [
   --exit-code
+  --report
 ]
 export extern "looprail-dev task blocked" []
 export extern "looprail-dev review" []
@@ -75,9 +75,12 @@ export extern "looprail-dev worktree remove" [
   path: path
 ]
 export extern "looprail-dev merge" []
-export extern "looprail-dev merge main" []
+export extern "looprail-dev merge main" [
+  --task: string
+]
 export extern "looprail-dev merge broken" [
   conflicted: bool
+  --task: string
 ]
 export extern "looprail-dev merge commit" []
 export extern "looprail-dev merge early" [
@@ -167,6 +170,7 @@ export extern "looprail-dev wave start" [
   root?: path
   --branch: string
   --scope: path
+  --task: string
 ]
 export extern "looprail-dev wave next" [
   worktree: path
