@@ -2538,7 +2538,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre>
 <li>A looprail step's steps are named <code>&lt;looprail step&gt;[&lt;item&gt;]/&lt;step&gt;</code> on stdout. Answer such a question by that name or by its id.</li>
 </ul>
 <h3 id="usage-limits">Usage limits</h3>
-<p>A usage or rate limit fails the step with the outcome <code>limited</code>. <code>on_fail</code> does not loop on it, and the step goes to its failover. A turn is <code>limited</code> when:</p>
+<p>A usage or rate limit is a <code>limited</code> turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as <a href="#format-sessions">Agents</a> says. <code>on_fail</code> does not loop. Failover waits until no row remains. An inline agent, a pinned row (<code>--set @&lt;name&gt; llm=&lt;index&gt;</code>), and a step with no remaining row go to failover. A turn is <code>limited</code> when:</p>
 <ul>
 <li>the harness's error has the <code>errorKind</code> <code>rate_limit</code>, <code>overloaded</code>, <code>billing_error</code> or <code>account_on_hold</code>,</li>
 <li>its message starts with <code>API Error: 429</code> or <code>API Error: 529</code>,</li>
@@ -6627,15 +6627,16 @@ run = [&#34;true&#34;]</code></pre>
 <li><strong>Start.</strong> The first llm row that starts, in order.</li>
 <li><strong>Config.</strong> Right after <code>session/new</code>, the row's <code>config</code> options are set through <code>session/set_config_option</code>.</li>
 <li><strong>Next row.</strong> A model or option the harness does not offer moves on to the next row.</li>
+<li><strong>Usage limit.</strong> A usage-limit failure closes the session, marks that row exhausted for the rest of the run, and starts the next row that <code>LOOPRAIL_MODELS</code> allows, with the original brief plus the failure. Files on disk remain. Every named agent skips a row whose <code>provider</code>, <code>model</code>, and <code>command</code> (when set) match an exhausted row. Switching counts toward neither loops nor <code>max_retries</code>. A person's <code>retry</code> after a limited failure runs the last limited row again. After the last row, the step fails as <code>limited</code> and failover applies.</li>
 <li><strong>Reuse.</strong> The session lasts the agent's <code>lifetime</code> and takes every later prompt, <code>on_fail</code> and human retries included. So each prompt names its own step's fields.</li>
-<li><strong>Failover.</strong> <code>failover = &quot;agent&quot;</code> closes the session and starts a new one, which stays.</li>
-<li><strong>Inline.</strong> An inline agent's session closes when its step ends.</li>
+<li><strong>Failover.</strong> <code>failover = &quot;agent&quot;</code> closes the session and starts a new one, which stays. Once every row is exhausted, it starts no session and fails as <code>limited</code>.</li>
+<li><strong>Inline.</strong> An inline agent's session closes when its step ends. A usage-limit failure on it goes to failover.</li>
 <li><strong>Failures.</strong> The live session writes a failure's summary and fix, and answers a person's <code>feedback</code> and <code>ask</code> on a failed gate: see <a href="#format-failure">Failure</a>. An inline session is gone by then.</li>
 </ul>
 <h4 id="format-pinning-an-agent-for-a-run">Pinning an agent for a run</h4>
 <ul>
 <li><code>--set @&lt;name&gt; model=&lt;model&gt;,provider=&lt;provider&gt;,command=&lt;command&gt;,llm=&lt;index&gt;,config.&lt;option&gt;=&lt;value&gt;</code> pins a named agent.</li>
-<li><code>llm=&lt;index&gt;</code> starts only that row.</li>
+<li><code>llm=&lt;index&gt;</code> starts only that row. A usage-limit failure on it goes to failover.</li>
 <li><code>--set &lt;step&gt; model=...</code> fails on a step that names an agent.</li>
 </ul>
 <h4 id="format-named-agent-fields">Named agent fields</h4>
@@ -6663,7 +6664,7 @@ run = [&#34;true&#34;]</code></pre>
 <td>list of <a href="#format-llm-fields">llm</a></td>
 <td>yes</td>
 <td><a href="#format-lrp-0016-agents">0.1.0</a></td>
-<td>The models the agent may run on, in order: a session starts on the first that starts, and stays on it. <code>--set @&lt;name&gt; llm=&lt;index&gt;</code> pins one for a run. Must not be empty.</td>
+<td>The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. <code>--set @&lt;name&gt; llm=&lt;index&gt;</code> pins one for a run, with no switch. Must not be empty.</td>
 </tr>
 </tbody>
 </table></div>
@@ -7912,7 +7913,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre>
 <li>The run goes back to the <code>on_fail</code> step while <code>max_loops</code> allows. Unset, there is no cap.</li>
 <li>That step and everything downstream go back to pending. Any still running is cancelled.</li>
 <li><code>steps.&lt;name&gt;.loops</code> counts the runs.</li>
-<li>A usage-limit failure does not loop. It goes to failover.</li>
+<li>A usage-limit failure does not loop. A named agent walks remaining llm rows first, as <a href="#format-sessions">Sessions</a> says. After the last row, or for an inline agent, it goes to failover.</li>
 </ul>
 <h3 id="format-handing-over-with-failover">Handing over with failover</h3>
 <ul>
@@ -7931,6 +7932,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre>
 <li><strong><code>retry</code></strong> runs the step again in the same loop, with the answer's text as feedback.
 <ul>
 <li>An agent or agent-gate step is prompted again with the error, the summary if there is one (the failure's, or the step's <code>summary</code> output) and <code>A person reviewed the failure and says: &lt;feedback&gt;</code>.</li>
+<li>After a usage-limit failure, retry runs the last limited row again; if it is limited again, remaining rows are walked, then failover.</li>
 <li>Any other step runs again as it is, after a <a href="#format-fixing-a-step-that-is-not-an-agent">fix</a> if there is feedback.</li>
 <li>A second failure asks again, with the new error.</li>
 </ul>
@@ -12734,12 +12736,12 @@ agent = {
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0016">Motivation (LRP-0016)</h3>
-<p>Agent and agent-gate steps need to say which agent they prompt and with what. One step may want a fresh harness of its own; several may want to share one session, so the reviewer remembers the code it read, and fall back to another model when the first will not start. The prompt itself is long text that belongs in a file of its own, checked like any template.</p>
+<p>Agent and agent-gate steps need to say which agent they prompt and with what. One step may want a fresh harness of its own; several may want to share one session, so the reviewer remembers the code it read, and fall back to another model when the first will not start or a live row hits a usage limit. The prompt itself is long text that belongs in a file of its own, checked like any template.</p>
 <h3 id="format-specification-lrp-0016">Specification (LRP-0016)</h3>
 <ul>
 <li>A step's <code>agent</code> is a table that sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both, with an optional <code>model</code>. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file's <code>[harnesses.&lt;provider&gt;]</code> or a built-in harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>, <code>pi</code>), and <code>command</code> wins. <code>model</code> is a name the harness offers through the session's model option, not an API model id.</li>
 <li><code>[harnesses.&lt;name&gt;]</code> holds <code>command</code>, a non-empty argv, and adds a harness a provider may name, or replaces a built-in one in this file.</li>
-<li><code>[agents.&lt;name&gt;]</code> is a named agent with two required fields: <code>lifetime</code>, <code>step</code>, <code>item</code> or <code>run</code>, how long its session lives; and <code>llm</code>, a non-empty list of <code>[[agents.&lt;name&gt;.llm]]</code> rows, the models it may run on, in order. A row sets <code>provider</code>, <code>command</code> or both, and may set <code>model</code>, <code>endpoint</code>, <code>auth_env</code> and <code>config</code>. A claude-agent-acp row's <code>model</code> may be a versioned id, <code>claude-&lt;family&gt;-&lt;version&gt;</code> or <code>&lt;family&gt;-&lt;version&gt;</code>, of the family <code>opus</code>, <code>sonnet</code> or <code>haiku</code>: the session selects the family's alias, and the row's harness alone starts with <code>ANTHROPIC_DEFAULT_&lt;FAMILY&gt;_MODEL</code> set to <code>claude-&lt;family&gt;-&lt;version&gt;</code>, unless the step's <code>env</code> sets it. A provider is an ACP harness, or a backend looprail calls itself (<code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code>, <code>goinfer</code> or <code>commandcode</code>). Command Code serves its jev, <code>typesafe/jev</code> (or a pinned <code>typesafe/jev-&lt;version&gt;</code>), at <code>/provider/v1/systemone</code>, not at chat completions, so it is no <code>commandcode</code> row's <code>model</code>: it belongs to the decision models. A session starts on the first row that starts, and stays on it.</li>
+<li><code>[agents.&lt;name&gt;]</code> is a named agent with two required fields: <code>lifetime</code>, <code>step</code>, <code>item</code> or <code>run</code>, how long its session lives; and <code>llm</code>, a non-empty list of <code>[[agents.&lt;name&gt;.llm]]</code> rows, the models it may run on, in order. A row sets <code>provider</code>, <code>command</code> or both, and may set <code>model</code>, <code>endpoint</code>, <code>auth_env</code> and <code>config</code>. A claude-agent-acp row's <code>model</code> may be a versioned id, <code>claude-&lt;family&gt;-&lt;version&gt;</code> or <code>&lt;family&gt;-&lt;version&gt;</code>, of the family <code>opus</code>, <code>sonnet</code> or <code>haiku</code>: the session selects the family's alias, and the row's harness alone starts with <code>ANTHROPIC_DEFAULT_&lt;FAMILY&gt;_MODEL</code> set to <code>claude-&lt;family&gt;-&lt;version&gt;</code>, unless the step's <code>env</code> sets it. A provider is an ACP harness, or a backend looprail calls itself (<code>openrouter</code>, <code>openai</code>, <code>openai-compatible</code>, <code>ollama</code>, <code>goinfer</code> or <code>commandcode</code>). Command Code serves its jev, <code>typesafe/jev</code> (or a pinned <code>typesafe/jev-&lt;version&gt;</code>), at <code>/provider/v1/systemone</code>, not at chat completions, so it is no <code>commandcode</code> row's <code>model</code>: it belongs to the decision models. A session starts on the first row that starts, and stays on it until a usage-limit failure, then the next remaining row: that row is exhausted for the rest of the run, every named agent skips a row with the same <code>provider</code>, <code>model</code>, and <code>command</code> when set, and the new session is prompted with the original brief plus the failure. <code>--set @&lt;name&gt; llm=&lt;index&gt;</code> pins one row, which never switches. After the last row, failover applies as <a href="#format-lrp-0022-failure">LRP-0022</a>.</li>
 <li>A step that names an agent sets neither <code>provider</code>, <code>command</code>, <code>model</code> nor <code>lifetime</code>. Every named agent must be named by a step, here or in a looprail this one runs, and a looprail that defines the name again must define it the same.</li>
 <li><code>brief</code> is the path of the step's prompt, relative to the looprail file. It is read at load, its references are checked, and its text, rendered as plain text, is the prompt. Its hash is part of the checkpoint, and a changed brief refuses <code>--continue</code>.</li>
 </ul>
@@ -14434,7 +14436,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>input</code></td><td>string</td><td>One line on what the step is given.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, from 0. Absent for a step that does not run per item.</td></tr>
 <tr><td><code>loops</code></td><td>integer</td><td>How many times the step has run, counting the one in flight.</td></tr>
-<tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step. A named agent shows its first llm row, a Claude row with its pinned version, such as <code>claude-agent-acp claude-opus-5-5</code>.</td></tr>
+<tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as <code>claude-agent-acp claude-opus-5-5</code>.</td></tr>
 <tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise.</td></tr>
 <tr><td><code>output</code></td><td>string</td><td>One line on what the step produced.</td></tr>
 <tr><td><code>retry</code></td><td>integer</td><td>Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops.</td></tr>
@@ -14442,7 +14444,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 <tr><td><code>run_changes.added</code></td><td>integer</td><td>Lines the run's edits added so far.</td></tr>
 <tr><td><code>run_changes.files_read</code></td><td>integer</td><td>Distinct files the run's agents read so far, each counted once whichever step read it.</td></tr>
 <tr><td><code>run_changes.removed</code></td><td>integer</td><td>Lines the run's edits removed so far.</td></tr>
-<tr><td><code>session</code></td><td>string</td><td>Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first.</td></tr>
+<tr><td><code>session</code></td><td>string</td><td>Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, the live row hit a usage limit, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first.</td></tr>
 <tr><td><code>started_at</code></td><td>string</td><td>When the step started, RFC 3339.</td></tr>
 <tr><td><code>status</code></td><td>string</td><td>The step's status: pending, running, passed, failed or skipped.</td></tr>
 <tr><td><code>step</code></td><td>string</td><td>The step's name, or &lt;looprail step&gt;[&lt;item&gt;]/&lt;step&gt; for a step of a looprail step.</td></tr>
