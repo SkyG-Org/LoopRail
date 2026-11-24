@@ -54,6 +54,7 @@ func writeBrief(t *testing.T, path, text string) {
 
 func wantRefused(t *testing.T, s *session, want string) {
 	t.Helper()
+	declineProceed(t, s, want)
 	if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), want) {
 		t.Fatalf("exit %d, want 2 with %q\nstderr: %s", code, want, s.stderr)
 	}
@@ -62,6 +63,17 @@ func wantRefused(t *testing.T, s *session, want string) {
 			t.Errorf("a refused continue ran a step: %v", ev)
 		}
 	}
+}
+
+// declineProceed reads the proceed event, which says why the checkpoint no
+// longer matches, and answers it as a person who does not continue.
+func declineProceed(t *testing.T, s *session, why string) {
+	t.Helper()
+	ev := s.next()
+	if ev["event"] != "proceed" || !strings.Contains(fmt.Sprint(ev["why"]), why) {
+		t.Fatalf("event %v, want proceed saying %q", ev, why)
+	}
+	s.send(`{"continue":false}`)
 }
 
 func wantContinued(t *testing.T, s *session, work string) {

@@ -94,7 +94,7 @@ func (f fakeOperator) Stop(id string) error {
 func TestAnOperatorReplyGoesToTheOperator(t *testing.T) {
 	a := attach(t)
 	s := a.s
-	s.Begin(nil, ".")
+	s.Begin(designFile(), ".")
 	a.until("run")
 	a.send(`{"operator":"ask","question":"Why?","id":"r0"}`)
 	want(t, a.next(), map[string]any{"error": "not waiting", "reply": "r0"})

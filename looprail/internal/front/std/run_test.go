@@ -96,7 +96,8 @@ func TestTheRunEventFollowsTheRun(t *testing.T) {
 	a := attach(t)
 	s := a.s
 	s.Paused(engine.Paused)
-	s.Begin(nil, ".")
+	s.Begin(designFile(), ".")
+	want(t, a.next(), map[string]any{"event": "design"})
 	want(t, a.next(), map[string]any{"event": "run", "state": "starting", "pause": "paused"})
 	dir := t.TempDir()
 	s.Located(dir)
@@ -137,14 +138,14 @@ func TestTheRunEventFollowsTheRun(t *testing.T) {
 func TestNoRunEventWithoutTheOption(t *testing.T) {
 	out := &lineLog{}
 	s := New(strings.NewReader(""), out)
-	s.Begin(nil, ".")
+	s.Begin(designFile(), ".")
 	s.Located(filepath.Join(t.TempDir(), "run"))
 	s.SetControl(func(string) error { return nil })
 	s.RunInputs("", map[string]any{"a": 1})
 	s.OperatorWork(operatorWork())
 	s.OperatorTurn(operatorWork().Queue[0])
 	s.Done(0, "passed")
-	if len(out.lines) != 1 || !strings.HasPrefix(out.lines[0], `{"event":"done"`) {
+	if len(out.lines) != 2 || !strings.HasPrefix(out.lines[0], `{"event":"design"`) || !strings.HasPrefix(out.lines[1], `{"event":"done"`) {
 		t.Errorf("lines %q", out.lines)
 	}
 }

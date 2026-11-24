@@ -32,7 +32,8 @@ type waiter struct {
 
 // Ask sends a question event and waits for its answer on stdin. The
 // question's id is given and its event sent under the lock that queues it,
-// so the ids go out in the order the questions wait.
+// so the ids go out in the order the questions wait. A question the run
+// stops waiting for, as when ctx is cancelled, is sent as closed.
 func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, ch: make(chan engine.Answer, 1)}
 	s.ask.mu.Lock()
@@ -51,7 +52,13 @@ func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 		err = errClosed
 	}
 	s.ask.mu.Lock()
+	n := len(s.ask.waiting)
 	s.ask.waiting = slices.DeleteFunc(s.ask.waiting, func(o *waiter) bool { return o == w })
+	// The run stops waiting for a question no answer took. With stdin
+	// closed no answer can come, and the run ends on it.
+	if len(s.ask.waiting) < n && err != errClosed {
+		s.emit(events.Closed{Event: "closed", ID: w.id})
+	}
 	s.ask.mu.Unlock()
 	select {
 	case a := <-w.ch:
@@ -115,12 +122,14 @@ func operatorResponse(o *engine.OperatorResponse) *events.OperatorResponse {
 	return out
 }
 
-// answerReply hands an answer to the question it names.
+// answerReply hands an answer to the question it names. An answer that
+// carries an id closes the question with a closed event naming it.
 func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 	var a struct {
 		Answer *string `json:"answer"`
 		Text   *string `json:"text"`
 		Action *string `json:"action"`
+		ID     *string `json:"id"`
 	}
 	if err := json.Unmarshal(line, &a); err != nil || a.Answer == nil || a.Text == nil && a.Action == nil {
 		s.refuseReply(line, badInput("", `an answer is {"answer":"<question id or step>","text":"..."} or {"answer":"<question id or step>","action":"<choice>"}`))
@@ -138,6 +147,11 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 	case bad != "":
 		s.refuseReply(line, badInput("action", bad))
 	case w != nil:
+		// The closed event goes out before the run hears the answer, so it
+		// comes ahead of what the answer makes the run send.
+		if a.ID != nil {
+			s.emit(events.Closed{Event: "closed", ID: w.id, Reply: *a.ID})
+		}
 		w.ch <- ans
 	case wasID:
 		s.refuseReply(line, events.Error{Error: events.NotWaiting, ID: *a.Answer})

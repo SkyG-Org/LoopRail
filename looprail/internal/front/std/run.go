@@ -42,9 +42,12 @@ func (s *Std) changeRun(change func(*events.Run)) {
 	s.emit(next)
 }
 
-// Begin sends the run event in state starting: the looprail is loaded and
-// the run has asked nothing yet.
-func (s *Std) Begin(*spec.File, string) error {
+// Begin sends the design event, before the run asks anything and before
+// its first step, and then the run event in state starting: the looprail
+// is loaded and the run has asked nothing yet. base is the folder f's path
+// is relative to.
+func (s *Std) Begin(f *spec.File, base string) error {
+	s.emit(design(f, base))
 	s.run.mu.Lock()
 	defer s.run.mu.Unlock()
 	if s.run.sent || !s.runEvents {

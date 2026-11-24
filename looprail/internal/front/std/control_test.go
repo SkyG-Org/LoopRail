@@ -13,7 +13,7 @@ import (
 func TestAControlReplyPausesResumesAndKills(t *testing.T) {
 	a := attach(t)
 	s := a.s
-	s.Begin(nil, ".")
+	s.Begin(designFile(), ".")
 	a.until("run")
 	a.send(`{"control":"pause","id":"r0"}`)
 	want(t, a.next(), map[string]any{"event": "error", "error": "not waiting", "reply": "r0"})
