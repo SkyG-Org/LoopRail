@@ -16,6 +16,7 @@ use release.nu *
 use ci.nu *
 use parallel.nu *
 use issue.nu *
+use project.nu *
 use autofix.nu *
 
 const looprail_dev = path self | path dirname
@@ -995,6 +996,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "diff compute" "task init" "task failures" "task broken" "task blocked" "review findings" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge" "issue create" "issue fields" "scope filed" "scope link"
+    "project set" "project file" "project read" "project verdicts" "project waves" "project move"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
     "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave finish"
     "parallel plan" "parallel merge" "parallel merged" "parallel cleanup"
@@ -1136,7 +1138,7 @@ case "$1 $2" in
   "label create" | "issue edit") ;;
   "issue create") n=$(cat "$FAKE_GH/next" 2>/dev/null || echo 42); echo $((n + 1)) > "$FAKE_GH/next"; echo "https://github.com/o/r/issues/$n" ;;
   "issue view") cat "$FAKE_GH/issue-$3.json" 2>/dev/null || echo "{\"id\": \"I_$3\", \"labels\": [], \"body\": \"\"}" ;;
-  "api graphql") case "$*" in *mutation*) echo "{}" ;; *) cat "$FAKE_GH/fields.json" ;; esac ;;
+  "api graphql") case "$*" in *addProjectV2ItemById*) cat "$FAKE_GH/item.json" ;; *mutation*) echo "{}" ;; *) cat "$FAKE_GH/fields.json" ;; esac ;;
   *) echo "unexpected gh $*" >&2; exit 3 ;;
 esac
 '
@@ -1248,6 +1250,77 @@ def "test ci run reports a red run as problems and fails when it cannot tell, an
   rm --recursive --force $top $origin $dir
 }
 
+def "test project set puts an issue on the project with its Status and project file maps the type" [] {
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  '{"data": {"addProjectV2ItemById": {"item": {"id": "PVTI_1"}}}}' | save --force ($dir | path join item.json)
+  assert equal (with-gh $dir { main project set 42 "Follow Up" } | from json) { issue: 42, status: "Follow Up" }
+  let calls = gh-calls $dir
+  assert str contains $calls 'addProjectV2ItemById(input: { projectId: "PVT_kwDOFQMrd84BsrHG", contentId: "I_42" })'
+  assert str contains $calls 'itemId: "PVTI_1", fieldId: "PVTSSF_lADOFQMrd84BsrHGzhq4JF8", value: { singleSelectOptionId: "8f5ac150" }'
+  assert error { with-gh $dir { main project set 42 "Planned Next" } }
+  "" | save --force ($dir | path join calls)
+  assert equal (with-gh $dir { main project file 43 "needs-scoping" } | from json) { issue: 43, status: "Needs Scoping" }
+  assert str contains (gh-calls $dir) 'singleSelectOptionId: "078534ff"'
+  "" | save --force ($dir | path join calls)
+  assert equal (with-gh $dir { main project file 44 "bug" } | from json) { issue: 44, status: "" }
+  assert equal (gh-calls $dir) "" "a bug was put on the project"
+  rm --recursive --force $dir
+}
+
+def "test status-items keeps the open issues of this repository with the Status" [] {
+  let node = {|n, status, state, repo|
+    { status: (if $status == null { null } else { { name: $status } }), content: { number: $n, title: $"T($n)", state: $state, repository: { nameWithOwner: $repo } } }
+  }
+  let page = { data: { organization: { projectV2: { items: { nodes: [
+    (do $node 9 "Planned Next (Simple)" "OPEN" "o/r")
+    (do $node 3 "Planned Next (Simple)" "OPEN" "o/r")
+    (do $node 4 "Planned Next (Simple)" "CLOSED" "o/r")
+    (do $node 5 "Planned Next (Simple)" "OPEN" "o/other")
+    (do $node 6 "Needs Scoping" "OPEN" "o/r")
+    (do $node 7 null "OPEN" "o/r")
+    { status: null, content: {} }
+  ] } } } } }
+  assert equal (status-items [$page] "o/r" "Planned Next (Simple)") [{ issue: 3, title: "T3" } { issue: 9, title: "T9" }]
+}
+
+def "test verdicts must cover every ticket once and give a reason to move one" [] {
+  let ok = { tickets: [{ issue: 1, verdict: "ready", reason: "" } { issue: 2, verdict: "needs-scoping", reason: "No LRP." } { issue: 3, verdict: "complex", reason: "Too wide." }] }
+  assert equal (verdict-problems $ok [1 2 3]) []
+  assert equal (verdict-problems $ok [1 2 3 4]) ["#4 has no verdict."]
+  assert equal (verdict-problems { tickets: [{ issue: 1, verdict: "ready" } { issue: 1, verdict: "ready" }] } [1]) ["#1 has more than one verdict."]
+  let bad = verdict-problems { tickets: [{ issue: 2, verdict: "complex", reason: " " } { issue: 8, verdict: "ready" } { issue: 1, verdict: "maybe" }] } [1 2]
+  assert str contains ($bad | str join "\n") "#2 is complex and needs a reason."
+  assert str contains ($bad | str join "\n") "#8 is not one of the tickets read."
+  assert str contains ($bad | str join "\n") "#1 has the verdict \"maybe\""
+}
+
+def "test verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones" [] {
+  let dir = ^mktemp -d -t looprail-planned.XXXXXX | str trim
+  assert equal (do { try { verdict-plan $dir; "no error" } catch {|e| "error" } }) "error"
+  [{ issue: 1 title: "a" } { issue: 2 title: "b" } { issue: 3 title: "c" }] | to json | save ($dir | path join tickets.json)
+  { tickets: [{ issue: 3, verdict: "ready", reason: "" } { issue: 1, verdict: "needs-scoping", reason: "Needs LRP." } { issue: 2, verdict: "complex", reason: "Too wide." }] } | to json | save ($dir | path join verdicts.json)
+  let plan = verdict-plan $dir
+  assert equal $plan.ready [3]
+  assert equal ($plan.moves | select issue status) [{ issue: 1, status: "Needs Scoping" } { issue: 2, status: "Planned Next (Complex)" }]
+  assert str contains ($plan.moves.0.comment) "Needs LRP."
+  "[]" | save --force ($dir | path join tickets.json)
+  assert equal (verdict-plan $dir) { ready: [], moves: [] }
+  rm --recursive --force $dir
+}
+
+def "test waves keep a ticket in one wave, with files, and no shared file in a wave" [] {
+  let ok = { waves: [{ tickets: [{ issue: 1, files: ["a.go" "docs/"] } { issue: 2, files: ["b.go"] }] } { tickets: [{ issue: 3, files: ["docs/x.md"] }] }] }
+  assert equal (wave-problems $ok [1 2 3]) []
+  assert equal (wave-problems $ok [1 2 3 4]) ["#4 is in no wave."]
+  let clash = { waves: [{ tickets: [{ issue: 1, files: ["docs/"] } { issue: 2, files: ["docs/x.md"] }] }] }
+  assert equal (wave-problems $clash [1 2]) ["Wave 1: #1 and #2 both touch docs/."]
+  let bad = wave-problems { waves: [{ tickets: [{ issue: 1, files: [] } { issue: 9, files: ["z"] }] } { tickets: [{ issue: 1, files: ["y"] }] }] } [1]
+  assert str contains ($bad | str join "\n") "#1 names no files."
+  assert str contains ($bad | str join "\n") "holds #9, which is not a ready ticket"
+  assert str contains ($bad | str join "\n") "#1 is in more than one wave."
+}
+
 def main [] {
   let tests = [
     { name: "check list names every registered check", run: { test check list names every registered check } }
@@ -1298,6 +1371,11 @@ def main [] {
     { name: "ci check names a fix only for a red run and diagnose prefers the failure of the branch", run: { test ci check names a fix only for a red run and diagnose prefers the failure of the branch } }
     { name: "ci run prints only its JSON on stdout and what gh prints on stderr", run: { test ci run prints only its JSON on stdout and what gh prints on stderr } }
     { name: "ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict", run: { test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict } }
+    { name: "project set puts an issue on the project with its Status and project file maps the type", run: { test project set puts an issue on the project with its Status and project file maps the type } }
+    { name: "status-items keeps the open issues of this repository with the Status", run: { test status-items keeps the open issues of this repository with the Status } }
+    { name: "verdicts must cover every ticket once and give a reason to move one", run: { test verdicts must cover every ticket once and give a reason to move one } }
+    { name: "verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones", run: { test verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones } }
+    { name: "waves keep a ticket in one wave, with files, and no shared file in a wave", run: { test waves keep a ticket in one wave, with files, and no shared file in a wave } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }
