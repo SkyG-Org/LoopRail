@@ -3,6 +3,7 @@ package events
 // ContinueReply is the continue reply: whether to continue from a
 // checkpoint.
 type ContinueReply struct {
+	ReplyMeta
 	Continue *bool `json:"continue"`
 }
 

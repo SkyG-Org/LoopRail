@@ -44,10 +44,10 @@ func (s *Std) Resume(ctx context.Context, cp flow.CheckpointInfo) (bool, error) 
 }
 
 // continueReply hands a continue reply to Resume.
-func (s *Std) continueReply(raw json.RawMessage, _ []byte) {
+func (s *Std) continueReply(raw json.RawMessage, line []byte) {
 	var cont bool
 	if err := json.Unmarshal(raw, &cont); err != nil {
-		s.refuse(badInput("continue", "continue is true or false"))
+		s.refuseReply(line, badInput("continue", "continue is true or false"))
 		return
 	}
 	s.checkpoint.mu.Lock()
@@ -56,6 +56,6 @@ func (s *Std) continueReply(raw json.RawMessage, _ []byte) {
 	select {
 	case ch <- cont:
 	default:
-		s.refuse(notWaiting("no checkpoint question is open"))
+		s.refuseReply(line, notWaiting("no checkpoint question is open"))
 	}
 }

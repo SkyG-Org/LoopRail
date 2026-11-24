@@ -205,7 +205,9 @@ type job struct {
 	step   string
 	item   *int
 	// ask is a person's question, for an answer.
-	ask    string
+	ask string
+	// reply is the id of the --std reply that asked for the turn.
+	reply  string
 	limit  time.Duration
 	tokens int
 	// ctx, when set, is the caller's: the turn ends when it does.
@@ -239,7 +241,7 @@ func (j *job) finish(r turnResult) {
 
 // record is what j is for, as a front end shows it before it starts.
 func (j *job) record() operator.TurnRecord {
-	return operator.TurnRecord{ID: j.id, Kind: j.kind, Step: j.step, Item: j.item, Ask: j.ask, Queued: j.queued}
+	return operator.TurnRecord{ID: j.id, Kind: j.kind, Step: j.step, Item: j.item, Ask: j.ask, Queued: j.queued, Reply: j.reply}
 }
 
 var (
@@ -620,7 +622,7 @@ var errLive = errors.New("the run is still going: a reflection is made once it e
 // Ask puts a person's question to the operator, and writes the answer to
 // the next answers/<n>.md.
 func (o *Operator) Ask(ctx context.Context, question string) (string, string, error) {
-	res, err := o.handleTurn(ctx, &job{kind: operator.TurnAnswer, prompt: questionPrompt(question), limit: o.turnLimit, ask: question})
+	res, err := o.handleTurn(ctx, &job{kind: operator.TurnAnswer, prompt: questionPrompt(question), limit: o.turnLimit, ask: question, reply: operator.ReplyOf(ctx)})
 	if err != nil {
 		return "", "", err
 	}
@@ -644,7 +646,7 @@ func (o *Operator) Reflect(ctx context.Context) (string, string, error) {
 	if s, err := rundir.Read(o.dir); err == nil && s.Finished == nil && !rundir.Dead(o.dir, s) {
 		return "", "", errLive
 	}
-	res, err := o.handleTurn(ctx, &job{kind: operator.TurnReflection, prompt: reflectionPrompt(), limit: o.turnLimit})
+	res, err := o.handleTurn(ctx, &job{kind: operator.TurnReflection, prompt: reflectionPrompt(), limit: o.turnLimit, reply: operator.ReplyOf(ctx)})
 	if err != nil {
 		return "", "", err
 	}
