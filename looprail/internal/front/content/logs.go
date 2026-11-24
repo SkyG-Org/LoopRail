@@ -67,13 +67,32 @@ func (r *Reader) FollowStep(ctx context.Context, log string, n int) ([]logs.Reco
 	if err != nil {
 		return nil, nil, err
 	}
+	return follow(ctx, l.run, n, l.options()...)
+}
+
+// RunRecords are the last n records of the whole run, oldest first, its
+// looprail steps' included, whose steps are named as <step>[<item>]/<step>.
+func (r *Reader) RunRecords(n int) ([]logs.Record, error) {
+	return logs.Tail(r.Dir(), n)
+}
+
+// FollowRun is the last n records of the whole run, as RunRecords reads
+// them, and a channel that carries each record written after those until
+// ctx ends, when it closes. No record is in both.
+func (r *Reader) FollowRun(ctx context.Context, n int) ([]logs.Record, <-chan logs.Record, error) {
+	return follow(ctx, r.Dir(), n)
+}
+
+// follow is the last n records of the run folder dir, as opts read them,
+// and a channel of each written after those until ctx ends.
+func follow(ctx context.Context, dir string, n int, opts ...logs.ReadOption) ([]logs.Record, <-chan logs.Record, error) {
 	// Follow notes the end first, so a record written before Tail reads is
 	// in both, and the channel drops it, rather than in neither.
-	more, err := logs.Follow(ctx, l.run, l.options()...)
+	more, err := logs.Follow(ctx, dir, opts...)
 	if err != nil {
 		return nil, nil, err
 	}
-	last, err := logs.Tail(l.run, n, l.options()...)
+	last, err := logs.Tail(dir, n, opts...)
 	if err != nil {
 		return nil, nil, err
 	}

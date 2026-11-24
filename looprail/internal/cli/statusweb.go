@@ -23,6 +23,9 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
+// watchPoll is how often status --web reads the run folder again.
+const watchPoll = time.Second
+
 // statusWeb follows the run in dir using its record and its nested runs' logs.
 // Questions are answered where the run started. While a process holds the run
 // folder, the page can pause, resume or kill the run through rundir.Control.

@@ -66,8 +66,9 @@ func isFile(p string) bool {
 }
 
 // replay hands front the events of the run folder dir made from its record:
-// the run event, every step as it ended or stands, the questions still
-// open, what the operator did and its turns, and done once the run ended.
+// the run event, the design as the record has it, every step as it ended
+// or stands, the questions still open, what the operator did and its turns,
+// and done once the run ended.
 // It reads the record again every poll while a process holds the folder,
 // and sends each line only when it changed. It writes nothing.
 func replay(ctx context.Context, dir string, front Front, poll time.Duration) error {
@@ -159,6 +160,7 @@ func (r *replayer) poll(st rundir.State) bool {
 		run.Title = st.Operator.Title
 	}
 	r.once("run", run)
+	r.once("design", design(st))
 	for _, c := range runs {
 		for _, s := range c.st.Steps {
 			r.steps(c, s, st)
@@ -175,6 +177,20 @@ func (r *replayer) poll(st rundir.State) bool {
 	r.emit(events.Done{Event: "done", Exit: *st.Exit, End: st.End, Changes: changes(st.Changes)})
 	r.done = true
 	return true
+}
+
+// design is the design event of the run's record: its looprail, its file
+// and its own steps with their kinds. The record keeps no more of it.
+func design(st rundir.State) events.Design {
+	file := st.File
+	if file != "" && !filepath.IsAbs(file) && st.Project != "" {
+		file = filepath.Join(st.Project, file)
+	}
+	d := events.Design{Event: "design", Looprail: st.Looprail, Path: file, Steps: []events.DesignStep{}}
+	for _, s := range st.Steps {
+		d.Steps = append(d.Steps, events.DesignStep{Step: s.Name, Kind: s.Kind})
+	}
+	return d
 }
 
 // steps sends the events of the step s of the run c, and of its items.
