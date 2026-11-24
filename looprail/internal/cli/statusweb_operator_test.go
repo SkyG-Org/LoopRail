@@ -11,6 +11,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // status --web on a run folder an older looprail is running, with no
@@ -44,7 +45,14 @@ func TestStatusWebShowsTheOperatorsNotesAndResponses(t *testing.T) {
 	if op["what_happened"] != "a fixture is missing" || len(q1["choices"].([]any)) != len(q.Choices) {
 		t.Errorf("the question on the status page %v", q1)
 	}
-	snap := snapshotOf(t, r.url)
+	// The note comes from the record, the operator from its log records,
+	// which the replay may read a poll later.
+	var snap map[string]any
+	waitfor.WaitFor(t, "the operator on the status page", func() bool {
+		snap = snapshotNow(t, r.url)
+		run, _ := snap["run"].(map[string]any)
+		return run["operator"] != nil
+	})
 	if reqs, _ := snap["requests"].([]any); len(reqs) != 1 {
 		t.Fatalf("the status page shows %d requests, want the one revised question", len(reqs))
 	}
