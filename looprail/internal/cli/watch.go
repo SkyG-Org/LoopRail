@@ -167,8 +167,12 @@ func responseOf(q rundir.Question) *engine.OperatorResponse {
 }
 
 // responseLine is the operator's response on one line: what happened and
-// the answer it recommends, or that it found none.
+// the answer it recommends, or that it found none, or that a person
+// stopped it.
 func responseLine(r *engine.OperatorResponse) string {
+	if r.Verdict == engine.VerdictStopped {
+		return "the operator was stopped before it answered"
+	}
 	var parts []string
 	if what := firstLine(strings.TrimSpace(r.WhatHappened)); what != "" {
 		parts = append(parts, what)

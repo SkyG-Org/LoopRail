@@ -283,7 +283,8 @@ func readKey(in, out *os.File) (string, error) {
 // and how sure it is, the recommended answer with its text, the fix step
 // with its full command or brief, the access it did not have and what would
 // help. A response that found no answer says what it looked at and ruled
-// out instead. A nil response has no lines.
+// out instead, and an investigation a person stopped says only that. A nil
+// response has no lines.
 func OperatorLines(r *engine.OperatorResponse) []string {
 	if r == nil {
 		return nil
@@ -293,6 +294,9 @@ func OperatorLines(r *engine.OperatorResponse) []string {
 		if text = strings.TrimSpace(text); text != "" {
 			out = append(out, "  "+label+": "+strings.Join(strings.Fields(clean(text)), " "))
 		}
+	}
+	if r.Verdict == engine.VerdictStopped {
+		return []string{"The operator was stopped before it answered."}
 	}
 	if r.Verdict == engine.VerdictGiveUp {
 		out = append(out, "The operator found no answer.")

@@ -9,18 +9,23 @@
 //   outcome(t)        How a turn that ended ended, in a word or two.
 //   trail(lines, key) Its lines drawn as an agent step's feed is.
 //   status(t, how)    A one-line status of the turn t: a spinner, operator,
-//                     what it does, how long it has gone, watch when
-//                     how.watch is set and stop when how.stop is, with a
-//                     popover of its last 5 lines. paint(e, t) updates one.
-//   stopping(b, id)   Posts the stop of turn id from the button b.
+//                     what it does, how long it has gone, and stop when
+//                     how.stop is set, with a popover of its last 5 lines.
+//                     paint(e, t) updates one.
+//   stopping(b, id)   Posts the stop of turn id from the button b, or,
+//                     for a turn the page asked for itself, calls what
+//                     onStop gave for it.
+//   onStop(id, fn)    Makes stopping turn id call fn instead of posting,
+//                     for a turn whose id the server never gave the page;
+//                     fn null forgets it.
 //   how(n, into)      Reads the transcript of turn n into into, once.
 //   howFold(n)        A closed fold, How the operator got there, that
 //                     reads the transcript of turn n when it opens.
 //   mark()            The mark on what the operator wrote.
 //   nameOf(t)         The step a turn is about, with its item.
 //
-// A stop button carries data-op-stop with the turn's id, and a watch link
-// opens the Ask Operator view; both bind by delegation on document.
+// A stop button carries data-op-stop with the turn's id, and binds by
+// delegation on document.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -113,11 +118,6 @@
 
   function since(t) { return t.started || t.queued || ''; }
 
-  function viewLink() {
-    var a = document.querySelector('.modes .opmode');
-    return a ? a.getAttribute('href') : '#';
-  }
-
   function status(t, how) {
     var e = el('div', 'lop-status');
     e.tabIndex = 0;
@@ -128,12 +128,6 @@
     words.append(el('span', 'lop-now'));
     var clock = el('span', 'lop-clock');
     e.append(spin, mark(), el('span', 'lop-dot', '·'), words, clock);
-    if (how && how.watch) {
-      var w = el('a', 'lop-watch', 'watch');
-      w.href = viewLink();
-      w.title = 'Watch the operator work, in the Ask Operator view';
-      e.append(w);
-    }
     if (how && how.stop) {
       var b = el('button', 'btn lop-stop', '✕ stop');
       b.type = 'button';
@@ -159,15 +153,20 @@
     var b = /** @type {HTMLElement} */ (e.querySelector('.lop-stop'));
     if (b) b.dataset.opStop = t.id;
     var pop = /** @type {HTMLElement} */ (e.querySelector('.lop-pop')), last = (t.lines || []).slice(-LAST);
-    var sig = t.id + '|' + last.map(function (l) { return l.n + ':' + String(l.text).length; }).join(',');
+    var sig = t.id + '|' + last.map(function (l) { return l.n + ':' + String(l.text).slice(0, 6) + String(l.text).length; }).join(',');
     if (pop.dataset.sig === sig) return;
     pop.dataset.sig = sig;
     pop.replaceChildren(last.length ? trail(last, 'pop|' + t.id) : el('p', 'lv-more', t.started ? 'Nothing yet.' : 'It waits for the turn before it.'));
   }
 
+  var local = new Map();
+  function onStop(id, fn) { if (fn) local.set(id, fn); else local.delete(id); }
+
   function stopping(b, id) {
     if (b.disabled) return;
     b.disabled = true;
+    var fn = local.get(id);
+    if (fn) { local.delete(id); fn(); return; }
     live.stop(id).then(function (res) {
       if (res.status === 200) return;
       b.disabled = false;
@@ -205,12 +204,6 @@
     var t = e.target instanceof Element ? e.target : null;
     var b = /** @type {HTMLButtonElement} */ (t && t.closest('[data-op-stop]'));
     if (b) { e.preventDefault(); stopping(b, b.dataset.opStop); return; }
-    var w = /** @type {HTMLAnchorElement} */ (t && t.closest('.lop-watch'));
-    if (w) {
-      var shut = /** @type {HTMLElement} */ (document.querySelector('.lrq-sheet [data-lrq="dismiss"]'));
-      if (shut && shut.isConnected && w.closest('.lrq-sheet')) { e.preventDefault(); shut.click(); location.hash = w.getAttribute('href'); }
-      return;
-    }
     var s = /** @type {HTMLElement} */ (t && t.closest('.lop-status'));
     if (s && !t.closest('a, button')) s.classList.toggle('is-open');
   });
@@ -219,5 +212,5 @@
     document.querySelectorAll('.lop-clock[data-since]').forEach(function (/** @type {HTMLElement} */ c) { c.textContent = live.elapsed(c.dataset.since); });
   }, 1000);
 
-  window.looprailOp = { purpose: purpose, doing: doing, outcome: outcome, trail: trail, status: status, paint: paint, stopping: stopping, how: how, howFold: howFold, mark: mark, nameOf: nameOf };
+  window.looprailOp = { purpose: purpose, doing: doing, outcome: outcome, trail: trail, status: status, paint: paint, stopping: stopping, onStop: onStop, how: how, howFold: howFold, mark: mark, nameOf: nameOf };
 })();

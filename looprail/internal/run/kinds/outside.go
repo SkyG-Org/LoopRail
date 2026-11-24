@@ -44,6 +44,7 @@ type OutsideSpec struct {
 type Outside struct {
 	s    *live
 	hide func(string) string
+	span int
 }
 
 // StartOutside starts the session of o.
@@ -82,7 +83,8 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Outside{s: s, hide: fileSecrets(o.File, o.Servers)}, nil
+	hide, span := fileSecrets(o.File, o.Servers)
+	return &Outside{s: s, hide: hide, span: span}, nil
 }
 
 // Prompt runs one turn.
@@ -100,6 +102,11 @@ func (o *Outside) Kill() error { return o.s.Kill() }
 // {{ env.<NAME> }}, and those the session's MCP servers are given, with
 // [env.<NAME>], as a step's log does.
 func (o *Outside) Hide(text string) string { return o.hide(text) }
+
+// HideSpan is the length of the longest text Hide replaces, 0 when it
+// replaces none: a text cut anywhere holds at most that much of a value
+// Hide no longer recognises.
+func (o *Outside) HideSpan() int { return o.span }
 
 // SecretEnv is the values the file's steps take as {{ env.<NAME> }}, by
 // name, of those set in looprail's environment: what Hide hides, for a
@@ -124,6 +131,12 @@ func SecretEnv(f *spec.File) map[string]string {
 // environment, with [env.<NAME>], as Hide does. A name not set hides
 // nothing.
 func HideEnv(names []string) func(string) string {
+	hide, _ := hideEnv(names)
+	return hide
+}
+
+// hideEnv is HideEnv, with the length of the longest text it replaces.
+func hideEnv(names []string) (func(string) string, int) {
 	var set []string
 	for _, n := range names {
 		if _, ok := os.LookupEnv(n); ok {
@@ -132,15 +145,15 @@ func HideEnv(names []string) func(string) string {
 	}
 	sec, err := lookupSecrets(set)
 	if err != nil || len(set) == 0 {
-		return func(s string) string { return s }
+		return func(s string) string { return s }, 0
 	}
-	return sec.Hide
+	return sec.Hide, sec.longest
 }
 
-func fileSecrets(f *spec.File, servers []harness.MCPServer) func(string) string {
+func fileSecrets(f *spec.File, servers []harness.MCPServer) (func(string) string, int) {
 	names := slices.Collect(maps.Keys(SecretEnv(f)))
 	for _, m := range servers {
 		names = slices.AppendSeq(names, maps.Keys(m.Env))
 	}
-	return HideEnv(names)
+	return hideEnv(names)
 }

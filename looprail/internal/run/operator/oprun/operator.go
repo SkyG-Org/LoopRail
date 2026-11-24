@@ -103,6 +103,10 @@ type Operator struct {
 	investigated map[string]bool
 	timers       map[string]*time.Timer
 	cur          *turnState
+	// starting is the job taken from the queue whose turn has not started:
+	// it waits for the operator's slot, or its turn folder is being made.
+	// The watcher hears it as the current turn, with no start.
+	starting *job
 	// seq numbers the jobs, for their ids.
 	seq int
 }
@@ -210,7 +214,22 @@ type job struct {
 	// stuck names the running unit a stuck check is for.
 	stuck string
 	done  chan turnResult
+	// halt ends the job once it left the queue, as halted says, until its
+	// turn is current and the turn's own cancel takes over.
+	halt   context.CancelFunc
+	halted context.Context
 }
+
+// start marks j, just taken, as starting, stoppable by its id. o.mu must
+// be held.
+func (o *Operator) start(j *job) {
+	j.halted, j.halt = context.WithCancel(context.Background())
+	o.starting = j
+	o.publish()
+}
+
+// stopped says a person stopped j before its turn was current.
+func (j *job) stopped() bool { return j.halted != nil && j.halted.Err() != nil }
 
 func (j *job) finish(r turnResult) {
 	if j.done != nil {
@@ -265,6 +284,9 @@ func (o *Operator) next() *job {
 		o.mu.Unlock()
 		if j != nil {
 			if j.ctx != nil && j.ctx.Err() != nil {
+				o.mu.Lock()
+				o.unstart(j)
+				o.mu.Unlock()
 				o.dropped(j, operator.OutcomeCancelled)
 				j.finish(turnResult{cancelled: true})
 				continue
@@ -292,7 +314,7 @@ func (o *Operator) pop() *job {
 	}
 	j := o.queue[i]
 	o.queue = append(o.queue[:i], o.queue[i+1:]...)
-	o.publish()
+	o.start(j)
 	return j
 }
 
@@ -331,8 +353,12 @@ func (o *Operator) publish() {
 		return
 	}
 	var w operator.Work
-	if o.cur != nil {
+	switch {
+	case o.cur != nil:
 		r := o.cur.rec
+		w.Current = &r
+	case o.starting != nil:
+		r := o.starting.record()
 		w.Current = &r
 	}
 	for _, j := range o.queue {
@@ -348,6 +374,11 @@ func (o *Operator) Stop(id string) error {
 	if t := o.cur; t != nil && t.rec.ID == id {
 		o.mu.Unlock()
 		t.cancel(errStoppedByYou)
+		return nil
+	}
+	if j := o.starting; j != nil && j.id == id {
+		o.mu.Unlock()
+		j.halt()
 		return nil
 	}
 	i := slices.IndexFunc(o.queue, func(j *job) bool { return j.id == id })
@@ -663,6 +694,7 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 	defer o.closeSession()
 	o.mu.Lock()
 	o.name(j)
+	o.start(j)
 	o.mu.Unlock()
 	res := o.take(ctx, j)
 	if res.err != nil {
