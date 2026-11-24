@@ -18,7 +18,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -127,11 +126,6 @@ type Front interface {
 // anything, as --web serves its page.
 type beginner interface {
 	Begin(f *spec.File, base string) error
-}
-
-// user is a front end that shows what the run uses beyond its files.
-type user interface {
-	Uses(render.RunLimits)
 }
 
 // locator is a front end that shows where the run folder is.
@@ -249,13 +243,6 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
-	}
-	if u, ok := front.(user); ok {
-		uses := render.RunLimits{Overrides: opts.Limits}
-		if ks := KindSlots(opts.Kinds); ks != nil {
-			uses.Kinds = ks.Limits
-		}
-		u.Uses(uses)
 	}
 	if b, ok := front.(beginner); ok {
 		if err := b.Begin(f, "."); err != nil {

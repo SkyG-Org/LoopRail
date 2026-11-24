@@ -39,10 +39,11 @@
     note.hidden = !note.textContent;
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     var bar = document.getElementById('runbar');
     if (!live || !bar) return;
     box = el('span', 'runcontrols');
+    box.dataset.el = 'controls';
     box.hidden = true;
     toggle = el('button', 'btn runpause', 'Pause');
     kill = el('button', 'btn runkill', 'Kill');

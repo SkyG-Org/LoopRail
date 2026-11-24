@@ -1,17 +1,28 @@
 // live-prelude.js runs first on a live page in a headless browser,
 // in place of the server: a fake EventSource the scenario feeds with
-// send and push, and a fake fetch that keeps what the page posts to answer
-// and to control and answers search from the records a scenario sets. A
-// scenario runs on DOMContentLoaded and calls pass() when every check
-// holds; a thrown error marks the body data-failure, as testdata/page.js
-// does. It waits with until, never with a fixed sleep.
+// send and push, which hands the page the run's design, window.testDesign,
+// as soon as the page follows it, and a fake fetch that keeps the answers
+// and controls the page posts to reply, answers a search of content from
+// the records a scenario sets, a brief from window.testBriefs and an
+// output.log from window.testOutputs. A
+// scenario that fakes more of the server reads what the page asks with
+// route. A scenario runs on DOMContentLoaded and calls pass() when every
+// check holds; a thrown error marks the body data-failure, as
+// testdata/page.js does. It waits with until, never with a fixed sleep.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 const failed = message => { if (document.body && !document.body.dataset.failure) document.body.dataset.failure = message; };
 window.addEventListener('error', e => failed(e.message + ' at ' + e.lineno));
 window.addEventListener('unhandledrejection', e => failed(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
 
 window.EventSource = /** @type {any} */ (class {
- constructor(url) { this.url = url; this.readyState = 1; window.feed = this; }
+ constructor(url) { this.url = url; this.readyState = 1; this.handler = null; window.feed = this; }
+ // The server sends the design first, so the page draws the looprail
+ // before the scenario sends anything.
+ set onmessage(fn) {
+  this.handler = fn;
+  if (window.testDesign) fn({ data: JSON.stringify({ type: 'design', design: window.testDesign }) });
+ }
+ get onmessage() { return this.handler; }
  close() { this.readyState = 2; }
 });
 Object.assign(window.EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
@@ -61,17 +72,47 @@ const search = params => {
  return { status: 200, body };
 };
 
+// route names what the page asks of the server with url and init: a reply
+// it posts to reply, as answer, control, ask, reflect or stop, with body,
+// the post without the fields that name the reply; or what it reads from
+// content, as search, note, transcript, lines, output or brief, with its
+// params.
+const route = (/** @type {string} */ url, /** @type {{ body: string } | undefined} */ init) => {
+ if (url === 'reply') {
+  const { reply, operator, ...body } = JSON.parse(init.body);
+  return { is: reply === 'operator' ? operator : reply, body, params: new URLSearchParams() };
+ }
+ if (url.startsWith('content?')) {
+  const params = new URLSearchParams(url.slice(8));
+  return { is: params.get('of'), body: null, params };
+ }
+ return { is: url, body: null, params: new URLSearchParams() };
+};
+const respond = (status, body) => Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
+
+window.testBriefs = window.testBriefs || {};
+// testOutputs are the output.log of each step, by its name, that content
+// answers.
+window.testOutputs = {};
 const answers = [], controls = [];
 window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string }} */ init) => {
- if (url === 'answer') answers.push(JSON.parse(init.body));
- if (url === 'control') controls.push(JSON.parse(init.body));
- if (url === 'search' || url.startsWith('search?')) {
-  const params = new URLSearchParams(url.slice(7));
-  searches.push(params);
-  const { status, body } = search(params);
-  return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
+ const r = route(url, init);
+ if (r.is === 'answer') answers.push(r.body);
+ if (r.is === 'control') controls.push(r.body);
+ if (r.is === 'search') {
+  searches.push(r.params);
+  const { status, body } = search(r.params);
+  return respond(status, body);
  }
- return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+ if (r.is === 'output') {
+  const text = window.testOutputs[r.params.get('step')];
+  return text === undefined ? respond(404, { error: 'no output.log' }) : respond(200, { output: text });
+ }
+ if (r.is === 'brief') {
+  const text = window.testBriefs[r.params.get('path')];
+  return text === undefined ? respond(404, { error: 'no such brief' }) : respond(200, { brief: text });
+ }
+ return respond(200, { ok: true });
 });
 const posted = () => answers.slice();
 

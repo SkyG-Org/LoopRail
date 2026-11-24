@@ -74,6 +74,7 @@ web = [
 [read_by_tests]
 ".agents/looprails/" = ["looprail/internal/cli", "looprail/internal/docgen/specdoc", "looprail/internal/run/engine"]
 "looprail/internal/front/render/testdata/live-prelude.js" = ["looprail/internal/cli"]
+"looprail/internal/front/render/assets/js/live-design.js" = ["looprail/internal/front/parity"]
 "docs/looprail-install.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/running.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/cli.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]

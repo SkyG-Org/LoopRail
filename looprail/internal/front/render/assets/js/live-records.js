@@ -277,7 +277,8 @@ window.looprailRecords = (function () {
     if (given(p.item) && kind === 'looprail') inputs = Object.assign({}, all[k + '/'] || {});
     else {
       var run = all[prefixOf(p.name)] || {};
-      if (!s) inputs = Object.assign({}, run);
+      // A step whose reads the design does not say shows its run's inputs.
+      if (!s || !s.reads) inputs = Object.assign({}, run);
       else (s.reads || []).forEach(function (r) {
         var m = /^inputs\.([\w-]+)/.exec(r);
         if (m && Object.prototype.hasOwnProperty.call(run, m[1])) inputs[m[1]] = run[m[1]];
@@ -384,13 +385,13 @@ window.looprailRecords = (function () {
   var PARAMS = ['q', 'step', 'item', 'loop', 'source', 'kind', 'limit', 'before', 'after', 'around', 'count'];
 
   function query(f, extra) {
-    var q = new URLSearchParams(), all = Object.assign({}, f, extra || {});
+    var q = new URLSearchParams({ of: 'search' }), all = Object.assign({}, f, extra || {});
     PARAMS.forEach(function (k) {
       var v = all[k];
       if (given(v) && v !== '') q.set(k, Array.isArray(v) ? v.join(',') : String(v));
     });
     return Promise.resolve()
-      .then(function () { return fetch('search?' + q.toString()); })
+      .then(function () { return fetch('content?' + q.toString()); })
       .then(function (res) {
         return res.json().then(function (j) { return res.ok ? j : { error: j.error || 'status ' + res.status }; }, function () { return { error: 'status ' + res.status }; });
       })

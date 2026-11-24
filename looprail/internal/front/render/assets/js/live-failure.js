@@ -490,9 +490,10 @@
     if (openId && !ov.contains(/** @type {Node} */ (e.target))) focusFirst();
   });
 
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     if (!document.getElementById('requests')) return;
     ov = el('div', 'lrq-ov');
+    ov.dataset.el = 'failure';
     ov.hidden = true;
     var scrim = el('div', 'lrq-scrim');
     sheet = el('div', 'lrq-sheet');
@@ -505,6 +506,7 @@
     ev = el('section', 'lrq-ev');
     opcol = el('section', 'lrq-opcol');
     opcol.setAttribute('aria-label', 'The operator');
+    opcol.dataset.el = 'operator-status';
     main.append(ev, opcol);
     foot = el('footer', 'lrq-foot');
     sheet.append(head, main, foot);

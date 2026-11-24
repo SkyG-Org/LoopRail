@@ -1,5 +1,6 @@
-// Package web is the --web front end: it serves the page a render.Live
-// draws for the looprail, and follows a run a runner runs, as a front end
+// Package web is the --web front end: it serves the page render.Live
+// draws, whose scripts draw the looprail from the run's design event, and
+// follows a run a runner runs, as a front end
 // of attach on front/model. It builds the messages the page reads from the
 // model and what each event changed, follows the run's log folders and the
 // operator's turns through the content reader for what no event carries,
@@ -19,7 +20,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 const (
@@ -53,14 +53,11 @@ type AfterEnd struct {
 	Reflect func(ctx context.Context, dir string) (reflection, path string, err error)
 }
 
-// Page is what the page is drawn from: the looprail, the folder its
-// looprail steps' paths are relative to, the limits the run uses beyond
-// its files, and the static inputs the invocation gave, which the inputs
-// form shows.
+// Page is what the page shows beyond the run's events: the home's kind
+// limits, which its Setup view shows, and the static inputs the invocation
+// gave, which the inputs form shows. Both may be nil.
 type Page struct {
-	File  *spec.File
-	Base  string
-	Uses  render.RunLimits
+	Kinds map[string]int
 	Given map[string]any
 }
 
@@ -85,12 +82,13 @@ type Web struct {
 	mu       sync.Mutex
 	page     []byte
 	looprail string
-	// kinds are the kinds of the looprail's steps, by the path a step is
-	// drawn at, for a run whose events carry no design.
-	kinds  map[string]string
-	inputs []spec.Input
-	given  map[string]any
-	after  AfterEnd
+	// design is the run's design event, nil until it came.
+	design *events.Design
+	// kinds are the home's kind limits, and given the inputs the
+	// invocation gave.
+	kinds map[string]int
+	given map[string]any
+	after AfterEnd
 	// reply appends a reply to the run's replies, and reader reads what
 	// the events point to; both nil until Attached.
 	reply    func([]byte) error
@@ -164,38 +162,20 @@ func New(addr, token string, ready func(url string)) *Web {
 // URL is the page's address.
 func (w *Web) URL() string { return w.url }
 
-// Begin draws the page for p and calls ready.
+// Begin draws the page, keeps what p shows beyond the run's events, and
+// calls ready.
 func (w *Web) Begin(p Page) error {
-	page, err := render.LiveRun(p.File, p.Base, p.Uses)
+	page, err := render.Live()
 	if err != nil {
 		return err
 	}
 	w.mu.Lock()
-	w.page, w.looprail, w.inputs, w.given = page, p.File.Name, p.File.Static, p.Given
-	w.kinds = map[string]string{}
-	stepKinds(w.kinds, p.File, "")
-	for _, v := range w.steps {
-		if v.Kind == "" {
-			v.Kind = w.kinds[v.Path]
-		}
-	}
-	w.refreshRun()
+	w.page, w.kinds, w.given = page, p.Kinds, p.Given
 	w.mu.Unlock()
 	if w.ready != nil {
 		w.ready(w.url)
 	}
 	return nil
-}
-
-// stepKinds adds the kind of each step of f, and of the looprails its
-// looprail steps run, to into, by its path under prefix.
-func stepKinds(into map[string]string, f *spec.File, prefix string) {
-	for _, st := range f.Steps {
-		into[prefix+st.Name] = st.Kind
-		if st.Child != nil {
-			stepKinds(into, st.Child, prefix+st.Name+"/")
-		}
-	}
 }
 
 // SetAfterEnd gives the page what it asks the operator with once the run

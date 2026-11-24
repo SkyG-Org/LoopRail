@@ -317,7 +317,6 @@ func TestStatusWebUsage(t *testing.T) {
 		{[]string{"status", "--web", "--watch", "wf-abc"}, "usage"},
 		{[]string{"status", "--addr", "8080", "wf-abc"}, "usage"},
 		{[]string{"status", "--web", "--addr", "0.0.0.0:8080", "wf-abc"}, "is not a loopback address"},
-		{[]string{"status", "--web", "wf-abc"}, "from stdin"},
 	} {
 		var stderr bytes.Buffer
 		code := Run(context.Background(), append(c.args[:1:1], append([]string{"--project", project}, c.args[1:]...)...), strings.NewReader(""), io.Discard, &stderr)
@@ -356,7 +355,7 @@ func commands(from, to int) []string {
 
 func searchRecords(t *testing.T, page string) []any {
 	t.Helper()
-	resp, err := http.Get(page + "search?limit=1000")
+	resp, err := http.Get(page + "content?of=search&limit=1000")
 	if err != nil {
 		t.Fatal(err)
 	}
