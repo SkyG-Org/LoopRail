@@ -208,7 +208,12 @@ func TestMarkdownWithoutColourKeepsItsMarks(t *testing.T) {
 
 func TestAPaneRegisteredFromItsOwnFileIsDrawnAndTakesItsKeys(t *testing.T) {
 	reg := NewRegistry(PaneNames...)
-	for _, d := range append(panes.Defs(), probes.Defs()...) {
+	for _, d := range panes.Defs() {
+		if !slices.ContainsFunc(probes.Defs(), func(p PaneDef) bool { return p.Name == d.Name }) {
+			reg.Register(d)
+		}
+	}
+	for _, d := range probes.Defs() {
 		reg.Register(d)
 	}
 	closed := replay(t, reg, liveEvents)

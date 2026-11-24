@@ -7,8 +7,8 @@ import (
 
 // probes holds a pane that registers from this file alone, as a pane of
 // its own does: the program draws it, focuses it and routes its keys with
-// no edit of its own. It is the detail pane until that pane is built,
-// side by side with the steps it opens for.
+// no edit of its own. It stands in for the detail pane, side by side with
+// the steps it opens for.
 var probes = NewRegistry(PaneNames...)
 
 var probeKey = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "count"))
