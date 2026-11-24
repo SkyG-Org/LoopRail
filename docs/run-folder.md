@@ -41,6 +41,8 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 
 Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUTPUTS` names, and `state.json`, the run's state as `$LOOPRAIL_STATE` gives it. A shell step also writes `state-updates`, the file `$LOOPRAIL_STATE_UPDATES` names, which looprail empties after each command. [State](spec/state.md) says what they hold.
 
+Each run of a shell or shell-gate step also writes `output.log`, the whole output of its commands, stdout and stderr, appended as they write so a reader can follow it while the step runs. A line `$ <command>` comes before each command's output, and a step with `retries` has a line `looprail: attempt <n> of <m>` before each [attempt](glossary.md#attempt), so the file holds every attempt's output in order. The run's secrets are hidden in it as in the logs. A command that failed also has its whole output in the [`output` records](#the-logs) of `logs/`.
+
 ## The logs
 
 Everything a run says while it works is a record in `logs/`: a line of JSON in a numbered file. No other file holds a log.
@@ -91,7 +93,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `task` | An agent's background task update. |
 | `stderr` | A line of the harness's own output. |
 
-- A shell step writes a `call` record before each command and a `result` record after it. The output of a call is kept only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records.
+- A shell step writes a `call` record before each command and a `result` record after it. The output of a call is kept in `logs/` only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records there, and its output stays in the step's `output.log`.
 - On a shell, shell-gate or api step with `retries`, every [attempt](glossary.md#attempt) writes its own records, in order, and their `data.attempt` is the attempt's number, from 1. A step with no retries writes no `attempt`. An attempt that ran past its `timeout` has the result `timed out after <timeout>`, which also says when SIGKILL was needed.
 - A secret is hidden in every record, as in every other output: the value of a variable a step or session is given shows as `[env.<NAME>]`.
 - A failed step's error ends with the path of the step run's log folder, such as `logs/0001/code~0` in the run folder.

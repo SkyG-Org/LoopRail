@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -555,6 +556,133 @@ run = ["true"]
 		e := &engine.Engine{File: f, Runners: Runners(), Observer: st, Attention: answerWith(answer), RunDir: t.TempDir(), Output: &bytes.Buffer{}}
 		if code := e.Run(context.Background()); code != 1 || st.get("after").Status == engine.Passed {
 			t.Errorf("%+v: exit %d, after %+v", answer, code, st.get("after"))
+		}
+	}
+}
+
+// outputLog reads the output.log of the one run of step in the run folder
+// dir.
+func outputLog(t *testing.T, dir, step string) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "steps", step, "*", OutputLog))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("output.log of %s: %q, %v", step, files, err)
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestShellKeepsTheOutputOfEveryCommandInOutputLog(t *testing.T) {
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo one; echo err-one >&2", "echo two"]
+`, nil)
+	if r.code != 0 {
+		t.Fatalf("exit %d: %+v", r.code, r.st.get("a"))
+	}
+	want := "$ echo one; echo err-one >&2\none\nerr-one\n$ echo two\ntwo\n"
+	if got := outputLog(t, r.runDir, "a"); got != want {
+		t.Errorf("output.log holds %q, want %q", got, want)
+	}
+}
+
+func TestShellOutputLogHoldsTheWholeOutputOfAFailedCommandAndEveryRetry(t *testing.T) {
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+retries = 1
+run = ["echo fine", "seq 1 5000; exit 2"]
+`, nil)
+	if r.code != 1 {
+		t.Fatalf("exit %d", r.code)
+	}
+	var seq strings.Builder
+	for i := 1; i <= 5000; i++ {
+		fmt.Fprintf(&seq, "%d\n", i)
+	}
+	want := "looprail: attempt 1 of 2\n$ echo fine\nfine\n$ seq 1 5000; exit 2\n" + seq.String() +
+		"looprail: attempt 2 of 2\n$ echo fine\nfine\n$ seq 1 5000; exit 2\n" + seq.String()
+	if got := outputLog(t, r.runDir, "a"); got != want {
+		t.Errorf("output.log holds %d bytes, want %d", len(got), len(want))
+	}
+	var out strings.Builder
+	for _, rec := range shellRecords(t, r.runDir, "a~1") {
+		if rec.Kind == logs.KindOutput {
+			out.WriteString(rec.Text)
+		}
+	}
+	if out.String() != seq.String()+seq.String() {
+		t.Errorf("the output records hold %d bytes, want %d", out.Len(), 2*seq.Len())
+	}
+	if got := r.st.get("a").Error; !strings.Contains(got, "\n5000\nlog: ") {
+		t.Errorf("error %q", got[max(0, len(got)-200):])
+	}
+}
+
+func TestShellOutputLogGrowsWhileACommandRuns(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "gate")
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n[inputs.static]\n"+`
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo first; while [ ! -f `+gate+` ]; do sleep 0.02; done; echo last"]
+`), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runDir := t.TempDir()
+	var out bytes.Buffer
+	e := &engine.Engine{File: f, Runners: Runners(), Observer: &states{}, RunDir: runDir, Output: &out}
+	done := make(chan int)
+	go func() { done <- e.Run(context.Background()) }()
+	var seen string
+	for range 500 {
+		files, _ := filepath.Glob(filepath.Join(runDir, "steps", "a", "*", OutputLog))
+		if len(files) == 1 {
+			b, _ := os.ReadFile(files[0])
+			if seen = string(b); strings.Contains(seen, "first\n") {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := os.WriteFile(gate, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d\n%s", code, out.String())
+	}
+	if want := "first\n"; !strings.HasSuffix(seen, want) {
+		t.Errorf("before the command ended, output.log held %q", seen)
+	}
+	if got := outputLog(t, runDir, "a"); !strings.HasSuffix(got, "first\nlast\n") {
+		t.Errorf("output.log holds %q", got)
+	}
+}
+
+func TestShellOutputLogHidesSecrets(t *testing.T) {
+	const secret = "s3cr3t-token-value"
+	t.Setenv("LOOPRAIL_TEST_TOKEN", secret)
+	t.Setenv(MCPServersEnv, `[{"name":"srv","command":"srv-mcp","env":["LOOPRAIL_TEST_TOKEN"]}]`)
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["printf 'token %s, ' \"$LOOPRAIL_TEST_TOKEN\"; sleep 0.1; echo \"again $LOOPRAIL_TEST_TOKEN\"; exit 3"]
+`, nil)
+	got := outputLog(t, r.runDir, "a")
+	if strings.Contains(got, secret) || !strings.Contains(got, "token [env.LOOPRAIL_TEST_TOKEN], again [env.LOOPRAIL_TEST_TOKEN]\n") {
+		t.Errorf("output.log holds %q", got)
+	}
+	for _, rec := range shellRecords(t, r.runDir, "a~1") {
+		if strings.Contains(rec.Text, secret) || strings.Contains(string(rec.Data), secret) {
+			t.Errorf("record %+v holds the secret", rec)
 		}
 	}
 }
