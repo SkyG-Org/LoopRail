@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -161,12 +162,12 @@ func (m model) View() string {
 // askLines is the prompt's question, wrapped to the window, and the input
 // line. The prompt's last line labels the input; a long one goes above it.
 func (m model) askLines() []string {
-	paint := painter(m.color)
+	paint := term.Painter(m.color)
 	lines := strings.Split(strings.TrimRight(m.prompt, " "), "\n")
 	label := lines[len(lines)-1]
 	out := []string{""}
 	for _, l := range lines[:len(lines)-1] {
-		for _, w := range wrap(l, m.width) {
+		for _, w := range term.Wrap(l, m.width) {
 			if !strings.Contains(w, "\x1b") {
 				w = paint(yellow+bold, w)
 			}
@@ -176,7 +177,7 @@ func (m model) askLines() []string {
 	in := m.input
 	in.Prompt = label + " "
 	if m.width > 0 && len([]rune(label)) > m.width/2 {
-		out = append(out, wrap(label, m.width)...)
+		out = append(out, term.Wrap(label, m.width)...)
 		in.Prompt = "> "
 	}
 	return append(out, in.View())

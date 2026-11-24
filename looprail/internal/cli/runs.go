@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -127,7 +127,7 @@ const (
 // is set.
 func useColor(w io.Writer) bool {
 	f, ok := w.(*os.File)
-	return ok && os.Getenv("NO_COLOR") == "" && tui.IsTerminal(f)
+	return ok && os.Getenv("NO_COLOR") == "" && term.IsTerminal(f)
 }
 
 func stateColor(state string) string {
