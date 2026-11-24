@@ -21,6 +21,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
@@ -357,7 +358,7 @@ func matchList(found []catalog.Match) string {
 func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
 	in, inOK := stdin.(*os.File)
 	out, outOK := stdout.(*os.File)
-	if !inOK || !outOK || !tui.IsTerminal(in) || !tui.IsTerminal(out) {
+	if !inOK || !outOK || !term.IsTerminal(in) || !term.IsTerminal(out) {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintln(stderr, "looprail: stdin and stdout are not a terminal; pass --std to run with JSON events instead")
 		return 2
@@ -726,7 +727,7 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 	}
 	if *watch {
 		f, ok := stdout.(*os.File)
-		w := &watcher{dir: found, out: stdout, live: ok && tui.IsTerminal(f), poll: poll}
+		w := &watcher{dir: found, out: stdout, live: ok && term.IsTerminal(f), poll: poll}
 		return w.run(ctx)
 	}
 	st, err := rundir.Read(found)

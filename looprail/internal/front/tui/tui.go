@@ -15,10 +15,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -28,7 +28,16 @@ import (
 const (
 	clear     = "\x1b[H\x1b[2J"
 	noteLines = 4
-	lineWidth = 160
+)
+
+// The ANSI codes the screen paints with.
+const (
+	bold   = term.Bold
+	dim    = term.Dim
+	red    = term.Red
+	green  = term.Green
+	yellow = term.Yellow
+	cyan   = term.Cyan
 )
 
 var errClosed = errors.New("the terminal closed its input")
@@ -95,7 +104,7 @@ func New(in io.Reader, out io.Writer, title, version string) *TUI {
 	}
 	inF, inOK := in.(*os.File)
 	outF, outOK := out.(*os.File)
-	if inOK && outOK && IsTerminal(inF) && IsTerminal(outF) {
+	if inOK && outOK && term.IsTerminal(inF) && term.IsTerminal(outF) {
 		t.color, t.drawn = os.Getenv("NO_COLOR") == "", true
 		t.prog = tea.NewProgram(newModel(t.color), tea.WithInput(inF), tea.WithOutput(outF), tea.WithAltScreen(), tea.WithoutSignalHandler())
 		t.readKey = func() (string, error) { return readKey(inF, outF) }
@@ -109,12 +118,6 @@ func New(in io.Reader, out io.Writer, title, version string) *TUI {
 	go t.read(in)
 	go t.tick()
 	return t
-}
-
-// IsTerminal says whether f is a terminal.
-func IsTerminal(f *os.File) bool {
-	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
 func (t *TUI) read(in io.Reader) {
@@ -347,7 +350,7 @@ func find(inputs []spec.Input, name string) (spec.Input, bool) {
 // field asks for one input until its text converts and fits its bounds.
 // An empty line takes the default, when there is one.
 func (t *TUI) field(ctx context.Context, in spec.Input) (any, error) {
-	prompt := fmt.Sprintf("%s (%s): ", in.Name, Describe(in.Decl))
+	prompt := fmt.Sprintf("%s (%s): ", in.Name, term.Describe(in.Decl))
 	if in.Description != "" {
 		prompt = in.Description + "\n" + prompt
 	}
@@ -365,31 +368,6 @@ func (t *TUI) field(ctx context.Context, in spec.Input) (any, error) {
 		}
 		t.printf("%s: %v\n", in.Name, err)
 	}
-}
-
-// Describe says an input's type and bounds, as the form shows them.
-func Describe(d spec.Decl) string {
-	parts := []string{d.Type}
-	if d.Type == "enum" {
-		parts[0] = "one of " + strings.Join(d.Values, ", ")
-	}
-	bound := func(name string, v any) { parts = append(parts, fmt.Sprintf("%s %v", name, v)) }
-	if d.MinLength != nil {
-		bound("min_length", *d.MinLength)
-	}
-	if d.MaxLength != nil {
-		bound("max_length", *d.MaxLength)
-	}
-	if d.Min != nil {
-		bound("min", *d.Min)
-	}
-	if d.Max != nil {
-		bound("max", *d.Max)
-	}
-	if d.Default != nil {
-		bound("default", d.Default)
-	}
-	return strings.Join(parts, ", ")
 }
 
 // Ask shows the question at the prompt and returns the line typed. Questions
@@ -463,7 +441,7 @@ func (t *TUI) questionPrompt(name string, q engine.Question) promptMsg {
 		if q.Failure.SessionError != "" {
 			prompt += q.Failure.SessionError + "\n"
 		}
-		for _, l := range OperatorLines(response) {
+		for _, l := range term.OperatorLines(response) {
 			prompt += l + "\n"
 		}
 	}
@@ -533,7 +511,7 @@ func (t *TUI) Resume(ctx context.Context, cp flow.CheckpointInfo) (bool, error) 
 // Proceed asks whether to continue from a checkpoint although what it was
 // saved from changed.
 func (t *TUI) Proceed(ctx context.Context, dir, why string) (bool, error) {
-	paint := painter(t.color)
+	paint := term.Painter(t.color)
 	prompt := fmt.Sprintf("%s\n%s\nProceed anyway? Finished steps are not run again, even if they changed. [y/N]: ",
 		paint(yellow+bold, "Cannot continue cleanly from the checkpoint in "+dir+":"), paint(yellow, why))
 	for {
@@ -648,7 +626,7 @@ func (s snapshot) titleLine(width int, paint func(code, text string) string) str
 	tokens := tokensNote(s.steps) + changesNote(s.changes)
 	head := "looprail  "
 	line := paint(bold, "looprail") + "  "
-	if title := strings.Join(strings.Fields(clean(s.op.title)), " "); title != "" {
+	if title := strings.Join(strings.Fields(term.Clean(s.op.title)), " "); title != "" {
 		head += title + "  "
 		line += paint(bold, title) + "  "
 	}
@@ -670,25 +648,25 @@ func (t *TUI) frame(width int, color bool) (top, bottom []string) {
 // frame is the whole screen as lines, fitted to width columns when width is
 // above 0: top is the step list, bottom what goes under it.
 func (s snapshot) frame(width int, color bool) (top, bottom []string) {
-	paint := painter(color)
+	paint := term.Painter(color)
 	top = append(top, s.titleLine(width, paint), "")
 	if len(s.steps) > 0 {
-		top = append(top, renderTable(s.steps, time.Now(), tableOpts{color: color, width: width, notes: s.op.notes})...)
+		top = append(top, term.RenderTable(s.steps, time.Now(), term.TableOpts{Color: color, Width: width, Notes: s.op.notes})...)
 	}
 	for _, c := range s.children {
 		top = append(top, "    "+eventLine(c))
 		if note := s.op.notes[c.Step]; note != "" {
-			top = append(top, noteLine(note, width, paint))
+			top = append(top, term.NoteLine(note, width, paint))
 		}
 	}
 	if s.op.note != "" {
-		top = append(top, paint(cyan, fit("  operator: "+noteText(s.op.note), width)))
+		top = append(top, paint(cyan, term.Fit("  operator: "+term.NoteText(s.op.note), width)))
 	}
 	for _, e := range stepErrors(s.steps) {
-		top = append(top, paint(red, fit("  ! "+e, width)))
+		top = append(top, paint(red, term.Fit("  ! "+e, width)))
 	}
 	if s.op.failed != "" {
-		top = append(top, paint(red, fit("  ! the operator failed: "+cut(s.op.failed), width)))
+		top = append(top, paint(red, term.Fit("  ! the operator failed: "+term.Cut(s.op.failed), width)))
 	}
 	if len(s.waiting) > 1 {
 		bottom = append(bottom, "", paint(yellow, "Waiting for an answer: "+strings.Join(s.waiting, ", ")))
@@ -696,7 +674,7 @@ func (s snapshot) frame(width int, color bool) (top, bottom []string) {
 	if len(s.notes) > 0 {
 		bottom = append(bottom, "")
 		for _, n := range s.notes {
-			bottom = append(bottom, wrap(n, width)...)
+			bottom = append(bottom, term.Wrap(n, width)...)
 		}
 	}
 	bottom = append(bottom, s.op.render(width, paint)...)
@@ -706,85 +684,20 @@ func (s snapshot) frame(width int, color bool) (top, bottom []string) {
 	return top, bottom
 }
 
-var marks = map[string]string{
-	engine.Pending: "  ", engine.Running: "..", engine.Passed: "ok",
-	engine.Failed: "!!", engine.Skipped: "--",
-}
-
-// StepLine is one row of the step list: status, name, loops, and whether a
-// gate accepted or a harness was limited.
-func StepLine(s engine.StepState) string {
-	line := fmt.Sprintf("  %-2s %-8s %s", marks[s.Status], s.Status, stepLabel(s))
-	if s.Error != "" && s.Status == engine.Failed {
-		line += ": " + cut(s.Error)
-	}
-	return line
-}
-
-// stepLabel is a step's name with its loop, items, accepted, limited and
-// failover notes, without the error of a failed step.
-func stepLabel(s engine.StepState) string {
-	line := s.Name
-	if s.Loops > 1 {
-		line += fmt.Sprintf("  loop %d", s.Loops)
-	}
-	if len(s.Items) > 0 {
-		done := 0
-		for _, it := range s.Items {
-			if it.Status == engine.Passed || it.Status == engine.Skipped {
-				done++
-			}
-		}
-		line += fmt.Sprintf("  %d/%d items", done, len(s.Items))
-	}
-	if s.Accepted {
-		line += "  accepted"
-	}
-	if s.Outcome == engine.Limited || s.Outcome == engine.Rejected {
-		line += "  " + s.Outcome
-	}
-	if s.Failover != "" {
-		line += "  failover " + s.Failover
-	}
-	return line
-}
-
 // stepErrors lists the failed steps' errors, one line each, to show under
 // the table where they cannot stretch its columns.
 func stepErrors(steps []engine.StepState) []string {
 	var out []string
 	for _, s := range steps {
 		if s.Error != "" && s.Status == engine.Failed {
-			out = append(out, s.Name+": "+cut(s.Error))
+			out = append(out, s.Name+": "+term.Cut(s.Error))
 		}
 	}
 	return out
 }
 
 func eventLine(ev engine.Event) string {
-	return StepLine(engine.StepState{Name: ev.Step, Status: ev.Status, Loops: ev.Loops, Accepted: ev.Accepted, Outcome: ev.Outcome, Error: ev.Error})
-}
-
-func cut(s string) string {
-	s = clean(s)
-	if len(s) > lineWidth {
-		return s[:lineWidth] + "..."
-	}
-	return s
-}
-
-// clean turns tabs and newlines into spaces and drops other control
-// characters, so s stays on one line.
-func clean(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\t' || r == '\n' {
-			return ' '
-		}
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, s)
+	return term.StepLine(engine.StepState{Name: ev.Step, Status: ev.Status, Loops: ev.Loops, Accepted: ev.Accepted, Outcome: ev.Outcome, Error: ev.Error})
 }
 
 // Write keeps the last lines that commands and harnesses wrote, shown in the
@@ -798,7 +711,7 @@ func (t *TUI) Write(p []byte) (int, error) {
 	t.partial = parts[len(parts)-1]
 	for _, l := range parts[:len(parts)-1] {
 		if l = strings.TrimRight(l, "\r"); l != "" {
-			t.tail = append(t.tail, cut(l))
+			t.tail = append(t.tail, term.Cut(l))
 		}
 	}
 	t.tail = keep(t.tail)
