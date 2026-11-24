@@ -1,6 +1,7 @@
 # Tasks worked on at once, each in its own worktree, then merged in order into one branch.
 use shared.nu *
 use worktree.nu [add-worktree worktrees-at]
+use scope.nu [paths-overlap generated-file]
 
 # Commands for tasks worked on at once and merged into one branch.
 export def "main parallel" [] { help main parallel }
@@ -13,10 +14,12 @@ def first-line [text: string] {
   $text | lines | where {|l| $l | str trim | is-not-empty } | first | str replace --regex '^#+\s*' '' | str trim | str substring 0..71
 }
 
-# TASKS, a JSON list of {"task", "category", "id"?}, as the items the
-# parallel-implement steps take: each with its own branch BRANCH--<id> from
-# BRANCH, and its worktree under ROOT. A task with no id gets its place in the
-# list, from 1.
+# TASKS, a JSON list of {"task", "category", "id"?, "files"?}, as the items
+# the parallel-implement steps take: each with its own branch BRANCH--<id>
+# from BRANCH, and its worktree under ROOT. A task with no id gets its place in
+# the list, from 1. A task with files, the paths it owns (a folder ending in
+# / for every file in it), has them listed after its text, with the files the
+# other tasks own, which it is not to change.
 export def parse-tasks [tasks: string, branch: string, root: string] {
   let parsed = try { $tasks | from json } catch {|e|
     error make --unspanned { msg: $"tasks is not valid JSON: ($e.msg)" }
@@ -38,10 +41,14 @@ export def parse-tasks [tasks: string, branch: string, root: string] {
     if $category not-in $categories {
       error make --unspanned { msg: $"($where) has the category \"($category)\"; use one of ($categories | str join ', ')" }
     }
+    let files = $t.item | get --optional files | default []
+    if ($files | describe) !~ '^list' or ($files | any {|f| ($f | describe) != "string" or ($f | str trim | is-empty) }) {
+      error make --unspanned { msg: $"($where) has files that are not a list of paths" }
+    }
     let id = sanitize-branch ($t.item | get --optional id | default ($t.index + 1) | into string)
     let task_branch = $"($branch)--($id)"
     {
-      id: $id, title: (first-line $text), task: $text, category: $category
+      id: $id, title: (first-line $text), task: $text, category: $category, files: $files
       branch: $task_branch, base: $branch, worktrees_root: $root
       worktree: ($root | path join (sanitize-branch $task_branch))
     }
@@ -50,12 +57,31 @@ export def parse-tasks [tasks: string, branch: string, root: string] {
   if ($doubled | is-not-empty) {
     error make --unspanned { msg: $"Two tasks share the id ($doubled | str join ', '); give each its own." }
   }
-  $items
+  $items | each {|t| $t | update task (owned-text $t $items) }
+}
+
+const owns_heading = "## The files this task owns"
+
+# TASK's text, with the files it owns and those the other tasks of ITEMS own
+# after it, when it has files.
+def owned-text [task: record, items: list] {
+  if ($task.files | is-empty) { return $task.task }
+  let others = $items | where {|o| $o.id != $task.id } | each {|o| $o.files | each {|f| $"- `($f)` \(task ($o.id)\)" } } | flatten
+  let owns = [$owns_heading ($task.files | each {|f| $"- `($f)`" } | str join "\n")]
+  let rest = if ($others | is-empty) { [] } else {
+    ["## The files the other tasks own" "Other tasks change these files at the same time. Do not change them; if you must, change as little as you can and say why in your summary." ($others | str join "\n")]
+  }
+  [$task.task ...$owns ...$rest] | str join "\n\n"
+}
+
+# TASK's text as it was given, without the files parse-tasks listed after it.
+def given-text [task: record] {
+  $task.task | split row $"\n\n($owns_heading)\n" | first
 }
 
 # The task the branch implements once every task in ITEMS is merged into it.
 def branch-task [items: list] {
-  let parts = $items | each {|t| $"## Task ($t.id)\n\n($t.task)" }
+  let parts = $items | each {|t| $"## Task ($t.id)\n\n(given-text $t)" }
   ["This branch merges these tasks, each worked on at the same time on its own branch." ...$parts] | str join "\n\n"
 }
 
@@ -65,12 +91,12 @@ def branch-task [items: list] {
 # an earlier run made it. The tasks are saved, with their worktrees' real
 # absolute paths, to its .tmp/parallel/tasks.json for `parallel merge`. Prints
 # {"worktree": <BRANCH's worktree>, "items": [{"id", "title", "task",
-# "category", "branch", "base", "worktrees_root", "worktree"}], "checkout":
+# "category", "files", "branch", "base", "worktrees_root", "worktree"}], "checkout":
 # [{"worktree", "task"}]}: the tasks in the order they merge, and one item
 # with BRANCH's worktree and every task as one, for the looprail that checks
 # the branch once they are merged.
 export def "main parallel plan" [
-  tasks: string # a JSON list of {"task", "category": "easy" or "hard", "id"?}
+  tasks: string # a JSON list of {"task", "category": "easy" or "hard", "id"?, "files"?}
   branch: string # the branch every task merges into
   root: string = ".worktrees" # the folder the worktrees live in
 ] {
@@ -109,8 +135,50 @@ def commit-task [task: record] {
   print --stderr $"Committed task ($task.id): ($task.title)."
 }
 
+def task-name [task: record] { $"($task.id): ($task.title)" }
+
+# The merge that stops on a conflict: it appends {"task", "files"} to the run
+# state's conflicts, in a run, and prints merge's outputs.
 def conflict [task: record, files: list<string>] {
-  { conflicted: true, task: $"($task.id): ($task.title)", files: $files } | to json --raw
+  state-append conflicts [{ task: (task-name $task), files: $files }]
+  { conflicted: true, task: (task-name $task), files: $files } | to json --raw
+}
+
+# The files of CHANGED that no path of FILES covers, a folder covering every
+# file in it. A generated file is never a stray: no task may name one, and
+# looprail-dev gen rewrites it, so it is never merged by hand.
+export def stray-files [changed: list<string>, files: list<string>] {
+  $changed | where {|c| (generated-file $c) == null and not ($files | any {|f| paths-overlap $f $c }) }
+}
+
+# The files TASK's worktree changed against its base, committed or not, and
+# the ones it added that Git does not ignore. Empty when its worktree is gone.
+def task-changes [task: record] {
+  if not ($task.dir | path exists) { return [] }
+  let base = ^git -C $task.dir merge-base $task.base HEAD | complete
+  if $base.exit_code != 0 { return [] }
+  changed-files $task.dir ($base.stdout | str trim)
+}
+
+# Record the files each task changed that its files do not cover.
+#
+# Run in BRANCH's worktree, after the tasks are implemented and before they
+# merge. A task with files whose worktree changed a file, committed or not,
+# that none of them covers and that looprail-dev gen does not write, against
+# where its branch left BRANCH, is appended as {"task", "files"} to the run state's strays, in a run. Prints a
+# line saying which tasks strayed. Strays never fail it.
+export def "main parallel strays" [] {
+  let strays = load-tasks (root) | where {|t| ($t | get --optional files | default []) | is-not-empty } | each {|t|
+    let files = stray-files (task-changes $t) $t.files
+    if ($files | is-not-empty) { { task: (task-name $t), files: $files } }
+  } | compact
+  state-append strays $strays
+  if ($strays | is-empty) {
+    "No task changed a file outside its files."
+  } else {
+    let named = $strays | each {|s| $"($s.task) with ($s.files | length) files" } | str join "; "
+    $"Tasks that changed files outside their files: ($named)."
+  }
 }
 
 # Commit each task's worktree and merge its branch, in order, into this branch.
@@ -118,7 +186,8 @@ def conflict [task: record, files: list<string>] {
 # Run in BRANCH's worktree. A merge left open with every conflict resolved is
 # committed first. Each task's worktree is committed with the task's first line
 # when anything changed in it, and its branch merged with a merge commit unless
-# it is merged already. A merge that conflicts is left open and stops the rest.
+# it is merged already. A merge that conflicts is left open and stops the rest,
+# and is appended as {"task", "files"} to the run state's conflicts, in a run.
 # Prints {"conflicted": <bool>, "task": <the task whose merge conflicted, or
 # empty>, "files": [<its conflicted files>]}.
 export def "main parallel merge" [] {

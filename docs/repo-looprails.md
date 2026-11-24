@@ -81,18 +81,20 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 
 `parallel-implement.toml`:
 
-1. Takes `tasks` as a JSON list of `{"task", "category", "id"?}`, and makes `branch`'s worktree from origin/main unless it exists.
-2. Gives each task the branch `<branch>--<id>` from `branch`. It runs `implement.toml` with the Opus 5.5 coder for `hard` tasks and the Sonnet 5.5 coder for `easy` ones.
-3. Commits each task's worktree and merges its branch into `branch` in the list's order. A conflict goes to an Opus 5.5 merge-resolve agent.
-4. Removes the task worktrees and branches once all are merged.
-5. Runs `verify.toml` on `branch`, so the merges and the resolver's changes get the auto-fixes, every check and the tests, and a coder fixes what fails. Commits what that changed.
+1. Takes `tasks` as a JSON list of `{"task", "category", "id"?, "files"?}`, and makes `branch`'s worktree from origin/main unless it exists.
+2. Gives each task the branch `<branch>--<id>` from `branch`. It runs `implement.toml` with the Opus 5.5 coder for `hard` tasks and the Sonnet 5.5 coder for `easy` ones. A task with `files` has them listed after its text, as the files it owns, with the files the other tasks own, which it is not to change.
+3. `find-strays` records in the run state's `strays`, as `{task, files}`, the files each task with `files` changed outside them, committed or not, leaving out the generated files `looprail-dev gen` writes. Strays never fail the run.
+4. Commits each task's worktree and merges its branch into `branch` in the list's order. A conflict is recorded in the run state's `conflicts`, as `{task, files}`, and goes to an Opus 5.5 merge-resolve agent, whose brief shows both lists.
+5. Removes the task worktrees and branches once all are merged.
+6. Runs `verify.toml` on `branch`, so the merges and the resolver's changes get the auto-fixes, every check and the tests, and a coder fixes what fails. Commits what that changed.
    With `push_remote`, it then pushes the branch.
+7. Hands back `strays` and `conflicts`, from the run state. The state is the run's own: no task's coder reads it, so it records what happened rather than showing the coders each other's work.
 
 `wave-implement.toml`:
 
 1. Takes `task` as plain text, `base`, the branch on origin to start from (origin/main by default), and `worktrees_root`. A looprail that runs it may also give `branch`, `push_remote` and `land`.
-2. Has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`. The planner works in `scope/` in this run's folder, so two runs at once each build their own plan.
-3. Merges each wave into `branch`, by default `feature/<the plan's title>`, made from `base`, before the next wave starts from it.
+2. Has `plan-waves.toml`'s planner give each task a category, `easy` or `hard`. The planner works in `scope/` in this run's folder, so two runs at once each build their own plan. It keeps the waves few and the tasks of a wave about the same size, gives each task one code area, a folder, and leaves the shared docs to one docs task in the last wave. `looprail-dev scope print` sends back a plan that names a generated file, and warns of a task with more than three times the median number of files of its wave.
+3. Merges each wave into `branch`, by default `feature/<the plan's title>`, made from `base`, before the next wave starts from it. Each task's coder gets the task's `files` and those of the other tasks of its wave. `overlaps` appends each wave's `strays` and `conflicts`, tagged with the wave's number, to this run's state, and the run hands both back. Which waves are merged stays in the worktree's `.tmp/wave-implement/done.json`, so a fresh run on the branch goes on from there.
 4. Sends the review's must_fix findings to `implement.toml` at most twice, then asks a person. Its `task init` takes them over as feedback, and its rounds run the auto-fixes, every check and the tests on the fix.
 5. Runs `merge-main.toml`, then merges the branch into main with a merge commit and pushes main, with no pull request. Then it removes the worktree and branch.
    With `land` false, it stops after `merge-main.toml` and leaves the branch and worktree to the looprail that runs it.

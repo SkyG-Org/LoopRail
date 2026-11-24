@@ -189,6 +189,10 @@ export extern "looprail-dev wave next" [
   root?: path
   push_remote?: bool
 ]
+export extern "looprail-dev wave overlaps" [
+  wave: int
+  ...entries: string
+]
 export extern "looprail-dev wave finish" [
   worktree: path
   wave: int
@@ -199,6 +203,7 @@ export extern "looprail-dev parallel plan" [
   branch: string
   root?: path
 ]
+export extern "looprail-dev parallel strays" []
 export extern "looprail-dev parallel merge" []
 export extern "looprail-dev parallel merged" []
 export extern "looprail-dev parallel cleanup" []
