@@ -96,7 +96,7 @@ func TestEveryEventAndFieldIsConsumedOrIgnored(t *testing.T) {
 
 func TestTheManifestHoldsEveryEventAndItsFields(t *testing.T) {
 	names := manifest(t)
-	for _, want := range []string{"step", "step.tokens.in", "question.failure.operator.fix.commands", "done.exit", "live.text"} {
+	for _, want := range []string{"step", "step.tokens.in", "question.failure.operator.fix.commands", "done.exit", "step.output_log"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("the manifest has no %s", want)
 		}
@@ -109,15 +109,15 @@ func TestTheManifestHoldsEveryEventAndItsFields(t *testing.T) {
 }
 
 func TestCoverageNamesWhatNoConsumerReads(t *testing.T) {
-	names := []string{"live", "live.step", "live.text", "step", "step.tokens", "step.tokens.in", "step.tokens.out"}
+	names := []string{"trail", "trail.step", "trail.text", "step", "step.tokens", "step.tokens.in", "step.tokens.out"}
 	consumers := []Consumer{
-		{Name: "page", Consumes: []string{"step", "step.tokens", "step.tokens.in"}, Ignores: map[string]string{"live": "it shows no trail"}},
-		{Name: "tui", Consumes: []string{"live.nope"}, Ignores: map[string]string{"step.gone": ""}},
+		{Name: "page", Consumes: []string{"step", "step.tokens", "step.tokens.in"}, Ignores: map[string]string{"trail": "it shows no trail"}},
+		{Name: "tui", Consumes: []string{"trail.nope"}, Ignores: map[string]string{"step.gone": ""}},
 	}
 	if got := uncovered(names, consumers); !slices.Equal(got, []string{"step.tokens.out"}) {
 		t.Errorf("uncovered %q", got)
 	}
-	want := []string{"tui consumes live.nope, which is no event or field", "tui ignores step.gone with no reason", "tui ignores step.gone, which is no event or field"}
+	want := []string{"tui consumes trail.nope, which is no event or field", "tui ignores step.gone with no reason", "tui ignores step.gone, which is no event or field"}
 	if got := declarationProblems(names, consumers); !slices.Equal(got, want) {
 		t.Errorf("problems %q, want %q", got, want)
 	}

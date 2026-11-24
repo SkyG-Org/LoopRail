@@ -91,38 +91,101 @@ func TestAStepListedRunningStillSendsItsNextLoopAndTokens(t *testing.T) {
 	}
 }
 
-func TestLiveEventsCarryCompleteThoughtLinesAndToolCalls(t *testing.T) {
+// A run of a thousand tool calls, with thinking and output between them,
+// sends no line but its step events, and they count the calls.
+func TestToolCallsSendNoLineAndCountOnTheStepEvents(t *testing.T) {
 	out := &lineLog{}
 	s := New(strings.NewReader(""), out)
-	s.Live("code", nil, engine.LiveThought, "Look at the\nfile, then ed")
-	s.Live("code", nil, engine.LiveTool, "Read main.go")
-	s.Live("code", nil, engine.LiveLog, "shell output is not sent")
-	s.Live("code", nil, engine.LiveThought, "it it")
+	item := 1
+	s.Changed(engine.Event{Step: "code", Kind: "agent", Status: engine.Running, Loops: 1, Log: "logs/0001/code~1"}, nil)
+	for i := range 1000 {
+		s.Live("code", nil, engine.LiveThought, "thinking\n")
+		s.Live("code", nil, engine.LiveTool, fmt.Sprintf("call: Read f%d.go", i))
+		s.Live("code", nil, engine.LiveTool, fmt.Sprintf("done: Read f%d.go", i))
+		s.Live("code", nil, engine.LiveLog, "a line of output")
+	}
+	s.Live("each", &item, engine.LiveTool, "call: Read a.go")
+	s.Changed(engine.Event{Step: "code", Kind: "agent", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 5}, Log: "logs/0001/code~1"}, nil)
+	s.Changed(engine.Event{Step: "each", Kind: "agent", Status: engine.Passed, Item: &item, Loops: 1}, nil)
+	s.Changed(engine.Event{Step: "each", Kind: "agent", Status: engine.Passed, Loops: 1}, nil)
 	s.Done(0, "passed")
 
 	out.mu.Lock()
 	defer out.mu.Unlock()
-	want := []string{
-		`{"event":"live","step":"code","kind":"thought","text":"Look at the"}`,
-		`{"event":"live","step":"code","kind":"tool","text":"Read main.go"}`,
-		`{"event":"live","step":"code","kind":"thought","text":"file, then edit it"}`,
-		`{"event":"done","exit":0,"end":"passed"}`,
+	var got []string
+	for _, line := range out.lines {
+		if strings.Contains(line, `"event":"live"`) {
+			t.Fatalf("a live line: %s", line)
+		}
+		var ev struct {
+			Event, Step, Log string
+			Tools            int
+		}
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s %s %d %s", ev.Event, ev.Step, ev.Tools, ev.Log))
 	}
-	if !slices.Equal(out.lines, want) {
-		t.Errorf("lines\n%s\nwant\n%s", strings.Join(out.lines, "\n"), strings.Join(want, "\n"))
+	want := []string{"step code 0 logs/0001/code~1", "step code 1000 logs/0001/code~1", "step each 1 ", "step each 1 ", "done  0 "}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines %q, want %q", got, want)
 	}
 }
 
-func TestLiveFlushesUnfinishedThoughtWhenStepEnds(t *testing.T) {
+// A step that ended carries its outputs, a for_each step its entries, and
+// an item its own outputs and its label; one that runs carries none.
+func TestAStepEventCarriesOutputsLabelsAndTheNote(t *testing.T) {
 	out := &lineLog{}
 	s := New(strings.NewReader(""), out)
-	s.Live("code", nil, engine.LiveThought, "still thinking")
-	s.Changed(engine.Event{Step: "code", Status: "passed"}, nil)
+	zero, one := 0, 1
+	steps := []engine.StepState{
+		{Name: "plan", Kind: "agent", Status: engine.Passed, Loops: 1, Outputs: map[string]any{"verdict": "pass"}},
+		{Name: "each", Kind: "shell", Status: engine.Running, Loops: 1, Each: []any{map[string]any{"name": "a"}, strings.Repeat("x", 400)},
+			Items: []engine.ItemState{{Index: 0, Status: engine.Passed, Outputs: map[string]any{"out": "done-a"}}}},
+	}
+	s.Changed(engine.Event{Step: "plan", Kind: "agent", Status: engine.Running, Loops: 1}, steps[:1])
+	s.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "plan", Text: " plan looks " + strings.Repeat("y", 400)})
+	s.Changed(engine.Event{Step: "plan", Kind: "agent", Status: engine.Passed, Loops: 1}, steps)
+	s.Changed(engine.Event{Step: "each", Kind: "shell", Status: engine.Passed, Loops: 1, Item: &zero}, steps)
+	s.Changed(engine.Event{Step: "each", Kind: "shell", Status: engine.Failed, Loops: 1, Item: &one}, steps)
+	ended := steps[1]
+	ended.Status, ended.Entries = engine.Passed, []any{map[string]any{"name": "a", "out": "done-a"}}
+	s.ChildChanged(engine.Event{Step: "each", Kind: "shell", Status: engine.Passed, Loops: 1}, &ended)
 
 	out.mu.Lock()
 	defer out.mu.Unlock()
-	if len(out.lines) == 0 || out.lines[0] != `{"event":"live","step":"code","kind":"thought","text":"still thinking"}` {
-		t.Errorf("lines %q", out.lines)
+	type step struct {
+		Step, Status, Label, Note string
+		Item                      *int
+		Outputs                   map[string]any
+	}
+	var got []step
+	for _, line := range out.lines {
+		var ev step
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(line, `"event":"operator"`) {
+			got = append(got, ev)
+		}
+	}
+	if len(got) != 5 {
+		t.Fatalf("lines %q", out.lines)
+	}
+	if got[0].Outputs != nil || got[0].Note != "" {
+		t.Errorf("a running step carries %+v", got[0])
+	}
+	if got[1].Outputs["verdict"] != "pass" || len([]rune(got[1].Note)) != 301 || !strings.HasPrefix(got[1].Note, "plan looks y") {
+		t.Errorf("the passed step carries %+v", got[1])
+	}
+	if got[2].Outputs["out"] != "done-a" || got[2].Label != `{"name":"a"}` || got[2].Note != "" {
+		t.Errorf("item 0 carries %+v", got[2])
+	}
+	if got[3].Outputs != nil || len([]rune(got[3].Label)) != 301 || !strings.HasSuffix(got[3].Label, "…") {
+		t.Errorf("item 1 carries %+v", got[3])
+	}
+	if entries, ok := got[4].Outputs["entries"].([]any); !ok || len(entries) != 1 || got[4].Label != "" {
+		t.Errorf("the for_each step carries %+v", got[4])
 	}
 }
 
@@ -138,7 +201,7 @@ func TestAStepEventIsTheEnginesStepEvent(t *testing.T) {
 				Started: &at, Finished: &at, Model: "m", Brief: "b", Input: "i", Output: "o", Tokens: &engine.Tokens{In: 1, Out: 2, Context: 3},
 				Changes: &engine.Changes{Added: 1, Removed: 2, FilesEdited: 3, FilesRead: 4}, Run: &engine.Changes{Added: 5, FilesRead: 6},
 				Files:   &engine.Files{Read: []string{"a"}, ReadDropped: 1, Edited: []string{"b"}, EditedDropped: 2, Commands: []string{"c"}, CommandsDropped: 3},
-				Waiting: "w", Retry: 1, Feedback: "f", Session: "s"},
+				Waiting: "w", Retry: 1, Feedback: "f", Session: "s", Log: "logs/0001/c~2~3", OutputLog: "steps/c/2/items/3/output.log"},
 		} {
 			want, err := json.Marshal(ev)
 			if err != nil {

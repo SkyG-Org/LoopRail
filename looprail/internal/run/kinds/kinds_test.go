@@ -686,3 +686,65 @@ run = ["printf 'token %s, ' \"$LOOPRAIL_TEST_TOKEN\"; sleep 0.1; echo \"again $L
 		}
 	}
 }
+
+// Every event of a shell step that ran, and of each of its for_each items,
+// names the folder of its log records and its output.log, relative to the
+// run folder, and they hold what the step and each item did.
+func TestAStepEventNamesTheLogAndTheOutputLogOfItsRun(t *testing.T) {
+	r := runLooprail(t, `
+[[step.list]]
+kind = "shell"
+description = "Lists."
+run = ["echo listing; echo '{\"items\": [{\"name\": \"a\"}, {\"name\": \"b\"}]}' > \"$LOOPRAIL_OUTPUTS\""]
+
+[step.list.outputs]
+items = { type = "list", description = "The items.", items = { name = { type = "string" } } }
+
+[[step.each]]
+kind = "shell"
+description = "Runs each."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+run = ["echo item {{ each.name }}"]
+`, nil)
+	if r.code != 0 {
+		t.Fatalf("exit %d: %+v", r.code, r.st.get("each"))
+	}
+	r.st.mu.Lock()
+	evs := slices.Clone(r.st.events)
+	r.st.mu.Unlock()
+	want := map[string]string{"list": "listing\n", "each[0]": "item a\n", "each[1]": "item b\n"}
+	seen := map[string]bool{}
+	for _, ev := range evs {
+		key := ev.Step
+		if ev.Item != nil {
+			key = fmt.Sprintf("%s[%d]", ev.Step, *ev.Item)
+		}
+		if ev.Step == "each" && ev.Item == nil {
+			if ev.Log != "" || ev.OutputLog != "" {
+				t.Errorf("the for_each step's own event names %q and %q", ev.Log, ev.OutputLog)
+			}
+			continue
+		}
+		if ev.Status == engine.Pending {
+			continue
+		}
+		seen[key] = true
+		if ev.Log == "" || filepath.IsAbs(ev.Log) || ev.OutputLog == "" || filepath.IsAbs(ev.OutputLog) {
+			t.Fatalf("%s %s: log %q, output_log %q", key, ev.Status, ev.Log, ev.OutputLog)
+		}
+		recs, err := filepath.Glob(filepath.Join(r.runDir, ev.Log, "*.jsonl"))
+		if err != nil || len(recs) == 0 {
+			t.Errorf("%s: %s holds no records: %v", key, ev.Log, err)
+		}
+		b, err := os.ReadFile(filepath.Join(r.runDir, ev.OutputLog))
+		if err != nil || !strings.HasSuffix(string(b), want[key]) {
+			t.Errorf("%s: %s holds %q, %v", key, ev.OutputLog, b, err)
+		}
+	}
+	for key := range want {
+		if !seen[key] {
+			t.Errorf("no event of %s that ran", key)
+		}
+	}
+}
