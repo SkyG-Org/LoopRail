@@ -119,6 +119,7 @@ type session struct {
 	stderr *lockedBuffer
 	seen   []map[string]any
 	limits []map[string]any
+	design []map[string]any
 }
 
 func start(t *testing.T, stdin io.Reader, args ...string) *session {
@@ -157,16 +158,20 @@ func startCtx(t *testing.T, ctx context.Context, stdin io.Reader, args ...string
 	return s
 }
 
-// next returns the next event that is not a limits event. Limits events
-// are kept in s.limits.
+// next returns the next event that is not a limits or design event. Limits
+// events are kept in s.limits, and the design event in s.design.
 func (s *session) next() map[string]any {
 	s.t.Helper()
 	for {
 		ev := s.raw()
-		if ev["event"] != "limits" {
+		switch ev["event"] {
+		case "limits":
+			s.limits = append(s.limits, ev)
+		case "design":
+			s.design = append(s.design, ev)
+		default:
 			return ev
 		}
-		s.limits = append(s.limits, ev)
 	}
 }
 
@@ -180,7 +185,7 @@ func (s *session) raw() map[string]any {
 		if ev["event"] == "NOT AN EVENT" {
 			s.t.Fatalf("stdout carried %q", ev["line"])
 		}
-		if ev["event"] != "limits" {
+		if ev["event"] != "limits" && ev["event"] != "design" {
 			s.seen = append(s.seen, ev)
 		}
 		return ev

@@ -38,7 +38,7 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	for _, m := range msgs {
 		got = append(got, m.Direction+" "+m.Name)
 	}
-	want := []string{"event run", "event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"}
+	want := []string{"event design", "event run", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event question", "event closed", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"}
 	if !slices.Equal(got, want) {
 		t.Errorf("order %q, want %q", got, want)
 	}
