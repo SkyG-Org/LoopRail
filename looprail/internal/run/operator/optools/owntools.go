@@ -42,7 +42,7 @@ func (s *Server) ownTools() []tool {
 		{"notes.write", typed(s.notesWrite),
 			"Append a note to operator/notes.md: one short paragraph on a step, or on the run when no step is named, and the issues seen. Status shows it on the step's line."},
 		{"notes.title", typed(s.notesTitle),
-			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky V2 trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it."},
+			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it."},
 		{"script.write", typed(s.scriptWrite),
 			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name. A script that is not valid is not saved: its problems come back with line and column."},
 		{"script.run", s.addScriptRun,

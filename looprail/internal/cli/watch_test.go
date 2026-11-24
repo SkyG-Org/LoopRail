@@ -276,9 +276,9 @@ func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
 	})
 	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
 	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Text: "The run goes on."})
-	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky V2 trail test"})
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
 	waitfor.WaitFor(t, "the run's note", func() bool { return strings.Contains(w.out.String(), "  run  operator: The run goes on.\n") })
-	waitfor.WaitFor(t, "the run's title", func() bool { return strings.Contains(w.out.String(), "  run  title: Fix flaky V2 trail test\n") })
+	waitfor.WaitFor(t, "the run's title", func() bool { return strings.Contains(w.out.String(), "  run  title: Fix flaky trail test\n") })
 	if err := rec.Finish(1, rundir.EndFailed); err != nil {
 		t.Fatal(err)
 	}

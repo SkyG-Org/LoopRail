@@ -68,7 +68,7 @@ func TestWebServesTheLivePage(t *testing.T) {
 	}
 	for _, want := range []string{"Served by looprail run --web", `id="runbar"`, "EventSource"} {
 		if !bytes.Contains(page, []byte(want)) {
-			t.Errorf("the V2 page has no %q", want)
+			t.Errorf("the page has no %q", want)
 		}
 	}
 }

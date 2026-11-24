@@ -703,7 +703,7 @@ func (f *titleFront) titles() []string {
 // the operator sets one again.
 func TestTheOperatorTitlesTheRunAndAResumeKeepsIt(t *testing.T) {
 	r := newOpRun(t)
-	const title = "Fix flaky V2 trail test"
+	const title = "Fix flaky trail test"
 	r.play(acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{
 		r.journal("notes_title", operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: title}}),
 		r.note("", "The run started."),
