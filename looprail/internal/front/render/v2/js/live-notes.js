@@ -260,8 +260,8 @@ document.addEventListener('DOMContentLoaded', function () {
     root.classList.toggle('ln-on', on);
     root.classList.toggle('ln-margin', next === 'margin');
     root.classList.toggle('ln-under', next === 'under');
-    var size = next + ' ' + cw + ' ' + nw + ' ' + cl, resized = size !== width;
-    if (resized) {
+    var size = next + ' ' + cw + ' ' + nw + ' ' + cl;
+    if (size !== width) {
       // A new column width draws the Line's rows anew, which scrolls it to
       // the top: the reader's place comes back once it is drawn.
       if (scroller.scrollTop) keep = { top: scroller.scrollTop, until: Date.now() + 1000 };
@@ -271,7 +271,6 @@ document.addEventListener('DOMContentLoaded', function () {
       width = size;
     }
     if (next !== mode) { mode = next; Array.prototype.forEach.call(root.querySelectorAll('.ln-note'), function (e) { delete e.dataset.sig; }); }
-    if (resized) line.fit();
     hang();
     place();
   }

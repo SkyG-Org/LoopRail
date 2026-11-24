@@ -307,6 +307,10 @@ func TestClaimsComeBackByAge(t *testing.T) {
 
 func TestABodyStaysUnderItsCap(t *testing.T) {
 	c := telemetrytest.On(t)
+	// The collector reads and parses a body near the cap before it answers,
+	// which takes longer than SendTimeout on a slow -race runner. It answers
+	// OK, so the send never hangs and a long bound costs nothing.
+	telemetrytest.SetSendTimeout(t, 30*time.Second)
 	now := time.Now()
 	var lines []string
 	for i := range telemetry.MaxQueueLines - 1 {
