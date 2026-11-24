@@ -303,11 +303,13 @@ var (
 )
 
 // Retry is a person's answer to run a failed step again: the failure it
-// answers, and what the person says about it.
+// answers, and what the person says about it. Limited marks a failure that
+// hit a usage limit, whose named agent tries its last limited row again.
 type Retry struct {
 	Error    string
 	Summary  string
 	Feedback string
+	Limited  bool
 }
 
 type Question struct {
@@ -479,6 +481,9 @@ type Task struct {
 	// Waiting sets what the unit waits for, as StepState.Waiting says it, or
 	// clears it with "". It may be nil.
 	Waiting func(string)
+	// LiveModel sets the harness and model the unit's session runs on, as
+	// StepState.Model says it, once the session is live. It may be nil.
+	LiveModel func(string)
 	// Retry is set when a person answered the step's failure with retry.
 	Retry *Retry
 	// SummaryWait is how long an agent step that fails may take, in its own

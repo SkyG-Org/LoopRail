@@ -35,6 +35,7 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | File | Holds |
 | ---- | ----- |
 | `prompt.md`, `reply.md` | What the agent was sent and what it answered. |
+| `reply-limited-<n>.md` | The reply of a turn that hit a usage limit, kept when the agent switched to its next llm row. |
 | `usage.json` | The tokens it spent. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
 
