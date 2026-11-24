@@ -263,7 +263,7 @@ var fields = map[string]field{
 		Rules: []string{durationRule},
 	},
 	"step.retries": {
-		Desc:   "How many more times a shell, shell-gate or api step runs when an attempt fails, before the step fails: each attempt runs all of `run` again, or sends the request again. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. These retries happen inside one run of the step, so they count toward neither `loops`, `max_loops` nor `max_retries`. See [Timeouts and retries](#timeouts-and-retries).",
+		Desc:   "How many more times a shell, shell-gate or api step runs when an attempt fails, before the step fails: each attempt runs all of `run` again, or sends the request again. From 0 to 100. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. These retries happen inside one run of the step, so they count toward neither `loops`, `max_loops` nor `max_retries`. See [Timeouts and retries](#timeouts-and-retries).",
 		Schema: map[string]any{"minimum": 0, "maximum": spec.RetriesMax},
 	},
 	"step.retry_delay": {
