@@ -1,0 +1,14 @@
+{"event":"design","looprail":"change","path":"/w/.agents/looprails/change.toml","steps":[{"step":"plan","kind":"agent"},{"step":"build","kind":"shell","needs":["plan"]}]}
+{"event":"run","state":"starting","operator":true}
+{"event":"step","step":"plan","status":"pending","loops":0}
+{"event":"step","step":"build","status":"pending","loops":0}
+{"event":"run","state":"running","dir":"/w/.looprail/runs/change-op12","logs":"logs","operator":true}
+{"event":"operator","kind":"started"}
+{"event":"step","step":"plan","status":"running","loops":1,"started_at":"2026-11-24T10:00:00Z"}
+{"event":"step","step":"plan","status":"passed","loops":1,"started_at":"2026-11-24T10:00:00Z","finished_at":"2026-11-24T10:01:05Z"}
+{"event":"operator_turn","turn":{"id":"t1","kind":"note","step":"plan","queued":"2026-11-24T10:01:05Z","started":"2026-11-24T10:01:06Z","ended":"2026-11-24T10:01:30Z","outcome":"done","dir":"operator/turns/1"}}
+{"event":"operator","kind":"note","step":"plan","text":"The plan splits the change in two parts; the fixture"}
+{"event":"operator","kind":"note","text":"The run goes as planned."}
+{"event":"operator_turn","turn":{"id":"t2","kind":"answer","ask":"Why does the login test need a fixture?","queued":"2026-11-24T10:01:40Z","started":"2026-11-24T10:01:41Z","ended":"2026-11-24T10:02:10Z","outcome":"done","dir":"operator/turns/2","reply":"r-earlier"}}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T10:01:06Z"}
+{"event":"operator_work","current":{"id":"t3","kind":"stuck_check","step":"build","queued":"2026-11-24T10:03:00Z","started":"2026-11-24T10:03:01Z","dir":"operator/turns/3"},"queue":[{"id":"t4","kind":"investigation","step":"lint","queued":"2026-11-24T10:03:10Z"},{"id":"t5","kind":"note","queued":"2026-11-24T10:03:20Z"}]}
