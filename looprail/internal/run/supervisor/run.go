@@ -383,6 +383,7 @@ type event struct {
 	End      string           `json:"end"`
 	Saved    time.Time        `json:"saved"`
 	Finished []string         `json:"finished"`
+	Why      string           `json:"why"`
 	// The step event's own fields.
 	StartedAt  *time.Time `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
@@ -417,7 +418,9 @@ func (s *Supervisor) readEvents(r *run, out io.Reader) {
 		}
 		s.mu.Lock()
 		r.handle(ev, line)
-		if ev.Event != "limits" {
+		// The design comes before anything a run does, so it is no change
+		// a caller waits for.
+		if ev.Event != "limits" && ev.Event != "design" {
 			r.version++
 			s.notify()
 		}
@@ -462,7 +465,7 @@ func (r *run) handle(ev event, line []byte) {
 	if len(r.events) > keepEvents {
 		r.events = slices.Delete(r.events, 0, len(r.events)-keepEvents)
 	}
-	if ev.Event != "inputs" && ev.Event != "error" && ev.Event != "limits" {
+	if ev.Event != "inputs" && ev.Event != "error" && ev.Event != "limits" && ev.Event != "design" {
 		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
 	}
 	switch ev.Event {
@@ -480,6 +483,11 @@ func (r *run) handle(ev event, line []byte) {
 		}
 		ask := fmt.Sprintf("The run folder has a checkpoint saved %s, with %s finished. Continue from it (true), or start from the first step (false)?", ev.Saved.Format(time.RFC3339), finished)
 		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+	case "proceed":
+		ask := fmt.Sprintf("The checkpoint no longer matches: %s. Continue from it anyway (true), or stop (false)?", ev.Why)
+		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+	case "closed":
+		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == ev.ID })
 	case "step":
 		r.handleStep(ev)
 	case "limits":
