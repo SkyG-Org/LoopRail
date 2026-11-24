@@ -3,7 +3,7 @@
 # planned-next.toml triages and plans into waves.
 use shared.nu *
 use ticket.nu [issue-text]
-use scope.nu [paths-overlap]
+use scope.nu [paths-overlap generated-problems]
 
 # Commands for the Looprails: Roadmap project.
 export def "main project" [] { help main project }
@@ -222,8 +222,8 @@ export def "main project verdicts" [
 }
 
 # What is wrong with PLAN, the planner's waves.json, for the READY tickets:
-# every ticket is in exactly one wave, names its files, and no two tickets of
-# a wave have files in common.
+# every ticket is in exactly one wave, names its files, none of them
+# generated, and no two tickets of a wave have files in common.
 export def wave-problems [plan: any, ready: list<int>] {
   let waves = $plan | get --optional waves | default []
   if ($waves | describe) !~ '^(list|table)' or (($waves | is-empty) and ($ready | is-not-empty)) { return ["`waves` must be a non-empty list."] }
@@ -232,6 +232,7 @@ export def wave-problems [plan: any, ready: list<int>] {
   } | flatten
   let unknown = $entries | where {|e| $e.issue == null or $e.issue not-in $ready } | each {|e| $"Wave ($e.wave) holds #($e.issue | default '?'), which is not a ready ticket." }
   let nofiles = $entries | where {|e| $e.files | is-empty } | each {|e| $"#($e.issue | default '?') names no files." }
+  let generated = $entries | each {|e| generated-problems $e.files $"#($e.issue | default '?')" } | flatten
   let missing = $ready | where {|n| $n not-in ($entries | get issue) } | each {|n| $"#($n) is in no wave." }
   let twice = $entries | get issue | uniq --repeated | each {|n| $"#($n) is in more than one wave." }
   let empty = $waves | enumerate | where {|w| ($w.item | get --optional tickets | default []) | is-empty } | each {|w| $"Wave ($w.index + 1) has no tickets." }
@@ -243,7 +244,7 @@ export def wave-problems [plan: any, ready: list<int>] {
       } | flatten
     } | flatten
   } | flatten
-  [...$unknown ...$nofiles ...$missing ...$twice ...$empty ...$clash]
+  [...$unknown ...$nofiles ...$generated ...$missing ...$twice ...$empty ...$clash]
 }
 
 # Check the planner's waves.json and print it as the waves string
