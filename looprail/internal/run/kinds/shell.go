@@ -67,13 +67,30 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if grace == 0 {
 		grace = termGrace
 	}
-	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates}
+	servers, err := MCPServersFromEnv()
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	sec := stepSecrets(t.Step, servers)
+	if sec != nil {
+		t.Log.Hide(sec.Hide)
+	}
+	log, err := os.OpenFile(filepath.Join(t.Dir, OutputLog), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	defer log.Close()
+	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
 	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
 	}
 	return attempts(ctx, t, r.attempt)
 }
+
+// OutputLog is the file in a shell step's folder that holds the output of
+// all the commands it ran, appended as they write.
+const OutputLog = "output.log"
 
 // shellRun is what every attempt of a shell or shell-gate step shares.
 type shellRun struct {
@@ -86,6 +103,33 @@ type shellRun struct {
 	// file the commands write their changes to, empty for a gate.
 	stateFile string
 	updates   string
+	// log is the unit's output.log, and secrets what hides the values of
+	// the variables the step is given in it, nil for none.
+	log     *os.File
+	secrets *secrets
+}
+
+// note writes a line of looprail's own into output.log.
+func (r *shellRun) note(format string, args ...any) {
+	w := r.logWriter()
+	fmt.Fprintf(w, format+"\n", args...)
+	closeLog(w)
+}
+
+// logWriter is what writes into output.log: the file itself, or, when the
+// step has secrets, a writer that hides them and must be closed with
+// closeLog.
+func (r *shellRun) logWriter() io.Writer {
+	if r.secrets == nil {
+		return r.log
+	}
+	return &hidingWriter{s: r.secrets, w: r.log}
+}
+
+func closeLog(w io.Writer) {
+	if h, ok := w.(*hidingWriter); ok {
+		h.Close()
+	}
 }
 
 func (r *shellRun) accept(code int) bool {
@@ -119,9 +163,13 @@ func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool)
 	if err := os.WriteFile(r.outFile, []byte(prefill), 0o644); err != nil {
 		return engine.Result{Err: err}, false
 	}
+	if a.of > 1 {
+		r.note("looprail: attempt %d of %d", a.n, a.of)
+	}
 	for i, tpl := range t.Step.Commands {
 		if slices.Contains(done, i) {
 			fmt.Fprintf(t.Output, "looprail: %s run[%d] exited 0 before the checkpoint; not running it again\n", t.Step.Name, i)
+			r.note("looprail: run[%d] exited 0 before the checkpoint; not running it again", i)
 			continue
 		}
 		line, err := tpl.Shell(t.Scope)
@@ -208,11 +256,12 @@ type ran struct {
 	timedOut string
 }
 
-// command runs one command. Its output goes to the task's output and to a
-// file in the unit's folder, and the task's log gets a call record before
-// it and a result record after. When the command fails, by an exit accept
-// refuses, a kill, a timeout or the end of ctx, its whole output goes into
-// the log as one block of output records. The file is removed either way.
+// command runs one command. Its output goes to the task's output and to
+// the unit's output.log, after a line that names the command, and the
+// task's log gets a call record before it and a result record after. When
+// the command fails, by an exit accept refuses, a kill, a timeout or the
+// end of ctx, its whole output, as output.log holds it, goes into the log
+// as one block of output records.
 //
 // The command runs in a procgroup.Group, which dies with looprail. A stop
 // of the run kills the group at once. A timeout sends the group SIGTERM,
@@ -220,14 +269,6 @@ type ran struct {
 // SIGKILL to what of the group is left once it has.
 func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) ran {
 	t := r.t
-	file, err := os.CreateTemp(t.Dir, "output-*.tmp")
-	if err != nil {
-		return ran{err: err}
-	}
-	defer func() {
-		file.Close()
-		os.Remove(file.Name())
-	}()
 	group, err := procgroup.New()
 	if err != nil {
 		return ran{err: err}
@@ -238,6 +279,13 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	if t.Changed != nil {
 		t.Changed(engine.Change{Commands: []string{line}})
 	}
+	r.note("$ %s", line)
+	start, err := r.log.Seek(0, io.SeekEnd)
+	if err != nil {
+		group.Release()
+		return ran{err: err}
+	}
+	file := r.logWriter()
 	end := &tail{}
 	out := io.MultiWriter(file, t.Output, end)
 	cmd := exec.CommandContext(ctx, "sh", "-c", line)
@@ -264,6 +312,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 		group.Kill()
 	}
 	group.Release()
+	closeLog(file)
 	res := ran{}
 	text := "exit 0"
 	var exit *exec.ExitError
@@ -290,9 +339,10 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	if res.err == nil && res.timedOut == "" && r.accept(res.code) {
 		return res
 	}
-	if _, serr := file.Seek(0, io.SeekStart); serr != nil {
+	finish, serr := r.log.Seek(0, io.SeekEnd)
+	if serr != nil {
 		fmt.Fprintf(t.Output, "looprail: %v\n", serr)
-	} else if lerr := t.Log.Output(logs.Entry{Source: logs.SourceShell, Data: logs.ShellOutputData{Index: i, Attempt: a.logged()}}, file); lerr != nil {
+	} else if lerr := t.Log.Output(logs.Entry{Source: logs.SourceShell, Data: logs.ShellOutputData{Index: i, Attempt: a.logged()}}, io.NewSectionReader(r.log, start, finish-start)); lerr != nil {
 		fmt.Fprintf(t.Output, "looprail: %v\n", lerr)
 	}
 	if res.err == nil {
