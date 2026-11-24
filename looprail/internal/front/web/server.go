@@ -18,7 +18,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -48,15 +47,17 @@ type message struct {
 	OpLine *opLine     `json:"op_line,omitempty"`
 	Turn   *turnView   `json:"turn,omitempty"`
 	Turns  []turnView  `json:"turns,omitempty"`
+	// Design is the run's design event, as the runner sent it, and Kinds
+	// the home's kind limits: the snapshot's, and a design message's.
+	Design *events.Design `json:"design,omitempty"`
+	Kinds  map[string]int `json:"kinds,omitempty"`
 }
 
-// client is one page following the events, or one search following the
-// records it matches. ch is closed when the client fell so far behind that
-// it is dropped; it reconnects and starts again from a snapshot, or a search.
+// client is one page following the events. ch is closed when the client
+// fell so far behind that it is dropped; it reconnects and starts again
+// from a snapshot.
 type client struct {
 	ch chan []byte
-	// filter is the search's, nil for a page.
-	filter *logs.Filter
 }
 
 // Token returns a fresh random token for the pages' address.
@@ -93,25 +94,17 @@ func allowedHosts(addr string) []string {
 // get the events in the order they happened, after the snapshot each started
 // from.
 func (w *Web) broadcast(m message) {
-	w.send(m, func(c *client) bool { return c.filter == nil })
-}
-
-// send sends m to each client to picks, and drops a client whose queue is
-// full. mu must be held.
-func (w *Web) send(m message, to func(*client) bool) {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return
 	}
-	w.sendRaw(b, to)
+	w.sendRaw(b)
 }
 
-// sendRaw sends the message b to each client to picks. mu must be held.
-func (w *Web) sendRaw(b []byte, to func(*client) bool) {
+// sendRaw sends the message b to every page, and drops a page whose queue
+// is full. mu must be held.
+func (w *Web) sendRaw(b []byte) {
 	for c := range w.clients {
-		if !to(c) {
-			continue
-		}
 		select {
 		case c.ch <- b:
 		default:
@@ -121,18 +114,17 @@ func (w *Web) sendRaw(b []byte, to func(*client) bool) {
 	}
 }
 
-// Handler serves the page at /token/, its events at /token/events, the
-// run's log records at /token/search and /token/search/events, takes
-// answers at /token/answer and a person's pause, resume or kill at
-// /token/control. It puts a question to the run's operator at /token/ask,
-// has it reflect at /token/reflect, stops one of its turns at /token/stop,
-// and serves its whole note on a step at /token/note and the transcript
-// of one of its turns at /token/turn. Each post goes to the run as a
-// reply. It refuses a request whose Host is not this server's loopback
-// address, and a post from another site.
+// Handler serves the page at /token/ and its events at /token/events,
+// takes what a person does on the page at /token/reply, and serves what the
+// events point to at /token/content. It refuses a request whose Host is not
+// this server's loopback address, and a post from another site.
 func (w *Web) Handler() http.Handler {
 	return http.HandlerFunc(w.serve)
 }
+
+// routes are the paths under /token/ the server answers, each with the one
+// method it takes.
+var routes = map[string]string{"": http.MethodGet, "events": http.MethodGet, "reply": http.MethodPost, "content": http.MethodGet}
 
 func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 	if !w.hostOK(r.Host) {
@@ -145,35 +137,22 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		http.NotFound(rw, r)
 		return
 	}
+	method, known := routes[sub]
 	switch {
 	case !slash:
 		http.Redirect(rw, r, "/"+w.token+"/", http.StatusFound)
-	case sub == "" && r.Method == http.MethodGet:
-		w.servePage(rw)
-	case sub == "events" && r.Method == http.MethodGet:
-		w.serveEvents(rw, r)
-	case sub == "answer" && r.Method == http.MethodPost:
-		w.serveAnswer(rw, r)
-	case sub == "control" && r.Method == http.MethodPost:
-		w.serveControl(rw, r)
-	case sub == "search" && r.Method == http.MethodGet:
-		w.serveSearch(rw, r)
-	case sub == "search/events" && r.Method == http.MethodGet:
-		w.serveSearchEvents(rw, r)
-	case sub == "ask" && r.Method == http.MethodPost:
-		w.serveAsk(rw, r)
-	case sub == "reflect" && r.Method == http.MethodPost:
-		w.serveReflect(rw, r)
-	case sub == "note" && r.Method == http.MethodGet:
-		w.serveNote(rw, r)
-	case sub == "stop" && r.Method == http.MethodPost:
-		w.serveStop(rw, r)
-	case sub == "turn" && r.Method == http.MethodGet:
-		w.serveTranscript(rw, r)
-	case slices.Contains([]string{"", "events", "answer", "control", "search", "search/events", "ask", "reflect", "note", "stop", "turn"}, sub):
-		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
-	default:
+	case !known:
 		http.NotFound(rw, r)
+	case r.Method != method:
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+	case sub == "":
+		w.servePage(rw)
+	case sub == "events":
+		w.serveEvents(rw, r)
+	case sub == "reply":
+		w.serveReply(rw, r)
+	default:
+		w.serveContent(rw, r)
 	}
 }
 
@@ -203,46 +182,30 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 	rw.Write(page)
 }
 
-// serveEvents sends the whole current state, then every change, until the
-// page ends or the page goes away.
+// serveEvents sends the whole current state, then every change queued for
+// the page, until the page ends, the page is dropped or the request goes
+// away. The end waits for each page to get the run's end.
 func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
-	w.stream(rw, r, nil, func() []byte { return marshal(w.snapshot()) })
-}
-
-// stream follows the events for a page, when filter is nil, or for a search
-// that follows the records filter matches. It sends what first gives, when
-// first is not nil, then every event queued for the client, until the page
-// ends, the client is dropped or the request goes away. first is called with
-// mu held. The end waits for a page to get the run's end, not for a search.
-func (w *Web) stream(rw http.ResponseWriter, r *http.Request, filter *logs.Filter, first func() []byte) {
 	rc := http.NewResponseController(rw)
 	h := rw.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
-	c := &client{ch: make(chan []byte, clientBuffer), filter: filter}
-	page := filter == nil
+	c := &client{ch: make(chan []byte, clientBuffer)}
 	w.mu.Lock()
-	var head []byte
-	if first != nil {
-		head = first()
-	}
+	head := marshal(w.snapshot())
 	over := w.over
 	if !over {
 		w.clients[c] = true
-		if page {
-			w.pages.Add(1)
-			w.watching++
-		}
+		w.pages.Add(1)
+		w.watching++
 	}
 	w.mu.Unlock()
 	if !over {
-		if page {
-			defer w.unwatch()
-		}
+		defer w.unwatch()
 		defer w.drop(c)
 	}
 	rw.WriteHeader(http.StatusOK)
-	if head != nil && writeEvent(rw, head) != nil || rc.Flush() != nil || over {
+	if writeEvent(rw, head) != nil || rc.Flush() != nil || over {
 		return
 	}
 	tick := time.NewTicker(keepAlive)
@@ -308,7 +271,7 @@ func writeEvent(rw io.Writer, b []byte) error {
 // snapshot is the whole state the page shows now. w.mu must be held.
 func (w *Web) snapshot() message {
 	m := message{Type: "snapshot", Run: &w.view.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail,
-		Records: w.records.list(), Turns: w.turns}
+		Records: w.records.list(), Turns: w.turns, Design: w.design, Kinds: w.kinds}
 	if w.view.run.Operator != nil {
 		m.Work = &w.work
 	}
@@ -321,7 +284,7 @@ func (w *Web) snapshot() message {
 	return m
 }
 
-// post is the body a page posts to answer a request.
+// post is the body a page posts to answer a request, with reply answer.
 type post struct {
 	ID       string            `json:"id"`
 	Action   *string           `json:"action"`
@@ -372,21 +335,17 @@ func (w *Web) open(id string) *request {
 	return nil
 }
 
-// serveAnswer answers the request a page posts, with the reply its kind
-// takes, and waits for the run's outcome: the request closed, or the
-// error event that names the reply.
-func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
-		return
-	}
+// answer answers the request a page posts, with the reply its kind takes,
+// and waits for the run's outcome: the request closed, or the error event
+// that names the reply.
+func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 	var p post
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); err != nil {
+	if err := json.Unmarshal(body, &p); err != nil {
 		respond(rw, http.StatusBadRequest, reply{Error: "the answer is not a JSON object"})
 		return
 	}
 	w.mu.Lock()
-	req, inputs := w.open(p.ID), w.inputs
+	req := w.open(p.ID)
 	w.mu.Unlock()
 	if req == nil {
 		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
@@ -394,7 +353,7 @@ func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Kind {
 	case model.KindInputs:
-		w.answerInputs(rw, r, req, inputs, p)
+		w.answerInputs(rw, r, req, p)
 	case model.KindQuestion:
 		w.answerQuestion(rw, r, req, p)
 	default:
@@ -480,12 +439,12 @@ func (w *Web) answered(rw http.ResponseWriter, r *http.Request, id, key string, 
 // answerInputs answers the inputs form with the values p posts, each
 // turned from its text as the terminal UI does: what is wrong with one is
 // answered at once, and what the run finds wrong as its error events say.
-func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request, inputs []spec.Input, p post) {
+func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	if p.Values == nil {
 		respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
 		return
 	}
-	values, bad := convert(inputs, p.Values)
+	values, bad := convert(req.inputs, p.Values)
 	if len(bad) > 0 {
 		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
 		return
@@ -540,24 +499,20 @@ func convert(inputs []spec.Input, text map[string]string) (map[string]any, []fie
 	return values, bad
 }
 
-// controls are the actions a page posts to /control.
+// controls are the actions a page posts as a control.
 var controls = []string{events.ControlPause, events.ControlResume, events.ControlKill}
 
-// serveControl hands the action a page posts as {"action": "pause" |
-// "resume" | "kill"} to the run as a control reply, refused as an answer is
-// from anywhere but the page. It is a conflict once the page ended, while
-// the run takes no control, when the action does not apply, as resume to a
-// run that goes, and when the run refuses it.
-func (w *Web) serveControl(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
-		return
-	}
+// control hands the action a page posts as {"reply": "control", "action":
+// "pause" | "resume" | "kill"} to the run as a control reply. It is a
+// conflict once the page ended, while the run takes no control, when the
+// action does not apply, as resume to a run that goes, and when the run
+// refuses it.
+func (w *Web) control(rw http.ResponseWriter, r *http.Request, body []byte) {
 	var p struct {
 		Action string `json:"action"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil {
-		respond(rw, http.StatusBadRequest, reply{Error: `a control is posted as {"action": "pause", "resume" or "kill"}`})
+	if err := json.Unmarshal(body, &p); err != nil {
+		respond(rw, http.StatusBadRequest, reply{Error: `a control is posted as {"reply": "control", "action": "pause", "resume" or "kill"}`})
 		return
 	}
 	if !slices.Contains(controls, p.Action) {

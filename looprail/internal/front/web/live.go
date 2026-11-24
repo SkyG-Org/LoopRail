@@ -383,17 +383,15 @@ func tail(s string) string {
 }
 
 // hearRecord takes a record the run's logs hold: it keeps it among the last
-// records, sends it to the pages and to each search that follows records
-// it matches, and gives the page the live line it stands for. A step's
+// records, sends it to the pages, which follow a search by the records they
+// hear, and gives the page the live line it stands for. A step's
 // event, a question and an answer come as events, and a shell step's
 // output from its output.log while the server follows one. w.mu must be
 // held.
 func (w *Web) hearRecord(rec logs.Record) {
 	sent := withID(rec)
 	w.records.add(sent)
-	w.send(message{Type: "record", Record: &sent}, func(c *client) bool {
-		return c.filter == nil || c.filter.Match(rec)
-	})
+	w.broadcast(message{Type: "record", Record: &sent})
 	if rec.Step == "" || rec.Kind == logs.KindOperator {
 		return
 	}

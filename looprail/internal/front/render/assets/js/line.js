@@ -4,11 +4,12 @@
 // side; anything else stays a
 // list. on_fail paths run in a gutter on the left, one lane each, the
 // shortest innermost. A looprail step opens in place or is gone into, and
-// an agent's brief opens in a sheet. Everything is read from the rest of
-// the page, so the line always shows what a step's details show. On the
-// live page a stop opens nothing: live-io.js gives it one In and out
-// button, whose modal holds all of it.
-document.addEventListener('DOMContentLoaded', function () {
+// an agent's brief opens in a sheet. The steps come from design.js: on a
+// page looprail render wrote, from its step data and cards, so the line
+// always shows what a step's details show, and on the live page from the
+// run's design event. On the live page a stop opens nothing: live-io.js
+// gives it one In and out button, whose modal holds all of it.
+window.LooprailKit.ready(function () {
   'use strict';
   var root = /** @type {HTMLElement} */ (document.querySelector('.railhost .line')), Kit = window.LooprailKit;
   if (!root || !Kit) return;
@@ -20,68 +21,13 @@ document.addEventListener('DOMContentLoaded', function () {
   var trail = $('.rl-trail'), sum = $('.rl-sum');
   var cache = new Map(), cur = null, path = [], openId = null, W = 0;
 
-  function txt(el) { return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; }
-  function words(s) { return (s || '').split(' ').filter(Boolean); }
   function count(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
   function first(t) { var m = /^[\s\S]*?[.!?](?=\s|$)/.exec(t || ''); return m ? m[0] : (t || ''); }
-  function viewEl(id) { return $$('.view[data-view]').filter(function (v) { return v.dataset.view === id; })[0]; }
-  function isView(id) { return !!viewEl(id); }
 
-  function readCard(card, s) {
-    s.desc = txt($(':scope > .desc', card));
-    s.path = card.dataset.path || '';
-    $$('.sec', card).forEach(function (sec) {
-      var h = txt($('h3', sec));
-      var codes = function () { return $$('ul.refs > li', sec).map(function (li) { return txt($('code', li)); }); };
-      if (h === 'Reads') s.reads = codes();
-      else if (h === 'Writes') s.writes = codes();
-      else if (h === 'Flow' || h === 'Configuration') $$('dt', sec).forEach(function (dt) {
-        var k = txt(dt), dd = dt.nextElementSibling;
-        if (k === 'when') s.when = txt(dd);
-        if (k === 'run') s.run = dd.textContent.trim().slice(0, 400);
-      });
-    });
-    var run = $('.runhead .inname', card);
-    if (run) s.runs = txt(run);
-    $$('.run .open a', card).forEach(function (a) { var id = a.getAttribute('href').slice(1); if (isView(id)) s.view = id; });
-    var brief = $('.brief .brieftext', card);
-    if (brief) s.brief = { path: txt($('.brief .path', card)), text: brief.textContent };
-    if (s.kind === 'inputs') {
-      s.inputs = [];
-      $$('.group', card).forEach(function (g) {
-        if (txt($('h3', g)) !== 'Inputs') return;
-        $$('ul.list > li', g).forEach(function (li) {
-          s.inputs.push({ name: txt($('.inname', li)), type: txt($('.type', li)), required: !!$('.req', li), desc: txt($('.idesc', li)) });
-        });
-      });
-    }
-  }
-
-  // load reads one looprail's steps from its step list and cards, in the
-  // order they run: by column, then as the file lists them.
+  // load is one looprail's steps, in the order they run.
   function load(id) {
-    if (cache.has(id)) return cache.get(id);
-    var v = viewEl(id), steps = [], byId = new Map();
-    $$('.stepdata li[data-id]', v).forEach(function (n, i) {
-      var up = n.parentNode.closest('li[data-id]'), card = document.getElementById(n.dataset.id);
-      var s = {
-        id: n.dataset.id, name: n.dataset.name, kind: n.dataset.kind, parent: up ? up.dataset.id : null,
-        needs: words(n.dataset.needs), note: n.dataset.note || '', forEach: n.hasAttribute('data-foreach'),
-        layer: +n.dataset.layer, at: i, desc: ''
-      };
-      if (n.dataset.fail) {
-        var loops = /x(\d+)$/.exec(n.dataset.failLabel || '');
-        s.onFail = { to: n.dataset.fail, loops: loops ? +loops[1] : null };
-      }
-      if (card) readCard(card, s);
-      steps.push(s);
-      byId.set(s.id, s);
-    });
-    steps.sort(function (a, b) { return a.layer - b.layer || a.at - b.at; });
-    var title = $$('.top .title').filter(function (t) { return t.dataset.view === id; })[0];
-    var data = { id: id, name: v.dataset.name, summary: txt($('.lead', title)), steps: steps, byId: byId };
-    cache.set(id, data);
-    return data;
+    if (!cache.has(id)) cache.set(id, window.looprailDesign.of(id));
+    return cache.get(id);
   }
 
   function step(id) { return cur.byId.get(id); }
@@ -127,7 +73,9 @@ document.addEventListener('DOMContentLoaded', function () {
   // failText says where a failure sends the run: back up the line, or, for
   // a gate whose on_fail step comes after it, on to that step.
   function failText(s, ahead) {
-    var to = E(step(s.onFail.to).name), cap = s.onFail.loops === null ? ', with no cap' : ', up to ' + count(s.onFail.loops, 'time');
+    // A looprail that does not say its cap, as a run's design, says none.
+    var loops = s.onFail.loops, to = E(step(s.onFail.to).name);
+    var cap = loops === undefined ? '' : loops === null ? ', with no cap' : ', up to ' + count(loops, 'time');
     return ahead ? 'If it is rejected: on to ' + to + ', then back here' + cap : 'If it fails: back to ' + to + cap;
   }
 

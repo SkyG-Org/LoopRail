@@ -168,6 +168,13 @@ func TestTheReaderReadsWhatTheEventsPointTo(t *testing.T) {
 	if _, err := r.StepFile(step, filepath.Join(run.project, "testdata", "login.json")); err == nil {
 		t.Error("StepFile read a file under a name the step did not give")
 	}
+	design := &events.Design{Steps: []events.DesignStep{{Step: "code", Brief: step.Brief}}}
+	if b, err := r.DesignBrief(design, step.Brief); err != nil || string(b) != "Fix the login test.\n" {
+		t.Errorf("the design's brief is %q, %v", b, err)
+	}
+	if _, err := r.DesignBrief(design, filepath.Join(run.project, "testdata", "login.json")); err == nil {
+		t.Error("DesignBrief read a file the design names as no brief")
+	}
 }
 
 func TestAFollowOfAStepsLogSeesALaterRecord(t *testing.T) {

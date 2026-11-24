@@ -123,40 +123,16 @@ func TestSetupShowsTheLimits(t *testing.T) {
 	}
 }
 
-// A live run's page shows the limits the run resolved, --limit first, its
-// slots and the home's kind limits.
-func TestLiveSetupShowsTheLimitsTheRunUses(t *testing.T) {
-	page, err := LiveRun(loadFixture(t, "setup.toml"), fixtures, RunLimits{
-		Overrides: map[string]int{"shell": 2, "agent.extra": 5},
-		Kinds:     map[string]int{"agent": 30, "shell": 80},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	setup := setupOf(t, string(page))
-	wantAll(t, "the live Limits table", setup,
-		`<th>In use</th><th>Waiting</th>`,
-		`<tr data-limit="shell" data-max="2"><td><code>shell</code></td><td class="lmax">2</td><td class="lsrc">from --limit</td><td><a href="#step-lint"><code>lint</code></a></td><td class="luse">0</td><td class="lwait">0</td></tr>`,
-		`<tr data-limit="agent.extra" data-max="5"><td><code>agent.extra</code></td><td class="lmax">5</td><td class="lsrc">from --limit</td><td><span class="note">none</span></td>`,
-		`<h3>Kind limits of the home</h3>`, `<tr><td><code>agent</code></td><td>30</td></tr>`, `<tr><td><code>shell</code></td><td>80</td></tr>`,
-	)
-}
-
 // No API key reaches the page, only the name of the variable that holds it.
 func TestSetupNeverShowsAKey(t *testing.T) {
 	const key = "gsk-never-on-the-page"
 	t.Setenv("GROQ_API_KEY", key)
-	page, err := LiveRun(loadFixture(t, "setup.toml"), fixtures, RunLimits{})
-	if err != nil {
-		t.Fatal(err)
+	page := setupPage(t, nil)
+	if strings.Contains(page, key) {
+		t.Error("the page shows a key's value")
 	}
-	for name, page := range map[string]string{"static": setupPage(t, nil), "live": string(page)} {
-		if strings.Contains(page, key) {
-			t.Errorf("the %s page shows a key's value", name)
-		}
-		if !strings.Contains(setupOf(t, page), `<dd><code>GROQ_API_KEY</code>`) {
-			t.Errorf("the %s page does not name the key's variable", name)
-		}
+	if !strings.Contains(setupOf(t, page), `<dd><code>GROQ_API_KEY</code>`) {
+		t.Error("the page does not name the key's variable")
 	}
 }
 
@@ -236,9 +212,10 @@ func TestSetupInTheBrowser(t *testing.T) {
 	}
 }
 
-// The live Setup view counts each key's slots in use and waiting from the
-// limits message, and shows a key --limit set that the files do not, as
-// testdata/live-setup.js checks.
+// The live Setup view, drawn from the design, shows its named agents and
+// limits, counts each key's slots in use and waiting from the limits
+// message, shows a key --limit set that the files do not, and the home's
+// kind limits, as testdata/live-setup.js checks.
 func TestLiveSetup(t *testing.T) {
 	liveScenario(t, "setup.toml", "live-setup.js")
 }

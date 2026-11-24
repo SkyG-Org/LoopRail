@@ -12,14 +12,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// RunLimits is what a live run uses beyond its files: the --limit
-// overrides, which win over every file, and the home's kind limits. Both
-// may be nil.
-type RunLimits struct {
-	Overrides map[string]int
-	Kinds     map[string]int
-}
-
 // setup is a looprail's Setup view: the named agents, decision models and
 // inline agents it and the looprails it runs use, and the limits a run of
 // it counts against.
@@ -28,9 +20,6 @@ type setup struct {
 	Models []*modelInfo
 	Inline []*inlineAgent
 	Limits []*limitRow
-	// Kinds are the home's kind limits, on a live page only.
-	Kinds []pair
-	Live  bool
 }
 
 // definedIn names the file that defines an agent or a decision model: the
@@ -94,7 +83,7 @@ type limitRow struct {
 // setupOf works out the Setup view of f from the cards of it and of the
 // looprails it runs, u's, in the order they show.
 func (b *builder) setupOf(f *spec.File, u *unit) *setup {
-	st := &setup{Live: b.live}
+	st := &setup{}
 	b.agentsOf(st, f, u.cards)
 	b.modelsOf(st, f, u.cards)
 	for _, c := range u.cards {
@@ -109,10 +98,7 @@ func (b *builder) setupOf(f *spec.File, u *unit) *setup {
 			})
 		}
 	}
-	st.Limits = limitRows(f, u.cards, b.run.Overrides)
-	for _, k := range slices.Sorted(maps.Keys(b.run.Kinds)) {
-		st.Kinds = append(st.Kinds, pair{Name: k, Value: strconv.Itoa(b.run.Kinds[k])})
-	}
+	st.Limits = limitRows(f, u.cards)
 	return st
 }
 
@@ -299,8 +285,8 @@ func (c *card) limitKey() string {
 
 // limitRows are the limits a run of f uses, resolved as the run resolves
 // them, and every key a step counts against that nothing caps.
-func limitRows(f *spec.File, cards []*card, overrides map[string]int) []*limitRow {
-	resolved := spec.ResolveLimits(f.Limits, f.ChildLimits(), overrides)
+func limitRows(f *spec.File, cards []*card) []*limitRow {
+	resolved := spec.ResolveLimits(f.Limits, f.ChildLimits(), nil)
 	users := map[string][]link{}
 	for _, c := range cards {
 		if k := c.limitKey(); k != "" {
@@ -317,13 +303,10 @@ func limitRows(f *spec.File, cards []*card, overrides map[string]int) []*limitRo
 	var out []*limitRow
 	for _, k := range keys {
 		r := &limitRow{Key: k, Max: resolved[k], Steps: users[k]}
-		_, over := overrides[k]
 		_, own := f.Limits[k]
 		switch {
 		case r.Max == 0:
 			r.Source = "nothing sets it: no cap"
-		case over:
-			r.Source = "from --limit"
 		case own:
 			r.Source = "from this file"
 		default:

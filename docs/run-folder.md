@@ -15,7 +15,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
-- `runs resume` and `status --web` find a run's project from its `state.json`.
+- `runs resume` finds a run's project from its `state.json`. `status --web` needs none: it draws the run from its events.
 - An `mcp` server lists only its own project's runs that left a checkpoint, [as they ended](../looprail/MCP.md). A global one, with `--global`, lists them all.
 
 ## What a run folder holds
