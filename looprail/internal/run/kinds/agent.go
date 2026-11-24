@@ -63,23 +63,97 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		return engine.Result{Err: err}
 	}
 	hideSecrets(t.Log, t.Step, servers)
-	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers}
+	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers, exhausted: exhaustionOf(t)}
 	defer u.log.close()
 	s, own, err := a.session(ctx, u, failure)
 	if err != nil {
-		return engine.Result{Err: err}
+		var limited *harness.LimitedError
+		return engine.Result{Err: err, Limited: errors.As(err, &limited)}
 	}
-	if own {
-		defer func() { s.end(ctx) }()
-	} else {
-		defer s.b.bind(nil)
-	}
+	defer func() {
+		switch {
+		case s == nil:
+		case own:
+			s.end(ctx)
+		default:
+			s.b.bind(nil)
+		}
+	}()
 	s.SetIdleLimit(t.Step.IdleWait())
 	res := turns(ctx, t, s.conversation, prompt)
-	if summarisable(ctx, t, res) {
+	for switches := 1; res.Limited && s.agent != nil && ctx.Err() == nil; switches++ {
+		u.exhausted.Exhaust(s.agent.Name, s.row, s.agent.Row(s.row))
+		if s.agent.Pinned() {
+			break
+		}
+		var next *live
+		next, own, err = a.switchRow(ctx, u, s, own)
+		s = next
+		if err != nil {
+			res.Err = fmt.Errorf("%w; and no other llm row ran: %v", res.Err, err)
+			break
+		}
+		keepReply(t, switches)
+		before := res.Usage
+		s.SetIdleLimit(t.Step.IdleWait())
+		res = turns(ctx, t, s.conversation, Prompt(t.Step, brief, res.Err)+RetryPrompt(t.Retry))
+		res.Usage = addUsage(before, res.Usage)
+	}
+	if s != nil && summarisable(ctx, t, res) {
 		res.Summary = summariseOwn(ctx, t, s.conversation, res.Err)
 	}
 	return res
+}
+
+// switchRow closes s, whose llm row hit a usage limit, and starts the next
+// of its agent's rows that is not exhausted, in its place under the lease
+// when the engine keeps one. The step's session and model say so.
+func (a Agent) switchRow(ctx context.Context, u unit, s *live, own bool) (*live, bool, error) {
+	t, named, from := u.t, s.agent, s.row
+	if own {
+		s.end(ctx)
+	} else {
+		s.b.bind(nil)
+		t.Session.Drop()
+	}
+	next, err := a.startNamed(ctx, u, named, -1)
+	if err != nil {
+		return nil, own, err
+	}
+	why := fmt.Sprintf("a new %s session: llm[%d] (%s) hit a usage limit, so it runs on llm[%d] (%s)",
+		named.Name, from, t.File.RowModelAt(named.Name, from, t.Step.Env), next.row, t.File.RowModelAt(named.Name, next.row, t.Step.Env))
+	u.log.Write([]byte("looprail: " + why + "\n"))
+	if own {
+		fmt.Fprintf(t.Output, "looprail: step %s: %s\n", t.Step.Name, why)
+		return next, true, nil
+	}
+	t.Session.Keep(sessionSpec(u), next)
+	t.Session.Renewed(why)
+	return next, false, nil
+}
+
+// keepReply keeps the reply of a turn that hit a usage limit beside the
+// one the next row writes.
+func keepReply(t *engine.Task, n int) {
+	os.Rename(filepath.Join(t.Dir, "reply.md"), filepath.Join(t.Dir, fmt.Sprintf("reply-limited-%d.md", n)))
+}
+
+func addUsage(a, b any) any {
+	x, ok := a.(harness.Usage)
+	y, ok2 := b.(harness.Usage)
+	if !ok || !ok2 {
+		return b
+	}
+	return x.Add(y)
+}
+
+// exhaustionOf is the run's exhausted llm rows, or the unit's own when it
+// runs outside a run's pool.
+func exhaustionOf(t *engine.Task) *engine.Exhaustion {
+	if t.Pool != nil && t.Pool.Exhausted != nil {
+		return t.Pool.Exhausted
+	}
+	return engine.NewExhaustion()
 }
 
 // unit is what one unit's session writes to and starts with. A session
@@ -96,6 +170,9 @@ type unit struct {
 	serverTools []string
 	needMCP     bool
 	onTool      func(harness.ToolEvent)
+	// exhausted holds the llm rows a usage limit exhausted, which a named
+	// agent's session skips.
+	exhausted *engine.Exhaustion
 }
 
 // conversation is a session a step prompts: an ACP harness's, one over
@@ -115,10 +192,13 @@ type outputsPrompter interface {
 }
 
 // live is a started session and the unit it reports to, which changes when
-// the engine keeps the session for a later unit.
+// the engine keeps the session for a later unit. A named agent's session
+// knows its agent and the llm row it runs on.
 type live struct {
 	conversation
-	b *binding
+	b     *binding
+	agent *spec.NamedAgent
+	row   int
 }
 
 // Kill ends the session at once, when its conversation can, else closes it.
@@ -159,9 +239,15 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	if named == nil {
 		return nil, false, fmt.Errorf("agent.name: no named agent is called %s", t.Step.Agent.Name)
 	}
+	again := -1
+	if r := t.Retry; r != nil && r.Limited && failure == nil {
+		if i, ok := u.exhausted.Last(named.Name); ok {
+			again = i
+		}
+	}
 	lease := t.Session
 	if lease == nil {
-		s, err := a.startNamed(ctx, u, named)
+		s, err := a.startNamed(ctx, u, named, again)
 		return s, true, err
 	}
 	if failure != nil {
@@ -170,9 +256,10 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	sessSpec := sessionSpec(u)
 	if held, ok := lease.Session(sessSpec).(*live); ok {
 		held.b.bind(&u)
+		liveModel(t, held)
 		return held, false, nil
 	}
-	s, err := a.startNamed(ctx, u, named)
+	s, err := a.startNamed(ctx, u, named, again)
 	if err != nil {
 		return nil, false, err
 	}
@@ -220,16 +307,29 @@ func (a Agent) startInline(ctx context.Context, u unit) (*live, error) {
 }
 
 // startNamed starts the named agent on the first of its llm rows that
-// starts, or on the row --set @<agent> llm=<index> pins.
-func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent) (*live, error) {
+// starts, or on the row --set @<agent> llm=<index> pins. It skips a row a
+// usage limit exhausted, but for row again, which a person's retry runs
+// once more; -1 is none. When every row it would try is exhausted, it
+// starts none and its error is a harness.LimitedError.
+func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent, again int) (*live, error) {
 	var errs []string
+	tried := false
 	for _, i := range named.Rows() {
 		if i < 0 || i >= len(named.LLM) {
 			errs = append(errs, fmt.Sprintf("llm[%d]: the agent has no such row", i))
+			tried = true
 			continue
 		}
-		s, err := a.startRow(ctx, u, named.Row(i))
+		row := named.Row(i)
+		if i != again && u.exhausted.Has(row) {
+			errs = append(errs, fmt.Sprintf("llm[%d]: hit a usage limit earlier in this run", i))
+			continue
+		}
+		tried = true
+		s, err := a.startRow(ctx, u, row)
 		if err == nil {
+			s.agent, s.row = named, i
+			liveModel(u.t, s)
 			return s, nil
 		}
 		errs = append(errs, fmt.Sprintf("llm[%d]: %v", i, err))
@@ -237,7 +337,17 @@ func (a Agent) startNamed(ctx context.Context, u unit, named *spec.NamedAgent) (
 			break
 		}
 	}
+	if !tried {
+		return nil, &harness.LimitedError{Msg: fmt.Sprintf("agent %s has no llm row left: %s", named.Name, strings.Join(errs, "; "))}
+	}
 	return nil, fmt.Errorf("agent %s: no llm row started: %s", named.Name, strings.Join(errs, "; "))
+}
+
+// liveModel tells the engine which row a named agent's session runs on.
+func liveModel(t *engine.Task, s *live) {
+	if t.LiveModel != nil && s.agent != nil && t.File != nil {
+		t.LiveModel(t.File.RowModelAt(s.agent.Name, s.row, t.Step.Env))
+	}
 }
 
 func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM) (*live, error) {
