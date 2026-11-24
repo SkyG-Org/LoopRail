@@ -2,35 +2,28 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // statusWeb serves the page of the run in dir and attaches to it, as run
 // --web does: while a runner runs the run, the page answers its questions
 // and offers its controls through the run's replies. A run that ended, or
 // a run folder with no events.jsonl, is replayed read-only. Leaving
-// detaches, and the run goes on.
-func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer, h webHooks) int {
+// detaches, and the run goes on. The page draws the looprail from the
+// run's design event, so a looprail file changed or gone since the run
+// started changes nothing it shows.
+func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
 	st, err := rundir.Read(dir)
-	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
-	}
-	base := projectOf(st, dir, project)
-	f, err := loadRecorded(st, base)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -55,7 +48,7 @@ func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer,
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{File: f, Base: base}); err != nil {
+		if err := w.Begin(web.Page{}); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
@@ -86,46 +79,4 @@ func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer,
 		}
 		return 1
 	})
-}
-
-// projectOf is the folder the run ran in, which its looprail steps' paths are
-// relative to: the one its record names, else the project whose
-// .looprail/runs holds dir, else project.
-func projectOf(st rundir.State, dir, project string) string {
-	if st.Project != "" {
-		return st.Project
-	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return project
-	}
-	runs := filepath.Dir(abs)
-	if filepath.Base(runs) == "runs" && rundir.IsBase(filepath.Base(filepath.Dir(runs))) {
-		return filepath.Dir(filepath.Dir(runs))
-	}
-	return project
-}
-
-// loadRecorded loads the looprail file the record names, with its run
-// blocks, as the run loaded it from base.
-func loadRecorded(st rundir.State, base string) (*spec.File, error) {
-	if st.File == "" {
-		return nil, errors.New("the run read its looprail from stdin, so there is no file to draw the page from")
-	}
-	path := st.File
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(base, path)
-	}
-	data, src, err := runner.ReadLooprail(path, nil)
-	if err != nil {
-		return nil, err
-	}
-	f, err := spec.Parse(data, src)
-	if err != nil {
-		return nil, fmt.Errorf("%s is not valid:\n%v", path, err)
-	}
-	if err := f.LoadRuns(base); err != nil {
-		return nil, fmt.Errorf("%s is not valid:\n%v", path, err)
-	}
-	return f, nil
 }

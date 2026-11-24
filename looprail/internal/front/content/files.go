@@ -53,3 +53,12 @@ func (r *Reader) StepFile(step events.Step, name string) ([]byte, error) {
 	// says nothing of what the run folder keeps.
 	return os.ReadFile(p)
 }
+
+// DesignBrief is the brief at path, absolute, that a step of the design d
+// names. It refuses a path no step of the design names.
+func (r *Reader) DesignBrief(d *events.Design, path string) ([]byte, error) {
+	if d == nil || path == "" || !slices.ContainsFunc(d.Steps, func(s events.DesignStep) bool { return s.Brief == path }) {
+		return nil, fmt.Errorf("%q: the run's design names no such brief, and a brief is read only by the path the design gives", path)
+	}
+	return os.ReadFile(path)
+}

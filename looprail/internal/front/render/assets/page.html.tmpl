@@ -25,8 +25,8 @@
 <symbol id="icon-mcp" viewBox="0 0 16 16"><path d="M5.5 2v3M10.5 2v3M4 5h8v2.5a4 4 0 0 1-8 0zM8 11.5v3"/></symbol>
 <symbol id="icon-looprail" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"/></symbol>
 </svg>
-<div class="build-version">looprail {{ .Version }}</div>
-<header class="top">
+<div class="build-version" data-el="version">looprail {{ .Version }}</div>
+<header class="top" data-el="header">
 {{- with .Folder }}
 <div class="title" data-view="index">
 <h1><a href="#index">Looprails</a><span class="path">{{ .Path }}</span></h1>
@@ -34,24 +34,23 @@
 </div>
 {{- end }}
 {{- range .Views }}
-<div class="title vtitle" data-view="{{ .ID }}">{{ if $.Live }}
-<p class="runtitle" hidden></p>{{ end }}
-<h1>{{ if $.Folder }}<a class="lrpick-open" href="#{{ .ID }}~line" role="button" aria-haspopup="dialog" title="Choose a looprail">{{ .Root.Name }}</a>{{ else }}<a href="#{{ .ID }}~line" title="Show the line">{{ .Root.Name }}</a>{{ end }}{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}{{ if $.Live }}<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span><span class="path runwhere" hidden><span class="runlabel">checkpoint</span> <span class="runcheckpoint"></span></span>{{ end }}</h1>
+<div class="title vtitle" data-view="{{ .ID }}">
+<h1>{{ if $.Folder }}<a class="lrpick-open" href="#{{ .ID }}~line" role="button" aria-haspopup="dialog" title="Choose a looprail">{{ .Root.Name }}</a>{{ else }}<a href="#{{ .ID }}~line" title="Show the line">{{ .Root.Name }}</a>{{ end }}{{ with .Root.Path }}<span class="path">{{ . }}</span>{{ end }}</h1>
 {{- with .Root.Description }}
 <p class="lead" title="{{ . }}">{{ . }}</p>
 {{- end }}
 </div>
 {{- end }}
 {{- range .Views }}
-<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a>{{ if $.Live }}<a class="opmode" href="#{{ .ID }}~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a>{{ end }}</nav>
+<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a></nav>
 {{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
 </button>{{ if .Live }}
-<div id="runbar" class="runbar" role="status" aria-live="polite"><span class="runstate st-pending">connecting</span><span class="runtext">Connecting to the run.</span></div>{{ end }}
+<div id="runbar" class="runbar" data-el="run-bar" role="status" aria-live="polite"><span class="runstate st-pending">connecting</span><span class="runtext">Connecting to the run.</span></div>{{ end }}
 </header>{{ if .Live }}
-<section id="requests" class="requests" aria-label="What the run asks" hidden></section>{{ end }}
+<section id="requests" class="requests" data-el="requests" aria-label="What the run asks" hidden></section>{{ end }}
 {{- with .Folder }}
 <section class="index" id="index" aria-label="The looprails in {{ .Path }}">
 <h2>Looprails in <code>{{ .Path }}</code></h2>
@@ -108,7 +107,7 @@
 {{- template "inputs" .Root }}
 </section>
 <div class="app">
-<nav class="outline js-only" aria-label="Outline of the steps of {{ .Root.Name }}">
+<nav class="outline js-only" data-el="outline" aria-label="Outline of the steps of {{ .Root.Name }}">
 <button class="btn panebtn js-only" type="button" data-pane="left" aria-pressed="true" title="Hide Steps" aria-label="Hide Steps"><svg class="paneic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
 <div class="filterbar"><input type="search" class="filter" placeholder="Filter steps" aria-label="Filter the steps by name, description or brief" autocomplete="off"></div>
 <ul class="tree">
@@ -116,7 +115,7 @@
 </ul>
 <p class="empty nomatch" hidden>No step matches.</p>
 </nav>
-<aside class="detail js-only" aria-label="Selected step">
+<aside class="detail js-only" data-el="detail" aria-label="Selected step">
 <div class="detail-tools"><button class="btn detail-back" type="button">‹ Back</button><button class="btn" type="button" data-panel aria-expanded="false">Show steps</button></div><div class="panel"></div>
 <p class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>k</kbd> <kbd>j</kbd> step through, <kbd>Esc</kbd> goes back to the list, <kbd>/</kbd> filters the steps.</p>
 </aside>
@@ -131,7 +130,7 @@
 </ol>
 </div>
 {{- end }}
-<section class="railhost" aria-label="The steps as one line">
+<section class="railhost" data-el="line" aria-label="The steps as one line">
 <div class="line">
 <div class="rl-scroll">
 <div class="rl-head"><div class="rl-hin">
@@ -149,7 +148,7 @@
 </div>
 </section>
 {{- with .Folder }}
-<div class="lrpick" id="lrpick" hidden>
+<div class="lrpick" id="lrpick" data-el="chooser" hidden>
 <div class="lrpick-scrim"></div>
 <div class="lrpick-sheet" role="dialog" aria-modal="true" aria-label="Choose a looprail">
 <div class="lrpick-head"><h2>Choose a looprail</h2><button class="btn lrpick-x" type="button" aria-label="Close">✕</button></div>
@@ -163,7 +162,7 @@
 </html>
 {{- define "steps" }}
 {{- range .Nodes }}
-<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Path }} data-path="{{ . }}"{{ end }}{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .ForEach }} data-foreach{{ end }}>
+<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .ForEach }} data-foreach{{ end }}>
 {{- with .Flow }}{{ if .Nodes }}<ol>{{ template "steps" . }}
 </ol>{{ end }}{{ end }}</li>
 {{- end }}
@@ -171,13 +170,13 @@
 {{- define "outline" }}
 {{- range . }}
 {{- if .Kids }}
-<li class="group" data-id="{{ .ID }}"{{ with .Path }} data-path="{{ . }}"{{ end }} data-text="{{ .Text }}" data-reads="{{ range .Keys }}{{ . }} {{ end }}">
+<li class="group" data-id="{{ .ID }}" data-text="{{ .Text }}" data-reads="{{ range .Keys }}{{ . }} {{ end }}">
 <details><summary><a class="entry {{ .Class }}" href="#{{ .ID }}" title="{{ .Description }}">{{ template "icon" . }}<span class="nm">{{ .Name }}</span><span class="kd">{{ .Kind }}</span></a></summary>
 <ul>
 {{- template "outline" .Kids }}
 </ul></details></li>
 {{- else }}
-<li data-id="{{ .ID }}"{{ with .Path }} data-path="{{ . }}"{{ end }} data-text="{{ .Text }}" data-reads="{{ range .Keys }}{{ . }} {{ end }}"><a class="entry {{ .Class }}" href="#{{ .ID }}" title="{{ .Description }}">{{ template "icon" . }}<span class="nm">{{ .Name }}</span><span class="kd">{{ .Kind }}</span></a></li>
+<li data-id="{{ .ID }}" data-text="{{ .Text }}" data-reads="{{ range .Keys }}{{ . }} {{ end }}"><a class="entry {{ .Class }}" href="#{{ .ID }}" title="{{ .Description }}">{{ template "icon" . }}<span class="nm">{{ .Name }}</span><span class="kd">{{ .Kind }}</span></a></li>
 {{- end }}
 {{- end }}
 {{- end }}
@@ -228,7 +227,7 @@
 {{- end }}
 {{- end }}
 {{- define "card" }}
-<article class="card {{ .Class }}" id="{{ .ID }}"{{ with .Path }} data-path="{{ . }}"{{ end }}>
+<article class="card {{ .Class }}" id="{{ .ID }}">
 <nav class="crumbs" aria-label="Looprails this step sits in">
 {{- range $i, $c := .Crumbs }}{{ if $i }}<span class="sep" aria-hidden="true">&rsaquo;</span>{{ end }}<a href="#{{ $c.ID }}">{{ $c.Name }}</a>{{ end -}}
 </nav>
@@ -323,7 +322,7 @@
 </article>
 {{- end }}
 {{- define "setup" }}
-<section class="setup" aria-label="How the looprail is set up to run">
+<section class="setup" data-el="setup" aria-label="How the looprail is set up to run">
 <h2>Setup</h2>
 <p class="desc">The agents and decision models the looprail and the looprails it runs use, and the limits that cap how many of its steps run at once.</p>
 <div class="group sagents">
@@ -390,10 +389,10 @@
 <h3>Limits</h3>
 {{- if .Limits }}
 <div class="stable"><table class="limits">
-<thead><tr><th>Key</th><th>max_parallel</th><th>Where it comes from</th><th>Steps</th>{{ if .Live }}<th>In use</th><th>Waiting</th>{{ end }}</tr></thead>
+<thead><tr><th>Key</th><th>max_parallel</th><th>Where it comes from</th><th>Steps</th></tr></thead>
 <tbody>
 {{- range .Limits }}
-<tr data-limit="{{ .Key }}" data-max="{{ .Max }}"><td><code>{{ .Key }}</code></td><td class="lmax">{{ if .Max }}{{ .Max }}{{ else }}no cap{{ end }}</td><td class="lsrc">{{ .Source }}{{ with .From }} <a href="#{{ .ID }}"><code>{{ .Name }}</code></a>{{ end }}{{ .After }}</td><td>{{ range $i, $l := .Steps }}{{ if $i }}, {{ end }}<a href="#{{ $l.ID }}"><code>{{ $l.Name }}</code></a>{{ else }}<span class="note">none</span>{{ end }}</td>{{ if $.Live }}<td class="luse">0</td><td class="lwait">0</td>{{ end }}</tr>
+<tr data-limit="{{ .Key }}" data-max="{{ .Max }}"><td><code>{{ .Key }}</code></td><td class="lmax">{{ if .Max }}{{ .Max }}{{ else }}no cap{{ end }}</td><td class="lsrc">{{ .Source }}{{ with .From }} <a href="#{{ .ID }}"><code>{{ .Name }}</code></a>{{ end }}{{ .After }}</td><td>{{ range $i, $l := .Steps }}{{ if $i }}, {{ end }}<a href="#{{ $l.ID }}"><code>{{ $l.Name }}</code></a>{{ else }}<span class="note">none</span>{{ end }}</td></tr>
 {{- end }}
 </tbody>
 </table></div>
@@ -402,19 +401,6 @@
 <p class="empty">No step takes a limit's slot.</p>
 {{- end }}
 </div>
-{{- with .Kinds }}
-<div class="group skinds">
-<h3>Kind limits of the home</h3>
-<div class="stable"><table>
-<thead><tr><th>Kind</th><th>At once, across every run in the home</th></tr></thead>
-<tbody>
-{{- range . }}
-<tr><td><code>{{ .Name }}</code></td><td>{{ .Value }}</td></tr>
-{{- end }}
-</tbody>
-</table></div>
-</div>
-{{- end }}
 </section>
 {{- end }}
 {{- define "where" }}

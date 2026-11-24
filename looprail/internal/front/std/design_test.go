@@ -32,7 +32,7 @@ func designFile() *spec.File {
 }
 
 func TestTheDesignListsTheStepsOfTheLooprailsItRuns(t *testing.T) {
-	got := design(designFile(), ".")
+	got := Design(designFile(), ".")
 	want := events.Design{Event: "design", Looprail: "change", Description: "Changes it.", Path: "/w/change.toml",
 		Steps: []events.DesignStep{
 			{Step: "code", Kind: spec.KindShell, Description: "Writes it."},
@@ -55,7 +55,7 @@ func TestTheDesignListsTheStepsOfTheLooprailsItRuns(t *testing.T) {
 func TestAnAgentDefinedDifferentlyIsListedTwice(t *testing.T) {
 	f := designFile()
 	f.Steps[1].Child.NamedAgents["coder"].Lifetime = "step"
-	got := design(f, ".").Agents
+	got := Design(f, ".").Agents
 	if len(got) != 2 || got[0].Lifetime != "run" || got[1].Lifetime != "step" || len(got[1].Files) != 1 || got[1].Files[0] != "/w/review.toml" {
 		t.Errorf("agents %+v", got)
 	}
@@ -82,7 +82,7 @@ func TestBeginSendsTheDesign(t *testing.T) {
 }
 
 func TestADesignWithNothingOptionalLeavesItOut(t *testing.T) {
-	b, err := json.Marshal(design(&spec.File{Name: "bare", Path: "/w/bare.toml"}, "."))
+	b, err := json.Marshal(Design(&spec.File{Name: "bare", Path: "/w/bare.toml"}, "."))
 	if err != nil {
 		t.Fatal(err)
 	}

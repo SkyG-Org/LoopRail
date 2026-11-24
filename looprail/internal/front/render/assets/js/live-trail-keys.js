@@ -10,7 +10,7 @@
 // counts the matches, selects each hit in its episode, fetched around it
 // when it is not on the page, and marks the matching text of every hit
 // drawn. A line of the keys sits at the panel's foot on a desktop.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var T = window.looprailTrail, R = window.looprailRecords, P = window.looprailPanel, L = window.looprailLive;
   if (!T || !R || !P || !L) return;

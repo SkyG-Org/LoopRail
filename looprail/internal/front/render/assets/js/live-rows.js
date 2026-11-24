@@ -15,7 +15,7 @@
 // carries the node key live-nodes.js finds it by: data-node and data-loop
 // on what stands for a node, data-in-node and data-in-loop on what opens
 // under it, and data-hides on a fold, the keys it folds away.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems;
   var T = window.looprailTrack, IO = window.looprailIO, Kit = window.LooprailKit, root = document.querySelector('.railhost .line');
@@ -188,6 +188,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!host) {
         host = document.createElement('div');
         host.className = 'rl-fes';
+        host.setAttribute('data-el', 'rows');
         it.insertBefore(host, it.querySelector(':scope > .rl-sub'));
       }
       if (swap(host, html)) changed = true;

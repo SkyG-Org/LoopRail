@@ -19,7 +19,7 @@
 //
 // It reaches the trail only through looprailTrail and the marks every view
 // puts on its headers and rows: data-key, data-loop, data-id, data-ep.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var T = window.looprailTrail, N = window.looprailNodes, P = window.looprailPanel;
   var root = document.querySelector('.railhost .line');

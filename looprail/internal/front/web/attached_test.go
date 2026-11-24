@@ -147,17 +147,32 @@ type posted struct {
 	body map[string]any
 }
 
-// post posts body to sub as the page does, and returns at once: the
-// channel carries the answer once the Web gives it.
-func (a *attached) post(sub, body string, edit func(*http.Request)) <-chan posted {
+// post posts the reply kind, with the fields of body, to reply as the page
+// does, and returns at once: the channel carries the answer once the Web
+// gives it. kind is answer, control, or what an operator reply asks: ask,
+// reflect or stop.
+func (a *attached) post(kind, body string, edit func(*http.Request)) <-chan posted {
 	out := make(chan posted, 1)
 	go func() {
-		rec := postTo(a.w, sub, body, edit)
+		rec := postTo(a.w, "reply", replyBody(kind, body), edit)
 		var m map[string]any
 		json.Unmarshal(rec.Body.Bytes(), &m)
 		out <- posted{rec.Code, m}
 	}()
 	return out
+}
+
+// replyBody is body, a JSON object, with the fields that name the reply
+// kind.
+func replyBody(kind, body string) string {
+	named := `"reply":"` + kind + `"`
+	if kind != replyAnswer && kind != replyControl {
+		named = `"reply":"operator","operator":"` + kind + `"`
+	}
+	if rest := strings.TrimPrefix(strings.TrimSpace(body), "{"); strings.TrimSpace(rest) != "}" {
+		return "{" + named + "," + rest
+	}
+	return "{" + named + "}"
 }
 
 func postTo(w *Web, sub, body string, edit func(*http.Request)) *httptest.ResponseRecorder {

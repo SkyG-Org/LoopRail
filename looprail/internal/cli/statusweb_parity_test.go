@@ -578,7 +578,7 @@ func drawStatus(t *testing.T, browser, url, script string) {
 		t.Fatalf("GET the page: %s, %v", resp.Status, err)
 	}
 	fed, _ := json.Marshal(map[string]any{"snapshot": snap, "records": records})
-	scripts := "<script>window.statusFed = " + string(fed) + ";</script>"
+	scripts := "<script>window.statusFed = " + string(fed) + "; window.testDesign = window.statusFed.snapshot.design;</script>"
 	for _, path := range []string{"../front/render/testdata/live-prelude.js", script} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -626,4 +626,48 @@ func browsePage(t *testing.T, browser, profile, url string) {
 		t.Fatalf("%s: %s", url, html.UnescapeString(m[1]))
 	}
 	t.Fatalf("%s: the browser did not finish the checks: %.2000s", url, out)
+}
+
+// TestStatusWebPageDrawsARunWhoseFileIsGone deletes a run's looprail file once
+// the run started, and checks with testdata/status-gone.js that the page
+// status --web serves still draws the Line and the Setup, from the run's
+// design event.
+func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
+	browser := chromium(t)
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "gone"
+description = "Its file is deleted while it runs."
+
+[limits.shell]
+max_parallel = 3
+
+[[step.first]]
+kind = "shell"
+description = "Passes."
+run = ["true"]
+
+[[step.ask]]
+kind = "human"
+description = "Asks."
+needs = ["first"]
+ask = "Go on?"
+`)
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startWeb(t, context.Background(), "--dir", dir, wf)
+	asked := follow(t, run.url).findRequest(t, "question")
+	if err := os.Remove(wf); err != nil {
+		t.Fatal(err)
+	}
+	status := startStatusWeb(t, nil, dir)
+	follow(t, status.url).findRequest(t, "question")
+	drawStatus(t, browser, status.url, "testdata/status-gone.js")
+	run.post(map[string]any{"id": asked["id"], "text": "yes"})
+	if res := run.exit(); res.code != 0 {
+		t.Fatalf("run exit %d: %s", res.code, res.stderr)
+	}
+	if code := status.exit(t); code != 0 {
+		t.Fatalf("status exit %d; stderr:\n%s", code, status.stderr.String())
+	}
 }

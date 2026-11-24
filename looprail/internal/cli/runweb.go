@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -128,9 +127,10 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 	return code
 }
 
-// webPage is what run --web draws its page from: the looprail the runner
-// runs, loaded as it loads it, the limits the run uses beyond its file, and
-// the inputs given.
+// webPage is what run --web's page shows beyond the run's events: the
+// home's kind limits and the inputs given. The looprail is loaded as the
+// runner loads it only to say what is wrong with it before a page opens;
+// the page draws the looprail from the run's design event.
 func webPage(opts runOptions) (web.Page, error) {
 	l := opts.loaded
 	if l.Err != nil {
@@ -146,11 +146,10 @@ func webPage(opts runOptions) (web.Page, error) {
 	if err := f.ApplySets(opts.sets); err != nil {
 		return web.Page{}, err
 	}
-	uses := render.RunLimits{Overrides: opts.limits}
+	var page web.Page
 	if ks := runner.KindSlots(opts.kinds); ks != nil {
-		uses.Kinds = ks.Limits
+		page.Kinds = ks.Limits
 	}
-	page := web.Page{File: f, Base: ".", Uses: uses}
 	if opts.inputs != "" {
 		dec := json.NewDecoder(strings.NewReader(opts.inputs))
 		dec.UseNumber()
