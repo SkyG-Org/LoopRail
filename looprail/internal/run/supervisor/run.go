@@ -420,6 +420,10 @@ func (r *run) handle(ev any, line []byte) {
 	switch v := ev.(type) {
 	case *events.Run:
 		r.handleRun(v)
+	case *events.Design:
+		if v.Looprail != "" {
+			r.looprail = v.Looprail
+		}
 	case *events.Inputs:
 		r.dropInputs()
 		schema, _ := json.Marshal(v.Fields)
