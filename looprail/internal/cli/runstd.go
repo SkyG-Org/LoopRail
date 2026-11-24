@@ -8,66 +8,171 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
+
+// stdStatusFlag is the flag of status that follows a run as run --std
+// showed it.
+const stdStatusFlag = "--watch"
+
+// startRunner reads the looprail, unless it was read already, and starts a
+// runner on it.
+func startRunner(opts runOptions, stdin io.Reader, stderr io.Writer) (*runner.Process, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	if opts.loaded == nil {
+		data, src, err := runner.ReadLooprail(opts.path, stdin)
+		opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
+	}
+	return runner.Start(self, opts.run(), stderr)
+}
 
 // runStd is run --std. The run goes in a runner, a second looprail
 // process, and this one only attaches: it prints the events the runner
 // appends, as they are, and copies each line of stdin to its replies. A
 // signal is passed on to the runner, and the end of stdin ends the
 // runner's, which it takes as a run in this process took the end of stdin.
+// With a terminal on stdin and stderr, a person is there: Ctrl-C asks
+// whether the run keeps going instead.
 func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
-	self, err := os.Executable()
+	p, err := startRunner(opts, stdin, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if opts.loaded == nil {
-		data, src, err := runner.ReadLooprail(opts.path, stdin)
-		opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
-	}
-	p, err := runner.Start(self, opts.run(), stderr)
-	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
-	}
-	defer p.Remove()
-	stopForwarding := forwardSignals(ctx, p)
-	defer stopForwarding()
-	pass := attach.NewPassThrough(stdout, runner.StdMode)
+	front := attach.NewPassThrough(stdout, runner.StdMode)
+	var leave func() bool
 	if !runner.FromStdin(opts.path) {
-		go copyReplies(stdin, pass, p)
+		lines := &replyLines{pass: front, p: p}
+		if _, tty, ok := terminals(stdin, stderr); ok {
+			leave = func() bool {
+				answers, stop := lines.ask()
+				defer stop()
+				return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, flag: stdStatusFlag,
+					reply: front.Reply, ended: p.Done(), answers: answers, out: tty}.leave()
+			}
+		}
+		go lines.copy(stdin)
 	}
-	if err := attach.Attach(context.Background(), p.Dir, pass); err != nil {
-		fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+	kept := make(chan struct{})
+	stopForwarding := forwardSignals(ctx, p, leave, kept)
+	attached := make(chan struct{})
+	go func() {
+		defer close(attached)
+		if err := attach.Attach(context.Background(), p.Dir, front); err != nil {
+			fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+		}
+	}()
+	select {
+	case <-kept:
+		stopForwarding()
+		return 0
+	case <-attached:
 	}
-	return p.Wait()
+	code := p.Wait()
+	stopForwarding()
+	p.Remove()
+	return code
 }
 
-// copyReplies appends each line of stdin to the run's replies, or hands it
-// to the runner when the replies do not take it, and ends the runner's
-// stdin with the end of stdin.
-func copyReplies(stdin io.Reader, pass *attach.PassThrough, p *runner.Process) {
+// movedTo is the run folder the runner that started in start went on in,
+// "" while it is in none.
+func movedTo(start string) string {
+	moved, ok, err := rundir.ReadMoved(start)
+	if err != nil || !ok {
+		return ""
+	}
+	return moved.Dir
+}
+
+// replyLines copies the lines of stdin to the run's replies, but hands one
+// to the question of leaving while it waits.
+type replyLines struct {
+	pass *attach.PassThrough
+	p    *runner.Process
+
+	mu    sync.Mutex
+	asked chan string
+	ended bool
+}
+
+// copy appends each line of stdin to the run's replies, or hands it to the
+// runner when the replies do not take it, and ends the runner's stdin with
+// the end of stdin.
+func (r *replyLines) copy(stdin io.Reader) {
 	sc := bufio.NewScanner(stdin)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
+		if r.answer(sc.Text()) {
+			continue
+		}
 		line := sc.Bytes()
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if pass.Reply(line) != nil {
-			p.Send(line)
+		if r.pass.Reply(line) != nil {
+			r.p.Send(line)
 		}
 	}
-	p.CloseInput()
+	r.mu.Lock()
+	r.ended = true
+	if r.asked != nil {
+		close(r.asked)
+		r.asked = nil
+	}
+	r.mu.Unlock()
+	r.p.CloseInput()
 }
+
+// ask hands the next line of stdin to the channel it returns, until stop is
+// called. The channel is closed once stdin ended.
+func (r *replyLines) ask() (answers <-chan string, stop func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ch := make(chan string, 1)
+	if r.ended {
+		close(ch)
+		return ch, func() {}
+	}
+	r.asked = ch
+	return ch, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.asked == ch {
+			r.asked = nil
+		}
+	}
+}
+
+func (r *replyLines) answer(line string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.asked == nil {
+		return false
+	}
+	r.asked <- line
+	r.asked = nil
+	return true
+}
+
+// signalLag is how long a cancelled ctx waits for the signal that cancelled
+// it, which reaches this process's handlers in no set order.
+const signalLag = time.Second
 
 // forwardSignals passes SIGINT and SIGTERM on to the runner, and SIGINT
 // when ctx ends with no signal, until the function it returns is called.
-func forwardSignals(ctx context.Context, p *runner.Process) func() {
+// With leave, the first SIGINT calls leave instead, and kept is closed when
+// leave keeps the run; a later SIGINT goes to the runner.
+func forwardSignals(ctx context.Context, p *runner.Process, leave func() bool, kept chan<- struct{}) func() {
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	stop := make(chan struct{})
@@ -75,21 +180,42 @@ func forwardSignals(ctx context.Context, p *runner.Process) func() {
 	go func() {
 		defer close(done)
 		cancelled := ctx.Done()
+		asking := false
+		left := make(chan bool, 1)
+		handle := func(sig os.Signal) {
+			if sig == os.Interrupt && leave != nil && !asking {
+				asking = true
+				go func() { left <- leave() }()
+				return
+			}
+			p.Signal(sig)
+		}
 		for {
 			select {
 			case <-stop:
 				return
 			case sig := <-signals:
-				p.Signal(sig)
+				handle(sig)
 				cancelled = nil
+			case k := <-left:
+				if k {
+					close(kept)
+				}
 			case <-cancelled:
 				cancelled = nil
-				select {
-				case sig := <-signals:
-					p.Signal(sig)
-				default:
-					p.Signal(os.Interrupt)
+				sig := os.Signal(os.Interrupt)
+				if leave != nil {
+					select {
+					case sig = <-signals:
+					case <-time.After(signalLag):
+					}
+				} else {
+					select {
+					case sig = <-signals:
+					default:
+					}
 				}
+				handle(sig)
 			}
 		}
 	}()
@@ -98,4 +224,131 @@ func forwardSignals(ctx context.Context, p *runner.Process) func() {
 		close(stop)
 		<-done
 	}
+}
+
+// runDetach is run --detach: it starts the runner, keeps the run, and once
+// the run has its folder prints the run's id and returns, while the run
+// goes on with nothing attached. A run that needs inputs it was not given,
+// or ends before it has a folder, is exit 2.
+func runDetach(opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
+	early := &heldBack{w: stderr}
+	p, err := startRunner(opts, stdin, early)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if err := rundir.Keep(p.Dir); err != nil {
+		fmt.Fprintf(stderr, "looprail: keeping the run: %v\n", err)
+		p.Signal(os.Interrupt)
+		p.Wait()
+		early.release(true)
+		p.Remove()
+		return 2
+	}
+	dir := waitForFolder(p, stderr)
+	if dir == "" {
+		code := p.Wait()
+		early.release(true)
+		p.Remove()
+		return max(code, 2)
+	}
+	early.release(false)
+	fmt.Fprintln(stdout, runRef(dir))
+	return 0
+}
+
+// folderEvery is how often run --detach looks whether the run has its
+// folder yet.
+const folderEvery = 50 * time.Millisecond
+
+// waitForFolder follows the run p runs until it goes on in its run folder,
+// and returns that folder, or "" when the runner ended in none. A run that
+// asks for its inputs is told stdin ended, as nothing can give them.
+func waitForFolder(p *runner.Process, stderr io.Writer) string {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	followed := make(chan struct{})
+	go func() {
+		defer close(followed)
+		attach.Attach(ctx, p.Dir, &detachFront{p: p, stderr: stderr})
+	}()
+	tick := time.NewTicker(folderEvery)
+	defer tick.Stop()
+	for {
+		if dir := movedTo(p.Dir); dir != "" {
+			cancel()
+			<-followed
+			return dir
+		}
+		select {
+		case <-followed:
+			return movedTo(p.Dir)
+		case <-tick.C:
+		}
+	}
+}
+
+// detachFront is the front end of run --detach until the run has its
+// folder: it says what went wrong, and ends the inputs a run asks for.
+type detachFront struct {
+	p      *runner.Process
+	stderr io.Writer
+	asked  bool
+}
+
+func (f *detachFront) Mode() string { return "detach" }
+
+func (f *detachFront) Attached(func([]byte) error) {}
+
+func (f *detachFront) Event(_ []byte, line events.Line, _ error) {
+	switch v := line.Value.(type) {
+	case *events.Inputs:
+		if !f.asked {
+			f.asked = true
+			fmt.Fprintln(f.stderr, "looprail: the run needs inputs it was not given, and with --detach nothing can give them; pass them as the argument after the looprail")
+			f.p.CloseInput()
+		}
+	case *events.Error:
+		fmt.Fprintf(f.stderr, "looprail: %s\n", errorText(v))
+	}
+}
+
+func errorText(e *events.Error) string {
+	text := e.Error
+	if e.Field != "" {
+		text += " (" + e.Field + ")"
+	}
+	if e.Message != "" {
+		text += ": " + e.Message
+	}
+	return text
+}
+
+// heldBack keeps what the runner of run --detach writes to its stderr
+// until release, which shows it when the run could not be detached. It
+// drops what comes after.
+type heldBack struct {
+	mu   sync.Mutex
+	w    io.Writer
+	buf  bytes.Buffer
+	done bool
+}
+
+func (h *heldBack) Write(b []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.done {
+		h.buf.Write(b)
+	}
+	return len(b), nil
+}
+
+func (h *heldBack) release(show bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if show {
+		h.w.Write(h.buf.Bytes())
+	}
+	h.done = true
+	h.buf = bytes.Buffer{}
 }
