@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -46,7 +49,7 @@ func controlOwner(dir, action string) error {
 	if err != nil {
 		return err
 	}
-	if err := rundir.Control(dir, action); err != nil {
+	if err := sendControl(dir, action); err != nil {
 		return err
 	}
 	if action == rundir.ActionKill {
@@ -58,3 +61,20 @@ func controlOwner(dir, action string) error {
 	}
 	return nil
 }
+
+// sendControl hands action to the process running the run in dir: a
+// runner takes it from the run's replies, as a control reply; a run in its
+// front end's process, through rundir.Control.
+func sendControl(dir, action string) error {
+	if !rundir.RunnerRuns(dir) {
+		return rundir.Control(dir, action)
+	}
+	line, err := json.Marshal(events.ControlReply{ReplyMeta: events.ReplyMeta{ID: attach.NewID()}, Control: action})
+	if err != nil {
+		return err
+	}
+	return rundir.AppendReply(dir, controlMode, line)
+}
+
+// controlMode is the mode the control replies of status --web name.
+const controlMode = "web"
