@@ -22,7 +22,7 @@ func TestProtocolCoversEveryWireField(t *testing.T) {
 			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
 		}
 	}
-	for _, name := range []string{"event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event limits", "event live", "event done", "reply inputs", "reply continue", "reply answer"} {
+	for _, name := range []string{"event run", "event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event live", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"} {
 		if seen[name] != 1 {
 			t.Errorf("%s appears %d times", name, seen[name])
 		}
@@ -38,7 +38,7 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	for _, m := range msgs {
 		got = append(got, m.Direction+" "+m.Name)
 	}
-	want := []string{"event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event limits", "event live", "event done", "reply inputs", "reply continue", "reply answer"}
+	want := []string{"event run", "event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event live", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"}
 	if !slices.Equal(got, want) {
 		t.Errorf("order %q, want %q", got, want)
 	}
@@ -88,7 +88,7 @@ func TestDecodeRefusesWhatIsNoLine(t *testing.T) {
 }
 
 func TestReplyKeysAreTheReplies(t *testing.T) {
-	if got := ReplyKeys(); !slices.Equal(got, []string{"inputs", "continue", "answer"}) {
+	if got := ReplyKeys(); !slices.Equal(got, []string{"inputs", "continue", "answer", "control", "operator"}) {
 		t.Errorf("reply keys %q", got)
 	}
 }

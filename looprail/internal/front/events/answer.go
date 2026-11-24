@@ -3,6 +3,7 @@ package events
 // AnswerReply is the answer reply: it answers a question, with an action,
 // text or both.
 type AnswerReply struct {
+	ReplyMeta
 	Answer string `json:"answer"`
 	Action string `json:"action,omitempty"`
 	Text   string `json:"text,omitempty"`

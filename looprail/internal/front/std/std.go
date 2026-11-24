@@ -6,6 +6,7 @@ package std
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -36,6 +37,12 @@ type Std struct {
 	out io.Writer
 	wmu sync.Mutex
 	eof chan struct{}
+	// ctx ends once the replies end, and with it what a reply started.
+	ctx  context.Context
+	stop context.CancelFunc
+	// runEvents says s sends the run, operator_work and operator_turn
+	// events.
+	runEvents bool
 
 	ask        askState
 	inputs     inputsState
@@ -43,12 +50,30 @@ type Std struct {
 	limits     limitsState
 	steps      stepsState
 	live       liveState
+	run        runState
+	control    controlState
+	op         opState
+}
+
+// Option changes what a Std sends.
+type Option func(*Std)
+
+// WithRunEvents has the Std send the run, operator_work and operator_turn
+// events, by which a front end attached to the run follows its state and
+// its operator. Without it the Std sends the lines it always has.
+func WithRunEvents() Option {
+	return func(s *Std) { s.runEvents = true }
 }
 
 // New starts reading answers from in.
-func New(in io.Reader, out io.Writer) *Std {
+func New(in io.Reader, out io.Writer, opts ...Option) *Std {
 	s := &Std{out: out, eof: make(chan struct{})}
+	s.ctx, s.stop = context.WithCancel(context.Background())
 	s.limits.every = limitsEvery
+	s.run.ev = events.Run{Event: "run", State: events.RunStarting}
+	for _, o := range opts {
+		o(s)
+	}
 	go s.read(in)
 	return s
 }
@@ -70,6 +95,27 @@ func (s *Std) refuse(e events.Error) {
 	s.emit(e)
 }
 
+// refuseReply refuses the reply line, naming its id.
+func (s *Std) refuseReply(line []byte, e events.Error) {
+	e.Reply = replyID(line)
+	s.refuse(e)
+}
+
+// replyID is the id the reply line carries, empty when it has none or it
+// is not a string.
+func replyID(line []byte) string {
+	var r struct {
+		ID any `json:"id"`
+	}
+	json.Unmarshal(line, &r)
+	id, _ := r.ID.(string)
+	return id
+}
+
+func refused(msg string) events.Error {
+	return events.Error{Error: events.Refused, Message: msg}
+}
+
 func badInput(field, msg string) events.Error {
 	return events.Error{Error: events.BadInput, Field: field, Message: msg}
 }
@@ -88,9 +134,12 @@ var replies = []struct {
 	{"inputs", (*Std).inputsReply},
 	{"continue", (*Std).continueReply},
 	{"answer", (*Std).answerReply},
+	{"control", (*Std).controlReply},
+	{"operator", (*Std).operatorReply},
 }
 
 func (s *Std) read(in io.Reader) {
+	defer s.stop()
 	defer close(s.eof)
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
@@ -115,5 +164,5 @@ func (s *Std) dispatch(line []byte) {
 		}
 		keys[i] = r.key
 	}
-	s.refuse(badInput("", "expected "+strings.Join(keys[:len(keys)-1], ", ")+" or "+keys[len(keys)-1]))
+	s.refuseReply(line, badInput("", "expected "+strings.Join(keys[:len(keys)-1], ", ")+" or "+keys[len(keys)-1]))
 }
