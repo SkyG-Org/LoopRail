@@ -10,11 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -48,10 +48,11 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindStderr, Text: l})
 	}}
 	defer stderr.Close()
-	transport, server, err := mcpTransport(ctx, t, sc, stderr)
+	transport, server, release, err := mcpTransport(ctx, t, sc, stderr)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
+	defer release()
 	call := fmt.Sprintf("%s on %s", t.Step.Tool, server)
 	line := sec.Hide(call)
 	called := logs.Entry{Source: logs.SourceMCP, Kind: logs.KindCall, Text: line}
@@ -106,38 +107,43 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 	return engine.Result{Outputs: outputs}
 }
 
-// mcpTransport reaches the step's server, and names it for the log.
-func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Writer) (mcp.Transport, string, error) {
+// mcpTransport reaches the step's server, and names it for the log. Call
+// release once the session is closed.
+func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Writer) (transport mcp.Transport, server string, release func(), err error) {
 	if t.Step.URLT != nil {
 		endpoint, err := t.Step.URLT.Plain(sc)
 		if err != nil {
-			return nil, "", fmt.Errorf("url: %w", err)
+			return nil, "", nil, fmt.Errorf("url: %w", err)
 		}
 		headers := http.Header{}
 		for name, tpl := range t.Step.HeadersT {
 			v, err := tpl.Plain(sc)
 			if err != nil {
-				return nil, "", fmt.Errorf("headers.%s: %w", name, err)
+				return nil, "", nil, fmt.Errorf("headers.%s: %w", name, err)
 			}
 			headers.Set(name, v)
 		}
 		client := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: headers}, CheckRedirect: noRedirects}
-		return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true, MaxRetries: -1}, endpoint, nil
+		return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true, MaxRetries: -1}, endpoint, func() {}, nil
 	}
 	argv := make([]string, len(t.Step.CommandT))
 	for i, tpl := range t.Step.CommandT {
 		v, err := tpl.Plain(sc)
 		if err != nil {
-			return nil, "", fmt.Errorf("command[%d]: %w", i, err)
+			return nil, "", nil, fmt.Errorf("command[%d]: %w", i, err)
 		}
 		argv[i] = v
 	}
+	group, err := procgroup.New()
+	if err != nil {
+		return nil, "", nil, err
+	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.Stderr = t.Cwd, harness.MergeEnv(os.Environ(), t.Step.Env), stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	group.Join(cmd)
+	cmd.Cancel = group.Kill
 	cmd.WaitDelay = killWait
-	return &mcp.CommandTransport{Command: cmd}, strings.Join(argv, " "), nil
+	return &mcp.CommandTransport{Command: cmd}, strings.Join(argv, " "), group.Release, nil
 }
 
 // noRedirects hands a redirect back as the answer. Following it would send

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -17,9 +17,6 @@ var errTimedOut = errors.New("timed out")
 // termGrace is how long a timed-out command's process group has to exit
 // after SIGTERM before it gets SIGKILL.
 const termGrace = 5 * time.Second
-
-// groupPoll is how often a stopper looks whether the group has exited.
-const groupPoll = 20 * time.Millisecond
 
 // attempt is one run of a shell, shell-gate or api step: its number from 1,
 // of how many the step may make.
@@ -78,41 +75,36 @@ func attempts(ctx context.Context, t *engine.Task, run func(context.Context, att
 	}
 }
 
-// stopper ends a timed-out command's process group: SIGTERM, then SIGKILL
-// to whatever of the group outlives the grace period.
+// stopper ends a timed-out command: SIGTERM to its process group, then
+// SIGKILL to the group when the command has not exited after the grace
+// period.
 type stopper struct {
+	group *procgroup.Group
 	grace time.Duration
-	done  chan struct{}
+	// exited is closed once the command's Run returned, and done once the
+	// stopper is through with the group.
+	exited, done chan struct{}
 	// killed is set before done closes when SIGKILL was needed.
 	killed bool
 }
 
-func newStopper(grace time.Duration) *stopper {
-	return &stopper{grace: grace, done: make(chan struct{})}
+func newStopper(group *procgroup.Group, grace time.Duration) *stopper {
+	return &stopper{group: group, grace: grace, exited: make(chan struct{}), done: make(chan struct{})}
 }
 
-func (s *stopper) term(pgid int) error {
-	if err := syscall.Kill(-pgid, syscall.SIGTERM); err != nil {
+func (s *stopper) term() error {
+	if err := s.group.Term(); err != nil {
 		close(s.done)
 		return err
 	}
 	go func() {
 		defer close(s.done)
-		deadline := time.NewTimer(s.grace)
-		defer deadline.Stop()
-		tick := time.NewTicker(groupPoll)
-		defer tick.Stop()
-		for {
-			select {
-			case <-deadline.C:
-				s.killed = syscall.Kill(-pgid, syscall.SIGKILL) == nil
-				return
-			case <-tick.C:
-				// Signal 0 fails once no process of the group is left.
-				if syscall.Kill(-pgid, 0) != nil {
-					return
-				}
-			}
+		timer := time.NewTimer(s.grace)
+		defer timer.Stop()
+		select {
+		case <-s.exited:
+		case <-timer.C:
+			s.killed = s.group.Kill() == nil
 		}
 	}()
 	return nil
