@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,4 +123,53 @@ func follow(ctx context.Context, dir string, n int, opts ...logs.ReadOption) ([]
 // through them.
 func (r *Reader) Trail(q logs.Query) (logs.Page, error) {
 	return logs.Search(r.Dir(), q)
+}
+
+// The records and the trail's pages, under names a front end reads them by
+// without importing run/logs.
+type (
+	// Record is one record of a run's logs.
+	Record = logs.Record
+	// TrailQuery is what Trail reads: a filter, at most one cursor and a
+	// limit.
+	TrailQuery = logs.Query
+	// TrailFilter picks the records of a TrailQuery.
+	TrailFilter = logs.Filter
+	// TrailPage is one page of Trail, newest first, with its cursors.
+	TrailPage = logs.Page
+)
+
+// RecordID names rec as a trail page's cursors do: no two records of a run
+// share one.
+func RecordID(rec Record) string { return logs.ID(rec) }
+
+// TrailNewer are the records of the run that f picks written after the
+// record after names, oldest first, at most limit: a follow of the newest
+// records, a read at a time. more says newer ones are left past limit. With
+// no after it is the newest limit records.
+func (r *Reader) TrailNewer(f TrailFilter, after string, limit int) (recs []Record, more bool, err error) {
+	page, err := r.Trail(TrailQuery{Filter: f, After: after, Limit: limit})
+	if err != nil {
+		return nil, false, err
+	}
+	recs = page.Records
+	slices.Reverse(recs)
+	if after == "" {
+		return recs, false, nil
+	}
+	return recs, page.After != "", nil
+}
+
+// TrailOldest are the first limit records of the run that f picks, oldest
+// first, and the ID of the newest of them when newer ones are left, ""
+// when none are: where the trail begins.
+func (r *Reader) TrailOldest(f TrailFilter, limit int) (recs []Record, after string, err error) {
+	// The ID of a zero record sorts before every record of a run.
+	page, err := r.Trail(TrailQuery{Filter: f, After: logs.ID(logs.Record{}), Limit: limit})
+	if err != nil {
+		return nil, "", err
+	}
+	recs = page.Records
+	slices.Reverse(recs)
+	return recs, page.After, nil
 }
