@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -23,6 +24,23 @@ const asCLIEnv = "LR_TEST_AS_CLI"
 // it would catch an exit that waits.
 const waitExitEnv = "LR_TEST_TELEMETRY_WAIT_EXIT"
 
+// deafRunnerEnv makes the test binary a runner that holds run.lock in the
+// folder it names and takes no reply and no SIGINT or SIGTERM, so only a
+// SIGKILL ends it.
+const deafRunnerEnv = "LR_TEST_DEAF_RUNNER"
+
+func deafRunner(dir string) {
+	signal.Ignore(os.Interrupt, syscall.SIGTERM)
+	if _, err := rundir.ClaimRun(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	fmt.Println("ready")
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
 // TestMain is the runner when a run --std starts the test binary as it, as
 // it starts looprail. It keeps the runs of tests that do not pick their own folder out of
 // the source tree. A test binary that an MCP test starts again inherits the
@@ -30,6 +48,9 @@ const waitExitEnv = "LR_TEST_TELEMETRY_WAIT_EXIT"
 // Telemetry stays off unless a test turns it on with telemetrytest, and so
 // does it in a test binary that test starts again.
 func TestMain(m *testing.M) {
+	if dir := os.Getenv(deafRunnerEnv); dir != "" {
+		deafRunner(dir)
+	}
 	if os.Getenv(asCLIEnv) != "" || len(os.Args) > 1 && os.Args[1] == runner.Command {
 		telemetrytest.ApplyEnv()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

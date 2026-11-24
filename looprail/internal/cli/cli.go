@@ -53,6 +53,7 @@ func quiet(name string) bool {
 // own, only the run's events.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == runner.Command {
+		ownSession()
 		return runner.Main(ctx, args[1:], stdin, stderr)
 	}
 	return recorded(args, func(ev *telemetry.CommandEvent) int {
