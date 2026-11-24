@@ -88,6 +88,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `stderr` | A line of the harness's own output. |
 
 - A shell step writes a `call` record before each command and a `result` record after it. The output of a call is kept only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records.
+- On a shell, shell-gate or api step with `retries`, every [attempt](glossary.md#attempt) writes its own records, in order, and their `data.attempt` is the attempt's number, from 1. A step with no retries writes no `attempt`. An attempt that ran past its `timeout` has the result `timed out after <timeout>`, which also says when SIGKILL was needed.
 - A secret is hidden in every record, as in every other output: the value of a variable a step or session is given shows as `[env.<NAME>]`.
 - A failed step's error ends with the path of the step run's log folder, such as `logs/0001/code~0` in the run folder.
 

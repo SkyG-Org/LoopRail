@@ -92,9 +92,13 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`question-output-name`](steps.md#question-output-name) | [steps](steps.md) | A question is named like an output another question sets, such as `category_confidence` beside `category`. | no |
 | [`question-type`](steps.md#question-type) | [steps](steps.md) | A question's `type` is not one of the question types. | yes |
 | [`questions-empty`](steps.md#questions-empty) | [steps](steps.md) | A decision-model step's `questions` names no questions. | yes |
+| [`retries-range`](steps.md#retries-range) | [steps](steps.md) | A shell, shell-gate or api step's `retries` is below 0 or above 100. | yes |
+| [`retry-delay`](steps.md#retry-delay) | [steps](steps.md) | A shell, shell-gate or api step's `retry_delay` is not a duration such as `2s` or `1m`, or is zero. | yes |
+| [`retry-delay-alone`](steps.md#retry-delay-alone) | [steps](steps.md) | A step sets `retry_delay` with `retries` unset or 0. | no |
 | [`run-empty`](steps.md#run-empty) | [steps](steps.md) | A shell or shell-gate step's `run` is an empty list. | yes |
 | [`score-levels`](steps.md#score-levels) | [steps](steps.md) | A `score` question has no `levels`, too few or too many. | yes |
 | [`step-name`](steps.md#step-name) | [steps](steps.md) | A step name is empty or holds `"`, `{` or `}`. | yes |
+| [`timeout`](steps.md#timeout) | [steps](steps.md) | A shell, shell-gate or api step's `timeout` is not a duration such as `30s` or `5m`, or is zero. | no |
 | [`agent-lifetime-on-step`](agents.md#agent-lifetime-on-step) | [named agents](agents.md) | A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. | yes |
 | [`agent-model-with-name`](agents.md#agent-model-with-name) | [named agents](agents.md) | A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. | yes |
 | [`agent-name-missing`](agents.md#agent-name-missing) | [named agents](agents.md) | `agent.name` names no named agent of the file or of a looprail that runs it. | no |
