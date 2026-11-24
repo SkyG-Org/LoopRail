@@ -1,7 +1,10 @@
 // Package attach is how a front end follows a run another process, the
 // runner, runs: it reads the run's events.jsonl from the start, follows it
 // while the runner holds run.lock, and appends the front end's replies to
-// replies.jsonl.
+// replies.jsonl. It gives the front end the content.Reader that reads what
+// the events point to. A run folder an older looprail wrote has no
+// events.jsonl: Attach makes its events from its record, and takes no
+// replies.
 package attach
 
 import (
@@ -11,6 +14,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -20,9 +24,10 @@ type Front interface {
 	// Mode names the front end in the replies it appends, as std.
 	Mode() string
 	// Attached gives the front end the function that appends a reply, one
-	// JSON object, to the run's replies.jsonl. It is called before the
-	// first event.
-	Attached(reply func(reply []byte) error)
+	// JSON object, to the run's replies.jsonl, and the reader of what the
+	// events point to, in the run folder they name. It is called before
+	// the first event.
+	Attached(reply func(reply []byte) error, reader *content.Reader)
 	// Event takes one line of the run's events as it was written, without
 	// its newline, and the line decoded, or the error decoding it gave.
 	Event(raw []byte, line events.Line, err error)
@@ -31,8 +36,14 @@ type Front interface {
 // Attach hands front every event of the run in dir, from the first, until
 // the runner is gone and every line is read, or ctx ends. When the runner
 // started in a folder of its own and went on in the run folder, Attach goes
-// on reading there, so front sees one stream.
+// on reading there, so front sees one stream. A run folder with no
+// events.jsonl is replayed from its record, as replay says.
 func Attach(ctx context.Context, dir string, front Front) error {
+	reader := content.Open(dir)
+	if legacy(ctx, dir) {
+		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
+		return replay(ctx, dir, front, replayPoll)
+	}
 	var mu sync.Mutex
 	current := dir
 	front.Attached(func(reply []byte) error {
@@ -40,7 +51,7 @@ func Attach(ctx context.Context, dir string, front Front) error {
 		at := current
 		mu.Unlock()
 		return rundir.AppendReply(at, front.Mode(), reply)
-	})
+	}, reader)
 	skip := 0
 	for {
 		if err := follow(ctx, dir, skip, front); err != nil {
@@ -54,6 +65,7 @@ func Attach(ctx context.Context, dir string, front Front) error {
 		mu.Lock()
 		current = dir
 		mu.Unlock()
+		reader.Move(dir)
 	}
 }
 
@@ -100,7 +112,7 @@ func NewPassThrough(out io.Writer, mode string) *PassThrough {
 
 func (p *PassThrough) Mode() string { return p.mode }
 
-func (p *PassThrough) Attached(reply func([]byte) error) {
+func (p *PassThrough) Attached(reply func([]byte) error, _ *content.Reader) {
 	p.reply = reply
 	close(p.attached)
 }

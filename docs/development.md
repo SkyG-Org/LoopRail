@@ -47,6 +47,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal.
 - `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web` or `front/tui`.
+- A front end reads what an event points to, such as a step's log or the operator's note, through `internal/front/content`, which may import `run/logs`, `run/rundir` and `run/operator` so the front end does not.
 - The lines of the `--std` protocol are the types of `internal/front/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. `internal/front/std` turns the engine's types into them.
 - Shared test waits go in `internal/waitfor`.
 - ACP test helpers go in `internal/agent/acptest`.
