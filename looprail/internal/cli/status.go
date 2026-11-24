@@ -16,6 +16,10 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
+// watchPoll is what statusCmd hands the watcher. Nothing polls any more:
+// the run's events and records wake the watcher and the page.
+const watchPoll = time.Second
+
 func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return statusWith(ctx, args, stdin, stdout, stderr, watchPoll, webHooks{})
 }
