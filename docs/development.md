@@ -30,7 +30,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
-| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process `run --std` starts. |
+| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that `run --std` and the MCP server's supervisor start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |

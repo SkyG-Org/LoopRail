@@ -1,8 +1,9 @@
-// Package supervisor runs looprails as child processes of looprail run
-// --std, one per run, and keeps what each one said: its state, its steps,
-// the requests it is waiting on and its last output. The child is the
-// authority on the run; the supervisor reads its events and writes the
-// answers it is given.
+// Package supervisor starts looprails in runners, one per run, as its
+// children, and keeps what each one said: its state, its steps, the
+// requests it is waiting on and its last output. The runner is the
+// authority on the run; the supervisor attaches to the run folder as any
+// front end does, reads its events and appends the answers it is given to
+// its replies.
 package supervisor
 
 import (
@@ -15,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,7 +26,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
@@ -68,7 +75,8 @@ type Config struct {
 	// Cwd is where each child runs, and what a relative looprail path is
 	// relative to.
 	Cwd string
-	// Command starts looprail; "run" and its arguments follow it.
+	// Command starts looprail; the runner's command and its folder follow
+	// it.
 	Command []string
 	// KindLimits override the kind limits each child caps its steps with,
 	// a kind (agent, shell, mcp or api) to N. A kind left out keeps its
@@ -85,10 +93,12 @@ type Config struct {
 	SlotsDir string
 }
 
-// EnvKillAfter tells a run's child how long after its server goes away,
-// when its stdin ends or it gets SIGTERM, it kills its own process group if
-// it has not stopped by then.
-const EnvKillAfter = "LOOPRAIL_KILL_AFTER"
+// EnvKillAfter tells a run's runner how long after its server goes away it
+// kills its own process group if it has not stopped by then.
+const EnvKillAfter = runner.EnvKillAfter
+
+// replyMode names the server in the replies it appends.
+const replyMode = "mcp"
 
 type Supervisor struct {
 	cfg      Config
@@ -335,7 +345,7 @@ func (s *Supervisor) claim() error {
 	return nil
 }
 
-// Start starts a run of the looprail file and returns once the child has
+// Start starts a run of the looprail file and returns once the runner has
 // said what it is doing, or after a few seconds. inputs is nil when the
 // caller gave none, and the child then asks for them. In Continue mode the
 // latest run of the same file that stopped with a checkpoint, and whose
@@ -467,8 +477,10 @@ func (s *Supervisor) Resume(ctx context.Context, id string) (Status, error) {
 	return s.settle(ctx, r, since, settleWait), nil
 }
 
-// spawn starts r's child. It must be
-// called with s.mu held.
+// spawn starts r's runner and attaches to its run. The runner is the
+// server's child, in a process group of its own: it stops its run when the
+// server goes away, which the next server then finds interrupted. It must
+// be called with s.mu held.
 func (s *Supervisor) spawn(r *run, mode Mode, inputs string) error {
 	if err := os.MkdirAll(r.dir, 0o755); err != nil {
 		return err
@@ -477,64 +489,114 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string) error {
 	if err != nil {
 		return err
 	}
-	args := append(slices.Clone(s.cfg.Command), "run", "--std", "--dir", r.dir)
-	for _, kind := range slices.Sorted(maps.Keys(s.cfg.KindLimits)) {
-		args = append(args, "--kind-limit", fmt.Sprintf("%s=%d", kind, s.cfg.KindLimits[kind]))
-	}
-	args = append(args, "--"+string(mode), r.file)
-	if inputs != "" {
-		args = append(args, inputs)
-	}
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = cmp.Or(r.project, s.cfg.Cwd)
-	cmd.Env = append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP))
-	childAttr(cmd)
-	cmd.WaitDelay = 2 * time.Second
-	stdin, err := cmd.StdinPipe()
+	project := cmp.Or(r.project, s.cfg.Cwd)
+	wrap, err := nixWrap(r.file, project)
 	if err != nil {
 		lock.Close()
 		return err
 	}
-	outR, outW := io.Pipe()
+	flowMode := flow.Fresh
+	if mode == Continue {
+		flowMode = flow.Continue
+	}
 	errR, errW := io.Pipe()
-	cmd.Stdout, cmd.Stderr = outW, errW
-	if err := cmd.Start(); err != nil {
+	p := &proc{lock: lock, exited: make(chan struct{})}
+	start := runner.Spawn{
+		Command: s.cfg.Command, Wrap: wrap, Runs: s.RunsDir(), Dir: project,
+		Env:  append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP)),
+		Attr: childAttr(), Wait: p.wait, Stderr: errW,
+	}
+	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run"})
+	if err != nil {
+		errW.Close()
 		lock.Close()
 		return fmt.Errorf("starting looprail run: %w", err)
 	}
-	p := &proc{cmd: cmd, stdin: stdin, lock: lock, exited: make(chan struct{})}
+	p.runner, p.pid = rp, rp.PID()
 	r.proc, r.state, r.started, r.given = p, Running, time.Now().UTC(), inputs
-	s.logf("run %s started, pid %d, folder %s", r.id, cmd.Process.Pid, r.dir)
+	s.logf("run %s started, pid %d, folder %s", r.id, p.pid, r.dir)
 	var readers sync.WaitGroup
-	readers.Add(2)
-	go func() {
-		defer readers.Done()
-		s.readEvents(r, outR)
-	}()
-	go func() {
-		defer readers.Done()
-		s.readOutput(r, errR)
-	}()
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
-		err := p.wait()
-		outW.Close()
+	readers.Go(func() { s.readOutput(r, errR) })
+	readers.Go(func() {
+		if err := attach.Attach(context.Background(), rp.Dir, &follower{s: s, r: r, p: p}); err != nil {
+			s.logf("run %s: reading its events: %v", r.id, err)
+		}
+	})
+	s.wg.Go(func() {
+		<-rp.Done()
 		errW.Close()
 		readers.Wait()
-		s.exited(r, p, cmd.ProcessState, err)
-	}()
+		s.exited(r, p, rp.Err())
+		rp.Remove()
+	})
 	return nil
 }
 
-func (s *Supervisor) exited(r *run, p *proc, ps *os.ProcessState, waitErr error) {
+// nixWrap is the Nix shell's entry the runner of the looprail file goes
+// through, as run enters it, when the file sets enable_nix and the server
+// runs in no Nix shell; nil when it needs none. A file that does not read
+// or parse is left for the run to report.
+func nixWrap(file, project string) (func([]string) []string, error) {
+	data, src, err := runner.ReadLooprail(file, nil)
+	if err != nil {
+		return nil, nil
+	}
+	f, err := spec.Parse(data, src)
+	if err != nil || !f.Config.EnableNix {
+		return nil, nil
+	}
+	entry, err := nixshell.Resolve(project, os.Environ(), exec.LookPath)
+	if err != nil || entry.Inside {
+		return nil, err
+	}
+	return entry.Wrap, nil
+}
+
+// follower is the front end the supervisor attaches to a run with.
+type follower struct {
+	s *Supervisor
+	r *run
+	p *proc
+}
+
+func (f *follower) Mode() string { return replyMode }
+
+func (f *follower) Attached(reply func([]byte) error, _ *content.Reader) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	f.p.reply = reply
+}
+
+// Event applies one line of the run's events. A line that is no event
+// shows in the run's output.
+func (f *follower) Event(raw []byte, line events.Line, err error) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	switch {
+	case err != nil:
+		f.r.addOutput(string(raw))
+		return
+	case line.Direction != events.DirEvent:
+		return
+	}
+	f.r.handle(line.Value, slices.Clone(raw))
+	switch line.Value.(type) {
+	// The design comes before anything a run does, so it is no change a
+	// caller waits for.
+	case *events.Limits, *events.Design:
+	default:
+		f.r.version++
+		f.s.notify()
+	}
+}
+
+func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p.stdin.Close()
 	p.lock.Close()
 	exit := -1
-	if ps != nil {
-		exit = ps.ExitCode()
+	if p.state != nil {
+		exit = p.state.ExitCode()
 	}
 	if r.exit != nil {
 		exit = *r.exit
@@ -564,8 +626,9 @@ func (s *Supervisor) exited(r *run, p *proc, ps *os.ProcessState, waitErr error)
 	close(p.exited)
 }
 
-// Cancel interrupts a run's child and its process group, waits for it to
-// stop, and keeps its checkpoint.
+// Cancel kills a run through a control reply, or interrupts its runner
+// when the run takes no control yet, waits for it to stop, and keeps its
+// checkpoint.
 func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
 	s.Discover()
 	s.mu.Lock()
@@ -580,7 +643,7 @@ func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
 		s.mu.Unlock()
 		return st, fmt.Errorf("run %s is not running; it is %s", id, st.State)
 	}
-	s.interrupt(r)
+	s.stop(r, true)
 	s.mu.Unlock()
 	select {
 	case <-p.exited:
@@ -591,33 +654,58 @@ func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
 	return r.status(), nil
 }
 
-// interrupt sends SIGINT to r's process group, and SIGKILL after
-// KillAfter if it has not stopped. It must be called with s.mu held.
-func (s *Supervisor) interrupt(r *run) {
+// stop stops r's runner: with kill through a control reply, which the
+// run refuses until it takes controls and is then sent SIGINT, else with
+// SIGINT to its process group. SIGKILL follows after KillAfter if it has
+// not stopped. It must be called with s.mu held.
+func (s *Supervisor) stop(r *run, kill bool) {
 	p := r.proc
 	if p.cancelled {
 		return
 	}
 	p.cancelled = true
-	p.signal(syscall.SIGINT)
+	if !kill || !s.killReply(r, p) {
+		p.signal(syscall.SIGINT)
+	}
 	go func() {
 		select {
 		case <-p.exited:
 		case <-time.After(s.cfg.KillAfter):
-			s.logf("run %s did not stop %s after SIGINT; killing it", r.id, s.cfg.KillAfter)
+			s.logf("run %s did not stop %s after it was cancelled; killing it", r.id, s.cfg.KillAfter)
 			p.signal(syscall.SIGKILL)
 		}
 	}()
 }
 
-// Shutdown cancels every run the server owns and waits for their children
-// to stop. No run starts after it.
+// killReply appends the control reply that kills the run, and says whether
+// it could. It must be called with s.mu held.
+func (s *Supervisor) killReply(r *run, p *proc) bool {
+	if p.reply == nil {
+		return false
+	}
+	id := attach.NewID()
+	b, err := json.Marshal(events.ControlReply{ReplyMeta: events.ReplyMeta{ID: id}, Control: events.ControlKill})
+	if err != nil {
+		return false
+	}
+	// The kill's refusal may come before the append returns.
+	p.kill = id
+	if err := p.reply(b); err != nil {
+		p.kill = ""
+		s.logf("run %s: sending the kill: %v", r.id, err)
+		return false
+	}
+	return true
+}
+
+// Shutdown interrupts every run the server owns and waits for their
+// runners to stop. No run starts after it.
 func (s *Supervisor) Shutdown() {
 	s.mu.Lock()
 	s.closed = true
 	for _, r := range s.runs {
 		if r.proc != nil {
-			s.interrupt(r)
+			s.stop(r, false)
 		}
 	}
 	s.mu.Unlock()
@@ -668,14 +756,16 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 		}
 		return Status{}, fmt.Errorf("%q is not a choice of question %s; choose %s", *action, taken.ID, strings.Join(taken.Choices, ", "))
 	}
+	// The reply carries an id, so the run closes the question it answers.
 	var line any
+	meta := events.ReplyMeta{ID: attach.NewID()}
 	switch kind {
 	case KindInputs:
-		line = map[string]any{"inputs": inputs}
+		line = events.InputsReply{ReplyMeta: meta, Inputs: inputs}
 	case KindCheckpoint:
-		line = map[string]any{"continue": *cont}
+		line = events.ContinueReply{ReplyMeta: meta, Continue: cont}
 	default:
-		answer := map[string]any{"answer": taken.ID}
+		answer := map[string]any{"id": meta.ID, "answer": taken.ID}
 		if text != nil {
 			answer["text"] = *text
 		}
@@ -697,11 +787,13 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 	r.settleState()
 	s.notify()
 	p := r.proc
+	reply := p.reply
 	since := r.version
 	s.mu.Unlock()
-	p.wmu.Lock()
-	_, err = p.stdin.Write(append(b, '\n'))
-	p.wmu.Unlock()
+	err = errors.New("the run takes no reply yet")
+	if reply != nil {
+		err = reply(b)
+	}
 	if err != nil {
 		s.mu.Lock()
 		if r.proc == p {

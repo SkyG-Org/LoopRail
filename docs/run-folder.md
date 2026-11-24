@@ -104,14 +104,16 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 
 ## The runner
 
-`run --std` and `run --web` run the looprail in a second looprail process, the [runner](glossary.md#runner), and only attach to it, as `status --web` attaches to a run that exists. The runner speaks only `--std`, through `events.jsonl` and `replies.jsonl`. The terminal UI still runs the looprail in its own process.
+`run --std` and `run --web` run the looprail in a second looprail process, the [runner](glossary.md#runner), and only attach to it, as `status --web` attaches to a run that exists. `looprail mcp` starts a runner for each of its runs and attaches to it the same way. The runner speaks only `--std`, through `events.jsonl` and `replies.jsonl`. The terminal UI still runs the looprail in its own process.
 
 - The runner holds `run.lock` with its PID from its start to its last event, past the end of the record, so a reader of `events.jsonl` that sees the lock free has every line.
 - Until the inputs name the run folder, it writes its events in a starting folder, `.start-<n>` under the runs folder, which holds no `state.json`, so no listing shows it.
 - Once the run's record is open, it appends those events to the run folder's `events.jsonl`, writes `moved.json` into the starting folder, naming the run folder and how many of its lines a reader already read, and goes on there. A reader goes on there too.
 - So `--fresh`, or `start over` at the checkpoint question, moves only the earlier sessions' events and replies into `previous/`, and `--continue` appends to them.
 - The runner appends the `run`, `operator_work` and `operator_turn` events too, by which a front end that attaches follows the run's state, its controls and its operator. `run --std` prints every other line the session appends to `events.jsonl`, byte for byte, and appends each line of its stdin to `replies.jsonl`. It hands the runner a line that is no JSON object, so the runner refuses it as before.
-- The runner takes the replies appended by any process, `run --std` or another.
+- The runner takes the replies appended by any process, `run --std`, `looprail mcp` or another.
+- `looprail mcp` reads the events of each run it started from `events.jsonl`, as every front end does, and appends the inputs, answers and continue its tools are given to `replies.jsonl`, each with an id. `cancel_looprail` appends a `kill` control. A run that takes no control yet, as while it waits for its inputs, refuses it, and gets SIGINT instead. Either way, SIGKILL follows 10 seconds later if the run has not stopped.
+- A runner `looprail mcp` starts is the server's child, in a process group of its own. It stops its run when the server goes away, killed too, and the next server lists the run as `interrupted`. The server never starts it again on its own. For a looprail that sets `enable_nix`, the server starts the runner inside the Nix shell, as `run` enters it. The runner then takes the end of its stdin as the server gone.
 - An event points to what it does not hold, such as a step's log folder, a shell step's `output.log` or an operator turn's folder, by a path relative to the run folder. A front end that attaches reads them there and writes nothing. It refuses a path that leaves the run folder, and reads a step's brief and the files it read or edited only by the names its step event gives. A path whose file is gone, after `--fresh` or a cleanup, reads as no longer kept.
 - A run folder an older looprail wrote has no `events.jsonl`. A front end that attaches to it gets the events made from `state.json` and `logs/`: the run, its looprail and steps as the record names them, each step as it ended or stands, the open questions, what the operator did, and `done` once the run ended. They are read again while a process holds the folder. Such a run takes no reply. This lasts one release.
 - What it writes to stderr reaches the caller's stderr, as before. While the run's log is open it is also a `stderr` record of the [logs](#the-logs), so it is kept when no caller reads it. A caller's stderr that is gone fails the write and never ends the runner.
@@ -210,7 +212,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 ## Runs whose process died
 
 - `looprail run`, or the runner of `run --std`, holds `run.lock`, with its PID in it, while it writes the record. A control from another process acts only while it is held, so a PID left behind is never signalled.
-- `looprail mcp` holds `mcp.lock` while a run's child process lives.
+- `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
 - A record with no exit code and neither lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.
 - `looprail mcp` lists the run as `interrupted`.

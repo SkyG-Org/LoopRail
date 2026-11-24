@@ -50,7 +50,8 @@ func quiet(name string) bool {
 // and records the command when it returns. That never changes the exit
 // code, writes nothing, and does not wait for the sender. The runner is
 // part of the run command that started it, so it records no command of its
-// own, only the run's events.
+// own, only the run's events; the runner an MCP server starts records the
+// run command its options name.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == runner.Command {
 		ownSession()
