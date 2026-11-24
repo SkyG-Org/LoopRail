@@ -360,6 +360,14 @@ type Output struct {
 	Decl *Decl
 }
 
+// StateValue is an entry of the file's [state] table: one value of the
+// run's state, declared as an output is, with the default the run starts
+// from.
+type StateValue struct {
+	Name string
+	Decl
+}
+
 type rawOutput struct {
 	Description string `toml:"description"`
 	From        string `toml:"from"`
@@ -383,6 +391,8 @@ type File struct {
 	Steps []*Step
 	// Outputs holds the entries of [outputs] in file order.
 	Outputs []Output
+	// State holds the entries of [state] in file order.
+	State []StateValue
 	// NamedAgents holds the named agents the file defines, and Harnesses its
 	// extra harnesses.
 	NamedAgents map[string]*NamedAgent
@@ -492,6 +502,7 @@ type rawFile struct {
 	DecisionModels map[string]*DecisionModel `toml:"decision-models"`
 	Step           map[string][]*Step        `toml:"step"`
 	Outputs        map[string]*rawOutput     `toml:"outputs"`
+	State          map[string]*Decl          `toml:"state"`
 	Limits         rawLimits                 `toml:"limits"`
 	Config         Config                    `toml:"config"`
 	Operator       *Operator                 `toml:"operator"`
@@ -558,6 +569,7 @@ type order struct {
 	static  []string
 	derived []string
 	outputs []string
+	state   []string
 }
 
 func Parse(data []byte, src Source) (*File, error) {
@@ -722,6 +734,9 @@ func undecoded(md toml.MetaData) Errors {
 		if len(k) > 4 && k[0] == "agents" && k[2] == "llm" && k[3] == "config" {
 			continue
 		}
+		if len(k) > 3 && k[0] == "state" && k[2] == "default" {
+			continue
+		}
 		rule := ruleUnknownField
 		var args []any
 		switch {
@@ -765,6 +780,8 @@ func tomlOrder(md toml.MetaData) order {
 			ord.derived = append(ord.derived, k[2])
 		case len(k) == 2 && k[0] == "outputs":
 			ord.outputs = append(ord.outputs, k[1])
+		case len(k) == 2 && k[0] == "state":
+			ord.state = append(ord.state, k[1])
 		}
 	}
 	return ord
@@ -783,6 +800,11 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	for _, name := range ordered(ord.outputs, raw.Outputs) {
 		if o := raw.Outputs[name]; o != nil {
 			f.Outputs = append(f.Outputs, Output{Name: name, Description: o.Description, From: o.From})
+		}
+	}
+	for _, name := range ordered(ord.state, raw.State) {
+		if d := raw.State[name]; d != nil {
+			f.State = append(f.State, StateValue{Name: name, Decl: *d})
 		}
 	}
 	f.NamedAgents = map[string]*NamedAgent{}
@@ -911,6 +933,7 @@ func jsonOrder(data []byte) (order, error) {
 	var top struct {
 		Step    json.RawMessage `json:"step"`
 		Outputs json.RawMessage `json:"outputs"`
+		State   json.RawMessage `json:"state"`
 		Inputs  struct {
 			Static  json.RawMessage `json:"static"`
 			Derived json.RawMessage `json:"derived"`
@@ -924,6 +947,7 @@ func jsonOrder(data []byte) (order, error) {
 	ord.static = jsonKeys(top.Inputs.Static)
 	ord.derived = jsonKeys(top.Inputs.Derived)
 	ord.outputs = jsonKeys(top.Outputs)
+	ord.state = jsonKeys(top.State)
 	return ord, nil
 }
 

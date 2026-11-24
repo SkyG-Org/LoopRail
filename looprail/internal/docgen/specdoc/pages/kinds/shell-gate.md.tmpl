@@ -2,6 +2,7 @@ A shell-gate accepts or rejects by its commands' exit codes.
 
 - It runs its commands as a [`shell`](#shell-steps) step does.
 - It sets `{{ steps.<name>.accepted }}`.
+- It reads the run's [state](#state) from `${% .StateEnv %}`, and gets no `${% .StateUpdatesEnv %}`, so it cannot change it.
 - A gate that rejects fails like any step.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](#sending-a-rejection-ahead).
 

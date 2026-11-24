@@ -126,6 +126,8 @@ func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
 		return v.input(p)
 	case "steps":
 		return v.stepRef(sc, p)
+	case StateNamespace:
+		return v.stateRef(p)
 	case "each":
 		if !sc.each {
 			return nil, ruleEachOutside.Err()
@@ -319,6 +321,12 @@ func (f *File) Derive(static map[string]any) (map[string]any, error) {
 // closed only when every field is declared.
 func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
 	p := r.Parts
+	if p[0] == StateNamespace && len(p) == 2 {
+		if d := v.f.StateDecl(p[1]); d != nil && d.Items != nil {
+			return d.Items, true
+		}
+		return nil, false
+	}
 	if p[0] != "steps" || len(p) < 3 || v.byName[p[1]] == nil {
 		return nil, false
 	}
@@ -356,7 +364,8 @@ func (v *validator) unloaded(r tmpl.Ref) bool {
 }
 
 // fileOutputs checks the entries of [outputs]: each has a description, and
-// its from is one reference to the outputs of a step of the file.
+// its from is one reference to the outputs of a step of the file, or to an
+// entry of its state.
 func (v *validator) fileOutputs() {
 	for i := range v.f.Outputs {
 		o := &v.f.Outputs[i]
@@ -373,6 +382,15 @@ func (v *validator) outputFrom(field string, o *Output) {
 		return
 	}
 	r, ok := t.Single()
+	if ok && r.Parts[0] == StateNamespace {
+		d, err := v.stateRef(r.Parts)
+		if err != nil {
+			v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
+			return
+		}
+		o.Ref, o.Decl = r, d
+		return
+	}
 	if !ok || r.Parts[0] != "steps" || len(r.Parts) < 3 || r.Parts[2] != "outputs" {
 		v.add(field, ruleOutputFrom)
 		return

@@ -97,6 +97,10 @@ var tables = map[string]tableInfo{
 		Title: "Operator budget", Where: "`[operator.budget]`",
 		Desc: "Caps on one turn of the operator.",
 	},
+	"state-value": {
+		Title: "State value", Where: "`[state.<name>]`", Base: "decl",
+		Desc: "One value of the run's state, declared as an output is, which lives for the whole run.",
+	},
 	"looprail-output": {
 		Title: "Looprail output", Where: "`[outputs.<name>]`",
 		Desc: "A value the looprail hands back to the looprail step that runs it, taken from one of its steps.",
@@ -150,6 +154,10 @@ var fields = map[string]field{
 	"outputs": {
 		Key: "name", Def: "looprail-output",
 		Desc: "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](#looprail-outputs).",
+	},
+	"state": {
+		Key: "name", Def: "state-value",
+		Desc: "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}` and agent and shell steps change while they run. A name may not be an input's or a step's. See [State](#state).",
 	},
 	"config":   {Desc: "Settings for the whole file. See [Config](#config)."},
 	"operator": {Desc: "An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See [Operator](#operator)."},
@@ -475,6 +483,22 @@ var fields = map[string]field{
 	},
 	"input.items": {Desc: "Inputs cannot be lists, so they have no items.", Not: "only a list has items"},
 
+	"state-value.type": {
+		Required: true,
+		Desc:     "The value's type. See [Types](#types).",
+		Schema:   map[string]any{"enum": spec.OutputTypes},
+	},
+	"state-value.description": {
+		Required: true,
+		Schema:   map[string]any{"pattern": `\S`},
+		Rules:    []string{"Must not be blank."},
+		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's type.",
+	},
+	"state-value.default": {
+		Desc:   "The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one.",
+		Type:   "a value of the declared type",
+		Schema: map[string]any{"type": []string{"string", "number", "boolean", "array"}},
+	},
 	"looprail-output.description": {
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
@@ -483,7 +507,7 @@ var fields = map[string]field{
 	},
 	"looprail-output.from": {
 		Required: true,
-		Desc:     "The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed.",
+		Desc:     "The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed; one from the state always has the value the run ended with.",
 	},
 
 	"override.match": {
@@ -561,6 +585,7 @@ var groupDescs = map[string]string{
 	"limits":          "The `[limits]` table.",
 	"briefs":          "Reading a step's brief.",
 	"operator":        "The `[operator]` table: its agent, its `stuck_after` and its budget.",
+	"state":           "The `[state]` table: its entries' names and defaults.",
 }
 
 var providerDescs = map[string]string{
