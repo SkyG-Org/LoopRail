@@ -40,9 +40,10 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
+| `parity`      | `internal/front/parity` tests: once a front end declares itself a consumer of the `--std` events, every event and field is consumed or ignored, with a reason, by one; `front/web` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator` beyond the exemptions `layering_test.go` lists, and an exemption whose import is gone fails; `front/events` reaches nothing under `run/` |
 | `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and telemetry are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/examples.md` are current (a marker with no end is rejected), and the guide, built in memory since `docs/looprail.html` is not committed, splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
-| `std`         | All `internal/front/std` tests, including wire field coverage and accepted replies                                 |
+| `std`         | All `internal/front/std` and `internal/front/events` tests, including wire field coverage, accepted replies and the engine's JSON of a step and a failure |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
@@ -181,7 +182,7 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 
 | Hook | Runs | On |
 | ---- | ---- | -- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `vet`, `staticcheck` and `tidy`, each with `--staged` | What is staged |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged |
 | `pre-push` | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected` | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
