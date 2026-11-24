@@ -198,6 +198,12 @@ func (w *EventsWriter) Move(dir string) error {
 	return nil
 }
 
+// RunnerRuns says a runner runs the run in dir, so it takes its replies
+// from RepliesFile: the folder has its events, and a process holds RunLock.
+func RunnerRuns(dir string) bool {
+	return exists(filepath.Join(dir, EventsFile)) && Running(dir)
+}
+
 // eventLines counts the event lines of the run in dir.
 func eventLines(dir string) (int, error) {
 	total := 0
