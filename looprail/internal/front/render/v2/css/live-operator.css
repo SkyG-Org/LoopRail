@@ -1,7 +1,7 @@
 /* The run's operator on the live page: the mark on what it wrote, the note
-   line under a stop of the Line, the Ask Operator button and view, the
-   status line of a turn it takes, and its response under a failure
-   question. */
+   line under a stop of the Line, the Ask Operator button and view, and the
+   status line of a turn it takes. Its column in the failure modal is in
+   live-requests.css. */
 .op-mark {
   display: inline-block; padding: 0 .35rem; font: 700 .68rem/1.5 var(--sans); letter-spacing: .03em; text-transform: uppercase;
   color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px; vertical-align: .08em;
@@ -77,7 +77,6 @@
 .lop-doing { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .lop-now { animation: lop-in .3s ease-out }
 .lop-clock { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }
-.lop-watch { flex: none; color: var(--accent) }
 .btn.lop-stop { flex: none; min-height: 28px; padding: 0 .5rem; font-size: .78rem }
 .lop-pop {
   display: none; position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: .25rem; padding: .4rem .5rem; white-space: normal;
@@ -88,12 +87,3 @@
 @keyframes lop-spin { to { transform: rotate(360deg) } }
 @keyframes lop-in { from { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .lop-spin, .opdot.is-on, .lop-now { animation: none } }
-.lrq-opstopped { font-size: .86rem; color: var(--muted) }
-
-.lrq-op { padding: .5rem .7rem; background: var(--code); border-left: 3px solid var(--accent); border-radius: 3px; font-size: .88rem }
-.lrq-op > * + * { margin-top: .35rem }
-.lrq-op h4 { font-size: .82rem; font-weight: 700 }
-.lrq-oplist { margin: 0; padding-left: 1.2rem }
-.lrq-fix { display: block; width: 100%; padding: .45rem .6rem; font: .85rem/1.4 var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 3px }
-.lrq-rec { margin-left: .4rem; padding: 0 .3rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; border: 1px solid currentColor; border-radius: 3px }
-.btn.is-recommended { border-color: var(--accent) }

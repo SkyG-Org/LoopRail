@@ -183,3 +183,15 @@ func TestAnEndedRunWithAnOperatorNamesReflect(t *testing.T) {
 		t.Errorf("a live run: %s", next)
 	}
 }
+
+func TestStatusSaysAStoppedInvestigationWasStopped(t *testing.T) {
+	st := operatorStatus()
+	st.Pending[0].Choices = []string{engine.ActionRetry, engine.ActionSkip, engine.ActionStop}
+	st.Pending[0].Failure.Operator = &engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}
+	var b strings.Builder
+	writeStatus(&b, st)
+	got := b.String()
+	if !strings.Contains(got, "  A person stopped the operator's investigation before it answered: answer as with no operator.\n") || strings.Contains(got, "investigated and") || strings.Contains(got, "What happened") {
+		t.Errorf("the stopped investigation shows as:\n%s", got)
+	}
+}
