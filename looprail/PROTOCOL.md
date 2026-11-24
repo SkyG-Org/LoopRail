@@ -15,15 +15,123 @@ A run with an operator adds lines and nothing else: an `operator` event for each
 <!-- BEGIN generated events -->
 | Name | When |
 | --- | --- |
+| `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
 | `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
+| `proceed` | Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. |
 | `step` | A step, or one item of a for_each step, changed state. |
 | `question` | A human step, or a failover, asks a person. |
+| `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
 | `operator` | The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
 | `live` | A line of an agent's thinking, or a tool call of an agent, while its step runs. |
 | `done` | Always the last line. |
+
+### `design`
+
+Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text.
+
+```json
+{
+  "agents": [
+    {
+      "files": [
+        "/w/.agents/looprails/change.toml",
+        "/w/.agents/looprails/review.toml"
+      ],
+      "lifetime": "run",
+      "llm": [
+        {
+          "model": "opus",
+          "provider": "claude-agent-acp"
+        }
+      ],
+      "name": "coder"
+    }
+  ],
+  "description": "Changes the code and checks it.",
+  "event": "design",
+  "limits": {
+    "agent.claude-agent-acp": 2
+  },
+  "looprail": "change",
+  "path": "/w/.agents/looprails/change.toml",
+  "steps": [
+    {
+      "agents": [
+        "coder"
+      ],
+      "brief": "/w/.agents/briefs/code.md",
+      "description": "Writes the change.",
+      "kind": "agent",
+      "step": "code"
+    },
+    {
+      "description": "Reviews the change.",
+      "for_each": "{{ steps.code.outputs.parts }}",
+      "kind": "looprail",
+      "needs": [
+        "code"
+      ],
+      "runs": {
+        "description": "Reviews one part.",
+        "looprail": "review",
+        "path": "/w/.agents/looprails/review.toml"
+      },
+      "step": "review"
+    },
+    {
+      "agents": [
+        "coder"
+      ],
+      "brief": "/w/.agents/briefs/check.md",
+      "description": "Checks the part.",
+      "kind": "agent-gate",
+      "on_fail": "review/fix",
+      "step": "review/check"
+    },
+    {
+      "brief": "/w/.agents/briefs/fix.md",
+      "description": "Fixes what the check found.",
+      "kind": "agent",
+      "needs": [
+        "review/check"
+      ],
+      "step": "review/fix"
+    }
+  ]
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `agents` | array | The named agents the looprail and those it runs define, each once. Absent when none does. |
+| `agents.files` | array of string | The absolute paths of the looprail files that define it. |
+| `agents.lifetime` | string | How long its session lives: step, item or run. |
+| `agents.llm` | array | Its llm rows, in the order a session tries them. |
+| `agents.llm.command` | array of string | The row's command. Absent when it names a provider. |
+| `agents.llm.model` | string | The row's model. Absent when it leaves the model to the harness. |
+| `agents.llm.provider` | string | The row's provider. Absent when it names a command. |
+| `agents.name` | string | The agent's name. |
+| `description` | string | The looprail's description. Absent when it has none. |
+| `event` | string | Always design. |
+| `limits` | object | The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. A --limit is not in it; the limits event shows the caps the run counts against. Absent when no file sets one. |
+| `looprail` | string | The looprail's name. |
+| `path` | string | The looprail file's absolute path. |
+| `steps` | array | Every step, in the file's order, each looprail step followed by the steps of the looprail it runs. |
+| `steps.agents` | array of string | The named agents the step and its overrides use. Absent when it names none. |
+| `steps.brief` | string | The absolute path of the step's brief file. Absent when it has none. |
+| `steps.description` | string | The step's description. |
+| `steps.for_each` | string | What the step runs once per item of, as the file writes it. Absent for a step that runs once. |
+| `steps.kind` | string | The step's kind. |
+| `steps.needs` | array of string | The steps it needs, named as steps.step names them. Absent when it needs none. |
+| `steps.on_fail` | string | The step a gate's rejection goes to, named as steps.step names it. Absent when none. |
+| `steps.runs` | object | The looprail a looprail step runs. Absent for any other kind. |
+| `steps.runs.description` | string | Its description. Absent when it has none. |
+| `steps.runs.looprail` | string | Its name. |
+| `steps.runs.path` | string | Its file's absolute path. |
+| `steps.step` | string | The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step. |
 
 ### `inputs`
 
@@ -107,6 +215,24 @@ Before any step, when the run folder holds a checkpoint and neither --continue n
 | `event` | string | Always checkpoint. |
 | `finished` | array of string | The steps the checkpoint marks finished. |
 | `saved` | string | When the checkpoint was saved, RFC 3339. |
+
+### `proceed`
+
+Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. Nothing runs until the continue reply comes: true continues anyway, false ends the run as a refused continue.
+
+```json
+{
+  "dir": "/work/.looprail/runs/change-ab12cd34",
+  "event": "proceed",
+  "why": "the looprail file changed since the checkpoint"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `dir` | string | The run folder. |
+| `event` | string | Always proceed. |
+| `why` | string | Why the checkpoint no longer matches. |
 
 ### `step`
 
@@ -260,6 +386,24 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `id` | string | The question's id, q1, q2, ... in the order the run asks. |
 | `item` | integer | The for_each item, when the step runs per item. |
 | `step` | string | The step that asks, named as in a step event. |
+
+### `closed`
+
+A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. An answer without an id is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.
+
+```json
+{
+  "event": "closed",
+  "id": "q3",
+  "reply": "r2"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `event` | string | Always closed. |
+| `id` | string | The question's id. |
+| `reply` | string | The id the answer that answered it carried. Absent when the run stopped waiting for it. |
 
 ### `operator`
 
