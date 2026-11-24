@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -140,6 +140,10 @@ func command(ctx context.Context, t *engine.Task, i int, line string, env []stri
 		file.Close()
 		os.Remove(file.Name())
 	}()
+	group, err := procgroup.New()
+	if err != nil {
+		return 0, "", err
+	}
 	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i}}
 	t.Log.Write(call)
 	t.Hear(call)
@@ -150,10 +154,11 @@ func command(ctx context.Context, t *engine.Task, i int, line string, env []stri
 	out := io.MultiWriter(file, t.Output, end)
 	cmd := exec.CommandContext(ctx, "sh", "-c", line)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, env, out, out
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	group.Join(cmd)
+	cmd.Cancel = group.Kill
 	cmd.WaitDelay = killWait
 	err = cmd.Run()
+	group.Release()
 	code, text := 0, "exit 0"
 	var exit *exec.ExitError
 	switch {

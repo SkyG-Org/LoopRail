@@ -30,6 +30,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
+| `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
 | `looprail/internal/systemone` | The client for the System One API. |

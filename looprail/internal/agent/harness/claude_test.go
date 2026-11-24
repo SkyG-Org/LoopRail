@@ -159,7 +159,7 @@ func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string
 	}
 	t.Cleanup(func() {
 		s.Close()
-		killGroup(t, s.cmd.Process.Pid)
+		killGroup(t, s.group.ID())
 		if t.Failed() {
 			t.Logf("claude-agent-acp output:\n%s", stderr.String())
 		}
