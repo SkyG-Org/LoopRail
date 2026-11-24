@@ -105,7 +105,7 @@ def commit-task [task: record] {
   if not ($task.dir | path exists) { return }
   ^git -C $task.dir add --all
   if (^git -C $task.dir diff --cached --quiet | complete).exit_code == 0 { return }
-  ^git -C $task.dir commit --quiet -m $task.title
+  ^git -C $task.dir commit --quiet --no-verify -m $task.title
   print --stderr $"Committed task ($task.id): ($task.title)."
 }
 
@@ -133,13 +133,13 @@ export def "main parallel merge" [] {
       return (conflict $task $files)
     }
     ^git -C $top add --all
-    ^git -C $top commit --quiet --no-edit
+    ^git -C $top commit --quiet --no-verify --no-edit
     print --stderr "Committed the resolved merge."
   }
   for task in $tasks {
     commit-task $task
     if (merged-into-head $top $task.branch) { continue }
-    let merge = ^git -C $top merge --no-ff --no-edit -m $"Merge task ($task.id): ($task.title)" $task.branch | complete
+    let merge = ^git -C $top merge --no-ff --no-verify --no-edit -m $"Merge task ($task.id): ($task.title)" $task.branch | complete
     print --stderr --no-newline $merge.stdout $merge.stderr
     let files = git-files $top diff --name-only --diff-filter=U
     if ($files | is-not-empty) { return (conflict $task $files) }

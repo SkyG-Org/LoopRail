@@ -6,10 +6,11 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 `nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
 
-- `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
+- `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
 - It also holds every command a looprail's shell steps run. The steps call nothing else.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
 - Looprails run inside `nix develop`.
+- Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its many launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 
 `looprail-dev` is the build from when the shell was entered.
@@ -37,6 +38,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
 | `nix/`, `flake.nix` | The Nix files. |
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
+| `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
 | `README.md`, `docs/` | The docs. |
 | `site/` | The landing page, which [The website](site.md) covers. |
 
@@ -80,7 +82,7 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |
 | `unit`     | `go test ./...` from `looprail/`                            | While editing.                              |
-| `affected` | The packages the branch's changes reach.                    | On a change made outside a looprail.        |
+| `affected` | The packages the branch's changes reach.                    | On a change made outside a looprail. The pre-push hook runs it. |
 | `race`     | `affected` with `-race`                                     | To prove a race fix on the test itself.     |
 | `all`      | `go test -count=1 ./...`                                    | A full run with nothing from the cache.     |
 

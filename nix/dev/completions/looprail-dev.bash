@@ -1,10 +1,11 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check auto-fix lint test gen run demo diff task review worktree merge branch ticket issue pr ci wave parallel scope release"
+    opts="check hook auto-fix lint test gen run demo diff task review worktree merge branch ticket issue pr ci wave parallel scope release"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
       check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
+      hook) opts="pre-commit pre-push" ;;
       auto-fix) opts="list all go nix go-format tidy generated nix-format" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;

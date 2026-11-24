@@ -55,11 +55,11 @@ export def "main branch land" [] {
     return
   }
   let commit = ^git -C $top commit-tree "HEAD^{tree}" -p origin/main -p HEAD -m $"Merge branch '($branch)'" | str trim
-  git-locked -C $top push --quiet origin $"($commit):refs/heads/main" | ignore
+  git-locked -C $top push --quiet --no-verify origin $"($commit):refs/heads/main" | ignore
   print $"Merged ($branch) into main and pushed it."
   let ref = $"refs/heads/($branch)"
   if (^git -C $top ls-remote --exit-code origin $ref | complete).exit_code == 0 {
-    git-locked -C $top push --quiet origin --delete $ref | ignore
+    git-locked -C $top push --quiet --no-verify origin --delete $ref | ignore
     print $"Deleted ($branch) on origin."
   }
 }
