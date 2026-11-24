@@ -216,6 +216,35 @@ func TestAFollowOfTheRunSeesALaterRecordOfAnyStep(t *testing.T) {
 	}
 }
 
+func TestTrailNewerReadsTheRecordsAfterOneAPageAtATime(t *testing.T) {
+	run := record(t)
+	r := Open(run.dir)
+	all, err := r.RunRecords(100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) < 3 {
+		t.Fatalf("the run holds %d records", len(all))
+	}
+	newest, more, err := r.TrailNewer(TrailFilter{}, "", 2)
+	if err != nil || more || !slices.Equal(texts(newest), texts(all[len(all)-2:])) {
+		t.Errorf("the newest two are %q, %v, %v; want %q", texts(newest), more, err, texts(all[len(all)-2:]))
+	}
+	next, more, err := r.TrailNewer(TrailFilter{}, RecordID(all[0]), 1)
+	if err != nil || !more || !slices.Equal(texts(next), texts(all[1:2])) {
+		t.Errorf("the one after the first is %q, %v, %v; want %q and more", texts(next), more, err, texts(all[1:2]))
+	}
+	first, after, err := r.TrailOldest(TrailFilter{}, 2)
+	if err != nil || after != RecordID(all[1]) || !slices.Equal(texts(first), texts(all[:2])) {
+		t.Errorf("the oldest two are %q, after %q, %v; want %q", texts(first), after, err, texts(all[:2]))
+	}
+	run.code.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindMessage, Text: "The test passes now."})
+	later, more, err := r.TrailNewer(TrailFilter{}, RecordID(all[len(all)-1]), 10)
+	if err != nil || more || !slices.Equal(texts(later), []string{"message: The test passes now."}) {
+		t.Errorf("the records after the last are %q, %v, %v", texts(later), more, err)
+	}
+}
+
 func TestAFollowOfAnOutputLogSeesWhatIsAppended(t *testing.T) {
 	run := record(t)
 	ctx := t.Context()
