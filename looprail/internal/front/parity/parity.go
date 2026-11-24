@@ -1,0 +1,25 @@
+// Package parity checks that the front ends read the --std protocol, and
+// only it. Its tests are the looprail-dev check parity:
+//
+//   - coverage_test.go: every event and field of the protocol is consumed or
+//     ignored, with a reason, by some consumer, once any consumer exists.
+//   - layering_test.go: front/web and front/tui import none of run/engine,
+//     run/flow and run/operator, but for the exemptions it lists.
+//
+// A consumer is a front end that reads the event stream: the model, the
+// page, the TUI. It declares itself in Consumers.
+package parity
+
+// Consumer is a front end that reads the --std events, and which of them it
+// reads. A name is an event (step) or one of its fields (step.tokens.in);
+// consuming or ignoring an event covers its fields too.
+type Consumer struct {
+	Name     string
+	Consumes []string
+	// Ignores holds the events and fields the consumer does not read, each
+	// with the reason.
+	Ignores map[string]string
+}
+
+// Consumers are the front ends that read the --std events. None does yet.
+var Consumers []Consumer

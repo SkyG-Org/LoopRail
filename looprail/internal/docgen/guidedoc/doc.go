@@ -13,9 +13,9 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -104,7 +104,7 @@ func (g generated) files() map[string][]byte {
 
 func build() (generated, error) {
 	var g generated
-	proto, err := std.Protocol()
+	proto, err := events.Protocol()
 	if err != nil {
 		return g, err
 	}
@@ -244,7 +244,7 @@ func specGroup(id string) int {
 // does not have.
 var usageLeftOut = map[string]bool{"getting-started": true, "docs": true, "working-on-this-repo": true}
 
-func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte, error) {
+func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]byte, error) {
 	pictures, err := readPictures()
 	if err != nil {
 		return nil, err
@@ -560,7 +560,7 @@ func stateRows(states []mcpserver.State) string {
 	return b.String()
 }
 
-func messageCards(msgs []std.Message, dir string) string {
+func messageCards(msgs []events.Message, dir string) string {
 	kind, flow := "Event", "Looprail writes it to stdout"
 	if dir == "reply" {
 		kind, flow = "Reply", "you write it to stdin"
@@ -630,7 +630,7 @@ func filled(path string, parts ...string) ([]byte, error) {
 	return []byte(s), nil
 }
 
-func eventsTable(msgs []std.Message, dir string) string {
+func eventsTable(msgs []events.Message, dir string) string {
 	var b strings.Builder
 	b.WriteString("| Name | When |\n| --- | --- |\n")
 	for _, m := range msgs {
