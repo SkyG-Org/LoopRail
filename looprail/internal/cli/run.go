@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -21,6 +22,7 @@ import (
 type runOptions struct {
 	std    bool
 	web    bool
+	detach bool
 	addr   string
 	dir    string
 	limits map[string]int
@@ -61,6 +63,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on a page served on 127.0.0.1")
 	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -245,6 +248,9 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
 	// the process that runs the steps, so no step inherits it.
 	os.Unsetenv(telemetry.EnvVia)
+	if opts.detach {
+		return runDetach(opts, stdin, stdout, stderr)
+	}
 	if opts.web {
 		return runWeb(ctx, opts, stdin, stderr, webHooks{})
 	}
@@ -252,6 +258,13 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return runTUI(ctx, opts, stdin, stdout, stderr)
 	}
 	return runStd(ctx, opts, stdin, stdout, stderr)
+}
+
+// ownSession puts the runner in a session of its own, so neither a closed
+// terminal nor a Ctrl-C there signals it: only the process that started it
+// does. That process going away stops the run, unless the run was kept.
+func ownSession() {
+	syscall.Setsid()
 }
 
 // isName is whether the looprail argument is a bare name, such as checks,
