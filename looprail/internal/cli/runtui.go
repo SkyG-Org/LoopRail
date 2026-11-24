@@ -6,17 +6,30 @@ import (
 	"io"
 	"os"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
+// statusTUI shows the run in dir on the terminal until a person leaves,
+// and says the run goes on when they leave it running.
+func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writer) int {
+	followed, err := tui.Follow(ctx, dir, in, out, version)
+	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if followed.Left {
+		fmt.Fprintf(out, "looprail: left the run; it goes on. To follow it again, run:\n  looprail status %s\n", dir)
+	}
+	return 0
+}
+
 func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
-	in, inOK := stdin.(*os.File)
-	out, outOK := stdout.(*os.File)
-	if !inOK || !outOK || !term.IsTerminal(in) || !term.IsTerminal(out) {
+	in, out, ok := terminals(stdin, stdout)
+	if !ok {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintln(stderr, "looprail: stdin and stdout are not a terminal; pass --std to run with JSON events instead")
 		return 2

@@ -187,11 +187,14 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 | Call | Does |
 | ---- | ---- |
-| `status` | Prints the step list from `state.json`, under the run's [title](operator.md#the-runs-title) once its operator set one. |
+| `status` | At a terminal, opens the terminal UI on the run. Away from one, prints the step list from `state.json` once, under the run's [title](operator.md#the-runs-title) once its operator set one. |
 | `status --json` | Prints the record and the checkpoint. |
 | `status --watch` | Follows the run from any terminal, for a harness such as Zed that shows no progress. It prints the log records too. |
 | `status --web` | Serves [the browser page](running.md#in-a-browser) for a run started elsewhere, such as through `looprail mcp`. |
 
+- `status` with no flag opens the terminal UI when stdin and stdout are both a terminal. It reads the run's `events.jsonl` from the start and follows it while a runner holds `run.lock`. A folder with no `events.jsonl` is shown from its record. Its top lines are the run's title, run folder, checkpoint and version, then the run bar of [the browser page](running.md#in-a-browser): the state, step counts, tokens, changes, limits, clock and the answers the run waits for, and once it is over how it ended and the command that continues it. Under them are the steps as a tree, each with a mark of its state: `ok` passed, `!!` failed, `..` running, `--` skipped and `??` waiting on an answer.
+- In the terminal UI, `j` and `k` move between the steps, Enter opens one, and Tab moves between the panes. `q` or Ctrl-C leaves it and exits 0. Leaving a run that is still going says it goes on and how to follow it again. It never stops the run.
+- `looprail run` at a terminal keeps its own terminal UI for now, as [In a terminal](running.md#in-a-terminal) says.
 - `--watch` updates about once a second. At a terminal it shows the run's last 10 log records under the steps, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` exits the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
