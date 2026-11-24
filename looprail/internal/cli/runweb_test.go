@@ -339,6 +339,12 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 // whose second asks, and returns once the question is open.
 func waitingRun(t *testing.T, ctx context.Context) (*webRun, map[string]any) {
 	t.Helper()
+	return waitingRunIn(t, ctx, filepath.Join(t.TempDir(), "run"))
+}
+
+// waitingRunIn is waitingRun in the run folder dir.
+func waitingRunIn(t *testing.T, ctx context.Context, dir string) (*webRun, map[string]any) {
+	t.Helper()
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"
@@ -355,7 +361,7 @@ description = "Asks."
 needs = ["first"]
 ask = "Go on?"
 `)
-	r := startWeb(t, ctx, "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, ctx, "--dir", dir, wf)
 	q := follow(t, r.url).findRequest(t, "question")
 	return r, q
 }

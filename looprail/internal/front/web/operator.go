@@ -1,15 +1,37 @@
 package web
 
 import (
-	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+)
+
+const (
+	// opLines is how many lines of the operator's current turn the page
+	// keeps.
+	opLines = 200
+	// operatorTurns is where the operator keeps its turns, in the run
+	// folder, each in a folder named by its number.
+	operatorTurns = "operator/turns"
+	// The kinds of turn the page asks for.
+	turnAnswer     = "answer"
+	turnReflection = "reflection"
+	// outcomeDone is how a turn that gave its result ended.
+	outcomeDone = "done"
 )
 
 var (
@@ -19,118 +41,364 @@ var (
 	errNoReflect   = errors.New("this page no longer offers a Self-reflect: run looprail reflect on the run folder")
 	errNoQuestion  = errors.New(`a question to the operator is posted as {"question": "..."}`)
 	errNoNoteFound = errors.New("the operator wrote no note on that step")
+	errNoStop      = errors.New("this page cannot stop the operator: no runner runs the run")
+	errNoTurnID    = errors.New(`a turn is stopped with {"id": "..."}`)
+	errNoTurnDir   = errors.New("the page knows no run folder to read the turn from")
 )
 
-// Operator takes what the run's operator did. It makes Web a
-// flow.OperatorObserver. A note goes on its step's row, or the run's, and
-// the page hears it as a note message; a title goes above the looprail's
-// name; a start, a failure and a reflection change the operator's state.
-func (w *Web) Operator(ev engine.OperatorEvent) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	op := w.operator()
-	switch ev.Kind {
-	case engine.OperatorStarted:
-		op.State, op.Error = rundir.OperatorRunning, ""
-	case engine.OperatorFailed:
-		op.State, op.Error = rundir.OperatorFailed, ev.Text
-	case engine.OperatorReflect:
-		op.State = rundir.OperatorReflected
-	case engine.OperatorTitle:
-		w.run.Title = ev.Text
-	case engine.OperatorNote:
-		if ev.Step != "" {
-			s := w.step(ev.Step)
-			s.Note, s.note = cutNote(ev.Text), ev.Text
-			w.broadcast(message{Type: "note", Name: ev.Step, Note: s.Note})
-			return
+// refusal is the run's refusal of a reply, as its error event says it.
+type refusal struct{ msg string }
+
+func (r refusal) Error() string { return r.msg }
+
+func refusalOf(e *events.Error) error {
+	if e.Message != "" {
+		return refusal{e.Message}
+	}
+	return refusal{e.Error}
+}
+
+// turnView is one turn of the operator, as the page shows it: the turn
+// event's, with its number and what it gave, from its turn.json.
+type turnView struct {
+	ID      string     `json:"id,omitempty"`
+	N       int        `json:"n,omitempty"`
+	Kind    string     `json:"kind"`
+	Step    string     `json:"step,omitempty"`
+	Item    *int       `json:"item,omitempty"`
+	Ask     string     `json:"ask,omitempty"`
+	Queued  time.Time  `json:"queued"`
+	Started *time.Time `json:"started,omitempty"`
+	Ended   *time.Time `json:"ended,omitempty"`
+	Outcome string     `json:"outcome,omitempty"`
+	Verdict string     `json:"verdict,omitempty"`
+	Result  string     `json:"result,omitempty"`
+	Error   string     `json:"error,omitempty"`
+	Reply   string     `json:"reply,omitempty"`
+
+	// dir is the turn's folder, relative to the run folder.
+	dir string
+}
+
+// opLine is one line of the operator's current turn: N counts them from
+// 0, and a line heard again with the same N replaces it.
+type opLine struct {
+	N    int    `json:"n"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// opTurnView is the operator's current turn with the lines it has so far.
+type opTurnView struct {
+	turnView
+	Lines []opLine `json:"lines,omitempty"`
+}
+
+// opWorkView is what the operator does now and what waits for it.
+type opWorkView struct {
+	Current *opTurnView `json:"current,omitempty"`
+	Queue   []turnView  `json:"queue,omitempty"`
+}
+
+// turnN is the number of the turn whose folder dir is, 0 when it is none.
+func turnN(dir string) int {
+	digits, ok := strings.CutPrefix(path.Clean(dir), operatorTurns+"/")
+	n, err := strconv.Atoi(digits)
+	if !ok || err != nil || n < 1 {
+		return 0
+	}
+	return n
+}
+
+func turnOf(t events.Turn) turnView {
+	return turnView{ID: t.ID, N: turnN(t.Dir), Kind: t.Kind, Step: t.Step, Item: t.Item, Ask: t.Ask, Queued: t.Queued, Started: t.Started,
+		Ended: t.Ended, Outcome: t.Outcome, Verdict: t.Verdict, Error: t.Error, Reply: t.Reply, dir: t.Dir}
+}
+
+// turnFile is what the page reads of a turn's turn.json.
+type turnFile struct {
+	N       int        `json:"n"`
+	Kind    string     `json:"kind"`
+	Step    string     `json:"step"`
+	Item    *int       `json:"item"`
+	Ask     string     `json:"ask"`
+	Queued  time.Time  `json:"queued"`
+	Started *time.Time `json:"started"`
+	Ended   *time.Time `json:"ended"`
+	Outcome string     `json:"outcome"`
+	Verdict string     `json:"verdict"`
+	Result  string     `json:"result"`
+	Error   string     `json:"error"`
+}
+
+// readTurn reads the turn.json of the turn folder dir through r.
+func readTurn(r *content.Reader, dir string) (turnFile, error) {
+	var f turnFile
+	b, err := r.File(path.Join(dir, "turn.json"))
+	if err != nil {
+		return f, err
+	}
+	return f, json.Unmarshal(b, &f)
+}
+
+// withResult is t with what its turn.json says it gave, once it ended.
+// w.mu must be held.
+func (w *Web) withResult(t turnView) turnView {
+	if t.dir == "" || t.Ended == nil || w.reader == nil {
+		return t
+	}
+	if f, err := readTurn(w.reader, t.dir); err == nil {
+		t.Result = f.Result
+	}
+	return t
+}
+
+// changedOperator sends what the operator does now, and each of its turns
+// that ended, or left the queue, since the last change. w.mu must be held.
+func (w *Web) changedOperator(op *model.Operator) {
+	var cur *opTurnView
+	if op.Current != nil {
+		cur = &opTurnView{turnView: turnOf(*op.Current)}
+		if had := w.work.Current; had != nil && had.ID == cur.ID && had.dir == cur.dir {
+			cur.Lines = had.Lines
 		}
-		op.Note, w.runNote = cutNote(ev.Text), ev.Text
-	default:
-		return
 	}
-	w.broadcast(message{Type: "run", Run: &w.run})
+	work := opWorkView{Current: cur}
+	for _, t := range op.Queue {
+		work.Queue = append(work.Queue, turnOf(t))
+	}
+	w.work = work
+	shown := opWorkView{Queue: work.Queue}
+	if cur != nil {
+		shown.Current = &opTurnView{turnView: cur.turnView}
+	}
+	w.sendOnce("work", message{Type: "op_work", Work: &shown})
+	for _, t := range op.Turns {
+		v := turnOf(t)
+		key := "turn " + v.dir
+		if v.dir == "" {
+			key = "turn " + v.ID + " " + v.Queued.String()
+		}
+		b, _ := json.Marshal(t)
+		if w.sent[key] == string(b) {
+			continue
+		}
+		w.sent[key] = string(b)
+		v = w.withResult(v)
+		if v.N > 0 {
+			w.turns = slices.DeleteFunc(w.turns, func(x turnView) bool { return x.N == v.N })
+		}
+		w.turns = append(w.turns, v)
+		if len(w.turns) > model.KeptTurns {
+			w.turns = slices.Delete(w.turns, 0, len(w.turns)-model.KeptTurns)
+		}
+		w.broadcast(message{Type: "op_turn", Turn: &v})
+	}
 }
 
-// SetOperatorState takes the operator's state and the run's title as the
-// run's record holds them, for a page that follows a run from its folder.
-func (w *Web) SetOperatorState(st *rundir.OperatorState) {
-	if st == nil {
-		return
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	op := w.operator()
-	title := cmp.Or(st.Title, w.run.Title)
-	if op.State == st.State && op.Error == st.Error && w.run.Title == title {
-		return
-	}
-	op.State, op.Error, w.run.Title = st.State, st.Error, title
-	w.broadcast(message{Type: "run", Run: &w.run})
+// operatorReply is what ask, reflect, note and turn answer with: the
+// operator's answer, its reflection, a note and the issues it saw, or a
+// turn's transcript, with the file of the run folder each was written to,
+// or why it failed. Ask and reflect also answer with Turn, the turn that
+// answered, so a page whose events ended with the run can show it.
+type operatorReply struct {
+	Turn       *turnView `json:"turn,omitempty"`
+	Answer     string    `json:"answer,omitempty"`
+	Reflection string    `json:"reflection,omitempty"`
+	Note       string    `json:"note,omitempty"`
+	Issues     []string  `json:"issues,omitempty"`
+	Transcript string    `json:"transcript,omitempty"`
+	Path       string    `json:"path,omitempty"`
+	Error      string    `json:"error,omitempty"`
 }
 
-// operator is the run's operator view, made on first use. w.mu must be
-// held.
-func (w *Web) operator() *operatorView {
-	if w.run.Operator == nil {
-		w.run.Operator = &operatorView{State: rundir.OperatorRunning}
-	}
-	return w.run.Operator
-}
-
-func cutNote(text string) string {
-	r := []rune(text)
-	if len(r) <= noteLimit {
-		return text
-	}
-	return string(r[:noteLimit-1]) + "…"
-}
-
-// SetOperator gives the page the run's operator, so it offers a box to ask
-// it and, once the run ended, a Self-reflect.
-func (w *Web) SetOperator(h operator.Handle) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.handle = h
-	_, stops := h.(operator.Stopper)
-	w.operator().Ask, w.operator().Stop = h != nil, stops
-	w.broadcast(message{Type: "run", Run: &w.run})
-}
-
-// ask puts a person's question to the operator.
-func (w *Web) ask(ctx context.Context, question string) (string, string, error) {
-	w.mu.Lock()
-	h := w.handle
-	w.mu.Unlock()
-	if h == nil {
-		return "", "", errNoOperator
-	}
-	return h.Ask(ctx, question)
-}
-
-// reflect has the operator look back at the run, once it ended, one
-// reflection at a time.
-func (w *Web) reflect(ctx context.Context) (string, string, error) {
-	w.mu.Lock()
-	h := w.handle
+// operatorCode is the status of a refusal or failure of the operator.
+func operatorCode(err error) int {
+	var r refusal
 	switch {
-	case h == nil:
+	case errors.Is(err, errNoOperator), errors.Is(err, errRunGoes), errors.Is(err, errReflecting), errors.Is(err, errNoReflect),
+		errors.Is(err, errNotWaiting), errors.Is(err, errReadOnly), errors.As(err, &r):
+		return http.StatusConflict
+	case errors.Is(err, errNoNoteFound):
+		return http.StatusNotFound
+	}
+	return http.StatusBadGateway
+}
+
+// runnerTakes says a runner takes the operator's replies now: the page has
+// not ended, the run has an operator and its done event has not come.
+// w.mu must be held.
+func (w *Web) runnerTakes() bool {
+	return !w.over && w.view.ask && w.view.state != events.RunDone
+}
+
+// awaitEnd waits, once the run's done event came, for the page to end, so
+// the operator is asked in this process once its runner is gone. It
+// returns at once while the run goes.
+func (w *Web) awaitEnd(ctx context.Context) {
+	w.mu.Lock()
+	done := w.view.state == events.RunDone && !w.over
+	w.mu.Unlock()
+	if !done {
+		return
+	}
+	select {
+	case <-w.finished:
+	case <-ctx.Done():
+	}
+}
+
+// askTurn appends an operator reply of action, with question for an ask,
+// and waits for the turn it made to end. It gives the turn, what it gave
+// and the file that holds it.
+func (w *Web) askTurn(ctx context.Context, action, question string) (*turnView, string, string, error) {
+	id := attach.NewID()
+	var turn *events.Turn
+	var refused error
+	err := w.await(ctx, events.OperatorReply{ReplyMeta: events.ReplyMeta{ID: id}, Operator: action, Question: question}, 0, func(line *events.Line) bool {
+		if line == nil {
+			return false
+		}
+		switch e := line.Value.(type) {
+		case *events.Error:
+			if e.Reply == id {
+				refused = refusalOf(e)
+				return true
+			}
+		case *events.OperatorTurn:
+			if e.Turn.Reply == id {
+				t := e.Turn
+				turn = &t
+				return true
+			}
+		}
+		return false
+	})
+	switch {
+	case err != nil:
+		return nil, "", "", err
+	case refused != nil:
+		return nil, "", "", refused
+	case turn == nil:
+		return nil, "", "", errNotWaiting
+	}
+	w.mu.Lock()
+	v := w.withResult(turnOf(*turn))
+	reader := w.reader
+	w.mu.Unlock()
+	if v.Outcome != outcomeDone {
+		msg := v.Error
+		if msg == "" {
+			msg = "its turn ended " + v.Outcome
+		}
+		return &v, "", "", errors.New(msg)
+	}
+	return &v, v.Result, resultFile(reader, action, v), nil
+}
+
+// resultFile is the file the operator wrote the result of the turn t to:
+// the answer that holds it for an ask, reflection.md for a reflect, else
+// the turn's turn.json.
+func resultFile(r *content.Reader, action string, t turnView) string {
+	dir := r.Dir()
+	if action == events.OperatorReflect {
+		return filepath.Join(dir, "operator", "reflection.md")
+	}
+	answers, _ := filepath.Glob(filepath.Join(dir, "operator", "answers", "*.md"))
+	for _, p := range slices.Backward(answers) {
+		if b, err := os.ReadFile(p); err == nil && strings.TrimSpace(string(b)) == strings.TrimSpace(t.Result) {
+			return p
+		}
+	}
+	return filepath.Join(dir, filepath.FromSlash(t.dir), "turn.json")
+}
+
+// newestTurn is the newest turn of kind in the run folder, queued at from
+// or later, read from its turn.json, for a turn this process ran after the
+// run ended, which no event names.
+func (w *Web) newestTurn(kind string, from time.Time) *turnView {
+	w.mu.Lock()
+	reader := w.reader
+	w.mu.Unlock()
+	if reader == nil {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(reader.Dir(), filepath.FromSlash(operatorTurns)))
+	if err != nil {
+		return nil
+	}
+	var best *turnView
+	for _, e := range entries {
+		n, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		dir := operatorTurns + "/" + e.Name()
+		f, err := readTurn(reader, dir)
+		if err != nil || f.Kind != kind || f.Queued.Before(from) || best != nil && best.N > n {
+			continue
+		}
+		best = &turnView{N: n, Kind: f.Kind, Step: f.Step, Item: f.Item, Ask: f.Ask, Queued: f.Queued, Started: f.Started, Ended: f.Ended,
+			Outcome: f.Outcome, Verdict: f.Verdict, Result: f.Result, Error: f.Error, dir: dir}
+	}
+	return best
+}
+
+// ask puts a person's question to the operator: through the runner while
+// it takes replies, through the operator the command line opens once the
+// run ended.
+func (w *Web) ask(ctx context.Context, question string) (*turnView, string, string, error) {
+	w.awaitEnd(ctx)
+	w.mu.Lock()
+	live, after, ended, reader := w.runnerTakes(), w.after.Ask, w.over && w.exit != nil && w.view.operated, w.reader
+	w.mu.Unlock()
+	switch {
+	case live:
+		return w.askTurn(ctx, events.OperatorAsk, question)
+	case ended && after != nil && reader != nil:
+		asked := time.Now().UTC()
+		answer, path, err := after(ctx, reader.Dir(), question)
+		return w.newestTurn(turnAnswer, asked), answer, path, err
+	}
+	return nil, "", "", errNoOperator
+}
+
+// reflect has the operator look back at the run once it ended, one
+// reflection at a time: through the runner while it takes replies, in
+// this process once it is gone.
+func (w *Web) reflect(ctx context.Context) (*turnView, string, string, error) {
+	w.awaitEnd(ctx)
+	w.mu.Lock()
+	if w.runnerTakes() {
 		w.mu.Unlock()
-		return "", "", errNoOperator
-	case w.run.State != "done" || w.run.Exit == nil:
+		t, text, path, err := w.askTurn(ctx, events.OperatorReflect, "")
+		var r refusal
+		if errors.As(err, &r) && !w.ended() {
+			err = errRunGoes
+		}
+		return t, text, path, err
+	}
+	run, reader := w.after.Reflect, w.reader
+	switch {
+	case !w.over || run == nil || !w.view.operated || reader == nil:
 		w.mu.Unlock()
-		return "", "", errRunGoes
+		if !w.over && w.view.state != events.RunDone {
+			return nil, "", "", errRunGoes
+		}
+		return nil, "", "", errNoOperator
+	case w.exit == nil:
+		w.mu.Unlock()
+		return nil, "", "", errNoOperator
 	case w.reflecting != nil:
 		w.mu.Unlock()
-		return "", "", errReflecting
+		return nil, "", "", errReflecting
 	case w.lingered:
 		w.mu.Unlock()
-		return "", "", errNoReflect
+		return nil, "", "", errNoReflect
 	}
 	done := make(chan struct{})
 	w.reflecting = done
-	w.operator().Reflecting = true
-	w.broadcast(message{Type: "run", Run: &w.run})
+	w.refreshRun()
 	select {
 	case <-w.begun:
 	default:
@@ -140,12 +408,20 @@ func (w *Web) reflect(ctx context.Context) (string, string, error) {
 	defer func() {
 		w.mu.Lock()
 		w.reflecting = nil
-		w.run.Operator.Reflecting = false
-		w.broadcast(message{Type: "run", Run: &w.run})
+		w.refreshRun()
 		w.mu.Unlock()
 		close(done)
 	}()
-	return h.Reflect(ctx)
+	asked := time.Now().UTC()
+	text, path, err := run(ctx, reader.Dir())
+	return w.newestTurn(turnReflection, asked), text, path, err
+}
+
+// ended says the run's done event came.
+func (w *Web) ended() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.view.state == events.RunDone
 }
 
 // Linger keeps the page up after the run ended while a Self-reflect is
@@ -181,35 +457,145 @@ func (w *Web) Linger(ctx context.Context) {
 func (w *Web) Offers() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.handle != nil && w.heard && w.run.Exit != nil && !w.lingered
+	return w.after.Reflect != nil && w.view.operated && w.heard && w.exit != nil && !w.lingered
 }
 
-// fullNote is the operator's latest note on step, the run's for an empty
-// step, whole, with the issues it saw: from operator/notes.md, or as the
-// page heard it when that has none.
-func (w *Web) fullNote(step string) (string, []string, error) {
+// serveAsk puts the question a page posts as {"question": "..."} to the
+// run's operator, refused as an answer is from anywhere but the page, and
+// answers with the operator's answer.
+func (w *Web) serveAsk(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
+		return
+	}
+	var p struct {
+		Question string `json:"question"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil || strings.TrimSpace(p.Question) == "" {
+		respond(rw, http.StatusBadRequest, operatorReply{Error: errNoQuestion.Error()})
+		return
+	}
+	turn, answer, path, err := w.ask(r.Context(), p.Question)
+	if err != nil {
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
+		return
+	}
+	respond(rw, http.StatusOK, operatorReply{Answer: answer, Path: path, Turn: turn})
+}
+
+// serveReflect has the operator of a run that ended reflect on it, refused
+// as an answer is from anywhere but the page, and a conflict while the run
+// goes.
+func (w *Web) serveReflect(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
+		return
+	}
+	turn, reflection, path, err := w.reflect(r.Context())
+	if err != nil {
+		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
+		return
+	}
+	respond(rw, http.StatusOK, operatorReply{Reflection: reflection, Path: path, Turn: turn})
+}
+
+// serveStop stops the turn a page posts as {"id": "..."}, running or
+// queued, refused as an answer is from anywhere but the page.
+func (w *Web) serveStop(rw http.ResponseWriter, r *http.Request) {
+	if err := w.sameSite(r); err != nil {
+		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
+		return
+	}
+	var p struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil || p.ID == "" {
+		respond(rw, http.StatusBadRequest, reply{Error: errNoTurnID.Error()})
+		return
+	}
 	w.mu.Lock()
-	dir, heard := w.run.Dir, w.runNote
-	if step != "" {
-		heard = ""
-		if s := w.steps[step]; s != nil {
-			heard = s.note
+	live := w.runnerTakes()
+	w.mu.Unlock()
+	if !live {
+		respond(rw, http.StatusConflict, reply{Error: errNoStop.Error()})
+		return
+	}
+	id := attach.NewID()
+	var refused error
+	err := w.await(r.Context(), events.OperatorReply{ReplyMeta: events.ReplyMeta{ID: id}, Operator: events.OperatorStop, Turn: p.ID}, outcomeWait, func(line *events.Line) bool {
+		if line == nil {
+			return false
 		}
+		switch e := line.Value.(type) {
+		case *events.Error:
+			if e.Reply == id {
+				refused = refusalOf(e)
+				return true
+			}
+		case *events.OperatorTurn:
+			return e.Turn.ID == p.ID
+		}
+		return false
+	})
+	switch {
+	case errors.Is(err, errNoOutcome):
+	case err != nil:
+		respond(rw, http.StatusConflict, reply{Error: err.Error()})
+		return
+	case refused != nil:
+		respond(rw, http.StatusConflict, reply{Error: refused.Error()})
+		return
+	}
+	respond(rw, http.StatusOK, reply{OK: true})
+}
+
+// serveNote answers note?step=<name> with the operator's latest note on
+// that step, whole, and the run's with no step: from operator/notes.md, or
+// as the events cut it when that has none.
+func (w *Web) serveNote(rw http.ResponseWriter, r *http.Request) {
+	step := r.URL.Query().Get("step")
+	w.mu.Lock()
+	reader, heard := w.reader, ""
+	if step == "" {
+		if w.view.op != nil {
+			heard = w.view.op.Note
+		}
+	} else if s := w.steps[step]; s != nil {
+		heard = s.Note
 	}
 	w.mu.Unlock()
-	if dir != "" {
-		if f, err := operator.Open(dir); err == nil {
-			if notes, err := f.Notes(); err == nil {
-				for _, n := range slices.Backward(notes) {
-					if n.Step == step {
-						return n.Text, n.Issues, nil
-					}
-				}
-			}
+	if reader != nil {
+		if note, err := reader.Note(step); err == nil {
+			respond(rw, http.StatusOK, operatorReply{Note: note.Text, Issues: note.Issues})
+			return
 		}
 	}
 	if heard == "" {
-		return "", nil, errNoNoteFound
+		respond(rw, http.StatusNotFound, operatorReply{Error: errNoNoteFound.Error()})
+		return
 	}
-	return heard, nil, nil
+	respond(rw, http.StatusOK, operatorReply{Note: heard})
+}
+
+// serveTranscript answers turn?n=<n> with the transcript of the operator's
+// turn n, from operator/turns/<n>/transcript.md.
+func (w *Web) serveTranscript(rw http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+	if err != nil || n < 1 {
+		respond(rw, http.StatusBadRequest, operatorReply{Error: "a turn is read as turn?n=<number>"})
+		return
+	}
+	w.mu.Lock()
+	reader := w.reader
+	w.mu.Unlock()
+	if reader == nil {
+		respond(rw, http.StatusNotFound, operatorReply{Error: errNoTurnDir.Error()})
+		return
+	}
+	text, err := reader.Transcript(operatorTurns + "/" + strconv.Itoa(n))
+	if err != nil {
+		respond(rw, http.StatusNotFound, operatorReply{Error: "the operator's turn " + strconv.Itoa(n) + " has no transcript"})
+		return
+	}
+	respond(rw, http.StatusOK, operatorReply{Transcript: text})
 }

@@ -242,7 +242,9 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 		defer stop()
 	}
 	ctx, gone := r.watchParent(ctx, opts.Parent)
-	front := std.New(answers, eventsOut{r.events})
+	// An attached front end follows the run, its controls and its operator
+	// through the run, operator_work and operator_turn events.
+	front := std.New(answers, eventsOut{r.events}, std.WithRunEvents())
 	out := &switched{w: stderr}
 	opts.claim = r.claim
 	opts.opened = func(dir string, log *logs.Log) {
