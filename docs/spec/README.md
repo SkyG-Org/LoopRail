@@ -255,4 +255,5 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0025: The operator](proposals/0025.md) | `proposals/0025` | `looprail://spec/proposals/0025` | An implemented feature proposal, since 0.3.0. |
 | [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026` | `looprail://spec/proposals/0026` | A draft feature proposal. |
 | [LRP-0029: Run state](proposals/0029.md) | `proposals/0029` | `looprail://spec/proposals/0029` | A draft feature proposal. |
+| [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | A draft change proposal. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
