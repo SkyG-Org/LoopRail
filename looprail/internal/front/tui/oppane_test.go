@@ -1,0 +1,329 @@
+package tui
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/exp/teatest"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+)
+
+const opFolder = "testdata/operator"
+
+// opScreen is the program attached to a copy of the recorded run folder
+// at opFolder, which the test holds as its runner does: it can append
+// events and read the replies the screen appended.
+type opScreen struct {
+	t      *testing.T
+	dir    string
+	tm     *teatest.TestModel
+	events *rundir.EventsWriter
+	// screen is all the program drew so far.
+	screen bytes.Buffer
+}
+
+// opLive copies opFolder into a run folder the test holds, writes its
+// events there, attaches the program to it on a 120 by 40 terminal and
+// puts the focus on the operator pane.
+func opLive(t *testing.T) *opScreen {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(opFolder)); err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := os.ReadFile(filepath.Join(dir, rundir.EventsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, rundir.EventsFile)); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claim.Release() })
+	w, err := rundir.OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Close() })
+	s := &opScreen{t: t, dir: dir, events: w}
+	for line := range bytes.SplitSeq(bytes.TrimSpace(recorded), []byte("\n")) {
+		s.event(string(line))
+	}
+	s.tm = teatest.NewTestModel(t, newApp(panes, "test"), teatest.WithInitialTermSize(120, 40))
+	done := make(chan struct{})
+	ctx := t.Context()
+	go func() {
+		defer close(done)
+		attach.Attach(ctx, dir, attach.Adapt(viewer{send: s.tm.Send}))
+	}()
+	t.Cleanup(func() { <-done })
+	s.tm.Send(press("tab"))
+	s.waitScreen("the current turn", "checking on build")
+	return s
+}
+
+// event appends an event line to the run's events.
+func (s *opScreen) event(line string) {
+	s.t.Helper()
+	if err := s.events.Write([]byte(line)); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// keys sends each key named, as press names them.
+func (s *opScreen) keys(names ...string) {
+	for _, n := range names {
+		s.tm.Send(press(n))
+	}
+}
+
+// typeText sends text a key at a time, as a person types it.
+func (s *opScreen) typeText(text string) {
+	for _, r := range text {
+		s.tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+}
+
+// waitScreen waits until the screen drew each of want.
+func (s *opScreen) waitScreen(what string, want ...string) {
+	s.t.Helper()
+	waitfor.WaitFor(s.t, what, func() bool {
+		s.screen.ReadFrom(s.tm.Output())
+		got := plain(s.screen.String())
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// replies waits until the screen appended n replies, and gives them.
+func (s *opScreen) replies(n int) []map[string]any {
+	s.t.Helper()
+	var got []map[string]any
+	waitfor.WaitFor(s.t, "the replies", func() bool {
+		b, _ := os.ReadFile(filepath.Join(s.dir, rundir.RepliesFile))
+		got = nil
+		for line := range bytes.SplitSeq(bytes.TrimSpace(b), []byte("\n")) {
+			var r map[string]any
+			if json.Unmarshal(line, &r) == nil {
+				got = append(got, r)
+			}
+		}
+		return len(got) >= n
+	})
+	if len(got) != n {
+		s.t.Fatalf("the screen appended %d replies, want %d: %v", len(got), n, got)
+	}
+	return got
+}
+
+// leave leaves with q and gives the program as it ended.
+func (s *opScreen) leave() replayed {
+	s.t.Helper()
+	s.keys("q")
+	return replayed{a: s.tm.FinalModel(s.t, teatest.WithFinalTimeout(10*time.Second)).(*app)}
+}
+
+// opPaneOf is the operator pane of the program.
+func opPaneOf(t *testing.T, r replayed) *opPane {
+	t.Helper()
+	for _, s := range r.a.slots {
+		if p, ok := s.pane.(*opPane); ok {
+			return p
+		}
+	}
+	t.Fatal("the program has no operator pane")
+	return nil
+}
+
+// flat is s with its lines and spaces folded into single spaces.
+func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func TestTheOperatorPaneListsTheCurrentTurnAndTheQueue(t *testing.T) {
+	s := opLive(t)
+	s.waitScreen("the queue", "investigating lint · queued", "writing a note on the run · queued")
+	r := s.leave()
+	shows := r.shows("operator")
+	for _, want := range []string{
+		"operator watches the run",
+		"The run goes as planned.",
+		"Now",
+		"checking on build",
+		"thinks: The build has run for two minutes.",
+		"tool: run_status",
+		"says: It still compiles; it is not stuck.",
+		"Queued",
+		"investigating lint · queued",
+		"writing a note on the run · queued",
+		"Past questions",
+		"▸ Why does the login test need a fixture? · answered",
+		"History",
+		"▸ note on plan · done",
+		"Notes",
+		"▸ plan: The plan splits the change in two parts; the fixture",
+	} {
+		if !strings.Contains(shows, want) {
+			t.Errorf("the operator pane shows no %q:\n%s", want, shows)
+		}
+	}
+	op := r.a.st.Run.Operator
+	want := append([]events.Turn{*op.Current}, op.Queue...)
+	want = append(want, op.Turns...)
+	ids := func(turns []events.Turn) []string {
+		var out []string
+		for _, t := range turns {
+			out = append(out, t.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := opPaneOf(t, r).Turns(&r.a.st); !slices.Equal(ids(got), ids(want)) || len(got) != 5 {
+		t.Errorf("the pane lists the turns %v, the model holds %v", ids(got), ids(want))
+	}
+}
+
+func TestNowFollowsTheCurrentTurnsLines(t *testing.T) {
+	s := opLive(t)
+	f, err := os.OpenFile(filepath.Join(s.dir, "operator/turns/3/lines.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"n":3,"kind":"message","text":"Done: the build is not stuck."}` + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	s.waitScreen("the new line of the turn", "says: Done: the build is not stuck.")
+	s.leave()
+}
+
+func TestAskingTheOperatorAppendsOneReplyAndShowsTheAnswer(t *testing.T) {
+	s := opLive(t)
+	s.keys("?")
+	s.waitScreen("the text box", "Ask the operator about the run (enter sends, esc goes back):")
+	// A q typed into the box is part of the question, not a way out.
+	question := "is the fixture required? quick"
+	s.typeText(question)
+	s.keys("enter")
+	replies := s.replies(1)
+	r := replies[0]
+	id, _ := r["id"].(string)
+	from, _ := r["from"].(map[string]any)
+	if r["operator"] != "ask" || r["question"] != question || id == "" || from["mode"] != Mode {
+		t.Fatalf("the screen appended %v", r)
+	}
+	s.waitScreen("the question waiting", "you asked: "+question, "waits for the operator")
+
+	turn := filepath.Join(s.dir, "operator/turns/4")
+	if err := os.MkdirAll(turn, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(turn, "turn.json"), []byte(`{"n":4,"kind":"answer","queued":"2026-11-24T10:04:00Z","outcome":"done","result":"**Yes**: the login test reads it."}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.event(`{"event":"operator_turn","turn":{"id":"t6","kind":"answer","ask":"` + question + `","queued":"2026-11-24T10:04:00Z","started":"2026-11-24T10:04:01Z","ended":"2026-11-24T10:04:30Z","outcome":"done","dir":"operator/turns/4","reply":"` + id + `"}}`)
+	s.waitScreen("the answer", "Yes", ": the login test reads it.")
+	shows := s.leave().shows("operator")
+	if strings.Contains(shows, "waits for the operator") {
+		t.Errorf("the answered question still waits:\n%s", shows)
+	}
+	if !strings.Contains(shows, "▸ "+question+" · answered") {
+		t.Errorf("the past questions do not hold the answered one:\n%s", shows)
+	}
+	s.replies(1)
+}
+
+func TestEscClosesTheBoxAndSendsNothing(t *testing.T) {
+	s := opLive(t)
+	s.keys("?")
+	s.typeText("never mind")
+	s.keys("esc")
+	s.waitScreen("the box closed", "? to ask the operator about the run")
+	s.leave()
+	if _, err := os.Stat(filepath.Join(s.dir, rundir.RepliesFile)); err == nil {
+		b, _ := os.ReadFile(filepath.Join(s.dir, rundir.RepliesFile))
+		if len(bytes.TrimSpace(b)) > 0 {
+			t.Errorf("Esc appended %s", b)
+		}
+	}
+}
+
+func TestXAppendsAStopForTheSelectedTurn(t *testing.T) {
+	s := opLive(t)
+	s.keys("j", "x")
+	r := s.replies(1)[0]
+	if r["operator"] != "stop" || r["turn"] != "t4" || r["id"] == "" {
+		t.Fatalf("x appended %v, want a stop of t4", r)
+	}
+	s.waitScreen("the turn stopping", "investigating lint · queued", "stopping")
+	s.leave()
+}
+
+func TestEnterOnANoteShowsTheWholeNote(t *testing.T) {
+	s := opLive(t)
+	s.keys("j", "j", "j", "j", "j", "enter")
+	s.waitScreen("the whole note", "Issues seen:", "- The plan names no test for the second part.")
+	shows := flat(s.leave().shows("operator"))
+	if !strings.Contains(shows, "▾ plan:") || !strings.Contains(shows, "the second runs the login test against it.") {
+		t.Errorf("Enter on the note shows:\n%s", shows)
+	}
+}
+
+func TestEnterOnAPastQuestionShowsItsAnswerAndTranscript(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	s := opLive(t)
+	s.keys("j", "j", "j", "enter")
+	s.waitScreen("the answer and transcript", "How the operator got there:", "repo_read login_test.go")
+	shows := flat(s.leave().shows("operator"))
+	if !strings.Contains(shows, "The login test reads **testdata/login.json**, which only the fixture holds.") {
+		t.Errorf("the opened question shows:\n%s", shows)
+	}
+}
+
+func TestSelfReflectIsOfferedOnceTheRunEnded(t *testing.T) {
+	s := opLive(t)
+	s.event(`{"event":"operator_work"}`)
+	s.event(`{"event":"run","state":"done","dir":"/w/.looprail/runs/change-op12","logs":"logs","operator":true}`)
+	s.event(`{"event":"done","exit":0,"end":"passed"}`)
+	s.waitScreen("Self-reflect", "Self-reflect", "r to have the operator look back")
+	s.keys("r")
+	r := s.replies(1)[0]
+	if r["operator"] != "reflect" || r["id"] == "" {
+		t.Fatalf("r appended %v", r)
+	}
+	s.waitScreen("the reflection waiting", "waits for the operator")
+	s.leave()
+}
+
+func TestTheOperatorPaneOfALooprailWithNoneSaysSo(t *testing.T) {
+	shows := replay(t, panes, liveEvents).shows("operator")
+	if !strings.Contains(shows, "This looprail has no operator.") {
+		t.Errorf("the operator pane of a run with no operator shows:\n%s", shows)
+	}
+}
+
+func TestAReplyToARunNoRunnerHoldsIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, rundir.EventsFile), []byte(`{"event":"run","state":"starting"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := appendReply(dir, []byte(`{"operator":"reflect"}`)); err == nil {
+		t.Error("a reply to a run no runner holds was appended")
+	}
+}
