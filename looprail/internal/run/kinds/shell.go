@@ -90,7 +90,7 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 
 // OutputLog is the file in a shell step's folder that holds the output of
 // all the commands it ran, appended as they write.
-const OutputLog = "output.log"
+const OutputLog = engine.OutputLog
 
 // shellRun is what every attempt of a shell or shell-gate step shares.
 type shellRun struct {

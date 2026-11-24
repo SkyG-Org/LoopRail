@@ -35,8 +35,10 @@ type node struct {
 	spent map[string]*unitSpent
 	// edited and read hold the files the step's agents edited and read.
 	edited, read map[string]bool
-	// dir is the folder of the step's latest run.
-	dir string
+	// dir is the folder of the step's latest run, and log and outputLog
+	// where it keeps its records and its output, as Event says.
+	dir            string
+	log, outputLog string
 	// filesDirty says st.Files changed since the step's last event.
 	filesDirty bool
 	// fc is the failure a person is asked about, from the step failing
@@ -240,6 +242,7 @@ func (r *run) start(n *node) {
 		}
 		if !ok {
 			n.st.Status = Skipped
+			n.log, n.outputLog = "", ""
 			r.emit(n, nil)
 			r.loopBack(n)
 			return
@@ -270,6 +273,10 @@ func (r *run) launch(n *node, sc *scope, retry *Retry) {
 		dir = filepath.Join(dir, "retry-"+strconv.Itoa(n.st.Retry))
 	}
 	n.dir = dir
+	n.log, n.outputLog = "", ""
+	if n.step.ForEachRef == nil {
+		n.log, n.outputLog = r.unitLogs(n.step, n.st.Loops, nil, dir)
+	}
 	go r.work(ctx, n, sc, n.st.Loops, dir, retry, r.summaryWait(n))
 }
 
@@ -298,6 +305,35 @@ func (r *run) work(ctx context.Context, n *node, sc *scope, loop int, dir string
 func (r *run) unitDir(n *node, loop int, sub ...string) string {
 	parts := append([]string{r.e.RunDir, "steps", url.PathEscape(n.step.Name), strconv.Itoa(loop)}, sub...)
 	return filepath.Join(parts...)
+}
+
+// unitLogs are where the run of step s's loop, or of its item, keeps its
+// log records and, for a shell or shell-gate step, its output, relative to
+// the run folder as Event says. dir is the run's folder.
+func (r *run) unitLogs(s *spec.Step, loop int, item *int, dir string) (log, output string) {
+	log = InRunDir(r.e.RunDir, r.log.StepDir(s.Name, loop, item))
+	if s.Kind == spec.KindShell || s.Kind == spec.KindShellGate {
+		output = InRunDir(r.e.RunDir, filepath.Join(dir, OutputLog))
+	}
+	return log, output
+}
+
+// InRunDir is path relative to the run folder runDir, with forward
+// slashes, as the paths of an Event are. It is empty for an empty path.
+func InRunDir(runDir, path string) string {
+	if path == "" {
+		return ""
+	}
+	root, errRoot := filepath.Abs(runDir)
+	abs, errPath := filepath.Abs(path)
+	if errRoot != nil || errPath != nil {
+		return filepath.ToSlash(path)
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil {
+		return filepath.ToSlash(abs)
+	}
+	return filepath.ToSlash(rel)
 }
 
 func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
@@ -481,7 +517,8 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 			r.msgs <- msg{kind: msgItem, n: n, item: done}
 			continue
 		}
-		t, err := r.task(n, isc, loop, filepath.Join(dir, "items", strconv.Itoa(i)))
+		idir := filepath.Join(dir, "items", strconv.Itoa(i))
+		t, err := r.task(n, isc, loop, idir)
 		if err != nil {
 			results[i] = &Result{Err: err}
 			failed(i, err, "")
@@ -494,6 +531,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 			break
 		}
 		t.Session = l
+		ilog, iout := r.unitLogs(n.step, loop, &i, idir)
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -503,7 +541,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 				fmt.Fprintf(r.output, "looprail: step %s item %d: closing its sessions: %v\n", n.step.Name, i, err)
 			}
 			results[i] = &res
-			st := ItemState{Index: i, Status: Passed, Outputs: res.Outputs}
+			st := ItemState{Index: i, Status: Passed, Outputs: res.Outputs, Log: ilog, OutputLog: iout}
 			if res.Err != nil {
 				failed(i, res.Err, res.Summary)
 				st.Status, st.Error = Failed, res.Err.Error()
@@ -1127,13 +1165,15 @@ func (r *run) notify(n *node, item *ItemState) {
 	}
 	ev := Event{Step: n.st.Name, Kind: n.st.Kind, Status: n.st.Status, Loops: n.st.Loops, Accepted: n.st.Accepted, Error: n.st.Error, Outcome: n.st.Outcome,
 		Started: n.st.Started, Finished: n.st.Finished, Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Output: n.st.Output, Tokens: n.st.Tokens,
-		Changes: n.st.Changes, Run: r.tally.Total(), Waiting: n.st.Waiting, Retry: n.st.Retry, Feedback: n.st.Feedback, Session: n.st.Session}
+		Changes: n.st.Changes, Run: r.tally.Total(), Waiting: n.st.Waiting, Retry: n.st.Retry, Feedback: n.st.Feedback, Session: n.st.Session,
+		Log: n.log, OutputLog: n.outputLog}
 	if n.filesDirty && item == nil {
 		ev.Files, n.filesDirty = n.st.Files, false
 	}
 	if item != nil {
 		i := item.Index
 		ev.Item, ev.Status, ev.Error, ev.Outcome = &i, item.Status, item.Error, item.Outcome
+		ev.Log, ev.OutputLog = item.Log, item.OutputLog
 	}
 	r.e.Observer.Changed(ev, r.snapshot())
 }

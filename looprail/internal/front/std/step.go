@@ -1,7 +1,8 @@
 package std
 
 import (
-	"slices"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,16 +22,14 @@ type stepsState struct {
 	changes *engine.Changes
 }
 
-// liveState is the unfinished line of thinking of each step and item.
+// liveState is what Std heard through Live and Operator that the step
+// events carry, by step and by liveKey of a for_each item.
 type liveState struct {
-	mu      sync.Mutex
-	partial map[string]thought
-}
-
-type thought struct {
-	step string
-	item *int
-	text string
+	mu sync.Mutex
+	// tools counts the tool calls each step and item started.
+	tools map[string]int
+	// notes is the operator's latest note on each step, cut.
+	notes map[string]string
 }
 
 // Changed sends a step event. It makes Std an engine.Observer. The first one
@@ -38,9 +37,23 @@ type thought struct {
 // file's order, so a reader knows them all before any runs. A step it sent
 // early that way isn't sent again for that same state.
 func (s *Std) Changed(ev engine.Event, steps []engine.StepState) {
-	if ev.Status != engine.Running && ev.Status != engine.Pending {
-		s.flushStep(ev.Step, ev.Item)
+	var st *engine.StepState
+	for i := range steps {
+		if steps[i].Name == ev.Step {
+			st = &steps[i]
+		}
 	}
+	s.changed(ev, steps, st)
+}
+
+// ChildChanged sends the step event of a looprail step's step, with the
+// outputs st holds. It makes Std a flow.ChildObserver.
+func (s *Std) ChildChanged(ev engine.Event, st *engine.StepState) {
+	s.changed(ev, nil, st)
+}
+
+// changed sends ev, st being its step's state, nil when not known.
+func (s *Std) changed(ev engine.Event, steps []engine.StepState, st *engine.StepState) {
 	s.steps.mu.Lock()
 	defer s.steps.mu.Unlock()
 	s.steps.changes = engine.Latest(s.steps.changes, ev.Run)
@@ -52,23 +65,23 @@ func (s *Std) Changed(ev engine.Event, steps []engine.StepState) {
 				return
 			}
 		}
-		s.emit(stepEvent(ev))
+		s.emit(s.stepEvent(ev, st))
 		return
 	}
 	s.steps.listed = true
 	s.steps.early = map[string]engine.Event{}
-	for _, st := range steps {
-		if st.Name == ev.Step {
-			s.emit(stepEvent(ev))
+	for i, other := range steps {
+		if other.Name == ev.Step {
+			s.emit(s.stepEvent(ev, &steps[i]))
 			continue
 		}
-		if st.Status != engine.Pending {
-			s.steps.early[st.Name] = stateEvent(st)
+		if other.Status != engine.Pending {
+			s.steps.early[other.Name] = stateEvent(other)
 		}
-		s.emit(stepEvent(stateEvent(st)))
+		s.emit(s.stepEvent(stateEvent(other), &steps[i]))
 	}
-	if !slices.ContainsFunc(steps, func(st engine.StepState) bool { return st.Name == ev.Step }) {
-		s.emit(stepEvent(ev))
+	if st == nil {
+		s.emit(s.stepEvent(ev, nil))
 	}
 }
 
@@ -85,17 +98,58 @@ func stateEvent(st engine.StepState) engine.Event {
 		Output: st.Output, Tokens: st.Tokens, Changes: st.Changes, Files: st.Files, Waiting: st.Waiting, Retry: st.Retry, Feedback: st.Feedback, Session: st.Session}
 }
 
-// stepEvent is the step event of ev. Only a gate says whether it accepted.
+// stepEvent is the step event of ev, with what st, the step's state, and
+// what Std heard of the step add to it.
+func (s *Std) stepEvent(ev engine.Event, st *engine.StepState) events.Step {
+	out := stepEvent(ev)
+	ended := ev.Status != engine.Running && ev.Status != engine.Pending
+	if st != nil && ev.Item == nil && ended {
+		switch {
+		case st.Outputs != nil:
+			out.Outputs = st.Outputs
+		case st.Entries != nil:
+			out.Outputs = map[string]any{"entries": st.Entries}
+		}
+	}
+	if st != nil && ev.Item != nil {
+		i := *ev.Item
+		if ended && i < len(st.Items) && st.Items[i].Index == i {
+			out.Outputs = st.Items[i].Outputs
+		}
+		if i < len(st.Each) {
+			out.Label = label(st.Each[i])
+		}
+	}
+	s.live.mu.Lock()
+	out.Tools = s.live.tools[liveKey(ev.Step, ev.Item)]
+	if ev.Item == nil {
+		out.Note = s.live.notes[ev.Step]
+	}
+	s.live.mu.Unlock()
+	return out
+}
+
+// stepEvent is the step event of ev alone. Only a gate says whether it
+// accepted.
 func stepEvent(ev engine.Event) events.Step {
 	out := events.Step{Event: "step", Step: ev.Step, Item: ev.Item, Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
 		Started: ev.Started, Finished: ev.Finished, Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output,
 		Tokens: tokens(ev.Tokens), Changes: changes(ev.Changes), Run: changes(ev.Run), Files: files(ev.Files),
-		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback, Session: ev.Session}
+		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback, Session: ev.Session, Log: ev.Log, OutputLog: ev.OutputLog}
 	if ev.Kind == spec.KindShellGate || ev.Kind == spec.KindAgentGate {
 		accepted := ev.Accepted
 		out.Accepted = &accepted
 	}
 	return out
+}
+
+// label is a for_each item's value as JSON, as the web page labels it, cut.
+func label(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		b = fmt.Append(nil, v)
+	}
+	return cut(string(b))
 }
 
 func tokens(t *engine.Tokens) *events.Tokens {
@@ -135,25 +189,22 @@ func tokensOf(ev engine.Event) engine.Tokens {
 	return *ev.Tokens
 }
 
-// Live sends the lines of an agent's thinking and its tool calls as live
-// events. It makes Std an engine.LiveObserver. Thinking comes in raw chunks,
-// so a line goes out once it is complete.
+// Live counts the tool calls the step's agents start, which its step
+// events carry. It makes Std an engine.LiveObserver. It sends nothing: what
+// an agent thinks and does stays in the step's log, which a step event
+// names.
 func (s *Std) Live(step string, item *int, kind engine.LiveKind, text string) {
-	switch kind {
-	case engine.LiveTool:
-		s.sendLive(step, item, kind, text)
-	case engine.LiveThought:
-		key := liveKey(step, item)
-		s.live.mu.Lock()
-		if s.live.partial == nil {
-			s.live.partial = map[string]thought{}
-		}
-		lines := strings.Split(s.live.partial[key].text+text, "\n")
-		s.live.partial[key] = thought{step: step, item: item, text: lines[len(lines)-1]}
-		s.live.mu.Unlock()
-		for _, l := range lines[:len(lines)-1] {
-			s.sendLive(step, item, kind, l)
-		}
+	if kind != engine.LiveTool || !strings.HasPrefix(text, "call: ") {
+		return
+	}
+	s.live.mu.Lock()
+	defer s.live.mu.Unlock()
+	if s.live.tools == nil {
+		s.live.tools = map[string]int{}
+	}
+	s.live.tools[step]++
+	if item != nil {
+		s.live.tools[liveKey(step, item)]++
 	}
 }
 
@@ -164,12 +215,15 @@ func liveKey(step string, item *int) string {
 	return step
 }
 
-func (s *Std) sendLive(step string, item *int, kind engine.LiveKind, text string) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return
+// note keeps the operator's latest note on step, cut, for the step's
+// events.
+func (s *Std) note(step, text string) {
+	s.live.mu.Lock()
+	defer s.live.mu.Unlock()
+	if s.live.notes == nil {
+		s.live.notes = map[string]string{}
 	}
-	s.emit(events.Live{Event: "live", Step: step, Item: item, Kind: string(kind), Text: cut(text)})
+	s.live.notes[step] = text
 }
 
 // cut cuts text to events.LineMax characters, ending a cut one in an
@@ -179,25 +233,4 @@ func cut(text string) string {
 		return string(r[:events.LineMax]) + "…"
 	}
 	return text
-}
-
-func (s *Std) flushLive() {
-	s.live.mu.Lock()
-	rest := s.live.partial
-	s.live.partial = nil
-	s.live.mu.Unlock()
-	for _, th := range rest {
-		s.sendLive(th.step, th.item, engine.LiveThought, th.text)
-	}
-}
-
-func (s *Std) flushStep(step string, item *int) {
-	key := liveKey(step, item)
-	s.live.mu.Lock()
-	th, ok := s.live.partial[key]
-	delete(s.live.partial, key)
-	s.live.mu.Unlock()
-	if ok {
-		s.sendLive(th.step, th.item, engine.LiveThought, th.text)
-	}
 }

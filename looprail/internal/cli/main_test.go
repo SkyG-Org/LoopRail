@@ -190,12 +190,12 @@ func (s *session) raw() map[string]any {
 	return nil
 }
 
-// until reads events up to and including the first that is not a step or live
+// until reads events up to and including the first that is not a step
 // event, and returns it.
 func (s *session) until() map[string]any {
 	s.t.Helper()
 	for {
-		if ev := s.next(); ev["event"] != "step" && ev["event"] != "live" {
+		if ev := s.next(); ev["event"] != "step" {
 			return ev
 		}
 	}

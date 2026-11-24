@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,7 +64,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	code, err := Run(ctx, Config{
 		File: child, Static: static, Dir: dir, Mode: mode,
-		Front: prefixed{b.front, prefix + "/", b.tally, b.rec}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
+		Front: prefixed{f: b.front, prefix: prefix + "/", tally: b.tally, rec: b.rec, dir: engine.InRunDir(t.RunDir, dir)}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Gone: b.gone, Report: &report,
 		operator: op, child: true,
 	})
@@ -157,6 +158,9 @@ type prefixed struct {
 	// whose record rec keeps.
 	tally *engine.Tally
 	rec   *rundir.Record
+	// dir is the child's run folder relative to the parent's, which the
+	// log paths of the child's step events are made relative to.
+	dir string
 }
 
 func (p prefixed) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
@@ -185,6 +189,12 @@ func (p prefixed) Changed(ev engine.Event, steps []engine.StepState) {
 
 func (p prefixed) ChildChanged(ev engine.Event, st *engine.StepState) {
 	ev.Step, ev.Run = p.prefix+ev.Step, p.tally.Total()
+	if ev.Log != "" {
+		ev.Log = path.Join(p.dir, ev.Log)
+	}
+	if ev.OutputLog != "" {
+		ev.OutputLog = path.Join(p.dir, ev.OutputLog)
+	}
 	p.rec.SetChanges(ev.Run)
 	if co, ok := p.f.(ChildObserver); ok {
 		co.ChildChanged(ev, st)
