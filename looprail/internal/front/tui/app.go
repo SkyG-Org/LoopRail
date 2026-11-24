@@ -23,8 +23,11 @@ type (
 		change runmodel.Change
 	}
 	// attachedMsg gives the program the reader of what the events point
-	// to.
-	attachedMsg struct{ reader *content.Reader }
+	// to, and the function that appends a reply.
+	attachedMsg struct {
+		reader *content.Reader
+		reply  func([]byte) error
+	}
 	// overMsg says attach ended: every event is read and no runner runs
 	// the run, or reading failed with err.
 	overMsg struct{ err error }
@@ -85,7 +88,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case changedMsg:
 		a.st.Run, a.st.Change = msg.run, msg.change
 	case attachedMsg:
-		a.st.Reader = msg.reader
+		a.st.Reader, a.st.Reply = msg.reader, msg.reply
 	case overMsg:
 		a.st.Over, a.err = true, msg.err
 	case clockMsg:
@@ -107,6 +110,9 @@ func (a *app) all(msg tea.Msg) tea.Cmd {
 }
 
 func (a *app) key(msg tea.KeyMsg) tea.Cmd {
+	if g := a.grabbed(); g != nil {
+		return g.pane.Update(msg, &a.st)
+	}
 	switch {
 	case key.Matches(msg, appKeys.Leave):
 		a.left = true
@@ -117,6 +123,11 @@ func (a *app) key(msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, appKeys.Prev):
 		a.cycle(-1)
 		return nil
+	}
+	for _, s := range a.open(PlaceHeader, PlaceMain, PlaceSide, PlaceFooter) {
+		if slices.ContainsFunc(s.def.Always, func(b key.Binding) bool { return key.Matches(msg, b) }) {
+			return s.pane.Update(msg, &a.st)
+		}
 	}
 	s := a.focused()
 	if s == nil {
@@ -173,11 +184,25 @@ func (a *app) cycle(by int) {
 	a.st.Focus = f[(i+by+len(f))%len(f)].def.Name
 }
 
-// open are the open panes at place.
-func (a *app) open(place Place) []slot {
+// grabbed is the open pane that takes every key, nil when none does.
+func (a *app) grabbed() *slot {
+	if a.st.Grabbed == "" {
+		return nil
+	}
+	for i, s := range a.slots {
+		if s.def.Name == a.st.Grabbed && s.def.open(&a.st) {
+			return &a.slots[i]
+		}
+	}
+	a.st.Release()
+	return nil
+}
+
+// open are the open panes at the places, in the layout's order.
+func (a *app) open(places ...Place) []slot {
 	var out []slot
 	for _, s := range a.slots {
-		if s.def.Place == place && s.def.open(&a.st) {
+		if slices.Contains(places, s.def.Place) && s.def.open(&a.st) {
 			out = append(out, s)
 		}
 	}
@@ -251,6 +276,13 @@ func (a *app) bindings() []key.Binding {
 	var out []key.Binding
 	if s := a.focused(); s != nil {
 		for _, k := range s.def.Keys {
+			if k.Help().Key != "" {
+				out = append(out, k)
+			}
+		}
+	}
+	for _, s := range a.open(PlaceHeader, PlaceMain, PlaceSide, PlaceFooter) {
+		for _, k := range s.def.Always {
 			if k.Help().Key != "" {
 				out = append(out, k)
 			}
