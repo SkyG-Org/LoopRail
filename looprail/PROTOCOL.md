@@ -14,6 +14,10 @@ The `run`, `operator_work` and `operator_turn` events are for a front end that f
 
 A run with an operator adds lines and nothing else: an `operator` event for each thing the operator does, and a failure's `question` sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.
 
+The stream stays small: what an agent thinks and does, what a command writes and the log records stay in the run folder, and each `step` event says where. Its `log` names the folder of the step run's records, and a shell step's `output_log` the file that holds its commands' output, both relative to the run folder. [The run folder](../docs/run-folder.md#the-logs) says how the records are laid out.
+
+There is no `live` event any more. It sent a line of an agent's thinking, or a tool call, while its step ran. A client that showed it reads the folder `step.log` names instead, following its files as they grow, and counts tool calls from `step.tools`.
+
 ## Events
 
 <!-- BEGIN generated events -->
@@ -29,7 +33,6 @@ A run with an operator adds lines and nothing else: an `operator` event for each
 | `operator_work` | Only a run with an operator: each time the operator's current turn or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
-| `live` | A line of an agent's thinking, or a tool call of an agent, while its step runs. |
 | `done` | Always the last line. |
 
 ### `run`
@@ -159,7 +162,7 @@ Before any step, when the run folder holds a checkpoint and neither --continue n
 
 ### `step`
 
-A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>.
+A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.
 
 ```json
 {
@@ -187,9 +190,14 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
   "finished_at": "2026-11-09T10:03:07Z",
   "input": "brief check.md",
   "item": 2,
+  "label": "\"internal/check\"",
+  "log": "logs/0001/check~1~2",
   "loops": 1,
   "model": "claude-agent-acp opus",
   "output": "verdict=pass",
+  "outputs": {
+    "verdict": "pass"
+  },
   "run_changes": {
     "added": 1231,
     "files_edited": 17,
@@ -202,7 +210,8 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
   "tokens": {
     "in": 120400,
     "out": 6100
-  }
+  },
+  "tools": 14
 }
 ```
 
@@ -227,10 +236,16 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `finished_at` | string | When the step ended, RFC 3339. Absent while it runs. |
 | `input` | string | One line on what the step is given. |
 | `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
+| `label` | string | On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters. |
+| `log` | string | The folder, relative to the run folder, that holds the log records of the step's latest run, or of the item's: its agent's thinking, messages and tool calls, its commands and the output of those that failed, as JSONL files. A reader follows it to show what a running step does. Absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on the events of a for_each step itself, whose items carry their own. |
 | `loops` | integer | How many times the step has run, counting the one in flight. |
 | `model` | string | The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
+| `note` | string | The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
+| `output_log` | string | The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or of the item's: the whole output of its commands, appended as they write. Absent for any other step, and wherever log is absent. |
+| `outputs` | object | What the step, or the item, wrote, once it ended: its outputs, or for a for_each step entries, one per item with the item's fields and the outputs the step added for it. A looprail step's steps carry theirs too. Absent while it runs and when it wrote none. |
+| `outputs.<name>` | any | One output, by its name, as the step wrote it. |
 | `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |
 | `run_changes` | object | The whole run's changes so far, those of its looprail steps included, on every step event once the run's agents changed or read anything. Each count only grows. |
 | `run_changes.added` | integer | Lines the run's edits added so far. |
@@ -244,6 +259,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `tokens.context` | integer | The context size of a turn still running. |
 | `tokens.in` | integer | Input tokens of the turns that ended, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turns that ended. |
+| `tools` | integer | How many tool calls the step's agents started over every loop so far; on an item's event, the item's. Absent before the first. |
 | `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
 
 ### `question`
@@ -453,27 +469,6 @@ How many units hold a slot of each limit key, and how many wait for one. At most
 | `limits.in_use` | integer | How many units hold a slot of the key. |
 | `limits.max` | integer | The cap, from the file or --limit. Absent when the key has no cap. |
 | `limits.waiting` | integer | How many units wait for a slot. Present only when the key has a cap. |
-
-### `live`
-
-A line of an agent's thinking, or a tool call of an agent, while its step runs. Not part of any step event, and not kept: a reader that wants a trail shows the last few. A thought goes out once its line is complete, at most 300 characters.
-
-```json
-{
-  "event": "live",
-  "kind": "tool",
-  "step": "code",
-  "text": "Read main.go"
-}
-```
-
-| Field | Type | What |
-| --- | --- | --- |
-| `event` | string | Always live. |
-| `item` | integer | The item of a for_each step the line comes from. Absent for any other step. |
-| `kind` | string | thought for a line of thinking, tool for a tool call. |
-| `step` | string | The step the line comes from, named as in step events. |
-| `text` | string | The line. |
 
 ### `done`
 
