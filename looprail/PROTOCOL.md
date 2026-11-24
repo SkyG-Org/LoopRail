@@ -2,7 +2,7 @@
 
 <img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
-`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail's own messages go to stderr.
+`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: it is the lines the run appends to `events.jsonl`, as [the runner](../docs/run-folder.md#the-runner) says. Command output, harness stderr and looprail's own messages go to stderr.
 
 A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 

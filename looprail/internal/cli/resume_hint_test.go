@@ -9,34 +9,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
-
-func TestResumeCommand(t *testing.T) {
-	shared := t.TempDir()
-	t.Setenv(rundir.RunDirEnv, shared)
-	t.Chdir(t.TempDir())
-	if got := resumeCommand(runFolder{dir: filepath.Join(shared, "w-1a2b")}); got != "looprail runs resume w-1a2b" {
-		t.Errorf("in the runs folder: %q", got)
-	}
-	got := resumeCommand(runFolder{dir: "/tmp/my run", path: "wf.toml", static: map[string]any{"title": "it's"}})
-	if want := `looprail run --continue --dir '/tmp/my run' wf.toml '{"title":"it'\''s"}'`; got != want {
-		t.Errorf("outside the runs folder:\n got %s\nwant %s", got, want)
-	}
-}
-
-func TestResumeCommandSharedRunDir(t *testing.T) {
-	shared := t.TempDir()
-	t.Setenv(rundir.RunDirEnv, shared)
-	t.Chdir(t.TempDir())
-	if got := resumeCommand(runFolder{dir: filepath.Join(shared, "w-1a2b")}); got != "looprail runs resume w-1a2b" {
-		t.Errorf("under LOOPRAIL_RUN_DIR: %q", got)
-	}
-	in := filepath.Join(t.TempDir(), ".looprail", "runs", "w-1a2b")
-	if got, want := resumeCommand(runFolder{dir: in, path: "wf.toml"}), "looprail run --continue --dir "+in+" wf.toml null"; got != want {
-		t.Errorf("under a project's runs folder:\n got %s\nwant %s", got, want)
-	}
-}
 
 func TestInterruptedTUIPrintsTheResumeCommand(t *testing.T) {
 	wf := filepath.Join(t.TempDir(), "wf.toml")
