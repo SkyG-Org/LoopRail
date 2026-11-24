@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,6 +62,24 @@ func holdRun(dir string) int {
 	return 0
 }
 
+// appendRepliesEnv makes the test binary append appendedReplies replies to
+// the run in the folder it names, each long enough that a line written in
+// two parts would be seen.
+const appendRepliesEnv = "LR_TEST_APPEND_REPLIES"
+
+const appendedReplies = 200
+
+func appendReplies(dir string) int {
+	pad := strings.Repeat("x", 16<<10)
+	for i := range appendedReplies {
+		if err := AppendReply(dir, "test", fmt.Appendf(nil, `{"n":%d,"pad":%q}`, i, pad)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	return 0
+}
+
 // TestMain keeps the runs of tests that do not pick their own folder out of
 // the source tree. A test binary that an MCP test starts again inherits the
 // folder its parent made, so only the process that made it removes it.
@@ -68,6 +87,9 @@ func holdRun(dir string) int {
 func TestMain(m *testing.M) {
 	if dir := os.Getenv(holdRunEnv); dir != "" {
 		os.Exit(holdRun(dir))
+	}
+	if dir := os.Getenv(appendRepliesEnv); dir != "" {
+		os.Exit(appendReplies(dir))
 	}
 	os.Setenv(telemetry.EnvTelemetry, "off")
 	if _, ok := os.LookupEnv(RunDirEnv); ok {
