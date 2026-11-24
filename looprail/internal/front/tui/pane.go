@@ -49,11 +49,24 @@ type State struct {
 	// person opened, as its path.
 	Focus  string
 	Opened string
+	// Reply appends a reply to the run's replies, nil before attach began.
+	// It returns attach.ErrNoReplies for a run no runner holds.
+	Reply func(reply []byte) error
+	// Grabbed is the pane that takes every key, whichever pane has the
+	// focus, until it lets go: a pane that asks for a confirm.
+	Grabbed string
 }
 
 // Open opens the step at path for the panes that show one: the program
 // hands each an OpenMsg once the pane that opened it is done.
 func (st *State) Open(path string) { st.Opened = path }
+
+// Grab has the pane name take every key, the program's own included, until
+// Release.
+func (st *State) Grab(name string) { st.Grabbed = name }
+
+// Release returns the keys to the focused pane.
+func (st *State) Release() { st.Grabbed = "" }
 
 // Pane is one element of the screen. Update takes every message but the
 // keys, which only the focused pane gets; View draws the pane in a box of
@@ -71,6 +84,10 @@ type PaneDef struct {
 	Place Place
 	Order int
 	Keys  []key.Binding
+	// Always are keys the pane takes while it is open, whichever pane has
+	// the focus. They do not make it focusable, and the help line lists
+	// them while it is open.
+	Always []key.Binding
 	// Opens says the pane is drawn; nil draws it always.
 	Opens func(st *State) bool
 	New   func() Pane
