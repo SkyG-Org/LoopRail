@@ -1,23 +1,26 @@
-package model_test
+package attach
 
 import (
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
-var _ attach.Front = (*model.Adapter)(nil)
+var _ Front = (*Adapter)(nil)
 
 type viewer struct {
 	replied func([]byte) error
+	reader  *content.Reader
 	changes []model.Change
 	steps   []int
 }
 
-func (v *viewer) Mode() string                      { return "test" }
-func (v *viewer) Attached(reply func([]byte) error) { v.replied = reply }
+func (v *viewer) Mode() string { return "test" }
+func (v *viewer) Attached(reply func([]byte) error, reader *content.Reader) {
+	v.replied, v.reader = reply, reader
+}
 func (v *viewer) Changed(run *model.Run, c model.Change) {
 	v.changes = append(v.changes, c)
 	v.steps = append(v.steps, len(run.Steps))
@@ -27,10 +30,11 @@ func (v *viewer) Changed(run *model.Run, c model.Change) {
 // and nothing for a line that did not decode or a reply.
 func TestTheAdapterHandsOnEachChange(t *testing.T) {
 	v := &viewer{}
-	a := model.Adapt(v)
-	a.Attached(func([]byte) error { return nil })
-	if a.Mode() != "test" || v.replied == nil {
-		t.Fatal("the adapter did not pass the front end its mode and reply")
+	a := Adapt(v)
+	reader := content.Open(t.TempDir())
+	a.Attached(func([]byte) error { return nil }, reader)
+	if a.Mode() != "test" || v.replied == nil || v.reader != reader {
+		t.Fatal("the adapter did not pass the front end its mode, reply and reader")
 	}
 	for _, raw := range []string{
 		`{"event":"step","step":"code","status":"running","loops":1}`,

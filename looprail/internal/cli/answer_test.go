@@ -262,8 +262,8 @@ func TestHelpDescribesAnswer(t *testing.T) {
 	}
 }
 
-// replyLines are the replies appended to the run in dir by mode, decoded.
-func replyLines(t *testing.T, dir, mode string) []map[string]any {
+// repliesOf are the replies appended to the run in dir by mode, decoded.
+func repliesOf(t *testing.T, dir, mode string) []map[string]any {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, rundir.RepliesFile))
 	if err != nil {
@@ -312,7 +312,7 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	if code != 0 || !strings.Contains(out, "answered question "+q.ID+" of step ci with retry") {
 		t.Fatalf("answer retry: exit %d, %s %s", code, out, errOut)
 	}
-	replies := replyLines(t, dir, replyMode)
+	replies := repliesOf(t, dir, replyMode)
 	if len(replies) != 1 || replies[0]["answer"] != "q1" || replies[0]["action"] != "retry" {
 		t.Fatalf("the replies of answer: %v", replies)
 	}
