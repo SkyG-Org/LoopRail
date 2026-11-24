@@ -59,7 +59,7 @@ func runStartedPrompt() string {
 The run just started. Read the file and the briefs with run.file and
 run.brief, and the run's inputs with run.inputs. Set the run's title with
 notes.title: a few words, on one line, that say what this run is doing, as
-"Fix flaky V2 trail test" or "Issue #123: named agents". Then write a "run
+"Fix flaky trail test" or "Issue #123: named agents". Then write a "run
 started" note on the run, naming no step, with notes.write. End the turn.
 `
 }

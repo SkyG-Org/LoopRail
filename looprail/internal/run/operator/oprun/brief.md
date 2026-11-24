@@ -22,7 +22,7 @@ or change anything on your own.
 - For analysis of what you collected, write a Starlark script with
   `script.write` and run it with `script.run`. A script sees only its input.
 - The run's title is a few words, drawn from its inputs, on what this run
-  is doing, as "Fix flaky V2 trail test". Set it with `notes.title` when the
+  is doing, as "Fix flaky trail test". Set it with `notes.title` when the
   run starts; the fronts show it above the looprail's name. Setting it again
   replaces it.
 - A note is one short paragraph and a list of the issues you saw. Write it

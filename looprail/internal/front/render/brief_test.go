@@ -65,11 +65,11 @@ func TestBlankBriefsSayTheBriefIsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2, err := HTML(f)
+	out, err := HTML(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := string(v2)
+	page := string(out)
 	for _, step := range []string{"none", "blank"} {
 		sec := briefSection(t, page, cardID(t, page, step))
 		if !strings.Contains(sec, `<p class="empty">The brief file is empty.</p>`) || strings.Contains(sec, `<pre class="brieftext">`) {
@@ -93,11 +93,11 @@ func cardID(t *testing.T, page, step string) string {
 	return li[:strings.Index(li, `"`)]
 }
 
-// The V2 filter finds a step by a word only its brief has: the step's card
+// The filter finds a step by a word only its brief has: the step's card
 // carries the brief, which the filter reads with the step list's text.
-// v2.js filters on the same word in the browser.
-func TestV2CardCarriesTheBriefTheFilterReads(t *testing.T) {
-	page := body(v2Folder(t))
+// testdata/page.js filters on the same word in the browser.
+func TestCardCarriesTheBriefTheFilterReads(t *testing.T) {
+	page := body(folderPage(t))
 	li := page[strings.Index(page, `<li data-id="ship~code" `):]
 	li = li[:strings.Index(li, ">")]
 	if strings.Contains(li, "keep it small") {

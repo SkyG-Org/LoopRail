@@ -425,24 +425,24 @@ func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 	}
 }
 
-// TestStatusWebPageDrawsTheRun loads the V2 page status --web serves in a
+// TestStatusWebPageDrawsTheRun loads the page status --web serves in a
 // headless browser, fed the snapshot and the records it gives for a run
-// that asks, and checks with testdata/v2-status.js that it draws the
+// that asks, and checks with testdata/status.js that it draws the
 // episodes, the notes, the for_each items by name and the question marked
 // to be answered where the run was started.
 func TestStatusWebPageDrawsTheRun(t *testing.T) {
 	browser := chromium(t)
 	p := startParity(t)
-	drawStatus(t, browser, p.status.url, "testdata/v2-status.js")
+	drawStatus(t, browser, p.status.url, "testdata/status.js")
 	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
 	if res := p.run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
 	}
 }
 
-// TestStatusWebPageDrawsAFailure loads the V2 page status --web serves
+// TestStatusWebPageDrawsAFailure loads the page status --web serves
 // for a run that stops on a failed step, and checks with
-// testdata/v2-status-failure.js that the failure shows in the failure bar
+// testdata/status-failure.js that the failure shows in the failure bar
 // and, from its row and from the step's button, in the failure modal
 // whole and read-only, with no way to answer it.
 func TestStatusWebPageDrawsAFailure(t *testing.T) {
@@ -452,7 +452,7 @@ func TestStatusWebPageDrawsAFailure(t *testing.T) {
 	asked := follow(t, run.url).findRequest(t, "question")
 	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
-	drawStatus(t, browser, status.url, "testdata/v2-status-failure.js")
+	drawStatus(t, browser, status.url, "testdata/status-failure.js")
 	run.post(map[string]any{"id": asked["id"], "action": "skip"})
 	if res := run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
@@ -490,7 +490,7 @@ func drawStatus(t *testing.T, browser, url, script string) {
 	}
 	fed, _ := json.Marshal(map[string]any{"snapshot": snap, "records": records})
 	scripts := "<script>window.statusFed = " + string(fed) + ";</script>"
-	for _, path := range []string{"../front/render/testdata/v2-live-prelude.js", script} {
+	for _, path := range []string{"../front/render/testdata/live-prelude.js", script} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

@@ -802,9 +802,9 @@ def "test a plan keeps tasks whose files overlap out of one wave" [] {
   assert (paths-overlap "x.go" "x.go")
   assert not (paths-overlap "a/b" "a/bc.js")
   assert equal (plan-problems (do $plan [(do $task "1.1" [a.go]) (do $task "1.2" [b.go])])) []
-  let shared = plan-problems (do $plan [(do $task "1.1" [web/v2/ a.go]) (do $task "1.2" [web/v2/page.js]) (do $task "1.3" [a.go])])
+  let shared = plan-problems (do $plan [(do $task "1.1" [web/assets/ a.go]) (do $task "1.2" [web/assets/page.js]) (do $task "1.3" [a.go])])
   assert equal ($shared | length) 2
-  assert str contains $shared.0 "tasks 1.1 and 1.2 both touch web/v2/"
+  assert str contains $shared.0 "tasks 1.1 and 1.2 both touch web/assets/"
   assert str contains $shared.1 "tasks 1.1 and 1.3 both touch a.go"
 }
 

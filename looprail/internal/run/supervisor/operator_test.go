@@ -36,7 +36,7 @@ func TestTheStatusHoldsTheOperator(t *testing.T) {
 	feed(t, r,
 		`{"event":"step","step":"test","status":"failed","loops":1}`,
 		`{"event":"operator","kind":"started"}`,
-		`{"event":"operator","kind":"title","text":"Fix flaky V2 trail test"}`,
+		`{"event":"operator","kind":"title","text":"Fix flaky trail test"}`,
 		`{"event":"operator","kind":"note","text":"The run started."}`,
 		`{"event":"operator","kind":"note","step":"test","text":"The fixture is missing."}`,
 		`{"event":"operator","kind":"investigation","step":"test","tokens":{"in":10,"out":2},"seconds":3.5,"verdict":"answer"}`,
@@ -45,7 +45,7 @@ func TestTheStatusHoldsTheOperator(t *testing.T) {
 	if st.Steps[0].OperatorNote != "The fixture is missing." {
 		t.Errorf("steps %+v", st.Steps)
 	}
-	if *st.Operator != (Operator{State: rundir.OperatorRunning, Title: "Fix flaky V2 trail test", Note: "The run started."}) {
+	if *st.Operator != (Operator{State: rundir.OperatorRunning, Title: "Fix flaky trail test", Note: "The run started."}) {
 		t.Errorf("operator %+v", st.Operator)
 	}
 	feed(t, r, `{"event":"operator","kind":"failed","text":"the harness exited"}`)

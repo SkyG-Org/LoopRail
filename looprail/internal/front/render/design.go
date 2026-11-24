@@ -5,19 +5,19 @@ import (
 	"strings"
 )
 
-// v2Files are the template, styles and scripts of the V2 page, in v2/.
+// assetFiles are the template, styles and scripts of the page, in assets/.
 //
-//go:embed v2/page.html.tmpl v2/css/*.css v2/js/*.js
-var v2Files embed.FS
+//go:embed assets/page.html.tmpl assets/css/*.css assets/js/*.js
+var assetFiles embed.FS
 
-// v2Styles and v2Scripts are the order the page carries them in. Kit draws
+// pageStyles and pageScripts are the order the page carries them in. Kit draws
 // the step kinds the other scripts use, and page.js comes last, so the
 // views it routes to are ready when it routes the first time. A file whose
 // name starts with live is a live asset instead, carried by the live page
 // only: live.css and live.js first, then the rest by name.
 var (
-	v2Styles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
-	v2Scripts = []string{"kit.js", "markdown.js", "theme.js", "line.js", "chooser.js", "page.js"}
+	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
+	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "line.js", "chooser.js", "page.js"}
 )
 
 type assets struct {
@@ -31,11 +31,11 @@ type assets struct {
 	LiveJS  string
 }
 
-var v2 = loadV2()
+var pageAssets = loadAssets()
 
-func loadV2() assets {
+func loadAssets() assets {
 	read := func(name string) string {
-		b, err := v2Files.ReadFile("v2/" + name)
+		b, err := assetFiles.ReadFile("assets/" + name)
 		if err != nil {
 			panic(err)
 		}
@@ -50,18 +50,18 @@ func loadV2() assets {
 	}
 	return assets{
 		Template: read("page.html.tmpl"),
-		CSS:      join("css", v2Styles),
-		JS:       join("js", v2Scripts),
+		CSS:      join("css", pageStyles),
+		JS:       join("js", pageScripts),
 		ThemeJS:  read("js/theme-head.js"),
 		LiveCSS:  join("css", liveNames("css", "live.css")),
 		LiveJS:   join("js", liveNames("js", "live.js")),
 	}
 }
 
-// liveNames are the live assets of v2/dir, first and then the others by
+// liveNames are the live assets of assets/dir, first and then the others by
 // name.
 func liveNames(dir, first string) []string {
-	files, err := v2Files.ReadDir("v2/" + dir)
+	files, err := assetFiles.ReadDir("assets/" + dir)
 	if err != nil {
 		panic(err)
 	}
