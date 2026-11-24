@@ -48,6 +48,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Packages under `looprail/internal/` stay internal.
 - `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web` or `front/tui`.
 - The lines of the `--std` protocol are the types of `internal/front/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. `internal/front/std` turns the engine's types into them.
+- `internal/front/model` is the view of a run every front end shows: it applies the `--std` events in order and holds the run, its design, its steps with their items and attempts, the open requests, the limits and the operator, and says what each event changed. It keeps pointers to logs, never their content, and imports `front/events` and nothing under `internal/run/`. A front end that follows a runner wraps itself in its `Adapter`, which is an `attach.Front`. A new field of an event is consumed or ignored, with a reason, in the model's declaration in `internal/front/parity/coverage_test.go`, or `looprail-dev check parity` fails.
 - Shared test waits go in `internal/waitfor`.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.

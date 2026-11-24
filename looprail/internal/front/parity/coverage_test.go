@@ -8,6 +8,82 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
+// Consumers are the front ends that read the --std events, each with what
+// it reads and what it ignores, and why.
+var Consumers = []Consumer{modelConsumer}
+
+// modelConsumer is front/model, the reducer every front end shows.
+var modelConsumer = Consumer{
+	Name: "front/model",
+	Consumes: []string{
+		"run", "run.event", "run.state", "run.title", "run.dir", "run.logs", "run.checkpoint", "run.inputs",
+		"run.pause", "run.controls", "run.operator", "run.resume",
+
+		"design", "design.event", "design.looprail", "design.description", "design.path", "design.limits",
+		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.needs",
+		"design.steps.on_fail", "design.steps.for_each", "design.steps.brief", "design.steps.agents",
+		"design.steps.runs", "design.steps.runs.looprail", "design.steps.runs.description", "design.steps.runs.path",
+		"design.agents", "design.agents.name", "design.agents.lifetime", "design.agents.files",
+		"design.agents.llm", "design.agents.llm.provider", "design.agents.llm.model", "design.agents.llm.command",
+
+		"inputs", "inputs.event", "inputs.fields", "inputs.fields.name", "inputs.fields.type", "inputs.fields.description",
+		"inputs.fields.values", "inputs.fields.min", "inputs.fields.max", "inputs.fields.min_length",
+		"inputs.fields.max_length", "inputs.fields.default",
+
+		"error", "error.event", "error.error", "error.field", "error.id", "error.step", "error.message", "error.reply",
+
+		"checkpoint", "checkpoint.event", "checkpoint.dir", "checkpoint.saved", "checkpoint.finished",
+		"proceed", "proceed.event", "proceed.dir", "proceed.why",
+
+		"step", "step.event", "step.step", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
+		"step.outcome", "step.started_at", "step.finished_at", "step.model", "step.brief", "step.input", "step.output",
+		"step.tokens", "step.tokens.in", "step.tokens.out", "step.tokens.context",
+		"step.changes", "step.changes.added", "step.changes.removed", "step.changes.files_read",
+		"step.run_changes", "step.run_changes.added", "step.run_changes.removed", "step.run_changes.files_read",
+		"step.files", "step.files.read", "step.files.read_dropped", "step.files.edited", "step.files.edited_dropped",
+		"step.files.commands", "step.files.commands_dropped",
+		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log",
+		"step.outputs", "step.outputs.<name>", "step.label", "step.tools", "step.note",
+
+		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices",
+		"question.failure", "question.failure.error", "question.failure.output", "question.failure.log",
+		"question.failure.summary", "question.failure.reply", "question.failure.session_error",
+		"question.failure.operator", "question.failure.operator.verdict", "question.failure.operator.what_happened",
+		"question.failure.operator.likely_cause", "question.failure.operator.confidence",
+		"question.failure.operator.recommended", "question.failure.operator.recommended.choice",
+		"question.failure.operator.recommended.text", "question.failure.operator.recommended.evidence",
+		"question.failure.operator.fix", "question.failure.operator.fix.number", "question.failure.operator.fix.kind",
+		"question.failure.operator.fix.description", "question.failure.operator.fix.commands",
+		"question.failure.operator.fix.brief", "question.failure.operator.access_missing",
+		"question.failure.operator.access_missing.what", "question.failure.operator.access_missing.why",
+		"question.failure.operator.would_help", "question.failure.operator.looked_at", "question.failure.operator.ruled_out",
+
+		"closed", "closed.event", "closed.id",
+
+		"operator", "operator.event", "operator.kind", "operator.step", "operator.item", "operator.text",
+		"operator.tokens", "operator.tokens.in", "operator.tokens.out", "operator.tokens.context",
+		"operator.seconds", "operator.verdict", "operator.edited",
+
+		"operator_work", "operator_work.event", "operator_work.current", "operator_work.current.id",
+		"operator_work.current.kind", "operator_work.current.step", "operator_work.current.item",
+		"operator_work.current.ask", "operator_work.current.queued", "operator_work.current.started",
+		"operator_work.current.dir", "operator_work.current.reply", "operator_work.queue",
+
+		"operator_turn", "operator_turn.event", "operator_turn.turn", "operator_turn.turn.id", "operator_turn.turn.kind",
+		"operator_turn.turn.step", "operator_turn.turn.item", "operator_turn.turn.ask", "operator_turn.turn.queued",
+		"operator_turn.turn.started", "operator_turn.turn.ended", "operator_turn.turn.outcome",
+		"operator_turn.turn.verdict", "operator_turn.turn.error", "operator_turn.turn.dir", "operator_turn.turn.reply",
+
+		"limits", "limits.event", "limits.limits", "limits.limits.max", "limits.limits.in_use", "limits.limits.waiting",
+
+		"done", "done.event", "done.exit", "done.end", "done.changes", "done.changes.added", "done.changes.removed",
+		"done.changes.files_edited", "done.changes.files_read",
+	},
+	Ignores: map[string]string{
+		"closed.reply": "which reply closed a question matters only to the process that sent it, which knows its own ids; the model only closes the question",
+	},
+}
+
 // manifest is every event and every field of one, as PROTOCOL.md lists
 // them: step, step.tokens, step.tokens.in, ...
 func manifest(t *testing.T) []string {
@@ -85,10 +161,6 @@ func TestEveryEventAndFieldIsConsumedOrIgnored(t *testing.T) {
 	for _, p := range declarationProblems(names, Consumers) {
 		t.Error(p)
 	}
-	if len(Consumers) == 0 {
-		t.Logf("no consumer yet; %d events and fields to cover once one exists", len(names))
-		return
-	}
 	for _, name := range uncovered(names, Consumers) {
 		t.Errorf("no consumer consumes or ignores %s", name)
 	}
@@ -120,5 +192,14 @@ func TestCoverageNamesWhatNoConsumerReads(t *testing.T) {
 	want := []string{"tui consumes trail.nope, which is no event or field", "tui ignores step.gone with no reason", "tui ignores step.gone, which is no event or field"}
 	if got := declarationProblems(names, consumers); !slices.Equal(got, want) {
 		t.Errorf("problems %q, want %q", got, want)
+	}
+}
+
+// A field added to an event fails the check until the model consumes or
+// ignores it.
+func TestANewFieldIsUncoveredUntilTheModelReadsIt(t *testing.T) {
+	names := append(manifest(t), "step.new_field")
+	if got := uncovered(names, Consumers); !slices.Equal(got, []string{"step.new_field"}) {
+		t.Errorf("uncovered %q", got)
 	}
 }
