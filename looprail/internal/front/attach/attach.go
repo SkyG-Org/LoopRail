@@ -41,27 +41,38 @@ func Attach(ctx context.Context, dir string, front Front) error {
 		mu.Unlock()
 		return rundir.AppendReply(at, front.Mode(), reply)
 	})
+	return each(ctx, dir, true, front.Event, func(moved string) {
+		mu.Lock()
+		current = moved
+		mu.Unlock()
+	})
+}
+
+// each hands event every event of the run in dir, from the first, and
+// moved each run folder the runner went on in. With live it waits for more
+// while the runner lives; without, it stops at the end of what is written.
+func each(ctx context.Context, dir string, live bool, event func(raw []byte, line events.Line, err error), moved func(dir string)) error {
 	skip := 0
 	for {
-		if err := follow(ctx, dir, skip, front); err != nil {
+		if err := follow(ctx, dir, skip, live, event); err != nil {
 			return err
 		}
-		moved, ok, err := rundir.ReadMoved(dir)
+		m, ok, err := rundir.ReadMoved(dir)
 		if err != nil || !ok {
 			return err
 		}
-		dir, skip = moved.Dir, moved.Skip
-		mu.Lock()
-		current = dir
-		mu.Unlock()
+		dir, skip = m.Dir, m.Skip
+		if moved != nil {
+			moved(dir)
+		}
 	}
 }
 
-// follow hands front the events of dir after the first skip lines, while
-// the runner there neither ended nor went on in another folder.
-func follow(ctx context.Context, dir string, skip int, front Front) error {
+// follow hands event the events of dir after the first skip lines, while
+// the runner there, when live, neither ended nor went on in another folder.
+func follow(ctx context.Context, dir string, skip int, live bool, event func(raw []byte, line events.Line, err error)) error {
 	r := rundir.ReadEvents(dir, func() bool {
-		if !rundir.Running(dir) {
+		if !live || !rundir.Running(dir) {
 			return false
 		}
 		_, moved, _ := rundir.ReadMoved(dir)
@@ -80,7 +91,7 @@ func follow(ctx context.Context, dir string, skip int, front Front) error {
 			continue
 		}
 		line, err := events.Decode(raw)
-		front.Event(raw, line, err)
+		event(raw, line, err)
 	}
 }
 

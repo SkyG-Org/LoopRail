@@ -2,11 +2,18 @@ package oprun
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -20,16 +27,26 @@ const askPoll = 50 * time.Millisecond
 
 // AskRun puts question to the operator of the run in dir, and returns its
 // answer and the operator/answers/<n>.md it is in. While a process runs the
-// run, the question goes to it through the run folder and its operator
-// answers in its own session; otherwise, or when the run ends first, the
-// operator is opened on the folder here. self is the command that starts
-// looprail, for the tool server; nil is this binary.
+// run, the question goes to it and its operator answers in its own session:
+// a runner takes it from the run's replies, and a run in its front end's
+// process through the run folder. Otherwise, or when the run ends first,
+// the operator is opened on the folder here. self is the command that
+// starts looprail, for the tool server; nil is this binary.
 func AskRun(ctx context.Context, dir, question string, self []string) (answer, path string, err error) {
 	st, f, err := runFile(dir)
 	if err != nil {
 		return "", "", err
 	}
-	if _, owned := rundir.Owner(dir); owned == nil {
+	switch {
+	case rundir.RunnerRuns(dir):
+		r := events.OperatorReply{Operator: events.OperatorAsk, Question: question}
+		answer, path, ended, err := askRunner(ctx, dir, replyMode(self), r, func(msg string) error {
+			return fmt.Errorf("the operator gave no answer: %s", msg)
+		})
+		if err != nil || !ended {
+			return answer, path, err
+		}
+	case owned(dir):
 		answered, ended, err := askOwner(ctx, dir, question)
 		if err != nil {
 			return "", "", err
@@ -46,6 +63,196 @@ func AskRun(ctx context.Context, dir, question string, self []string) (answer, p
 		return "", "", err
 	}
 	return written(path)
+}
+
+func owned(dir string) bool {
+	_, err := rundir.Owner(dir)
+	return err == nil
+}
+
+// replyMode is the mode the replies of AskRun and ReflectRun name: the
+// tool server's when self is set, the command line's otherwise.
+func replyMode(self []string) string {
+	if self != nil {
+		return "mcp"
+	}
+	return "cli"
+}
+
+// askRunner appends r, an ask or a reflect, to the replies of the run a
+// runner runs in dir, and waits for the turn it made to end: for the
+// operator_turn that names r, or for the turn's turn.json in the operator
+// folder, which a runner that sends no operator_turn writes too. It returns
+// the answer or the reflection and the file the runner wrote it to. ended
+// says the runner, or its run, ended before the turn did. refused is the
+// error of a reply the run refused, or of a turn that gave nothing.
+func askRunner(ctx context.Context, dir, mode string, r events.OperatorReply, refused func(msg string) error) (text, path string, ended bool, err error) {
+	folder, err := operator.Open(dir)
+	if err != nil {
+		return "", "", false, err
+	}
+	before, known := answerFiles(folder), turnNumbers(folder)
+	r.ID = attach.NewID()
+	line, err := json.Marshal(r)
+	if err != nil {
+		return "", "", false, err
+	}
+	waitCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	found := make(chan operator.TurnRecord, 1)
+	go func() {
+		if rec, ok := watchTurns(waitCtx, folder, known, r); ok {
+			found <- rec
+			cancel()
+		}
+	}()
+	var turnDir string
+	err = attach.Await(waitCtx, dir, mode, line, func(l events.Line) (bool, error) {
+		switch e := l.Value.(type) {
+		case *events.OperatorTurn:
+			if e.Turn.Reply != r.ID {
+				return false, nil
+			}
+			turnDir = e.Turn.Dir
+			return true, nil
+		case *events.Error:
+			if e.Reply != r.ID {
+				return false, nil
+			}
+			return true, refused(e.Message)
+		}
+		return false, nil
+	})
+	var rec operator.TurnRecord
+	select {
+	case rec = <-found:
+	default:
+		switch {
+		case errors.Is(err, attach.ErrGone):
+			return "", "", true, nil
+		case err != nil && ctx.Err() == nil && !owned(dir):
+			return "", "", true, nil
+		case err != nil:
+			return "", "", false, err
+		}
+		if rec, err = readTurn(filepath.Join(dir, filepath.FromSlash(turnDir))); err != nil {
+			return "", "", false, err
+		}
+	}
+	switch rec.Outcome {
+	case operator.OutcomeDone:
+	case operator.OutcomeCancelled:
+		return "", "", true, nil
+	case operator.OutcomeStopped:
+		return "", "", false, refused("a person stopped its turn")
+	default:
+		msg := rec.Error
+		if msg == "" {
+			msg = "its turn ended " + rec.Outcome
+		}
+		return "", "", false, refused(msg)
+	}
+	if strings.TrimSpace(rec.Result) == "" {
+		if r.Operator == events.OperatorAsk {
+			return "", "", false, errors.New("the operator gave no answer")
+		}
+		return "", "", false, errors.New("the operator wrote no reflection")
+	}
+	text, path = resultFile(ctx, folder, r.Operator, rec.Result, before)
+	if path == "" {
+		return rec.Result, filepath.Join(folder.TurnDir(rec.N), "turn.json"), false, nil
+	}
+	return text, path, false, nil
+}
+
+// turnNumbers are the numbers of the turns the operator folder holds.
+func turnNumbers(folder *operator.Folder) map[int]bool {
+	turns, _ := folder.Turns()
+	known := map[int]bool{}
+	for _, t := range turns {
+		known[t.N] = true
+	}
+	return known
+}
+
+// watchTurns waits for a turn the operator folder did not hold among
+// known, made for r, to end, until ctx ends.
+func watchTurns(ctx context.Context, folder *operator.Folder, known map[int]bool, r events.OperatorReply) (operator.TurnRecord, bool) {
+	kind, ask := operator.TurnAnswer, strings.TrimSpace(r.Question)
+	if r.Operator == events.OperatorReflect {
+		kind, ask = operator.TurnReflection, ""
+	}
+	tick := time.NewTicker(askPoll)
+	defer tick.Stop()
+	for {
+		turns, _ := folder.Turns()
+		for _, t := range turns {
+			if !known[t.N] && t.Kind == kind && strings.TrimSpace(t.Ask) == ask && t.Ended != nil {
+				return t, true
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return operator.TurnRecord{}, false
+		case <-tick.C:
+		}
+	}
+}
+
+// readTurn reads the turn.json of the turn folder dir.
+func readTurn(dir string) (operator.TurnRecord, error) {
+	var rec operator.TurnRecord
+	b, err := os.ReadFile(filepath.Join(dir, "turn.json"))
+	if err != nil {
+		return rec, err
+	}
+	if err := json.Unmarshal(b, &rec); err != nil {
+		return rec, fmt.Errorf("the operator's turn in %s: %w", dir, err)
+	}
+	return rec, nil
+}
+
+// resultWait is how long askRunner waits for the file the runner writes a
+// turn's result to, just after the turn's event.
+const resultWait = 5 * time.Second
+
+// resultFile waits for the file the runner writes result to once the turn
+// ended: a new answers/<n>.md for an ask, reflection.md for a reflect. It
+// returns the file's text and path, and no path when none came in
+// resultWait.
+func resultFile(ctx context.Context, folder *operator.Folder, kind, result string, before []string) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, resultWait)
+	defer cancel()
+	tick := time.NewTicker(askPoll)
+	defer tick.Stop()
+	holds := func(path string) (string, bool) {
+		b, err := os.ReadFile(path)
+		return string(b), err == nil && strings.TrimSpace(string(b)) == strings.TrimSpace(result)
+	}
+	for {
+		if kind == events.OperatorReflect {
+			if text, ok := holds(folder.ReflectionPath()); ok {
+				return text, folder.ReflectionPath()
+			}
+		} else {
+			for _, path := range answerFiles(folder) {
+				if text, ok := holds(path); ok && !slices.Contains(before, path) {
+					return text, path
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return "", ""
+		case <-tick.C:
+		}
+	}
+}
+
+// answerFiles are the operator's answers/<n>.md.
+func answerFiles(folder *operator.Folder) []string {
+	paths, _ := filepath.Glob(filepath.Join(filepath.Dir(folder.AnswerPath(1)), "*.md"))
+	return paths
 }
 
 // written is the text of the file the operator wrote at path, which is what
@@ -99,13 +306,21 @@ func askOwner(ctx context.Context, dir, question string) (path string, ended boo
 
 // ReflectRun has the operator of the run in dir, which ended, look back at
 // it, and returns the reflection and the operator/reflection.md it is in.
-// It is refused while a process runs the run.
+// While a runner runs the run, the reflect goes to it, which refuses it
+// until the run ended. A run in its front end's process refuses it here.
 func ReflectRun(ctx context.Context, dir string, self []string) (reflection, path string, err error) {
 	st, f, err := runFile(dir)
 	if err != nil {
 		return "", "", err
 	}
-	if _, err := rundir.Owner(dir); err == nil && st.Finished == nil {
+	if rundir.RunnerRuns(dir) {
+		r := events.OperatorReply{Operator: events.OperatorReflect}
+		text, path, ended, err := askRunner(ctx, dir, replyMode(self), r, errors.New)
+		if err != nil || !ended {
+			return text, path, err
+		}
+	}
+	if owned(dir) && st.Finished == nil {
 		return "", "", errLive
 	}
 	o, err := Open(Config{Dir: dir, File: f, Self: self, Cwd: st.Project})

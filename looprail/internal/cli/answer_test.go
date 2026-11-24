@@ -261,3 +261,77 @@ func TestHelpDescribesAnswer(t *testing.T) {
 		t.Errorf("exit codes %v", codes)
 	}
 }
+
+// replyLines are the replies appended to the run in dir by mode, decoded.
+func replyLines(t *testing.T, dir, mode string) []map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, rundir.RepliesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]any
+	for line := range bytes.Lines(b) {
+		var r map[string]any
+		if err := json.Unmarshal(line, &r); err != nil {
+			t.Fatalf("a reply line %q: %v", line, err)
+		}
+		if from, _ := r["from"].(map[string]any); from["mode"] == mode {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// TestAnswerGoesToTheRepliesOfARunner answers a run --std, which a runner
+// runs, and checks the answer went to its replies.jsonl with an id of its
+// own, the run sent the closed event that names it, and no control.json
+// was written.
+func TestAnswerGoesToTheRepliesOfARunner(t *testing.T) {
+	work := t.TempDir()
+	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "flaky"
+
+[[step.ci]]
+kind = "shell"
+description = "Fails the first time."
+run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; exit 1; fi"]
+`, work))
+	q := waitOpen(t, dir, 1)[0]
+	if !rundir.RunnerRuns(dir) {
+		t.Fatal("run --std is not run by a runner")
+	}
+
+	stale := rundir.Question{ID: "1-9", Step: "gone"}
+	if err := sendAnswer(t.Context(), dir, stale, rundir.AnswerRequest{ID: stale.ID, Action: "retry"}); err == nil || err.Error() != "the run refused the answer: question 1-9 is not open" {
+		t.Errorf("an answer to a question no longer open: %v", err)
+	}
+
+	code, out, errOut := cli("answer", dir, "retry")
+	if code != 0 || !strings.Contains(out, "answered question "+q.ID+" of step ci with retry") {
+		t.Fatalf("answer retry: exit %d, %s %s", code, out, errOut)
+	}
+	replies := replyLines(t, dir, replyMode)
+	if len(replies) != 1 || replies[0]["answer"] != "q1" || replies[0]["action"] != "retry" {
+		t.Fatalf("the replies of answer: %v", replies)
+	}
+	id, _ := replies[0]["id"].(string)
+	if id == "" {
+		t.Fatalf("the answer carries no id: %v", replies[0])
+	}
+	closed := fmt.Sprintf(`{"event":"closed","id":"q1","reply":%q}`, id)
+	waitfor.WaitFor(t, "the closed event on stdout", func() bool { return strings.Contains(stdout.String(), closed) })
+	if err := wait(); err != nil {
+		t.Fatalf("the run: %v\nstdout: %s", err, stdout.String())
+	}
+	if !exists(filepath.Join(work, "passed")) {
+		t.Error("ci did not run again")
+	}
+	if exists(filepath.Join(dir, rundir.ControlFile)) {
+		t.Errorf("answer wrote %s", rundir.ControlFile)
+	}
+	if strings.Contains(stdout.String(), `"event":"error"`) {
+		t.Errorf("the run reported an error: %s", stdout.String())
+	}
+}

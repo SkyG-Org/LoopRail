@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -203,6 +204,48 @@ func TestStatusWebControlsARunOfAnotherProcess(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "another process asked the run to kill") {
 		t.Errorf("stderr of the run: %s", stderr.String())
+	}
+	if code := r.exit(t); code == 0 {
+		t.Error("status --web of a killed run exited 0")
+	}
+}
+
+// TestStatusWebControlsARunner pauses, resumes and kills a run --std,
+// which a runner runs, from status --web, and checks each went to the
+// run's replies.jsonl as a control reply.
+func TestStatusWebControlsARunner(t *testing.T) {
+	wf, work := controlled(t)
+	dir := filepath.Join(t.TempDir(), "run")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "run", "--std", "--dir", dir, wf)
+	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
+	stdout, wait := startAnother(t, cmd)
+	waitfor.WaitFor(t, "the runner to hold the run folder", func() bool {
+		return rundir.RunnerRuns(dir) && exists(filepath.Join(dir, "state.json"))
+	})
+	r := startStatusWeb(t, nil, dir)
+	pauseResumeKill(t, r.url, dir, work)
+	if err := wait(); err == nil {
+		t.Error("the killed run exited 0")
+	}
+	var got []any
+	for _, reply := range replyLines(t, dir, controlMode) {
+		if reply["id"] == nil {
+			t.Errorf("a control reply with no id: %v", reply)
+		}
+		got = append(got, reply["control"])
+	}
+	if want := []any{"pause", "resume", "kill"}; !slices.Equal(got, want) {
+		t.Errorf("the control replies %v, want %v", got, want)
+	}
+	if exists(filepath.Join(dir, rundir.ControlFile)) {
+		t.Errorf("status --web wrote %s", rundir.ControlFile)
+	}
+	if strings.Contains(stdout.String(), `"event":"error"`) {
+		t.Errorf("the run reported an error: %s", stdout.String())
 	}
 	if code := r.exit(t); code == 0 {
 		t.Error("status --web of a killed run exited 0")
