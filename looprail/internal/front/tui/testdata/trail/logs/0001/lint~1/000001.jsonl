@@ -1,0 +1,3 @@
+{"v":1,"seq":10,"at":"2026-11-24T10:01:07Z","session":1,"source":"shell","kind":"call","step":"lint","loop":1,"item":null,"block":"","text":"golangci-lint run","data":null}
+{"v":1,"seq":11,"at":"2026-11-24T10:01:09Z","session":1,"source":"shell","kind":"result","step":"lint","loop":1,"item":null,"block":"","text":"exit 1","data":null}
+{"v":1,"seq":12,"at":"2026-11-24T10:01:09Z","session":1,"source":"shell","kind":"output","step":"lint","loop":1,"item":null,"block":"","text":"login_test.go:12: unused variable fixture","data":null}
