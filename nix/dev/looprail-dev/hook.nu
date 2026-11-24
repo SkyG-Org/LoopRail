@@ -17,7 +17,8 @@ export def run-hook [top: path, hook: string, --registry: record, --tests: closu
   }
   let failed = run-checks $top (tier-checks $tier --registry $checks) --staged=($hook == "pre-commit") --registry $checks
   if $hook != "pre-push" { return $failed }
-  let tests = $tests | default {|| main test affected }
+  # Not `default`: it would run the closure and hand back its result.
+  let tests = if $tests == null { {|| main test affected } } else { $tests }
   print "==> tests"
   let passed = try { do $tests; true } catch {|e| print --stderr $"tests: ($e.msg)"; false }
   if $passed { $failed } else { $failed ++ [tests] }
