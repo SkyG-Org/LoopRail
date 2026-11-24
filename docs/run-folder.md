@@ -137,7 +137,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. The state is kept: a step that runs again does not undo what it changed. |
 | `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` included, into `previous/`. |
 
-- Without `--force`, a difference is exit 2, before any step.
+- Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
 - `--continue` and `--fresh` cannot be passed together.
 
