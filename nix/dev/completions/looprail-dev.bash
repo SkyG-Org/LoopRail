@@ -22,8 +22,8 @@ _looprail_dev() {
       project) opts="set file read verdicts waves move" ;;
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
-      wave) opts="plan done report prepare start next finish" ;;
-      parallel) opts="plan merge merged cleanup" ;;
+      wave) opts="plan done report prepare start next overlaps finish" ;;
+      parallel) opts="plan strays merge merged cleanup" ;;
       scope) opts="read print issues filed link" ;;
       release) opts="check docs version build publish" ;;
     esac

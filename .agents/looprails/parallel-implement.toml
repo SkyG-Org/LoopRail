@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "parallel-implement"
 description = "Implements a list of tasks at once, each in its own worktree with a coder picked by its category, then merges them in order into one branch, with an agent resolving the conflicts, and checks and fixes the branch."
 
@@ -8,26 +8,31 @@ enable_nix = true
 
 # Run inside nix develop, from the main checkout:
 #   looprail run .agents/looprails/parallel-implement.toml '{"branch": "feature/json-flags", "tasks": "[{\"task\": \"Add --json to validate\", \"category\": \"easy\"}, {\"task\": \"Add --json to run\", \"category\": \"hard\"}]"}'
-# tasks is a JSON list of {"task", "category": "easy" or "hard", "id"?}, up to
-# 50. branch's worktree, <worktrees_root>/<branch as one folder name>, is made
-# from origin/main, or kept when it exists, as for a later wave of
-# wave-implement. Each task gets the branch <branch>--<id> (its place in the
-# list, from 1, without an id) from branch, in a worktree of its own, and
-# implement.toml runs on every task at once, with the hard or the easy coder
-# in place of implement's own. Then merge commits each task's worktree and
-# merges its branch into branch, in the list's order, with a merge commit. A
-# merge that conflicts stops there and goes to the merge-resolve agent; merged
-# then sends the run back to merge, which commits the resolution and goes on
-# with the next task. Once every task is merged, their worktrees and branches
-# are removed, and verify.toml runs the auto-fixes, every check and the tests
-# on the branch, with implement.toml fixing what fails; commit commits what
-# they changed. With push_remote, the branch is then pushed to origin;
-# nothing else is pushed.
+# tasks is a JSON list of {"task", "category": "easy" or "hard", "id"?,
+# "files"?}, up to 50. A task's files are the paths it owns, a folder ending
+# in / for every file in it; its coder gets them, and the files the other
+# tasks own, after its text. branch's worktree, <worktrees_root>/<branch as
+# one folder name>, is made from origin/main, or kept when it exists, as for
+# a later wave of wave-implement. Each task gets the branch <branch>--<id>
+# (its place in the list, from 1, without an id) from branch, in a worktree
+# of its own, and implement.toml runs on every task at once, with the hard
+# or the easy coder in place of implement's own. find-strays records in the state
+# the files each task with files changed outside them. Then merge commits
+# each task's worktree and merges its branch into branch, in the list's
+# order, with a merge commit. A merge that conflicts stops there and goes to
+# the merge-resolve agent; merged then sends the run back to merge, which
+# commits the resolution and goes on with the next task. Each conflict is
+# recorded in the state, and the merge-resolve agent reads both lists. Once
+# every task is merged, their worktrees and branches are removed, and
+# verify.toml runs the auto-fixes, every check and the tests on the branch,
+# with implement.toml fixing what fails; commit commits what they changed.
+# With push_remote, the branch is then pushed to origin; nothing else is
+# pushed.
 
 [inputs.static]
 tasks = {
   type = "string",
-  description = "The tasks, as a JSON list of {\"task\", \"category\": \"easy\" or \"hard\", \"id\"?}, in the order they merge.",
+  description = "The tasks, as a JSON list of {\"task\", \"category\": \"easy\" or \"hard\", \"id\"?, \"files\"?}, in the order they merge.",
   min_length = 2
 }
 branch = {
@@ -46,6 +51,21 @@ push_remote = {
   description = "Whether to push the branch to origin once every task is merged into it.",
   default = false
 }
+
+# What the run learns about the tasks' overlaps, for the merge-resolve
+# agent, the steps after it and the person. State belongs to one run: each
+# task's implement run has its own, and reads none of this run's, nor its
+# siblings'. So it does not let the coders see each other's work while they
+# code; it records what happened once they are done.
+[state.strays]
+type = "list"
+description = "The files each task changed that its files did not cover, as {task, files}."
+items = { task = { type = "string" }, files = { type = "list" } }
+
+[state.conflicts]
+type = "list"
+description = "Each merge conflict hit, in order, as {task, files}: the task whose merge conflicted and its conflicted files."
+items = { task = { type = "string" }, files = { type = "list" } }
 
 # One coder per task, each holding its slot while its checks run. Each harness
 # the agents' llm rows name gets the same cap. A looprail that runs this one
@@ -243,10 +263,19 @@ agent = {
   name = "easy-coder"
 }
 
+# It reads the task worktrees before merge commits them, so it sees their
+# uncommitted work too.
+[[step.find-strays]]
+kind = "shell"
+description = "Records in the state the files each task changed that its files do not cover."
+needs = ["implement"]
+cwd = "{{ steps.plan.outputs.worktree }}"
+run = ["looprail-dev parallel strays"]
+
 [[step.merge]]
 kind = "shell"
-description = "Commits each task's worktree and merges its branch into the branch in order, stopping at a conflict."
-needs = ["implement"]
+description = "Commits each task's worktree and merges its branch into the branch in order, stopping at a conflict and recording it in the state."
+needs = ["find-strays"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel merge > $LOOPRAIL_OUTPUTS"]
 
@@ -324,3 +353,11 @@ needs = ["commit"]
 when = "{{ inputs.push_remote }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev branch push"]
+
+[outputs.strays]
+description = "The files each task changed that its files did not cover, as {task, files}."
+from = "{{ state.strays }}"
+
+[outputs.conflicts]
+description = "Each merge conflict the run hit, in order, as {task, files}."
+from = "{{ state.conflicts }}"

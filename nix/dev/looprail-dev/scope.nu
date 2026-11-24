@@ -80,8 +80,42 @@ def task-problems [task: any, where: string] {
   let files = $task | get --optional files
   if not (is-list $files) or ($files | is-empty) or ($files | any {|f| text-of $f | is-empty }) {
     $problems ++= [$"($where) must name the files it touches, as a non-empty list of paths"]
+  } else {
+    $problems ++= (generated-problems $files $where)
   }
   $problems
+}
+
+# The files looprail-dev gen writes, each with the source to name in its
+# place. A folder ends in /, and counts as every file in it.
+const generated = [
+  { path: "looprail/PROTOCOL.md", source: "the types in looprail/internal/front/std/" }
+  { path: "looprail/MCP.md", source: "looprail/internal/front/mcpserver/" }
+  { path: "looprail/looprail.schema.json", source: "looprail/internal/spec/ and looprail/internal/docgen/specdoc/" }
+  { path: "docs/spec/", source: "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/" }
+  { path: "docs/looprail.html", source: "the docs it is built from" }
+]
+
+# The generated file PATH names, or null: a generated file named by its path
+# from the repo root or by its bare name, or a file in a generated folder.
+export def generated-file [path: string] {
+  let p = clean-path $path
+  $generated | where {|g|
+    let g_path = clean-path $g.path
+    let bare = not ($g.path | str ends-with "/") and $p == ($g_path | path basename)
+    $p == $g_path or $bare or ($p | str starts-with $"($g_path)/")
+  } | get --optional 0
+}
+
+# What is wrong with FILES, a task's or a ticket's, that WHERE names: one
+# problem per generated file it names, saying which source to name instead.
+export def generated-problems [files: list, where: string] {
+  $files | each {|f|
+    let g = generated-file $f
+    if $g != null {
+      $"($where) names ($f), which looprail-dev gen writes: name the source it is generated from instead, ($g.source)"
+    }
+  } | compact
 }
 
 # What is wrong with a wave of the plan.
@@ -129,8 +163,9 @@ export def shared-files [tasks: list] {
 # Everything wrong with a plan, empty when it is valid: a title and a
 # summary, waves numbered from 1 in order, each with a title, a goal and
 # tasks, each task with an id, a title, a body, a type, a category (easy
-# or hard), an area if any, one file-issue.toml takes, and the files it touches, and no file in two tasks of one wave,
-# a folder a task names counting as every file in it.
+# or hard), an area if any, one file-issue.toml takes, and the files it
+# touches, none of them generated, and no file in two tasks of one wave, a
+# folder a task names counting as every file in it.
 export def plan-problems [plan: any] {
   if ($plan | describe) !~ '^record' { return ["the plan is not a JSON object"] }
   mut problems = []
@@ -182,9 +217,24 @@ export def plan-markdown [plan: record, source: string] {
   [$"# ($plan.title)" $plan.summary $from $count ...$waves] | where {|p| $p | is-not-empty } | str join "\n\n"
 }
 
+# A warning for each task of PLAN that names more than three times the median
+# number of files of its wave: a wave takes as long as its slowest task, and
+# the biggest is the slowest. A folder counts as one file.
+export def size-warnings [plan: record] {
+  $plan.waves | each {|w|
+    if ($w.tasks | length) < 2 { return [] }
+    let median = $w.tasks | each {|t| $t.files | length } | math median
+    $w.tasks | where {|t| ($t.files | length) > 3 * $median } | each {|t|
+      $"Task ($t.id) names ($t.files | length) files, more than three times the median of wave ($w.number), ($median): it may hold the rest of its wave back, so think of splitting it."
+    }
+  } | flatten
+}
+
 # Check the plan the planner wrote to plan.json in the scope folder and print it.
 #
-# Writes it as Markdown to plan.md beside it and prints it. A plan that is
+# Writes it as Markdown to plan.md beside it and prints it, with a warning
+# under "Warnings" for each task far bigger than the others of its wave,
+# which does not fail the plan. A plan that is
 # missing or wrong fails, and what is wrong goes to plan.failure there for
 # the planner's next turn. Prints {"file": <path>, "waves": <n>,
 # "tasks": <n>, "plan": <the Markdown>}.
@@ -200,7 +250,10 @@ export def "main scope print" [
     error make --unspanned { msg: $e.msg }
   }
   rm --force $failure
-  let text = plan-markdown $plan $source
+  let warnings = size-warnings $plan
+  let text = if ($warnings | is-empty) { plan-markdown $plan $source } else {
+    [(plan-markdown $plan $source) "## Warnings" ($warnings | each {|w| $"- ($w)" } | str join "\n")] | str join "\n\n"
+  }
   let file = $dir | path join plan.md
   $text | save --raw --force $file
   print --stderr $text

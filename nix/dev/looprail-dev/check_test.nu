@@ -6,7 +6,7 @@ use task.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use shared.nu [merge-base merging go-packages packages_file snapshot failure-dir tests-failure-file blocked-file scratch-dir use-scratch-dir sanitize-branch nix-files]
+use shared.nu [merge-base merging state-append go-packages packages_file snapshot failure-dir tests-failure-file blocked-file scratch-dir use-scratch-dir sanitize-branch nix-files]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
@@ -998,8 +998,8 @@ def "test every command is nested under its use and no flat name is left" [] {
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge" "issue create" "issue fields" "scope filed" "scope link"
     "project set" "project file" "project read" "project verdicts" "project waves" "project move"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
-    "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave finish"
-    "parallel plan" "parallel merge" "parallel merged" "parallel cleanup"
+    "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave overlaps" "wave finish"
+    "parallel plan" "parallel strays" "parallel merge" "parallel merged" "parallel cleanup"
     "release check" "release docs" "release version" "release build" "release publish"
   ]
   for name in $nested { assert ($"main ($name)" in $names) $"looprail-dev ($name) is not defined" }
@@ -1321,6 +1321,122 @@ def "test waves keep a ticket in one wave, with files, and no shared file in a w
   assert str contains ($bad | str join "\n") "#1 is in more than one wave."
 }
 
+def "test parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given" [] {
+  let plain = parse-tasks '[{"task": "# Add a\n\nBody.", "category": "easy"}, {"task": "Add b", "category": "hard", "id": "x"}]' feat .worktrees
+  assert equal ($plain | get task) ["# Add a\n\nBody." "Add b"]
+  assert equal ($plain | get files) [[] []]
+  let owned = parse-tasks '[{"task": "Add a", "category": "easy", "id": "1.1", "files": ["a/", "docs/a.md"]}, {"task": "Add b", "category": "easy", "id": "1.2", "files": ["b.go"]}, {"task": "Add c", "category": "easy", "id": "1.3"}]' feat .worktrees
+  assert str contains $owned.0.task "Add a\n\n## The files this task owns\n\n- `a/`\n- `docs/a.md`"
+  assert str contains $owned.0.task "## The files the other tasks own"
+  assert str contains $owned.0.task "Do not change them; if you must, change as little as you can and say why in your summary."
+  assert str contains $owned.0.task "- `b.go` (task 1.2)"
+  assert not ($owned.0.task | str contains "- `a/` (task")
+  assert str contains $owned.1.task "- `a/` (task 1.1)"
+  assert equal $owned.2.task "Add c"
+  assert equal $owned.1.files ["b.go"]
+  let one = parse-tasks '[{"task": "Add a", "category": "easy", "files": ["a.go"]}]' feat .worktrees
+  assert not ($one.0.task | str contains "other tasks")
+  assert error { parse-tasks '[{"task": "Add a", "category": "easy", "files": "a.go"}]' feat .worktrees }
+  assert error { parse-tasks '[{"task": "Add a", "category": "easy", "files": ["a.go", 3]}]' feat .worktrees }
+  assert error { parse-tasks '[{"task": "Add a", "category": "easy", "files": [""]}]' feat .worktrees }
+}
+
+def "test a plan or waves that name a generated file are sent back to name the source" [] {
+  let task = {|id, files| { id: $id, title: "T", body: "B", type: "feature", category: "easy", files: $files } }
+  let plan = {|tasks| { title: "P", summary: "S", waves: [{ number: 1, title: "W", goal: "G", tasks: $tasks }] } }
+  for f in ["looprail/PROTOCOL.md" "./looprail/MCP.md" "looprail/looprail.schema.json" "PROTOCOL.md" "docs/spec/state.md" "docs/spec/"] {
+    let found = plan-problems (do $plan [(do $task "1.1" [a.go $f])])
+    assert equal ($found | length) 1 $"($f) is not rejected"
+    assert str contains $found.0 $"task 1 of wave 1 names ($f), which looprail-dev gen writes: name the source"
+  }
+  assert equal (plan-problems (do $plan [(do $task "1.1" [docs/ looprail/internal/spec/ docs/specs.md])])) []
+  let waves = { waves: [{ tickets: [{ issue: 1, files: ["looprail/PROTOCOL.md"] }] }] }
+  assert str contains (wave-problems $waves [1] | str join "\n") "#1 names looprail/PROTOCOL.md, which looprail-dev gen writes"
+}
+
+def "test scope print warns of a task far bigger than the others of its wave" [] {
+  let task = {|id, n| { id: $id, title: "T", body: "B", type: "feature", category: "easy", files: (1..$n | each {|i| $"($id)/f($i).go" }) } }
+  let plan = { title: "P", summary: "S", waves: [
+    { number: 1, title: "W", goal: "G", tasks: [(do $task "1.1" 1) (do $task "1.2" 2) (do $task "1.3" 7)] }
+    { number: 2, title: "W", goal: "G", tasks: [(do $task "2.1" 9)] }
+    { number: 3, title: "W", goal: "G", tasks: [(do $task "3.1" 2) (do $task "3.2" 6)] }
+  ] }
+  let warnings = size-warnings $plan
+  assert equal ($warnings | length) 1
+  assert str contains $warnings.0 "Task 1.3 names 7 files, more than three times the median of wave 1, 2"
+  let dir = ^mktemp -d -t looprail-scope.XXXXXX | str trim
+  $plan | to json | save ($dir | path join plan.json)
+  let printed = main scope print --dir $dir | from json
+  assert str contains $printed.plan "## Warnings\n\n- Task 1.3 names 7 files"
+  rm --recursive --force $dir
+}
+
+def "test state-append writes each new entry once and nothing outside a run" [] {
+  let dir = ^mktemp -d -t looprail-state.XXXXXX | str trim
+  let updates = $dir | path join updates
+  let state = $dir | path join state.json
+  "" | save $updates
+  { strays: [{ files: ["a"], task: "1: A" }] } | to json | save $state
+  with-env { LOOPRAIL_STATE_UPDATES: "" } { state-append strays [{ task: "2: B", files: ["b"] }] }
+  assert equal (open --raw $updates) ""
+  with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: $state } {
+    state-append strays [{ task: "1: A", files: ["a"] } { task: "2: B", files: ["b"] }]
+  }
+  assert equal (open --raw $updates) "strays+={\"task\":\"2: B\",\"files\":[\"b\"]}\n"
+  rm --recursive --force $dir
+}
+
+def "test parallel strays records the files a task changed outside its own and merge records a conflict" [] {
+  let top = repo | path expand
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  assert equal (stray-files ["a/x.go" "a/y/z.go" "b.go" "docs/c.md"] ["a/" "docs/c.md"]) ["b.go"]
+  assert equal (stray-files ["looprail/PROTOCOL.md" "looprail/MCP.md" "looprail/looprail.schema.json" "docs/spec/index.md" "c.go"] ["a/"]) ["c.go"]
+  let tasks = '[{"task": "Edit file", "category": "easy", "files": ["file.txt"]}, {"task": "Add b", "category": "easy", "files": ["b/"]}, {"task": "Free", "category": "easy"}]'
+  do { cd $top; main parallel plan $tasks feat .worktrees } | ignore
+  for id in [1 2 3] { do { cd $top; main worktree add $"feat--($id)" .worktrees --base feat } | ignore }
+  let wt = {|id| $top | path join .worktrees $"feat--($id)" }
+  "one\n" | save --force (do $wt 1 | path join file.txt)
+  ^git -C (do $wt 1) commit -q -am "Edit file"
+  "stray\n" | save (do $wt 1 | path join stray.txt)
+  mkdir (do $wt 1 | path join looprail)
+  "regenerated\n" | save (do $wt 1 | path join looprail PROTOCOL.md)
+  mkdir (do $wt 2 | path join b)
+  "b\n" | save (do $wt 2 | path join b x.txt)
+  "two\n" | save --force (do $wt 2 | path join file.txt)
+  "free\n" | save (do $wt 3 | path join free.txt)
+  let feat = $top | path join .worktrees feat
+  let run = ^mktemp -d -t looprail-run.XXXXXX | str trim
+  let updates = $run | path join updates
+  "" | save $updates
+  let printed = with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: "" } { do { cd $feat; main parallel strays } }
+  assert str contains $printed "1: Edit file with 1 files; 2: Add b with 1 files"
+  let lines = open --raw $updates | lines | each {|l| $l | str replace "strays+=" "" | from json }
+  assert equal $lines [{ task: "1: Edit file", files: ["stray.txt"] } { task: "2: Add b", files: ["file.txt"] }]
+  "" | save --force $updates
+  let merged = with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: "" } { do { cd $feat; main parallel merge } } | from json
+  assert equal $merged { conflicted: true, task: "2: Add b", files: ["file.txt"] }
+  assert equal (open --raw $updates) "conflicts+={\"task\":\"2: Add b\",\"files\":[\"file.txt\"]}\n"
+  ^git -C $feat merge --abort
+  rm --recursive --force $top $origin $run
+}
+
+def "test wave overlaps tags the strays and conflicts of a wave with its number" [] {
+  let dir = ^mktemp -d -t looprail-state.XXXXXX | str trim
+  let updates = $dir | path join updates
+  "" | save $updates
+  let entry = { tasks: "[]", branch: "feat", strays: [{ task: "1.1: A", files: ["x"] }], conflicts: [{ task: "1.2: B", files: ["y"] }] } | to json --raw
+  let printed = with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: "" } { main wave overlaps 2 $entry }
+  assert str contains $printed "Wave 2: 1 tasks changed files outside their files, 1 merges conflicted."
+  assert equal (open --raw $updates | lines) [
+    "strays+={\"wave\":2,\"task\":\"1.1: A\",\"files\":[\"x\"]}"
+    "conflicts+={\"wave\":2,\"task\":\"1.2: B\",\"files\":[\"y\"]}"
+  ]
+  assert error { main wave overlaps 2 "not json" }
+  rm --recursive --force $dir
+}
+
 def main [] {
   let tests = [
     { name: "check list names every registered check", run: { test check list names every registered check } }
@@ -1376,6 +1492,12 @@ def main [] {
     { name: "verdicts must cover every ticket once and give a reason to move one", run: { test verdicts must cover every ticket once and give a reason to move one } }
     { name: "verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones", run: { test verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones } }
     { name: "waves keep a ticket in one wave, with files, and no shared file in a wave", run: { test waves keep a ticket in one wave, with files, and no shared file in a wave } }
+    { name: "parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given", run: { test parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given } }
+    { name: "a plan or waves that name a generated file are sent back to name the source", run: { test a plan or waves that name a generated file are sent back to name the source } }
+    { name: "scope print warns of a task far bigger than the others of its wave", run: { test scope print warns of a task far bigger than the others of its wave } }
+    { name: "state-append writes each new entry once and nothing outside a run", run: { test state-append writes each new entry once and nothing outside a run } }
+    { name: "parallel strays records the files a task changed outside its own and merge records a conflict", run: { test parallel strays records the files a task changed outside its own and merge records a conflict } }
+    { name: "wave overlaps tags the strays and conflicts of a wave with its number", run: { test wave overlaps tags the strays and conflicts of a wave with its number } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }
