@@ -16,16 +16,14 @@ const module = "github.com/SkyG-Org/Looprail/looprail/internal/"
 // instead of importing.
 var forbidden = []string{"run/engine", "run/flow", "run/operator"}
 
+// fronts are the front ends held to forbidden.
+var fronts = []string{"front/web", "front/tui"}
+
 // exempt are the imports of a forbidden package a front end still has, each
 // with its reason, by front end and package. A later task that moves a
 // front end onto the events deletes its exemptions; one no longer needed
 // fails the test, so none outlives its import.
 var exempt = map[string]map[string]string{
-	"front/web": {
-		"run/engine":   "the page draws the engine's step states and questions in-process; it moves onto front/events when it attaches to the runner's event stream.",
-		"run/flow":     "the page reads the checkpoint and the limits observer from flow while it runs in the runner's process.",
-		"run/operator": "the page reads the operator's journal and drives its asks in-process.",
-	},
 	"front/tui": {
 		"run/engine":   "the TUI is an engine.Observer and Attention in-process; it moves onto front/events when it attaches to the runner's event stream.",
 		"run/flow":     "the TUI asks the checkpoint question and shows the limits through flow's interfaces.",
@@ -88,7 +86,7 @@ func violations(imported map[string][]string, exempt map[string]map[string]strin
 
 func TestFrontEndsImportNoRunPackage(t *testing.T) {
 	imported := map[string][]string{}
-	for front := range exempt {
+	for _, front := range fronts {
 		imported[front] = imports(t, filepath.Join("..", strings.TrimPrefix(front, "front/")))
 	}
 	for _, v := range violations(imported, exempt) {

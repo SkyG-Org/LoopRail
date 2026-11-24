@@ -33,6 +33,8 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 
 `run --web` runs the looprail from a page in your browser. It takes `run`'s flags and arguments and needs no terminal. `--web` with `--std` is exit 2.
 
+The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web` only serves the page and attaches to it. The page shows the run's events, and what it does not carry, the log records, a shell step's output and the operator's turns, from the run folder. Each answer, input, control and question to the operator goes to the runner as a reply. [`status --web`](run-folder.md#watching-a-run) serves the same page for a run that exists.
+
 - It serves on a free port of `127.0.0.1`, and prints the address on stderr.
 - `--addr` picks another port or address, for this machine only: `8080`, `:8080`, `localhost:8080` or `[::1]:8080`.
 - An address other machines could reach, such as `0.0.0.0:8080` or a LAN address, is exit 2.
@@ -63,7 +65,7 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - `GET <address>search/events` takes `q`, `step`, `item`, `loop`, `source` and `kind` the same way, and sends each new record it matches as a `record` event.
 - `POST <address>control` takes `{"action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
-- Ctrl-C stops the run and keeps its checkpoint.
+- At a terminal, Ctrl-C asks whether the run keeps going, as [leaving a run](#leaving-a-run) says. Away from one, Ctrl-C stops the run and keeps its checkpoint.
 
 | On the `--web` page | What it is |
 | -------------------- | ---------- |
@@ -73,7 +75,7 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Trail keys | On the Line, outside a field: `/` searches, `Enter` confirms, `n` and `N` walk the hits, and `Esc` clears the search, then the selection. `j` and `k` move the selection, `gg` and `G` go to the top and the bottom, and `G` follows the run again. `o` or `Enter` opens the selected row's node, `[` and `]` move between groups, `za` folds or opens one, and `t` collapses or opens the panel. A desktop lists them at the panel's foot. |
 | Setup | The agents, decision models and [limits](glossary.md#limits) the run uses, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](cli.md#render) says. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. |
-| Failure bar | A row for each open failure: its step, its error on one line, the operator's state and Open, or Show on `status --web`. It opens the failure modal on its own for a failure the page has not seen, unless another modal is open. |
+| Failure bar | A row for each open failure: its step, its error on one line, the operator's state and Open. It opens the failure modal on its own for a failure the page has not seen, unless another modal is open. |
 | Failure modal | Opened by a row of the failure bar. It shows the whole error and tabs for the output (with numbered lines), the session error, the agent's last reply and the explanation, the log path, the operator's column, and a decision bar at the bottom. See [When a step fails](#answering-a-failure). |
 | Theme | The light and dark switch, as on `render`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
@@ -88,30 +90,32 @@ How the controls differ from Ctrl-C:
 - Kill ends the run at once: shell and MCP steps get SIGKILL, never the SIGTERM a step's [`timeout`](spec/failure.md#timeouts-and-retries) sends first, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
 - A SIGKILL of looprail itself, from the OOM killer or another process, also ends its steps. Each shell command, MCP server and harness runs in a process group led by a small `sh` guard, which kills the whole group once looprail is gone.
-- The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
+- The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for any run a runner runs.
 
 The operator's endpoints, each refused from elsewhere as an answer is:
 
-- `POST <address>ask` takes `{"question": "..."}`, puts it to the operator and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
+- `POST <address>ask` takes `{"question": "..."}`, puts it to the operator through the run's replies, and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
 - `POST <address>reflect` takes `{}` and answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
 - Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. A page's events end with the run, so the page shows a question or reflection asked after the end from the reply.
 - `GET <address>note?step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
-- `POST <address>stop` takes `{"id": "..."}`, the id the page has for a turn running or queued, and stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when the page cannot stop the operator.
+- `POST <address>stop` takes `{"id": "..."}`, the id the page has for a turn running or queued, and stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when no runner runs the run.
 - `GET <address>turn?n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`. It is status 404 when there is none.
-- Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
-- `status --web` shows the notes, the operator's state and its responses from the run's record, and its turns from `operator/turns/`: the one it takes shows its transcript a block at a time, as it is written. It offers no ask, no Self-reflect and no Stop.
+- Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail ask`](cli.md#ask) and `looprail reflect` do.
+- Once a run with an operator ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
+- `status --web` offers the same ask, Self-reflect and Stop. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only.
 
 ## Leaving a run
 
-`run --std` runs the looprail in a background process, the [runner](glossary.md#runner), in a session of its own. A run started by hand still ends with its terminal unless you say otherwise.
+`run --std` and `run --web` run the looprail in a background process, the [runner](glossary.md#runner), in a session of its own. A run started by hand still ends with its terminal unless you say otherwise.
 
-- At a terminal, Ctrl-C in `run --std` says the run is still going and asks `Should the run keep going? [y/N]`.
-- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f --watch`, and exits 0 while the run goes on.
+- At a terminal, Ctrl-C in `run --std` or `run --web` says the run is still going and asks `Should the run keep going? [y/N]`.
+- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f --watch`, or `--web` after `run --web`, and exits 0 while the run goes on.
 - Anything else kills the run, a bare Enter and 30 seconds with no answer included. looprail asks the runner to kill the run, waits for it to end, and kills the runner itself 10 seconds later if it has not. The run keeps its checkpoint, as with Kill.
 - A second Ctrl-C while it asks stops the run, as Ctrl-C did before.
 - A terminal that closes, or a `run` process killed with SIGKILL, cannot ask. That counts as no answer: the runner sees the process that started it gone and stops the run itself.
-- Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run.
-- The terminal UI and `run --web` still run the looprail in their own process, and Ctrl-C there stops it.
+- Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run. `run --web` asks nothing either, and a signal stops the run.
+- The terminal UI still runs the looprail in its own process, and Ctrl-C there stops it.
+- Leaving `status --web` never ends the run: it stops following it, and says the run goes on.
 
 `run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
 
@@ -148,7 +152,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
 - Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
 - The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal. With several failures open, the modal has a tab for each, and answering one shows the next.
-- The page's buttons each post `{"id", "action"}`. `status --web` shows a failure in the same modal with no decision bar, because it is answered where the run was started.
+- The page's buttons each post `{"id", "action"}`, which goes to the run as its answer. `status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.

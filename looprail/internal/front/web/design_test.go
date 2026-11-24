@@ -58,7 +58,7 @@ func servedPage(t *testing.T, w *Web) []byte {
 func TestWebServesTheLivePage(t *testing.T) {
 	f, base := loadDesignLooprail(t)
 	w := New("127.0.0.1:1", "test", nil)
-	if err := w.Begin(f, base); err != nil {
+	if err := w.Begin(Page{File: f, Base: base}); err != nil {
 		t.Fatal(err)
 	}
 	page := servedPage(t, w)
