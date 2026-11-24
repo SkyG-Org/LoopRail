@@ -117,14 +117,18 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 | Answer     | Send                                                    | In the terminal or on the page |
 | ---------- | ------------------------------------------------------- | ------------------------------ |
-| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry Step. They send no text. |
-| `skip`     | `{"action": "skip"}`                                    | Its button.                    |
-| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Its button.                    |
-| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. |
-| `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. |
+| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry `<step>`, or R on the page. They send no text. |
+| `skip`     | `{"action": "skip"}`                                    | Skip, or S on the page.        |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run.                  |
+| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. Feedback…, or B, on the page. |
+| `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. Ask the agent…, or A, on the page. |
 | `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
 
-- The page's buttons each post `{"id", "action"}`.
+- On the page (`--web`), each open failure is a row of the failure bar at the top: its step, its error on one line, the operator's state and Open. A failure the page has not seen opens the failure modal on its own, unless another modal is open. Answer later closes it, and the failure stays in the bar.
+- The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
+- Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
+- The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal. With several failures open, the modal has a tab for each, and answering one shows the next.
+- The page's buttons each post `{"id", "action"}`. `status --web` shows a failure in the same modal with no decision bar, because it is answered where the run was started.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.

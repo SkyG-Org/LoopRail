@@ -209,9 +209,14 @@ func Waiting(w io.Writer, run string, open []Question) {
 }
 
 // operatorResponse writes the operator's sections of a failure question,
-// the whole command or brief of a fix it proposes included.
+// the whole command or brief of a fix it proposes included, or only that it
+// was stopped, for an investigation a person stopped.
 func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
 	if op == nil {
+		return
+	}
+	if op.Verdict == engine.VerdictStopped {
+		fmt.Fprintf(w, "    the operator was stopped before it answered: answer as with no operator\n")
 		return
 	}
 	verdict := "the operator's response"

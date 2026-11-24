@@ -203,7 +203,7 @@ func TestAStoppedInvestigationLeavesTheFailureAlone(t *testing.T) {
 
 func TestATranscriptHearsEachBlockWhole(t *testing.T) {
 	var heard []string
-	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.T]") })
+	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.T]") }, len("s3cret"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,5 +218,45 @@ func TestATranscriptHearsEachBlockWhole(t *testing.T) {
 	want := []string{"0 thought the s3", "0 thought the [env.T] is set", "1 tool call: log_read", "2 tool done: log_read", "3 message Done."}
 	if !slices.Equal(heard, want) {
 		t.Errorf("heard %q, want %q", heard, want)
+	}
+}
+
+// A long block streamed a byte at a time is hidden from a bounded window of
+// its end: what each chunk hides stays the same however long the block
+// grows, and a secret the window starts inside never shows.
+func TestATranscriptHidesALongBlockByItsEnd(t *testing.T) {
+	hidden := 0
+	hide := func(s string) string { hidden += len(s); return strings.ReplaceAll(s, "s3cret", "[env.T]") }
+	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), hide, len("s3cret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heard []string
+	tr.live = func(_ int, _, text string) { heard = append(heard, text) }
+	text := strings.Repeat("x", 100) + "s3cret" + strings.Repeat("y", 20000)
+	for i := range len(text) {
+		tr.add("thought", text[i:i+1], true)
+	}
+	tr.close()
+	for _, h := range heard {
+		// The start of a secret shows while its end has not come, as it
+		// does in a short block.
+		// and the window may cut the mark that hides one.
+		h = strings.TrimPrefix(h, "…")
+		for i := len("s3cret") - 1; i > 0; i-- {
+			h = strings.TrimSuffix(h, "s3cret"[:i])
+		}
+		for i := 1; i < len("[env.T]"); i++ {
+			h = strings.TrimPrefix(h, "[env.T]"[i:])
+		}
+		if strings.ContainsAny(strings.ReplaceAll(h, "[env.T]", ""), "s3cret") || len(h) > liveText {
+			t.Fatalf("heard %q", h)
+		}
+	}
+	if last := heard[len(heard)-1]; last != "…"+strings.Repeat("y", liveText) {
+		t.Errorf("the end heard is %q", last[:min(len(last), 40)])
+	}
+	if most := len(text) * (liveText + 2*len("s3cret")); hidden > most {
+		t.Errorf("hiding %d bytes of block took %d bytes of hiding, more than %d", len(text), hidden, most)
 	}
 }

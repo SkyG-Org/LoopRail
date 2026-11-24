@@ -290,3 +290,10 @@ func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestAStoppedInvestigationsLineSaysSo(t *testing.T) {
+	got := responseLine(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."})
+	if got != "the operator was stopped before it answered" {
+		t.Errorf("the line is %q", got)
+	}
+}

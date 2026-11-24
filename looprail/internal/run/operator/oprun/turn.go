@@ -106,7 +106,15 @@ func (o *Operator) setCurrent(t *turnState) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.cur = t
+	o.unstart(t.j)
 	o.publish()
+}
+
+// unstart clears j as the starting job. o.mu must be held.
+func (o *Operator) unstart(j *job) {
+	if o.starting == j {
+		o.starting = nil
+	}
 }
 
 func (o *Operator) hear(kind, text string, chunk bool) {
@@ -118,24 +126,31 @@ func (o *Operator) hear(kind, text string, chunk bool) {
 // take runs j as one turn of the session: it holds the operator's slot,
 // makes turns/<n>/ with the prompt, marks the turn current before sending
 // it, and reads the journal as each tool call ends and as the turn ends.
+// A person who stops j while it starts, waiting for the slot or before
+// its turn is current, stops it as they would its turn.
 func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	o.turnMu.Lock()
 	defer o.turnMu.Unlock()
 	if o.sess == nil {
 		return turnResult{err: errStopped}
 	}
-	if j.ctx != nil {
-		var stop context.CancelFunc
-		ctx, stop = context.WithCancel(ctx)
-		defer stop()
-		defer context.AfterFunc(j.ctx, stop)()
+	for _, c := range []context.Context{j.ctx, j.halted} {
+		if c != nil {
+			var stop context.CancelFunc
+			ctx, stop = context.WithCancel(ctx)
+			defer stop()
+			defer context.AfterFunc(c, stop)()
+		}
 	}
 	if o.cfg.Slots != nil {
 		release, err := o.cfg.Slots.Acquire(ctx, LimitKey)
 		if err != nil {
-			return turnResult{cancelled: true}
+			return turnResult{cancelled: !j.stopped(), stopped: j.stopped()}
 		}
 		defer release()
+	}
+	if j.stopped() {
+		return turnResult{stopped: true}
 	}
 	turn, err := o.folder.NewTurn(j.kind)
 	if err != nil {
@@ -156,7 +171,7 @@ func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	if err := o.folder.WriteTurn(rec); err != nil {
 		return turnResult{err: err}
 	}
-	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), o.sess.Hide)
+	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), o.sess.Hide, o.sess.HideSpan())
 	if err != nil {
 		return turnResult{err: err, turn: &rec}
 	}
@@ -182,7 +197,7 @@ func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	switch {
 	case errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens):
 		res.ranOut = cause
-	case errors.Is(cause, errStoppedByYou):
+	case errors.Is(cause, errStoppedByYou) || j.stopped():
 		res.stopped = true
 	case ctx.Err() != nil:
 		res.cancelled = true
@@ -271,8 +286,12 @@ func (o *Operator) closeTurn(j *job, res turnResult) {
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	changed := o.starting == j
+	o.unstart(j)
 	if o.cur != nil && o.cur.rec.ID == rec.ID {
-		o.cur = nil
+		o.cur, changed = nil, true
+	}
+	if changed {
 		o.publish()
 	}
 }
@@ -468,12 +487,16 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 
 // transcript writes what a turn's session said and did to its turn folder,
 // a block at a time, with the secrets hidden. live, when set, hears each
-// block as it grows: its number, its kind and the end of its text so far,
-// hidden as a whole, so a secret split across two chunks never shows.
+// block as it grows: its number, its kind and the end of its text so far.
+// That end is hidden from a window of the block's end that reaches span
+// bytes further back, the length of the longest text hide replaces, and
+// those span bytes are dropped once hidden: a secret split across two
+// chunks never shows, and each chunk costs no more than the window.
 type transcript struct {
 	mu    sync.Mutex
 	f     *os.File
 	hide  func(string) string
+	span  int
 	kind  string
 	block strings.Builder
 	n     int
@@ -483,12 +506,12 @@ type transcript struct {
 // liveText is how much of a block's end live hears.
 const liveText = 2000
 
-func newTranscript(path string, hide func(string) string) (*transcript, error) {
+func newTranscript(path string, hide func(string) string, span int) (*transcript, error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return nil, err
 	}
-	return &transcript{f: f, hide: hide}, nil
+	return &transcript{f: f, hide: hide, span: span}, nil
 }
 
 // add adds a chunk of a block of kind, or, when chunk is false, a line of
@@ -508,11 +531,33 @@ func (t *transcript) add(kind, text string, chunk bool) {
 	t.kind = kind
 	t.block.WriteString(text)
 	if t.live != nil {
-		t.live(t.n-1, kind, tailText(strings.TrimRight(t.hide(t.block.String()), "\n"), liveText))
+		t.live(t.n-1, kind, t.end())
 	}
 	if !chunk {
 		t.flush()
 	}
+}
+
+// end is the end of the block so far, hidden, at most liveText bytes and
+// "…" before it when the block is longer. t.mu must be held.
+func (t *transcript) end() string {
+	raw := t.block.String()
+	from := len(raw) - liveText - t.span
+	if from <= 0 {
+		return tailText(strings.TrimRight(t.hide(raw), "\n"), liveText)
+	}
+	// A value that starts before from ends within the window's first span
+	// bytes, which hide cannot recognise and so are dropped.
+	s := t.hide(raw[from:])
+	s = s[min(len(s), t.span):]
+	for len(s) > 0 && !utf8.RuneStart(s[0]) {
+		s = s[1:]
+	}
+	s = strings.TrimRight(s, "\n")
+	if len(s) > liveText {
+		return tailText(s, liveText)
+	}
+	return "…" + s
 }
 
 // tailText is the last most bytes of s, cut on a rune.

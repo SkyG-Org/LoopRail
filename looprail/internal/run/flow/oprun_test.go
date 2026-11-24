@@ -812,11 +812,19 @@ func (w *watcher) turn(kind operator.TurnKind, ask string) *operator.TurnRecord 
 	return nil
 }
 
+// watchingFront is a front end that follows the operator at work, as the
+// live page does.
+type watchingFront struct {
+	*operatorFront
+	*watcher
+}
+
 // TestTheWatcherFollowsEachTurn asks the operator of a run that ended a
 // question and finds the watcher heard the turn start, its lines live with
 // the run's secret hidden, and its end, as turn.json records it beside the
 // transcript. A second question it stops while it runs, and the stop ends
-// its turn.
+// its turn. The run makes its own operator, so the watcher is the front
+// end the run hands it.
 func TestTheWatcherFollowsEachTurn(t *testing.T) {
 	t.Setenv("OPRUN_TOKEN", "s3cret-value")
 	r := newOpRun(t)
@@ -837,13 +845,16 @@ url = "https://example.com/notes"
 headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
 `)
 	w := &watcher{}
-	got := make(chan *oprun.Operator, 1)
+	got := make(chan operator.Handle, 1)
 	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
-	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: newOperatorFront(), Output: io.Discard,
-		runners: map[string]engine.Runner{spec.KindAPI: ok}, operator: seatOperator(oprun.Config{Watch: w}, got)}); err != nil {
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{newOperatorFront(), w}, Output: io.Discard,
+		runners: map[string]engine.Runner{spec.KindAPI: ok}, HoldOperator: func(h operator.Handle) { got <- h }}); err != nil {
 		t.Fatal(err)
 	}
-	op := <-got
+	op := (<-got).(*oprun.Operator)
+	if w.turn(operator.TurnNote, "") == nil {
+		t.Fatal("the front end heard none of the operator's turns while the run went")
+	}
 	if _, _, err := op.Ask(context.Background(), "What was sent?"); err != nil {
 		t.Fatal(err)
 	}
@@ -880,7 +891,7 @@ headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
 		_, _, err := op.Ask(context.Background(), "Hold on, why?")
 		stopped <- err
 	}()
-	waitfor.WaitFor(t, "the held question's turn", func() bool { c := w.current(); return c != nil && c.Ask == "Hold on, why?" })
+	waitfor.WaitFor(t, "the held question's turn", func() bool { c := w.current(); return c != nil && c.Ask == "Hold on, why?" && c.Started != nil })
 	if err := op.Stop(w.current().ID); err != nil {
 		t.Fatal(err)
 	}
@@ -888,6 +899,56 @@ headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
 		t.Errorf("the stopped question answered %v", err)
 	}
 	if held := w.turn(operator.TurnAnswer, "Hold on, why?"); held == nil || held.Outcome != operator.OutcomeStopped || w.current() != nil {
+		t.Errorf("the stopped turn %+v, then %+v", held, w.current())
+	}
+}
+
+// TestATurnStartingIsCurrentAndStops holds the operator's slot, asks the
+// operator of a run that ended a question, and finds the watcher hears the
+// turn as current with no start while it waits for the slot, and a Stop by
+// its id stops it there.
+func TestATurnStartingIsCurrentAndStops(t *testing.T) {
+	r := newOpRun(t)
+	r.play()
+	f := r.file(`
+[operator]
+agent = { command = %OPERATOR }
+
+[[step.post]]
+kind = "shell"
+description = "Posts."
+run = ["true"]
+`)
+	w := &watcher{}
+	got := make(chan operator.Handle, 1)
+	slots := engine.NewSlots(map[string]int{oprun.LimitKey: 1})
+	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{newOperatorFront(), w}, Output: io.Discard,
+		Slots: slots, runners: map[string]engine.Runner{spec.KindShell: ok}, HoldOperator: func(h operator.Handle) { got <- h }}); err != nil {
+		t.Fatal(err)
+	}
+	op := (<-got).(*oprun.Operator)
+	release, err := slots.Acquire(context.Background(), oprun.LimitKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	stopped := make(chan error, 1)
+	go func() {
+		_, _, err := op.Ask(context.Background(), "Wait for it")
+		stopped <- err
+	}()
+	waitfor.WaitFor(t, "the question's turn starting", func() bool { c := w.current(); return c != nil && c.Ask == "Wait for it" })
+	if c := w.current(); c.Started != nil || c.N != 0 {
+		t.Fatalf("the starting turn %+v", c)
+	}
+	if err := op.Stop(w.current().ID); err != nil {
+		t.Fatalf("stopping the starting turn: %v", err)
+	}
+	if err := <-stopped; err == nil || !strings.Contains(err.Error(), "stopped by you") {
+		t.Errorf("the stopped question answered %v", err)
+	}
+	if held := w.turn(operator.TurnAnswer, "Wait for it"); held == nil || held.Outcome != operator.OutcomeStopped || w.current() != nil {
 		t.Errorf("the stopped turn %+v, then %+v", held, w.current())
 	}
 }

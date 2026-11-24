@@ -1,27 +1,59 @@
-/* What the run asks on the live page: #requests, a card per open request
-   at the top of the Line and of a step's details, and the failure modal, a
-   sheet up from the bottom on a phone and centred on a desktop, as the
-   chooser is. A state colour marks an edge only, never text. */
+/* What the run asks on the live page: #requests, at the top of the Line and
+   of a step's details, with the failure bar, a slim row per failed step,
+   and a card per other request; and the failure modal, a full-height sheet
+   on a phone and two columns centred on a desktop, with one decision bar
+   always in view at its foot. A state colour marks an edge or a fill only,
+   never text. */
 .requests { flex: none; padding: .75rem 1.25rem .9rem; background: var(--panel); border-bottom: 1px solid var(--line) }
 body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain }
-.lrq-heading, .lrq-list { max-width: 60rem; margin: 0 auto }
+.requests > * { max-width: 60rem; margin-left: auto; margin-right: auto }
 .lrq-heading { margin-bottom: .5rem; font-size: .95rem; font-weight: 700; color: var(--fg) }
+.lrq-bar + .lrq-heading:not([hidden]) { margin-top: .75rem }
 .lrq-list { display: grid; gap: .6rem }
 
+/* The failure bar. */
+.lrq-lead { margin-bottom: .4rem; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fg) }
+.lrq-rows { display: grid; gap: .35rem }
+.lrq-row {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: .65rem; width: 100%; min-height: 44px;
+  padding: .3rem .5rem .3rem .65rem; font: inherit; font-size: .9rem; text-align: left; color: var(--fg); cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--st-failed); border-radius: 3px;
+}
+.lrq-row:hover { border-color: var(--st-failed); background: color-mix(in srgb, var(--st-failed) 6%, var(--card)) }
+.lrq-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.lrq-row.is-sending .lrq-rowopen { color: var(--muted) }
+.lrq-rowx { display: grid; place-items: center; width: 1.3rem; height: 1.3rem; font-size: .7rem; font-weight: 800; color: var(--card); background: var(--fail); border-radius: 50% }
+.lrq-rowt { white-space: nowrap; font-weight: 650 }
+.lrq-rowstep { font: 700 .92rem var(--mono) }
+.lrq-rowerr { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: .82rem var(--mono); color: var(--muted) }
+.lrq-rowopen { padding: 0 .3rem; font-weight: 650; color: var(--accent); white-space: nowrap }
+.lrq-rowopen::after { content: " →" }
+.lrq-chip { display: inline-flex; align-items: center; gap: .35rem; max-width: 22rem; padding: .1rem .5rem; font-size: .8rem; color: var(--fg); background: var(--code); border-radius: 3px; white-space: nowrap }
+.lrq-chipt { overflow: hidden; text-overflow: ellipsis }
+.lrq-chip.is-answer { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent) }
+.lrq-chip.is-gaveup, .lrq-chip.is-stopped { font-style: italic }
+.lrq-clock { font: .76rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums }
+.lrq-spin { flex: none; width: .75rem; height: .75rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: lrq-spin .9s linear infinite }
+.lrq-ring { flex: none; width: .75rem; height: .75rem; border: 2px dashed var(--muted); border-radius: 50% }
+.lrq-star { color: var(--accent) }
+@keyframes lrq-spin { to { transform: rotate(360deg) } }
+@media (max-width: 760px) {
+  .lrq-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: .15rem }
+  .lrq-rowerr { grid-column: 2 / 4; grid-row: 2 }
+  .lrq-chip { grid-column: 2 / 4; grid-row: 3; justify-self: start; max-width: 100% }
+  .lrq-rowopen { grid-column: 3; grid-row: 1 }
+}
+
+/* The cards. */
 .lrq {
   display: block; margin: 0; padding: .75rem .9rem .8rem 1rem; color: var(--fg); background: var(--card);
   border: 1px solid var(--line); border-left: 4px solid var(--st-asking); border-radius: 3px; overflow-wrap: anywhere;
 }
-.lrq.is-failure { border-left-color: var(--st-failed) }
 .lrq > * + * { margin-top: .5rem }
 .lrq-from { font-weight: 650 }
-.lrq-from code, .lrq-meta code { font-size: .85em }
+.lrq-from code { font-size: .85em }
 .lrq-step { font: 700 .92rem var(--mono); color: var(--accent) }
 a.lrq-step { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 3px }
-.lrq-error {
-  padding-left: .6rem; border-left: 3px solid var(--st-failed); font-size: .9rem;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
 .lrq-ask, .lrq-pre { color: var(--fg); background: var(--code); max-height: 16rem; overflow-y: auto }
 .lrq-text, .lrq-desc { font-size: .9rem }
 .lrq-label { display: block; font-size: .85rem; font-weight: 600 }
@@ -30,7 +62,7 @@ a.lrq-step { display: inline-flex; align-items: center; min-height: 44px; text-u
 .lrq-field + .lrq-field { margin-top: .85rem }
 .lrq-flabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem }
 .lrq-name { font-weight: 700; font-size: .9rem }
-.lrq-type, .lrq-hint, .lrq-meta { font-size: .8rem; color: var(--muted) }
+.lrq-type, .lrq-hint { font-size: .8rem; color: var(--muted) }
 .lrq-req { font-size: .72rem; font-weight: 700; color: var(--fg); padding: 0 .4rem; border: 1px solid var(--love); border-radius: 3px }
 .lrq-desc { margin-top: .15rem }
 .lrq-hint { margin-top: .2rem }
@@ -46,38 +78,169 @@ textarea.lrq-input, .lrq-box { resize: vertical; min-height: 4.5rem }
 .lrq-ferr { margin-top: .3rem }
 
 .lrq-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem }
-.lrq-acts .btn, .lrq-x { min-height: 44px; min-width: 44px; justify-content: center }
-.lrq[aria-busy="true"], .lrq-sheet[aria-busy="true"] { cursor: progress }
+.lrq-acts .btn { min-height: 44px; min-width: 44px; justify-content: center }
+.lrq[aria-busy="true"] { cursor: progress }
 /* An Answer elsewhere on the page called this card up. */
 .lrq.is-called { outline: 2px solid var(--accent); outline-offset: 2px; animation: lrq-called 1.6s ease-out }
 @keyframes lrq-called { 0%, 60% { outline-color: var(--accent) } 100% { outline-color: transparent } }
-
-.lrq-ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center }
-.lrq-scrim { position: absolute; inset: 0; background: var(--ink); opacity: .35; animation: lrq-fade .2s ease-out }
-.lrq-sheet {
-  position: relative; display: flex; flex-direction: column; width: 100%; max-width: 40rem; max-height: 90%; color: var(--fg);
-  background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--st-failed); border-bottom: 0;
-  border-radius: 3px 3px 0 0; animation: lrq-up .22s ease-out;
-}
-.lrq-mhead { flex: none; display: flex; align-items: center; gap: .75rem; padding: .8rem .8rem .5rem 1.1rem }
-.lrq-mhead h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.1rem; overflow-wrap: anywhere }
-.lrq-x { flex: none; width: 44px; height: 44px; padding: 0 }
-.lrq-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
-.lrq-mbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.1rem 1.2rem; overflow-wrap: anywhere }
-.lrq-mbody h3, .lrq.is-elsewhere h3 { margin: .9rem 0 .35rem; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
-.lrq-mbody .lrq-label { margin-top: .9rem }
-.lrq-mbody .lrq-msg { margin-top: .5rem }
-.lrq-err { border-left: 3px solid var(--st-failed) }
-body.lrq-open { overflow: hidden }
-@keyframes lrq-up { from { transform: translateY(24px); opacity: 0 } }
-@keyframes lrq-fade { from { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .lrq-sheet, .lrq-scrim, .lrq.is-called { animation: none } }
-@media (min-width: 900px) {
-  .lrq-ov { align-items: center }
-  .lrq-sheet { max-height: 82%; border-bottom: 1px solid var(--line); border-radius: 3px }
-}
 @media (max-width: 899px) {
   .requests { padding: .6rem .75rem .75rem }
   .lrq { padding: .65rem .75rem .7rem .8rem }
   .lrq-acts .btn { flex: 1 1 auto }
+}
+
+/* The failure modal. */
+.lrq-ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: stretch; justify-content: center }
+.lrq-scrim { position: absolute; inset: 0; background: var(--ink); opacity: .42; animation: lrq-fade .18s ease-out }
+.lrq-sheet {
+  --lrq-tint: color-mix(in srgb, var(--st-failed) 8%, var(--card)); --lrq-rec: color-mix(in srgb, var(--accent) 9%, var(--card));
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; height: 100%; color: var(--fg);
+  background: var(--card); border-top: 4px solid var(--st-failed); animation: lrq-up .22s cubic-bezier(.2, .8, .3, 1); overflow-wrap: anywhere;
+}
+body.lrq-open { overflow: hidden }
+@keyframes lrq-up { from { transform: translateY(24px); opacity: 0 } }
+@keyframes lrq-fade { from { opacity: 0 } }
+@media (min-width: 900px) {
+  .lrq-ov { align-items: center; padding: 3vh 2rem }
+  .lrq-sheet { width: min(76rem, 100%); height: min(50rem, 94vh); border: 1px solid var(--line); border-top: 4px solid var(--st-failed); border-radius: 5px; box-shadow: 0 24px 70px rgb(0 0 0 / .35) }
+}
+
+.lrq-mhead { padding: .65rem 1.1rem .6rem; border-bottom: 1px solid var(--line); background: var(--lrq-tint) }
+.lrq-tabs { display: flex; gap: .3rem; margin-bottom: .55rem; overflow-x: auto; scrollbar-width: thin }
+.lrq-tab { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding: .15rem .7rem; font: inherit; font-size: .82rem; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; white-space: nowrap }
+.lrq-tab code { font-family: var(--mono) }
+.lrq-tab.is-on { background: var(--card); border-color: var(--st-failed); font-weight: 650 }
+.lrq-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted) }
+.lrq-dot.is-working { background: var(--accent); animation: lrq-pulse 1.1s ease-in-out infinite }
+.lrq-dot.is-answer { background: var(--accent) }
+.lrq-dot.is-sent { background: var(--st-passed) }
+@keyframes lrq-pulse { 50% { opacity: .3 } }
+.lrq-titlerow { display: flex; align-items: center; gap: .8rem }
+.lrq-badge { flex: none; padding: .1rem .5rem; font: 800 .7rem/1.5 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: var(--card); border: 1px solid var(--st-failed); border-left-width: 4px; border-radius: 3px }
+.lrq-tt { flex: 1; min-width: 0 }
+.lrq-tt h2 { margin: 0; font-size: 1.2rem; line-height: 1.25 }
+.lrq-tt h2 code { font-family: var(--mono); font-size: .95em }
+.lrq-sub { margin-top: .1rem; font-size: .82rem; color: var(--muted) }
+.lrq-x { flex: none; display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; min-width: 44px; justify-content: center; padding: 0 .7rem; font: inherit; font-size: .85rem; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 3px; cursor: pointer }
+.lrq-x:hover { border-color: var(--line); background: var(--card) }
+.lrq-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
+@media (max-width: 600px) { .lrq-xt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+
+.lrq-main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; overscroll-behavior: contain }
+.lrq-ev, .lrq-opcol { min-width: 0; padding: 1rem 1.1rem }
+.lrq-opcol { order: -1; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 55%, var(--card)) }
+.lrq-main.is-solo .lrq-opcol { display: none }
+@media (min-width: 900px) {
+  .lrq-main { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-content: stretch; overflow: hidden }
+  .lrq-main.is-solo { grid-template-columns: minmax(0, 1fr) }
+  .lrq-ev, .lrq-opcol { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem 1.35rem }
+  .lrq-opcol { order: 0; border-bottom: 0; border-left: 1px solid var(--line) }
+  .lrq-ev { display: flex; flex-direction: column }
+  .lrq-ev > * { flex: none }
+  .lrq-ev > .lrq-term, .lrq-ev > .lrq-prose { flex: 1 1 auto; min-height: 8rem; max-height: none }
+}
+
+.lrq-h { margin-bottom: .5rem; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.lrq-h4 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .9rem 0 .3rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.lrq-err { max-height: 14rem; overflow: auto; margin: 0; padding: .6rem .75rem; font: 600 .92rem/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); background: var(--lrq-tint); border-left: 3px solid var(--st-failed); border-radius: 3px }
+.lrq-etabs { display: flex; margin-top: 1rem; border-bottom: 1px solid var(--line); overflow-x: auto }
+.lrq-etab { display: inline-flex; align-items: baseline; gap: .4rem; min-height: 40px; padding: .3rem .8rem; margin-bottom: -1px; font: inherit; font-size: .85rem; color: var(--fg); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap }
+.lrq-etab.is-on { font-weight: 650; border-bottom-color: var(--accent) }
+.lrq-etabn { font-size: .74rem; font-weight: 400; color: var(--muted) }
+.lrq-term { max-height: 22rem; overflow: auto; margin-top: .6rem; padding: .45rem 0; font: .8rem/1.55 var(--mono); color: var(--fg); background: var(--code); border-radius: 3px }
+.lrq-termerr { padding: .55rem .75rem; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--st-failed) }
+.lrq-ln { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); padding-right: .75rem }
+.lrq-lnn { padding-right: .75rem; text-align: right; color: var(--muted); user-select: none; font-variant-numeric: tabular-nums }
+.lrq-lnt { white-space: pre-wrap; overflow-wrap: anywhere }
+.lrq-ln.is-hot { background: color-mix(in srgb, var(--st-failed) 14%, var(--code)); box-shadow: inset 3px 0 var(--st-failed) }
+.lrq-ln.is-hot .lrq-lnn { color: var(--fg); font-weight: 700 }
+.lrq-prose { max-height: 22rem; overflow: auto; margin-top: .6rem; padding: .7rem .85rem; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; background: var(--code); border-radius: 3px }
+.lrq-log { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin-top: .7rem; font-size: .8rem; color: var(--muted) }
+.lrq-logk { font-weight: 650 }
+.lrq-logp { min-width: 0; font: .78rem var(--mono); color: var(--fg); overflow-wrap: anywhere }
+.lrq-mini { display: inline-flex; align-items: center; min-height: 36px; padding: 0 .6rem; font: inherit; font-size: .8rem; color: var(--accent); background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 3px; cursor: pointer; text-decoration: none }
+.lrq-mini:hover { background: var(--hover); border-color: var(--accent) }
+.lrq-mini:disabled { opacity: .5; cursor: default }
+.lrq-sheet :is(.lrq-term, .lrq-prose, .lrq-etab, .lrq-tab, .lrq-mini, .lrq-x, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+
+/* The operator's column. */
+.lrq-optop { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem }
+.lrq-opstate { display: inline-flex; align-items: center; gap: .45rem; font-size: .86rem; font-weight: 650 }
+.lrq-now { margin: .7rem 0 .5rem; font-size: 1.08rem; font-weight: 600; line-height: 1.35 }
+.lrq-now::after { content: "▍"; margin-left: .15rem; color: var(--accent); animation: lrq-pulse 1s steps(2) infinite }
+.lrq-steps { list-style: none; margin: 0; padding: .3rem 0; max-height: 15rem; overflow-y: auto; border-left: 2px solid var(--line) }
+.lrq-st { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: .2rem; padding: .15rem 0 .15rem .45rem; font-size: .86rem; animation: lrq-in .25s ease-out }
+@keyframes lrq-in { from { opacity: 0; transform: translateX(-4px) } }
+.lrq-stm { font-weight: 700; text-align: center; color: var(--muted) }
+.lrq-st.is-tool .lrq-stm { color: var(--fg) }
+.lrq-st:not(.is-tool) .lrq-stt { font-style: italic; color: var(--muted); white-space: pre-wrap }
+.lrq-st.is-now .lrq-stm { color: var(--accent) }
+.lrq-st.is-now .lrq-stt { color: var(--fg) }
+.lrq-sheet .lrq-hint { margin-top: .7rem; font-size: .82rem; line-height: 1.45 }
+.lrq-opacts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem }
+.lrq-opcol.is-new { animation: lrq-glow 1.4s ease-out }
+@keyframes lrq-glow { from { box-shadow: inset 0 0 0 2px var(--accent) } to { box-shadow: inset 0 0 0 2px transparent } }
+.lrq-diag { margin-top: .7rem; font-size: 1.02rem; line-height: 1.5; font-weight: 500 }
+.lrq-optext { font-size: .9rem; line-height: 1.5 }
+.lrq-conf { padding: 0 .4rem; font-size: .66rem; letter-spacing: .04em; color: var(--fg); border: 1px solid var(--muted); border-radius: 3px }
+.lrq-conf.is-high { border-color: var(--st-running) }
+.lrq-conf.is-medium { border-color: var(--st-asking) }
+.lrq-conf.is-low { border-color: var(--st-failed) }
+.lrq-recbox { margin-top: 1rem; padding: .7rem .85rem; background: var(--lrq-rec); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 4px }
+.lrq-recbox > * + * { margin-top: .3rem }
+.lrq-rech { font-size: .95rem }
+.lrq-evid { font: .76rem/1.45 var(--mono); color: var(--muted) }
+.lrq-fixbox { margin-top: .9rem }
+.lrq-fixh { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; font-size: .86rem }
+.lrq-fixn { font: 700 .86rem var(--mono); color: var(--accent) }
+.lrq-kind { padding: 0 .35rem; font-size: .72rem; color: var(--muted); border: 1px solid var(--line); border-radius: 3px }
+.lrq-fixd { flex: 1; min-width: 8rem }
+.lrq-fixl { display: block; margin-top: .45rem; font-size: .8rem; color: var(--muted) }
+.lrq-fix { display: block; width: 100%; margin-top: .3rem; padding: .5rem .6rem; font: .82rem/1.5 var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 3px; resize: vertical; min-height: 0 }
+.lrq-fix:focus { outline: 2px solid var(--accent); border-color: var(--accent) }
+.lrq-fixbox .lrq-pre { margin-top: .4rem; padding: .5rem .6rem; font-size: .82rem; white-space: pre-wrap }
+.lrq-help { margin-top: .8rem; padding: .1rem .85rem .6rem; background: var(--lrq-rec); border-radius: 4px }
+.lrq-ul { margin: 0; padding-left: 1.15rem; font-size: .86rem; line-height: 1.5 }
+.lrq-ul li + li { margin-top: .15rem }
+.lrq-more { margin-top: 1rem; padding-top: .3rem; border-top: 1px solid var(--line) }
+.lrq-more > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; min-height: 40px; cursor: pointer; font-size: .86rem; font-weight: 650 }
+.lrq-moren { font-weight: 400; font-size: .78rem; color: var(--muted) }
+.lrq-opcol .lop-how { margin-top: .6rem }
+
+/* The decision bar. */
+.lrq-foot { padding: .6rem 1.1rem calc(.7rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--card) }
+.lrq-recnote { margin-bottom: .4rem; font-size: .78rem; color: var(--muted) }
+.lrq-foot .lrq-acts { justify-content: space-between; margin-top: 0 }
+.lrq-actsmain, .lrq-actsside { display: flex; flex-wrap: wrap; gap: .5rem }
+.lrq-btn { gap: .45rem }
+.lrq-btn.primary { padding-inline: 1.1rem; font-weight: 650 }
+.lrq-btn.primary .lrq-star { color: inherit }
+.lrq-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--hover) }
+.lrq-danger { border-color: color-mix(in srgb, var(--st-failed) 55%, var(--line)) }
+.lrq-danger:hover:not(:disabled) { border-color: var(--st-failed) }
+.lrq-kbd { min-width: 1.2rem; padding: 0 .3rem; font: 600 .66rem/1.5 var(--mono); text-align: center; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 3px }
+.lrq-compose { margin-bottom: .6rem }
+.lrq-compose .lrq-box { min-height: 4rem }
+.lrq-composerow { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; margin-top: .45rem }
+.lrq-kbdhint { margin-right: auto; font-size: .78rem; color: var(--muted) }
+.lrq-foot .lrq-msg { margin-top: .4rem }
+.lrq-where { font-size: .9rem }
+@media (max-width: 899px) {
+  .lrq-foot .lrq-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)) }
+  .lrq-actsmain, .lrq-actsside { display: contents }
+  .lrq-foot .lrq-btn { justify-content: center; padding-inline: .5rem }
+  .lrq-foot .lrq-btn.primary { grid-column: 1 / -1 }
+  .lrq-kbd, .lrq-kbdhint { display: none }
+}
+
+.lrq-toast {
+  position: fixed; z-index: 70; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 2rem); padding: .55rem 1rem;
+  font-size: .88rem; font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+  opacity: 0; pointer-events: none; transform: translate(-50%, 20px); transition: opacity .2s, transform .2s;
+}
+.lrq-toast.is-on { opacity: 1; transform: translate(-50%, 0) }
+
+@media (prefers-reduced-motion: reduce) {
+  .lrq-sheet, .lrq-scrim, .lrq.is-called, .lrq-st, .lrq-opcol.is-new, .lrq-spin, .lrq-dot.is-working, .lrq-now::after { animation: none }
+  .lrq-toast { transition: none }
 }

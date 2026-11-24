@@ -1,36 +1,44 @@
 // v2-live-operator.js feeds the live V2 page of ship.toml a faked run with
 // an operator and checks what the page shows of it: a note line under a
 // step's row, from the snapshot and from a note message, that opens the
-// whole note; the operator's response under a failure question, revised
-// under the same id without losing what was typed, with the recommended
-// answer marked and a fix field whose edited text Fix posts; the Ask
-// Operator button and view, which alone hold the ask box, and an answer
-// as its turn's record brings it; and, once the run ended and its events
-// with it, the Self-reflect and a question, each shown as waiting until
-// its reply comes and then from the turn the reply names.
+// whole note; the operator's response in the failure modal, revised under
+// the same id without losing what was typed, with its recommended choice
+// first, empty sections left out, what it checked folded, and a fix field
+// whose edit survives a revision, can be undone, and Run fix posts; a
+// response that found no answer; the Ask Operator button and view, which
+// alone hold the ask box, and an answer as its turn's record brings it;
+// and, once the run ended and its events with it, the Self-reflect and a
+// question, each shown as waiting with a Stop that ends it, and then from
+// the turn the reply names.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const item = path => $('.railhost .rl-item[data-path="' + path + '"]');
  const card = id => $('[data-lrq-id="' + id + '"]', $('#requests'));
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
+ const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+ const said = () => $('.lop-ask .lrq-msg');
  const asked = [], notes = [];
  let reflected = 0, ended = false;
  const real = window.fetch;
  const json = body => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
- // Once the run ended a reply waits until the scenario sends it.
+ // Once the run ended a reply waits until the scenario sends it, or until
+ // the page aborts its post.
  const replies = [];
- const later = body => new Promise(resolve => replies.push(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })));
+ const later = (body, /** @type {{ signal?: AbortSignal }} */ init) => new Promise((resolve, reject) => {
+  replies.push(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }));
+  if (init && init.signal) init.signal.addEventListener('abort', () => reject(new DOMException('The post was aborted.', 'AbortError')));
+ });
  const done = (n, kind, extra) => Object.assign({ n, kind, queued: new Date().toISOString(), started: new Date().toISOString(), ended: new Date().toISOString(), outcome: 'done' }, extra);
- window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string }} */ init) => {
+ window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string, signal?: AbortSignal }} */ init) => {
   if (url === 'ask' && ended) {
    asked.push(JSON.parse(init.body));
-   return later({ answer: 'It failed on review.', path: '/tmp/runs/ship-1/operator/answers/2.md', turn: done(9, 'answer', { ask: 'and now?', result: 'It failed on **review**.' }) });
+   return later({ answer: 'It failed on review.', path: '/tmp/runs/ship-1/operator/answers/2.md', turn: done(9, 'answer', { ask: 'and now?', result: 'It failed on **review**.' }) }, init);
   }
   if (url === 'ask') { asked.push(JSON.parse(init.body)); return json({ answer: 'It waits on **review**.', path: '/tmp/runs/ship-1/operator/answers/1.md' }); }
   if (url === 'reflect') {
    reflected++;
    const result = '# Reflection\n\nreview failed twice on a missing fixture.';
-   return later({ reflection: result, path: '/tmp/runs/ship-1/operator/reflection.md', turn: done(8, 'reflection', { result }) });
+   return later({ reflection: result, path: '/tmp/runs/ship-1/operator/reflection.md', turn: done(8, 'reflection', { result }) }, init);
   }
   if (url === 'turn?n=7') return json({ transcript: '### thought\n\nThe run waits on review.\n' });
   if (url.startsWith('note?')) { notes.push(new URLSearchParams(url.slice(5)).get('step')); return json({ note: 'code passed in 40s, and wrote the whole change.', issues: ['one flaky test'] }); }
@@ -67,38 +75,72 @@ document.addEventListener('DOMContentLoaded', async function () {
  const opmode = $('.modes .opmode');
  check(visible(opmode) && opmode.textContent.includes('Ask Operator'), 'the Ask Operator button does not show');
 
- // A failure question, then its revision with the operator's response.
- const failure = (operator, choices) => ({ type: 'request', request: { id: 'f1', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.',
+ // A failure question opens the modal, with no operator's column before
+ // it investigated; its revision brings the operator's response.
+ const ov = $('.lrq-ov'), sheet = $('.lrq-sheet'), col = $('.lrq-opcol');
+ const btns = () => $$('.lrq-foot .lrq-btn');
+ const labels = () => btns().map(b => $(':scope > span:not(.lrq-star)', b).textContent);
+ const choice = words => btns().find(b => $(':scope > span:not(.lrq-star)', b).textContent === words);
+ const type = (input, text) => { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
+ const failure = (operator, choices, id) => ({ type: 'request', request: { id: id || 'f1', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.',
   choices, failure: { error: 'exit 1: the tests failed', operator } } });
- await send(failure(undefined, ['retry', 'skip', 'stop', 'feedback', 'ask']));
- check(!$('.lrq-op', card('f1')), 'the response panel shows before the operator investigated');
- $('textarea.lrq-box', card('f1')).value = 'look at the fixture';
+ const all = ['retry', 'skip', 'stop', 'feedback', 'ask'];
+ await send(failure(undefined, all));
+ check(!ov.hidden && !visible(col) && $('.lrq-main').classList.contains('is-solo'), 'the operator\'s column shows before the operator investigated');
+ click(choice('Feedback…'));
+ type($('#lrq-text'), 'look at the fixture');
  const response = {
   verdict: 'answer', what_happened: 'The tests read a fixture that is not there.', likely_cause: 'testdata/fixture.json was never copied', confidence: 'high',
-  recommended: { choice: 'retry', text: 'after the fix', evidence: 'test.log line 12' },
+  recommended: { choice: 'retry', text: 'after the fix', evidence: 'test.log line 12' }, access_missing: [], looked_at: [],
   fix: { number: 1, kind: 'shell', description: 'copy the fixture', commands: ['cp testdata/fixture.json .tmp/'] }, would_help: ['the CI log']
  };
- await send(failure(response, ['retry', 'skip', 'stop', 'feedback', 'ask', 'fix']));
- const op = $('.lrq-op', card('f1'));
- check(visible(op) && $('.op-mark', op).textContent === 'operator', 'the response panel does not show under the question, marked');
- check(op.textContent.includes('The tests read a fixture') && op.textContent.includes('high confidence') && op.textContent.includes('Access it did not have') && op.textContent.includes('none'),
-  'the panel shows ' + op.textContent);
- check($('textarea.lrq-box', card('f1')).value === 'look at the fixture', 'the revision lost what was typed');
- const retry = $('.lrq-acts button.is-recommended', card('f1'));
- check(retry && retry.dataset.value === 'retry' && $('.lrq-rec', retry), 'the recommended answer is not marked');
- const fix = /** @type {HTMLTextAreaElement} */ ($('textarea.lrq-fix', card('f1')));
- check(fix && fix.value === 'cp testdata/fixture.json .tmp/', 'the fix field holds ' + (fix && fix.value));
+ await send(failure(response, all.concat('fix')));
+ check(visible(col) && $('.op-mark', col).textContent === 'operator' && $('.lrq-diag', col).textContent === 'The tests read a fixture that is not there.', 'the response does not show: ' + col.textContent);
+ check($('.lrq-conf', col).textContent === 'high confidence' && col.textContent.includes('testdata/fixture.json was never copied'), 'the likely cause shows as ' + col.textContent);
+ check(!col.textContent.includes('Access it did not have') && !col.textContent.includes('Looked at') && !/\bnone\b/.test(col.textContent), 'empty sections show: ' + col.textContent);
+ const more = /** @type {HTMLDetailsElement} */ ($('.lrq-more', col));
+ check(more && !more.open && $('summary', more).textContent === 'What it checked1 what else would help', 'what it checked is not folded: ' + (more && more.outerHTML));
+ check($('.lrq-rech', col).textContent === '★ Recommends Retry review' && $('.lrq-recbox', col).textContent.includes('after the fix') && $('.lrq-evid', col).textContent === 'Evidence: test.log line 12',
+  'the recommendation shows as ' + $('.lrq-recbox', col).textContent);
+ check(labels().join() === 'Retry review,Skip,Feedback…,Ask the agent…,Run fix-1,Stop the run' && btns()[0].classList.contains('primary') && $('.lrq-star', btns()[0]), 'the choices are ' + labels());
+ check($('#lrq-text').value === 'look at the fixture', 'the revision lost what was typed');
+ check(/^★ ?operator recommends Retry review$/.test($('.lrq-row .lrq-chip').textContent), 'the chip says ' + $('.lrq-row .lrq-chip').textContent);
+ const fix = () => /** @type {HTMLTextAreaElement} */ ($('#lrq-fix', col)), undo = () => $('[data-lrq-undo]', col);
+ check(fix() && fix().value === 'cp testdata/fixture.json .tmp/' && !visible(undo()), 'the fix field holds ' + (fix() && fix().value));
 
- // An edit to the fix survives another revision, and Fix posts it.
- fix.value = 'cp testdata/fixture.json .tmp/fixture.json';
- await send(failure(Object.assign({}, response, { would_help: ['the CI log', 'the runner'] }), ['retry', 'skip', 'stop', 'feedback', 'ask', 'fix']));
- check($('textarea.lrq-fix', card('f1')).value === 'cp testdata/fixture.json .tmp/fixture.json', 'the revision lost the edit to the fix');
+ // An edit to the fix survives another revision and can be undone, and
+ // Run fix posts it.
+ type(fix(), 'cp testdata/fixture.json .tmp/fixture.json');
+ check(visible(undo()), 'Undo my edit does not show once the fix was edited');
+ more.open = true;
+ await send(failure(Object.assign({}, response, { would_help: ['the CI log', 'the runner'] }), all.concat('fix')));
+ check(fix().value === 'cp testdata/fixture.json .tmp/fixture.json' && visible(undo()), 'the revision lost the edit to the fix');
+ check($('.lrq-more', col).open, 'the revision folded what it checked');
+ click(undo());
+ check(fix().value === 'cp testdata/fixture.json .tmp/' && !visible(undo()), 'Undo my edit left ' + fix().value);
+ type(fix(), 'cp testdata/fixture.json .tmp/fixture.json');
  const n = posted().length;
- click(named(card('f1'), 'Fix'));
+ click(choice('Run fix-1'));
  await until(() => posted().length > n, 'the fix posted');
  const got = posted()[n];
- check(got.id === 'f1' && got.action === 'fix' && got.text === 'cp testdata/fixture.json .tmp/fixture.json', 'Fix posted ' + JSON.stringify(got));
+ check(got.id === 'f1' && got.action === 'fix' && got.text === 'cp testdata/fixture.json .tmp/fixture.json', 'Run fix posted ' + JSON.stringify(got));
  await send({ type: 'closed', id: 'f1' });
+
+ // F runs the fix as proposed, with no text.
+ await send(failure(response, all.concat('fix'), 'f2'));
+ key(document.activeElement, 'f');
+ await until(() => posted().length > n + 1, 'the unedited fix posted');
+ check(JSON.stringify(posted()[n + 1]) === '{"action":"fix","id":"f2"}', 'F posted ' + JSON.stringify(posted()[n + 1]));
+ await send({ type: 'closed', id: 'f2' });
+
+ // A response that found no answer says what would help first, open.
+ await send(failure({ verdict: 'give_up', what_happened: 'The investigation found no answer.', would_help: ['the CI log'], looked_at: ['test.log'] }, all, 'f3'));
+ check($('.lrq-opstate', col).textContent === 'Found no answer' && $('.lrq-help', col).textContent === 'What would helpthe CI log' && !$('.lrq-more', col) && col.textContent.includes('test.log'),
+  'the response that found no answer shows as ' + col.textContent);
+ check($('.lrq-row .lrq-chip').textContent === 'operator found no answer' && !$('.lrq-star', $('.lrq-foot')), 'the chip says ' + $('.lrq-row .lrq-chip').textContent);
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'f3' });
+ check(ov.hidden && $('#requests').hidden, 'the failures stay');
 
  // The Ask Operator view shows the state, the note on the run and the ask box.
  location.hash = opmode.getAttribute('href');
@@ -142,24 +184,41 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(reflect);
  await until(() => reflected === 1 && replies.length === 1, 'the Self-reflect posted');
  await until(() => $('.lop-reflect .lop-status', panel), 'the reflection\'s status line');
- check(!$('.lop-reflect .lop-stop', panel) && !visible($('.lop-reflection', panel)) && reflect.disabled, 'the waiting reflection shows as ' + $('.lop-reflect', panel).textContent);
+ check($('.lop-reflect .lop-stop', panel) && !visible($('.lop-reflection', panel)) && reflect.disabled, 'the waiting reflection shows as ' + $('.lop-reflect', panel).textContent);
+ // Its Stop aborts the post, which ends the turn, and it shows as stopped.
+ click($('.lop-reflect .lop-stop', panel));
+ await until(() => !$('.lop-reflect .lop-status', panel), 'the stopped reflection\'s status line to go');
+ check(!reflect.disabled && !$('.lop-reflect .lrq-msg', panel).textContent, 'the stopped reflection left ' + $('.lop-reflect', panel).textContent);
+ await until(() => $$('.lop-hist details', panel).some(d => $('.lop-what', d).textContent === 'reflection on the run' && $('.lop-out', d).textContent === 'stopped'), 'the stopped reflection in History');
+ replies.shift();
+ click(reflect);
+ await until(() => reflected === 2 && replies.length === 1, 'the Self-reflect posted again');
+ await until(() => $('.lop-reflect .lop-status', panel), 'the reflection\'s status line again');
  replies.shift()();
  await until(() => visible($('.lop-reflection', panel)), 'the reflection');
  check(!$('.lop-reflect .lop-status', panel), 'the reflection keeps its status line');
  check($('.lop-reflection :is(h1, h2, h3, h4)', panel) && $('.lop-reflection', panel).textContent.includes('missing fixture'), 'the reflection shows as ' + $('.lop-reflection', panel).textContent);
  check($('.lop-reflection .lop-how', panel), 'the reflection folds no transcript');
- await until(() => $$('.lop-hist .lop-what', panel).some(e => e.textContent === 'reflection on the run'), 'the reflection in History');
+ await until(() => $$('.lop-hist details', panel).some(d => $('.lop-what', d).textContent === 'reflection on the run' && $('.lop-out', d).textContent === 'done'), 'the reflection in History');
 
- // A question asked once the run ended shows waiting, then its answer.
+ // A question asked once the run ended shows waiting with its Stop, which
+ // ends it; asked again, its answer.
  box.value = 'and now?';
  click($('.lop-ask button[type="submit"]', panel));
  await until(() => replies.length === 1, 'the question posted');
  await until(() => $('.lop-pending .lop-status', panel), 'the question\'s status line');
  check($('.lop-pending .lop-q', panel).textContent === 'and now?', 'the waiting question shows as ' + $('.lop-pending', panel).textContent);
+ click($('.lop-pending .lop-stop', panel));
+ await until(() => !$('.lop-pending .lop-status', panel), 'the stopped question\'s status line to go');
+ check($('.lop-out', $('.lop-past details', panel)).textContent === 'stopped' && box.value === 'and now?' && !said().textContent, 'the stopped question shows as ' + $('.lop-past', panel).textContent);
+ replies.shift();
+ click($('.lop-ask button[type="submit"]', panel));
+ await until(() => replies.length === 1, 'the question posted again');
+ await until(() => $('.lop-pending .lop-status', panel), 'the question\'s status line again');
  replies.shift()();
  await until(() => !$('.lop-pending .lop-status', panel), 'the status line to go');
  const newest = $('.lop-past details', panel);
- check($('.lop-what', newest).textContent === 'and now?' && $('.lop-out', newest).textContent === 'answered' && $$('.lop-past .lop-done', panel).length === 2, 'Past questions show ' + $('.lop-past', panel).textContent);
+ check($('.lop-what', newest).textContent === 'and now?' && $('.lop-out', newest).textContent === 'answered' && $$('.lop-past .lop-done', panel).length === 3, 'Past questions show ' + $('.lop-past', panel).textContent);
  newest.open = true;
  check($('.lop-a', newest).textContent.includes('It failed on review.'), 'the answer shows as ' + newest.textContent);
  pass();
