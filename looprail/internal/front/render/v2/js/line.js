@@ -468,10 +468,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // draw draws the track again, for the live page after it marked the
     // stops with their states.
     draw: draw,
-    // fit draws the rows anew when the column's width changed by much, for
-    // the live page after it changed that width itself: the observer of the
-    // body may come late, or not at all while no frame is drawn.
-    fit: fit,
     // inside is the paths of the steps directly inside the looprail step
     // drawn at path, in the looprail shown.
     inside: function (p) {
