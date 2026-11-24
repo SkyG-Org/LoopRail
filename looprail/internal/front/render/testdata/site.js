@@ -51,7 +51,7 @@ window.addEventListener('load', async function () {
   samples.push({ track: $('#track'), p });
   if (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5) outside = outside || r.left.toFixed(1) + ' to ' + r.right.toFixed(1) + ' at ' + JSON.stringify(p);
   if (reduced && !$$('#rail .stop').some(s => parkedAt(p, s))) offStop = offStop || JSON.stringify(p);
-  if (!$('details.op').open) heights.add($('#page').offsetHeight);
+  if ($('details.op').open) heights.add($('#page').offsetHeight);
  }, 16);
 
  try {
@@ -65,7 +65,7 @@ window.addEventListener('load', async function () {
   check($('#rail #track') && $('#rail #bot'), 'the rail has no track or no robot');
   check($$('#rail .stop.hero').length === 5, 'the hero rail does not have five stops');
   check($$('#rail .stop.chip').length === $$('[data-chip]').length - 1, 'a section has no chip on the rail');
-  check($$('#rail .stop .mini').length === 10 && $$('#fig [data-mini] .mini').length === 7, 'the kit did not draw every shape');
+  check($$('#rail .stop .mini').length === 10 && $$('#fig [data-mini] .mini').length === 8, 'the kit did not draw every shape');
   check(!!$('#rail .stop.hero .mini.k-agent'), 'the code stop is not the robot');
   // At the top of the page the hero's tour plays, however tall the window: no chip runs.
   check(chips().every(c => c.classList.contains('st-pending')), 'at the top of the page a chip runs: ' + chips().map(c => c.getAttribute('class')).join(', '));
@@ -80,7 +80,7 @@ window.addEventListener('load', async function () {
   } else check(style($('.hint', fig)).display === 'none', 'the swipe hint shows on a wide screen');
 
   // The Read figure keeps its sublabels at every width.
-  check($$('#fig .sub').length === 7 && $$('#fig .sub').every(s => style(s).display !== 'none'), 'the Read figure hides its sublabels');
+  check($$('#fig .sub').length === 9 && $$('#fig .sub').every(s => style(s).display !== 'none'), 'the Read figure hides its sublabels');
 
   // The chips sit beside their headings and the track reaches the page's
   // foot, also after the page grows, as when the operator disclosure opens.
@@ -94,15 +94,16 @@ window.addEventListener('load', async function () {
   };
   check(aligned(), 'the chips are not beside their headings');
   const op = $('details.op'), before = $('#read h2').getBoundingClientRect().top;
-  op.open = true;
-  check($('#read h2').getBoundingClientRect().top > before + 20, 'opening the operator disclosure did not grow the page');
-  await until(aligned, 'the chips to follow their headings after the disclosure opened');
+  check(op.open, 'the operator disclosure is not open when the page loads');
   op.open = false;
+  check($('#read h2').getBoundingClientRect().top < before - 20, 'closing the operator disclosure did not shrink the page');
   await until(aligned, 'the chips to follow their headings after the disclosure closed');
+  op.open = true;
+  await until(aligned, 'the chips to follow their headings after the disclosure opened');
 
   // Read: focusing each callout, in order, highlights its part of the figure and its TOML.
   const notes = $$('.note');
-  check(notes.map(n => n.dataset.n).join('') === '1234567' && notes.every(n => n.tabIndex === 0), 'the callouts are not seven, in order, each focusable');
+  check(notes.map(n => n.dataset.n).join(' ') === '1 2 3 4 5 6 7 8 9 10 11' && notes.every(n => n.tabIndex === 0), 'the callouts are not eleven, in order, each focusable');
   for (const n of notes) {
    n.focus({ preventScroll: true });
    check(document.activeElement === n, 'callout ' + n.dataset.n + ' does not take focus');
@@ -110,7 +111,7 @@ window.addEventListener('load', async function () {
    check($$('#fig [data-n].hi').length > 0 && $$('#fig [data-n].hi').every(g => g.dataset.n === n.dataset.n), 'focusing callout ' + n.dataset.n + ' highlights the wrong part of the figure');
    check($$('pre [data-n="' + n.dataset.n + '"]').every(s => s.classList.contains('hi')) && !$('pre [data-n]:not([data-n="' + n.dataset.n + '"]).hi'), 'focusing callout ' + n.dataset.n + ' highlights the wrong TOML');
   }
-  notes[6].blur();
+  notes[notes.length - 1].blur();
   check(!fig.classList.contains('has-hi') && !$('.hi'), 'leaving the callouts keeps a highlight');
   $('#fig g[data-n="6"]').dispatchEvent(new MouseEvent('mouseenter'));
   check($('.note[data-n="6"]').classList.contains('hi') && $('pre [data-n="6"]').classList.contains('hi'), 'hovering the on_fail path does not light its callout and TOML');
@@ -186,6 +187,8 @@ window.addEventListener('load', async function () {
  // where it is now.
  async function rebuildChecks() {
   const op = $('details.op');
+  op.open = false;
+  await until(aligned, 'the chips to follow their headings after the disclosure closed');
   window.scrollTo({ top: $('#read').getBoundingClientRect().top + scrollY - 40, behavior: 'instant' });
   window.dispatchEvent(new Event('scroll'));
   await sleep(300);
@@ -199,8 +202,7 @@ window.addEventListener('load', async function () {
   check(parkedAt(at($('#bot')), chips()[2]), 'after the rebuild the robot did not stop at the read chip where it now is');
   const ride = samples.slice(mark), jump = Math.max(...ride.slice(1).map((s, i) => Math.hypot(s.p.x - ride[i].p.x, s.p.y - ride[i].p.y)));
   check(jump < 100, 'the robot jumped ' + Math.round(jump) + ' px when the rail was rebuilt');
-  op.open = false;
-  await until(aligned, 'the chips to follow their headings after the disclosure closed');
+  await until(aligned, 'the chips to follow their headings after the disclosure opened');
  }
  // rideChecks: the hero ride is rejected at review, goes back along the
  // dashed path to code and ships, while the mock fails a check, sends the
