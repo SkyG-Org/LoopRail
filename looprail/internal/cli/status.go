@@ -1,0 +1,144 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+)
+
+func statusCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return statusWith(ctx, args, stdout, stderr, watchPoll, webHooks{})
+}
+
+func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
+	fs := newFlags("status", stderr)
+	dir := fs.String("dir", "", "`path` the run folder, or the id of a run under the project")
+	project := fs.String("project", ".", "`path` the project, whose .looprail/runs holds the runs a run id names")
+	asJSON := fs.Bool("json", false, "print the record and checkpoint as JSON")
+	watch := fs.Bool("watch", false, "follow the run until it ends, and exit 0 when it passed or 1 when it failed")
+	inWeb := fs.Bool("web", false, "follow the run on a page served on 127.0.0.1 until it ends, and exit as --watch does")
+	addr := fs.String("addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	pos, err := parseFlags(fs, args)
+	if err != nil {
+		return 2
+	}
+	if *dir == "" && len(pos) == 1 {
+		*dir = pos[0]
+		pos = nil
+	}
+	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb) || (*addr != "" && !*inWeb) {
+		recordError(telemetry.ClassInvalidInvocation, whereStatus)
+		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>")
+		return 2
+	}
+	found, err := rundir.Find(*project, *dir)
+	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if *inWeb {
+		return statusWeb(ctx, found, *project, *addr, stderr, h, poll)
+	}
+	if *watch {
+		f, ok := stdout.(*os.File)
+		w := &watcher{dir: found, out: stdout, live: ok && term.IsTerminal(f), poll: poll}
+		return w.run(ctx)
+	}
+	st, err := rundir.Read(found)
+	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	waiting, err := waitingOn(found, st)
+	if err != nil {
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if *asJSON {
+		return statusJSON(found, st, waiting, stdout, stderr)
+	}
+	var b bytes.Buffer
+	rundir.Format(&b, st)
+	rundir.Waiting(&b, found, waiting)
+	stdout.Write(b.Bytes())
+	return 0
+}
+
+// waitingOn is the questions the run in dir waits on: those its log has
+// open while a looprail process runs it, and none once nothing can take an
+// answer.
+func waitingOn(dir string, st rundir.State) ([]rundir.Question, error) {
+	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil {
+		return nil, nil
+	}
+	act, err := rundir.ReadActivity(dir)
+	return act.Open, err
+}
+
+func moreThanOne(flags ...bool) bool {
+	n := 0
+	for _, f := range flags {
+		if f {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// statusReport is what status --json prints: the record as state.json holds
+// it, the checkpoint, null when the folder has none, and the questions the
+// run waits on while a looprail process runs it.
+type statusReport struct {
+	Version    string            `json:"version"`
+	State      rundir.State      `json:"state"`
+	Checkpoint *checkpointReport `json:"checkpoint"`
+	Waiting    []rundir.Question `json:"waiting"`
+}
+
+type checkpointReport struct {
+	Saved    time.Time `json:"saved"`
+	Finished []string  `json:"finished"`
+}
+
+func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout, stderr io.Writer) int {
+	report := statusReport{Version: version, State: st, Waiting: waiting}
+	if report.Waiting == nil {
+		report.Waiting = []rundir.Question{}
+	}
+	if report.State.Steps == nil {
+		report.State.Steps = []engine.StepState{}
+	}
+	cp, err := rundir.ReadCheckpoint(dir)
+	switch {
+	case err == nil:
+		finished := cp.Finished()
+		if finished == nil {
+			finished = []string{}
+		}
+		report.Checkpoint = &checkpointReport{Saved: cp.Saved, Finished: finished}
+	case !errors.Is(err, os.ErrNotExist):
+		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	b, err := json.Marshal(report)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	stdout.Write(append(b, '\n'))
+	return 0
+}

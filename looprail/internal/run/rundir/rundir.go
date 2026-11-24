@@ -111,10 +111,14 @@ func DefaultDir(looprailPath, name string, inputs map[string]any) string {
 // checkpoint, are moved into previous/, so a run that stops is never picked
 // up again. When cont is set the run continues from its checkpoint, so the
 // record already there continues too. The record holds RunLock until
-// Finish, so a reader can tell a live run from a dead one.
+// Finish, so a reader can tell a live run from a dead one. When this
+// process claimed dir, the claim holds RunLock instead, past Finish.
 func Open(dir string, st State, cont bool) (*Record, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
+	}
+	if claimed(dir) {
+		return open(dir, st, cont)
 	}
 	lock, err := Hold(dir, RunLock)
 	if err != nil {
@@ -364,8 +368,10 @@ func (r *Record) Finish(exit int, end string) error {
 	r.keep(r.write())
 	r.run.Close()
 	r.keep(r.log.Close())
-	r.lock.Truncate(0)
-	r.lock.Close()
+	if r.lock != nil {
+		r.lock.Truncate(0)
+		r.lock.Close()
+	}
 	return r.err
 }
 

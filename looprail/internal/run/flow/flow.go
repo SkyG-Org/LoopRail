@@ -140,6 +140,9 @@ type Config struct {
 	// Gone says whether the server that started the run went away, so the
 	// run ended interrupted. Nil never says so.
 	Gone func() bool
+	// Opened, when set, is called once the run's record is open, with its
+	// log, before the run writes anything to Output.
+	Opened func(*logs.Log)
 
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
@@ -302,6 +305,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	if ro, ok := cfg.Front.(RecordObserver); ok {
 		rec.Log().Observe(ro.Record)
+	}
+	if cfg.Opened != nil {
+		cfg.Opened(rec.Log())
 	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
 	makeOperator := cfg.operator

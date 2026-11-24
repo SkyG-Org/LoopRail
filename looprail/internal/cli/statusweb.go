@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -77,7 +78,7 @@ func statusWeb(ctx context.Context, dir, project, addr string, stderr io.Writer,
 			case dead:
 				why := "The run's process died before it finished"
 				if cp, err := rundir.ReadCheckpoint(dir); err == nil {
-					w.Stopped(resumeCommand(runFolder{dir: dir, path: st.File, static: cp.Inputs}))
+					w.Stopped(runner.ResumeCommand(runner.Folder{Dir: dir, Path: st.File, Static: cp.Inputs}))
 				}
 				w.Left(why)
 				fmt.Fprintf(stderr, "looprail: %s\n", why)
@@ -122,7 +123,7 @@ func loadRecorded(st rundir.State, base string) (*spec.File, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(base, path)
 	}
-	data, src, err := readLooprail(path, nil)
+	data, src, err := runner.ReadLooprail(path, nil)
 	if err != nil {
 		return nil, err
 	}
