@@ -113,8 +113,8 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 - `run --std` prints every line the session appends to `events.jsonl`, byte for byte, and appends each line of its stdin to `replies.jsonl`. It hands the runner a line that is no JSON object, so the runner refuses it as before.
 - The runner takes the replies appended by any process, `run --std` or another.
 - What it writes to stderr reaches the caller's stderr, as before. While the run's log is open it is also a `stderr` record of the [logs](#the-logs), so it is kept when no caller reads it. A caller's stderr that is gone fails the write and never ends the runner.
-- A signal to `run --std` is passed on to the runner, and the end of its stdin is the end of the runner's, so they stop the run as they did.
-- When the process that started it is gone, the runner stops the run, as the end of an MCP server does, unless the run folder holds `keep`. Nothing writes `keep` yet.
+- The runner runs in a session of its own, so a terminal that closes, or a Ctrl-C there, does not signal it. A signal to `run --std` is passed on to the runner, and the end of its stdin is the end of the runner's, so they stop the run as they did.
+- When the process that started it is gone, killed or hung up on, the runner stops the run, as the end of an MCP server does, unless its starting folder or the run folder holds `keep`. `run --detach`, and a `y` to [the question of leaving](running.md#leaving-a-run), write `keep` into the starting folder, which goes once the run ends.
 
 ## The operator folder
 

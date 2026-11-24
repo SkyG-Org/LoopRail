@@ -115,6 +115,13 @@ type stdProcess struct {
 
 func startStdProcess(t *testing.T, args ...string) *stdProcess {
 	t.Helper()
+	return startStdProcessWith(t, func(*exec.Cmd) {}, args...)
+}
+
+// startStdProcessWith is startStdProcess, with setup applied to the command
+// before it starts.
+func startStdProcessWith(t *testing.T, setup func(*exec.Cmd), args ...string) *stdProcess {
+	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +130,7 @@ func startStdProcess(t *testing.T, args ...string) *stdProcess {
 	p.cmd = exec.Command(self, append([]string{"run", "--std"}, args...)...)
 	p.cmd.Env = append(os.Environ(), asCLIEnv+"=1")
 	p.cmd.Stderr = p.stderr
+	setup(p.cmd)
 	if p.stdin, err = p.cmd.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
@@ -212,6 +220,38 @@ func TestKillingTheStdRunEndsItsRunner(t *testing.T) {
 	if !rundir.HasCheckpoint(dir) {
 		t.Error("the stopped run left no checkpoint")
 	}
+	st, err := rundir.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.End != rundir.EndInterrupted {
+		t.Errorf("the run ended %q, want %q", st.End, rundir.EndInterrupted)
+	}
+}
+
+// TestAHangUpOfTheTerminalEndsTheRunner sends SIGHUP to the process group
+// of run --std, as a terminal that closes does to its job, and checks the
+// runner, in a session of its own, gets none, yet stops the run once the
+// process that started it is gone.
+func TestAHangUpOfTheTerminalEndsTheRunner(t *testing.T) {
+	wf := writeLooprail(t, askingLooprail)
+	dir := filepath.Join(t.TempDir(), "run")
+	p := startStdProcessWith(t, func(cmd *exec.Cmd) {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}, "--dir", dir, wf, "{}")
+	p.waitQuestion(t)
+	runner, err := rundir.Owner(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pgid, err := syscall.Getpgid(runner); err != nil || pgid != runner {
+		t.Fatalf("the runner %d is in group %d, %v: want a session of its own", runner, pgid, err)
+	}
+	if err := syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	p.wait(t)
+	waitfor.WaitFor(t, "run.lock to be free", func() bool { return !rundir.Running(dir) })
 	st, err := rundir.Read(dir)
 	if err != nil {
 		t.Fatal(err)

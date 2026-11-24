@@ -101,6 +101,25 @@ The operator's endpoints, each refused from elsewhere as an answer is:
 - Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
 - `status --web` shows the notes, the operator's state and its responses from the run's record, and its turns from `operator/turns/`: the one it takes shows its transcript a block at a time, as it is written. It offers no ask, no Self-reflect and no Stop.
 
+## Leaving a run
+
+`run --std` runs the looprail in a background process, the [runner](glossary.md#runner), in a session of its own. A run started by hand still ends with its terminal unless you say otherwise.
+
+- At a terminal, Ctrl-C in `run --std` says the run is still going and asks `Should the run keep going? [y/N]`.
+- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f --watch`, and exits 0 while the run goes on.
+- Anything else kills the run, a bare Enter and 30 seconds with no answer included. looprail asks the runner to kill the run, waits for it to end, and kills the runner itself 10 seconds later if it has not. The run keeps its checkpoint, as with Kill.
+- A second Ctrl-C while it asks stops the run, as Ctrl-C did before.
+- A terminal that closes, or a `run` process killed with SIGKILL, cannot ask. That counts as no answer: the runner sees the process that started it gone and stops the run itself.
+- Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run.
+- The terminal UI and `run --web` still run the looprail in their own process, and Ctrl-C there stops it.
+
+`run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
+
+- It takes every other flag of `run`, and shows nothing but the run id.
+- `looprail status <run-id>` follows it, and [`looprail answer`](cli.md#answer) answers its questions.
+- A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
+- A file that does not load is exit 2, with the errors on stderr.
+
 ## From an agent
 
 `looprail mcp` is the MCP server. [Installing looprail](looprail-install.md#let-an-agent-run-looprails) registers it with a harness.
