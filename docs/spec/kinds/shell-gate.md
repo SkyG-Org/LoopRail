@@ -17,6 +17,7 @@ A shell-gate accepts or rejects by its commands' exit codes.
 
 - It runs its commands as a [`shell`](shell.md) step does.
 - It sets `{{ steps.<name>.accepted }}`.
+- It reads the run's [state](../state.md) from `$LOOPRAIL_STATE`, and gets no `$LOOPRAIL_STATE_UPDATES`, so it cannot change it.
 - A gate that rejects fails like any step.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
 

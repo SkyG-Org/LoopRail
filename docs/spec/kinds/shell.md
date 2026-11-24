@@ -20,6 +20,7 @@ A shell step runs commands.
 - **Log.** Each command's line and exit go to the step run's log folder in the run folder, and the whole output of a command that fails goes there too.
 - **Outputs.** Written to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object: see [Outputs](../outputs.md).
 - **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds its path.
+- **State.** `$LOOPRAIL_STATE` names a file holding the run's state as one JSON object, and the commands change it by writing `KEY=value` and `KEY+=value` lines to the file `$LOOPRAIL_STATE_UPDATES` names: see [State](../state.md).
 
 <a id="example-env-shell"></a>**Only agent and agent-gate steps have `env`.** (`env-shell`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -62,6 +63,7 @@ const (
 	msgWaiting
 	msgChanged
 	msgSession
+	msgState
 )
 
 type msg struct {
@@ -82,6 +84,9 @@ type msg struct {
 	// on one they answered with fix.
 	retry *Retry
 	fix   *fixRequest
+	// state is the change a msgState asks for, which the run answers on
+	// its reply.
+	state *stateChange
 	// ack is closed once a started message is handled, so the running
 	// event goes out before anything the step itself sends.
 	ack chan struct{}
@@ -108,6 +113,8 @@ type run struct {
 	ck       *checkpoints
 	pool     *Pool
 	log      *logs.Log
+	// state is the run's state, which only the loop reads and changes.
+	state map[string]any
 }
 
 // Run runs the looprail to the end and returns the exit code: 0 when every
@@ -159,7 +166,11 @@ func (e *Engine) Run(ctx context.Context) int {
 			n.needs = append(n.needs, r.byName[need])
 		}
 	}
-	r.ck = newCheckpoints(e.Resume.of(e.File), e.Checkpoints, func(err error) { fmt.Fprintf(r.output, "looprail: %v\n", err) })
+	resume := e.Resume.of(e.File)
+	r.state = initialState(e.File, resume)
+	r.ck = newCheckpoints(resume, e.Checkpoints, func(err error) { fmt.Fprintf(r.output, "looprail: %v\n", err) })
+	r.ck.setState(maps.Clone(r.state))
+	r.stateChanged()
 	for _, n := range r.nodes {
 		if n.st.Status != Pending {
 			r.emit(n, nil)
@@ -296,14 +307,16 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cwd: %w", err)
 	}
+	key, name := unitKey(sc.index, sc.hasEach), n.step.Name
+	log := r.log.Step(name, loop, itemOf(sc), nil)
+	state := r.stateFor(n, sc, log)
 	t := &Task{
-		Step: n.step, File: r.e.File, Scope: sc, Dir: dir, RunDir: r.e.RunDir,
-		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within,
+		Step: n.step, File: r.e.File, Scope: sc.withState(state), State: state, Dir: dir, RunDir: r.e.RunDir,
+		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log,
 	}
 	if sc.hasEach {
 		t.Item, t.Index, t.HasItem = sc.each, sc.index, true
 	}
-	key, name := unitKey(sc.index, sc.hasEach), n.step.Name
 	if u := r.ck.unit(name, loop, key); u != nil {
 		t.Done, t.Prefill = u.Commands, u.Outputs
 	}
@@ -328,7 +341,6 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 		case <-r.ctx.Done():
 		}
 	}
-	t.Log = r.log.Step(name, loop, itemOf(sc), nil)
 	return t, nil
 }
 
@@ -559,6 +571,9 @@ func (r *run) handle(m msg) {
 		return
 	case msgSpent:
 		r.spend(n, m.unit, m.spend)
+		return
+	case msgState:
+		m.state.reply <- r.changeState(m.state)
 		return
 	case msgChanged:
 		r.change(n, m.change, m.cwd)
@@ -1118,7 +1133,7 @@ func (r *run) snapshot() []StepState {
 }
 
 func (r *run) scope() *scope {
-	sc := &scope{inputs: r.e.Inputs, steps: make(map[string]StepState, len(r.nodes))}
+	sc := &scope{inputs: r.e.Inputs, steps: make(map[string]StepState, len(r.nodes)), state: maps.Clone(r.state)}
 	for _, n := range r.nodes {
 		sc.steps[n.st.Name] = n.st
 	}
@@ -1128,8 +1143,13 @@ func (r *run) scope() *scope {
 // scope resolves references against a copy of the state taken when a unit
 // starts, so workers never read the engine's own state.
 type scope struct {
-	inputs  map[string]any
-	steps   map[string]StepState
+	inputs map[string]any
+	steps  map[string]StepState
+	// state is the run's state as it was when the scope was taken, and
+	// unit the hold of the unit it was made for, which adds the unit's own
+	// changes.
+	state   map[string]any
+	unit    *State
 	each    any
 	index   int
 	hasEach bool
@@ -1141,11 +1161,25 @@ func (s *scope) withEach(item any, i int) *scope {
 	return &c
 }
 
+// withState is the scope of a unit that holds st.
+func (s *scope) withState(st *State) *scope {
+	c := *s
+	c.unit = st
+	return &c
+}
+
 func (s *scope) Resolve(ref tmpl.Ref) (any, bool, error) {
 	p := ref.Parts
 	switch {
 	case p[0] == "inputs" && len(p) == 2:
 		v, ok := s.inputs[p[1]]
+		return v, ok, nil
+	case p[0] == spec.StateNamespace && len(p) == 2:
+		if s.unit != nil {
+			v, ok := s.unit.Get(p[1])
+			return v, ok, nil
+		}
+		v, ok := s.state[p[1]]
 		return v, ok, nil
 	case p[0] == "steps" && len(p) >= 3:
 		return s.stepValue(p)
