@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,6 +16,9 @@ import (
 // in flight has no entry: a unit that did not finish runs again.
 type Checkpoint struct {
 	Steps map[string]*StepCheckpoint `json:"steps"`
+	// State is the run's state as its last change left it, which a
+	// continued run picks up.
+	State map[string]any `json:"state,omitempty"`
 }
 
 type StepCheckpoint struct {
@@ -68,6 +73,7 @@ func unitKey(item int, hasItem bool) string {
 type checkpoints struct {
 	mu     sync.Mutex
 	steps  map[string]*StepCheckpoint
+	state  map[string]any
 	saver  CheckpointSaver
 	failed func(error)
 	err    error
@@ -100,7 +106,7 @@ func (c *Checkpoint) of(f *spec.File) *Checkpoint {
 	if c == nil {
 		return nil
 	}
-	out := &Checkpoint{Steps: map[string]*StepCheckpoint{}}
+	out := &Checkpoint{Steps: map[string]*StepCheckpoint{}, State: c.State}
 	for _, s := range f.Steps {
 		if sc, ok := c.Steps[s.Name]; ok {
 			out.Steps[s.Name] = sc
@@ -133,7 +139,7 @@ func (c *checkpoints) save() {
 	if c.saver == nil || c.err != nil {
 		return
 	}
-	cp := Checkpoint{Steps: make(map[string]*StepCheckpoint, len(c.steps))}
+	cp := Checkpoint{Steps: make(map[string]*StepCheckpoint, len(c.steps)), State: maps.Clone(c.state)}
 	for name, s := range c.steps {
 		copied := *s
 		copied.Items = maps.Clone(s.Items)
@@ -149,6 +155,24 @@ func (c *checkpoints) save() {
 		c.err = err
 		c.failed(fmt.Errorf("writing the checkpoint: %w", err))
 	}
+}
+
+// setState keeps the run's state, which every save from now on holds. It
+// saves at once when the state changed from what the checkpoint holds.
+func (c *checkpoints) setState(st map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	before := c.state
+	c.state = st
+	if len(st) > 0 && before != nil && !sameState(before, st) {
+		c.save()
+	}
+}
+
+func sameState(a, b map[string]any) bool {
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 
 // begin marks run loop of a step as in flight. Progress kept for that same

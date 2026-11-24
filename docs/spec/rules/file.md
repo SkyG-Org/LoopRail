@@ -144,19 +144,42 @@ Adding this to the end of the [base file](README.md#base-file) fails with `step.
 timeout = "1m"
 ```
 
-<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.5.0; this looprail supports up to 0.4.0, so upgrade looprail`:
+This file:
+
+```toml
+[metadata]
+spec_version = "0.1.0"
+name = "x"
+[state.passes]
+type = "int"
+description = "How many times the check ran."
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["true"]
+```
+
+It fails with:
+
+```
+state: needs spec_version 0.5.0; this file declares 0.1.0
+state.passes.type: needs spec_version 0.5.0; this file declares 0.1.0
+state.passes.description: needs spec_version 0.5.0; this file declares 0.1.0
+```
+
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.6.0; this looprail supports up to 0.5.0, so upgrade looprail`:
 
 ```toml
 [metadata]
 name = "x"
-spec_version = "0.5.0"
+spec_version = "0.6.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.4.0"`:
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.5.0"`:
 
 ```toml
 [metadata]
@@ -168,7 +191,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.4.0"`:
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.5.0"`:
 
 ```toml
 [metadata]

@@ -79,6 +79,9 @@ func ReadCheckpoint(dir string) (*Checkpoint, error) {
 	if c.Steps == nil {
 		c.Steps = map[string]*engine.StepCheckpoint{}
 	}
+	for k, v := range c.State {
+		c.State[k] = spec.Normalize(v)
+	}
 	for _, s := range c.Steps {
 		for k, v := range s.Outputs {
 			s.Outputs[k] = spec.Normalize(v)
