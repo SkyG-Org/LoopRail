@@ -5,7 +5,7 @@
 Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.
 
 - **Needs:** `kind`, `description` and `url`.
-- **May set:** `method`, `headers` and `body`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `method`, `headers`, `body`, `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** `body` (a string) and `status_code` (an int), besides those it declares.
@@ -19,6 +19,7 @@ An api step sends one HTTP request. It needs no agent, so a scheduled looprail c
 - **Body.** A string is sent as written. A table, or any other value, is sent as JSON.
 - **Templates in `body`.** Each string is a template. A string that is one reference alone keeps the value's type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
 - **Failure.** A status outside 2xx fails the step. The error holds the start of the answer.
+- **Timeout and retries.** `timeout` caps the request, and `retries` sends it again when it fails: see [Timeouts and retries](../failure.md#timeouts-and-retries).
 - **Outputs.** `status_code`, an int, and `body`, the answer as text. Declared outputs are picked by name from the answer's JSON object, and its other fields are left out.
 - **Log.** The request, as `<METHOD> <url>`, and its status are `call` and `result` records in the step run's log. The body of the answer is kept, as an `output` record, only when the status is outside 2xx, and the failure names the log's folder.
 

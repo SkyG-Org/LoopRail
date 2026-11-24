@@ -131,3 +131,35 @@ func TestLRP0025ExamplesLoad(t *testing.T) {
 		t.Errorf("failures %v, want the two invalid examples", got)
 	}
 }
+
+// LRP-0026's examples load under a [metadata] of 0.4.0, with the steps they
+// name added, and each bad step fails as its comment says.
+func TestLRP0026ExamplesLoad(t *testing.T) {
+	files := lrpFiles(t, 26)
+	if len(files) != 3 {
+		t.Fatalf("LRP-0026 has %d TOML examples, want the build, the call and the bad steps", len(files))
+	}
+	const top = "\n[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n"
+	const code = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Codes.\"\nrun = [\"true\"]\n\n[step.code.outputs]\nsummary = { type = \"string\", description = \"What changed.\" }\n"
+	build := strings.Replace(files[0], "[[step.lint]]\n", "[[step.lint]]\nneeds = [\"code\"]\n", 1)
+	notify := strings.Replace(files[1], "[[step.notify]]\n", "[[step.notify]]\nneeds = [\"code\"]\n", 1)
+	bad := strings.Split(files[2], "\n[[step.")
+	if len(bad) != 3 {
+		t.Fatalf("the bad example has %d steps, want 3", len(bad))
+	}
+	const coder = "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\n"
+	got, err := checkExamples([]example{
+		{Name: "build", TOML: top + code + "\n" + build},
+		{Name: "notify", TOML: top + code + "\n" + notify},
+		{Name: "too old", TOML: strings.Replace(top, "0.4.0", "0.3.0", 1) + code + "\n" + build, Rule: "spec-since", Err: "step.lint.timeout: needs spec_version 0.4.0; this file declares 0.3.0"},
+		{Name: "bad timeout", TOML: top + "\n" + bad[0], Rule: "timeout", Err: `step.bad-timeout.timeout: "0s" is not a duration above zero`},
+		{Name: "bad retries", TOML: top + "\n[[step." + bad[1] + coder, Files: map[string]string{"briefs/fix.md": "Fix the build.\n"}, Rule: "kind-has-no", Err: "step.bad-retries.retries: an agent step has no retries"},
+		{Name: "bad delay", TOML: top + "\n[[step." + bad[2], Rule: "retry-delay-alone", Err: "step.bad-delay.retry_delay: there is no retry to pause before"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 4 {
+		t.Errorf("failures %v, want the four invalid examples", got)
+	}
+}

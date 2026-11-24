@@ -5,7 +5,7 @@
 Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. Another code rejects it.
 
 - **Needs:** `kind`, `description`, `run` and `accept_exit`.
-- **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** none.
@@ -17,7 +17,7 @@ A shell-gate accepts or rejects by its commands' exit codes.
 
 - It runs its commands as a [`shell`](shell.md) step does.
 - It sets `{{ steps.<name>.accepted }}`.
-- A gate that rejects fails like any step.
+- A gate that rejects fails like any step, once its [`retries`](../failure.md#timeouts-and-retries) run out.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
 
 <a id="example-empty-accept-exit"></a>**An empty list is rejected where the step could never work with one.** (`empty-accept-exit`) Fails to load, breaking [`accept-exit-empty`](../rules/steps.md#accept-exit-empty):
