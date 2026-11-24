@@ -305,3 +305,12 @@ func TestWaitingListsEachOpenQuestion(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitingSaysAStoppedInvestigationWasStopped(t *testing.T) {
+	var b bytes.Buffer
+	Waiting(&b, "run", []Question{{ID: "1-1", Step: "ci", Ask: "ci failed.", Choices: []string{"retry", "stop"}, Failure: &engine.Failure{Error: "exited 1",
+		Operator: &engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}}}})
+	if got := b.String(); !strings.Contains(got, "    the operator was stopped before it answered: answer as with no operator\n") || strings.Contains(got, "what happened") || strings.Contains(got, "response") {
+		t.Errorf("the stopped investigation shows as:\n%s", got)
+	}
+}

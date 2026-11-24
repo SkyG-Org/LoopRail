@@ -67,19 +67,20 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 
 | On the `--web` page | What it is |
 | -------------------- | ---------- |
-| Questions | At the top of both views: the inputs form, a step's question, and whether to continue from a checkpoint. |
+| Questions | At the top of both views: the inputs form, the other questions of a step, and whether to continue from a checkpoint. A failure is not there: it goes to the failure bar. |
 | Line | The opening view: each stop's state, the stop the run is at, its runs, and a [`for_each`](glossary.md#for_each) step's rows, as [Line, live](cli.md#render) says. |
 | Trail | A panel beside the Line with the run's log records grouped by step run, each group under a header, nested as the Line nests. A quiet group folds and a running, asking or failed one stays open, by the Line's own rules. A `for_each` folds its quiet items into one line, and a send-back is a divider before the next run. It follows the run live until you scroll up, and a pill counts what is new. A jump bar reaches each failure and send-back, and a crumb scopes it to a node. Clicking a row or a header opens its node on the Line. Its search looks through every record of the run, not only those the page holds, within the scope, and says which hit of how many it shows. A **flat** toggle shows the plain chronological table instead, with the time, type, step.kind, step.name, step.id, inputs and text, all seven at 640 px or wider. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet. |
 | Trail keys | On the Line, outside a field: `/` searches, `Enter` confirms, `n` and `N` walk the hits, and `Esc` clears the search, then the selection. `j` and `k` move the selection, `gg` and `G` go to the top and the bottom, and `G` follows the run again. `o` or `Enter` opens the selected row's node, `[` and `]` move between groups, `za` folds or opens one, and `t` collapses or opens the panel. A desktop lists them at the panel's foot. |
 | Setup | The agents, decision models and [limits](glossary.md#limits) the run uses, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](cli.md#render) says. |
 | Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. |
-| Failure modal | The error, the `summary`, and a button per choice. |
+| Failure bar | A row for each open failure: its step, its error on one line, the operator's state and Open, or Show on `status --web`. It opens the failure modal on its own for a failure the page has not seen, unless another modal is open. |
+| Failure modal | Opened by a row of the failure bar. It shows the whole error and tabs for the output (with numbered lines), the session error, the agent's last reply and the explanation, the log path, the operator's column, and a decision bar at the bottom. See [When a step fails](#answering-a-failure). |
 | Theme | The light and dark switch, as on `render`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
 | Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. Everything the operator wrote is marked `operator`. |
 | Ask Operator | A third button beside Line and Setup, for a run with an operator. A dot pulses on it while the operator takes a turn, and it says what the turn is for, such as "investigating build" (only the dot on a phone). Its view shows, top to bottom: the operator's state and its note on the run; Now, the turn it takes with its live trail of thoughts, messages and tool calls, or that it is idle; Queued, the turns waiting behind it; the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes; Past questions, newest first; and History, its other turns. Each finished turn opens to what it gave, with its transcript folded under "How the operator got there". The ask box shows nowhere else. |
-| Stop | A `✕ stop` on each turn the operator takes or has queued ends that turn, or drops it, without waiting for its budget. The operator goes on with its next turn. A stopped question shows `stopped`, and a stopped investigation leaves its failure answerable as with no operator. |
-| Operator's response | While the operator investigates a failure, or has it queued, its card and modal show one line above the choices: what the operator does now, in plain words, how long it has gone, `watch`, which opens Ask Operator, and `✕ stop`. Hovering, focusing or tapping it shows its last 5 trail lines. The response then takes its place, under a failure question, once the operator investigated: what happened, the likely cause, the recommended answer, marked on its button, a [fix step](glossary.md#fix-step), the access it did not have and what else would help. The fix's command or brief is in a field you can edit, and Fix posts the answer `fix`, with the field's text as its text when you edited it. |
+| Stop | A `✕ stop` on each turn the operator takes, is starting or has queued ends that turn, or drops it, without waiting for its budget. Stop investigating in the failure modal does the same for an investigation. Once the run ended, the page's `✕ stop` aborts its own ask or Self-reflect request. The operator goes on with its next turn. A stopped question shows `stopped`, and a stopped investigation leaves its failure answerable as with no operator. |
+| Operator's response | While the operator investigates a failure, a chip on the failure's row of the failure bar shows what it does now and its time, or queued, or starting. The failure modal's operator column shows what it does now, its steps so far live, its time, Watch it work and Stop investigating. The response goes in that column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. The decision bar marks the recommended choice ★, and the row's chip names it. The fix is Run fix-`<n>`, with an editable field and Undo my edit; it posts `fix`, with the field's text when you edited it. See [a failure from question to fix to retry](operator.md#a-failure-from-question-to-fix-to-retry). |
 
 How the controls differ from Ctrl-C:
 
@@ -117,14 +118,18 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 | Answer     | Send                                                    | In the terminal or on the page |
 | ---------- | ------------------------------------------------------- | ------------------------------ |
-| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry Step. They send no text. |
-| `skip`     | `{"action": "skip"}`                                    | Its button.                    |
-| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Its button.                    |
-| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. |
-| `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. |
+| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry `<step>`, or R on the page. They send no text. |
+| `skip`     | `{"action": "skip"}`                                    | Skip, or S on the page.        |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run.                  |
+| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. Feedback…, or B, on the page. |
+| `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. Ask the agent…, or A, on the page. |
 | `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
 
-- The page's buttons each post `{"id", "action"}`.
+- On the page (`--web`), each open failure is a row of the failure bar at the top: its step, its error on one line, the operator's state and Open. A failure the page has not seen opens the failure modal on its own, unless another modal is open. Answer later closes it, and the failure stays in the bar.
+- The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
+- Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
+- The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal. With several failures open, the modal has a tab for each, and answering one shows the next.
+- The page's buttons each post `{"id", "action"}`. `status --web` shows a failure in the same modal with no decision bar, because it is answered where the run was started.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.

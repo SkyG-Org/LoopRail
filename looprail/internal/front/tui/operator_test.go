@@ -123,6 +123,9 @@ func TestAResponseThatFoundNoAnswerSaysWhatItLookedAt(t *testing.T) {
 	if OperatorLines(nil) != nil {
 		t.Error("no response has lines")
 	}
+	if got := OperatorLines(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}); !slices.Equal(got, []string{"The operator was stopped before it answered."}) {
+		t.Errorf("a stopped investigation shows as %q", got)
+	}
 }
 
 func TestARevisedQuestionKeepsWhatIsTyped(t *testing.T) {

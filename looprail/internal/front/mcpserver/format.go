@@ -424,9 +424,14 @@ func writeOperatorState(w io.Writer, op *supervisor.Operator) {
 
 // writeOperatorResponse writes the sections the run's operator attached to
 // a failure question, above its choices. It recommends; a person decides.
+// An investigation a person stopped says only that.
 func writeOperatorResponse(w io.Writer, runID string, req supervisor.Request) {
 	op := req.Failure.Operator
 	if op == nil {
+		return
+	}
+	if op.Verdict == engine.VerdictStopped {
+		fmt.Fprintln(w, "  A person stopped the operator's investigation before it answered: answer as with no operator.")
 		return
 	}
 	verdict := "responded"

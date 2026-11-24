@@ -1,16 +1,16 @@
 // v2-live-opwork.js feeds the live V2 page of ship.toml a faked run whose
 // operator works, and checks what the page shows of it: no Ask Operator
 // button for a run without one; a snapshot taken mid-turn that brings the
-// trail so far; the one-line status on a failure's card and modal while
-// the operator investigates it, with what it does in plain words, watch,
-// stop and its last lines; the Ask Operator view's Now with the trail, a
-// tool line that ends in place, and Queued with its own Stop; the swap of
-// the status line for the response, with How the operator got there
-// under it; and a stopped investigation, which leaves the choices as they
-// are without an operator.
+// trail so far; the failure bar's chip and the failure modal's operator
+// column while it investigates, with what it does now, its steps updating
+// live, its clock, Watch it work and Stop investigating; a turn that is
+// starting or queued, stoppable by its id; the Ask Operator view's Now with
+// the trail, a tool line that ends in place, and Queued with its own Stop;
+// the column's swap to the response once it came, with How the operator
+// got there folded under it; and a stopped investigation, which leaves the
+// choices as they are without an operator.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
- const card = id => $('[data-lrq-id="' + id + '"]', $('#requests'));
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
  const stops = [];
  const real = window.fetch;
@@ -23,12 +23,17 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
  const opmode = $('.modes .opmode');
+ const ov = $('.lrq-ov'), sheet = $('.lrq-sheet'), col = $('.lrq-opcol');
+ const row = id => $('.lrq-row[data-lrq-open="' + id + '"]');
+ const chip = id => $('.lrq-chip', row(id));
+ const labels = () => $$('.lrq-foot .lrq-btn').map(b => $(':scope > span:not(.lrq-star)', b).textContent);
 
  // A run with no operator has no Ask Operator button.
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship' }, steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'running' }], requests: [], limits: {} });
  check(!visible(opmode), 'the Ask Operator button shows for a run with no operator');
 
- // A page that opens mid-turn gets the trail so far.
+ // A page that opens mid-turn gets the trail so far, and the new failure's
+ // modal opens with the operator at work beside the evidence.
  const started = new Date(Date.now() - 42000).toISOString();
  const failure = operator => ({ id: 'f1', kind: 'question', step: 'code', path: 'code', ask: 'Step code failed.', choices: ['retry', 'skip', 'stop'],
   failure: { error: 'exit 137', operator } });
@@ -38,34 +43,45 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'snapshot', run, steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'failed' }], requests: [failure(undefined)], limits: {}, work: { current: turn } });
  check(visible(opmode) && $('.opdot', opmode).classList.contains('is-on') && $('.opdoing', opmode).textContent === 'investigating code',
   'the Ask Operator button shows ' + opmode.textContent);
+ check(!ov.hidden && visible(col) && !$('.lrq-main').classList.contains('is-solo'), 'the modal does not show the operator\'s column');
+ check($('.lrq-opstate', col).textContent.startsWith('Investigating') && /^4\ds$/.test($('.lrq-clock', col).textContent), 'the column says ' + $('.lrq-optop', col).textContent);
+ check($('.lrq-now', col).textContent === 'Looking at the log first.', 'the column says it does ' + $('.lrq-now', col).textContent);
+ check($$('.lrq-st', col).length === 1 && $('.lrq-st.is-thought .lrq-stt', col).textContent === 'Looking at the log first. Then the memory.', 'the steps are ' + $('.lrq-steps', col).textContent);
+ check(/answer below whenever you are ready/.test(col.textContent), 'the column does not say the person can answer at once');
+ check(innerWidth < 900 || col.getBoundingClientRect().left > $('.lrq-ev').getBoundingClientRect().left, 'the operator is not beside the evidence');
 
- // The failure's card shows one status line above its choices.
- const status = () => $('.lop-status', card('f1'));
- await until(() => status(), 'the status line on the card');
- check(status().nextElementSibling === $('.lrq-acts', card('f1')), 'the status line is not above the choices');
- check($('.op-mark', status()).textContent === 'operator' && $('.lop-now', status()).textContent === 'looking at the log first', 'the status line says ' + status().textContent);
- check(/^4\ds$/.test($('.lop-clock', status()).textContent), 'the status line\'s time is ' + $('.lop-clock', status()).textContent);
- check($('.lop-watch', status()).getAttribute('href') === opmode.getAttribute('href') && named(status(), '✕ stop'), 'the status line has no watch and stop');
- check($('.lop-pop', status()).textContent.includes('Looking at the log first'), 'the popover holds ' + $('.lop-pop', status()).textContent);
- const height = status().getBoundingClientRect().height;
-
- // A tool call shows as plain words, in the same line.
+ // A tool call shows as plain words, live, in the column and on the chip.
+ const first = $('.lrq-st', col);
  await send({ type: 'op_line', id: 't1', op_line: { n: 1, kind: 'tool', text: 'call: mcp__looprail-operator__log_read' } });
- check($('.lop-now', status()).textContent === 'reading the log of code', 'the tool call shows as ' + status().textContent);
- check(status().getBoundingClientRect().height === height, 'the status line changed height');
- check($$('.lop-pop .lv-l', status()).length === 2, 'the popover holds ' + $('.lop-pop', status()).textContent);
+ check($('.lrq-now', col).textContent === 'Reading the log of code' && $$('.lrq-st', col).length === 2 && $('.lrq-st', col) === first, 'the tool call shows as ' + $('.lrq-steps', col).textContent);
+ check($('.lrq-st.is-now .lrq-stt', col).textContent === 'Reading the log of code' && $('.lrq-st.is-now .lrq-stm', col).textContent === '…', 'the running call is not marked');
+ await send({ type: 'op_line', id: 't1', op_line: { n: 1, kind: 'tool', text: 'done: mcp__looprail-operator__log_read' } });
+ check($$('.lrq-st', col).length === 2 && $('.lrq-st.is-now .lrq-stm', col).textContent === '✓', 'the call did not end in place');
+ const watch = $('[data-lrq-watch]', col);
+ check(watch && watch.getAttribute('href') === opmode.getAttribute('href'), 'the column has no Watch it work');
 
- // The modal shows the status line too.
- click(named(card('f1'), 'Answer the failure'));
- await until(() => $('.lrq-sheet .lop-status'), 'the status line in the modal');
- check($('.lrq-sheet .lop-now').textContent === 'reading the log of code', 'the modal\'s status line says ' + $('.lrq-sheet .lop-status').textContent);
- click($('.lrq-sheet [data-lrq="dismiss"]'));
- await until(() => !visible($('.lrq-sheet')), 'the modal closed');
+ // Answer later leaves the failure in the bar with the operator's chip.
+ click($('.lrq-x', sheet));
+ check(ov.hidden && /^operator · reading the log of code/.test(chip('f1').textContent) && $('.lrq-spin', chip('f1')), 'the chip says ' + (chip('f1') && chip('f1').textContent));
 
- // Stop on the card posts the turn's id.
- click(named(status(), '✕ stop'));
+ // Stop investigating posts the turn's id.
+ click(row('f1'));
+ click(named(col, 'Stop investigating'));
  await until(() => stops.length === 1, 'the stop posted');
  check(stops[0].id === 't1', 'stop posted ' + JSON.stringify(stops[0]));
+
+ // A turn that left the queue but has not started shows as starting, and
+ // stops by its id; one queued behind another shows as queued.
+ await send({ type: 'op_work', work: { current: { id: 't9', kind: 'investigation', step: 'code', queued: started } } });
+ check($('.lrq-opstate', col).textContent === 'Starting to investigate' && chip('f1').textContent === 'operator · starting', 'the starting turn shows as ' + $('.lrq-optop', col).textContent);
+ click(named(col, 'Stop investigating'));
+ await until(() => stops.length === 2, 'the starting turn\'s stop posted');
+ check(stops[1].id === 't9', 'the starting turn\'s stop posted ' + JSON.stringify(stops[1]));
+ await send({ type: 'op_work', work: { current: { id: 't8', kind: 'note', step: 'review', queued: started, started }, queue: [{ id: 't9', kind: 'investigation', step: 'code', queued: started }] } });
+ check($('.lrq-opstate', col).textContent === 'Queued behind writing a note on review' && chip('f1').textContent === 'operator · queued', 'the queued turn shows as ' + $('.lrq-optop', col).textContent);
+ await send({ type: 'op_work', work: { current: turn } });
+ click(watch.isConnected ? watch : $('[data-lrq-watch]', col));
+ await until(() => ov.hidden, 'Watch it work to close the modal');
 
  // The Ask Operator view shows Now with the live trail, the tool line
  // ending in place, and Queued with its own Stop.
@@ -77,28 +93,30 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(scrolls && (innerWidth < 900 || view.getBoundingClientRect().bottom <= innerHeight + 1), 'the Ask Operator view cannot scroll: ' + getComputedStyle(view).overflowY + ', down to ' + view.getBoundingClientRect().bottom + ' of ' + innerHeight);
  check($('.lop-turn', view).textContent.includes('investigating code'), 'Now shows ' + $('.lop-nowbody', view).textContent);
  const feed = () => $('.lop-feed', view);
- check($('.lv-thought', feed()) && $('.lv-tool.lv-call', feed()), 'the trail shows ' + feed().innerHTML);
- await send({ type: 'op_line', id: 't1', op_line: { n: 2, kind: 'tool', text: 'done: mcp__looprail-operator__log_read' } });
+ check($('.lv-thought', feed()), 'the trail shows ' + feed().innerHTML);
+ await send({ type: 'op_line', id: 't1', op_line: { n: 2, kind: 'tool', text: 'call: mcp__looprail-operator__repo_read' } });
+ await send({ type: 'op_line', id: 't1', op_line: { n: 2, kind: 'tool', text: 'done: mcp__looprail-operator__repo_read' } });
  check($$('.lv-tool', feed()).length === 1 && $('.lv-tool.lv-done', feed()), 'the tool line did not end in place: ' + feed().innerHTML);
  await send({ type: 'op_work', work: { current: Object.assign({}, turn, { lines: undefined }), queue: [{ id: 't2', kind: 'note', step: 'review', queued: new Date().toISOString() }] } });
  check($$('.lv-l', feed()).length === 2, 'the trail lost its lines when the queue changed');
  const queued = $('.lop-queue', view);
  check(visible(queued) && queued.textContent.includes('writing a note on review'), 'Queued shows ' + queued.textContent);
  click(named(queued, '✕ stop'));
- await until(() => stops.length === 2, 'the queued stop posted');
- check(stops[1].id === 't2', 'the queued stop posted ' + JSON.stringify(stops[1]));
+ await until(() => stops.length === 3, 'the queued stop posted');
+ check(stops[2].id === 't2', 'the queued stop posted ' + JSON.stringify(stops[2]));
 
- // The response swaps for the status line, with how it got there folded.
+ // The response takes the column's place, with how it got there folded.
  location.hash = '#' + opmode.getAttribute('href').slice(1).replace(/~operator$/, '~line');
  await until(() => document.body.dataset.rail === 'on', 'the Line view again');
+ click(row('f1'));
  const response = { verdict: 'answer', what_happened: 'The build ran out of memory.', likely_cause: 'a leak', confidence: 'medium', recommended: { choice: 'retry' } };
- await send({ type: 'op_turn', turn: Object.assign({}, turn, { id: '', lines: undefined, ended: new Date().toISOString(), outcome: 'done', verdict: 'answer', result: 'The build ran out of memory.' }) });
+ await send({ type: 'op_turn', turn: Object.assign({}, turn, { id: '', lines: undefined, ended: new Date(Date.parse(started) + 14000).toISOString(), outcome: 'done', verdict: 'answer', result: 'The build ran out of memory.' }) });
  await send({ type: 'op_work', work: {} });
  await send({ type: 'request', request: failure(response) });
- check(!status(), 'the status line stays once the response came');
- const op = $('.lrq-op', card('f1'));
- check(visible(op) && op.textContent.includes('ran out of memory'), 'the response does not show');
- const how = /** @type {HTMLDetailsElement} */ ($('.lop-how', op));
+ check(!$('.lrq-steps', col) && $('.lrq-diag', col).textContent === 'The build ran out of memory.', 'the response does not show: ' + col.textContent);
+ check($('.lrq-opstate', col).textContent === 'Looked into it in 14s', 'the column says ' + $('.lrq-opstate', col).textContent);
+ check(/^★ ?operator recommends Retry code$/.test(chip('f1').textContent), 'the chip says ' + chip('f1').textContent);
+ const how = /** @type {HTMLDetailsElement} */ ($('.lop-how', col));
  check(how && !how.open && $('summary', how).textContent === 'How the operator got there', 'the response has no closed fold of how it got there');
  how.open = true;
  await until(() => $('.lop-howbody', how).textContent.includes('The build ran out of memory.'), 'the transcript under the response');
@@ -106,8 +124,11 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A stopped investigation leaves the choices as they are, saying so.
  await send({ type: 'request', request: Object.assign(failure({ verdict: 'stopped', what_happened: 'A person stopped the operator before it answered.' }), { id: 'f2', step: 'review', path: 'review' }) });
- check($('.lrq-opstopped', card('f2')).textContent.includes('stopped by you') && !$('.lrq-op', card('f2')), 'the stopped investigation shows as ' + card('f2').textContent);
- check(!$('.is-recommended', card('f2')) && ['Retry Step', 'Skip', 'Stop'].every(w => named(card('f2'), w)), 'the stopped investigation changed the choices');
+ check(chip('f2').textContent === 'operator stopped', 'the stopped chip says ' + chip('f2').textContent);
+ click($('.lrq-tab[data-value="f2"]', sheet));
+ check($('#lrq-title').textContent === 'review failed' && $('.lrq-opstate', col).textContent === 'You stopped it', 'the stopped investigation shows as ' + col.textContent);
+ check(!$('.lrq-star', $('.lrq-foot')) && labels().join() === 'Retry review,Skip,Stop the run', 'the stopped investigation changed the choices: ' + labels());
+ click($('.lrq-x', sheet));
 
  // History lists the investigation with how it ended.
  location.hash = opmode.getAttribute('href');

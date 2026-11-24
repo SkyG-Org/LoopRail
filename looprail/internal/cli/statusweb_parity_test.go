@@ -442,9 +442,9 @@ func TestStatusWebPageDrawsTheRun(t *testing.T) {
 
 // TestStatusWebPageDrawsAFailure loads the V2 page status --web serves
 // for a run that stops on a failed step, and checks with
-// testdata/v2-status-failure.js that its card shows the failure whole, with
-// no way to answer it, and that the step's button shows the card instead of
-// opening the failure modal.
+// testdata/v2-status-failure.js that the failure shows in the failure bar
+// and, from its row and from the step's button, in the failure modal
+// whole and read-only, with no way to answer it.
 func TestStatusWebPageDrawsAFailure(t *testing.T) {
 	browser := chromium(t)
 	dir := filepath.Join(t.TempDir(), "run")
