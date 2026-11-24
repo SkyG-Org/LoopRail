@@ -12,7 +12,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
@@ -41,7 +40,7 @@ func TestRunOutcome(t *testing.T) {
 	ran := []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Failed}}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	t.Setenv(supervisor.EnvKillAfter, "1h")
+	t.Setenv(EnvKillAfter, "1h")
 	r, w := io.Pipe()
 	gone, answers, stop := Supervised(context.Background(), r, io.Discard, func() {})
 	defer stop()
