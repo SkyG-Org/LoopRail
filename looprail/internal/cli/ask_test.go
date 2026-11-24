@@ -310,7 +310,7 @@ run = ["exit 1"]
 	if answer := filepath.Join(dir, operator.Dir, "answers", "1.md"); readText(t, answer) != out || !strings.Contains(errOut, answer) {
 		t.Errorf("printed %q, stderr %s", out, errOut)
 	}
-	replies := replyLines(t, dir, "cli")
+	replies := repliesOf(t, dir, "cli")
 	if len(replies) != 1 || replies[0]["operator"] != "ask" || replies[0]["question"] != "Why?" || replies[0]["id"] == nil {
 		t.Errorf("the replies of ask: %v", replies)
 	}
