@@ -9,314 +9,381 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
 
-const (
-	watchPoll = time.Second
-	// watchRecords is how many of the run's last log records a live screen
-	// shows.
-	watchRecords = 10
-	// recordText caps the text of a record's line.
-	recordText = 160
-)
+// watchRecords is how many of the run's last log records a live screen
+// shows.
+const watchRecords = 10
 
-// watcher follows a run folder until the run ends. live redraws a screen
-// in place, with the run's last log records under the steps; otherwise it
-// prints a line per step status change.
+// watcher is the front end of status --watch: it attaches to the run in a
+// run folder and follows its events until the run ends. live redraws a
+// screen in place from the model, with the run's last log records, which
+// the content reader follows, under the steps; otherwise it prints a line
+// per change.
 type watcher struct {
 	dir  string
 	out  io.Writer
 	live bool
+	// poll is not read: the run's events and records wake the watcher.
+	// statusWith still sets it.
 	poll time.Duration
 
-	follower *logs.Follower
-	recent   []logs.Record
+	adapter *attach.Adapter
+	reader  *content.Reader
+	// follow ends the follow of the records, and followed waits for it.
+	follow   context.Context
+	followed sync.WaitGroup
+
+	// The fields below are read and written under the adapter's lock.
+	//
+	// begun says the watcher printed the line it begins with, or drew a
+	// screen. seen is the last state printed of each step, and of what a
+	// key no step name can be names; asked the questions and responses
+	// printed.
+	begun  bool
+	seen   map[string]string
+	asked  map[string]bool
+	recent []string
 }
 
 func (w *watcher) run(ctx context.Context) int {
-	var seen map[string]string
-	asked := map[string]bool{}
-	var st rundir.State
-	for {
-		next, err := rundir.Read(w.dir)
-		switch {
-		case err == nil:
-			st = next
-		case seen == nil:
-			fmt.Fprintf(w.out, "looprail: %v\n", err)
-			return 2
-		}
-		act, _ := rundir.ReadActivity(w.dir)
-		dead := st.Exit == nil && rundir.Dead(w.dir, st)
-		if dead {
-			// The run may have finished between the read and the lock check.
-			if again, err := rundir.Read(w.dir); err == nil && again.Exit != nil {
-				st, dead = again, false
-			}
-		}
-		if w.live {
-			w.keep()
-			w.draw(st, act)
-		} else {
-			seen = w.changes(st, act, seen, asked)
-		}
-		if seen == nil {
-			seen = map[string]string{}
-		}
-		switch {
-		case st.Exit != nil:
-			return w.finish(st)
-		case dead:
-			return w.dead(st)
-		}
-		select {
-		case <-ctx.Done():
-			fmt.Fprintln(w.out, "looprail: stopped watching; the run goes on")
-			return 130
-		case <-time.After(w.poll):
-		}
-	}
+	w.seen, w.asked = map[string]string{}, map[string]bool{}
+	w.adapter = attach.Adapt(w)
+	follow, stop := context.WithCancel(ctx)
+	w.follow = follow
+	err := attach.Attach(ctx, w.dir, w.adapter)
+	stop()
+	w.followed.Wait()
+	code := 0
+	w.adapter.Read(func(run *model.Run) { code = w.end(ctx, run, err) })
+	return code
 }
 
-func (w *watcher) changes(st rundir.State, act rundir.Activity, seen map[string]string, asked map[string]bool) map[string]string {
-	if seen == nil {
-		fmt.Fprintf(w.out, "watching %s in %s\n", st.Looprail, w.dir)
-		seen = map[string]string{}
+func (w *watcher) Mode() string { return "watch" }
+
+// Attached starts the follow of the run's records on a live screen.
+func (w *watcher) Attached(_ func([]byte) error, reader *content.Reader) {
+	w.reader = reader
+	if !w.live {
+		return
 	}
-	now := time.Now()
-	for _, s := range st.Steps {
-		was, ok := seen[s.Name]
-		if !ok {
-			was = engine.Pending
+	last, more, err := reader.FollowRun(w.follow, watchRecords)
+	if err != nil {
+		return
+	}
+	for _, r := range last {
+		w.recent = append(w.recent, term.RecordLine(r))
+	}
+	w.followed.Add(1)
+	go func() {
+		defer w.followed.Done()
+		for r := range more {
+			batch := []string{term.RecordLine(r)}
+		drain:
+			for {
+				select {
+				case r, ok := <-more:
+					if !ok {
+						break drain
+					}
+					batch = append(batch, term.RecordLine(r))
+				default:
+					break drain
+				}
+			}
+			w.adapter.Read(func(run *model.Run) {
+				w.keep(batch)
+				if w.begun {
+					w.draw(run)
+				}
+			})
 		}
-		seen[s.Name] = s.Status
+	}()
+}
+
+// Changed prints or draws what an event changed.
+func (w *watcher) Changed(run *model.Run, _ model.Change) {
+	if w.live {
+		w.begun = true
+		w.draw(run)
+		return
+	}
+	w.changes(run)
+}
+
+// end is how the watch ends once the attach did: the run ended, the
+// person stopped watching, or the run's process died before it finished.
+func (w *watcher) end(ctx context.Context, run *model.Run, err error) int {
+	if w.live && w.begun && w.reader != nil {
+		// The follow may not have carried the last records yet.
+		if recs, err := w.reader.RunRecords(watchRecords); err == nil {
+			w.recent = nil
+			for _, r := range recs {
+				w.recent = append(w.recent, term.RecordLine(r))
+			}
+		}
+		w.draw(run)
+	}
+	switch {
+	case run.Exit != nil:
+		return w.finish(run)
+	case ctx.Err() != nil:
+		fmt.Fprintln(w.out, "looprail: stopped watching; the run goes on")
+		return 130
+	case err != nil:
+		fmt.Fprintf(w.out, "looprail: %v\n", err)
+		return 2
+	case run.State == "" && len(run.Steps) == 0:
+		fmt.Fprintf(w.out, "looprail: %s holds no run: it has neither events nor a record\n", w.dir)
+		return 2
+	}
+	return w.dead(run)
+}
+
+// begin prints the line the watch begins with once the design names the
+// looprail, or at once when must is set, before another line.
+func (w *watcher) begin(run *model.Run, must bool) {
+	if w.begun || run.Design == nil && !must {
+		return
+	}
+	w.begun = true
+	fmt.Fprintf(w.out, "watching %s in %s\n", looprailOf(run), w.dir)
+}
+
+// line prints one line of the watch, after the time.
+func (w *watcher) line(run *model.Run, format string, args ...any) {
+	w.begin(run, true)
+	fmt.Fprintf(w.out, "%s  %s\n", time.Now().Format(time.TimeOnly), fmt.Sprintf(format, args...))
+}
+
+func (w *watcher) changes(run *model.Run) {
+	w.begin(run, false)
+	now := time.Now()
+	for _, s := range run.Steps {
+		if strings.Contains(s.Name, "/") {
+			continue
+		}
+		was, ok := w.seen[s.Name]
+		if !ok {
+			was = model.Pending
+		}
+		w.seen[s.Name] = s.Status
 		if s.Status == was {
 			continue
 		}
-		line := fmt.Sprintf("%s  %s  %s", now.Format(time.TimeOnly), s.Name, s.Status)
 		if s.Finished != nil {
-			line += "  " + engine.Elapsed(s.Started, s.Finished, now)
+			w.line(run, "%s  %s  %s", s.Name, s.Status, term.Elapsed(s.Started, s.Finished, now))
+		} else {
+			w.line(run, "%s  %s", s.Name, s.Status)
 		}
-		fmt.Fprintln(w.out, line)
 	}
 	// The pause has a key no step name can be.
-	if was := seen["\x00pause"]; st.Exit == nil && st.Pause != was {
-		seen["\x00pause"] = st.Pause
-		fmt.Fprintf(w.out, "%s  the run is %s\n", now.Format(time.TimeOnly), cmp.Or(st.Pause, "resumed"))
+	if was := w.seen["\x00pause"]; run.Exit == nil && run.Pause != was {
+		w.seen["\x00pause"] = run.Pause
+		w.line(run, "the run is %s", cmp.Or(run.Pause, "resumed"))
 	}
-	for _, q := range openQuestions(st, act) {
+	for _, q := range waitingQuestions(run) {
 		key := questionLabel(q) + "\x00" + q.Ask
-		if !asked[key] {
-			asked[key] = true
-			fmt.Fprintf(w.out, "%s  %s asks: %s (answer it in the harness)\n", now.Format(time.TimeOnly), questionLabel(q), firstLine(q.Ask))
+		if !w.asked[key] {
+			w.asked[key] = true
+			w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), firstLine(q.Ask))
 		}
 		// The response comes with a revision of the question, under its id.
-		if r := responseOf(q); r != nil && !asked["\x00response\x00"+q.ID] {
-			asked["\x00response\x00"+q.ID] = true
-			fmt.Fprintf(w.out, "%s  %s  operator: %s\n", now.Format(time.TimeOnly), questionLabel(q), responseLine(r))
+		if r := responseOf(q); r != nil && !w.asked["\x00response\x00"+q.ID] {
+			w.asked["\x00response\x00"+q.ID] = true
+			w.line(run, "%s  operator: %s", questionLabel(q), term.ResponseLine(r))
 		}
 	}
-	w.operatorChanges(st, now, seen)
-	return seen
+	w.operatorChanges(run)
 }
 
 // operatorChanges prints a line for the run's title the operator set, one
 // for each new note of the operator, and one when it failed. Their keys in
 // seen start with a byte no step name can.
-func (w *watcher) operatorChanges(st rundir.State, now time.Time, seen map[string]string) {
-	op := st.Operator
-	if op == nil {
-		return
-	}
-	if op.Title != "" && seen["\x00title"] != op.Title {
-		seen["\x00title"] = op.Title
-		fmt.Fprintf(w.out, "%s  run  title: %s\n", now.Format(time.TimeOnly), op.Title)
+func (w *watcher) operatorChanges(run *model.Run) {
+	if run.Title != "" && w.seen["\x00title"] != run.Title {
+		w.seen["\x00title"] = run.Title
+		w.line(run, "run  title: %s", run.Title)
 	}
 	// The run's own note goes under the empty name, which sorts first.
-	notes := maps.Clone(op.Notes)
-	if notes == nil {
-		notes = map[string]string{}
+	notes := stepNotes(run)
+	if op := run.Operator; op != nil {
+		notes[""] = op.Note
 	}
-	notes[""] = op.Note
 	for _, step := range slices.Sorted(maps.Keys(notes)) {
 		note, key := notes[step], "\x00note\x00"+step
-		if note == "" || seen[key] == note {
+		if note == "" || w.seen[key] == note {
 			continue
 		}
-		seen[key] = note
-		fmt.Fprintf(w.out, "%s  %s  operator: %s\n", now.Format(time.TimeOnly), cmp.Or(step, "run"), note)
+		w.seen[key] = note
+		w.line(run, "%s  operator: %s", cmp.Or(step, "run"), note)
 	}
-	if op.State == rundir.OperatorFailed && seen["\x00operator"] != op.Error {
-		seen["\x00operator"] = op.Error
-		fmt.Fprintf(w.out, "%s  the operator failed: %s\n", now.Format(time.TimeOnly), op.Error)
+	if op := run.Operator; op != nil && op.State == model.OperatorFailed && w.seen["\x00operator"] != op.Error {
+		w.seen["\x00operator"] = op.Error
+		w.line(run, "the operator failed: %s", op.Error)
 	}
 }
 
-// responseOf is the operator's response to q, nil before it responded.
-func responseOf(q rundir.Question) *engine.OperatorResponse {
-	if q.Failure == nil {
-		return nil
+// stepNotes are the operator's latest note on each step, by its name.
+func stepNotes(run *model.Run) map[string]string {
+	notes := map[string]string{}
+	for _, s := range run.Steps {
+		if s.Note != "" {
+			notes[s.Name] = s.Note
+		}
 	}
-	return q.Failure.Operator
+	return notes
 }
 
-// responseLine is the operator's response on one line: what happened and
-// the answer it recommends, or that it found none, or that a person
-// stopped it.
-func responseLine(r *engine.OperatorResponse) string {
-	if r.Verdict == engine.VerdictStopped {
-		return "the operator was stopped before it answered"
-	}
-	var parts []string
-	if what := firstLine(strings.TrimSpace(r.WhatHappened)); what != "" {
-		parts = append(parts, what)
-	}
-	switch {
-	case r.Verdict == engine.VerdictGiveUp:
-		parts = append(parts, "it found no answer")
-	case r.Recommended != nil && r.Recommended.Choice != "":
-		parts = append(parts, "it recommends "+r.Recommended.Choice)
-	}
-	return strings.Join(parts, "; ")
-}
-
-// keep reads the records written since the last poll and keeps the last
-// watchRecords of them. A folder it could not read is read again at the
-// next poll.
-func (w *watcher) keep() {
-	if w.follower == nil {
-		w.follower = logs.NewFollower(w.dir)
-	}
-	recs, _ := w.follower.Read()
-	w.recent = append(w.recent, recs...)
+// keep adds the lines of records written since to the last watchRecords.
+func (w *watcher) keep(lines []string) {
+	w.recent = append(w.recent, lines...)
 	if n := len(w.recent); n > watchRecords {
 		w.recent = slices.Clone(w.recent[n-watchRecords:])
 	}
 }
 
-func (w *watcher) draw(st rundir.State, act rundir.Activity) {
+func (w *watcher) draw(run *model.Run) {
+	now := time.Now()
 	var b strings.Builder
 	b.WriteString("\x1b[H\x1b[J")
-	b.WriteString(watchHeader(w.dir, st, act, time.Now()))
+	b.WriteString(watchHeader(w.dir, run, now))
 	b.WriteString("\n\n")
-	var notes map[string]string
-	if op := st.Operator; op != nil {
-		notes = op.Notes
-	}
-	b.WriteString(term.TableNotes(st.Steps, notes, time.Now()))
-	if op := st.Operator; op != nil && op.Note != "" {
+	b.WriteString(term.TableNotes(term.StepsOf(run), stepNotes(run), now))
+	if op := run.Operator; op != nil && op.Note != "" {
 		fmt.Fprintf(&b, "  operator: %s\n", op.Note)
 	}
-	if op := st.Operator; op != nil && op.State == rundir.OperatorFailed {
+	if op := run.Operator; op != nil && op.State == model.OperatorFailed {
 		fmt.Fprintf(&b, "  ! the operator failed: %s\n", op.Error)
 	}
-	if qs := openQuestions(st, act); len(qs) > 0 {
+	if qs := waitingQuestions(run); len(qs) > 0 {
 		b.WriteString("\nWaiting for an answer (answer it in the harness):\n")
 		for _, q := range qs {
 			fmt.Fprintf(&b, "  %s: %s\n", questionLabel(q), q.Ask)
-			for _, l := range term.OperatorLines(responseOf(q)) {
+			for _, l := range term.ResponseLines(responseOf(q)) {
 				b.WriteString("    " + l + "\n")
 			}
 		}
 	}
 	if len(w.recent) > 0 {
 		b.WriteString("\nLast records:\n")
-		for _, r := range w.recent {
-			b.WriteString("  " + recordLine(r) + "\n")
+		for _, l := range w.recent {
+			b.WriteString("  " + l + "\n")
 		}
 	}
 	io.WriteString(w.out, b.String())
 }
 
-// recordLine is r on one line: its time, step, source and kind, and the
-// first line of its text.
-func recordLine(r logs.Record) string {
-	step := r.Step
-	if step == "" {
-		step = "-"
-	}
-	text := firstLine(strings.TrimSpace(r.Text))
-	if runes := []rune(text); len(runes) > recordText {
-		text = string(runes[:recordText]) + "…"
-	}
-	return fmt.Sprintf("%s  %s  %s %s  %s", r.At.Local().Format(time.TimeOnly), step, r.Source, r.Kind, text)
-}
-
-func (w *watcher) finish(st rundir.State) int {
+func (w *watcher) finish(run *model.Run) int {
 	if !w.live {
-		fmt.Fprintf(w.out, "\n%s\n\n%s", watchHeader(w.dir, st, rundir.Activity{}, time.Now()), term.Table(st.Steps, time.Now()))
+		fmt.Fprintf(w.out, "\n%s\n\n%s", watchHeader(w.dir, run, time.Now()), term.Table(term.StepsOf(run), time.Now()))
 	}
-	if *st.Exit == 0 {
+	if *run.Exit == 0 {
 		return 0
 	}
 	return 1
 }
 
-func (w *watcher) dead(st rundir.State) int {
+// dead says the run's process died before it finished, and how to
+// continue it from its checkpoint.
+func (w *watcher) dead(run *model.Run) int {
 	if !w.live {
-		fmt.Fprintf(w.out, "\n%s\n\n", term.Table(st.Steps, time.Now()))
+		fmt.Fprintf(w.out, "\n%s\n\n", term.Table(term.StepsOf(run), time.Now()))
 	}
 	cp, err := rundir.ReadCheckpoint(w.dir)
 	if err != nil {
 		fmt.Fprintln(w.out, "looprail: the run's process died before it finished, and it saved no checkpoint to continue from")
 		return 1
 	}
+	path := ""
+	if run.Design != nil {
+		path = run.Design.Path
+	}
 	fmt.Fprintf(w.out, "looprail: the run was interrupted: its process died before it finished. To continue it, run:\n  %s\n",
-		runner.ResumeCommand(runner.Folder{Dir: w.dir, Path: st.File, Static: cp.Inputs}))
+		runner.ResumeCommand(runner.Folder{Dir: w.dir, Path: path, Static: cp.Inputs}))
 	return 1
 }
 
-func watchHeader(dir string, st rundir.State, act rundir.Activity, now time.Time) string {
+func watchHeader(dir string, run *model.Run, now time.Time) string {
 	state := "running"
 	switch {
-	case st.Exit != nil && *st.Exit == 0:
+	case run.Exit != nil && *run.Exit == 0:
 		state = "passed"
-	case st.Exit != nil:
-		state = fmt.Sprintf("failed (exit %d)", *st.Exit)
-	case st.Pause != "":
-		state = st.Pause
-	case len(openQuestions(st, act)) > 0:
+	case run.Exit != nil:
+		state = fmt.Sprintf("failed (exit %d)", *run.Exit)
+	case run.Pause != "":
+		state = run.Pause
+	case len(waitingQuestions(run)) > 0:
 		state = "waiting for an answer"
 	}
-	line := fmt.Sprintf("%s  run %s  %s", st.Looprail, filepath.Base(dir), state)
-	if st.Exit == nil {
-		last := act.Last
-		if last.IsZero() {
-			last = st.Started
-		}
+	line := fmt.Sprintf("%s  run %s  %s", looprailOf(run), filepath.Base(dir), state)
+	if last := lastStepTime(run); run.Exit == nil && !last.IsZero() {
 		line += fmt.Sprintf("  last event %s ago", now.Sub(last).Round(time.Second))
 	}
-	if st.Changes != nil {
-		line += "  changes " + st.Changes.String()
+	if run.Changes != nil {
+		line += "  changes " + term.Changes(run.Changes)
 	}
 	return line
 }
 
-// openQuestions are the run's unanswered questions whose step still runs:
-// a step that stopped asking left its question unanswered.
-func openQuestions(st rundir.State, act rundir.Activity) []rundir.Question {
-	status := map[string]string{}
-	for _, s := range st.Steps {
-		status[s.Name] = s.Status
+// looprailOf is the name of the looprail the run runs, as its design has
+// it.
+func looprailOf(run *model.Run) string {
+	if run.Design == nil || run.Design.Looprail == "" {
+		return "the looprail"
 	}
-	var out []rundir.Question
-	for _, q := range act.Open {
-		if s, ok := status[q.Step]; ok && s != engine.Running {
+	return run.Design.Looprail
+}
+
+// lastStepTime is when a step of the run last started or finished, zero
+// before any did.
+func lastStepTime(run *model.Run) time.Time {
+	var last time.Time
+	for _, s := range run.Steps {
+		for _, t := range []*time.Time{s.Started, s.Finished} {
+			if t != nil && t.After(last) {
+				last = *t
+			}
+		}
+	}
+	return last
+}
+
+// waitingQuestions are the run's unanswered questions whose step still runs:
+// a step that stopped asking left its question unanswered.
+func waitingQuestions(run *model.Run) []*model.Request {
+	var out []*model.Request
+	for _, r := range run.Requests {
+		if r.Kind != model.KindQuestion {
 			continue
 		}
-		out = append(out, q)
+		if s := run.Step(r.Step); s != nil && s.Status != model.Running {
+			continue
+		}
+		out = append(out, r)
 	}
 	return out
 }
 
-func questionLabel(q rundir.Question) string {
+// responseOf is the operator's response to q, nil before it responded.
+func responseOf(q *model.Request) *events.OperatorResponse {
+	if q.Failure == nil {
+		return nil
+	}
+	return q.Failure.Operator
+}
+
+func questionLabel(q *model.Request) string {
 	if q.Item == nil {
 		return q.Step
 	}

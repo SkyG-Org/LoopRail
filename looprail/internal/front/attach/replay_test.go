@@ -135,6 +135,13 @@ func TestAttachReplaysARunFolderWithNoEvents(t *testing.T) {
 		t.Errorf("the last run event is %+v", last)
 	}
 
+	if !slices.ContainsFunc(got, func(l events.Line) bool {
+		d, ok := l.Value.(*events.Design)
+		return ok && d.Looprail == "demo" && len(d.Steps) == 2 && d.Steps[1].Step == "test" && d.Steps[1].Kind == "shell"
+	}) {
+		t.Errorf("no design of the record's looprail and steps: %v", names)
+	}
+
 	byStep := stepsOf(got)
 	if s := byStep["code"]; s == nil || s.Status != engine.Passed || s.Outputs["summary"] != "fixed" || s.Log != "logs/0001/code~1" || s.Note != "The coder read the fixture first." {
 		t.Errorf("the code step is %+v", s)
