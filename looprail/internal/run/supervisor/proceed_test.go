@@ -1,8 +1,6 @@
 package supervisor
 
 import (
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -11,7 +9,7 @@ import (
 // question no longer waits.
 func TestRunFollowsProceedAndClosed(t *testing.T) {
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
-	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}}
+	r.proc = &proc{pid: 1}
 	feed(t, r,
 		`{"event":"design","looprail":"x","path":"/wf.toml","steps":[]}`,
 		`{"event":"proceed","dir":"/r","why":"the looprail file changed since the checkpoint"}`,

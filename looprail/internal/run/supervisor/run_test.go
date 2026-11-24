@@ -1,27 +1,26 @@
 package supervisor
 
 import (
-	"encoding/json"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
 func feed(t *testing.T, r *run, lines ...string) {
 	t.Helper()
 	for _, line := range lines {
-		var ev event
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+		ev, err := events.Decode([]byte(line))
+		if err != nil {
 			t.Fatal(err)
 		}
-		r.handle(ev, []byte(line))
+		r.handle(ev.Value, []byte(line))
 	}
 }
 
 func TestRunFollowsEvents(t *testing.T) {
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
-	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}}
+	r.proc = &proc{pid: 1}
 	feed(t, r,
 		`{"event":"inputs","fields":[{"name":"who","type":"string"}]}`,
 		`{"event":"error","error":"bad input","field":"who","message":"is required"}`,

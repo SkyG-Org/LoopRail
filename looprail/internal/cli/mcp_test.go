@@ -21,6 +21,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -869,5 +870,87 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 	})
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Error("the run left no checkpoint")
+	}
+}
+
+// A run whose server was killed stops on its own, and the next server
+// lists it as interrupted, never starting it again.
+func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project, work := t.TempDir(), t.TempDir()
+	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
+	args := append(selfCommand(t), "mcp", "--dir", project)
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stderr = &lockedBuffer{}
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	sess, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: cmd, TerminateDuration: 20 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	res, err := sess.CallTool(context.Background(), &mcp.CallToolParams{Name: "start_looprail", Arguments: map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}}})
+	if err != nil || res.IsError {
+		t.Fatalf("start: %v %s", err, resultText(res, 0))
+	}
+	var st supervisor.Status
+	if err := json.Unmarshal([]byte(resultText(res, 1)), &st); err != nil {
+		t.Fatal(err)
+	}
+	waitFile(t, filepath.Join(work, "waiting"))
+	cmd.Process.Kill()
+	waitfor.WaitFor(t, "the run to stop after its server was killed", func() bool { return gone(st.PID) })
+
+	h := startMCP(t, project)
+	got := h.status(st.ID)
+	if got.State != supervisor.Interrupted || !got.Resumable || got.PID != 0 {
+		t.Fatalf("the next server found %+v", got)
+	}
+	if log := readLog(t, filepath.Join(work, "log")); log != "a\nb\n" {
+		t.Errorf("the run started again on its own: log %q", log)
+	}
+}
+
+// A second front end attached to a run the server started sees its
+// events, and the question it answers shows answered in the status.
+func TestMCPRunTakesTheAnswerOfAnotherFrontEnd(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n[[step.after]]\nkind = \"shell\"\ndescription = \"Runs after.\"\nneeds = [\"approve\"]\nrun = [\"sleep 30\"]\n")
+	h := startMCP(t, project)
+	st := h.start(map[string]any{"file": ".agents/looprails/ask.toml"})
+	st = h.waitState(st.ID, supervisor.NeedsInput)
+	if len(st.Pending) != 1 {
+		t.Fatalf("pending %+v", st.Pending)
+	}
+	q := st.Pending[0]
+
+	out := &lockedBuffer{}
+	front := attach.NewPassThrough(out, "web")
+	ctx, cancel := context.WithCancel(context.Background())
+	attached := make(chan struct{})
+	go func() {
+		defer close(attached)
+		attach.Attach(ctx, st.Dir, front)
+	}()
+	defer func() { cancel(); <-attached }()
+	waitfor.WaitFor(t, "the second front end to see the question", func() bool {
+		return strings.Contains(out.String(), `"event":"question"`)
+	})
+	if err := front.Reply(fmt.Appendf(nil, `{"id":"r-web","answer":%q,"text":"yes"}`, q.ID)); err != nil {
+		t.Fatal(err)
+	}
+	st = h.waitState(st.ID, supervisor.Running)
+	if len(st.Pending) != 0 {
+		t.Errorf("the answered question still waits: %+v", st.Pending)
+	}
+	waitfor.WaitFor(t, "the second front end to see the question closed", func() bool {
+		return strings.Contains(out.String(), `"reply":"r-web"`)
+	})
+	if steps := st.Steps; len(steps) == 0 || steps[0].Name != "approve" || steps[0].Status != "passed" {
+		t.Errorf("steps %+v", steps)
+	}
+	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, &st)
+	if st.State != supervisor.Cancelled {
+		t.Errorf("after the cancel: %+v", st)
 	}
 }
