@@ -232,7 +232,7 @@ func TestStatusWebControlsARunner(t *testing.T) {
 		t.Error("the killed run exited 0")
 	}
 	var got []any
-	for _, reply := range replyLines(t, dir, controlMode) {
+	for _, reply := range repliesOf(t, dir, controlMode) {
 		if reply["id"] == nil {
 			t.Errorf("a control reply with no id: %v", reply)
 		}
