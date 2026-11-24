@@ -129,6 +129,7 @@ operator/
   proposals/<n>.toml     a fix step it proposed
   scripts/               its analysis scripts, each run's input and result beside it
   turns/<n>/turn.json    what each of its turns was for and how it ended
+  turns/<n>/lines.jsonl  each turn's lines as they come, to follow it while it runs
   turns/<n>/             the transcript of each of its turns
 ```
 
@@ -136,6 +137,7 @@ operator/
 - `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, the run's `title`, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
 - `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died.
+- `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
 
 ## Checkpoints
 
