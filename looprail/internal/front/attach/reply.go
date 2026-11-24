@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
@@ -52,7 +53,7 @@ type awaiter struct {
 
 func (a *awaiter) Mode() string { return a.mode }
 
-func (a *awaiter) Attached(reply func([]byte) error) {
+func (a *awaiter) Attached(reply func([]byte) error, _ *content.Reader) {
 	if a.sendErr = reply(a.reply); a.sendErr != nil {
 		a.cancel()
 	}
