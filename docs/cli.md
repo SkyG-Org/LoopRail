@@ -239,7 +239,7 @@ The MCP server gives the same JSON as the resource `looprail://cli`, and as the 
 
 ## version
 
-`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.4.0)`.
+`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.5.0)`.
 
 - The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time.
 - A Nix build of a tree with uncommitted changes ends in `-dirty`.
