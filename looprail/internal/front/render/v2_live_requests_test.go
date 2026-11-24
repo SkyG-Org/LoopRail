@@ -19,7 +19,8 @@ func TestV2LiveRequestsAssets(t *testing.T) {
 }
 
 // The live V2 page answers the inputs form, a question, a checkpoint, a
-// proceed and a failed step, as testdata/v2-live-requests.js says.
+// proceed and failed steps through the failure bar and modal, as
+// testdata/v2-live-requests.js says.
 func TestV2LiveRequests(t *testing.T) {
 	liveScenario(t, "ship.toml", "v2-live-requests.js")
 }

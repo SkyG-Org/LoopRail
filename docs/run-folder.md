@@ -174,7 +174,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - `--watch`, `status` and `runs` show a paused run as `pausing` or `paused`.
 - `--web` reads the run folders and their `logs/` about once a second, without the run's lock. So the page shows every step change and every record, the records as its trail and as live lines of their steps, for a run that goes on or one that finished. Its search reads the older records from `logs/`.
 - `--web` shows what `run --web` shows for the run, with its limits as of the run's last change. It lacks only what `logs/` does not keep: the output of a command that passed, the text of a file an agent read or wrote, and when an item started, so an item is timed from when the page read its records.
-- `--web` shows a question where `run --web` does, marked to be answered where the run was started. A failure's card holds what the failure modal shows: its error, explanation, the end of its output and its log folder.
+- `--web` shows a question where `run --web` does, marked to be answered where the run was started. A failure is a row of the failure bar, and opens the failure modal read-only: its error, explanation, the end of its output and its log folder, with no decision bar.
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
 - Answer a question where the run was started, or with [`looprail answer`](cli.md#answer) while a `looprail run` process holds `run.lock`.
 - While a `looprail run` process holds `run.lock`, the `--web` page offers [the controls](running.md#in-a-browser) of `run --web`, for a run started in another terminal or through `looprail mcp` alike. They leave once the run is over or no process holds it.

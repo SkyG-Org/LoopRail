@@ -37,10 +37,13 @@
 //   control(action)       Posts { action } to control, as pause, resume or
 //                         kill, and resolves to { status, body }. It never
 //                         throws.
-//   ask(question)         Posts { question } to ask, and resolves to
+//   ask(question, signal) Posts { question } to ask, and resolves to
 //                         { status, body }, body.answer the operator's.
-//   reflect()             Posts to reflect, and resolves to { status, body },
-//                         body.reflection the operator's.
+//   reflect(signal)       Posts to reflect, and resolves to { status, body },
+//                         body.reflection the operator's. With signal, an
+//                         AbortSignal, aborting either cancels its turn on
+//                         the server and resolves to status 0 with
+//                         body.aborted set.
 //   note(step)            Gets the operator's whole note on step, the run's
 //                         for '', and resolves to { status, body }, with
 //                         body.note and body.issues. None of the three
@@ -449,23 +452,29 @@
     text.textContent = parts.length ? parts.join(' · ') : 'The run is starting.';
   }
 
-  // post sends body to url as JSON and resolves to { status, body }.
-  function post(url, body, what) {
+  // post sends body to url as JSON and resolves to { status, body }. With
+  // signal aborted it resolves to status 0 with body.aborted set.
+  function post(url, body, what, signal) {
+    var init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    if (signal) init.signal = signal;
     return Promise.resolve()
-      .then(function () { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); })
+      .then(function () { return fetch(url, init); })
       .then(function (res) {
         return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
       })
-      .catch(function (e) { return { status: 0, body: { error: 'Could not post the ' + what + ': ' + e } }; });
+      .catch(function (e) {
+        if (signal && signal.aborted) return { status: 0, body: { error: 'stopped by you', aborted: true } };
+        return { status: 0, body: { error: 'Could not post the ' + what + ': ' + e } };
+      });
   }
 
   function answer(id, body) { return post('answer', Object.assign({}, body, { id: id }), 'answer'); }
 
   function control(action) { return post('control', { action: action }, action); }
 
-  function ask(question) { return post('ask', { question: question }, 'question'); }
+  function ask(question, signal) { return post('ask', { question: question }, 'question', signal); }
 
-  function reflect() { return post('reflect', {}, 'Self-reflect'); }
+  function reflect(signal) { return post('reflect', {}, 'Self-reflect', signal); }
 
   function stop(id) { return post('stop', { id: id }, 'stop'); }
 

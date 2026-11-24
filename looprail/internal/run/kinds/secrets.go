@@ -27,6 +27,8 @@ import (
 type secrets struct {
 	values map[string]string
 	hide   *strings.Replacer
+	// longest is the length of the longest text hide replaces.
+	longest int
 }
 
 func lookupSecrets(names []string) (*secrets, error) {
@@ -61,6 +63,9 @@ func lookupSecrets(names []string) (*secrets, error) {
 	slices.SortFunc(forms, func(a, b form) int {
 		return cmp.Or(cmp.Compare(len(b.text), len(a.text)), strings.Compare(a.text, b.text))
 	})
+	if len(forms) > 0 {
+		s.longest = len(forms[0].text)
+	}
 	pairs := make([]string, 0, 2*len(forms))
 	for _, f := range forms {
 		pairs = append(pairs, f.text, "[env."+f.name+"]")

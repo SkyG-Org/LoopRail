@@ -1,26 +1,25 @@
 // live-requests.js lets the live V2 page answer the run. It fills
-// #requests with a card per open request, in the order they arrived: the
-// inputs form, a step's question, a checkpoint to continue from, or a run
-// to proceed with. A question that carries a failure or choices is a
-// failure: its card offers the choices, and Answer the failure opens the
-// failure modal, as does looprail-answer for its path; looprail-answer for
-// the path of any other request brings its card into view. A question
-// marked elsewhere, as status --web shows one, is drawn with no way to
-// answer it: it is answered where the run was started. Once the run's
-// operator investigated a failure, its card and modal show the operator's
-// response, marked as the operator's, with the recommended answer marked
-// on its choice, and a fix step's command or brief in a field a person may
-// edit: Fix posts the fix action, with the field's text when it was
-// edited. An investigation a person stopped shows only that it was
-// stopped. Every answer goes through looprailLive.answer, and clicks bind
-// by delegation on document.
+// #requests, in the order they arrived, with the failure bar, one slim row
+// per failed step that the run waits on (its step, its error on one line,
+// a chip for where the run's operator is with it, and Open), and a card per
+// other open request: the inputs form, a step's question, a checkpoint to
+// continue from, or a run to proceed with. A row opens the failure modal
+// of live-failure.js, which also opens on its own when a failure arrives
+// that the page has not seen and no modal is open; while failures are open
+// the tab's title starts with "(<n>) failed ·". looprail-answer for the path
+// of a failure opens its modal, and for the path of any other request
+// brings its card into view. A question marked elsewhere, as status --web
+// shows one, is drawn with no way to answer it, and its failure modal
+// shows read-only: it is answered where the run was started. Every answer
+// goes through looprailLive.answer, and clicks bind by delegation on
+// document.
 (function () {
   'use strict';
   var live = window.looprailLive;
   if (!live) return;
-  var cards = new Map(), seq = 0;
-  var box = null, heading = null, list = null;
-  var ov = null, sheet = null, failing = null, opener = null, inerted = [];
+  var cards = new Map(), rows = new Map(), seen = new Set(), seq = 0;
+  var box = null, bar = null, lead = null, rowList = null, heading = null, list = null;
+  var TITLED = /^\(\d+\) failed · /;
 
   function el(tag, cls, words) {
     var e = document.createElement(tag);
@@ -38,6 +37,8 @@
   }
 
   function nameOf(r) { return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : ''); }
+  function failing() { return window.looprailFailure; }
+  function opStatus() { return window.looprailOpStatus; }
 
   function cardOf(path) {
     if (!path) return null;
@@ -60,27 +61,6 @@
   function isFailure(r) { return r.kind === 'question' && (!!r.failure || Array.isArray(r.choices)); }
   function answerable(r) { return !r.elsewhere; }
 
-  function failureText(r) {
-    if (r.failure && typeof r.failure.error === 'string' && r.failure.error) return r.failure.error;
-    return r.ask || '';
-  }
-
-  // choicesOf is what a failure offers: each usable choice of the request,
-  // posted as its action, or Continue and Stop the run, posted as the text
-  // the question takes. A choice that is not a non-empty string is left out.
-  var choiceLabels = { retry: 'Retry Step', skip: 'Skip', stop: 'Stop', feedback: 'Feedback', ask: 'Ask', fix: 'Fix' };
-  function choicesOf(r) {
-    var offered = Array.isArray(r.choices) ? r.choices.filter(function (c) { return typeof c === 'string' && c !== ''; }) : [];
-    if (!offered.length) return [{ how: 'say', value: 'continue', label: 'Continue' }, { how: 'say', value: 'stop', label: 'Stop the run' }];
-    return offered.map(function (c) {
-      return { how: 'action', value: c, label: choiceLabels[c] || c.charAt(0).toUpperCase() + c.slice(1) };
-    });
-  }
-
-  // Feedback and Ask send the box's text to the agent that did the work;
-  // every other choice sends none.
-  function takesText(action) { return action === 'feedback' || action === 'ask'; }
-
   function textBox(label, holder) {
     var id = 'lrq-box-' + (++seq), lab = el('label', 'lrq-label', label), ta = el('textarea', 'lrq-box');
     ta.id = id;
@@ -90,110 +70,79 @@
     return ta;
   }
 
-  // responseOf is the operator's response to a failure, null before it
-  // investigated or with no operator.
-  function responseOf(r) { var o = r.failure && r.failure.operator; return o && typeof o === 'object' ? o : null; }
-  function recommended(r) { var o = responseOf(r); return o && o.recommended && o.recommended.choice || ''; }
-
-  function choiceButtons(r, acts, holder) {
-    var choices = choicesOf(r), best = recommended(r);
-    if (choices.some(function (c) { return c.how === 'action' && takesText(c.value); })) {
-      textBox('To the agent that did the work: Feedback runs the step again with it, Ask gets its reply here', holder);
-    }
-    choices.forEach(function (c, i) {
-      var b = button(c.label, i === 0 && !acts.children.length ? 'primary' : '', c.how, c.value);
-      if (best && c.how === 'action' && c.value === best) {
-        b.classList.add('is-recommended');
-        b.title = 'The operator recommends this answer';
-        b.append(el('span', 'lrq-rec', 'recommended'));
-      }
-      acts.append(b);
-    });
-  }
-
-  // fixText is what the operator's fix step runs: its commands, a line
-  // each, or its brief.
-  function fixText(fix) { return Array.isArray(fix.commands) && fix.commands.length ? fix.commands.join('\n') : String(fix.brief || ''); }
-
-  function bullets(items) {
-    var ul = el('ul', 'lrq-oplist');
-    items.forEach(function (t) { ul.append(el('li', '', t)); });
-    return ul;
-  }
-
-  // operatorPanel adds the operator's response to a failure to holder, its
-  // fix in a field when edit is set and as text otherwise.
-  function operatorPanel(holder, r, edit) {
-    var o = responseOf(r);
-    if (!o) return;
-    if (o.verdict === 'stopped') {
-      var quiet = el('p', 'lrq-opstopped');
-      quiet.append(el('span', 'op-mark', 'operator'), ' stopped by you');
-      holder.append(quiet);
-      return;
-    }
-    var p = el('section', 'lrq-op'), gave = o.verdict === 'give_up';
-    p.setAttribute('aria-label', 'The operator\'s response');
-    var by = el('p', 'lrq-opby');
-    by.append(el('span', 'op-mark', 'operator'), gave ? ' looked into it and found no answer' : ' looked into it');
-    p.append(by);
-    function part(title, text) { if (text) p.append(el('h4', '', title), el('p', 'lrq-optext', text)); }
-    function many(title, items) { if (Array.isArray(items) && items.length) p.append(el('h4', '', title), bullets(items.map(String))); }
-    part('What happened', o.what_happened);
-    part('Likely cause' + (o.confidence ? ', ' + o.confidence + ' confidence' : ''), o.likely_cause);
-    many('Looked at', o.looked_at);
-    many('Ruled out', o.ruled_out);
-    if (o.recommended && o.recommended.choice) {
-      var rec = el('p', 'lrq-optext lrq-oprec');
-      rec.append(el('strong', '', o.recommended.choice), o.recommended.text ? ': ' + o.recommended.text : '');
-      p.append(el('h4', '', 'Recommended answer'), rec);
-      if (o.recommended.evidence) p.append(el('p', 'lrq-meta', 'Evidence: ' + o.recommended.evidence));
-    }
-    if (o.fix) {
-      var what = o.fix.kind === 'agent' ? 'brief' : 'command';
-      p.append(el('h4', '', 'Fix step fix-' + o.fix.number + (o.fix.description ? ': ' + o.fix.description : '')));
-      if (edit && (r.choices || []).indexOf('fix') >= 0) {
-        var id = 'lrq-fix-' + (++seq), lab = el('label', 'lrq-label', 'Its ' + what + ', which Fix runs as a step of this run: edit it first if it needs to'), ta = el('textarea', 'lrq-fix');
-        ta.id = id;
-        lab.htmlFor = id;
-        ta.rows = Math.min(8, fixText(o.fix).split('\n').length + 1);
-        ta.value = ta.dataset.orig = fixText(o.fix);
-        ta.spellcheck = false;
-        p.append(lab, ta);
-      } else p.append(el('pre', 'lrq-pre', fixText(o.fix)));
-    }
-    var access = Array.isArray(o.access_missing) && o.access_missing.length ? o.access_missing.map(function (a) { return a.what + (a.why ? ': ' + a.why : ''); }) : ['none'];
-    many('Access it did not have', access);
-    many('What else would help', o.would_help);
-    holder.append(p);
-  }
-
   function message() {
     var p = el('p', 'lrq-msg');
     p.setAttribute('role', 'alert');
     return p;
   }
 
+  // The failure bar.
+
+  // drawRow fills a failure's row, again only when what it shows changed.
+  function drawRow(row, r) {
+    var f = failing(), s = opStatus(), w = s && s.working(r), sent = !!(f && f.sending(r.id));
+    var state = s ? s.state(r) : 'none', error = r.failure && typeof r.failure.error === 'string' && r.failure.error ? r.failure.error : r.ask || '';
+    var key = [r.id, nameOf(r), error, state, sent, r.elsewhere, w && w.t.started ? window.looprailOp.doing(w.t) : '', JSON.stringify(r.failure && r.failure.operator && r.failure.operator.recommended || null)].join('|');
+    if (row.dataset.sig === key) return;
+    row.dataset.sig = key;
+    row.classList.toggle('is-sending', sent);
+    var x = el('span', 'lrq-rowx', '✕'), t = el('span', 'lrq-rowt');
+    x.setAttribute('aria-hidden', 'true');
+    t.append(el('code', 'lrq-rowstep', nameOf(r)), ' failed');
+    var parts = [x, t, el('span', 'lrq-rowerr', error || 'The step left no error.')];
+    var c = s && f && s.chip(r, f.label);
+    if (c) parts.push(c);
+    parts.push(el('span', 'lrq-rowopen', sent ? 'Sending…' : r.elsewhere ? 'Show' : 'Open'));
+    row.replaceChildren.apply(row, parts);
+    row.setAttribute('aria-label', 'Step ' + nameOf(r) + ' failed: ' + error + (r.elsewhere ? '. Show it.' : '. Open it to answer.'));
+  }
+
+  function paintBar(fs) {
+    var ids = new Set();
+    fs.forEach(function (r) {
+      ids.add(r.id);
+      var row = rows.get(r.id);
+      if (!row) {
+        row = el('button', 'lrq-row');
+        row.type = 'button';
+        row.dataset.lrqOpen = r.id;
+        rows.set(r.id, row);
+      }
+      drawRow(row, r);
+    });
+    rows.forEach(function (row, id) { if (!ids.has(id)) { row.remove(); rows.delete(id); } });
+    var order = fs.map(function (r) { return rows.get(r.id); });
+    if (order.length !== rowList.children.length || order.some(function (e, i) { return rowList.children[i] !== e; })) rowList.replaceChildren.apply(rowList, order);
+    var elsewhere = fs.length && fs.every(function (r) { return r.elsewhere; });
+    lead.textContent = elsewhere ? (fs.length === 1 ? 'A step failed: it is answered where the run was started' : fs.length + ' steps failed: they are answered where the run was started')
+      : fs.length === 1 ? 'A step failed and the run waits for you' : fs.length + ' steps failed and the run waits for you';
+    bar.hidden = !fs.length;
+  }
+
+  // title starts the tab's title with how many failures are open.
+  function title() {
+    var n = box ? rows.size : 0, plain = document.title.replace(TITLED, ''), want = n ? '(' + n + ') failed · ' + plain : plain;
+    if (document.title !== want) document.title = want;
+  }
+
+  // otherModal is whether a modal other than the failure modal is open.
+  function otherModal() {
+    return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(function (e) { return !e.closest('.lrq-ov') && e.getClientRects().length > 0; });
+  }
+
+  // The cards.
+
   // fill draws a request's card, all but the inputs form's fields.
   function fill(c) {
     var r = c.r, e = c.el, acts = el('div', 'lrq-acts');
     e.replaceChildren();
-    e.className = 'lrq lrq-' + r.kind + (isFailure(r) ? ' is-failure' : '') + (answerable(r) ? '' : ' is-elsewhere');
+    e.className = 'lrq lrq-' + r.kind + (answerable(r) ? '' : ' is-elsewhere');
     if (!answerable(r)) {
-      if (isFailure(r)) {
-        e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
-        failureDetails(e, r.failure || {});
-        operatorPanel(e, r, false);
-      } else e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
+      e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
       return;
     }
-    if (isFailure(r)) {
-      e.append(stepLink(r, 'failed'), el('p', 'lrq-error', failureText(r) || 'The step left no error.'));
-      operatorPanel(e, r, true);
-      acts.append(button('Answer the failure', 'primary', 'open'));
-      choiceButtons(r, acts, e);
-    } else if (r.kind === 'question') {
+    if (r.kind === 'question') {
       e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       textBox('Your answer', e);
       acts.append(button('Send the answer', 'primary', 'submit'));
@@ -283,20 +232,12 @@
     if (focus && first) first.focus();
   }
 
-  function holders(c) {
-    var hs = [c.el];
-    if (failing && failing.id === c.r.id) hs.push(sheet);
-    return hs;
-  }
-
-  function say(c, words) { holders(c).forEach(function (h) { var m = h.querySelector('.lrq-msg'); if (m) m.textContent = words; }); }
+  function say(c, words) { var m = c.el.querySelector('.lrq-msg'); if (m) m.textContent = words; }
 
   function busy(c, on) {
     c.busy = on;
-    holders(c).forEach(function (h) {
-      if (on) h.setAttribute('aria-busy', 'true'); else h.removeAttribute('aria-busy');
-      h.querySelectorAll('button[data-lrq]:not([data-lrq="dismiss"]), button[type="submit"]').forEach(function (b) { b.disabled = on; });
-    });
+    if (on) c.el.setAttribute('aria-busy', 'true'); else c.el.removeAttribute('aria-busy');
+    c.el.querySelectorAll('button[data-lrq], button[type="submit"]').forEach(function (b) { b.disabled = on; });
   }
 
   // post sends an answer. The buttons stay disabled until the request
@@ -307,10 +248,7 @@
     say(c, '');
     live.answer(c.r.id, body).then(function (res) {
       if (cards.get(c.r.id) !== c) return;
-      if (res.status >= 200 && res.status < 300) {
-        if (failing && failing.id === c.r.id) closeFailure();
-        return;
-      }
+      if (res.status >= 200 && res.status < 300) return;
       busy(c, false);
       var b = res.body || {};
       if (c.r.kind === 'inputs' && Array.isArray(b.errors) && b.errors.length) { showErrors(c, b.errors, true); return; }
@@ -324,38 +262,24 @@
     return ta ? ta.value : '';
   }
 
-  function bodyOf(b, holder) {
-    var v = b.dataset.value;
-    switch (b.dataset.lrq) {
-      case 'action':
-        var body = { action: v }, t = textIn(holder), fix = /** @type {HTMLTextAreaElement} */ (holder.querySelector('textarea.lrq-fix'));
-        if (takesText(v) && t.trim()) body.text = t;
-        if (v === 'fix' && fix && fix.value !== fix.dataset.orig && fix.value.trim()) body.text = fix.value;
-        return body;
-      case 'say': return { text: v };
-      case 'continue': return { continue: v === 'true' };
-    }
-    return null;
-  }
-
   function submit(c) {
     if (c.r.kind === 'inputs') {
       var values = {};
       (c.fields || []).forEach(function (x) { values[x.f.name] = x.input.value; });
       post(c, { values: values }, c.el.querySelector('button[type="submit"]'));
-    } else if (c.r.kind === 'question' && !isFailure(c.r) && answerable(c.r)) {
+    } else if (c.r.kind === 'question' && answerable(c.r)) {
       post(c, { text: textIn(c.el) }, c.el.querySelector('button[type="submit"]'));
     }
   }
 
   function build(r) {
-    var tag = answerable(r) && (r.kind === 'inputs' || (r.kind === 'question' && !isFailure(r))) ? 'form' : 'article';
+    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question') ? 'form' : 'article';
     var c = { r: r, el: el(tag), busy: false, fields: null };
     c.el.dataset.lrqId = r.id;
     c.el.dataset.kind = r.kind;
     if (r.path) c.el.dataset.path = r.path;
     if (tag === 'form') c.el.noValidate = true;
-    c.el.setAttribute('aria-label', isFailure(r) ? 'Step ' + nameOf(r) + ' failed' : r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : 'The checkpoint');
+    c.el.setAttribute('aria-label', r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : 'The checkpoint');
     fill(c);
     if (r.kind === 'inputs' && r.errors) showErrors(c, r.errors, false);
     return c;
@@ -365,173 +289,52 @@
   // typed and shows the errors it carries; another card is drawn again and
   // keeps the text in its box.
   function update(c, r) {
-    var kindWas = c.r.kind, failureWas = isFailure(c.r), answerableWas = answerable(c.r);
+    var kindWas = c.r.kind, answerableWas = answerable(c.r);
     c.r = r;
     if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
-    if (r.kind !== kindWas || isFailure(r) !== failureWas || answerable(r) !== answerableWas) return true;
-    var text = textIn(c.el), fixed = fixIn(c.el);
+    if (r.kind !== kindWas || answerable(r) !== answerableWas) return true;
+    var text = textIn(c.el);
     fill(c);
     var ta = c.el.querySelector('textarea.lrq-box');
     if (ta) ta.value = text;
-    keepFix(c.el, fixed);
-    if (failing && failing.id === r.id) {
-      var said = textIn(sheet), mfixed = fixIn(sheet);
-      drawFailure(r);
-      var mta = sheet.querySelector('textarea.lrq-box');
-      if (mta) mta.value = said;
-      keepFix(sheet, mfixed);
-      if (!sheet.contains(document.activeElement) && focusables()[0]) focusables()[0].focus();
-    }
     return false;
-  }
-
-  // fixIn is the edit a person made to the fix field in holder, null when
-  // none; keepFix puts it back once the card is drawn again, unless the fix
-  // it edited changed.
-  function fixIn(holder) {
-    var f = /** @type {HTMLTextAreaElement} */ (holder.querySelector('textarea.lrq-fix'));
-    return f && f.value !== f.dataset.orig ? { orig: f.dataset.orig, value: f.value } : null;
-  }
-  function keepFix(holder, fixed) {
-    var f = /** @type {HTMLTextAreaElement} */ (holder.querySelector('textarea.lrq-fix'));
-    if (f && fixed && f.dataset.orig === fixed.orig) f.value = fixed.value;
   }
 
   function paint() {
     if (!box) return;
-    var open = live.requests(), ids = new Set();
-    open.forEach(function (r) {
+    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set();
+    others.forEach(function (r) {
       ids.add(r.id);
       var c = cards.get(r.id);
       if (c && c.r !== r && update(c, r)) { c.el.remove(); cards.delete(r.id); c = null; }
       if (!c) { c = build(r); cards.set(r.id, c); list.append(c.el); }
     });
     cards.forEach(function (c, id) { if (!ids.has(id)) { c.el.remove(); cards.delete(id); } });
-    if (failing && !ids.has(failing.id)) closeFailure();
-    var order = open.map(function (r) { return cards.get(r.id).el; });
+    var order = others.map(function (r) { return cards.get(r.id).el; });
     if (order.some(function (e, i) { return list.children[i] !== e; })) order.forEach(function (e) { list.append(e); });
-    heading.textContent = open.length === 1 ? 'The run asks' : 'The run asks ' + open.length + ' things';
+    heading.textContent = others.length === 1 ? 'The run asks' : 'The run asks ' + others.length + ' things';
+    heading.hidden = list.hidden = !others.length;
+    paintBar(fs);
     box.hidden = open.length === 0;
-  }
-
-  // The failure modal.
-
-  function failureAt(path, item) {
-    var found = live.requests().filter(function (r) { return r.path === path && isFailure(r) && answerable(r); });
-    if (item !== undefined && item !== null) {
-      var same = found.filter(function (r) { return r.item === item; });
-      if (same.length) return same[0];
-    }
-    return found[0] || null;
-  }
-
-  function section(body, title, text, cls) {
-    if (!text) return;
-    body.append(el('h3', '', title), el('pre', cls || 'lrq-pre', text));
-  }
-
-  // failureDetails adds what the failure f carries besides its error to
-  // body: the failure modal shows them, and so does the card of a failure
-  // answered elsewhere, which opens no modal.
-  function failureDetails(body, f) {
-    section(body, 'Explanation', typeof f.summary === 'string' && f.summary);
-    section(body, 'The agent replied', typeof f.reply === 'string' && f.reply);
-    section(body, 'The agent\'s session failed', typeof f.session_error === 'string' && f.session_error, 'lrq-pre lrq-err');
-    section(body, 'The end of its output', typeof f.output === 'string' && f.output);
-    if (typeof f.log === 'string' && f.log) { var lp = el('p', 'lrq-meta', 'The full log is in '); lp.append(el('code', '', f.log)); body.append(lp); }
-  }
-
-  function drawFailure(r) {
-    var v = live.step(r.step), f = r.failure || {};
-    var shut = el('button', 'btn lrq-x');
-    shut.type = 'button';
-    shut.dataset.lrq = 'dismiss';
-    shut.setAttribute('aria-label', 'Close without answering');
-    shut.innerHTML = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg>';
-    var title = el('h2', '', 'Step ' + nameOf(r) + ' failed');
-    title.id = 'lrq-title';
-    var head = el('div', 'lrq-mhead');
-    head.append(title, shut);
-    var body = el('div', 'lrq-mbody');
-    var meta = el('p', 'lrq-meta');
-    meta.append(stepLink(r, '').firstChild);
-    if (v) {
-      meta.append(' · ' + v.kind + ' · ' + live.says(v.status));
-      if (v.started) meta.append(' · ' + live.elapsed(v.started, v.finished));
-    }
-    body.append(meta, el('h3', '', 'Error'));
-    var err = el('pre', 'lrq-pre lrq-err', failureText(r) || 'The step left no error.');
-    err.id = 'lrq-error';
-    body.append(err);
-    failureDetails(body, f);
-    operatorPanel(body, r, true);
-    var acts = el('div', 'lrq-acts');
-    choiceButtons(r, acts, body);
-    body.append(acts, message());
-    sheet.dataset.lrqId = r.id;
-    sheet.replaceChildren(head, body);
-  }
-
-  function focusables() {
-    return Array.from(sheet.querySelectorAll('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-      .filter(function (e) { return e.getClientRects().length > 0; });
-  }
-
-  function openFailure(r, from) {
-    var c = cards.get(r.id);
-    if (!c || !ov) return false;
-    var wasOpen = !!failing;
-    failing = { id: r.id };
-    if (!wasOpen) opener = from && from !== document.body ? from : null;
-    drawFailure(r);
-    if (c.busy) busy(c, true);
-    if (!wasOpen) {
-      inerted = Array.from(document.body.children).filter(function (/** @type {HTMLElement} */ e) { return e !== ov && !e.inert; });
-      inerted.forEach(function (e) { e.inert = true; });
-      ov.hidden = false;
-      document.body.classList.add('lrq-open');
-    }
-    var first = sheet.querySelector('.lrq-acts .btn:not([disabled])') || focusables()[0];
-    if (first) first.focus();
-    return true;
-  }
-
-  function closeFailure() {
-    if (!failing) return;
-    var c = cards.get(failing.id);
-    failing = null;
-    ov.hidden = true;
-    sheet.replaceChildren();
-    document.body.classList.remove('lrq-open');
-    inerted.forEach(function (e) { e.inert = false; });
-    inerted = [];
-    var back = opener;
-    opener = null;
-    if (!back || !back.isConnected) back = c && c.el.querySelector('[data-lrq="open"]');
-    if (back && back.isConnected) back.focus();
-  }
-
-  function keyInModal(e) {
-    e.stopPropagation();
-    if (e.key === 'Escape') { e.preventDefault(); closeFailure(); return; }
-    if (e.key !== 'Tab') return;
-    var all = focusables();
-    if (!all.length) { e.preventDefault(); return; }
-    var first = all[0], last = all[all.length - 1], at = document.activeElement;
-    if (e.shiftKey && (at === first || !sheet.contains(at))) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && (at === last || !sheet.contains(at))) { e.preventDefault(); first.focus(); }
+    // A failure the page has not seen opens the modal, unless a modal is open.
+    var f = failing();
+    fs.forEach(function (r) {
+      if (seen.has(r.id) || r.elsewhere) return;
+      seen.add(r.id);
+      if (f && !f.openId() && !otherModal()) f.open(r.id, document.activeElement);
+    });
   }
 
   document.addEventListener('click', function (e) {
-    var b = /** @type {HTMLButtonElement} */ (e.target instanceof Element && e.target.closest('[data-lrq]'));
+    var t = e.target instanceof Element ? e.target : null;
+    var row = /** @type {HTMLElement} */ (t && t.closest('[data-lrq-open]'));
+    if (row) { e.preventDefault(); if (failing()) failing().open(row.dataset.lrqOpen, row); return; }
+    var b = /** @type {HTMLButtonElement} */ (t && t.closest('[data-lrq]'));
     if (!b) return;
-    if (b.dataset.lrq === 'dismiss') { e.preventDefault(); closeFailure(); return; }
     var holder = /** @type {HTMLElement} */ (b.closest('[data-lrq-id]')), c = holder && cards.get(holder.dataset.lrqId);
     if (!c || b.disabled) return;
     e.preventDefault();
-    if (b.dataset.lrq === 'open') { openFailure(c.r, b); return; }
-    var body = bodyOf(b, holder);
-    if (body) post(c, body, b);
+    if (b.dataset.lrq === 'continue') post(c, { continue: b.dataset.value === 'true' }, b);
   });
 
   document.addEventListener('submit', function (e) {
@@ -550,9 +353,10 @@
     if (form.requestSubmit) form.requestSubmit(); else submit(cards.get(form.dataset.lrqId));
   });
 
-  // requestAt is the open request at a path, the one for item first.
-  function requestAt(path, item) {
-    var found = live.requests().filter(function (r) { return r.path === path; });
+  // requestAt is the open request at a path that which holds, the one for
+  // item first.
+  function requestAt(path, item, which) {
+    var found = live.requests().filter(function (r) { return r.path === path && which(r); });
     if (item !== undefined && item !== null) {
       var same = found.filter(function (r) { return r.item === item; });
       if (same.length) return same[0];
@@ -579,34 +383,28 @@
   // looprail-answer for a path opens the failure modal of a failure there,
   // and brings any other request there into view in #requests.
   document.addEventListener('looprail-answer', function (e) {
-    var d = e.detail || {}, f = failureAt(d.path, d.item);
-    if (f) { if (openFailure(f, document.activeElement)) e.preventDefault(); return; }
-    var r = requestAt(d.path, d.item), c = r && cards.get(r.id);
+    var d = e.detail || {}, f = requestAt(d.path, d.item, isFailure);
+    if (f) { if (failing() && failing().open(f.id, document.activeElement)) e.preventDefault(); return; }
+    var r = requestAt(d.path, d.item, function () { return true; }), c = r && cards.get(r.id);
     if (c && showCard(c)) e.preventDefault();
   });
 
-  document.addEventListener('focusin', function (e) {
-    if (failing && !ov.contains(e.target)) { var all = focusables(); if (all.length) all[0].focus(); }
-  });
+  document.addEventListener('looprail-update', title);
 
   document.addEventListener('DOMContentLoaded', function () {
     box = document.getElementById('requests');
     if (!box) return;
+    bar = el('section', 'lrq-bar');
+    bar.setAttribute('aria-label', 'Failed steps');
+    bar.hidden = true;
+    lead = el('h2', 'lrq-lead');
+    rowList = el('div', 'lrq-rows');
+    bar.append(lead, rowList);
     heading = el('h2', 'lrq-heading', 'The run asks');
     list = el('div', 'lrq-list');
-    box.append(heading, list);
-    ov = el('div', 'lrq-ov');
-    ov.hidden = true;
-    var scrim = el('div', 'lrq-scrim');
-    scrim.dataset.lrq = 'dismiss';
-    sheet = el('div', 'lrq-sheet');
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.setAttribute('aria-labelledby', 'lrq-title');
-    sheet.setAttribute('aria-describedby', 'lrq-error');
-    ov.append(scrim, sheet);
-    ov.addEventListener('keydown', keyInModal);
-    document.body.append(ov);
+    box.append(bar, heading, list);
     live.onPaint(paint);
+    live.onOperator(paint);
+    if (failing()) failing().onChange(paint);
   });
 })();
