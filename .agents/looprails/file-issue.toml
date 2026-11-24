@@ -18,7 +18,10 @@ enable_nix = true
 # never Urgent, which is a person's call. The issue gets its type's labels
 # and GitHub issue type and the label "area: <area>", made when the
 # repository lacks it, and then its Priority and Effort issue fields, which
-# are read back. The issue's url and number, and the priority and effort
+# are read back. A follow-up is then put on the Looprails: Roadmap project
+# (https://github.com/orgs/SkyG-Org/projects/15) with the Status Follow Up, and
+# a needs-scoping issue with the Status Needs Scoping; the other types are not
+# put on it. The issue's url and number, and the priority and effort
 # set, are its outputs, for a looprail that runs this one.
 
 [inputs.static]
@@ -179,6 +182,23 @@ effort = {
   type = "enum",
   description = "The Effort the issue now shows.",
   values = ["High", "Medium", "Low"]
+}
+
+[[step.status]]
+kind = "shell"
+description = "Puts a follow-up on the project with the Status Follow Up and a needs-scoping issue with the Status Needs Scoping, and leaves the other types off it."
+needs = ["fields"]
+run = ["looprail-dev project file {{ steps.file.outputs.number }} {{ inputs.type }} > $LOOPRAIL_OUTPUTS"]
+
+[step.status.outputs]
+issue = {
+  type = "int",
+  description = "The issue's number.",
+  min = 1
+}
+status = {
+  type = "string",
+  description = "The project Status the issue was given, empty when its type gets none."
 }
 
 [outputs.url]
