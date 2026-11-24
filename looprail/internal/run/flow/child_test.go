@@ -118,6 +118,24 @@ for_each = "{{ steps.list.outputs.items }}"
 	if fmt.Sprint(front.inputs["w[0]/"]["ticket"]) != "7" || fmt.Sprint(front.inputs["w[1]/"]["ticket"]) != "8" {
 		t.Errorf("inputs of w[0]: %v", front.inputs)
 	}
+	// A child's step names its log and its output.log relative to the
+	// parent's run folder.
+	runDir, ran := filepath.Join(dir, "run"), 0
+	for _, ev := range front.events {
+		if ev.Step != "w[1]/probe" || ev.Status != engine.Passed {
+			continue
+		}
+		ran++
+		if recs, _ := filepath.Glob(filepath.Join(runDir, ev.Log, "*.jsonl")); len(recs) == 0 {
+			t.Errorf("log %q holds no records", ev.Log)
+		}
+		if b, err := os.ReadFile(filepath.Join(runDir, ev.OutputLog)); err != nil || !strings.HasPrefix(string(b), "$ printf") {
+			t.Errorf("output_log %q holds %q, %v", ev.OutputLog, b, err)
+		}
+	}
+	if ran == 0 {
+		t.Error("no event of w[1]/probe passed")
+	}
 }
 
 type fakeSession struct {

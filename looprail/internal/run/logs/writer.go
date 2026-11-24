@@ -194,11 +194,25 @@ func (l *Log) Operator(hide func(string) string) *Writer {
 // <step>~<loop>~<item> for a for_each item. Its records carry the step,
 // the loop and the item. hide is as for Run.
 func (l *Log) Step(step string, loop int, item *int, hide func(string) string) *Writer {
+	return l.writer(stepProducer(step, loop, item), hide, true, step, loop, item)
+}
+
+// StepDir is the folder a writer Step gives for the same step run keeps its
+// records in, the Writer's Dir, whether or not one was made yet. It is
+// empty for a nil Log.
+func (l *Log) StepDir(step string, loop int, item *int) string {
+	if l == nil {
+		return ""
+	}
+	return filepath.Join(l.dir, stepProducer(step, loop, item))
+}
+
+func stepProducer(step string, loop int, item *int) string {
 	name := url.PathEscape(step) + "~" + strconv.Itoa(loop)
 	if item != nil {
 		name += "~" + strconv.Itoa(*item)
 	}
-	return l.writer(name, hide, true, step, loop, item)
+	return name
 }
 
 func (l *Log) writer(name string, hide func(string) string, fixed bool, step string, loop int, item *int) *Writer {

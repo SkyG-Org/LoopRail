@@ -30,7 +30,23 @@ type Step struct {
 	Retry    int      `json:"retry,omitempty"`
 	Feedback string   `json:"feedback,omitempty"`
 	Session  string   `json:"session,omitempty"`
+	// Log is the folder of the step run's log records, and OutputLog a
+	// shell step's output.log, both relative to the run folder.
+	Log       string `json:"log,omitempty"`
+	OutputLog string `json:"output_log,omitempty"`
+	// Outputs are what the step, or the item, wrote, once it ended.
+	Outputs map[string]any `json:"outputs,omitempty"`
+	// Label is a for_each item's value, as JSON.
+	Label string `json:"label,omitempty"`
+	// Tools counts the tool calls the step's agents started.
+	Tools int `json:"tools,omitempty"`
+	// Note is the operator's latest note on the step, cut to LineMax.
+	Note string `json:"note,omitempty"`
 }
+
+// LineMax is the most characters the text of an operator event, and a
+// step's note and label, hold; a longer one is cut and ends in an ellipsis.
+const LineMax = 300
 
 // Files is what a step's agents read and edited and the commands the step
 // ran, each list with its first 200 entries and a count of the rest.
@@ -48,11 +64,12 @@ func init() {
 	accepted := true
 	register(entry{
 		order: 40, name: "step", direction: DirEvent,
-		when: "A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>.",
+		when: "A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.",
 		example: Step{
 			Event: "step", Step: "check", Status: "passed", Loops: 1, Accepted: &accepted,
 			Item: &item, Started: &exampleSaved, Finished: &exampleLater, Model: "claude-agent-acp opus",
 			Brief: "/w/briefs/check.md", Input: "brief check.md", Output: "verdict=pass",
+			Log: "logs/0001/check~1~2", Outputs: map[string]any{"verdict": "pass"}, Label: `"internal/check"`, Tools: 14,
 			Tokens:  &Tokens{In: 120400, Out: 6100},
 			Changes: &Changes{Added: 231, Removed: 23, FilesEdited: 3, FilesRead: 12},
 			Run:     &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42},
@@ -69,6 +86,7 @@ func init() {
 			Feedback: "Run the tests with -count=1.", Session: "a new coder session: the step's cwd differs from the live session's",
 			Changes: &Changes{Added: 1, Removed: 2, FilesRead: 3}, Run: &Changes{Added: 4, Removed: 5, FilesRead: 6},
 			Files: &Files{Read: []string{"a"}, ReadDropped: 1, Edited: []string{"b"}, EditedDropped: 2, Commands: []string{"c"}, CommandsDropped: 3},
+			Log:   "l", OutputLog: "o", Outputs: map[string]any{"<name>": "v"}, Label: "l", Tools: 1, Note: "n",
 		},
 		fields: map[string]Doc{
 			"event":                    {Type: "string", What: "Always step."},
@@ -109,6 +127,13 @@ func init() {
 			"waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
 			"retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops."},
 			"feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
+			"log":                      {Type: "string", What: "The folder, relative to the run folder, that holds the log records of the step's latest run, or of the item's: its agent's thinking, messages and tool calls, its commands and the output of those that failed, as JSONL files. A reader follows it to show what a running step does. Absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on the events of a for_each step itself, whose items carry their own."},
+			"output_log":               {Type: "string", What: "The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or of the item's: the whole output of its commands, appended as they write. Absent for any other step, and wherever log is absent."},
+			"outputs":                  {Type: "object", What: "What the step, or the item, wrote, once it ended: its outputs, or for a for_each step entries, one per item with the item's fields and the outputs the step added for it. A looprail step's steps carry theirs too. Absent while it runs and when it wrote none."},
+			"outputs.<name>":           {Type: "any", What: "One output, by its name, as the step wrote it."},
+			"label":                    {Type: "string", What: "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."},
+			"tools":                    {Type: "integer", What: "How many tool calls the step's agents started over every loop so far; on an item's event, the item's. Absent before the first."},
+			"note":                     {Type: "string", What: "The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one."},
 			"session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, the live row hit a usage limit, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
 		},
 	})
