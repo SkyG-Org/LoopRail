@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -53,10 +54,10 @@ func banner(paint func(code, text string) string) []string {
 // finish is what the screen ends with after a run where every step passed or
 // was skipped: the outputs the steps produced, then the banner.
 func finish(steps []engine.StepState, color bool) string {
-	paint := painter(color)
+	paint := term.Painter(color)
 	var b strings.Builder
 	if rows := outputRows(steps); len(rows) > 0 {
-		lines, _ := grid(rows, color)
+		lines, _ := term.Grid(rows, color)
 		b.WriteString("\n" + paint(bold, "  Outputs") + "\n" + strings.Join(lines, "\n") + "\n")
 	}
 	b.WriteString("\n" + strings.Join(banner(paint), "\n") + "\n")
@@ -65,8 +66,8 @@ func finish(steps []engine.StepState, color bool) string {
 
 // outputRows is the outputs table: a row per output, and per item of a
 // for_each step, with the step's own rows first.
-func outputRows(steps []engine.StepState) [][]cell {
-	var rows [][]cell
+func outputRows(steps []engine.StepState) [][]term.Cell {
+	var rows [][]term.Cell
 	for _, s := range steps {
 		for _, name := range slices.Sorted(maps.Keys(s.Outputs)) {
 			rows = append(rows, outputRow(s.Name, name, s.Outputs[name]))
@@ -85,22 +86,22 @@ func outputRows(steps []engine.StepState) [][]cell {
 	if len(rows) == 0 {
 		return nil
 	}
-	return append([][]cell{{{text: "STEP", code: bold}, {text: "OUTPUT", code: bold}, {text: "VALUE", code: bold}}}, rows...)
+	return append([][]term.Cell{{{Text: "STEP", Code: bold}, {Text: "OUTPUT", Code: bold}, {Text: "VALUE", Code: bold}}}, rows...)
 }
 
-func outputRow(step, name string, value any) []cell {
-	return []cell{{text: step}, {text: name, code: cyan}, {text: valueText(value), code: green}}
+func outputRow(step, name string, value any) []term.Cell {
+	return []term.Cell{{Text: step}, {Text: name, Code: cyan}, {Text: valueText(value), Code: green}}
 }
 
 // valueText writes an output on one line: a string as it is, anything else
 // as the JSON it came from.
 func valueText(v any) string {
 	if s, ok := v.(string); ok {
-		return cut(s)
+		return term.Cut(s)
 	}
 	data, err := json.Marshal(v)
 	if err != nil {
-		return cut(fmt.Sprint(v))
+		return term.Cut(fmt.Sprint(v))
 	}
-	return cut(string(data))
+	return term.Cut(string(data))
 }

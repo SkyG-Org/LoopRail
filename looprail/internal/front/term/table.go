@@ -1,4 +1,7 @@
-package tui
+// Package term holds the terminal text helpers: the step table, the compact
+// line, the operator's response as lines, a declaration in words, and the
+// ANSI painting and layout they share with the terminal front end.
+package term
 
 import (
 	"path/filepath"
@@ -8,19 +11,22 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
+// The ANSI codes the helpers paint with.
 const (
-	bold    = "\x1b[1m"
-	dim     = "\x1b[2m"
-	red     = "\x1b[31m"
-	green   = "\x1b[32m"
-	yellow  = "\x1b[33m"
-	blue    = "\x1b[34m"
-	magenta = "\x1b[35m"
-	cyan    = "\x1b[36m"
+	Bold    = "\x1b[1m"
+	Dim     = "\x1b[2m"
+	Red     = "\x1b[31m"
+	Green   = "\x1b[32m"
+	Yellow  = "\x1b[33m"
+	Blue    = "\x1b[34m"
+	Magenta = "\x1b[35m"
+	Cyan    = "\x1b[36m"
 	reset   = "\x1b[0m"
 )
 
-func painter(color bool) func(code, s string) string {
+// Painter returns a function that wraps s in the ANSI code, or returns s as
+// it is when color is off.
+func Painter(color bool) func(code, s string) string {
 	return func(code, s string) string {
 		if !color || code == "" || s == "" {
 			return s
@@ -29,17 +35,17 @@ func painter(color bool) func(code, s string) string {
 	}
 }
 
-// fit cuts a line to width columns, when width is above 0.
-func fit(s string, width int) string {
+// Fit cuts a line to width columns, when width is above 0.
+func Fit(s string, width int) string {
 	if r := []rune(s); width > 0 && len(r) > width {
 		return string(r[:max(width-3, 0)]) + "..."
 	}
 	return s
 }
 
-// wrap breaks text into lines of at most width columns at spaces, when
+// Wrap breaks text into lines of at most width columns at spaces, when
 // width is above 0.
-func wrap(text string, width int) []string {
+func Wrap(text string, width int) []string {
 	if width <= 0 || len([]rune(text)) <= width {
 		return []string{text}
 	}
@@ -64,15 +70,16 @@ func wrap(text string, width int) []string {
 
 var columns = []string{"STATUS", "STEP", "ELAPSED", "MODEL", "TOKENS", "BRIEF", "INPUT", "OUTPUT"}
 
-type tableOpts struct {
-	color bool
+// TableOpts shapes the table RenderTable draws.
+type TableOpts struct {
+	Color bool
 	// width fits the table to a window of that many columns, by shortening
 	// the input and output summaries and showing a brief by its file name,
 	// as a link on a terminal that follows them.
-	width int
+	Width int
 	// notes are the operator's latest note on each step, by its name, each
 	// shown on a line under the step's row.
-	notes map[string]string
+	Notes map[string]string
 }
 
 // Table lists the steps with their elapsed time, the model that runs them,
@@ -84,81 +91,84 @@ func Table(steps []engine.StepState, now time.Time) string {
 // TableNotes is Table with the operator's latest note on each step, by its
 // name, on a line under the step's row.
 func TableNotes(steps []engine.StepState, notes map[string]string, now time.Time) string {
-	return strings.Join(append(renderTable(steps, now, tableOpts{notes: notes}), ""), "\n")
+	return strings.Join(append(RenderTable(steps, now, TableOpts{Notes: notes}), ""), "\n")
 }
 
 var statusColor = map[string]string{
-	engine.Pending: dim, engine.Running: yellow + bold, engine.Passed: green,
-	engine.Failed: red + bold, engine.Skipped: dim,
+	engine.Pending: Dim, engine.Running: Yellow + Bold, engine.Passed: Green,
+	engine.Failed: Red + Bold, engine.Skipped: Dim,
 }
 
-type cell struct{ text, code, link string }
+// Cell is one cell of a grid: its text, the ANSI code it is painted with,
+// and a link it points to on a terminal that follows them.
+type Cell struct{ Text, Code, Link string }
 
-func renderTable(steps []engine.StepState, now time.Time, o tableOpts) []string {
+// RenderTable is the table as lines, fitted to a window when o.Width is above 0.
+func RenderTable(steps []engine.StepState, now time.Time, o TableOpts) []string {
 	for clipTo := 50; ; clipTo -= 5 {
 		lines, wide := buildTable(steps, now, o, clipTo)
-		if o.width == 0 || wide <= o.width || clipTo <= 10 {
+		if o.Width == 0 || wide <= o.Width || clipTo <= 10 {
 			return lines
 		}
 	}
 }
 
-func buildTable(steps []engine.StepState, now time.Time, o tableOpts, clipTo int) ([]string, int) {
-	rows := [][]cell{}
-	head := make([]cell, len(columns))
+func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int) ([]string, int) {
+	rows := [][]Cell{}
+	head := make([]Cell, len(columns))
 	for i, c := range columns {
-		head[i] = cell{text: c, code: bold}
+		head[i] = Cell{Text: c, Code: Bold}
 	}
 	rows = append(rows, head)
 	for _, s := range steps {
-		brief := cell{text: "-", code: dim}
+		brief := Cell{Text: "-", Code: Dim}
 		if s.Brief != "" {
-			brief = cell{text: "file://" + s.Brief, code: blue}
-			if o.width > 0 {
-				brief = cell{text: filepath.Base(s.Brief), code: blue, link: "file://" + s.Brief}
+			brief = Cell{Text: "file://" + s.Brief, Code: Blue}
+			if o.Width > 0 {
+				brief = Cell{Text: filepath.Base(s.Brief), Code: Blue, Link: "file://" + s.Brief}
 			}
 		}
-		elapsed := cell{engine.Elapsed(s.Started, s.Finished, now), dim, ""}
+		elapsed := Cell{engine.Elapsed(s.Started, s.Finished, now), Dim, ""}
 		if s.Status == engine.Running {
-			elapsed.code = yellow
+			elapsed.Code = Yellow
 		}
-		output := cell{dash(clip(s.Output, clipTo)), dim, ""}
+		output := Cell{dash(clip(s.Output, clipTo)), Dim, ""}
 		if s.Output != "" {
-			output.code = green
+			output.Code = Green
 		}
 		if s.Status == engine.Running && s.Waiting != "" {
-			output = cell{clip("waiting for "+s.Waiting, clipTo), yellow, ""}
+			output = Cell{clip("waiting for "+s.Waiting, clipTo), Yellow, ""}
 		}
-		tokens := cell{s.Tokens.String(), dim, ""}
+		tokens := Cell{s.Tokens.String(), Dim, ""}
 		if s.Tokens != nil && s.Tokens.Context > 0 {
-			tokens.code = yellow
+			tokens.Code = Yellow
 		} else if s.Tokens != nil {
-			tokens.code = cyan
+			tokens.Code = Cyan
 		}
-		name := cell{text: stepLabel(s)}
+		name := Cell{Text: StepLabel(s)}
 		switch s.Status {
 		case engine.Running:
-			name.code = bold
+			name.Code = Bold
 		case engine.Failed:
-			name.code = red
+			name.Code = Red
 		case engine.Pending, engine.Skipped:
-			name.code = dim
+			name.Code = Dim
 		}
-		rows = append(rows, []cell{
-			{marks[s.Status] + " " + s.Status, statusColor[s.Status], ""}, name, elapsed,
-			{dash(s.Model), magenta, ""}, tokens, brief, {dash(clip(s.Input, clipTo)), "", ""}, output,
+		rows = append(rows, []Cell{
+			{Marks[s.Status] + " " + s.Status, statusColor[s.Status], ""}, name, elapsed,
+			{dash(s.Model), Magenta, ""}, tokens, brief, {dash(clip(s.Input, clipTo)), "", ""}, output,
 		})
 	}
-	lines, wide := grid(rows, o.color)
-	if len(o.notes) == 0 {
+	lines, wide := Grid(rows, o.Color)
+	if len(o.Notes) == 0 {
 		return lines, wide
 	}
 	// The first line is the head, and each next one a step's row.
 	out := lines[:1:1]
 	for i, s := range steps {
 		out = append(out, lines[i+1])
-		if note := o.notes[s.Name]; note != "" {
-			out = append(out, noteLine(note, o.width, painter(o.color)))
+		if note := o.Notes[s.Name]; note != "" {
+			out = append(out, NoteLine(note, o.Width, Painter(o.Color)))
 		}
 	}
 	return out, wide
@@ -167,32 +177,32 @@ func buildTable(steps []engine.StepState, now time.Time, o tableOpts, clipTo int
 // noteLimit is how many characters of a note show, as state.json keeps it.
 const noteLimit = 300
 
-// noteText is an operator's note on one line, cut to noteLimit characters.
-func noteText(text string) string {
-	r := []rune(strings.Join(strings.Fields(clean(text)), " "))
+// NoteText is an operator's note on one line, cut to noteLimit characters.
+func NoteText(text string) string {
+	r := []rune(strings.Join(strings.Fields(Clean(text)), " "))
 	if len(r) <= noteLimit {
 		return string(r)
 	}
 	return string(r[:noteLimit-1]) + "…"
 }
 
-// noteLine is the operator's note on a step, as it shows under the step's
+// NoteLine is the operator's note on a step, as it shows under the step's
 // row: marked as the operator's, and cut to width when width is above 0.
-func noteLine(note string, width int, paint func(code, s string) string) string {
-	return paint(cyan, fit("       operator: "+noteText(note), width))
+func NoteLine(note string, width int, paint func(code, s string) string) string {
+	return paint(Cyan, Fit("       operator: "+NoteText(note), width))
 }
 
-// grid lays rows out in columns two spaces apart, each line indented by two,
+// Grid lays rows out in columns two spaces apart, each line indented by two,
 // and returns the lines and how many columns the widest takes.
-func grid(rows [][]cell, color bool) ([]string, int) {
-	paint := painter(color)
+func Grid(rows [][]Cell, color bool) ([]string, int) {
+	paint := Painter(color)
 	var width []int
 	for _, r := range rows {
 		for i, c := range r {
 			for i >= len(width) {
 				width = append(width, 0)
 			}
-			width[i] = max(width[i], len([]rune(c.text)))
+			width[i] = max(width[i], len([]rune(c.Text)))
 		}
 	}
 	total := 0
@@ -204,13 +214,13 @@ func grid(rows [][]cell, color bool) ([]string, int) {
 		var b strings.Builder
 		b.WriteString("  ")
 		for i, c := range r {
-			text := paint(c.code, c.text)
-			if c.link != "" && color {
-				text = "\x1b]8;;" + c.link + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+			text := paint(c.Code, c.Text)
+			if c.Link != "" && color {
+				text = "\x1b]8;;" + c.Link + "\x1b\\" + text + "\x1b]8;;\x1b\\"
 			}
 			b.WriteString(text)
 			if i < len(r)-1 {
-				b.WriteString(strings.Repeat(" ", width[i]-len([]rune(c.text))+2))
+				b.WriteString(strings.Repeat(" ", width[i]-len([]rune(c.Text))+2))
 			}
 		}
 		lines = append(lines, b.String())
@@ -235,18 +245,18 @@ func dash(s string) string {
 // Compact lists the steps one short line each: status, name, elapsed time
 // and model, in plain text.
 func Compact(steps []engine.StepState, now time.Time) string {
-	var rows [][]cell
+	var rows [][]Cell
 	for _, s := range steps {
-		row := []cell{{text: marks[s.Status] + " " + s.Status}, {text: stepLabel(s)}, {text: engine.Elapsed(s.Started, s.Finished, now)}}
+		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: StepLabel(s)}, {Text: engine.Elapsed(s.Started, s.Finished, now)}}
 		if s.Model != "" {
-			row = append(row, cell{text: s.Model})
+			row = append(row, Cell{Text: s.Model})
 		}
 		if s.Status == engine.Running && s.Waiting != "" {
-			row = append(row, cell{text: "waiting for " + s.Waiting})
+			row = append(row, Cell{Text: "waiting for " + s.Waiting})
 		}
 		rows = append(rows, row)
 	}
-	lines, _ := grid(rows, false)
+	lines, _ := Grid(rows, false)
 	for i, l := range lines {
 		lines[i] = strings.TrimRight(l, " ")
 	}
