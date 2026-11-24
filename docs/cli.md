@@ -72,7 +72,9 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
-- It sends the answer through `control.json`, as the [controls](run-folder.md#watching-a-run) do, and waits up to 30 seconds until the run records it.
+- A run a [runner](glossary.md#runner) runs, as `run --std`'s does, takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id.
+- A run in its own process, the terminal UI's or `run --web`'s, takes it through `control.json`, as the [controls](run-folder.md#watching-a-run) do.
+- Either way `answer` waits up to 30 seconds until the run records it.
 
 | Exit | `answer` |
 | ---- | -------- |
@@ -85,15 +87,17 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 `looprail ask <run> "<question>"` puts a question to the run's [operator](glossary.md#operator), and prints the answer. It works on a running or an ended run, through the run folder, so `run --std` needs no MCP server.
 
 - The run is a run folder or a run id, found as `status` finds it, under `--project`. Words after the run are joined into the question.
-- While a `looprail run` process runs the run, the question goes to it through `control.json`, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
+- While a `looprail run` process runs the run, the question goes to it, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
+- A runner takes the question in `replies.jsonl`, as an `operator` reply. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`. A run in its own process takes it through `control.json`.
 - Either way the turn keeps the operator's `max_turn_seconds`, takes one turn at a time and writes only to the operator's folder.
 - The answer is also written to `operator/answers/<n>.md`, whose path goes to stderr.
 
 ## reflect
 
-`looprail reflect <run>` has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while a process runs the run.
+`looprail reflect <run>` has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while the run goes.
 
-- It opens the operator on the folder for one turn, prints the reflection, writes it to `operator/reflection.md` and records `operator.reflect` in the run's log. The path goes to stderr.
+- While a runner runs the run, `reflect` goes to it in `replies.jsonl`, as an `operator` reply, and its operator reflects once the run ended. Otherwise `reflect` opens the operator itself.
+- It takes one turn of the operator, prints the reflection, writes it to `operator/reflection.md` and records `operator.reflect` in the run's log. The path goes to stderr.
 - It needs no git and opens no pull request. A change it proposes to the looprail takes a new run, since a resume is refused once the file changed.
 
 | Exit | `ask` | `reflect` |
