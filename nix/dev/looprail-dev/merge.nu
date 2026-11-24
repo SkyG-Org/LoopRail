@@ -91,12 +91,12 @@ export def "main merge commit" [] {
     return
   }
   ^git -C $top add --all
-  ^git -C $top commit --no-edit
+  ^git -C $top commit --no-verify --no-edit
 }
 
 def commit-merge [top: path] {
   ^git -C $top add --all
-  ^git -C $top commit --quiet --no-edit
+  ^git -C $top commit --quiet --no-verify --no-edit
   print --stderr $"Committed the merge of origin/main: (^git -C $top log -1 --oneline | str trim)."
 }
 
@@ -129,7 +129,7 @@ export def "main merge early" [
   }
   ^git -C $top add --all
   if (^git -C $top diff --cached --quiet | complete).exit_code != 0 {
-    ^git -C $top commit --quiet -m $message
+    ^git -C $top commit --quiet --no-verify -m $message
     print --stderr $"Committed the work: (^git -C $top log -1 --oneline | str trim)."
   }
   rm --force (failure-dir $top | path join "*.failure" | into glob)

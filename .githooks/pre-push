@@ -1,0 +1,12 @@
+#!/bin/sh
+# Git runs this before a push; nix develop registers .githooks as
+# core.hooksPath. It runs `looprail-dev hook pre-push`, the push tier of
+# checks and the affected tests. Skip it once with `git push --no-verify`.
+
+# A push that only deletes branches on the remote has nothing to check.
+pushes=no
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  case $local_sha in *[!0]*) pushes=yes ;; esac
+done
+[ "$pushes" = yes ] || exit 0
+exec "$(dirname "$0")/run" pre-push </dev/null

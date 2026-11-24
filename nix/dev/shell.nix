@@ -31,7 +31,6 @@ pkgs.mkShell {
     delve
     git
     gh
-    pre-commit
     nixpkgs-fmt
     looprail
     looprailDev
@@ -62,5 +61,22 @@ pkgs.mkShell {
     fi
     export FPATH="${looprailDev}/share/zsh/site-functions''${FPATH:+:$FPATH}"
     export XDG_DATA_DIRS="${looprailDev}/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+    # Register the repo's Git hooks (.githooks, docs/checks.md) when the shell
+    # is entered inside a checkout of this repo. The path is relative, so each
+    # worktree runs its own branch's hooks. A hooksPath set to anything else is
+    # left alone.
+    if looprail_top="$(git rev-parse --show-toplevel 2>/dev/null)" \
+      && [ -x "$looprail_top/.githooks/pre-commit" ] \
+      && [ -f "$looprail_top/nix/dev/looprail-dev/hook.nu" ]; then
+      looprail_hooks="$(git -C "$looprail_top" config --get core.hooksPath || true)"
+      if [ -z "$looprail_hooks" ]; then
+        git -C "$looprail_top" config core.hooksPath .githooks
+        echo "Registered the Git hooks in .githooks (core.hooksPath); see docs/checks.md." >&2
+      elif [ "$looprail_hooks" != .githooks ]; then
+        echo "core.hooksPath is $looprail_hooks, so the hooks in .githooks are not registered; see docs/checks.md." >&2
+      fi
+      unset looprail_hooks
+    fi
+    unset looprail_top
   '';
 }
