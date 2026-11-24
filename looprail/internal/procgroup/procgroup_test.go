@@ -81,3 +81,25 @@ func TestKillKillsTheGroup(t *testing.T) {
 	}
 	waitfor.WaitFor(t, "the sleep to die", func() bool { return gone(pid) })
 }
+
+func TestTermReachesTheGroupButNotItsGuard(t *testing.T) {
+	g := newGroup(t)
+	pid := started(t, g)
+	if err := g.Term(); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the sleep to die of SIGTERM", func() bool { return gone(pid) })
+	// The guard still stands: looprail's death still kills the group.
+	other := started(t, g)
+	g.w.Close()
+	waitfor.WaitFor(t, "the guard to kill the group", func() bool { return gone(other) })
+}
+
+func TestTermAfterReleaseLeavesTheGroupBe(t *testing.T) {
+	g := newGroup(t)
+	pid := started(t, g)
+	g.Release()
+	if g.Term() != nil || gone(pid) {
+		t.Fatal("Term after Release signalled the group")
+	}
+}

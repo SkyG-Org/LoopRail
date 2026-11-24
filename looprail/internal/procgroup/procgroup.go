@@ -13,8 +13,9 @@ import (
 // guardScript is the group's guard. A line on its stdin says looprail is
 // done with the group, and the guard exits. The end of its stdin with no
 // line says looprail died, since only looprail holds the pipe's write end,
-// and the guard kills its whole group, itself included.
-const guardScript = `read -r line || kill -9 0`
+// and the guard kills its whole group, itself included. It ignores SIGTERM,
+// so Term reaches only the group's other processes.
+const guardScript = `trap '' TERM; read -r line || kill -9 0`
 
 // Group is a process group whose leader is a guard, a sh process that
 // waits on a pipe from looprail. The guard is not in looprail's own group,
@@ -69,6 +70,17 @@ func (g *Group) Kill() error {
 		return nil
 	}
 	return syscall.Kill(-g.guard.Process.Pid, syscall.SIGKILL)
+}
+
+// Term sends SIGTERM to every process of the group but the guard, which
+// ignores it. It does nothing once the group is released.
+func (g *Group) Term() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.released {
+		return nil
+	}
+	return syscall.Kill(-g.guard.Process.Pid, syscall.SIGTERM)
 }
 
 // Release lets the guard exit and reaps it, and leaves the group's other

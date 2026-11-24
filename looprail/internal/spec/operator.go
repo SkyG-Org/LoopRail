@@ -47,7 +47,7 @@ func (f *File) OperatorEnabled() bool {
 // StuckWait is how long a running step may go without an event before the
 // operator checks on it: stuck_after, or DefaultStuckAfter when unset.
 func (o *Operator) StuckWait() time.Duration {
-	if d, ok := parseStuckAfter(o.StuckAfter); ok {
+	if d, ok := parseDuration(o.StuckAfter); ok {
 		return d
 	}
 	return DefaultStuckAfter
@@ -70,16 +70,6 @@ func (o *Operator) TokensPerInvestigation() int {
 	return int(*o.Budget.MaxTokensPerInvestigation)
 }
 
-// parseStuckAfter reads stuck_after: a duration above zero, as idle_limit
-// takes one, but never unlimited.
-func parseStuckAfter(s string) (time.Duration, bool) {
-	if s == "" || s == "unlimited" {
-		return 0, false
-	}
-	d, err := parseIdleLimit(s)
-	return d, err == nil && d > 0
-}
-
 // operator checks the [operator] table. Its agent follows the rules of a
 // step's, so a named agent it names counts as used.
 func (v *validator) operator() {
@@ -98,7 +88,7 @@ func (v *validator) operator() {
 		}
 	}
 	if o.StuckAfter != "" {
-		if _, ok := parseStuckAfter(o.StuckAfter); !ok {
+		if _, ok := parseDuration(o.StuckAfter); !ok {
 			v.add("operator.stuck_after", ruleOperatorStuckAfter, o.StuckAfter)
 		}
 	}

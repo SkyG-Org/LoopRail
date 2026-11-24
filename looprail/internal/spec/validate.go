@@ -118,9 +118,11 @@ var KindFields = map[string][]string{
 // KindOptional lists the fields a kind may set but does not need, besides
 // outputs and the fields every kind may set.
 var KindOptional = map[string][]string{
+	KindShell:     AttemptFields,
+	KindShellGate: AttemptFields,
 	KindAgent:     {"env", "idle_limit"},
 	KindAgentGate: {"env", "idle_limit"},
-	KindAPI:       {"method", "headers", "body"},
+	KindAPI:       append([]string{"method", "headers", "body"}, AttemptFields...),
 	KindMCP:       {"url", "headers", "command", "env", "arguments"},
 	KindLooprail:  {"override"},
 	KindHuman:     {"choices"},
@@ -156,6 +158,9 @@ func setFields(s *Step) []string {
 		{"max_retries", s.MaxRetries != nil},
 		{"run", s.Run != nil},
 		{"accept_exit", s.AcceptExit != nil},
+		{"timeout", s.Timeout != ""},
+		{"retries", s.AutoRetries != nil},
+		{"retry_delay", s.RetryDelay != ""},
 		{"agent", s.Agent != nil},
 		{"env", s.Env != nil},
 		{"brief", s.Brief != ""},
@@ -272,6 +277,7 @@ func (v *validator) step(s *Step) {
 		v.agent(s.Field+".agent", s.Agent)
 	}
 	v.idleLimit(s)
+	v.attempts(s)
 	v.env(s)
 	v.request(s)
 	v.stepDecisionModel(s)

@@ -55,6 +55,13 @@ type tableInfo struct {
 
 const namePattern = `^[^"{}]+$`
 
+// durationPattern is a duration above zero as the schema checks it, which
+// cannot tell zero apart, and durationRule says it in words.
+const (
+	durationPattern = `^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`
+	durationRule    = "A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."
+)
+
 // specVersionPattern matches the spec versions of the major this looprail
 // reads; the loader also rejects a version above spec.Version.
 var specVersionPattern = fmt.Sprintf(`^%d\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, spec.Current().Major)
@@ -164,8 +171,8 @@ var fields = map[string]field{
 	},
 	"operator.stuck_after": {
 		Desc:   "How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`.",
-		Schema: map[string]any{"pattern": `^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`}, Blank: true,
-		Rules: []string{"A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."},
+		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
+		Rules: []string{durationRule},
 	},
 	"operator.budget": {Def: "operator-budget", Desc: "Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields)."},
 	"operator-budget.max_turn_seconds": {
@@ -249,6 +256,20 @@ var fields = map[string]field{
 	"step.accept_exit": {
 		Desc:   "The exit codes that pass the gate. A command that exits with another code rejects it.",
 		Schema: map[string]any{"minItems": 1},
+	},
+	"step.timeout": {
+		Desc:   "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands' process group gets SIGTERM, then SIGKILL 5 seconds later if any of it is still running. See [Timeouts and retries](#timeouts-and-retries).",
+		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
+		Rules: []string{durationRule},
+	},
+	"step.retries": {
+		Desc:   "How many more times a shell, shell-gate or api step runs when an attempt fails, before the step fails: each attempt runs all of `run` again, or sends the request again. From 0 to 100. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. These retries happen inside one run of the step, so they count toward neither `loops`, `max_loops` nor `max_retries`. See [Timeouts and retries](#timeouts-and-retries).",
+		Schema: map[string]any{"minimum": 0, "maximum": spec.RetriesMax},
+	},
+	"step.retry_delay": {
+		Desc:   "The pause before each retry of a shell, shell-gate or api step: a duration such as `2s` or `1m`, more than zero, the same each time. Unset, a retry starts at once. It needs `retries` of 1 or more.",
+		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
+		Rules: []string{durationRule},
 	},
 	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."},
 	"step.env": {
