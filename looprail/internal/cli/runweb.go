@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
 
 // webHooks lets tests open the page without a browser and learn its
@@ -42,18 +42,18 @@ func webAddr(addr string) (string, error) {
 }
 
 func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Writer, h webHooks) int {
-	var ran runFolder
+	var ran runner.Folder
 	var stopped bool
 	code := serveWeb(ctx, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		code, _ := runLooprail(ctx, opts, stdin, w, stderr, stderr, &ran)
-		stopped = (ctx.Err() != nil || ran.killed) && ran.dir != "" && rundir.HasCheckpoint(ran.dir)
+		stopped = ran.Stopped(ctx)
 		if stopped {
-			w.Stopped(resumeCommand(ran))
+			w.Stopped(runner.ResumeCommand(ran))
 		}
 		return code
 	})
 	if stopped {
-		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", resumeCommand(ran))
+		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", runner.ResumeCommand(ran))
 	}
 	return code
 }
