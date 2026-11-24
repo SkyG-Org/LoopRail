@@ -4,6 +4,7 @@ A shell step runs commands.
 - **References** follow the [shell quoting rules](#shell-quoting).
 - **Log.** Each command's line and exit go to the step run's log folder in the run folder, and the whole output of a command that fails goes there too.
 - **Outputs.** Written to the file named by `${% .OutputsEnv %}`, as `KEY=value` lines or one JSON object: see [Outputs](#outputs).
+- **Timeout and retries.** `timeout` caps how long the commands take, and `retries` runs them again when one fails: see [Timeouts and retries](#timeouts-and-retries).
 - **Run folder.** `${% .CurrentRunDirEnv %}` holds its path.
 
 {% examples "shell" %}

@@ -2,9 +2,9 @@
 lrp: 26
 title: Step timeouts and retries
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 0.4.0
 supersedes:
 migration:
 ---
@@ -115,8 +115,8 @@ timeout = "0s"        # zero is not a timeout; leave it unset
 [[step.bad-retries]]
 kind = "agent"
 description = "Retries an agent step."
-agent = "coder"
-brief = "Fix the build."
+agent = { name = "coder" }
+brief = "briefs/fix.md"
 retries = 1           # agent steps do not have retries
 
 [[step.bad-delay]]
@@ -136,7 +136,7 @@ The implementing pull request bumps the MINOR version and adds `step.timeout`, `
 
 ## Open questions
 
-Each point below is a choice the issue did not settle. The text above takes the first option; the implementing pull request may change it before the LRP is accepted.
+Each point below is a choice the issue did not settle. The text above, and the implementation in spec 0.4.0, take the first option of each; a later LRP may take another.
 
 - Whether `timeout` covers all of a shell step's `run` together, as above, or each entry on its own. A per-entry cap is simpler to reason about for a long `run`, but a single cap is what most files mean.
 - Whether an api step retries every status outside 2xx, as above, or only transport errors, timeouts, `429` and 5xx. Retrying a `401` is wasted time, but a status list is one more thing for the file to get wrong.
