@@ -17,6 +17,7 @@ use merge.nu *
 use branch.nu *
 use ticket.nu *
 use issue.nu *
+use project.nu *
 use pr.nu *
 use ci.nu *
 use wave.nu *
