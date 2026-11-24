@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -181,9 +181,10 @@ type ran struct {
 // refuses, a kill, a timeout or the end of ctx, its whole output goes into
 // the log as one block of output records. The file is removed either way.
 //
-// A stop of the run kills the command's process group at once. A timeout
-// sends the group SIGTERM, and SIGKILL after the grace period to what of it
-// is left.
+// The command runs in a procgroup.Group, which dies with looprail. A stop
+// of the run kills the group at once. A timeout sends the group SIGTERM,
+// SIGKILL when the command has not exited after the grace period, and
+// SIGKILL to what of the group is left once it has.
 func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) ran {
 	t := r.t
 	file, err := os.CreateTemp(t.Dir, "output-*.tmp")
@@ -194,6 +195,10 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 		file.Close()
 		os.Remove(file.Name())
 	}()
+	group, err := procgroup.New()
+	if err != nil {
+		return ran{err: err}
+	}
 	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i, Attempt: a.logged()}}
 	t.Log.Write(call)
 	t.Hear(call)
@@ -204,29 +209,33 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	out := io.MultiWriter(file, t.Output, end)
 	cmd := exec.CommandContext(ctx, "sh", "-c", line)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, r.env, out, out
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stop := newStopper(r.grace)
+	group.Join(cmd)
+	stop := newStopper(group, r.grace)
 	var stopping bool
 	cmd.Cancel = func() error {
 		if !timedOut(ctx) {
-			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			return group.Kill()
 		}
 		stopping = true
-		return stop.term(cmd.Process.Pid)
+		return stop.term()
 	}
 	cmd.WaitDelay = killWait
 	if a.timeout != "" {
 		cmd.WaitDelay += r.grace
 	}
 	err = cmd.Run()
+	close(stop.exited)
+	if stopping {
+		// What of a timed-out command's group outlived it goes with it.
+		<-stop.done
+		group.Kill()
+	}
+	group.Release()
 	res := ran{}
 	text := "exit 0"
 	var exit *exec.ExitError
 	switch {
 	case timedOut(ctx):
-		if stopping {
-			<-stop.done
-		}
 		res.code, res.timedOut = -1, "timed out after "+a.timeout
 		text = res.timedOut
 		if stop.killed {
