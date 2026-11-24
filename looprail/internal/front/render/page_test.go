@@ -55,7 +55,12 @@ func TestPageDrawsNoGraph(t *testing.T) {
 				t.Errorf("the %s page still has %s", name, gone)
 			}
 		}
-		for _, want := range []string{`<section class="railhost"`, `<ol class="stepdata" hidden>`, `<aside class="detail js-only"`, `<ul class="tree">`} {
+		want := []string{`<section class="railhost"`, `<ol class="stepdata" hidden>`, `<aside class="detail js-only"`, `<ul class="tree">`}
+		if name == "live" {
+			// The live page's scripts draw the looprail from the design.
+			want = want[:1]
+		}
+		for _, want := range want {
 			if !strings.Contains(page, want) {
 				t.Errorf("the %s page has no %s", name, want)
 			}
@@ -101,7 +106,7 @@ func TestPageCarriesWhatTheLineAndTheChooserRead(t *testing.T) {
 	for _, want := range []string{
 		`data-id="ship~join"`, `data-needs="ship~lint ship~vet "`, `data-fail="ship~code" data-fail-label="on_fail x3"`,
 		`data-id="fanout~check"`, `data-foreach`,
-		`<section class="railhost"`, `<div class="lrpick" id="lrpick" hidden>`,
+		`<section class="railhost"`, `<div class="lrpick" id="lrpick" data-el="chooser" hidden>`,
 		`<a class="lrpick-open" href="#ship~line" role="button" aria-haspopup="dialog" title="Choose a looprail">ship</a>`,
 		`<li><a class="wf" href="#ship~line">`, `<li><a class="wf" href="#docs~line">`, `<span class="wfrunby">Run by <code>ship</code></span>`,
 		`<pre class="brieftext"># Code`, `<div class="runhead"><code class="inname">docs</code>`,

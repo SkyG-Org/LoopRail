@@ -47,7 +47,7 @@ func (s *Std) changeRun(change func(*events.Run)) {
 // is loaded and the run has asked nothing yet. base is the folder f's path
 // is relative to.
 func (s *Std) Begin(f *spec.File, base string) error {
-	s.emit(design(f, base))
+	s.emit(Design(f, base))
 	s.run.mu.Lock()
 	defer s.run.mu.Unlock()
 	if s.run.sent || !s.runEvents {

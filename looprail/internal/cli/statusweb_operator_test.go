@@ -57,10 +57,7 @@ func TestStatusWebShowsTheOperatorsNotesAndResponses(t *testing.T) {
 		t.Errorf("the status page's operator %v: want it running, with no ask", run["operator"])
 	}
 	for _, sub := range []string{"ask", "reflect"} {
-		req, _ := http.NewRequest(http.MethodPost, r.url+sub, strings.NewReader(`{"question":"why?"}`))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Origin", "http://"+req.URL.Host)
-		if code, _ := do(t, req); code != http.StatusConflict {
+		if code, _ := reply(t, r.url, "operator", map[string]any{"operator": sub, "question": "why?"}); code != http.StatusConflict {
 			t.Errorf("a post to %s on the status page: %d", sub, code)
 		}
 	}

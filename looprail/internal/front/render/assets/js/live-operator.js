@@ -57,6 +57,7 @@
       if (!v) { if (line) line.remove(); return; }
       if (!line) {
         line = el('div', 'rl-op');
+        line.dataset.el = 'notes';
         var b = el('button', 'rl-opnote');
         b.type = 'button';
         b.title = 'The operator\'s note on this step: open it whole';
@@ -86,7 +87,7 @@
     paintNotes();
   });
 
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     live.onPaint(paintNotes);
     document.addEventListener('looprail-line-drawn', paintNotes);
     document.addEventListener('looprail-rows', paintNotes);

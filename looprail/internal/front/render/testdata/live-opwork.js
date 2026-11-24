@@ -16,8 +16,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const real = window.fetch;
  const json = body => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
  window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string }} */ init) => {
-  if (url === 'stop') { stops.push(JSON.parse(init.body)); return json({ ok: true }); }
-  if (url === 'turn?n=5') return json({ transcript: '### tool\n\ncall: log_read\n\n### message\n\nThe build ran out of memory.\n' });
+  const r = route(url, init);
+  if (r.is === 'stop') { stops.push(r.body); return json({ ok: true }); }
+  if (r.is === 'transcript' && r.params.get('n') === '5') return json({ transcript: '### tool\n\ncall: log_read\n\n### message\n\nThe build ran out of memory.\n' });
   return real(url, init);
  });
 
