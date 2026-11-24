@@ -1,0 +1,96 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+)
+
+// A run killed with SIGKILL, as the OOM killer or a bridge kills it, takes
+// its step processes with it: a shell step's background child and an
+// agent's harness, which hangs in its turn until killed.
+func TestAKilledRunLeavesNoStepProcessBehind(t *testing.T) {
+	work := t.TempDir()
+	bg, harnessPID := filepath.Join(work, "bg.pid"), filepath.Join(work, "harness.pid")
+	harness := append([]string{"sh", "-c", `echo $$ > "$0"; exec "$@"`, harnessPID}, acptest.Command(t, "TestFakeAgent", "-hang")...)
+	vector, err := json.Marshal(harness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "killed"
+
+[[step.sh]]
+kind = "shell"
+description = "Leaves a child running."
+run = ["sleep 600 & echo $! > %s; wait"]
+
+[[step.code]]
+kind = "agent"
+description = "Hangs in its turn."
+brief = "brief.md"
+agent = { command = %s }
+`, bg, vector))
+	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
+
+	argv := append(selfCommand(t), "run", "--dir", filepath.Join(t.TempDir(), "run"), path)
+	cmd := exec.Command(argv[0], argv[1:]...)
+	var stderr lockedBuffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { cmd.Wait(); close(ended) }()
+	t.Cleanup(func() {
+		cmd.Process.Kill()
+		<-ended
+		if t.Failed() {
+			t.Logf("stderr of the run: %s", stderr.String())
+		}
+	})
+
+	groups := map[string]int{}
+	for what, file := range map[string]string{"the shell step's child": bg, "the harness": harnessPID} {
+		pid := pidIn(t, file)
+		t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+		pgid, err := syscall.Getpgid(pid)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		groups[what] = pgid
+	}
+	if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	<-ended
+	for what, pgid := range groups {
+		waitfor.WaitFor(t, "the process group of "+what+" to go", func() bool { return gone(-pgid) })
+	}
+}
+
+// pidIn waits for a pid to be written whole to path, and answers it.
+func pidIn(t *testing.T, path string) int {
+	t.Helper()
+	var pid int
+	waitfor.WaitFor(t, path+" to hold a pid", func() bool {
+		b, err := os.ReadFile(path)
+		if err != nil || !strings.HasSuffix(string(b), "\n") {
+			return false
+		}
+		pid, err = strconv.Atoi(strings.TrimSpace(string(b)))
+		return err == nil
+	})
+	return pid
+}
