@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -891,7 +891,7 @@ func (w *Web) Collect(ctx context.Context, inputs []spec.Input, given map[string
 	fields := make([]field, len(inputs))
 	for i, in := range inputs {
 		fields[i] = field{
-			Name: in.Name, Type: in.Type, Describe: tui.Describe(in.Decl), Description: in.Description,
+			Name: in.Name, Type: in.Type, Describe: term.Describe(in.Decl), Description: in.Description,
 			Required: in.Default == nil, Values: in.Values,
 		}
 		if in.Default != nil {
