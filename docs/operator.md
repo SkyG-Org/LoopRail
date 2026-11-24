@@ -43,7 +43,7 @@ The spec's [event table](spec/operator.md#what-it-does-on-each-event) is the sou
 
 ## The run's title
 
-On the run's start the operator gives the run a title of a few words, drawn from its inputs, that says what this run is doing, such as "Fix flaky V2 trail test" or "Issue #123: named agents".
+On the run's start the operator gives the run a title of a few words, drawn from its inputs, that says what this run is doing, such as "Fix flaky trail test" or "Issue #123: named agents".
 
 - It sets the title with the tool `notes.title`, which writes `operator/title.txt` and records an `operator` event of kind `title`. Setting it again replaces it.
 - A title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.

@@ -9,14 +9,14 @@ on:
   pull_request:
     paths:
       - site/**
-      - looprail/internal/front/render/v2/**
+      - looprail/internal/front/render/assets/**
       - nix/packages/looprail-site.nix
       - .github/workflows/site.yml
   push:
     branches: [main]
     paths:
       - site/**
-      - looprail/internal/front/render/v2/**
+      - looprail/internal/front/render/assets/**
       - nix/packages/looprail-site.nix
       - .github/workflows/site.yml
   workflow_dispatch:

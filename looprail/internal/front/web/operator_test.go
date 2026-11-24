@@ -125,11 +125,11 @@ func TestTheRunsTitleReachesThePage(t *testing.T) {
 	if b, _ := json.Marshal(w.view()); strings.Contains(string(b), `"title"`) {
 		t.Errorf("a run with no title sends one: %s", b)
 	}
-	w.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky V2 trail test"})
-	if m := next(t, page); m.Type != "run" || m.Run == nil || m.Run.Title != "Fix flaky V2 trail test" {
+	w.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
+	if m := next(t, page); m.Type != "run" || m.Run == nil || m.Run.Title != "Fix flaky trail test" {
 		t.Fatalf("the page heard %+v", m)
 	}
-	if got := w.snapshot().Run.Title; got != "Fix flaky V2 trail test" {
+	if got := w.snapshot().Run.Title; got != "Fix flaky trail test" {
 		t.Errorf("a page that connects later gets the title %q", got)
 	}
 	w.SetOperatorState(&rundir.OperatorState{State: rundir.OperatorRunning, Title: "Issue #123: named agents"})
