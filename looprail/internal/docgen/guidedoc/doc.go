@@ -187,7 +187,7 @@ var wholeFiles = []struct{ path, id, title string }{
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "from-an-agent"},
+		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},
 	}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
