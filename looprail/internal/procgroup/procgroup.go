@@ -14,8 +14,9 @@ import (
 // done with the group, and the guard exits. The end of its stdin with no
 // line says looprail died, since only looprail holds the pipe's write end,
 // and the guard kills its whole group, itself included. It ignores SIGTERM,
-// so Term reaches only the group's other processes.
-const guardScript = `trap '' TERM; read -r line || kill -9 0`
+// so Term reaches only the group's other processes, and writes a line on its
+// stdout once it does, so New returns only after a Term can no longer kill it.
+const guardScript = `trap '' TERM; echo; exec >/dev/null; read -r line || kill -9 0`
 
 // Group is a process group whose leader is a guard, a sh process that
 // waits on a pipe from looprail. The guard is not in looprail's own group,
@@ -31,20 +32,38 @@ type Group struct {
 	released bool
 }
 
-// New starts a group's guard.
+// New starts a group's guard, and returns once the guard ignores SIGTERM.
 func New() (*Group, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
+	readyR, readyW, err := os.Pipe()
+	if err != nil {
+		r.Close()
+		w.Close()
+		return nil, err
+	}
 	guard := exec.Command(shell(), "-c", guardScript)
-	guard.Stdin, guard.Dir = r, "/"
+	guard.Stdin, guard.Stdout, guard.Dir = r, readyW, "/"
 	guard.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	err = guard.Start()
 	r.Close()
+	readyW.Close()
 	if err != nil {
+		readyR.Close()
 		w.Close()
 		return nil, fmt.Errorf("starting the guard of a process group: %w", err)
+	}
+	// The guard writes its line once its trap is set. Until then a SIGTERM
+	// to the group would kill it, and leave the group with no guard.
+	_, err = readyR.Read(make([]byte, 1))
+	readyR.Close()
+	if err != nil {
+		w.Close()
+		guard.Process.Kill()
+		guard.Wait()
+		return nil, fmt.Errorf("waiting for the guard of a process group: %w", err)
 	}
 	return &Group{guard: guard, w: w}, nil
 }
