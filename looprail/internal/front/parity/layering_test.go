@@ -108,10 +108,36 @@ func TestALayeringViolationNamesTheImport(t *testing.T) {
 	}
 }
 
-// front/events is what every front end reads, so it reaches nothing under
-// run/, directly or through the module's packages it imports.
-func TestEventsImportsNoRunPackage(t *testing.T) {
+// front/events and front/model are what every front end reads, so they
+// reach nothing under run/, directly or through the module's packages
+// they import.
+func TestEventsAndModelImportNoRunPackage(t *testing.T) {
+	for _, pkg := range []string{"front/events", "front/model"} {
+		seen := reached(t, module+pkg)
+		for _, p := range seen {
+			if strings.HasPrefix(p.pkg, module+"run/") {
+				t.Errorf("%s reaches %s through %s", pkg, p.pkg, strings.Join(p.via, " -> "))
+			}
+		}
+		if !slices.ContainsFunc(seen, func(p path) bool { return p.pkg == module+"spec" }) {
+			t.Errorf("the walk missed %s's imports: %v", pkg, seen)
+		}
+	}
+}
+
+// path is a package a walk reached, and the packages it went through.
+type path struct {
+	pkg string
+	via []string
+}
+
+// reached is every package of the module that from imports, directly or
+// through others, from included. A package under run/ is reached but not
+// walked into.
+func reached(t *testing.T, from string) []path {
+	t.Helper()
 	const root = "github.com/SkyG-Org/Looprail/looprail/"
+	var out []path
 	seen := map[string]bool{}
 	var visit func(pkg string, via []string)
 	visit = func(pkg string, via []string) {
@@ -119,8 +145,8 @@ func TestEventsImportsNoRunPackage(t *testing.T) {
 			return
 		}
 		seen[pkg] = true
+		out = append(out, path{pkg: pkg, via: via})
 		if strings.HasPrefix(pkg, module+"run/") {
-			t.Errorf("front/events reaches %s through %s", pkg, strings.Join(via, " -> "))
 			return
 		}
 		for _, imp := range imports(t, filepath.Join("..", "..", "..", strings.TrimPrefix(pkg, root))) {
@@ -129,10 +155,8 @@ func TestEventsImportsNoRunPackage(t *testing.T) {
 			}
 		}
 	}
-	visit(module+"front/events", nil)
-	if !seen[module+"spec"] {
-		t.Errorf("the walk missed front/events' imports: %v", seen)
-	}
+	visit(from, nil)
+	return out
 }
 
 // engineSide are the packages that run a looprail for any front end, and
