@@ -110,7 +110,7 @@ type AccessRequest struct {
 	Why  string `json:"why,omitempty"`
 }
 
-// The kinds of OperatorEvent, the operator.<kind> events of LRP-0025.
+// The kinds of OperatorEvent, the kinds of the operator events PROTOCOL.md lists.
 // OperatorFix is a fix step a person ran, with whether they edited it, and
 // OperatorTitle the run's title the operator set, in Text.
 const (
@@ -142,7 +142,7 @@ type OperatorEvent struct {
 	Edited bool
 }
 
-// Resolution is how a failure question was resolved, the two times LRP-0025
+// Resolution is how a failure question was resolved, the two times docs/operator.md
 // measures: from the question first being posted to the answer that moved
 // the run, and from the failure to the run moving again, with the answer
 // given and the one the operator recommended, empty when it recommended

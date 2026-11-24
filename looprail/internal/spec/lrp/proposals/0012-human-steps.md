@@ -16,7 +16,7 @@ Some decisions belong to a person: whether to merge, which option to take. A loo
 ## Specification
 
 - `kind = "human"` needs `ask`, a template rendered as plain text, and may set `choices`, a non-empty list of answers, none blank or listed twice. It declares no outputs, and sets `answer`, a string: the reply.
-- The terminal UI, the `--web` page, a `question` event in `--std` mode or an MCP client asks the person. A front end shows `choices` as buttons, and an answer that names one with `action` sets `answer` to it; a person may still answer with text.
+- Whichever front end the run uses asks the person. It offers `choices` to pick from, and an answer that names one with `action` sets `answer` to it; a person may still answer with text.
 - The reply `stop`, in any case, ends the run at once, with no failover.
 
 The full text is [`human` steps](#human-steps).
