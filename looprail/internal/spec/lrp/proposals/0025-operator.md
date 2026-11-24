@@ -46,7 +46,7 @@ Nothing is added to a step. There are no tiers, no per-step access lists, no per
 
 - It is declared like a step's agent and runs like one: in the run's working folder, with the run's environment. It differs from a step in three ways: it is not in the step order, it has its own slot, and it writes only to its own folder.
 - Its turns take slots of its own limit key, `operator`. They take none of the agent slots the steps share, and its tokens are not added to the run's totals or limits.
-- Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, the operator's `give_up` is called for it with what it has so far.
+- Beyond the budget, it makes one investigation per failure and proposes at most one fix step per failure. When a turn runs out of budget, the operator's `give_up` is called for it with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run's events; it does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
 - Several failures at once are investigated newest first, with one response when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run writes one `operator.failed` event, the status shows it, and the failure question stands as it does today. It never investigates the failure of a fix step it proposed.
