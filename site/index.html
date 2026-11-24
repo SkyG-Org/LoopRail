@@ -570,13 +570,7 @@ document.addEventListener('DOMContentLoaded', function () {
     was.hero.forEach(function (c, i) { ringsHero[i].setAttribute('class', c); }); was.chip.forEach(function (c, i) { ringsChip[i].setAttribute('class', c); });
     if (ride) { cur = lenAt(ride.x, ride.y); go(dest, Math.max(250, left)); } else cur = to = spot(dest);
   }
-  // lenAt is how far along the track its point nearest (x, y) lies: a coarse pass every 24 px, then every 1 px around the best, since each getPointAtLength walks the path and a tall page's track is long.
-  function lenAt(x, y) {
-    var best = 0, bd = 1e12;
-    function near(from, upto, step) { for (var l = from; l <= upto; l += step) { var p = track.getPointAtLength(l), dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (dd < bd) { bd = dd; best = l; } } }
-    near(0, total, 24); near(Math.max(0, best - 24), Math.min(total, best + 24), 1);
-    return best;
-  }
+  function lenAt(x, y) { var best = 0, bd = 1e12; for (var l = 0; l <= total; l += 3) { var p = track.getPointAtLength(l), dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (dd < bd) { bd = dd; best = l; } } return best; }
   function state(list, i, st) { list[i].setAttribute('class', 'stop ' + (list === ringsHero ? 'hero' : 'chip') + (st ? ' st-' + st : '')); }
   // spot(n) is where the robot stops: the hero's stops are 0 to 4, the sections' chips 5 on.
   function spot(n) { return n < stops.length ? heroL[n] : chipL[n - stops.length]; }
@@ -642,8 +636,6 @@ document.addEventListener('DOMContentLoaded', function () {
   addEventListener('resize', function () { if (innerWidth !== builtW || page.offsetHeight !== builtH) rebuild(); else onScroll(); });
   // The page can grow without the window changing, as when a disclosure opens: the chips follow their headings.
   if (window.ResizeObserver) new ResizeObserver(function () { if (page.offsetHeight !== builtH) rebuild(); }).observe(page);
-  // A disclosure's toggle comes as a task of its own, so the rail follows it even when no frame is drawn and the observer has not yet run.
-  document.addEventListener('toggle', function () { if (page.offsetHeight !== builtH) rebuild(); }, true);
   requestAnimationFrame(frame);
   addEventListener('pointermove', function (ev) { var m = rail.getScreenCTM(); if (!m) return; var pt = rail.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; ptr = pt.matrixTransform(m.inverse()); paint(); });
 
