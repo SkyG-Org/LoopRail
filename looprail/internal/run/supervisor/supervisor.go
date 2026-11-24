@@ -580,14 +580,24 @@ func (f *follower) Event(raw []byte, line events.Line, err error) {
 		return
 	}
 	f.r.handle(line.Value, slices.Clone(raw))
-	switch line.Value.(type) {
-	// The design comes before anything a run does, so it is no change a
-	// caller waits for.
-	case *events.Limits, *events.Design:
-	default:
-		f.r.version++
-		f.s.notify()
+	if !waitedFor(line.Value) {
+		return
 	}
+	f.r.version++
+	f.s.notify()
+}
+
+// waitedFor says whether an event is a change a caller waits for. The
+// design and the first run event, starting with no folder, come before
+// anything a run does or asks, and the limits come with every step.
+func waitedFor(ev any) bool {
+	switch v := ev.(type) {
+	case *events.Limits, *events.Design:
+		return false
+	case *events.Run:
+		return v.State != events.RunStarting || v.Dir != ""
+	}
+	return true
 }
 
 func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
