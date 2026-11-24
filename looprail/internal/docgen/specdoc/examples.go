@@ -1609,7 +1609,7 @@ run = ["go build -o out/app ."]
 description = "Whether it compiled."
 from = "{{ steps.compile.status }}"
 `,
-		Err: "outputs.passed.from: must be one reference to a step's outputs, such as {{ steps.build.outputs.path }}",
+		Err: "outputs.passed.from: must be one reference to a step's outputs or to the state, such as {{ steps.build.outputs.path }} or {{ state.errors }}",
 	},
 	{
 		Name: "metadata", Section: "metadata",

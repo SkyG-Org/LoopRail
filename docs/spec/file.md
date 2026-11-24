@@ -21,6 +21,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `decision-models` | table of `<name>` to [decision model](kinds/decision-model.md#decision-model-fields) |  | [0.1.0](proposals/0011.md) | Decision models, by name, which decision-model steps use with `decision-model = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](kinds/decision-model.md#decision-models). A name must not be empty or hold `"`, `{` or `}`. |
 | `step` | table of `<name>` to [step](steps.md#step-fields) | yes | [0.1.0](proposals/0006.md) | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
 | `outputs` | table of `<name>` to [looprail output](looprail-outputs.md#looprail-output-fields) |  | [0.2.0](proposals/0024.md) | What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](looprail-outputs.md). |
+| `state` | table of `<name>` to [state value](state.md#state-value-fields) |  | [0.5.0](proposals/0029.md) | The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}` and agent and shell steps change while they run. A name may not be an input's or a step's. See [State](state.md). |
 | `limits` | [limits](limits.md#limits-fields) |  | [0.1.0](proposals/0023.md) | How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](limits.md). |
 | `config` | [config](#config-fields) |  | [0.1.0](proposals/0003.md) | Settings for the whole file. See [Config](#config). |
 | `operator` | [operator](operator.md#operator-fields) |  | [0.3.0](proposals/0025.md) | An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See [Operator](operator.md). |
@@ -38,7 +39,7 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.4.0: no leading `v`, no pre-release and no part left out. |
+| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.5.0: no leading `v`, no pre-release and no part left out. |
 | `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. A looprail read from stdin names its run folder with it. Must not be blank. |
 | `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. `looprail list` shows it. |
 
@@ -64,7 +65,7 @@ run = ["echo hello"]
 - **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
 - **Major.** A change that makes some valid file fail, or mean something else.
 
-**What loads.** This looprail reads spec 0.4.0.
+**What loads.** This looprail reads spec 0.5.0.
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
 - A higher version or a newer major needs a newer looprail.
