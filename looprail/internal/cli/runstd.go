@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -298,7 +299,7 @@ type detachFront struct {
 
 func (f *detachFront) Mode() string { return "detach" }
 
-func (f *detachFront) Attached(func([]byte) error) {}
+func (f *detachFront) Attached(func([]byte) error, *content.Reader) {}
 
 func (f *detachFront) Event(_ []byte, line events.Line, _ error) {
 	switch v := line.Value.(type) {
