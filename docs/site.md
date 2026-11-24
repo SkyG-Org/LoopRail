@@ -26,16 +26,16 @@ One rail runs down the page, and the one-eyed robot rides it. In the hero it rid
 - The reader is in the last section whose top has passed a line 42% down the window, or the top of the hero's rail when that is higher. So the hero's tour plays at the top of the page however tall the window is. At the page's foot the reader is in the last section.
 - At a chip the robot waits on the rail just above it, so its body clears the section's label and title.
 - The loop's right leg keeps clear of the page's edge, so the robot, which rides outside the loop, stays on screen at a phone's width.
-- The rail is redrawn when the page's width or height changes, as when the operator disclosure opens. A ride in progress goes on from where the robot is to its stop on the new rail. A phone's address bar showing or hiding changes neither, so it only moves the reading line.
+- The rail is redrawn when the page's width or height changes, as when the operator disclosure opens or closes. A ride in progress goes on from where the robot is to its stop on the new rail. A phone's address bar showing or hiding changes neither, so it only moves the reading line.
 - The robot is drawn only when it, the lit span of track or its eye changed.
 
 | Section | Shows |
 | ------- | ----- |
 | Hero | The pitch, and the `change` looprail as a rail. |
 | Start | Installing, an agent starting a run through [MCP](glossary.md#mcp), and `looprail run --web`. |
-| Watch | A mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height as it plays. |
-| Read | The `change` looprail as the Line, with seven callouts that highlight the TOML they come from. The TOML is coloured by token. |
-| Why | Why a looprail beats a skill. |
+| Watch | The [operator](glossary.md#operator), in a disclosure open by default, and a mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height as it plays. |
+| Read | The `change` looprail as the Line, with eleven callouts that highlight the TOML they come from: the steps, then its named agents, a timeout and retry, its [run state](glossary.md#run-state) and its operator, which sit in a panel below the track. The TOML is coloured by token. |
+| Why | Why a looprail beats a skill, a card per feature. |
 | Spec | A card per part of the spec, each a link into the guide. |
 
 - The `change` looprail was written for the page. A test loads it, so it stays a valid file.

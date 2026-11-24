@@ -10,6 +10,14 @@ target = {
   min_length = 1
 }
 
+# The agent that checks: a fresh session each step, on Claude's sonnet.
+[agents.checker]
+lifetime = "step"
+llm = [{
+  provider = "claude",
+  model = "sonnet"
+}]
+
 [[step.format]]
 kind = "shell"
 description = "Runs the formatter over the folder."
@@ -20,8 +28,7 @@ kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "checker"
 }
 brief = "briefs/check.md"
 accept = "clean"

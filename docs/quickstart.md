@@ -24,6 +24,14 @@ target = {
   min_length = 1
 }
 
+# The agent that checks: a fresh session each step, on Claude's sonnet.
+[agents.checker]
+lifetime = "step"
+llm = [{
+  provider = "claude",
+  model = "sonnet"
+}]
+
 [[step.format]]
 kind = "shell"
 description = "Runs the formatter over the folder."
@@ -34,8 +42,7 @@ kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "checker"
 }
 brief = "briefs/check.md"
 accept = "clean"
@@ -120,6 +127,10 @@ The [stdio protocol](../looprail/PROTOCOL.md) lists every event and reply, and t
 | ------------------------------------- | ---------------------------------------------------------------------------- |
 | See a coder, checks and a review loop | [Worked examples](examples.md)                                               |
 | Write your own looprail               | [The format](spec/README.md)                                                 |
+| Name agents and fall back on a limit  | [Named agents](spec/agents.md#named-agents)                                  |
+| Time out and retry a command          | [Timeouts and retries](spec/failure.md#timeouts-and-retries)                 |
+| Keep values across steps              | [State](spec/state.md)                                                       |
+| Have an agent watch the run           | [The operator](operator.md)                                                  |
 | Watch and answer a run in a browser   | [In a browser](running.md#in-a-browser)                                      |
 | Let an agent run looprails            | [Let an agent run looprails](looprail-install.md#let-an-agent-run-looprails) |
 | Look a word up                        | [Glossary](glossary.md)                                                      |
