@@ -28,7 +28,7 @@ func Live(f *spec.File, base string) ([]byte, error) {
 	return LiveRun(f, base, RunLimits{})
 }
 
-// LiveRun renders f as Live does, and shows on the V2 page's Setup view
+// LiveRun renders f as Live does, and shows on the page's Setup view
 // the limits the run uses: run's overrides over the files', and the
 // home's kind limits.
 func LiveRun(f *spec.File, base string, run RunLimits) ([]byte, error) {
@@ -43,7 +43,7 @@ func Folder(path, base string, entries []Entry) ([]byte, error) {
 
 func execute(d *doc) ([]byte, error) {
 	d.Version = Version
-	t, err := template.New("page.html.tmpl").Parse(v2.Template)
+	t, err := template.New("page.html.tmpl").Parse(pageAssets.Template)
 	if err != nil {
 		return nil, fmt.Errorf("render: page.html.tmpl: %w", err)
 	}
