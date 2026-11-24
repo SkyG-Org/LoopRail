@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -532,7 +532,7 @@ func newScope(f *spec.File, id string, crumbs []link) *scope {
 	}
 	for _, in := range f.Static {
 		sc.static[in.Name] = &input{
-			Key: id + "." + in.Name, Name: in.Name, Type: tui.Describe(in.Decl),
+			Key: id + "." + in.Name, Name: in.Name, Type: term.Describe(in.Decl),
 			Required: in.Default == nil, Description: in.Description,
 		}
 		sc.info.Inputs = append(sc.info.Inputs, sc.static[in.Name])
@@ -658,7 +658,7 @@ func (c *card) writes() {
 		if desc == "" {
 			desc = builtinOutput(c.step, name)
 		}
-		c.Writes = append(c.Writes, &write{Name: name, Type: tui.Describe(*d), Description: desc})
+		c.Writes = append(c.Writes, &write{Name: name, Type: term.Describe(*d), Description: desc})
 	}
 }
 

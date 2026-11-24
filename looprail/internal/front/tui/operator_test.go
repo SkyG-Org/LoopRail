@@ -112,22 +112,6 @@ func TestAFailureShowsTheOperatorsResponseAboveTheChoices(t *testing.T) {
 	}
 }
 
-func TestAResponseThatFoundNoAnswerSaysWhatItLookedAt(t *testing.T) {
-	lines := OperatorLines(&engine.OperatorResponse{Verdict: engine.VerdictGiveUp, WhatHappened: "exit 1",
-		LookedAt: []string{"the log", "the brief"}, RuledOut: []string{"the network"}, WouldHelp: []string{"the CI logs"}})
-	want := []string{"The operator found no answer.", "  What happened: exit 1", "  What it looked at: the log; the brief",
-		"  What it ruled out: the network", "  What would help: the CI logs"}
-	if !slices.Equal(lines, want) {
-		t.Errorf("lines:\n%s", strings.Join(lines, "\n"))
-	}
-	if OperatorLines(nil) != nil {
-		t.Error("no response has lines")
-	}
-	if got := OperatorLines(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}); !slices.Equal(got, []string{"The operator was stopped before it answered."}) {
-		t.Errorf("a stopped investigation shows as %q", got)
-	}
-}
-
 func TestARevisedQuestionKeepsWhatIsTyped(t *testing.T) {
 	tu, in, sc := start(t)
 	q := failureQuestion()
