@@ -16,6 +16,7 @@ Every change runs through a looprail in `.agents/looprails/`, chosen by the size
 | A quick, scoped ask with no ticket: a fix, a small feature, a docs change | `worktree.toml`, to make an isolated worktree from an up-to-date `origin/main`, then `code.toml` in it |
 | A bigger ask | A GitHub ticket first, filed through `file-issue.toml` (the `github-issues` skill), then `single-ticket`, which takes it to a merged pull request |
 | An ask too big for one ticket | `plan-waves`, which splits it into tasks and waves. With `create_issue` it files them and gives back the `waves` string for `wave-tickets` |
+| Every ticket with the Status Planned Next (Simple) | `planned-next`: it triages them, moves the ones not ready to Needs Scoping or Planned Next (Complex), and runs the rest through `wave-tickets` in conflict-free waves |
 | Several tickets | `wave-tickets`: independent tickets in one wave, and a later wave for tickets that build on earlier ones |
 | Main's CI gone red | `ci-fix` |
 | Merging main into a branch | `merge-main` |
