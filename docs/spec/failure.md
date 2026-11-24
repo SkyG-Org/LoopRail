@@ -24,7 +24,7 @@ A `shell`, `shell-gate` or `api` step may cap how long it takes with `timeout`, 
 - **A timeout is no exit code.** `accept_exit` cannot accept it, and a timed-out gate failed rather than rejected.
 - **A failed attempt** is one whose command exits non-zero, or outside `accept_exit` on a gate, is killed, cannot start or times out, or whose request cannot be sent, drops, times out or answers outside 2xx, a redirect included. A gate's rejection is retried, and its `accepted` is the last attempt's.
 - **Between attempts** the step waits `retry_delay`, the same each time, which is not under `timeout`. Each attempt has the whole `timeout`. The step keeps its `[limits.shell]` slot through the attempts and the pauses, and a run that stops during a pause stops at once.
-- **Each attempt starts clean**: a fresh `$LOOPRAIL_OUTPUTS` file, or a new request. Only the last attempt's outputs are read.
+- **Each attempt starts clean**: a fresh `$LOOPRAIL_OUTPUTS` file, or a new request. Only the last attempt's outputs are read, and the checkpoint forgets the commands earlier attempts passed, so a resumed run continues the attempt it was in.
 - **They are not loops.** `steps.<name>.loops` does not count them, they count toward neither `max_loops` nor `max_retries`, and the step gets its attempts afresh each time `on_fail` or a person's `retry` runs it again. A `for_each` step retries each item on its own.
 - **The log** of the step run holds every attempt's calls and results, in order. On a step with `retries`, each record's data holds the `attempt` that made it, from 1. A timed-out attempt's result says `timed out after <duration>`, and whether SIGKILL was needed.
 

@@ -3,6 +3,7 @@ package kinds
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -376,5 +378,58 @@ func TestATimedOutAttemptIsRetriedWithATimeoutOfItsOwn(t *testing.T) {
 	})
 	if res.Err == nil || !slices.Equal(seen, []string{"1 true", "2 true"}) {
 		t.Errorf("attempts %q, result %+v", seen, res)
+	}
+}
+
+// unitSaves records the commands of step a's unit in each checkpoint saved.
+type unitSaves struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (u *unitSaves) Save(cp engine.Checkpoint) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if a := cp.Steps["a"]; a != nil && a.Active {
+		if unit := a.Units["step"]; unit != nil {
+			u.seen = append(u.seen, fmt.Sprint(unit.Commands)+" "+strings.TrimSpace(unit.Outputs))
+		} else {
+			u.seen = append(u.seen, "none")
+		}
+	}
+	return nil
+}
+
+func TestARetryHasTheCheckpointForgetTheCommandsOfEarlierAttempts(t *testing.T) {
+	work := t.TempDir()
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+`
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+cwd = "`+work+`"
+run = ["n=$(cat n 2>/dev/null || echo 0); echo x=$n > \"$LOOPRAIL_OUTPUTS\"", "`+countTo(2)+`"]
+retries = 1
+
+[step.a.outputs]
+x = { type = "string", description = "The run it was written in." }
+`), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saves := &unitSaves{}
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: Runners(), Observer: &states{}, RunDir: t.TempDir(), Output: io.Discard, Checkpoints: saves}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	saves.mu.Lock()
+	defer saves.mu.Unlock()
+	var units []string
+	for _, s := range saves.seen {
+		if len(units) == 0 || units[len(units)-1] != s {
+			units = append(units, s)
+		}
+	}
+	if want := []string{"[0] x=0", "none", "[0] x=1", "[0 1] x=1"}; !slices.Equal(units, want) {
+		t.Errorf("the unit's checkpoint went %q, want %q", units, want)
 	}
 }
