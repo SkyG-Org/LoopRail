@@ -116,6 +116,60 @@ type Pool struct {
 	// killed is set once a person killed the run, so every session closed
 	// from then on ends at once.
 	killed atomic.Bool
+	// Exhausted holds the llm rows a usage limit exhausted, for every named
+	// agent of the run and of the looprails it runs.
+	Exhausted *Exhaustion
+}
+
+// Exhaustion is the llm rows a usage limit exhausted for the rest of a run,
+// keyed by provider, model and command, and the row each named agent was
+// last limited on.
+type Exhaustion struct {
+	mu   sync.Mutex
+	rows map[string]bool
+	last map[string]int
+}
+
+func NewExhaustion() *Exhaustion {
+	return &Exhaustion{rows: map[string]bool{}, last: map[string]int{}}
+}
+
+func rowKey(row spec.LLM) string {
+	return strings.Join(append([]string{row.Provider, row.Model}, row.Command...), "\x00")
+}
+
+// Exhaust marks row, llm row i of agent, exhausted. A nil Exhaustion
+// holds nothing.
+func (x *Exhaustion) Exhaust(agent string, i int, row spec.LLM) {
+	if x == nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.rows[rowKey(row)] = true
+	x.last[agent] = i
+}
+
+// Has reports whether a row with row's provider, model and command is
+// exhausted.
+func (x *Exhaustion) Has(row spec.LLM) bool {
+	if x == nil {
+		return false
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.rows[rowKey(row)]
+}
+
+// Last is the llm row agent was last limited on, false when it was never.
+func (x *Exhaustion) Last(agent string) (int, bool) {
+	if x == nil {
+		return 0, false
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	i, ok := x.last[agent]
+	return i, ok
 }
 
 // Killer is a Session that can end at once, with no grace for its harness
@@ -141,7 +195,8 @@ type entry struct {
 }
 
 func NewPool() *Pool {
-	return &Pool{agents: map[string]*spec.NamedAgent{}, entries: map[string]*entry{}, locks: map[string]chan struct{}{}, waiting: map[string]int{}}
+	return &Pool{agents: map[string]*spec.NamedAgent{}, entries: map[string]*entry{}, locks: map[string]chan struct{}{}, waiting: map[string]int{},
+		Exhausted: NewExhaustion()}
 }
 
 // Define adds a run's named agents. A name the pool already holds must keep
@@ -369,6 +424,14 @@ func (l *Lease) Keep(sessSpec SessionSpec, s Session) {
 	}
 	if e == nil {
 		l.pool.end(s)
+	}
+}
+
+// Renewed tells the step why its runner replaced the key's session, as a
+// session the step cannot use is.
+func (l *Lease) Renewed(why string) {
+	if l.renewed != nil {
+		l.renewed(why)
 	}
 }
 
