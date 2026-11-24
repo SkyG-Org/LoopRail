@@ -461,8 +461,11 @@ type Task struct {
 	// Prefill is the outputs file they left.
 	Done    []int
 	Prefill string
-	// CommandDone records that command i exited 0 and left outputs.
-	CommandDone func(i int, outputs string)
+	// CommandDone records that command i exited 0 and left outputs, and
+	// CommandsReset forgets every command recorded so, when a retry starts
+	// the commands again from a fresh outputs file. Either may be nil.
+	CommandDone   func(i int, outputs string)
+	CommandsReset func()
 	// Spent reports the tokens an agent spends. It may be nil.
 	Spent func(Spend)
 	// Changed reports each finished tool call of an agent that changed or
