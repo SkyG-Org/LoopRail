@@ -140,10 +140,10 @@ func TestStatusHeaderShowsTheRunsTitle(t *testing.T) {
 	if !strings.Contains(plain.String(), "## Show the user\nRun code-1 (code) is needs_input.\n") {
 		t.Errorf("the header with no title:\n%s", plain.String())
 	}
-	st.Operator.Title = "Fix flaky\nV2 trail test"
+	st.Operator.Title = "Fix flaky\ntrail test"
 	var titled strings.Builder
 	writeStatus(&titled, st)
-	if !strings.Contains(titled.String(), "## Show the user\nRun code-1 (code): Fix flaky V2 trail test is needs_input.\n") {
+	if !strings.Contains(titled.String(), "## Show the user\nRun code-1 (code): Fix flaky trail test is needs_input.\n") {
 		t.Errorf("the header with a title:\n%s", titled.String())
 	}
 }

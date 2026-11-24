@@ -64,7 +64,7 @@ type doc struct {
 	Live    bool
 	LiveCSS template.CSS
 	LiveJS  template.JS
-	// ThemeJS applies a V2 page's saved theme before it paints.
+	// ThemeJS applies a page's saved theme before it paints.
 	ThemeJS template.JS
 }
 
@@ -254,7 +254,7 @@ func newDoc(f *spec.File) *doc {
 }
 
 func pageDoc(title string) *doc {
-	return &doc{CSS: template.CSS(v2.CSS), JS: template.JS(v2.JS), ThemeJS: template.JS(v2.ThemeJS), Title: title}
+	return &doc{CSS: template.CSS(pageAssets.CSS), JS: template.JS(pageAssets.JS), ThemeJS: template.JS(pageAssets.ThemeJS), Title: title}
 }
 
 func newLiveDoc(f *spec.File, base string, run RunLimits) *doc {
@@ -263,7 +263,7 @@ func newLiveDoc(f *spec.File, base string, run RunLimits) *doc {
 	out := pageDoc(f.Name)
 	out.Views = []*view{b.view(f, overviewID, "step-")}
 	out.Live = true
-	out.LiveCSS, out.LiveJS = template.CSS(v2.LiveCSS), template.JS(v2.LiveJS)
+	out.LiveCSS, out.LiveJS = template.CSS(pageAssets.LiveCSS), template.JS(pageAssets.LiveJS)
 	return out
 }
 

@@ -11,7 +11,7 @@ import (
 // kit.js does, with the colours of theme.css.
 func TestFaviconIsTheAgentBot(t *testing.T) {
 	read := func(name string) string {
-		b, err := v2Files.ReadFile("v2/" + name)
+		b, err := assetFiles.ReadFile("assets/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}

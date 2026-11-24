@@ -6,10 +6,10 @@ import (
 	"html/template"
 )
 
-// faviconSVG is the V2 page's agent bot, as kit.js draws it in lists and
+// faviconSVG is the page's agent bot, as kit.js draws it in lists and
 // chips.
 //
-//go:embed v2/favicon.svg
+//go:embed assets/favicon.svg
 var faviconSVG []byte
 
 // Favicon is the icon of every page looprail renders, as a data URL: the

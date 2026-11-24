@@ -53,9 +53,9 @@ func guidePage(t *testing.T) string {
 	return string(b)
 }
 
-func v2Text(t *testing.T, name string) string {
+func assetText(t *testing.T, name string) string {
 	t.Helper()
-	b, err := v2Files.ReadFile("v2/" + name)
+	b, err := assetFiles.ReadFile("assets/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,15 +63,15 @@ func v2Text(t *testing.T, name string) string {
 }
 
 var (
-	rootBlock   = regexp.MustCompile(`(?s):root \{(.*?)\}`)
-	customProp  = regexp.MustCompile(`(--[\w-]+):\s*([^;]+);`)
-	keyframes   = regexp.MustCompile(`@keyframes ([\w-]+) (\{(?:[^{}]|\{[^{}]*\})*\})`)
-	iconSymbol  = regexp.MustCompile(`<symbol id="icon-[^"]+"[^>]*>.*?</symbol>`)
-	iconLink    = regexp.MustCompile(`<link rel="icon" href="data:image/svg\+xml;base64,([^"]+)">`)
-	hrefAttr    = regexp.MustCompile(`\shref="([^"]*)"`)
-	pageScripts = regexp.MustCompile(`(?s)<script>\n(.*?)\n</script>`)
-	whitespace  = regexp.MustCompile(`\s+`)
-	scriptText  = regexp.MustCompile(`(?s)<script>.*?</script>`)
+	rootBlock     = regexp.MustCompile(`(?s):root \{(.*?)\}`)
+	customProp    = regexp.MustCompile(`(--[\w-]+):\s*([^;]+);`)
+	keyframes     = regexp.MustCompile(`@keyframes ([\w-]+) (\{(?:[^{}]|\{[^{}]*\})*\})`)
+	iconSymbol    = regexp.MustCompile(`<symbol id="icon-[^"]+"[^>]*>.*?</symbol>`)
+	iconLink      = regexp.MustCompile(`<link rel="icon" href="data:image/svg\+xml;base64,([^"]+)">`)
+	hrefAttr      = regexp.MustCompile(`\shref="([^"]*)"`)
+	inlineScripts = regexp.MustCompile(`(?s)<script>\n(.*?)\n</script>`)
+	whitespace    = regexp.MustCompile(`\s+`)
+	scriptText    = regexp.MustCompile(`(?s)<script>.*?</script>`)
 )
 
 // withoutScripts is the page with its scripts' text left out, so a link a
@@ -83,18 +83,18 @@ func withoutScripts(page string) string {
 func squash(s string) string { return whitespace.ReplaceAllString(strings.TrimSpace(s), " ") }
 
 // The page carries theme.css, theme-head.js, theme.js and kit.js as they
-// are, and every custom property, keyframes and icon it shares with v2/ is
+// are, and every custom property, keyframes and icon it shares with assets/ is
 // the same as there, so its look cannot drift from render's.
 func TestSiteCarriesTheRenderLook(t *testing.T) {
 	page := sitePage(t)
 	for _, name := range []string{"css/theme.css", "js/theme-head.js", "js/theme.js", "js/kit.js"} {
-		if !strings.Contains(page, strings.TrimRight(v2Text(t, name), "\n")) {
-			t.Errorf("the page does not carry v2/%s as it is", name)
+		if !strings.Contains(page, strings.TrimRight(assetText(t, name), "\n")) {
+			t.Errorf("the page does not carry assets/%s as it is", name)
 		}
 	}
 	props, frames := map[string]string{}, map[string]string{}
-	for _, name := range append(slices.Clone(v2Styles), "live.css", "live-line.css") {
-		css := v2Text(t, "css/"+name)
+	for _, name := range append(slices.Clone(pageStyles), "live.css", "live-line.css") {
+		css := assetText(t, "css/"+name)
 		for _, block := range rootBlock.FindAllStringSubmatch(css, -1) {
 			for _, m := range customProp.FindAllStringSubmatch(block[1], -1) {
 				props[m[1]] = squash(m[2])
@@ -131,7 +131,7 @@ func TestSiteCarriesTheRenderLook(t *testing.T) {
 	if shared == 0 {
 		t.Error("the page shares no custom property or keyframes with render")
 	}
-	tmpl := v2Text(t, "page.html.tmpl")
+	tmpl := assetText(t, "page.html.tmpl")
 	for _, icon := range iconSymbol.FindAllString(page, -1) {
 		if !strings.Contains(tmpl, icon) {
 			t.Errorf("the page's icon is not render's: %s", icon)
@@ -145,12 +145,12 @@ func TestSiteCarriesTheRenderLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	favicon, err := os.ReadFile("v2/favicon.svg")
+	favicon, err := os.ReadFile("assets/favicon.svg")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(icon) != string(favicon) {
-		t.Error("the page's favicon is not v2/favicon.svg")
+		t.Error("the page's favicon is not assets/favicon.svg")
 	}
 }
 
@@ -267,7 +267,7 @@ func TestSiteInstallCommandIsInstallScripts(t *testing.T) {
 
 // The mock's Trail tags its records as the run page's Trail does.
 func TestSiteTrailTagsAreTheRunPages(t *testing.T) {
-	trail := v2Text(t, "js/live-trail.js")
+	trail := assetText(t, "js/live-trail.js")
 	table := regexp.MustCompile(`var TAGS = \{([^}]*)\}`).FindStringSubmatch(trail)
 	if table == nil {
 		t.Fatal("live-trail.js has no TAGS")
@@ -296,7 +296,7 @@ func TestSiteMarkupIsBalanced(t *testing.T) {
 // The page's own script and its browser test type-check, beside kit.js.
 func TestSiteScriptsTypeCheck(t *testing.T) {
 	tsc := lookTSC(t)
-	scripts := pageScripts.FindAllStringSubmatch(sitePage(t), -1)
+	scripts := inlineScripts.FindAllStringSubmatch(sitePage(t), -1)
 	if len(scripts) == 0 {
 		t.Fatal("the page has no script")
 	}
@@ -304,7 +304,7 @@ func TestSiteScriptsTypeCheck(t *testing.T) {
 	if err := os.WriteFile(own, []byte(scripts[len(scripts)-1][1]), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	files := []string{"testdata/v2-globals.d.ts", "v2/js/kit.js", own, "testdata/site.js"}
+	files := []string{"testdata/globals.d.ts", "assets/js/kit.js", own, "testdata/site.js"}
 	if out, err := typeCheck(tsc, files); err != nil {
 		t.Fatalf("tsc on the page's script: %v\n%s", err, out)
 	}
