@@ -1,5 +1,5 @@
 ---
-lrp: 27
+lrp: 30
 title: Deprecate inline agents
 author: Ariel Sosnovsky
 status: draft
@@ -34,7 +34,7 @@ No load rule changes. A file that sets an inline agent loads and runs as before:
 The new behaviour is a warning. `looprail validate` and `looprail doctor` print one line per deprecated field and exit as they would without it:
 
 ```text
-warning: step.code.agent.provider is deprecated since 0.3.1 (LRP-0027); use a named agent, agent = { name = "<name>" } with an [agents.<name>] table, instead
+warning: step.code.agent.provider is deprecated since 0.3.1 (LRP-0030); use a named agent, agent = { name = "<name>" } with an [agents.<name>] table, instead
 ```
 
 A warning for a file a `looprail` step runs names that file. `validate --json` prints warnings on stderr. A warning never fails `doctor`.
@@ -70,8 +70,8 @@ brief = "briefs/code.md"
 ```
 
 ```text
-warning: step.code.agent.provider is deprecated since 0.3.1 (LRP-0027); use a named agent, agent = { name = "<name>" } with an [agents.<name>] table, instead
-warning: step.code.agent.model is deprecated since 0.3.1 (LRP-0027); use model on a row of that agent's llm instead
+warning: step.code.agent.provider is deprecated since 0.3.1 (LRP-0030); use a named agent, agent = { name = "<name>" } with an [agents.<name>] table, instead
+warning: step.code.agent.model is deprecated since 0.3.1 (LRP-0030); use model on a row of that agent's llm instead
 ```
 
 The same step, warning of nothing:
