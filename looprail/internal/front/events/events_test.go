@@ -22,7 +22,7 @@ func TestProtocolCoversEveryWireField(t *testing.T) {
 			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
 		}
 	}
-	for _, name := range []string{"event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event limits", "event live", "event done", "reply inputs", "reply continue", "reply answer"} {
+	for _, name := range []string{"event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event limits", "event done", "reply inputs", "reply continue", "reply answer"} {
 		if seen[name] != 1 {
 			t.Errorf("%s appears %d times", name, seen[name])
 		}
@@ -38,7 +38,7 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	for _, m := range msgs {
 		got = append(got, m.Direction+" "+m.Name)
 	}
-	want := []string{"event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event limits", "event live", "event done", "reply inputs", "reply continue", "reply answer"}
+	want := []string{"event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event limits", "event done", "reply inputs", "reply continue", "reply answer"}
 	if !slices.Equal(got, want) {
 		t.Errorf("order %q, want %q", got, want)
 	}
@@ -123,8 +123,8 @@ func TestAnEventIsAddedByItsOwnFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(msgs, func(m Message) bool { return m.Name == "throwaway" })
-	if i < 0 || msgs[i-1].Name != "live" || msgs[i+1].Name != "done" {
-		t.Fatalf("throwaway is not between live and done: %v", i)
+	if i < 0 || msgs[i-1].Name != "limits" || msgs[i+1].Name != "done" {
+		t.Fatalf("throwaway is not between limits and done: %v", i)
 	}
 	if got := msgs[i].Fields; len(got) != 2 || got[1].Name != "note" || got[1].Type != "string" {
 		t.Errorf("fields %+v", got)
