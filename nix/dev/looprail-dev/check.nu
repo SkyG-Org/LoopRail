@@ -259,6 +259,7 @@ export def registry [] {
     vet: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c.log go vet ./... | ignore } }
     staticcheck: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c.log staticcheck ./... | ignore } }
     tidy: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c.log go mod tidy -diff | ignore } }
+    parity: { tier: commit, run: {|c| go-tests $c parity } }
     generated: { tier: push, run: {|c| go-tests $c generated } }
     format: { tier: push, run: {|c| go-tests $c format } }
     std: { tier: push, run: {|c| go-tests $c std } }
