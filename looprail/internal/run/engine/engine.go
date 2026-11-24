@@ -450,6 +450,9 @@ type Task struct {
 	Index   int
 	HasItem bool
 	Scope   tmpl.Resolver
+	// State is the unit's hold on the run's state, which Scope reads its
+	// state references through. It is nil for a unit outside the steps.
+	State *State
 	// Dir is this unit's folder in the run folder, already created.
 	Dir    string
 	RunDir string

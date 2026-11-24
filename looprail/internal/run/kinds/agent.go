@@ -34,6 +34,9 @@ type Agent struct {
 	grace time.Duration
 	// load loads a goinfer model. Nil is localagent.Load.
 	load func(path string, config map[string]string) (localagent.Model, error)
+	// self is the command that starts looprail, for the state tools'
+	// server. Nil is the running binary.
+	self []string
 }
 
 func (a Agent) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -50,7 +53,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("brief: %w", err)}
 	}
-	prompt := Prompt(t.Step, brief, failure) + RetryPrompt(t.Retry)
+	prompt := Prompt(t.Step, brief, failure) + StatePrompt(t) + RetryPrompt(t.Retry)
 	if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
 		return engine.Result{Err: err}
 	}
@@ -63,7 +66,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		return engine.Result{Err: err}
 	}
 	hideSecrets(t.Log, t.Step, servers)
-	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers, exhausted: exhaustionOf(t)}
+	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers, stateTools: hasStateTools(t), exhausted: exhaustionOf(t)}
 	defer u.log.close()
 	s, own, err := a.session(ctx, u, failure)
 	if err != nil {
@@ -170,6 +173,9 @@ type unit struct {
 	serverTools []string
 	needMCP     bool
 	onTool      func(harness.ToolEvent)
+	// stateTools gives the session the state tools of LRP-0029, which an
+	// agent step of a file with [state] gets.
+	stateTools bool
 	// exhausted holds the llm rows a usage limit exhausted, which a named
 	// agent's session skips.
 	exhausted *engine.Exhaustion
@@ -192,22 +198,39 @@ type outputsPrompter interface {
 }
 
 // live is a started session and the unit it reports to, which changes when
-// the engine keeps the session for a later unit. A named agent's session
-// knows its agent and the llm row it runs on.
+// the engine keeps the session for a later unit, and the bridge its state
+// tools reach the run through, nil for a session with none. A named agent's
+// session knows its agent and the llm row it runs on.
 type live struct {
 	conversation
 	b     *binding
+	state *stateBridge
 	agent *spec.NamedAgent
 	row   int
+}
+
+// Close ends the session, then its state tools' bridge.
+func (l *live) Close() error {
+	err := l.conversation.Close()
+	l.closeState()
+	return err
 }
 
 // Kill ends the session at once, when its conversation can, else closes it.
 // It makes live an engine.Killer.
 func (l *live) Kill() error {
 	if k, ok := l.conversation.(engine.Killer); ok {
-		return k.Kill()
+		err := k.Kill()
+		l.closeState()
+		return err
 	}
 	return l.Close()
+}
+
+func (l *live) closeState() {
+	if l.state != nil {
+		l.state.close()
+	}
 }
 
 // end closes the session a unit owns, or kills it when a person killed the
@@ -271,6 +294,9 @@ func sessionSpec(u unit) engine.SessionSpec {
 	names := make([]string, len(u.servers))
 	for i, s := range u.servers {
 		names[i] = s.Name
+	}
+	if u.stateTools {
+		names = append(names, StateToolsServerName)
 	}
 	return engine.SessionSpec{Cwd: u.t.Cwd, Env: u.t.Step.Env, MCP: names}
 }
@@ -608,8 +634,12 @@ func LastJSON(text string) (map[string]any, error) {
 func (a Agent) startHarness(ctx context.Context, u unit, command []string, model string, config, env map[string]string) (*live, error) {
 	t, b := u.t, &binding{}
 	b.bind(&u)
+	servers, bridge, err := a.withStateTools(u, b)
+	if err != nil {
+		return nil, err
+	}
 	s, err := harness.Start(ctx, harness.Spec{
-		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: u.servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
+		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
 		Env:       append(harness.MergeEnv(harness.MergeEnv(os.Environ(), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
@@ -660,9 +690,55 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		},
 	})
 	if err != nil {
+		if bridge != nil {
+			bridge.close()
+		}
 		return nil, err
 	}
-	return &live{conversation: s, b: b}, nil
+	return &live{conversation: s, b: b, state: bridge}, nil
+}
+
+// withStateTools is the MCP servers a session of u starts with: u's, and
+// the state tools' when u has them, with the bridge they reach the run
+// through.
+func (a Agent) withStateTools(u unit, b *binding) ([]harness.MCPServer, *stateBridge, error) {
+	if !u.stateTools {
+		return u.servers, nil, nil
+	}
+	self := a.self
+	if len(self) == 0 {
+		exe, err := os.Executable()
+		if err != nil {
+			return nil, nil, fmt.Errorf("the state tools: %w", err)
+		}
+		self = []string{exe}
+	}
+	bridge, err := startStateBridge(b)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the state tools: %w", err)
+	}
+	return append(slices.Clone(u.servers), bridge.server(self)), bridge, nil
+}
+
+// hasStateTools says whether the unit's session gets the state tools: an
+// agent step's, in a file that declares state. A gate reads the state only
+// through its references.
+func hasStateTools(t *engine.Task) bool {
+	return t.Step.Kind == spec.KindAgent && t.File != nil && len(t.File.State) > 0 && t.State.Writable()
+}
+
+// StatePrompt tells an agent step of a file with [state] what the state
+// holds and how to change it. It is empty for any other unit.
+func StatePrompt(t *engine.Task) string {
+	if !hasStateTools(t) {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nThe run keeps a state, which lives across its steps. Read it with the tool %s, set one entry with %s and add entries to a list with %s. A change that breaks an entry's declaration changes nothing, and the tool's error names the rule it broke. The state holds:\n\n", StateGetTool, StateSetTool, StateAppendTool)
+	for _, sv := range t.File.State {
+		fmt.Fprintf(&b, "- %s: %s. %s\n", sv.Name, describeDecl(&sv.Decl), sv.Description)
+	}
+	return b.String()
 }
 
 // binding is the unit a session reports to. Nil, between the units of a

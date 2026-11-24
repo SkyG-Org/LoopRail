@@ -156,6 +156,7 @@ brief = "brief.md"
   - The reply must end with the step's JSON object.
   - It takes no limit slot, as [Named agents and slots](spec/limits.md#named-agents-and-slots) says.
   - It cannot run the [operator](spec/operator.md), which needs MCP servers that only an ACP harness takes.
+  - An agent step on it gets no [state](spec/state.md) tools, which are an MCP server too. It reads the state through its brief's references.
 
 ## gguf
 
@@ -188,7 +189,7 @@ brief = "brief.md"
   - One `config` option, `max_tokens`, the most tokens in a reply. Default 2048. Any other option fails the start.
   - The model loads into looprail's memory, and unloads with the session.
   - Each reply is held to the JSON object of the step's outputs.
-  - It takes no limit slot, and cannot run the [operator](spec/operator.md), as for ollama.
+  - It takes no limit slot, cannot run the [operator](spec/operator.md) and gets no [state](spec/state.md) tools, as for ollama.
 
 ## Other
 

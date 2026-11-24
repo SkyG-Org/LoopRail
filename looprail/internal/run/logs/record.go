@@ -115,7 +115,18 @@ const (
 	// KindResolution is how a failure question was resolved, its text the
 	// answer given: ResolutionData.
 	KindResolution = "resolution"
+	// KindState is a change a step made to the run's state, its text the
+	// change as "set errors []": StateData.
+	KindState = "state"
 )
+
+// StateData is the data of a state record: set or append, the entry of
+// [state] it changed, and the value set or the entries appended.
+type StateData struct {
+	Op    string `json:"op"`
+	Name  string `json:"name"`
+	Value any    `json:"value"`
+}
 
 // StepData is the data of a step record. It holds what looprail's step
 // event holds.

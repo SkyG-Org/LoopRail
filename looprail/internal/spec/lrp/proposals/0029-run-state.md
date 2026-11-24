@@ -2,9 +2,9 @@
 lrp: 29
 title: Run state
 author: Ariel Sosnovsky
-status: draft
+status: implemented
 type: feature
-since:
+since: 0.5.0
 supersedes:
 migration:
 ---
@@ -53,11 +53,11 @@ Only `agent` and `shell` steps change state. There are two operations: `set` rep
 
 ## Examples
 
-`check-fix.toml` keeps the open errors in state. The check appends what it finds, the fixer clears what it fixed, and the loop ends when the check finds nothing:
+`check-fix.toml` keeps the open errors in state. The check sets what it finds, the fixer clears what it fixed, and a gate that reads the state sends the run back to the check until nothing is left open:
 
 ```toml
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "check-fix"
 description = "Runs the checks, fixes what they find, and checks again."
 
@@ -76,31 +76,43 @@ description = "Runs the checks and records what failed."
 run = [
   "./check.sh --json > .tmp/errors.json",
   "echo \"errors=$(cat .tmp/errors.json)\" >> $LOOPRAIL_STATE_UPDATES",
-  "echo \"passes=$(( {{ state.passes }} + 1 ))\" >> $LOOPRAIL_STATE_UPDATES",
+  "P={{ state.passes }}; echo \"passes=$((P + 1))\" >> $LOOPRAIL_STATE_UPDATES",
 ]
 
 [[step.fix]]
 kind = "agent"
 description = "Fixes the open errors."
 needs = ["check"]
-when = "{{ state.errors != [] }}"
-agent = "coder"
+agent = { command = ["claude-agent-acp"] }
 brief = "fix.md"
+
+[[step.clean]]
+kind = "shell-gate"
+description = "Passes once no error is left open."
+needs = ["fix"]
+run = ["test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
 on_fail = "check"
+max_loops = 5
 
 [outputs.errors]
 description = "The errors still open when the run ended."
 from = "{{ state.errors }}"
 ```
 
-`fix.md` tells the coder to call `state_get` for `errors`, fix each one, and `state_set` `errors` to the ones it could not fix. If it sets `errors` to a string, the tool refuses, says `errors` is a list, and the coder tries again.
+`fix.md` tells the coder to call `state_get` for `errors`, fix each one, and `state_set` `errors` to the ones it could not fix. If it sets `errors` to a string, the tool refuses, says `errors` is a list, and the coder tries again. A reference sits in a shell command as its own word ([LRP-0021](#lrp-0021-shell-quoting)), so the check copies `{{ state.passes }}` into a variable before its arithmetic, and the gate reads the list from `$LOOPRAIL_STATE`, since a `when` has no list to compare it with.
 
-`release.toml` runs it and keeps a tally of its own:
+`release.toml` runs it and keeps the errors it left in a list of its own:
 
 ```toml
+[metadata]
+spec_version = "0.5.0"
+name = "release"
+
 [state.open_errors]
-type = "int"
-description = "Errors left open by the check-fix run."
+type = "list"
+description = "The errors the check-fix run left open."
+items = { file = { type = "string" }, message = { type = "string" } }
 
 [[step.child]]
 kind = "looprail"
@@ -109,10 +121,13 @@ looprail = "check-fix.toml"
 
 [[step.tally]]
 kind = "shell"
-description = "Records how many errors the child left."
+description = "Records each error the child left open."
 needs = ["child"]
-run = ["echo open_errors=$(echo '{{ steps.child.outputs.errors }}' | jq length) >> $LOOPRAIL_STATE_UPDATES"]
+for_each = "{{ steps.child.outputs.errors }}"
+run = ["F={{ each.file }} M={{ each.message }}; jq -cn --arg file \"$F\" --arg message \"$M\" '$ARGS.named' | sed 's/^/open_errors+=/' >> $LOOPRAIL_STATE_UPDATES"]
 ```
+
+Each item of `tally` runs at once and appends its own entry, so `open_errors` ends with them all.
 
 `check-fix.toml` fails to load if `[state.errors]` has no `description`, if a step reads `{{ state.nope }}`, or if `[state.mode]` is an `enum` with no `default`. A step's `env` may not set `LOOPRAIL_STATE` or `LOOPRAIL_STATE_UPDATES`, by the rule that reserves the prefix ([LRP-0006](#lrp-0006-steps)).
 

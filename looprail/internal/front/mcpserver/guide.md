@@ -1,6 +1,6 @@
 # Running and writing looprails
 
-A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index starts with the spec version this looprail reads, as `This is spec 0.4.0`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
+A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index starts with the spec version this looprail reads, as `This is spec 0.5.0`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
 
 Before you run a `looprail` command you have not used, call `get_looprail_cli` with it, such as `{"command": "runs resume"}`: it gives the command's arguments, flags, exit codes and the shape of its `--json` output, as `looprail help --json` does. The resource `looprail://cli` holds every command.
 
@@ -208,6 +208,7 @@ run = ["git tag v{{ inputs.version }}"]
 - `needs` orders the steps; steps with nothing between them run at the same time.
 - Every static input, step and declared output has a `description`, one sentence on what it is for; a file that leaves one out does not load.
 - `{{ }}` references pass inputs and outputs between steps. A shell step writes outputs to `$LOOPRAIL_OUTPUTS` and declares them under `[step.<name>.outputs]`.
+- A top-level `[state]` table keeps typed values across the whole run. Any step reads one as `{{ state.<name> }}`; a shell step changes it with `KEY=value` or `KEY+=value` lines in `$LOOPRAIL_STATE_UPDATES`, and an agent step with its `state_set` and `state_append` tools. The spec's `state` page has the detail.
 - `for_each` runs a step once per item of a list, and `on_fail` sends a failed step back to an earlier one.
 - An agent step names its harness and model in `agent` and reads its instructions from a `brief` file next to the looprail.
 - `agent = { name = "<name>" }` names a named agent instead, an `[agents.<name>]` with a required `lifetime` (`step`, `item` or `run`) and `llm` list; the spec's `agents` page has its fields, and `rules/agents` its rules.

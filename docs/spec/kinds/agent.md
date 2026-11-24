@@ -17,6 +17,7 @@ An agent step prompts an agent and reads its outputs from the reply.
 
 - **Agent.** Inline or named: see [Agents](../agents.md).
 - **Prompt.** The brief with its references filled in, then a note listing the fields the final JSON must hold. A failover adds the failure.
+- **State.** In a file with a `[state]` table, the session gets the tools `state_get`, `state_set` and `state_append`, and the prompt lists the state: see [State](../state.md).
 - **Reply.** The last message of an agent or agent-gate step must end with a JSON object holding its outputs.
 - **Cut short.** A turn that ends for any reason but the end of the turn fails the step.
 
