@@ -33,8 +33,8 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0024](0024.md) | Outputs of a looprail | implemented | feature | 0.2.0 | `proposals/0024` |
 | [LRP-0025](0025.md) | The operator | implemented | feature | 0.3.0 | `proposals/0025` |
 | [LRP-0026](0026.md) | Step timeouts and retries | draft | feature |  | `proposals/0026` |
-| [LRP-0027](0027.md) | Deprecate inline agents | draft | change |  | `proposals/0027` |
 | [LRP-0029](0029.md) | Run state | draft | feature |  | `proposals/0029` |
+| [LRP-0030](0030.md) | Deprecate inline agents | draft | change |  | `proposals/0030` |
 
 ## Migration guides
 
