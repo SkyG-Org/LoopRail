@@ -191,6 +191,31 @@ func TestAFollowOfAStepsLogSeesALaterRecord(t *testing.T) {
 	}
 }
 
+func TestAFollowOfTheRunSeesALaterRecordOfAnyStep(t *testing.T) {
+	run := record(t)
+	r := Open(run.dir)
+	last, more, err := r.FollowRun(t.Context(), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := r.RunRecords(100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(last) != 2 || !slices.Equal(texts(last), texts(all[len(all)-2:])) {
+		t.Errorf("the follow began with %q, want the run's last two of %q", texts(last), texts(all))
+	}
+	run.code.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindMessage, Text: "The test passes now."})
+	select {
+	case rec := <-more:
+		if rec.Text != "The test passes now." || rec.Step != "code" {
+			t.Errorf("the follow carried %+v first", rec)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the follow did not see the record written after it began")
+	}
+}
+
 func TestAFollowOfAnOutputLogSeesWhatIsAppended(t *testing.T) {
 	run := record(t)
 	ctx := t.Context()
