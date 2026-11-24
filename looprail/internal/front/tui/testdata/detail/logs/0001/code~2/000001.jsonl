@@ -1,0 +1,2 @@
+{"v":1,"seq":3,"at":"2026-11-24T10:01:01Z","session":1,"source":"agent","kind":"call","step":"code","loop":2,"item":null,"block":"b3","text":"read testdata/login.json","data":null}
+{"v":1,"seq":4,"at":"2026-11-24T10:02:00Z","session":1,"source":"agent","kind":"message","step":"code","loop":2,"item":null,"block":"b4","text":"I fixed the login fixture.","data":null}
