@@ -303,11 +303,13 @@ var (
 )
 
 // Retry is a person's answer to run a failed step again: the failure it
-// answers, and what the person says about it.
+// answers, and what the person says about it. Limited marks a failure that
+// hit a usage limit, whose named agent tries its last limited row again.
 type Retry struct {
 	Error    string
 	Summary  string
 	Feedback string
+	Limited  bool
 }
 
 type Question struct {
@@ -462,8 +464,11 @@ type Task struct {
 	// Prefill is the outputs file they left.
 	Done    []int
 	Prefill string
-	// CommandDone records that command i exited 0 and left outputs.
-	CommandDone func(i int, outputs string)
+	// CommandDone records that command i exited 0 and left outputs, and
+	// CommandsReset forgets every command recorded so, when a retry starts
+	// the commands again from a fresh outputs file. Either may be nil.
+	CommandDone   func(i int, outputs string)
+	CommandsReset func()
 	// Spent reports the tokens an agent spends. It may be nil.
 	Spent func(Spend)
 	// Changed reports each finished tool call of an agent that changed or
@@ -482,6 +487,9 @@ type Task struct {
 	// Waiting sets what the unit waits for, as StepState.Waiting says it, or
 	// clears it with "". It may be nil.
 	Waiting func(string)
+	// LiveModel sets the harness and model the unit's session runs on, as
+	// StepState.Model says it, once the session is live. It may be nil.
+	LiveModel func(string)
 	// Retry is set when a person answered the step's failure with retry.
 	Retry *Retry
 	// SummaryWait is how long an agent step that fails may take, in its own

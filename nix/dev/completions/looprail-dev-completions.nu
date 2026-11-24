@@ -19,6 +19,9 @@ export extern "looprail-dev check list" [
   --failed
   --exit-code
 ]
+export extern "looprail-dev hook" []
+export extern "looprail-dev hook pre-commit" []
+export extern "looprail-dev hook pre-push" []
 export extern "looprail-dev auto-fix" [
   target?: string@"nu-complete looprail-dev auto-fix"
 ]

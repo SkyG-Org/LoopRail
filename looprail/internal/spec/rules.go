@@ -54,6 +54,10 @@ var (
 	ruleMaxLoopsLow   = rules.New(rules.Loops, "max-loops-low", "`max_loops` is below 1.", "%d is below 1")
 	ruleMaxRetriesLow = rules.New(rules.Loops, "max-retries-low", "`max_retries` is below 0.", "%d is below 0")
 	ruleIdleLimit     = rules.New(rules.Steps, "idle-limit", "An agent or agent-gate step's `idle_limit` is not a duration such as `30m` or `2h`, or `unlimited`.", "%q is not a duration such as 30m or 2h, or unlimited")
+	ruleTimeout       = rules.New(rules.Steps, "timeout", "A shell, shell-gate or api step's `timeout` is not a duration such as `30s` or `5m`, or is zero.", "%q is not a duration above zero, such as 30s or 5m; leave it unset for no timeout")
+	ruleRetriesRange  = rules.New(rules.Steps, "retries-range", "A shell, shell-gate or api step's `retries` is below 0 or above 100.", "%d is not from 0 to %d")
+	ruleRetryDelay    = rules.New(rules.Steps, "retry-delay", "A shell, shell-gate or api step's `retry_delay` is not a duration such as `2s` or `1m`, or is zero.", "%q is not a duration above zero, such as 2s or 1m")
+	ruleRetryAlone    = rules.New(rules.Steps, "retry-delay-alone", "A step sets `retry_delay` with `retries` unset or 0.", "there is no retry to pause before; set retries to 1 or more")
 	// --set env.NAME=VALUE checks the same as the env rules, with their messages.
 	ruleEnvName          = rules.New(rules.Steps, "env-name", "A name in a step's `env` is not letters, digits and `_`, or starts with a digit.", "a variable's name is letters, digits and _, not starting with a digit")
 	ruleEnvReserved      = rules.New(rules.Steps, "env-reserved", "A step's `env` sets a variable looprail uses itself.", "%s is reserved; %s may not set %s, or a variable starting with %s, which looprail uses itself")

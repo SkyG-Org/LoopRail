@@ -1227,6 +1227,64 @@ max_loops = 2
 `,
 	},
 	{
+		Name: "timeouts-and-retries", Section: "failure",
+		Title: "A linter that may not hang, and flaky tests with two more tries, 15 seconds apart, each under 30 minutes. Only when all three attempts fail does `on_fail` send the run back to `build`.",
+		TOML: `
+[metadata]
+spec_version = "0.4.0"
+name = "failure"
+
+[[step.build]]
+kind = "shell"
+description = "Builds the tree."
+run = ["make"]
+
+[[step.lint]]
+kind = "shell"
+description = "Lints the tree, with a cap on how long it may take."
+needs = ["build"]
+run = ["make lint"]
+timeout = "10m"
+
+[[step.test]]
+kind = "shell-gate"
+description = "Passes when the tests pass, with two more tries for a flaky one."
+needs = ["lint"]
+run = ["make test"]
+accept_exit = [0]
+timeout = "30m"
+retries = 2
+retry_delay = "15s"
+on_fail = "build"
+max_loops = 3
+`,
+	},
+	{
+		Name: "retries-on-agent", Section: "failure", Rule: "kind-has-no",
+		Title: "Only shell, shell-gate and api steps have `timeout`, `retries` and `retry_delay`.",
+		TOML: `
+[metadata]
+spec_version = "0.4.0"
+name = "failure"
+
+[[step.code]]
+kind = "agent"
+description = "Fixes the build."
+agent = { name = "coder" }
+brief = "brief.md"
+retries = 1
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+`,
+		Files:         map[string]string{"brief.md": "Fix the build.\n"},
+		Err:           "step.code.retries: an agent step has no retries",
+		SchemaRejects: true,
+	},
+	{
 		Name: "ahead-no-max-loops", Section: "failure", Rule: "ahead-max-loops",
 		Title: "A gate that sends its rejection ahead must set `max_loops`.",
 		TOML: `

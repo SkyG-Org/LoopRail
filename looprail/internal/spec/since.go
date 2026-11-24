@@ -65,6 +65,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 		"operator-budget.max_turn_seconds", "operator-budget.max_tokens_per_investigation",
 	},
 }, "0.4.0": {
+	26: {"step.timeout", "step.retries", "step.retry_delay"},
+}, "0.5.0": {
 	29: {"state", "state-value.type", "state-value.description", "state-value.default"},
 }})
 

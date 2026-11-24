@@ -18,12 +18,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 )
 
 const (
@@ -186,6 +186,7 @@ type Turn struct {
 type Session struct {
 	spec   Spec
 	cmd    *exec.Cmd
+	group  *procgroup.Group
 	stdin  io.WriteCloser
 	conn   *acp.ClientSideConnection
 	id     acp.SessionId
@@ -228,7 +229,6 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 	stderr := &lockedWriter{w: cmp.Or[io.Writer](spec.Stderr, io.Discard)}
 	cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
 	cmd.Dir, cmd.Env, cmd.Stderr = cwd, spec.Env, stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = killWait
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -238,13 +238,19 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	group, err := procgroup.New()
+	if err != nil {
+		return nil, err
+	}
+	group.Join(cmd)
 	if err := cmd.Start(); err != nil {
+		group.Release()
 		return nil, fmt.Errorf("starting %s: %w", spec.Command[0], err)
 	}
 	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, onContext: spec.OnContext, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
 		onWaiting: spec.OnWaiting, onTask: spec.OnTask, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, log: stderr, banned: map[acp.ToolCallId]bool{},
 		applied: make(chan struct{}, 1)}
-	s := &Session{spec: spec, cmd: cmd, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
+	s := &Session{spec: spec, cmd: cmd, group: group, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
 	c.tasks = bgtask.New(bgtask.WithGrace(s.grace()), bgtask.WithQuiet(cmp.Or(spec.Quiet, bgtask.DefaultQuiet)))
 	go func() {
 		cmd.Wait()
@@ -619,9 +625,10 @@ func (s *Session) Close() error {
 	select {
 	case <-s.exited:
 	case <-time.After(closeWait):
-		syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+		s.group.Kill()
 		<-s.exited
 	}
+	s.group.Release()
 	return s.stderr.Close()
 }
 
@@ -629,8 +636,9 @@ func (s *Session) Close() error {
 // no wait for the harness to exit by itself, for a run a person killed.
 func (s *Session) Kill() error {
 	s.stdin.Close()
-	syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+	s.group.Kill()
 	<-s.exited
+	s.group.Release()
 	return s.stderr.Close()
 }
 

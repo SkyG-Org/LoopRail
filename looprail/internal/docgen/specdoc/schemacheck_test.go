@@ -127,6 +127,10 @@ func (c checker) object(s map[string]any, v any, path string) []string {
 			if isNum && num < kw.(float64) {
 				add("%v is below %v", num, kw)
 			}
+		case "maximum":
+			if isNum && num > kw.(float64) {
+				add("%v is above %v", num, kw)
+			}
 		case "enum":
 			if !slices.ContainsFunc(kw.([]any), func(e any) bool { return reflect.DeepEqual(e, v) }) {
 				add("%v is not one of %v", v, kw)

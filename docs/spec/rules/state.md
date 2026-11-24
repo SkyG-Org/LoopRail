@@ -8,7 +8,7 @@ The `[state]` table: its entries' names and defaults. Every rule is in the [inde
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.mode]
 type = "enum"
@@ -24,7 +24,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.check]
 type = "bool"

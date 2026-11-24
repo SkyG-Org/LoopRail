@@ -10,9 +10,9 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.4.0](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | [0.4.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's type. Must not be blank. |
-| `default` | a value of the declared type |  | [0.4.0](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
+| `type` | string | yes | [0.5.0](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
+| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's type. Must not be blank. |
+| `default` | a value of the declared type |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
 | `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
 | `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
 | `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
@@ -24,7 +24,7 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "check-fix"
 
 [state.errors]
@@ -76,7 +76,7 @@ Read errors with state_get, fix each one, and set errors with state_set to the o
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "review"
 
 [state.mode]

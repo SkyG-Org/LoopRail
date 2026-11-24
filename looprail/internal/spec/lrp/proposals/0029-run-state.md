@@ -4,7 +4,7 @@ title: Run state
 author: Ariel Sosnovsky
 status: implemented
 type: feature
-since: 0.4.0
+since: 0.5.0
 supersedes:
 migration:
 ---
@@ -57,7 +57,7 @@ Only `agent` and `shell` steps change state. There are two operations: `set` rep
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "check-fix"
 description = "Runs the checks, fixes what they find, and checks again."
 
@@ -106,7 +106,7 @@ from = "{{ state.errors }}"
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "release"
 
 [state.open_errors]

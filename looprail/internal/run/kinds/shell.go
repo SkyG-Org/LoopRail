@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -41,74 +41,126 @@ const (
 const killWait = 5 * time.Second
 
 // Shell runs shell and shell-gate steps: each command in order through
-// sh -c, stopping at the first that fails.
-type Shell struct{}
+// sh -c, stopping at the first that fails, and all of them again for each
+// retry the step has.
+type Shell struct {
+	// grace is how long a timed-out command's process group has between
+	// SIGTERM and SIGKILL. Zero is termGrace.
+	grace time.Duration
+}
 
-func (Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
-	gate := t.Step.Kind == spec.KindShellGate
+func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	outFile, err := filepath.Abs(filepath.Join(t.Dir, "outputs"))
 	if err != nil {
-		return engine.Result{Err: err}
-	}
-	if err := os.WriteFile(outFile, []byte(t.Prefill), 0o644); err != nil {
 		return engine.Result{Err: err}
 	}
 	runDir, err := filepath.Abs(t.RunDir)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
+	gate := t.Step.Kind == spec.KindShellGate
 	stateFile, updates, err := stateFiles(t, !gate)
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	env := append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
-	if updates != "" {
-		env = append(env, StateUpdatesEnv+"="+updates)
+	grace := sh.grace
+	if grace == 0 {
+		grace = termGrace
 	}
-	accept := func(code int) bool {
-		if gate {
-			return slices.Contains(t.Step.AcceptExit, spec.Int(code))
+	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates}
+	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	if updates != "" {
+		r.env = append(r.env, StateUpdatesEnv+"="+updates)
+	}
+	return attempts(ctx, t, r.attempt)
+}
+
+// shellRun is what every attempt of a shell or shell-gate step shares.
+type shellRun struct {
+	t       *engine.Task
+	outFile string
+	env     []string
+	grace   time.Duration
+	gate    bool
+	// stateFile holds the state as the step started, and updates is the
+	// file the commands write their changes to, empty for a gate.
+	stateFile string
+	updates   string
+}
+
+func (r *shellRun) accept(code int) bool {
+	if r.gate {
+		return slices.Contains(r.t.Step.AcceptExit, spec.Int(code))
+	}
+	return code == 0
+}
+
+// attempt runs the step's commands once, and says whether a retry may mend
+// a failure: a command that failed may pass next time, a template that does
+// not render will not. The first attempt skips the commands the checkpoint
+// says passed; a retry runs them all, from a fresh outputs file, and has the
+// checkpoint forget the commands earlier attempts passed.
+func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool) {
+	t := r.t
+	prefill, done := t.Prefill, t.Done
+	if a.n > 1 {
+		prefill, done = "", nil
+		if t.CommandsReset != nil {
+			t.CommandsReset()
 		}
-		return code == 0
+		// A failed command may have left changes behind; a retry starts
+		// with none, as it starts with a fresh outputs file.
+		if r.updates != "" {
+			if err := os.WriteFile(r.updates, nil, 0o644); err != nil {
+				return engine.Result{Err: err}, false
+			}
+		}
+	}
+	if err := os.WriteFile(r.outFile, []byte(prefill), 0o644); err != nil {
+		return engine.Result{Err: err}, false
 	}
 	for i, tpl := range t.Step.Commands {
-		if slices.Contains(t.Done, i) {
+		if slices.Contains(done, i) {
 			fmt.Fprintf(t.Output, "looprail: %s run[%d] exited 0 before the checkpoint; not running it again\n", t.Step.Name, i)
 			continue
 		}
 		line, err := tpl.Shell(t.Scope)
 		if err != nil {
-			return engine.Result{Err: fmt.Errorf("run[%d]: %w", i, err)}
+			return engine.Result{Err: fmt.Errorf("run[%d]: %w", i, err)}, false
 		}
-		code, tail, err := command(ctx, t, i, line, env, accept)
-		if err != nil {
-			return engine.Result{Err: fmt.Errorf("run[%d] (%s): %w", i, t.Step.Run[i], err)}
+		c := r.command(ctx, a, i, line)
+		if c.timedOut != "" {
+			msg := fmt.Sprintf("run[%d] (%s) %s", i, t.Step.Run[i], c.timedOut)
+			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}}, true
 		}
-		if !accept(code) {
-			msg := fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], code)
-			if gate {
+		if c.err != nil {
+			return engine.Result{Err: fmt.Errorf("run[%d] (%s): %w", i, t.Step.Run[i], c.err)}, true
+		}
+		if !r.accept(c.code) {
+			msg := fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], c.code)
+			if r.gate {
 				msg += fmt.Sprintf(", not in accept_exit %v", t.Step.AcceptExit)
 			}
-			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: tail, Log: t.Log.Dir()}, Rejected: gate}
+			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}, Rejected: r.gate}, true
 		}
-		if updates != "" && code == 0 {
-			if err := applyUpdates(t, updates, stateFile); err != nil {
-				return engine.Result{Err: fmt.Errorf("run[%d] (%s): %s: %w", i, t.Step.Run[i], StateUpdatesEnv, err)}
+		if r.updates != "" && c.code == 0 {
+			if err := applyUpdates(t, r.updates, r.stateFile); err != nil {
+				return engine.Result{Err: fmt.Errorf("run[%d] (%s): %s: %w", i, t.Step.Run[i], StateUpdatesEnv, err)}, false
 			}
 		}
-		if t.CommandDone != nil && code == 0 {
-			written, err := os.ReadFile(outFile)
+		if t.CommandDone != nil && c.code == 0 {
+			written, err := os.ReadFile(r.outFile)
 			if err != nil {
-				return engine.Result{Err: err}
+				return engine.Result{Err: err}, false
 			}
 			t.CommandDone(i, string(written))
 		}
 	}
-	outputs, err := readOutputs(outFile, t.Step.Out)
+	outputs, err := readOutputs(r.outFile, t.Step.Out)
 	if err != nil {
-		return engine.Result{Err: err}
+		return engine.Result{Err: err}, false
 	}
-	return engine.Result{Outputs: outputs, Accepted: gate}
+	return engine.Result{Outputs: outputs, Accepted: r.gate}, false
 }
 
 // The end of a failed command's output its error carries.
@@ -146,22 +198,41 @@ func (w *tail) String() string {
 	return strings.Join(lines, "\n")
 }
 
-// command runs one command and returns its exit code and the end of its
-// output. Its output goes to the task's output and to a file in the unit's
-// folder, and the task's log gets a call record before it and a result
-// record after. When the command fails, by an exit accept refuses, a kill
-// or the end of ctx, its whole output goes into the log as one block of
-// output records. The file is removed either way.
-func command(ctx context.Context, t *engine.Task, i int, line string, env []string, accept func(int) bool) (int, string, error) {
+// ran is how one command ended: its exit code, the end of its output when
+// it failed, the error that kept it from exiting by itself, or, when its
+// attempt timed out, what the log says of that.
+type ran struct {
+	code     int
+	tail     string
+	err      error
+	timedOut string
+}
+
+// command runs one command. Its output goes to the task's output and to a
+// file in the unit's folder, and the task's log gets a call record before
+// it and a result record after. When the command fails, by an exit accept
+// refuses, a kill, a timeout or the end of ctx, its whole output goes into
+// the log as one block of output records. The file is removed either way.
+//
+// The command runs in a procgroup.Group, which dies with looprail. A stop
+// of the run kills the group at once. A timeout sends the group SIGTERM,
+// SIGKILL when the command has not exited after the grace period, and
+// SIGKILL to what of the group is left once it has.
+func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) ran {
+	t := r.t
 	file, err := os.CreateTemp(t.Dir, "output-*.tmp")
 	if err != nil {
-		return 0, "", err
+		return ran{err: err}
 	}
 	defer func() {
 		file.Close()
 		os.Remove(file.Name())
 	}()
-	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i}}
+	group, err := procgroup.New()
+	if err != nil {
+		return ran{err: err}
+	}
+	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i, Attempt: a.logged()}}
 	t.Log.Write(call)
 	t.Hear(call)
 	if t.Changed != nil {
@@ -170,39 +241,64 @@ func command(ctx context.Context, t *engine.Task, i int, line string, env []stri
 	end := &tail{}
 	out := io.MultiWriter(file, t.Output, end)
 	cmd := exec.CommandContext(ctx, "sh", "-c", line)
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, env, out, out
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, r.env, out, out
+	group.Join(cmd)
+	stop := newStopper(group, r.grace)
+	var stopping bool
+	cmd.Cancel = func() error {
+		if !timedOut(ctx) {
+			return group.Kill()
+		}
+		stopping = true
+		return stop.term()
+	}
 	cmd.WaitDelay = killWait
+	if a.timeout != "" {
+		cmd.WaitDelay += r.grace
+	}
 	err = cmd.Run()
-	code, text := 0, "exit 0"
+	close(stop.exited)
+	if stopping {
+		// What of a timed-out command's group outlived it goes with it.
+		<-stop.done
+		group.Kill()
+	}
+	group.Release()
+	res := ran{}
+	text := "exit 0"
 	var exit *exec.ExitError
 	switch {
+	case timedOut(ctx):
+		res.code, res.timedOut = -1, "timed out after "+a.timeout
+		text = res.timedOut
+		if stop.killed {
+			text += fmt.Sprintf("; SIGKILL after %s, as SIGTERM did not stop it", r.grace)
+		}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		code, text, err = -1, "timed out", ctx.Err()
+		res.code, res.err, text = -1, ctx.Err(), "timed out"
 	case ctx.Err() != nil:
-		code, text, err = -1, "killed", ctx.Err()
+		res.code, res.err, text = -1, ctx.Err(), "killed"
 	case errors.As(err, &exit) && exit.ExitCode() >= 0:
-		code, err = exit.ExitCode(), nil
-		text = fmt.Sprintf("exit %d", code)
+		res.code = exit.ExitCode()
+		text = fmt.Sprintf("exit %d", res.code)
 	case errors.As(err, &exit):
-		code, text = -1, "killed: "+exit.String()
+		res.code, res.err, text = -1, err, "killed: "+exit.String()
 	case err != nil:
-		code, text = -1, "failed: "+err.Error()
+		res.code, res.err, text = -1, err, "failed: "+err.Error()
 	}
-	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindResult, Text: text, Data: logs.ShellResultData{Index: i, Exit: code}})
-	if err == nil && accept(code) {
-		return code, "", nil
+	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindResult, Text: text, Data: logs.ShellResultData{Index: i, Exit: res.code, Attempt: a.logged()}})
+	if res.err == nil && res.timedOut == "" && r.accept(res.code) {
+		return res
 	}
 	if _, serr := file.Seek(0, io.SeekStart); serr != nil {
 		fmt.Fprintf(t.Output, "looprail: %v\n", serr)
-	} else if lerr := t.Log.Output(logs.Entry{Source: logs.SourceShell, Data: logs.ShellOutputData{Index: i}}, file); lerr != nil {
+	} else if lerr := t.Log.Output(logs.Entry{Source: logs.SourceShell, Data: logs.ShellOutputData{Index: i, Attempt: a.logged()}}, file); lerr != nil {
 		fmt.Fprintf(t.Output, "looprail: %v\n", lerr)
 	}
-	if err != nil {
-		return 0, "", err
+	if res.err == nil {
+		res.tail = end.String()
 	}
-	return code, end.String(), nil
+	return res
 }
 
 func readOutputs(path string, decls map[string]*spec.Decl) (map[string]any, error) {
