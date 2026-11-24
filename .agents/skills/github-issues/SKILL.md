@@ -36,3 +36,17 @@ The effort and priority agents read only the title and body. So name the user-vi
 Whenever you report an issue to the human, whether a created issue, a related one or a list someone asked you to pull up, give its full link and its state, like `#14 (open) https://github.com/SkyG-Org/Looprail/issues/14`. Never a bare number. For a pull request use `https://github.com/SkyG-Org/Looprail/pull/<N>`. A list of issues is a list of links, one per line.
 
 Only ever show **open** issues, unless the human names a closed one. When a closed issue really is the parent of the work, such as the merged PR a follow-up came from, say so in one line without making it a list entry.
+
+## The project and its Status
+
+Every issue is tracked on the [Looprails: Roadmap project](https://github.com/orgs/SkyG-Org/projects/15) through its `Status`. `file-issue.toml` sets it from the issue's `type`; for the rest, use `looprail-dev project set <issue> "<status>"`.
+
+| Status | When | How it is set |
+| ------ | ---- | ------------- |
+| `Follow Up` | A ticket left follow-up work: single-ticket's review findings, or anything found while working a ticket. | `file-issue.toml` with `type: follow-up`, which every looprail that files a follow-up uses. File every follow-up this way, so none is left without it. |
+| `Needs Scoping` | An idea that is not fleshed out and needs clarifying first. That includes every random idea the person throws out in chat: file it, do not drop it. | `file-issue.toml` with `type: needs-scoping`. |
+| `Ready for Work` | Enough scope to be worked, but the person does not want it worked automatically yet. | `looprail-dev project set <issue> "Ready for Work"`, only when the person asks. |
+| `Planned Next (Simple)` | The tickets `planned-next.toml` takes. | The person sets it. |
+| `Planned Next (Complex)` | Too big or too wide for `planned-next.toml`'s waves. | `planned-next.toml` moves a ticket here, with a comment that says why. |
+
+A `needs-scoping` or `follow-up` issue still takes the body headings above, as far as what is known allows. Say in `## Summary` what is not known yet.

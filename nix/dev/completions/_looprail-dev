@@ -74,6 +74,14 @@ _looprail_dev_use() {
       'filed:record the issue filed for an item of the plan'
       'link:link the filed issues as sub-issues of the parent and their wave'
     ) ;;
+    project) subcommands=(
+      'set:put an issue on the roadmap project with a Status'
+      'file:give a filed issue the Status its type calls for'
+      'read:read the tickets of a Status for planned-next'
+      'verdicts:check the triage verdicts and list the moves'
+      'waves:check the planned waves and print the waves string'
+      'move:move an issue to a Status and comment why'
+    ) ;;
     issue) subcommands=(
       'create:file an issue with its type and area labels and issue type'
       'fields:set and read back the Priority and Effort issue fields'
@@ -157,6 +165,18 @@ _looprail_dev_use() {
           _arguments '--dir=[the scope folder]:dir:_files -/' '1:source:' ;;
         'issue create')
           _arguments '--area=[the area]:area:(engine spec cli web mcp agents install telemetry docs repo-quality)' '--type=[the type]:type:(bug feature chore follow-up needs-scoping)' '--related=[the related issues, as a Markdown list]:related:' '1:title:' '2:body:' ;;
+        'project set')
+          _arguments '1:number:' '2:status:("Follow Up" "Needs Scoping" "Ready for Work" "Planned Next (Simple)" "Planned Next (Complex)" Done)' ;;
+        'project file')
+          _arguments '1:number:' '2:type:(bug feature chore follow-up needs-scoping)' ;;
+        'project read')
+          _arguments '--dir=[the folder to write in]:dir:_files -/' '1:status:' ;;
+        'project verdicts')
+          _arguments '--dir=[the folder read wrote in]:dir:_files -/' ;;
+        'project waves')
+          _arguments '--dir=[the folder read wrote in]:dir:_files -/' '1:root:_files -/' ;;
+        'project move')
+          _arguments '1:number:' '2:status:' '3:comment:' ;;
         'issue fields')
           _arguments '--priority=[the Priority]:priority:(Urgent High Medium Low)' '--effort=[the Effort]:effort:(High Medium Low)' '1:number:' ;;
         'release check')
@@ -188,6 +208,7 @@ _looprail_dev() {
     'branch:the local main and commits on the current branch'
     'ticket:GitHub issues as work for single-ticket'
     'issue:filing GitHub issues with their labels and fields'
+    'project:the roadmap project Status and planned-next'
     "pr:the branch's pull request"
     "ci:main's CI and the branch that fixes it"
     'wave:tickets or planned tasks run in waves'
