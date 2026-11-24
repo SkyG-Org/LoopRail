@@ -22,7 +22,7 @@ func TestWaitKillsWhatTheChildLeftInItsGroup(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cmd := exec.Command("sh", "-c", "sleep 300 >/dev/null 2>&1 & echo $!")
-			childAttr(cmd)
+			cmd.SysProcAttr = childAttr()
 			out, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -38,8 +38,8 @@ func TestWaitKillsWhatTheChildLeftInItsGroup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p := &proc{cmd: cmd, waitUnreaped: unreaped}
-			if err := p.wait(); err != nil {
+			p := &proc{waitUnreaped: unreaped}
+			if err := p.wait(cmd); err != nil {
 				t.Fatal(err)
 			}
 			waitfor.WaitFor(t, "the process left in the group to die", func() bool { return gone(left) })

@@ -3,6 +3,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -67,6 +69,7 @@ type Process struct {
 	in   io.WriteCloser
 	done chan struct{}
 	code int
+	err  error
 }
 
 // Start starts a runner, the looprail binary self as a child, in a new
@@ -74,7 +77,40 @@ type Process struct {
 // folder, or has exited. opts.Loaded is the looprail as this process read
 // it. What the runner writes to stderr before its log opens goes to stderr.
 func Start(self string, opts Options, stderr io.Writer) (*Process, error) {
-	runs := rundir.RunsDir(".")
+	// The runner stays in this process's group, so a signal to the group or
+	// a kill of it reaches the runner as it reached a run in this process.
+	return Spawn{Command: []string{self}, Stderr: stderr}.Start(opts)
+}
+
+// Spawn is how a runner is started.
+type Spawn struct {
+	// Command starts looprail; the runner's command and its folder follow
+	// it.
+	Command []string
+	// Wrap, when set, gives the argv that runs the runner's argv, as a Nix
+	// shell's entry does.
+	Wrap func(argv []string) []string
+	// Runs is the runs folder the runner starts in, by default the one of
+	// the current folder.
+	Runs string
+	// Dir is the folder the runner works in, by default the current one.
+	Dir string
+	// Env is the runner's environment, by default this process's.
+	Env []string
+	// Attr is the runner's process attributes, as a process group of its
+	// own.
+	Attr *syscall.SysProcAttr
+	// Wait waits for the runner to exit and reaps it, by default with
+	// cmd.Wait.
+	Wait func(cmd *exec.Cmd) error
+	// Stderr takes what the runner writes to stderr before its log opens.
+	Stderr io.Writer
+}
+
+// Start starts a runner as s says, in a new folder under the runs folder,
+// and returns once the runner holds that folder, or has exited.
+func (s Spawn) Start(opts Options) (*Process, error) {
+	runs := cmp.Or(s.Runs, rundir.RunsDir("."))
 	if err := os.MkdirAll(runs, 0o755); err != nil {
 		return nil, err
 	}
@@ -84,6 +120,11 @@ func Start(self string, opts Options, stderr io.Writer) (*Process, error) {
 		return nil, err
 	}
 	opts.Parent, opts.Version = os.Getpid(), telemetry.Version()
+	if s.Wrap != nil {
+		// The wrapper may stay the runner's parent: the end of its stdin
+		// says this process is gone.
+		opts.Parent = 0
+	}
 	head, err := json.Marshal(opts)
 	if err != nil {
 		os.RemoveAll(dir)
@@ -95,11 +136,12 @@ func Start(self string, opts Options, stderr io.Writer) (*Process, error) {
 		return nil, err
 	}
 	defer readyR.Close()
-	cmd := exec.Command(self, Command, dir)
-	cmd.Stderr = stderr
-	// The runner stays in this process's group, so a signal to the group,
-	// as the MCP server's supervisor sends, or a kill of it reaches the
-	// runner as it reached a run in this process.
+	argv := slices.Concat(s.Command, []string{Command, dir})
+	if s.Wrap != nil {
+		argv = s.Wrap(argv)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir, cmd.Env, cmd.SysProcAttr, cmd.Stderr = s.Dir, s.Env, s.Attr, s.Stderr
 	cmd.ExtraFiles = []*os.File{readyW}
 	cmd.WaitDelay = 5 * time.Second
 	in, err := cmd.StdinPipe()
@@ -114,8 +156,12 @@ func Start(self string, opts Options, stderr io.Writer) (*Process, error) {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("starting the runner: %w", err)
 	}
+	wait := s.Wait
+	if wait == nil {
+		wait = (*exec.Cmd).Wait
+	}
 	p := &Process{Dir: dir, cmd: cmd, in: in, done: make(chan struct{})}
-	go p.wait()
+	go p.wait(wait)
 	in.Write(append(head, '\n'))
 	if FromStdin(opts.Path) {
 		p.mu.Lock()
@@ -140,8 +186,9 @@ func removeStale(runs string) {
 	}
 }
 
-func (p *Process) wait() {
-	err := p.cmd.Wait()
+func (p *Process) wait(wait func(*exec.Cmd) error) {
+	err := wait(p.cmd)
+	p.err = err
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -187,6 +234,15 @@ func (p *Process) Signal(sig os.Signal) {
 	}
 }
 
+// PID is the runner's process id.
+func (p *Process) PID() int { return p.cmd.Process.Pid }
+
+// Err is the error waiting for the runner gave, once Done is closed.
+func (p *Process) Err() error {
+	<-p.done
+	return p.err
+}
+
 // Done is closed once the runner exited.
 func (p *Process) Done() <-chan struct{} { return p.done }
 
@@ -204,7 +260,7 @@ func (p *Process) Remove() error { return os.RemoveAll(p.Dir) }
 // It holds RunLock in the folder it starts in, and in the run folder once
 // it knows it, writes the run's events to their events.jsonl and takes the
 // replies appended to their replies.jsonl. It asks nothing itself.
-func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer) int {
+func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer) (code int) {
 	if len(args) != 1 {
 		fmt.Fprintf(stderr, "looprail: usage: looprail %s <folder>\n", Command)
 		return 2
@@ -221,6 +277,16 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 		return 2
 	}
 	telemetry.SetVersion(opts.Version)
+	// The options say how the run is driven, so no step inherits the word
+	// the MCP server's environment gives.
+	os.Unsetenv(telemetry.EnvVia)
+	if opts.Command != "" {
+		telemetry.Start()
+		began := time.Now()
+		defer func() {
+			telemetry.Record(telemetry.CommandEvent{Command: opts.Command, Exit: code, Ms: time.Since(began).Milliseconds()})
+		}()
+	}
 	// A write to a stderr whose reader is gone fails, and kills no runner.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	r, err := open(start)
@@ -233,15 +299,21 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	}
 	looprail := io.Reader(strings.NewReader(""))
 	var answers io.Reader = r.replies
+	// The parent's watch comes first, so a run its server left is killed
+	// after the grace period too, as Supervised kills one it interrupts.
+	ctx, gone := r.watchParent(ctx, opts.Parent)
 	if FromStdin(opts.Path) {
 		r.replies.end()
 	} else {
-		go r.replies.lines(in)
+		go func() {
+			if !r.replies.lines(in) {
+				r.left.Store(true)
+			}
+		}()
 		var stop func()
 		ctx, answers, stop = Supervised(ctx, answers, stderr, KillOwnGroup)
 		defer stop()
 	}
-	ctx, gone := r.watchParent(ctx, opts.Parent)
 	front := std.New(answers, eventsOut{r.events})
 	out := &switched{w: stderr}
 	opts.claim = r.claim
@@ -274,6 +346,9 @@ type runnerState struct {
 
 	mu  sync.Mutex
 	dir string
+	// left is set when the runner's stdin ended with no endMsg: the process
+	// that started it is gone, whoever its parent is now.
+	left atomic.Bool
 }
 
 func open(start string) (*runnerState, error) {
@@ -330,11 +405,12 @@ func (r *runnerState) kept() bool {
 }
 
 // watchParent stops the run, as the end of a server does, once the process
-// parent is gone, unless the run is kept. gone says whether it went.
+// that started it is gone, unless the run is kept: once the process parent
+// is no longer its parent, or its stdin ended with no endMsg. A parent of 0
+// is not watched, as for a runner a Nix shell's entry starts, whose parent
+// is the shell. gone says whether it went.
 func (r *runnerState) watchParent(ctx context.Context, parent int) (context.Context, func() bool) {
-	if parent <= 0 {
-		return ctx, func() bool { return false }
-	}
+	left := func() bool { return parent > 0 && os.Getppid() != parent || r.left.Load() }
 	ctx, flag := withGone(ctx)
 	ctx, cancel := context.WithCancel(ctx)
 	go func() {
@@ -346,7 +422,7 @@ func (r *runnerState) watchParent(ctx context.Context, parent int) (context.Cont
 				return
 			case <-t.C:
 			}
-			if os.Getppid() == parent || r.kept() {
+			if !left() || r.kept() {
 				continue
 			}
 			flag.Store(true)
@@ -354,7 +430,7 @@ func (r *runnerState) watchParent(ctx context.Context, parent int) (context.Cont
 			return
 		}
 	}()
-	return ctx, func() bool { return os.Getppid() != parent }
+	return ctx, left
 }
 
 // close ends the events, stops taking replies and gives back the folders,
@@ -430,8 +506,9 @@ func (r *replies) follow(f *rundir.RepliesFollower) {
 // lines takes each line in hands on, and ends the stream when in says the
 // caller's stdin ended, once the replies appended before are taken: the
 // caller appends a reply before its stdin can end. An end of in with no
-// such word leaves the stream to the replies files.
-func (r *replies) lines(in io.Reader) {
+// such word leaves the stream to the replies files. It says whether in
+// ended with the word.
+func (r *replies) lines(in io.Reader) bool {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
@@ -439,11 +516,12 @@ func (r *replies) lines(in io.Reader) {
 		case line == endMsg:
 			r.drain()
 			r.end()
-			return
+			return true
 		case strings.HasPrefix(line, lineMsg):
 			r.put([]byte(strings.TrimPrefix(line, lineMsg)))
 		}
 	}
+	return false
 }
 
 // drain stops following, and takes what the replies files hold by now.

@@ -46,6 +46,10 @@ type Options struct {
 	Parent int `json:"parent,omitempty"`
 	// Version is the version telemetry reports, the caller's.
 	Version string `json:"version,omitempty"`
+	// Command is the command the runner records as its own, as that
+	// command records itself, when no process running it started the
+	// runner: run, for a run an MCP server started.
+	Command string `json:"command,omitempty"`
 	// Loaded is the looprail when it was already read, as it may not be
 	// readable twice: a runner never reads it again.
 	Loaded *Loaded `json:"loaded,omitempty"`

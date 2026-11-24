@@ -8,18 +8,16 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {
-	t.Setenv(supervisor.EnvKillAfter, "50ms")
+	t.Setenv(EnvKillAfter, "50ms")
 	r, w := io.Pipe()
 	killed := make(chan struct{}, 1)
 	ctx, answers, stop := Supervised(context.Background(), r, io.Discard, func() { killed <- struct{}{} })
 	defer stop()
-	if v, ok := os.LookupEnv(supervisor.EnvKillAfter); ok {
-		t.Errorf("%s is still %q for the run's steps", supervisor.EnvKillAfter, v)
+	if v, ok := os.LookupEnv(EnvKillAfter); ok {
+		t.Errorf("%s is still %q for the run's steps", EnvKillAfter, v)
 	}
 	go io.Copy(io.Discard, answers)
 	w.Close()
@@ -36,7 +34,7 @@ func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {
 }
 
 func TestSupervisedRunThatStopsIsNotKilled(t *testing.T) {
-	t.Setenv(supervisor.EnvKillAfter, "1h")
+	t.Setenv(EnvKillAfter, "1h")
 	r, w := io.Pipe()
 	defer w.Close()
 	killed := false
@@ -48,7 +46,7 @@ func TestSupervisedRunThatStopsIsNotKilled(t *testing.T) {
 }
 
 func TestUnsupervisedRunIsLeftAlone(t *testing.T) {
-	t.Setenv(supervisor.EnvKillAfter, "")
+	t.Setenv(EnvKillAfter, "")
 	r, w := io.Pipe()
 	ctx, answers, stop := Supervised(context.Background(), r, io.Discard, func() {})
 	defer stop()
@@ -64,7 +62,7 @@ func TestUnsupervisedRunIsLeftAlone(t *testing.T) {
 // cancels the run. The parent stands in for main's handler, and keeps the
 // test binary alive should the signal reach it.
 func TestSupervisedSIGTERMMarksTheServerGoneFirst(t *testing.T) {
-	t.Setenv(supervisor.EnvKillAfter, "1h")
+	t.Setenv(EnvKillAfter, "1h")
 	parent, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
 	r, w := io.Pipe()
