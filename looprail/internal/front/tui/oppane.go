@@ -351,7 +351,7 @@ func (p *opPane) reflectOffered(st *State) bool {
 		return false
 	}
 	for _, s := range p.sent {
-		if s.action == "reflect" && s.err == nil && answered(st.Run, s.id) == nil && refusal(st.Run, s.id) == "" {
+		if s.action == "reflect" && s.err == nil && answered(st.Run, s.id) == nil && refusedReply(st.Run, s.id) == "" {
 			return false
 		}
 	}
@@ -380,8 +380,8 @@ func answered(run *runmodel.Run, id string) *events.Turn {
 	return nil
 }
 
-// refusal is why the run refused the reply id, "" when it did not.
-func refusal(run *runmodel.Run, id string) string {
+// refusedReply is why the run refused the reply id, "" when it did not.
+func refusedReply(run *runmodel.Run, id string) string {
 	for _, e := range slices.Backward(run.Errors) {
 		if e.Reply == id {
 			return cmp.Or(e.Message, e.Error)
@@ -603,7 +603,7 @@ var lineKinds = map[string]string{"thought": "thinks: ", "message": "says: ", "t
 // refuse it.
 func (p *opPane) stopping(st *State, id string) bool {
 	return slices.ContainsFunc(p.sent, func(s *sent) bool {
-		return s.action == "stop" && s.turn == id && s.err == nil && refusal(st.Run, s.id) == ""
+		return s.action == "stop" && s.turn == id && s.err == nil && refusedReply(st.Run, s.id) == ""
 	})
 }
 
@@ -614,7 +614,7 @@ func (p *opPane) stopFailed(w *opWriter, st *State) {
 		if s.action != "stop" {
 			continue
 		}
-		why := refusal(st.Run, s.id)
+		why := refusedReply(st.Run, s.id)
 		if s.err != nil {
 			why = s.err.Error()
 		}
@@ -666,8 +666,8 @@ func (p *opPane) asked(w *opWriter, st *State, action string) {
 		switch {
 		case s.err != nil:
 			w.add(failStyle.Render("  not sent: ") + s.err.Error())
-		case refusal(st.Run, s.id) != "":
-			w.add(failStyle.Render("  refused: ") + refusal(st.Run, s.id))
+		case refusedReply(st.Run, s.id) != "":
+			w.add(failStyle.Render("  refused: ") + refusedReply(st.Run, s.id))
 		case t != nil:
 			p.gave(w, *t, p.results[t.Dir])
 		case currentTurn(st.Run) != nil && currentTurn(st.Run).Reply == s.id:
