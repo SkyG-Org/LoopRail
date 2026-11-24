@@ -39,46 +39,6 @@ func withIDs(recs []logs.Record) []record {
 	return out
 }
 
-// ring is the last keptRecords records, in a fixed array that never grows.
-type ring struct {
-	recs [keptRecords]record
-	next int
-	n    int
-}
-
-func (r *ring) add(rec record) {
-	r.recs[r.next] = rec
-	r.next = (r.next + 1) % len(r.recs)
-	r.n = min(r.n+1, len(r.recs))
-}
-
-// list is the records, oldest first, nil when there are none.
-func (r *ring) list() []record {
-	if r.n == 0 {
-		return nil
-	}
-	out := make([]record, 0, r.n)
-	start := (r.next - r.n + len(r.recs)) % len(r.recs)
-	for i := range r.n {
-		out = append(out, r.recs[(start+i)%len(r.recs)])
-	}
-	return out
-}
-
-// Record keeps rec among the last records the run wrote, which the snapshot
-// carries, sends it to the pages as a record event, and to each search that
-// follows records it matches. It never blocks: a client that falls behind is
-// dropped. It makes Web a flow.RecordObserver.
-func (w *Web) Record(rec logs.Record) {
-	sent := withID(rec)
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.records.add(sent)
-	w.send(message{Type: "record", Record: &sent}, func(c *client) bool {
-		return c.filter == nil || c.filter.Match(rec)
-	})
-}
-
 // searchPage is what GET /token/search answers: records newest first, the
 // ids that ask for the pages older and newer than them, "" when there is
 // none, and the count of matches when it was asked for.
@@ -150,8 +110,8 @@ func query(q url.Values) (logs.Query, error) {
 }
 
 // serveSearch answers one page of the run's log records that the filter
-// matches, read from the run folder's logs for each request. Before the run
-// folder is known, the page is empty.
+// matches, read from the run folder's logs through the content reader for
+// each request. Before the page attached to the run, the page is empty.
 func (w *Web) serveSearch(rw http.ResponseWriter, r *http.Request) {
 	sq, err := query(r.URL.Query())
 	if err != nil {
@@ -159,11 +119,11 @@ func (w *Web) serveSearch(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.mu.Lock()
-	dir := w.run.Dir
+	reader := w.reader
 	w.mu.Unlock()
 	var page logs.Page
-	if dir != "" {
-		if page, err = logs.Search(dir, sq); err != nil {
+	if reader != nil {
+		if page, err = reader.Trail(sq); err != nil {
 			respond(rw, http.StatusInternalServerError, reply{Error: err.Error()})
 			return
 		}
@@ -175,9 +135,9 @@ func (w *Web) serveSearch(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, answer)
 }
 
-// serveSearchEvents follows the search: it sends each record the run writes
-// from now on that the filter matches, as a record event, until the run is
-// over or the client goes away.
+// serveSearchEvents follows the search: it sends each record the run's logs
+// gain from now on that the filter matches, as a record event, until the
+// page ends or the client goes away.
 func (w *Web) serveSearchEvents(rw http.ResponseWriter, r *http.Request) {
 	f, err := filter(r.URL.Query())
 	if err != nil {

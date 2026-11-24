@@ -72,8 +72,8 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
-- A run a [runner](glossary.md#runner) runs, as `run --std`'s does, takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id.
-- A run in its own process, the terminal UI's or `run --web`'s, takes it through `control.json`, as the [controls](run-folder.md#watching-a-run) do.
+- A run a [runner](glossary.md#runner) runs, as `run --std`'s and `run --web`'s do, takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id.
+- A run in its own process, the terminal UI's, takes it through `control.json`, as the [controls](run-folder.md#watching-a-run) do.
 - Either way `answer` waits up to 30 seconds until the run records it.
 
 | Exit | `answer` |
@@ -191,7 +191,7 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
 - **Setup, live.** On `run --web` the Limits table holds the run's `--limit` as well, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and the home's kind limits. On `status --web` a key the run's `--limit` set shows once the run reports its slots.
 - **Line, live.** On `run --web` and `status --web` the Line also shows the run.
-- **Controls, live.** On `run --web`, and on `status --web` while a process holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
+- **Controls, live.** On `run --web`, and on `status --web` while a runner holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line.
   - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. The label opens the item's own line in place, to any depth.

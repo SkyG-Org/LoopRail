@@ -48,7 +48,7 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		return 2
 	}
 	if *inWeb {
-		return statusWeb(ctx, found, *project, *addr, stderr, h, poll)
+		return statusWeb(ctx, found, *project, *addr, stderr, h)
 	}
 	if *watch {
 		f, ok := stdout.(*os.File)

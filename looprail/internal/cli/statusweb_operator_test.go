@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,9 +13,9 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
 
-// status --web on a run folder whose operator wrote a note and responded
-// to a failure shows both, from the record, and offers no ask and no
-// reflect.
+// status --web on a run folder an older looprail is running, with no
+// events.jsonl, whose operator wrote a note and responded to a failure,
+// shows both, from the record, and takes no answer, ask or reflect.
 func TestStatusWebShowsTheOperatorsNotesAndResponses(t *testing.T) {
 	parent, _, dir := openStatusRun(t)
 	parent.set("build", engine.Failed, nil)
@@ -28,19 +29,28 @@ func TestStatusWebShowsTheOperatorsNotesAndResponses(t *testing.T) {
 	parent.rec.Revise(q)
 
 	r := startStatusWeb(t, nil, dir)
-	snap := snapshotOf(t, r.url)
-	if note := snapshotSteps(snap)["build"]["note"]; note != "build failed: a fixture is missing." {
-		t.Errorf("build's note on the status page is %v", note)
+	page := follow(t, r.url)
+	page.find(t, "build's note", func(m map[string]any) bool {
+		return m["type"] == "note" && m["name"] == "build" && m["note"] == "build failed: a fixture is missing."
+	})
+	req := page.find(t, "the revised question", func(m map[string]any) bool {
+		req := requestOf(m, "question")
+		failure, _ := req["failure"].(map[string]any)
+		return failure["operator"] != nil
+	})
+	q1 := requestOf(req, "question")
+	failure, _ := q1["failure"].(map[string]any)
+	op, _ := failure["operator"].(map[string]any)
+	if op["what_happened"] != "a fixture is missing" || len(q1["choices"].([]any)) != len(q.Choices) {
+		t.Errorf("the question on the status page %v", q1)
 	}
-	reqs, _ := snap["requests"].([]any)
-	if len(reqs) != 1 {
+	snap := snapshotOf(t, r.url)
+	if reqs, _ := snap["requests"].([]any); len(reqs) != 1 {
 		t.Fatalf("the status page shows %d requests, want the one revised question", len(reqs))
 	}
-	req := reqs[0].(map[string]any)
-	failure, _ := req["failure"].(map[string]any)
-	op, _ := failure["operator"].(map[string]any)
-	if req["elsewhere"] != true || op["what_happened"] != "a fixture is missing" || len(req["choices"].([]any)) != len(q.Choices) {
-		t.Errorf("the question on the status page %v", req)
+	if code, body := (&webRun{t: t, url: r.url}).post(map[string]any{"id": q1["id"], "action": engine.ActionRetry}); code != http.StatusConflict ||
+		!strings.Contains(fmt.Sprint(body["error"]), "older looprail") {
+		t.Errorf("an answer to a run with no events.jsonl: %d %v", code, body)
 	}
 	run, _ := snap["run"].(map[string]any)
 	if o, _ := run["operator"].(map[string]any); o == nil || o["state"] != "running" || o["ask"] != nil {
@@ -86,6 +96,12 @@ func TestStatusWebFollowsTheOperatorsTurns(t *testing.T) {
 	}
 
 	r := startStatusWeb(t, nil, dir)
+	page := follow(t, r.url)
+	page.find(t, "the turn that ended", func(m map[string]any) bool { return m["type"] == "op_turn" })
+	page.find(t, "the current turn's second line", func(m map[string]any) bool {
+		l, _ := m["op_line"].(map[string]any)
+		return m["type"] == "op_line" && l["text"] == "call: log_read"
+	})
 	snap := snapshotOf(t, r.url)
 	turns, _ := snap["turns"].([]any)
 	if len(turns) != 1 || turns[0].(map[string]any)["result"] != "The run started." {
