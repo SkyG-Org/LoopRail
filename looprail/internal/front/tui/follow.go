@@ -63,8 +63,8 @@ type viewer struct{ send func(tea.Msg) }
 
 func (s viewer) Mode() string { return Mode }
 
-func (s viewer) Attached(_ func([]byte) error, reader *content.Reader) {
-	s.send(attachedMsg{reader: reader})
+func (s viewer) Attached(reply func([]byte) error, reader *content.Reader) {
+	s.send(attachedMsg{reader: reader, reply: reply})
 }
 
 func (s viewer) Changed(run *runmodel.Run, change runmodel.Change) {

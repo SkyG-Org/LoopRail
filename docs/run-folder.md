@@ -185,7 +185,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 ## Watching a run
 
-`status` reads a run's folder, so it needs no running process. Only `status --web` acts on the run: it may answer it, pause, resume and kill it. Name the run by its folder, with `--dir`, or by its id, as `looprail runs` lists it.
+`status` reads a run's folder, so it needs no running process. `status --web` acts on the run: it may answer it, pause, resume and kill it. So may the terminal UI, for pause, resume and kill. Name the run by its folder, with `--dir`, or by its id, as `looprail runs` lists it.
 
 | Call | Does |
 | ---- | ---- |
@@ -196,6 +196,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 
 - `status` with no flag opens the terminal UI when stdin and stdout are both a terminal. It reads the run's `events.jsonl` from the start and follows it while a runner holds `run.lock`. A folder with no `events.jsonl` is shown from its record. Its top lines are the run's title, run folder, checkpoint and version, then the run bar of [the browser page](running.md#in-a-browser): the state, step counts, tokens, changes, limits, clock and the answers the run waits for, and once it is over how it ended and the command that continues it. Under them are the steps as a tree, each with a mark of its state: `ok` passed, `!!` failed, `..` running, `--` skipped and `??` waiting on an answer.
 - In the terminal UI, `j` and `k` move between the steps, Enter opens one, and Tab moves between the panes. `q` or Ctrl-C leaves it and exits 0. Leaving a run that is still going says it goes on and how to follow it again. It never stops the run.
+- In the terminal UI, a Setup pane shows the looprail's agents, with the harness and model of each llm row, and its limits, with each cap and the units that use and wait for it. It never shows a key's value or a command's arguments. While the run takes controls, `p` pauses it, or resumes it once it is paused, and `K` kills it after a confirm that says the run keeps its checkpoint: `y` kills, any other key cancels. A refusal, such as a pause of a paused run, shows on the controls line. An ended run, one no runner holds and one replayed from its record offer no controls, and the keys do nothing.
 - `looprail run` at a terminal keeps its own terminal UI for now, as [In a terminal](running.md#in-a-terminal) says.
 - `--watch` attaches to the run as `run --std` does: it follows the run's `events.jsonl`, never `state.json`, and shows each change as its event comes. A run folder with no `events.jsonl` is followed from its record, as [the runner](#the-runner) says.
 - At a terminal `--watch` redraws the steps on each change, and shows the run's last 10 log records under them, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.
