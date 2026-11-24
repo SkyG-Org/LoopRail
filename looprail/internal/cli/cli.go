@@ -12,6 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
@@ -47,8 +48,13 @@ func quiet(name string) bool {
 
 // Run runs the command args name. Around it, telemetry starts its sender
 // and records the command when it returns. That never changes the exit
-// code, writes nothing, and does not wait for the sender.
+// code, writes nothing, and does not wait for the sender. The runner is
+// part of the run command that started it, so it records no command of its
+// own, only the run's events.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == runner.Command {
+		return runner.Main(ctx, args[1:], stdin, stderr)
+	}
 	return recorded(args, func(ev *telemetry.CommandEvent) int {
 		return dispatch(ctx, args, stdin, stdout, stderr, ev)
 	})

@@ -126,6 +126,110 @@ func (w *EventsWriter) Close() error {
 	return err
 }
 
+// MovedFile, in the folder a runner started in, names the run folder it
+// went on in, so a reader goes on there.
+const MovedFile = "moved.json"
+
+// Moved is what MovedFile holds: the run folder, and how many of its event
+// lines a reader of the first folder has read already, as the lines of the
+// sessions before and the first folder's own.
+type Moved struct {
+	Dir  string `json:"dir"`
+	Skip int    `json:"skip"`
+}
+
+// Move goes on writing in the run folder dir: it appends the lines written
+// so far to dir's events, writes MovedFile into the folder it wrote them in,
+// and writes every later line to dir. No line reaches the first folder
+// after MovedFile does.
+func (w *EventsWriter) Move(dir string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.f == nil {
+		return errors.New("the events file is closed")
+	}
+	before, err := eventLines(dir)
+	if err != nil {
+		return err
+	}
+	next, err := OpenEvents(dir)
+	if err != nil {
+		return err
+	}
+	copied := 0
+	for n := 1; n <= w.n; n++ {
+		b, err := os.ReadFile(filepath.Join(w.dir, eventsName(n)))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			next.Close()
+			return err
+		}
+		for line := range bytes.Lines(b) {
+			if err := next.Write(line); err != nil {
+				next.Close()
+				return err
+			}
+			copied++
+		}
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		next.Close()
+		return err
+	}
+	b, err := json.Marshal(Moved{Dir: abs, Skip: before + copied})
+	if err != nil {
+		next.Close()
+		return err
+	}
+	tmp := filepath.Join(w.dir, MovedFile+".tmp")
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		next.Close()
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(w.dir, MovedFile)); err != nil {
+		next.Close()
+		return err
+	}
+	w.f.Close()
+	next.mu.Lock()
+	w.dir, w.f, w.n, w.lines, w.size = next.dir, next.f, next.n, next.lines, next.size
+	next.f = nil
+	next.mu.Unlock()
+	return nil
+}
+
+// eventLines counts the event lines of the run in dir.
+func eventLines(dir string) (int, error) {
+	total := 0
+	for n := 1; ; n++ {
+		b, err := os.ReadFile(filepath.Join(dir, eventsName(n)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return total, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		total += bytes.Count(b, []byte{'\n'})
+	}
+}
+
+// ReadMoved is the run folder the runner that started in dir went on in,
+// and false when it went on in none.
+func ReadMoved(dir string) (Moved, bool, error) {
+	b, err := os.ReadFile(filepath.Join(dir, MovedFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Moved{}, false, nil
+	}
+	if err != nil {
+		return Moved{}, false, err
+	}
+	var m Moved
+	if err := json.Unmarshal(b, &m); err != nil || m.Dir == "" {
+		return Moved{}, false, fmt.Errorf("%s in %s names no run folder", MovedFile, dir)
+	}
+	return m, true, nil
+}
+
 // lines reads the whole lines of a file that is still being written,
 // keeping a line not yet ended for the next read.
 type lines struct {

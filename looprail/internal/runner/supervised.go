@@ -1,4 +1,4 @@
-package cli
+package runner
 
 import (
 	"context"
@@ -13,18 +13,18 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-// supervised is for a run an MCP server started, which sets
+// Supervised is for a run an MCP server started, which sets
 // supervisor.EnvKillAfter. Its server may die without stopping it, killed
 // or on a system with no parent-death signal, so the run treats the end of
 // its stdin as an interrupt, and once interrupted kills its own process
 // group if it has not stopped within the grace period. stop ends the watch
 // when the run is done. It unsets supervisor.EnvKillAfter, so the run's
 // steps, and runs they start, never inherit it. The context it returns
-// tells serverGone when the end of stdin or SIGTERM said the server went.
+// tells Gone when the end of stdin or SIGTERM said the server went.
 // While the run goes it is the only SIGTERM handler, taking it from main's,
 // so it marks the server gone before it cancels the run; once stop is called,
 // SIGTERM has its default action again.
-func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
+func Supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
 	grace, err := time.ParseDuration(os.Getenv(supervisor.EnvKillAfter))
 	os.Unsetenv(supervisor.EnvKillAfter)
 	if err != nil || grace <= 0 {
@@ -68,15 +68,26 @@ func supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill f
 
 type goneKey struct{}
 
-// serverGone says whether ctx is a supervised run's whose server went away.
-func serverGone(ctx context.Context) bool {
+// withGone is ctx with the flag Gone reads: the one ctx already holds, or a
+// new one.
+func withGone(ctx context.Context) (context.Context, *atomic.Bool) {
+	if gone, ok := ctx.Value(goneKey{}).(*atomic.Bool); ok {
+		return ctx, gone
+	}
+	gone := &atomic.Bool{}
+	return context.WithValue(ctx, goneKey{}, gone), gone
+}
+
+// Gone says whether ctx is a run's whose server, or the process that
+// started its runner, went away.
+func Gone(ctx context.Context) bool {
 	gone, ok := ctx.Value(goneKey{}).(*atomic.Bool)
 	return ok && gone.Load()
 }
 
-// killOwnGroup kills the process group this process leads, or only this
+// KillOwnGroup kills the process group this process leads, or only this
 // process when it leads none.
-func killOwnGroup() {
+func KillOwnGroup() {
 	if syscall.Getpgrp() == os.Getpid() {
 		syscall.Kill(0, syscall.SIGKILL)
 	}

@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -20,30 +21,17 @@ func errNixSetFile(file string) error {
 	return fmt.Errorf("looprail: enable_nix is on and --set-file %s cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell", file)
 }
 
-type loadedLooprail struct {
-	data []byte
-	src  spec.Source
-	err  error
-}
-
-func (o runOptions) readLooprail(stdin io.Reader) ([]byte, spec.Source, error) {
-	if o.loaded != nil {
-		return o.loaded.data, o.loaded.src, o.loaded.err
-	}
-	return readLooprail(o.path, stdin)
-}
-
 // enterNixShell replaces this process with the same run inside the Nix dev
 // shell when the looprail sets enable_nix and no Nix shell is active. Replacing
 // it, not starting a child, keeps the pid and process group the MCP server
 // signals, the standard streams and the exit code. A looprail that cannot be
 // read or parsed is left for the run to report.
 func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
-	if fromStdin(opts.path) && !opts.std && !opts.web {
+	if runner.FromStdin(opts.path) && !opts.std && !opts.web {
 		return nil
 	}
-	data, src, err := readLooprail(opts.path, stdin)
-	opts.loaded = &loadedLooprail{data: data, src: src, err: err}
+	data, src, err := runner.ReadLooprail(opts.path, stdin)
+	opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
 	if err != nil {
 		return nil
 	}
@@ -79,7 +67,7 @@ func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
 }
 
 func rereadable(path string) bool {
-	if fromStdin(path) {
+	if runner.FromStdin(path) {
 		return false
 	}
 	info, err := os.Stat(path)
