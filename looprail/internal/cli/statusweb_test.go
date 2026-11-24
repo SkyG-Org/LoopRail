@@ -202,8 +202,9 @@ func liveIs(name, text string) func(map[string]any) bool {
 	}
 }
 
+// A run folder an older looprail is running, with no events.jsonl, is
+// followed from its record to its end.
 func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
-
 	parent, child, dir := openStatusRun(t)
 	r := startStatusWeb(t, nil, dir)
 	page := follow(t, r.url)
@@ -217,9 +218,10 @@ func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
 	id := child.rec.Question(asked)
 	post := map[string]any{"id": "1", "text": "yes"}
 	q := page.findRequest(t, "question")
-	if q["step"] != "checks/probe" || q["ask"] != "Go on?" || q["elsewhere"] != true {
+	if q["step"] != "checks/probe" || q["ask"] != "Go on?" {
 		t.Errorf("the question on the page %v", q)
 	}
+	// An older looprail's run, with no events.jsonl, takes no answer.
 	post["id"] = q["id"]
 	if code, _ := (&webRun{t: t, url: r.url}).post(post); code != http.StatusConflict {
 		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)

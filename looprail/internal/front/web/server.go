@@ -15,9 +15,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // message is one server-sent event. Type says which of the other fields it
@@ -32,7 +34,7 @@ type message struct {
 	ID       string      `json:"id,omitempty"`
 	Name     string      `json:"name,omitempty"`
 	Line     *liveLine   `json:"line,omitempty"`
-	// Note is the operator's note on the step Name, cut to noteLimit.
+	// Note is the operator's note on the step Name, cut.
 	Note   string               `json:"note,omitempty"`
 	Limits map[string]limitView `json:"limits,omitempty"`
 	Trail  []trailLine          `json:"trail,omitempty"`
@@ -42,10 +44,10 @@ type message struct {
 	// Work is what the operator does now, OpLine a line of its current
 	// turn, named by ID, Turn a turn of it that ended and Turns those that
 	// ended, oldest first.
-	Work   *opWorkView           `json:"work,omitempty"`
-	OpLine *opLine               `json:"op_line,omitempty"`
-	Turn   *operator.TurnRecord  `json:"turn,omitempty"`
-	Turns  []operator.TurnRecord `json:"turns,omitempty"`
+	Work   *opWorkView `json:"work,omitempty"`
+	OpLine *opLine     `json:"op_line,omitempty"`
+	Turn   *turnView   `json:"turn,omitempty"`
+	Turns  []turnView  `json:"turns,omitempty"`
 }
 
 // client is one page following the events, or one search following the
@@ -101,6 +103,11 @@ func (w *Web) send(m message, to func(*client) bool) {
 	if err != nil {
 		return
 	}
+	w.sendRaw(b, to)
+}
+
+// sendRaw sends the message b to each client to picks. mu must be held.
+func (w *Web) sendRaw(b []byte, to func(*client) bool) {
 	for c := range w.clients {
 		if !to(c) {
 			continue
@@ -120,8 +127,9 @@ func (w *Web) send(m message, to func(*client) bool) {
 // /token/control. It puts a question to the run's operator at /token/ask,
 // has it reflect at /token/reflect, stops one of its turns at /token/stop,
 // and serves its whole note on a step at /token/note and the transcript
-// of one of its turns at /token/turn. It refuses a request whose Host is not this server's
-// loopback address, and a post from another site.
+// of one of its turns at /token/turn. Each post goes to the run as a
+// reply. It refuses a request whose Host is not this server's loopback
+// address, and a post from another site.
 func (w *Web) Handler() http.Handler {
 	return http.HandlerFunc(w.serve)
 }
@@ -196,16 +204,16 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 }
 
 // serveEvents sends the whole current state, then every change, until the
-// run is over or the page goes away.
+// page ends or the page goes away.
 func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
 	w.stream(rw, r, nil, func() []byte { return marshal(w.snapshot()) })
 }
 
 // stream follows the events for a page, when filter is nil, or for a search
 // that follows the records filter matches. It sends what first gives, when
-// first is not nil, then every event queued for the client, until the run is
-// over, the client is dropped or the request goes away. first is called with
-// mu held. Done waits for a page to get the run's end, not for a search.
+// first is not nil, then every event queued for the client, until the page
+// ends, the client is dropped or the request goes away. first is called with
+// mu held. The end waits for a page to get the run's end, not for a search.
 func (w *Web) stream(rw http.ResponseWriter, r *http.Request, filter *logs.Filter, first func() []byte) {
 	rc := http.NewResponseController(rw)
 	h := rw.Header()
@@ -218,7 +226,7 @@ func (w *Web) stream(rw http.ResponseWriter, r *http.Request, filter *logs.Filte
 	if first != nil {
 		head = first()
 	}
-	over := w.run.State == "done"
+	over := w.over
 	if !over {
 		w.clients[c] = true
 		if page {
@@ -297,13 +305,15 @@ func writeEvent(rw io.Writer, b []byte) error {
 	return err
 }
 
+// snapshot is the whole state the page shows now. w.mu must be held.
 func (w *Web) snapshot() message {
-	m := message{Type: "snapshot", Run: &w.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail, Records: w.records.list(), Turns: w.turns}
-	if w.run.Operator != nil {
+	m := message{Type: "snapshot", Run: &w.view.run, Steps: []*stepView{}, Requests: w.requests, Limits: w.limits, Trail: w.trail,
+		Records: w.records.list(), Turns: w.turns}
+	if w.view.run.Operator != nil {
 		m.Work = &w.work
 	}
 	for _, name := range w.order {
-		m.Steps = append(m.Steps, w.steps[name])
+		m.Steps = append(m.Steps, w.stepNow(name))
 	}
 	if m.Requests == nil {
 		m.Requests = []*request{}
@@ -350,6 +360,21 @@ func (w *Web) sameSite(r *http.Request) error {
 	return nil
 }
 
+// open is a copy of the open request id, nil when none is. w.mu must be
+// held.
+func (w *Web) open(id string) *request {
+	for _, r := range w.requests {
+		if r.ID == id {
+			cp := *r
+			return &cp
+		}
+	}
+	return nil
+}
+
+// serveAnswer answers the request a page posts, with the reply its kind
+// takes, and waits for the run's outcome: the request closed, or the
+// error event that names the reply.
 func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 	if err := w.sameSite(r); err != nil {
 		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
@@ -360,86 +385,169 @@ func (w *Web) serveAnswer(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusBadRequest, reply{Error: "the answer is not a JSON object"})
 		return
 	}
-	req, choices := w.peek(p.ID)
+	w.mu.Lock()
+	req, inputs := w.open(p.ID), w.inputs
+	w.mu.Unlock()
 	if req == nil {
 		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
 		return
 	}
-	if req.Elsewhere {
-		respond(rw, http.StatusConflict, reply{Error: errElsewhere.Error()})
-		return
-	}
-	var a answer
 	switch req.Kind {
-	case kindInputs:
-		if p.Values == nil {
-			respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
-			return
-		}
-		a = answer{Values: p.Values, result: make(chan []fieldErr, 1)}
-	case kindQuestion:
-		if p.Text == nil && p.Action == nil {
-			respond(rw, http.StatusBadRequest, reply{Error: `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`})
-			return
-		}
-		if p.Text != nil {
-			a.Text = *p.Text
-		}
-		if p.Action != nil {
-			if !slices.Contains(choices, *p.Action) {
-				respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not one of the question's choices (%s)", *p.Action, strings.Join(choices, ", "))})
-				return
-			}
-			a.Action = *p.Action
-		}
+	case model.KindInputs:
+		w.answerInputs(rw, r, req, inputs, p)
+	case model.KindQuestion:
+		w.answerQuestion(rw, r, req, p)
 	default:
 		if p.Continue == nil {
 			respond(rw, http.StatusBadRequest, reply{Error: `a checkpoint is answered with {"id": "...", "continue": true or false}`})
 			return
 		}
-		a = answer{Continue: *p.Continue}
+		id := attach.NewID()
+		w.answered(rw, r, id, req.ID, false, events.ContinueReply{ReplyMeta: events.ReplyMeta{ID: id}, Continue: p.Continue})
 	}
-	if req.Kind != kindInputs {
-		if w.take(p.ID) == nil {
-			respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
+}
+
+// answerQuestion answers the question req with the text or the choice p
+// posts.
+func (w *Web) answerQuestion(rw http.ResponseWriter, r *http.Request, req *request, p post) {
+	if p.Text == nil && p.Action == nil {
+		respond(rw, http.StatusBadRequest, reply{Error: `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`})
+		return
+	}
+	id := attach.NewID()
+	answer := map[string]string{"id": id, "answer": req.ID}
+	if p.Action != nil {
+		if !slices.Contains(req.Choices, *p.Action) {
+			respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not one of the question's choices (%s)", *p.Action, strings.Join(req.Choices, ", "))})
 			return
 		}
-		req.answer <- a
+		answer["action"] = *p.Action
+	}
+	if p.Text != nil {
+		answer["text"] = *p.Text
+	}
+	w.answered(rw, r, id, req.ID, true, answer)
+}
+
+// answered appends answer, the reply id to the open request key, and
+// answers the post with its outcome: the request closed by this reply, or
+// the run's refusal of it. A question closes with the closed event that
+// names its reply, so one that went with none was answered elsewhere; any
+// other request goes once the run takes its answer.
+func (w *Web) answered(rw http.ResponseWriter, r *http.Request, id, key string, closes bool, answer any) {
+	var refused error
+	err := w.await(r.Context(), answer, 0, func(line *events.Line) bool {
+		if line == nil {
+			if w.open(key) != nil {
+				return false
+			}
+			if closes {
+				refused = errNotWaiting
+			}
+			return true
+		}
+		switch e := line.Value.(type) {
+		case *events.Closed:
+			if e.ID == key {
+				if e.Reply != id {
+					refused = errNotWaiting
+				}
+				return true
+			}
+		case *events.Error:
+			if e.Reply == id {
+				refused = refusalOf(e)
+				if e.Error == events.NotWaiting {
+					refused = errNotWaiting
+				}
+				return true
+			}
+		}
+		return false
+	})
+	switch {
+	case err != nil && r.Context().Err() != nil:
+		return
+	case err != nil:
+		respond(rw, http.StatusConflict, reply{Error: err.Error()})
+	case refused != nil:
+		respond(rw, http.StatusConflict, reply{Error: refused.Error()})
+	default:
 		respond(rw, http.StatusOK, reply{OK: true})
+	}
+}
+
+// answerInputs answers the inputs form with the values p posts, each
+// turned from its text as the terminal UI does: what is wrong with one is
+// answered at once, and what the run finds wrong as its error events say.
+func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request, inputs []spec.Input, p post) {
+	if p.Values == nil {
+		respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
 		return
 	}
-	select {
-	case req.answer <- a:
-	case <-req.gone:
-		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
-		return
-	case <-r.Context().Done():
-		return
-	}
-	var bad []fieldErr
-	select {
-	case bad = <-a.result:
-	case <-req.gone:
-		select {
-		case bad = <-a.result:
-		default:
-			respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
-			return
-		}
-	case <-r.Context().Done():
-		return
-	}
+	values, bad := convert(inputs, p.Values)
 	if len(bad) > 0 {
 		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
 		return
 	}
-	respond(rw, http.StatusOK, reply{OK: true})
+	id := attach.NewID()
+	var refused error
+	err := w.await(r.Context(), events.InputsReply{ReplyMeta: events.ReplyMeta{ID: id}, Inputs: values}, 0, func(line *events.Line) bool {
+		if line == nil {
+			return w.open(req.ID) == nil
+		}
+		if e, ok := line.Value.(*events.Error); ok && e.Reply == id {
+			if e.Error == events.BadInput && e.Field != "" {
+				bad = append(bad, fieldErr{Field: e.Field, Msg: e.Message})
+			} else {
+				refused = refusalOf(e)
+			}
+			return true
+		}
+		return false
+	})
+	switch {
+	case err != nil && r.Context().Err() != nil:
+		return
+	case err != nil:
+		respond(rw, http.StatusConflict, reply{Error: err.Error()})
+	case refused != nil:
+		respond(rw, http.StatusConflict, reply{Error: refused.Error()})
+	case len(bad) > 0:
+		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
+	default:
+		respond(rw, http.StatusOK, reply{OK: true})
+	}
 }
 
-// serveControl does the action a page posts as {"action": "pause" |
-// "resume" | "kill"}, refused as an answer is from anywhere but the page.
-// It is a conflict once the run is over, while the page offers no control,
-// or when the action does not apply, as resume to a run that goes.
+// convert turns the form's text into values as the terminal UI does. An
+// empty field is left out, so the invocation's value or the default holds.
+func convert(inputs []spec.Input, text map[string]string) (map[string]any, []fieldErr) {
+	values := map[string]any{}
+	var bad []fieldErr
+	for _, in := range inputs {
+		s, ok := text[in.Name]
+		if !ok || s == "" {
+			continue
+		}
+		v, err := in.FromText(s)
+		if err != nil {
+			bad = append(bad, fieldErr{Field: in.Name, Msg: err.Error()})
+			continue
+		}
+		values[in.Name] = v
+	}
+	return values, bad
+}
+
+// controls are the actions a page posts to /control.
+var controls = []string{events.ControlPause, events.ControlResume, events.ControlKill}
+
+// serveControl hands the action a page posts as {"action": "pause" |
+// "resume" | "kill"} to the run as a control reply, refused as an answer is
+// from anywhere but the page. It is a conflict once the page ended, while
+// the run takes no control, when the action does not apply, as resume to a
+// run that goes, and when the run refuses it.
 func (w *Web) serveControl(rw http.ResponseWriter, r *http.Request) {
 	if err := w.sameSite(r); err != nil {
 		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
@@ -452,113 +560,51 @@ func (w *Web) serveControl(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusBadRequest, reply{Error: `a control is posted as {"action": "pause", "resume" or "kill"}`})
 		return
 	}
-	if !slices.Contains(rundir.Actions, p.Action) {
+	if !slices.Contains(controls, p.Action) {
 		respond(rw, http.StatusBadRequest, reply{Error: fmt.Sprintf("%q is not an action: use pause, resume or kill", p.Action)})
 		return
 	}
-	do := w.controlFor()
-	if do == nil {
-		respond(rw, http.StatusConflict, reply{Error: "the run takes no control from this page: it is over, or no looprail process runs it"})
+	w.mu.Lock()
+	takes, pause := w.view.run.Controls, w.view.run.Pause
+	w.mu.Unlock()
+	switch {
+	case !takes:
+		respond(rw, http.StatusConflict, reply{Error: "the run takes no control from this page: it is over, or no runner runs it"})
+		return
+	case p.Action == events.ControlPause && pause != "":
+		respond(rw, http.StatusConflict, reply{Error: "the run is already paused"})
+		return
+	case p.Action == events.ControlResume && pause == "":
+		respond(rw, http.StatusConflict, reply{Error: "the run is not paused"})
 		return
 	}
-	if err := do(p.Action); err != nil {
+	id := attach.NewID()
+	var refused error
+	err := w.await(r.Context(), events.ControlReply{ReplyMeta: events.ReplyMeta{ID: id}, Control: p.Action}, outcomeWait, func(line *events.Line) bool {
+		if line != nil {
+			if e, ok := line.Value.(*events.Error); ok && e.Reply == id {
+				refused = refusalOf(e)
+				return true
+			}
+			return false
+		}
+		run := w.view
+		switch p.Action {
+		case events.ControlPause:
+			return run.run.Pause != ""
+		case events.ControlResume:
+			return run.run.Pause == ""
+		}
+		return !run.controls || run.state == events.RunDone
+	})
+	switch {
+	case errors.Is(err, errNoOutcome):
+	case err != nil:
 		respond(rw, http.StatusConflict, reply{Error: err.Error()})
+		return
+	case refused != nil:
+		respond(rw, http.StatusConflict, reply{Error: refused.Error()})
 		return
 	}
 	respond(rw, http.StatusOK, reply{OK: true})
-}
-
-// peek is the open request id, nil when none is, with its choices as they
-// are now: Revise may change them.
-func (w *Web) peek(id string) (*request, []string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for _, r := range w.requests {
-		if r.ID == id {
-			return r, r.Choices
-		}
-	}
-	return nil, nil
-}
-
-// operatorReply is what ask, reflect, note and turn answer with: the
-// operator's answer, its reflection, a note and the issues it saw, or a
-// turn's transcript, with the file of the run folder each was written to,
-// or why it failed. Ask and reflect also answer with Turn, the record of
-// the turn that answered, so a page whose events ended with the run can
-// show it.
-type operatorReply struct {
-	Turn       *operator.TurnRecord `json:"turn,omitempty"`
-	Answer     string               `json:"answer,omitempty"`
-	Reflection string               `json:"reflection,omitempty"`
-	Note       string               `json:"note,omitempty"`
-	Issues     []string             `json:"issues,omitempty"`
-	Transcript string               `json:"transcript,omitempty"`
-	Path       string               `json:"path,omitempty"`
-	Error      string               `json:"error,omitempty"`
-}
-
-// operatorCode is the status of a refusal or failure of the operator.
-func operatorCode(err error) int {
-	switch {
-	case errors.Is(err, errNoOperator), errors.Is(err, errRunGoes), errors.Is(err, errReflecting), errors.Is(err, errNoReflect):
-		return http.StatusConflict
-	case errors.Is(err, errNoNoteFound):
-		return http.StatusNotFound
-	}
-	return http.StatusBadGateway
-}
-
-// serveAsk puts the question a page posts as {"question": "..."} to the
-// run's operator, refused as an answer is from anywhere but the page, and
-// answers with the operator's answer.
-func (w *Web) serveAsk(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
-		return
-	}
-	var p struct {
-		Question string `json:"question"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil || strings.TrimSpace(p.Question) == "" {
-		respond(rw, http.StatusBadRequest, operatorReply{Error: errNoQuestion.Error()})
-		return
-	}
-	asked := time.Now().UTC()
-	answer, path, err := w.ask(r.Context(), p.Question)
-	turn := w.turnSince(asked, func(t operator.TurnRecord) bool { return t.Kind == operator.TurnAnswer && t.Ask == p.Question })
-	if err != nil {
-		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
-		return
-	}
-	respond(rw, http.StatusOK, operatorReply{Answer: answer, Path: path, Turn: turn})
-}
-
-// serveReflect has the operator of a run that ended reflect on it, refused
-// as an answer is from anywhere but the page, and a conflict while the run
-// goes.
-func (w *Web) serveReflect(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
-		return
-	}
-	asked := time.Now().UTC()
-	reflection, path, err := w.reflect(r.Context())
-	turn := w.turnSince(asked, func(t operator.TurnRecord) bool { return t.Kind == operator.TurnReflection })
-	if err != nil {
-		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
-		return
-	}
-	respond(rw, http.StatusOK, operatorReply{Reflection: reflection, Path: path, Turn: turn})
-}
-
-// serveNote answers note?step=<name> with the operator's latest note on
-// that step, whole, and the run's with no step.
-func (w *Web) serveNote(rw http.ResponseWriter, r *http.Request) {
-	note, issues, err := w.fullNote(r.URL.Query().Get("step"))
-	if err != nil {
-		respond(rw, operatorCode(err), operatorReply{Error: err.Error()})
-		return
-	}
-	respond(rw, http.StatusOK, operatorReply{Note: note, Issues: issues})
 }
