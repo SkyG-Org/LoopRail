@@ -1,5 +1,5 @@
 // Package rundir keeps the record of a run in its run folder: state.json
-// with every step's state, the run's own log under logs/ with every step
+// with every step's state and the run's own state, the run's own log under logs/ with every step
 // event, question and answer, each unit's files under steps/, and what the
 // run's operator writes under operator/.
 package rundir
@@ -57,6 +57,9 @@ type State struct {
 	Each map[string][]any `json:"each,omitempty"`
 	// Operator is what the run's operator is doing, nil for a run with none.
 	Operator *OperatorState `json:"operator,omitempty"`
+	// State is the run's state, as its last change left it, nil for a file
+	// with no [state].
+	State map[string]any `json:"state,omitempty"`
 }
 
 // How a run ended, as State.End and the std done event say it.
@@ -191,6 +194,15 @@ func (r *Record) Changed(ev engine.Event, steps []engine.StepState) {
 	r.keep(r.write())
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStep, Step: ev.Step, Loop: ev.Loops, Item: ev.Item,
 		Text: ev.Status, Data: stepData(ev)})
+}
+
+// StateChanged records the run's state. It makes Record an
+// engine.StateObserver.
+func (r *Record) StateChanged(st map[string]any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.st.State = st
+	r.keep(r.write())
 }
 
 // eachOf is the list each for_each step of steps runs over, nil when none

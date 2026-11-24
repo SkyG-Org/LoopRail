@@ -1,0 +1,367 @@
+package kinds
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+)
+
+const stateDecls = `
+[state.errors]
+type = "list"
+description = "The open errors."
+items = { file = { type = "string" }, message = { type = "string" } }
+
+[state.passes]
+type = "int"
+description = "How many times the check ran."
+`
+
+type stateStates struct {
+	states
+	smu   sync.Mutex
+	state map[string]any
+}
+
+func (s *stateStates) StateChanged(st map[string]any) {
+	s.smu.Lock()
+	defer s.smu.Unlock()
+	s.state = st
+}
+
+func (s *stateStates) last() map[string]any {
+	s.smu.Lock()
+	defer s.smu.Unlock()
+	return s.state
+}
+
+// runState runs a looprail of spec 0.5.0 with the runners given over the
+// real ones, and returns its exit, what it wrote and its last state.
+func runState(t *testing.T, text string, over map[string]engine.Runner) (int, *stateStates, string) {
+	t.Helper()
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+text), spec.Source{Dir: briefDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runners := Runners()
+	for k, r := range over {
+		runners[k] = r
+	}
+	st := &stateStates{}
+	var out bytes.Buffer
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: runners, Observer: st, RunDir: t.TempDir(), Output: &out}
+	return e.Run(context.Background()), st, out.String()
+}
+
+func TestShellChangesTheState(t *testing.T) {
+	seen := filepath.Join(t.TempDir(), "seen.json")
+	code, st, out := runState(t, stateDecls+`
+[[step.check]]
+kind = "shell"
+description = "Checks."
+run = [
+  "echo 'errors=[{\"file\": \"a.go\", \"message\": \"bad\"}]' >> $LOOPRAIL_STATE_UPDATES",
+  "echo 'errors+={\"file\": \"b.go\", \"message\": \"worse\"}' >> $LOOPRAIL_STATE_UPDATES; echo passes=1 >> $LOOPRAIL_STATE_UPDATES",
+  "P={{ state.passes }}; test \"$P\" = 1",
+  "grep -q '\"passes\":1' $LOOPRAIL_STATE",
+  "test ! -s $LOOPRAIL_STATE_UPDATES",
+]
+
+[[step.show]]
+kind = "shell"
+description = "Shows the state."
+needs = ["check"]
+run = ["cp $LOOPRAIL_STATE `+seen+`"]
+`, nil)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	errs := []any{map[string]any{"file": "a.go", "message": "bad"}, map[string]any{"file": "b.go", "message": "worse"}}
+	if want := map[string]any{"errors": errs, "passes": int64(1)}; !reflect.DeepEqual(st.last(), want) {
+		t.Errorf("state %v, want %v", st.last(), want)
+	}
+	b, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("%s: %v", b, err)
+	}
+	if got["passes"] != float64(1) || len(got["errors"].([]any)) != 2 {
+		t.Errorf("$LOOPRAIL_STATE of the next step holds %s", b)
+	}
+}
+
+func TestABadStateLineFailsTheStepAtItsCommand(t *testing.T) {
+	for _, tt := range []struct{ line, want string }{
+		{"errors=oops", "line 2: state errors: a list is written as JSON"},
+		{`errors+={"file": "a.go"}`, "line 2: state errors is a list: item 0 has no message"},
+		{"passes=many", `line 2: state passes: "many" is not a whole number`},
+		{"passes+=1", "line 2: state passes is an int, and only a list takes append"},
+		{"nope=1", "line 2: state nope is not declared; the looprail declares errors, passes"},
+		{"no equals sign", `line 2: "no equals sign" is not KEY=value or KEY+=value`},
+	} {
+		t.Run(tt.line, func(t *testing.T) {
+			lines := filepath.Join(t.TempDir(), "lines")
+			if err := os.WriteFile(lines, []byte("passes=2\n"+tt.line+"\npasses=3\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			code, st, out := runState(t, stateDecls+`
+[[step.check]]
+kind = "shell"
+description = "Checks."
+run = ["true", "cat `+lines+` >> $LOOPRAIL_STATE_UPDATES", "echo after"]
+`, nil)
+			if code == 0 {
+				t.Fatal("the step passed")
+			}
+			if got := st.get("check").Error; !strings.HasPrefix(got, "run[1] (cat ") || !strings.Contains(got, StateUpdatesEnv+": "+tt.want) {
+				t.Errorf("error %q, want run[1] failing with %q", got, tt.want)
+			}
+			if strings.Contains(out, "after") {
+				t.Errorf("the step ran on past the bad line:\n%s", out)
+			}
+			if got := st.last()["passes"]; got != int64(2) {
+				t.Errorf("passes %v, want 2: the line before the bad one applies, and none after", got)
+			}
+		})
+	}
+}
+
+func TestShellGateReadsButCannotChangeTheState(t *testing.T) {
+	code, st, out := runState(t, stateDecls+`
+[[step.gate]]
+kind = "shell-gate"
+description = "Gates."
+run = ["test -s \"$LOOPRAIL_STATE\"", "test -z \"$LOOPRAIL_STATE_UPDATES\""]
+accept_exit = [0]
+`, nil)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("gate").Error)
+	}
+}
+
+func TestAFileWithNoStateGetsEmptyStateFiles(t *testing.T) {
+	r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["test -f \"$LOOPRAIL_STATE\" && test ! -s \"$LOOPRAIL_STATE\" && test -f \"$LOOPRAIL_STATE_UPDATES\" && test ! -s \"$LOOPRAIL_STATE_UPDATES\""]
+`, nil)
+	if r.code != 0 {
+		t.Fatalf("exit %d:\n%s\n%s", r.code, r.output, r.st.get("a").Error)
+	}
+}
+
+// toolRunner runs an agent step by calling the state tools through the
+// bridge its session would have, as an MCP client in the harness would.
+type toolRunner struct {
+	calls func(c *mcp.ClientSession) []toolResult
+	mu    sync.Mutex
+	got   []toolResult
+}
+
+type toolResult struct {
+	text  string
+	isErr bool
+}
+
+func (r *toolRunner) Run(ctx context.Context, t *engine.Task) engine.Result {
+	b := &binding{}
+	b.bind(&unit{t: t})
+	bridge, err := startStateBridge(b)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	defer bridge.close()
+	tools, err := DialStateTools(bridge.socket())
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	defer tools.Close()
+	server := mcp.NewServer(&mcp.Implementation{Name: StateToolsServerName, Version: "test"}, nil)
+	tools.Register(server)
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := server.Connect(ctx, st, nil)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	defer ss.Close()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	defer cs.Close()
+	got := r.calls(cs)
+	r.mu.Lock()
+	r.got = append(r.got, got...)
+	r.mu.Unlock()
+	return engine.Result{Accepted: t.Step.Kind == spec.KindAgentGate}
+}
+
+func call(c *mcp.ClientSession, name string, args map[string]any) toolResult {
+	res, err := c.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		return toolResult{text: "call failed: " + err.Error(), isErr: true}
+	}
+	var b strings.Builder
+	for _, content := range res.Content {
+		if tc, ok := content.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return toolResult{text: b.String(), isErr: res.IsError}
+}
+
+func TestTheStateToolsChangeTheState(t *testing.T) {
+	r := &toolRunner{calls: func(c *mcp.ClientSession) []toolResult {
+		return []toolResult{
+			call(c, StateSetTool, map[string]any{"name": "errors", "value": "oops"}),
+			call(c, StateAppendTool, map[string]any{"name": "errors", "entries": []any{map[string]any{"file": "a.go", "message": "bad"}}}),
+			call(c, StateAppendTool, map[string]any{"name": "errors", "entries": []any{map[string]any{"file": "b.go"}}}),
+			call(c, StateSetTool, map[string]any{"name": "passes", "value": 4}),
+			call(c, StateGetTool, map[string]any{"name": "passes"}),
+			call(c, StateGetTool, map[string]any{}),
+			call(c, StateGetTool, map[string]any{"name": "nope"}),
+		}
+	}}
+	code, st, out := runState(t, stateDecls+`
+[[step.fix]]
+kind = "agent"
+description = "Fixes."
+agent = { command = ["claude-agent-acp"] }
+brief = "brief.md"
+`, map[string]engine.Runner{spec.KindAgent: r})
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("fix").Error)
+	}
+	want := []struct {
+		isErr bool
+		has   string
+	}{
+		{true, `state errors is a list: "oops" is not a list`},
+		{false, `"file":"a.go"`},
+		{true, "state errors is a list: item 0 has no message"},
+		{false, `"value":4`},
+		{false, `"value":4`},
+		{false, `"passes":4`},
+		{true, "state nope is not declared; the looprail declares errors, passes"},
+	}
+	if len(r.got) != len(want) {
+		t.Fatalf("got %d results, want %d: %v", len(r.got), len(want), r.got)
+	}
+	for i, w := range want {
+		if r.got[i].isErr != w.isErr || !strings.Contains(r.got[i].text, w.has) {
+			t.Errorf("call %d: %+v, want error %v holding %q", i, r.got[i], w.isErr, w.has)
+		}
+	}
+	errs := []any{map[string]any{"file": "a.go", "message": "bad"}}
+	if want := map[string]any{"errors": errs, "passes": int64(4)}; !reflect.DeepEqual(st.last(), want) {
+		t.Errorf("state %v, want %v", st.last(), want)
+	}
+}
+
+func TestAnAgentGateGetsNoStateTools(t *testing.T) {
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+`
+[[step.fix]]
+kind = "agent"
+description = "Fixes."
+agent = { command = ["claude-agent-acp"] }
+brief = "brief.md"
+
+[[step.judge]]
+kind = "agent-gate"
+description = "Judges."
+agent = { command = ["claude-agent-acp"] }
+brief = "brief.md"
+accept = "yes"
+`), spec.Source{Dir: briefDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &toolRunner{calls: func(c *mcp.ClientSession) []toolResult {
+		return []toolResult{call(c, StateSetTool, map[string]any{"name": "passes", "value": 1})}
+	}}
+	var prompts []string
+	var mu sync.Mutex
+	runners := Runners()
+	runners[spec.KindAgent] = runnerFunc(func(_ context.Context, t *engine.Task) engine.Result {
+		mu.Lock()
+		defer mu.Unlock()
+		prompts = append(prompts, StatePrompt(t))
+		return engine.Result{}
+	})
+	runners[spec.KindAgentGate] = runnerFunc(func(ctx context.Context, t *engine.Task) engine.Result {
+		mu.Lock()
+		prompts = append(prompts, StatePrompt(t))
+		mu.Unlock()
+		return gate.Run(ctx, t)
+	})
+	st := &stateStates{}
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: runners, Observer: st, RunDir: t.TempDir(), Output: &bytes.Buffer{}}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if len(gate.got) != 1 || !gate.got[0].isErr || !strings.Contains(gate.got[0].text, "cannot change it") {
+		t.Errorf("the gate's state_set: %+v, want it refused", gate.got)
+	}
+	if st.last()["passes"] != int64(0) {
+		t.Errorf("the gate changed the state: %v", st.last())
+	}
+	slices.Sort(prompts)
+	if len(prompts) != 2 || prompts[0] != "" || !strings.Contains(prompts[1], "- errors: a JSON array of objects") || !strings.Contains(prompts[1], StateAppendTool) {
+		t.Errorf("prompts %q, want the agent's alone to list the state and the tools", prompts)
+	}
+}
+
+func TestStateToolsJoinTheSession(t *testing.T) {
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk := &engine.Task{Step: f.Steps[0], File: f}
+	u := unit{t: tk, servers: []harness.MCPServer{{Name: "tools", Command: "tools-mcp"}}, stateTools: true}
+	servers, bridge, err := Agent{self: []string{"/bin/looprail", "--quiet"}}.withStateTools(u, &binding{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.close()
+	if len(servers) != 2 || servers[1].Name != StateToolsServerName || servers[1].Command != "/bin/looprail" ||
+		!reflect.DeepEqual(servers[1].Args, []string{"--quiet", StateToolsCommand, bridge.socket()}) {
+		t.Errorf("servers %+v, want the state tools after the run's own", servers)
+	}
+	if spec := sessionSpec(u); !slices.Contains(spec.MCP, StateToolsServerName) {
+		t.Errorf("session spec %+v leaves the state tools out, so a session without them could be reused", spec)
+	}
+	u.stateTools = false
+	if servers, bridge, _ := (Agent{}).withStateTools(u, &binding{}); len(servers) != 1 || bridge != nil {
+		t.Errorf("a session with no state tools got %+v", servers)
+	}
+}
+
+type runnerFunc func(context.Context, *engine.Task) engine.Result
+
+func (f runnerFunc) Run(ctx context.Context, t *engine.Task) engine.Result { return f(ctx, t) }
+
+func briefDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix it.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}

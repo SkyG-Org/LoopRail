@@ -132,7 +132,20 @@ title = {
 
 <a id="output-default"></a>**`output-default`**: An output sets `default`. The example [`output-default`](../outputs.md#example-output-default) fails with `step.a.outputs.n.default: an output has no default`.
 
-<a id="type"></a>**`type`**: A declaration's `type` is not one of the types it may have. The example [`input-list`](../inputs.md#example-input-list) fails with `inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, int, float`.
+<a id="type"></a>**`type`**: A declaration's `type` is not one of the types it may have. The example [`input-list`](../inputs.md#example-input-list) fails with `inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, int, float`. This file fails with `state.passes.type: "counter" is not a type; use one of string, enum, bool, int, float, list`:
+
+```toml
+[metadata]
+spec_version = "0.5.0"
+name = "x"
+[state.passes]
+type = "counter"
+description = "How many times the check ran."
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["true"]
+```
 
 <a id="values-not-enum"></a>**`values-not-enum`**: A type that is not an enum sets `values`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.mode.values: only an enum has values`:
 

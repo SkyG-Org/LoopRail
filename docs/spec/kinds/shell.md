@@ -21,6 +21,7 @@ A shell step runs commands.
 - **Outputs.** Written to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object: see [Outputs](../outputs.md).
 - **Timeout and retries.** `timeout` caps how long the commands take, and `retries` runs them again when one fails: see [Timeouts and retries](../failure.md#timeouts-and-retries).
 - **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds its path.
+- **State.** `$LOOPRAIL_STATE` names a file holding the run's state as one JSON object, and the commands change it by writing `KEY=value` and `KEY+=value` lines to the file `$LOOPRAIL_STATE_UPDATES` names: see [State](../state.md).
 
 <a id="example-env-shell"></a>**Only agent and agent-gate steps have `env`.** (`env-shell`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):
 
