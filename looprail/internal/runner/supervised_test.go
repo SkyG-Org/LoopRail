@@ -1,4 +1,4 @@
-package cli
+package runner
 
 import (
 	"context"
@@ -16,7 +16,7 @@ func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {
 	t.Setenv(supervisor.EnvKillAfter, "50ms")
 	r, w := io.Pipe()
 	killed := make(chan struct{}, 1)
-	ctx, answers, stop := supervised(context.Background(), r, io.Discard, func() { killed <- struct{}{} })
+	ctx, answers, stop := Supervised(context.Background(), r, io.Discard, func() { killed <- struct{}{} })
 	defer stop()
 	if v, ok := os.LookupEnv(supervisor.EnvKillAfter); ok {
 		t.Errorf("%s is still %q for the run's steps", supervisor.EnvKillAfter, v)
@@ -40,7 +40,7 @@ func TestSupervisedRunThatStopsIsNotKilled(t *testing.T) {
 	r, w := io.Pipe()
 	defer w.Close()
 	killed := false
-	ctx, _, stop := supervised(context.Background(), r, io.Discard, func() { killed = true })
+	ctx, _, stop := Supervised(context.Background(), r, io.Discard, func() { killed = true })
 	stop()
 	if ctx.Err() == nil || killed {
 		t.Errorf("after stop: ctx %v, killed %v", ctx.Err(), killed)
@@ -50,7 +50,7 @@ func TestSupervisedRunThatStopsIsNotKilled(t *testing.T) {
 func TestUnsupervisedRunIsLeftAlone(t *testing.T) {
 	t.Setenv(supervisor.EnvKillAfter, "")
 	r, w := io.Pipe()
-	ctx, answers, stop := supervised(context.Background(), r, io.Discard, func() {})
+	ctx, answers, stop := Supervised(context.Background(), r, io.Discard, func() {})
 	defer stop()
 	w.Close()
 	io.Copy(io.Discard, answers)
@@ -69,7 +69,7 @@ func TestSupervisedSIGTERMMarksTheServerGoneFirst(t *testing.T) {
 	defer cancel()
 	r, w := io.Pipe()
 	defer w.Close()
-	ctx, _, stop := supervised(parent, r, io.Discard, func() {})
+	ctx, _, stop := Supervised(parent, r, io.Discard, func() {})
 	defer stop()
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestSupervisedSIGTERMMarksTheServerGoneFirst(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("SIGTERM did not interrupt the run")
 	}
-	if !serverGone(ctx) {
+	if !Gone(ctx) {
 		t.Error("the run was cancelled before the server was marked gone")
 	}
 	if parent.Err() != nil {

@@ -134,3 +134,44 @@ func TestEventsImportsNoRunPackage(t *testing.T) {
 		t.Errorf("the walk missed front/events' imports: %v", seen)
 	}
 }
+
+// engineSide are the packages that run a looprail for any front end, and
+// noFront the front ends they never import: a front end attaches to the
+// runner, never the other way round.
+var (
+	engineSide = []string{"runner"}
+	noFront    = []string{"front/web", "front/tui"}
+)
+
+// frontImports is each import of a front end in noFront by a package of
+// engineSide.
+func frontImports(imported map[string][]string) []string {
+	var out []string
+	for pkg, paths := range imported {
+		for _, front := range noFront {
+			if slices.Contains(paths, module+front) {
+				out = append(out, pkg+" imports "+module+front+"; the runner speaks --std, and a front end attaches to it")
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestTheRunnerImportsNoFrontEnd(t *testing.T) {
+	imported := map[string][]string{}
+	for _, pkg := range engineSide {
+		imported[pkg] = imports(t, filepath.Join("..", "..", pkg))
+	}
+	for _, v := range frontImports(imported) {
+		t.Error(v)
+	}
+}
+
+func TestARunnerImportOfAFrontEndIsNamed(t *testing.T) {
+	got := frontImports(map[string][]string{"runner": {module + "front/std", module + "front/tui", "fmt"}})
+	want := []string{"runner imports " + module + "front/tui; the runner speaks --std, and a front end attaches to it"}
+	if !slices.Equal(got, want) {
+		t.Errorf("violations %q, want %q", got, want)
+	}
+}

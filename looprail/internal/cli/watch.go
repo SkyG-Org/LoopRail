@@ -15,6 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
 
 const (
@@ -268,7 +269,7 @@ func (w *watcher) dead(st rundir.State) int {
 		return 1
 	}
 	fmt.Fprintf(w.out, "looprail: the run was interrupted: its process died before it finished. To continue it, run:\n  %s\n",
-		resumeCommand(runFolder{dir: w.dir, path: st.File, static: cp.Inputs}))
+		runner.ResumeCommand(runner.Folder{Dir: w.dir, Path: st.File, Static: cp.Inputs}))
 	return 1
 }
 

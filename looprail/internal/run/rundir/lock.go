@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -16,6 +17,9 @@ const (
 	// ServerLock is held by an MCP server while a run's child lives, so
 	// another server does not take the run for an interrupted one.
 	ServerLock = "mcp.lock"
+	// KeepFile, when a run folder holds it, keeps the run going after the
+	// process that started its runner is gone.
+	KeepFile = "keep"
 )
 
 // Hold takes the lock file name in dir, and keeps it until the file is
@@ -30,6 +34,82 @@ func Hold(dir, name string) (*os.File, error) {
 		return nil, fmt.Errorf("another looprail process is running the run in %s", dir)
 	}
 	return f, nil
+}
+
+// Claim is RunLock held for this process before the run's record opens,
+// as the runner holds it from its start. Open, in this process, records
+// into the claimed folder without taking the lock again, and Finish leaves
+// it held: Release gives it back.
+type Claim struct {
+	dir  string
+	lock *os.File
+}
+
+// claims are the folders this process claimed, by absolute path.
+var claims = struct {
+	sync.Mutex
+	dirs map[string]bool
+}{dirs: map[string]bool{}}
+
+// ClaimRun takes RunLock in dir, which it makes, and records this process's
+// PID in it.
+func ClaimRun(dir string) (*Claim, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		return nil, err
+	}
+	lock, err := Hold(abs, RunLock)
+	if err != nil {
+		return nil, err
+	}
+	if err := recordPID(lock); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	claims.Lock()
+	claims.dirs[abs] = true
+	claims.Unlock()
+	return &Claim{dir: abs, lock: lock}, nil
+}
+
+// Release gives RunLock back, with the PID taken out of it.
+func (c *Claim) Release() error {
+	if c == nil {
+		return nil
+	}
+	claims.Lock()
+	delete(claims.dirs, c.dir)
+	claims.Unlock()
+	c.lock.Truncate(0)
+	return c.lock.Close()
+}
+
+func claimed(dir string) bool {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	claims.Lock()
+	defer claims.Unlock()
+	return claims.dirs[abs]
+}
+
+// Running says a looprail process holds RunLock in dir.
+func Running(dir string) bool {
+	return held(dir, RunLock)
+}
+
+// Keep writes KeepFile into dir.
+func Keep(dir string) error {
+	return os.WriteFile(filepath.Join(dir, KeepFile), nil, 0o644)
+}
+
+// Kept says dir holds KeepFile.
+func Kept(dir string) bool {
+	return exists(filepath.Join(dir, KeepFile))
 }
 
 func held(dir, name string) bool {

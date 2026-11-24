@@ -7,19 +7,18 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
-const doctorWait = 2 * time.Minute
+const doctorWait = runner.CheckWait
 
 // knownHarnesses are the harnesses doctor looks for on PATH, besides the
 // ones a looprail names: the built-in recipes.
@@ -89,13 +88,6 @@ type providerReport struct {
 	Note        string `json:"note,omitempty"`
 }
 
-// check is one harness, model and env, and the steps that start them.
-type check struct {
-	agent spec.StepAgent
-	steps []spec.StepAgent
-	err   error
-}
-
 // doctorCmd checks the harnesses a looprail names, or with no looprail the
 // known ones on PATH: it starts each, sends initialize, opens a session
 // and applies the model as a step would. It needs no inputs and runs no
@@ -146,10 +138,10 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			return 2
 		}
 	}
-	var checks []*check
+	var checks []*runner.Check
 	var named []*namedUse
 	if f != nil {
-		checks = checkSteps(ctx, f, stderr)
+		checks = runner.CheckSteps(ctx, f, stderr)
 		named = checkNamed(ctx, f, stderr)
 		r.Steps = stepReports(f, checks, named)
 		r.Agents = namedAgentReports(named)
@@ -225,35 +217,19 @@ func doctorExit(r doctorReport) int {
 	return 0
 }
 
-func checkSteps(ctx context.Context, f *spec.File, stderr io.Writer) []*check {
-	var out []*check
-	for _, sa := range f.Agents() {
-		i := slices.IndexFunc(out, func(c *check) bool { return c.agent.Same(sa) })
-		if i < 0 {
-			out = append(out, &check{agent: sa})
-			i = len(out) - 1
-		}
-		out[i].steps = append(out[i].steps, sa)
-	}
-	for _, c := range out {
-		c.err = doctorAgent(ctx, c.agent, stderr)
-	}
-	return out
-}
-
-func stepReports(f *spec.File, checks []*check, named []*namedUse) []stepReport {
+func stepReports(f *spec.File, checks []*runner.Check, named []*namedUse) []stepReport {
 	out := []stepReport{}
 	for _, c := range checks {
-		for _, sa := range c.steps {
+		for _, sa := range c.Steps {
 			s := stepReport{
 				Step: sa.Step, Kind: sa.Kind, Description: sa.Description, Command: sa.Agent.Command, Model: sa.Agent.Model,
-				Env: slices.Sorted(maps.Keys(sa.Env)), OK: c.err == nil,
+				Env: slices.Sorted(maps.Keys(sa.Env)), OK: c.Err == nil,
 			}
 			if s.Env == nil {
 				s.Env = []string{}
 			}
-			if c.err != nil {
-				s.Error = c.err.Error()
+			if c.Err != nil {
+				s.Error = c.Err.Error()
 			}
 			out = append(out, s)
 		}
@@ -265,15 +241,15 @@ func stepReports(f *spec.File, checks []*check, named []*namedUse) []stepReport 
 	return out
 }
 
-func printSteps(w io.Writer, checks []*check, named []*namedUse, r doctorReport) {
+func printSteps(w io.Writer, checks []*runner.Check, named []*namedUse, r doctorReport) {
 	for _, c := range checks {
 		var names []string
-		for _, sa := range c.steps {
+		for _, sa := range c.Steps {
 			names = append(names, sa.Step)
 		}
-		line := fmt.Sprintf("%s: harness %s%s", strings.Join(names, ", "), c.agent.Agent.Command[0], modelText(c.agent.Agent))
-		if c.err != nil {
-			fmt.Fprintf(w, "FAIL  %s: %v\n", line, c.err)
+		line := fmt.Sprintf("%s: harness %s%s", strings.Join(names, ", "), c.Agent.Agent.Command[0], runner.ModelText(c.Agent.Agent))
+		if c.Err != nil {
+			fmt.Fprintf(w, "FAIL  %s: %v\n", line, c.Err)
 			continue
 		}
 		fmt.Fprintf(w, "ok    %s\n", line)
@@ -321,13 +297,6 @@ func printNixTools(w io.Writer, tools []nixToolReport) {
 		}
 		fmt.Fprintf(w, "-     %s: %s is not on PATH\n", t.Tool, t.Tool)
 	}
-}
-
-func modelText(a spec.Agent) string {
-	if a.Model == "" {
-		return " (its default model)"
-	}
-	return ", model " + a.Model
 }
 
 // nixToolReports says which tools enable_nix enters a shell with are on PATH.
@@ -395,19 +364,6 @@ func probe(ctx context.Context, cmd []string, stderr io.Writer) harnessReport {
 		h.Models = append(h.Models, modelReport{ID: m.ID, Name: m.Name})
 	}
 	return h
-}
-
-func doctorAgent(ctx context.Context, sa spec.StepAgent, stderr io.Writer) error {
-	ctx, cancel := context.WithTimeout(ctx, doctorWait)
-	defer cancel()
-	s, err := harness.Start(ctx, harness.Spec{
-		Command: sa.Agent.Command, Model: sa.Agent.Model, Stderr: stderr,
-		Env: harness.MergeEnv(os.Environ(), sa.Env),
-	})
-	if err != nil {
-		return err
-	}
-	return s.Close()
 }
 
 type decision struct {
