@@ -77,7 +77,7 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 	} else if named := o.File.NamedAgent(o.Agent.Name); named == nil {
 		err = fmt.Errorf("agent.name: no named agent is called %s", o.Agent.Name)
 	} else {
-		s, err = a.startNamed(ctx, u, named)
+		s, err = a.startNamed(ctx, u, named, -1)
 	}
 	if err != nil {
 		return nil, err
