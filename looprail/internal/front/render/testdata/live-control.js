@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const real = window.fetch;
  window.fetch = /** @type {any} */ ((url, /** @type {{ body: string }} */ init) => {
   window.fetch = real;
-  controls.push(JSON.parse(init.body));
+  controls.push(route(url, init).body);
   return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: 'the run is already paused' }) });
  });
  await until(() => !toggle().disabled, 'the toggle ready again');

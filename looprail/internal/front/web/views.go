@@ -140,6 +140,9 @@ type stepView struct {
 	Begun map[int]time.Time `json:"begun,omitempty"`
 	// Tools counts the tool calls the step's agents started.
 	Tools int `json:"tools,omitempty"`
+	// OutputLog is the output.log of a shell step's run, relative to the
+	// run folder, which the page reads whole from content.
+	OutputLog string `json:"output_log,omitempty"`
 	// Note is the operator's latest note on the step, cut.
 	Note string `json:"note,omitempty"`
 }
@@ -206,8 +209,10 @@ type request struct {
 	Choices []string        `json:"choices,omitempty"`
 	Failure *events.Failure `json:"failure,omitempty"`
 
-	// errorsOf are the ids of the replies Errors answer.
+	// errorsOf are the ids of the replies Errors answer, and inputs the
+	// inputs form's fields as the text a person types is read by.
 	errorsOf []string
+	inputs   []spec.Input
 }
 
 type field struct {
@@ -266,8 +271,9 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	if run.Dir != "" && run.Checkpoint != "" {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))
 	}
-	if run.Design != nil && w.looprail == "" {
-		w.looprail = run.Design.Looprail
+	if run.Design != nil && (c.Design || w.design == nil) {
+		w.looprail, w.design = run.Design.Looprail, run.Design
+		w.broadcast(message{Type: "design", Design: w.design})
 	}
 	w.refreshRun()
 	w.wake(nil)
@@ -312,7 +318,7 @@ func (w *Web) sendOnce(key string, m message) {
 		return
 	}
 	w.sent[key] = string(b)
-	w.sendRaw(b, func(c *client) bool { return c.filter == nil })
+	w.sendRaw(b)
 }
 
 // changedStep builds the view of the step s, keeping what the logs said of
@@ -342,9 +348,6 @@ func (w *Web) changedStep(s *model.Step, run *model.Run) {
 		w.outputLogs[outputKey(s.Name, &i)] = it.OutputLog
 	}
 	v := stepOf(s)
-	if v.Kind == "" {
-		v.Kind = w.kinds[v.Path]
-	}
 	w.times[s.Name] = timesOf(s)
 	ls.fill(v, w.times[s.Name])
 	if _, ok := w.steps[s.Name]; !ok {
@@ -378,7 +381,8 @@ func stepOf(s *model.Step) *stepView {
 	v := &stepView{Dropped: s.Dropped, Cut: slices.Clone(s.Cut), Name: s.Name, Path: s.Path, Kind: s.Kind, Status: s.Status,
 		Loops: s.Loops, Accepted: s.Accepted != nil && *s.Accepted, Error: s.Error, Outcome: s.Outcome, Started: s.Started,
 		Finished: s.Finished, Model: s.Model, Input: s.Input, Output: s.Output, Tokens: s.Tokens, Changes: s.Changes,
-		Files: s.Files, Waiting: s.Waiting, Outputs: s.Outputs, Retry: s.Retry, Feedback: s.Feedback, Tools: s.Tools, Note: s.Note}
+		Files: s.Files, Waiting: s.Waiting, Outputs: s.Outputs, Retry: s.Retry, Feedback: s.Feedback, Tools: s.Tools, Note: s.Note,
+		OutputLog: s.OutputLog}
 	v.Items = itemsOf(s.Items)
 	v.Labels = labelsOf(s.Items)
 	for _, a := range s.Attempts {
@@ -463,6 +467,7 @@ func (w *Web) requestOf(r *model.Request) *request {
 	}
 	for _, f := range r.Fields {
 		v.Fields = append(v.Fields, w.fieldOf(f))
+		v.inputs = append(v.inputs, spec.Input{Name: f.Name, Decl: declOf(f)})
 	}
 	for _, e := range r.Errors {
 		v.Errors = append(v.Errors, fieldErr{Field: e.Field, Msg: e.Message})
@@ -471,23 +476,23 @@ func (w *Web) requestOf(r *model.Request) *request {
 	return v
 }
 
-// fieldOf is the inputs form's field for the input f, as the looprail
+// fieldOf is the inputs form's field for the input f, as the inputs event
 // declares it, with what the invocation gave. w.mu must be held.
 func (w *Web) fieldOf(f events.Field) field {
-	out := field{Name: f.Name, Type: f.Type, Describe: f.Type, Description: f.Description, Required: f.Default == nil, Values: f.Values}
-	if i := slices.IndexFunc(w.inputs, func(in spec.Input) bool { return in.Name == f.Name }); i >= 0 {
-		in := w.inputs[i]
-		out.Describe, out.Required = term.Describe(in.Decl), in.Default == nil
-		if in.Default != nil {
-			out.Default = fmt.Sprint(in.Default)
-		}
-	} else if f.Default != nil {
+	out := field{Name: f.Name, Type: f.Type, Describe: term.Describe(declOf(f)), Description: f.Description, Required: f.Default == nil, Values: f.Values}
+	if f.Default != nil {
 		out.Default = fmt.Sprint(f.Default)
 	}
 	if v, ok := w.given[f.Name]; ok && v != nil {
 		out.Given = fmt.Sprint(v)
 	}
 	return out
+}
+
+// declOf is the declaration of the input the inputs event's field f shows.
+func declOf(f events.Field) spec.Decl {
+	return spec.Decl{Type: f.Type, Description: f.Description, Default: f.Default, Values: f.Values, MinLength: f.MinLength,
+		MaxLength: f.MaxLength, Min: f.Min, Max: f.Max}
 }
 
 func limitsOf(limits map[string]events.Limit) map[string]limitView {

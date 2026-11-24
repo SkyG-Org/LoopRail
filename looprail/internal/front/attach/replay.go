@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,7 +161,7 @@ func (r *replayer) poll(st rundir.State) bool {
 		run.Title = st.Operator.Title
 	}
 	r.once("run", run)
-	r.once("design", design(st))
+	r.once("design", design(st, runs[1:]))
 	for _, c := range runs {
 		for _, s := range c.st.Steps {
 			r.steps(c, s, st)
@@ -179,18 +180,56 @@ func (r *replayer) poll(st rundir.State) bool {
 	return true
 }
 
-// design is the design event of the run's record: its looprail, its file
-// and its own steps with their kinds. The record keeps no more of it.
-func design(st rundir.State) events.Design {
-	file := st.File
-	if file != "" && !filepath.IsAbs(file) && st.Project != "" {
-		file = filepath.Join(st.Project, file)
-	}
+// design is the design event of the run's records: its looprail, its
+// file, and its own steps and those of the looprail steps' runs found so
+// far, with their kinds, each looprail step with the looprail it runs. The
+// records keep no more of it. A looprail step's run found later sends it
+// again, grown, which a front end's model takes as it takes the first.
+func design(st rundir.State, runs []childRun) events.Design {
+	file := recordedFile(st, st.Project)
 	d := events.Design{Event: "design", Looprail: st.Looprail, Path: file, Steps: []events.DesignStep{}}
+	at := map[string]int{}
+	add := func(name, kind string) {
+		if _, ok := at[name]; !ok {
+			at[name] = len(d.Steps)
+			d.Steps = append(d.Steps, events.DesignStep{Step: name, Kind: kind})
+		}
+	}
 	for _, s := range st.Steps {
-		d.Steps = append(d.Steps, events.DesignStep{Step: s.Name, Kind: s.Kind})
+		add(s.Name, s.Kind)
+	}
+	for _, c := range runs {
+		prefix := itemIndex.ReplaceAllString(c.prefix, "")
+		if prefix == "" {
+			continue
+		}
+		if i, ok := at[strings.TrimSuffix(prefix, "/")]; ok && d.Steps[i].Runs == nil {
+			d.Steps[i].Runs = &events.DesignRuns{Looprail: c.st.Looprail, Path: recordedFile(c.st, st.Project)}
+		}
+		for _, s := range c.st.Steps {
+			add(prefix+s.Name, s.Kind)
+		}
 	}
 	return d
+}
+
+// itemIndex is the item of a looprail step in a prefix, as [2] in
+// checks[2]/, which the design leaves out.
+var itemIndex = regexp.MustCompile(`\[\d+\]`)
+
+// recordedFile is the looprail file a record names, absolute when the
+// record or project says where it is.
+func recordedFile(st rundir.State, project string) string {
+	file := st.File
+	if file != "" && !filepath.IsAbs(file) {
+		if st.Project != "" {
+			project = st.Project
+		}
+		if project != "" {
+			file = filepath.Join(project, file)
+		}
+	}
+	return file
 }
 
 // steps sends the events of the step s of the run c, and of its items.

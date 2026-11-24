@@ -391,7 +391,7 @@
 
   document.addEventListener('looprail-update', title);
 
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     box = document.getElementById('requests');
     if (!box) return;
     bar = el('section', 'lrq-bar');

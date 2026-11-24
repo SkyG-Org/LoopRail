@@ -11,13 +11,14 @@ import (
 var assetFiles embed.FS
 
 // pageStyles and pageScripts are the order the page carries them in. Kit draws
-// the step kinds the other scripts use, and page.js comes last, so the
-// views it routes to are ready when it routes the first time. A file whose
+// the step kinds the other scripts use and starts them, design.js holds the
+// steps the Line view draws, and page.js comes last, so the views it routes
+// to are ready when it routes the first time. A file whose
 // name starts with live is a live asset instead, carried by the live page
 // only: live.css and live.js first, then the rest by name.
 var (
 	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
-	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "line.js", "chooser.js", "page.js"}
+	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "design.js", "line.js", "chooser.js", "page.js"}
 )
 
 type assets struct {

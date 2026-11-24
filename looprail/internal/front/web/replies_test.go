@@ -117,7 +117,7 @@ func TestTheInputsFormRepliesWithTheValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := attachTo(t, dir)
-	if err := a.w.Begin(Page{File: f, Base: dir, Given: map[string]any{"count": json.Number("0")}}); err != nil {
+	if err := a.w.Begin(Page{Given: map[string]any{"count": json.Number("0")}}); err != nil {
 		t.Fatal(err)
 	}
 	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, events.Inputs{Event: "inputs", Fields: events.Fields(f.Static)})
@@ -362,7 +362,7 @@ func TestTheNoteAndTheTranscriptAreReadFromTheRunFolder(t *testing.T) {
 		t.Error("the page did not hear the note")
 	}
 	note := func() operatorReply {
-		rec := get(a.w, "note?step=code", "127.0.0.1:1")
+		rec := get(a.w, "content?of=note&step=code", "127.0.0.1:1")
 		var r operatorReply
 		json.Unmarshal(rec.Body.Bytes(), &r)
 		return r
@@ -380,7 +380,7 @@ func TestTheNoteAndTheTranscriptAreReadFromTheRunFolder(t *testing.T) {
 	if r := note(); r.Note != "The coder read the fixture first, then changed the test." || fmt.Sprint(r.Issues) != "[none]" {
 		t.Errorf("the whole note: %+v", r)
 	}
-	if rec := get(a.w, "note?step=test", "127.0.0.1:1"); rec.Code != http.StatusNotFound {
+	if rec := get(a.w, "content?of=note&step=test", "127.0.0.1:1"); rec.Code != http.StatusNotFound {
 		t.Errorf("a step with no note: %d %s", rec.Code, rec.Body)
 	}
 	turn, err := f.NewTurn(operator.TurnNote)
@@ -390,13 +390,13 @@ func TestTheNoteAndTheTranscriptAreReadFromTheRunFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.TurnDir(turn.N), "transcript.md"), []byte("### thought\n\nReading.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rec := get(a.w, "turn?n=1", "127.0.0.1:1")
+	rec := get(a.w, "content?of=transcript&n=1", "127.0.0.1:1")
 	var r operatorReply
 	json.Unmarshal(rec.Body.Bytes(), &r)
 	if rec.Code != http.StatusOK || !strings.Contains(r.Transcript, "Reading.") {
 		t.Errorf("the transcript: %d %s", rec.Code, rec.Body)
 	}
-	if rec := get(a.w, "turn?n=2", "127.0.0.1:1"); rec.Code != http.StatusNotFound {
+	if rec := get(a.w, "content?of=transcript&n=2", "127.0.0.1:1"); rec.Code != http.StatusNotFound {
 		t.Errorf("a turn with no transcript: %d", rec.Code)
 	}
 }
