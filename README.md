@@ -12,13 +12,13 @@ A skill is a file of instructions an agent tries to follow. On a long task the m
 
 The file decides the order: what runs first, which command must pass, how many times a fix may loop, and when to ask a person. Agents do the judgment: writing the code, reviewing it, and deciding what a finding means.
 
-One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/glossary.md#mcp) tools. A run records what finished, its [checkpoint](docs/glossary.md#checkpoint), so an interrupted run continues where it stopped.
+One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/glossary.md#mcp) tools. A run records what finished, its [checkpoint](docs/glossary.md#checkpoint), so an interrupted run continues where it stopped. An optional [operator](docs/glossary.md#operator) watches with you and investigates what fails.
 
 The file spec is human and agent readable. You don't need a PHD to understand what is happening.
 
 ## How a looprail runs
 
-A complete [looprail](docs/glossary.md#looprail) is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent's prompt is its [brief](docs/glossary.md#brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
+A complete [looprail](docs/glossary.md#looprail) is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent is a named one, `checker`, and its prompt is its [brief](docs/glossary.md#brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
 
 <!-- BEGIN generated file docs/examples/tidy/tidy.toml -->
 ```toml
@@ -34,6 +34,14 @@ target = {
   min_length = 1
 }
 
+# The agent that checks: a fresh session each step, on Claude's sonnet.
+[agents.checker]
+lifetime = "step"
+llm = [{
+  provider = "claude",
+  model = "sonnet"
+}]
+
 [[step.format]]
 kind = "shell"
 description = "Runs the formatter over the folder."
@@ -44,8 +52,7 @@ kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "checker"
 }
 brief = "briefs/check.md"
 accept = "clean"
@@ -56,6 +63,10 @@ accept = "clean"
 - Each step has a kind. [`needs`](docs/glossary.md#needs) names the steps it waits for, and that sets the order, not the position in the file.
 - A step can declare outputs. Later steps read them in templates, in [`when`](docs/glossary.md#when), and in [`for_each`](docs/glossary.md#for_each), which runs a step once per list item.
 - A [gate](docs/glossary.md#gate) passes or rejects. A rejected gate can send the run back to an earlier step with [`on_fail`](docs/glossary.md#on_fail), up to `max_loops` times.
+- An agent step runs on a [named agent](docs/glossary.md#named-agent), an `[agents.<name>]` table. Its [lifetime](docs/glossary.md#lifetime) can keep one session across steps, and its `llm` rows are models in order: when one hits a usage limit, the next takes over.
+- A shell or API step can cap each [attempt](docs/glossary.md#attempt) with `timeout`, and run again by itself with `retries`, before `on_fail` or a person hears of it.
+- A file's `[state]` holds [run state](docs/glossary.md#run-state): typed values every step reads, and agents and shell steps change, for the whole run.
+- A file's `[operator]` adds the [operator](docs/glossary.md#operator), an agent that watches the run, investigates each failure and proposes a fix. It proposes; a person decides.
 
 [Your first looprail](docs/quickstart.md) runs this file and shows what it prints. The [glossary](docs/glossary.md) defines every term these pages use.
 
