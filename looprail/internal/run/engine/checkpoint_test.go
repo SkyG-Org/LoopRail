@@ -81,3 +81,30 @@ func TestResetDropsProgressButKeepsLoops(t *testing.T) {
 		t.Errorf("a %+v b %+v", a, b)
 	}
 }
+
+func TestAResetOfAUnitsCommandsLeavesOnlyWhatComesAfter(t *testing.T) {
+	f := load(t, shell("a", ""))
+	fk := newFake()
+	sv := &saves{}
+	var mid *UnitProgress
+	fk.fn["a"] = func(_ context.Context, task *Task, _ int) Result {
+		task.CommandDone(0, "x=0\n")
+		task.CommandDone(1, "x=0\ny=1\n")
+		task.CommandsReset()
+		task.CommandDone(0, "x=2\n")
+		sv.mu.Lock()
+		mid = sv.last.Steps["a"].Units["step"]
+		sv.mu.Unlock()
+		return Result{}
+	}
+	e := &Engine{
+		File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk},
+		Observer: &events{}, RunDir: t.TempDir(), Checkpoints: sv,
+	}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if mid == nil || !reflect.DeepEqual(mid.Commands, []int{0}) || mid.Outputs != "x=2\n" {
+		t.Errorf("after the reset the checkpoint holds %+v, want only command 0 and its outputs", mid)
+	}
+}
