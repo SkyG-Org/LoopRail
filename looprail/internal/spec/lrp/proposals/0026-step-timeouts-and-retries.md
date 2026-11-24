@@ -11,7 +11,7 @@ migration:
 
 ## Motivation
 
-A shell step whose command hangs, on a lock, a prompt or a network that never answers, holds its slot and the run for good: nothing in the format caps how long a command may take, and a stopped run kills it with SIGKILL at once, with no chance to clean up. An api step has the same gap, and its one request fails on the first dropped connection or 503.
+A shell step whose command hangs, on a lock, a prompt or a network that never answers, holds its slot and the run for good: nothing in the format caps how long a command may take, and a stopped run kills it at once, with no chance to clean up. An api step has the same gap, and its one request fails on the first dropped connection or 503.
 
 The only retry the format has today goes through failure. `on_fail` naming the step itself with `max_loops` reruns it, but each rerun is a loop that `steps.<name>.loops` counts, and `failover` asks a person once the loops run out. `max_retries` ([LRP-0022](#lrp-0022-failure)) is not a retry of the step either: it is how many times a person may answer `retry` per loop. A flaky test or a rate-limited call needs a plain, bounded retry inside one run of the step, with a pause between attempts, that neither counts as a loop nor asks anyone.
 
@@ -41,9 +41,9 @@ A duration is written as `idle_limit` is ([LRP-0007](#lrp-0007-agent-steps)): a 
 - `timeout` caps one attempt of the step, measured from when the attempt starts, after the step took its slot. For a `shell` or `shell-gate` step it covers every entry of `run` together, not each entry on its own. For an `api` step it covers the whole request: connecting, sending the request and reading the answer.
 - An attempt that runs past its timeout fails as timed out. A timeout is not an exit code, so `accept_exit` cannot accept it on a gate, and a timed-out gate is a failed attempt, not a rejection.
 - `retry_delay` is not under the timeout. Each attempt gets the whole `timeout` of its own.
-- A command that times out is stopped by its process group, so the children it started go with it: looprail sends SIGTERM to the group, waits a grace period of 5 seconds for the command to exit, then sends SIGKILL to the group if it has not. The grace period is fixed, not a field.
-- The step's log records the attempt as timed out, after the duration it ran for, and whether SIGKILL was needed. Its whole output goes to the log, as for any failed command. The commands after it in `run` do not run.
-- Stopping a run or a step by hand keeps the behaviour it has today. Only a timeout takes the SIGTERM-then-SIGKILL path.
+- A command that times out is stopped together with the processes it started. It is first asked to exit and given a short grace period to clean up, then killed if it has not exited. The grace period is not a field.
+- The commands after it in `run` do not run.
+- Stopping a run or a step by hand keeps the behaviour it has today.
 
 ### Retries
 
@@ -59,7 +59,7 @@ A duration is written as `idle_limit` is ([LRP-0007](#lrp-0007-agent-steps)): a 
 - An attempt that fails after the retries run out fails the step as the attempt failed: a shell-gate whose last attempt was rejected rejects, and one whose last attempt timed out fails. Only then do `on_fail`, `failover` and the rest of [LRP-0022](#lrp-0022-failure) apply, as to any step.
 - Retries happen inside one run of the step. `steps.<name>.loops` does not count them, they count toward neither `max_loops` nor `max_retries`, and each time `on_fail` sends the run back to the step, or a person answers `retry`, the step gets its attempts afresh.
 - A `for_each` step retries each item on its own, with its own count.
-- Each attempt starts clean: a fresh `$LOOPRAIL_OUTPUTS` file for a shell or shell-gate step, and a new request for an api step. Only the last attempt's outputs are read. The log folder of the step run holds every attempt's commands or calls, and their results, in order, with the number of the attempt that made them.
+- Each attempt starts clean: a fresh `$LOOPRAIL_OUTPUTS` file for a shell or shell-gate step, and a new request for an api step. Only the last attempt's outputs are read.
 - A step holds its `[limits.shell]` slot ([LRP-0023](#lrp-0023-limits)) through all its attempts and the pauses between them. The delay is a fixed pause, with no backoff, and a run that stops during the pause stops at once.
 
 ## Examples
@@ -132,7 +132,7 @@ The JSON form is the same: `timeout` and `retry_delay` are strings, `retries` a 
 
 Adds three optional fields and changes the meaning of no file. A file that sets none of them loads and runs as before: no timeout, one attempt, and a stopped command still killed as it is today.
 
-The implementing pull request bumps the MINOR version and adds `step.timeout`, `step.retries` and `step.retry_delay` to `spec.SinceTable` under it, so a file that declares an earlier version and sets one of them fails under the since rule of [LRP-0001](#lrp-0001-spec-versioning), naming the field and both versions.
+The implementing version is a MINOR one, and `timeout`, `retries` and `retry_delay` record it as their version, so a file that declares an earlier version and sets one of them fails under the since rule of [LRP-0001](#lrp-0001-spec-versioning), naming the field and both versions.
 
 ## Open questions
 
@@ -140,7 +140,6 @@ Each point below is a choice the issue did not settle. The text above, and the i
 
 - Whether `timeout` covers all of a shell step's `run` together, as above, or each entry on its own. A per-entry cap is simpler to reason about for a long `run`, but a single cap is what most files mean.
 - Whether an api step retries every status outside 2xx, as above, or only transport errors, timeouts, `429` and 5xx. Retrying a `401` is wasted time, but a status list is one more thing for the file to get wrong.
-- Whether the grace period between SIGTERM and SIGKILL is fixed at 5 seconds, as above, or a field such as `kill_after`.
-- Whether a stopped run should also take the SIGTERM-then-SIGKILL path, rather than SIGKILL at once as it does today. This LRP leaves it alone; it is a runtime change and not a change to the format.
+- Whether the grace period before a timed-out command is killed is left to looprail, as above, or set by a field such as `kill_after`.
 - Whether to expose the attempt a command runs in, as `{{ steps.<name>.attempts }}` or a `LOOPRAIL_ATTEMPT` variable. This LRP adds no reference and no variable; a later LRP may.
 - Whether `mcp` steps, which share `url` and `headers` with api steps, should get the same fields. This LRP keeps to the three kinds the issue names.
