@@ -77,12 +77,16 @@ func (r *shellRun) accept(code int) bool {
 // attempt runs the step's commands once, and says whether a retry may mend
 // a failure: a command that failed may pass next time, a template that does
 // not render will not. The first attempt skips the commands the checkpoint
-// says passed; a retry runs them all, from a fresh outputs file.
+// says passed; a retry runs them all, from a fresh outputs file, and has the
+// checkpoint forget the commands earlier attempts passed.
 func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool) {
 	t := r.t
 	prefill, done := t.Prefill, t.Done
 	if a.n > 1 {
 		prefill, done = "", nil
+		if t.CommandsReset != nil {
+			t.CommandsReset()
+		}
 	}
 	if err := os.WriteFile(r.outFile, []byte(prefill), 0o644); err != nil {
 		return engine.Result{Err: err}, false
