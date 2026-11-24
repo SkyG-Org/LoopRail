@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -73,11 +74,11 @@ func (t *TUI) Live(step string, item *int, kind engine.LiveKind, text string) {
 		l.command, l.logs = text, nil
 	case engine.LiveLog, engine.LiveTool:
 		if text != "" {
-			l.logs = keep(append(l.logs, cut(text)))
+			l.logs = keep(append(l.logs, term.Cut(text)))
 		}
 	case engine.LiveFile:
 		path, _, _ := strings.Cut(text, "\n")
-		l.logs = keep(append(l.logs, cut("file: "+path)))
+		l.logs = keep(append(l.logs, term.Cut("file: "+path)))
 	}
 	l.trim()
 	t.seq++
@@ -230,17 +231,17 @@ func (d *detail) render(width int, paint func(code, s string) string) []string {
 	if d.heading != "" {
 		head += " — " + d.heading
 	}
-	out := []string{"", paint(cyan+bold, fit(head, width))}
+	out := []string{"", paint(cyan+bold, term.Fit(head, width))}
 	var body []string
 	for _, l := range d.lines {
 		if d.wrap {
-			body = append(body, wrap(l, max(width-2, 0))...)
+			body = append(body, term.Wrap(l, max(width-2, 0))...)
 			continue
 		}
 		body = append(body, l)
 	}
 	for _, l := range keep(body) {
-		out = append(out, paint(dim, fit("  "+l, width)))
+		out = append(out, paint(dim, term.Fit("  "+l, width)))
 	}
 	return out
 }

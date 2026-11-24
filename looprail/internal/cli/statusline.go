@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -257,7 +257,7 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 	if len(st.Steps) == 0 {
 		return head
 	}
-	return head + "\n" + tui.Compact(st.Steps, now)
+	return head + "\n" + term.Compact(st.Steps, now)
 }
 
 // runsRoot is the nearest folder from dir up that holds a runs folder,

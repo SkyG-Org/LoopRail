@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -209,7 +209,7 @@ func (w *watcher) draw(st rundir.State, act rundir.Activity) {
 	if op := st.Operator; op != nil {
 		notes = op.Notes
 	}
-	b.WriteString(tui.TableNotes(st.Steps, notes, time.Now()))
+	b.WriteString(term.TableNotes(st.Steps, notes, time.Now()))
 	if op := st.Operator; op != nil && op.Note != "" {
 		fmt.Fprintf(&b, "  operator: %s\n", op.Note)
 	}
@@ -220,7 +220,7 @@ func (w *watcher) draw(st rundir.State, act rundir.Activity) {
 		b.WriteString("\nWaiting for an answer (answer it in the harness):\n")
 		for _, q := range qs {
 			fmt.Fprintf(&b, "  %s: %s\n", questionLabel(q), q.Ask)
-			for _, l := range tui.OperatorLines(responseOf(q)) {
+			for _, l := range term.OperatorLines(responseOf(q)) {
 				b.WriteString("    " + l + "\n")
 			}
 		}
@@ -250,7 +250,7 @@ func recordLine(r logs.Record) string {
 
 func (w *watcher) finish(st rundir.State) int {
 	if !w.live {
-		fmt.Fprintf(w.out, "\n%s\n\n%s", watchHeader(w.dir, st, rundir.Activity{}, time.Now()), tui.Table(st.Steps, time.Now()))
+		fmt.Fprintf(w.out, "\n%s\n\n%s", watchHeader(w.dir, st, rundir.Activity{}, time.Now()), term.Table(st.Steps, time.Now()))
 	}
 	if *st.Exit == 0 {
 		return 0
@@ -260,7 +260,7 @@ func (w *watcher) finish(st rundir.State) int {
 
 func (w *watcher) dead(st rundir.State) int {
 	if !w.live {
-		fmt.Fprintf(w.out, "\n%s\n\n", tui.Table(st.Steps, time.Now()))
+		fmt.Fprintf(w.out, "\n%s\n\n", term.Table(st.Steps, time.Now()))
 	}
 	cp, err := rundir.ReadCheckpoint(w.dir)
 	if err != nil {

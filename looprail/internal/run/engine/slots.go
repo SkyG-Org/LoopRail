@@ -89,6 +89,14 @@ func (s *Slots) Acquire(ctx context.Context, key string) (func(), error) {
 	s.mu.Unlock()
 	select {
 	case sem <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			// Both cases were ready: a cancelled wait takes no slot.
+			<-sem
+			s.mu.Lock()
+			s.add(key, 0, -1)
+			s.mu.Unlock()
+			return nil, err
+		}
 		s.mu.Lock()
 		s.add(key, 1, -1)
 		s.mu.Unlock()
