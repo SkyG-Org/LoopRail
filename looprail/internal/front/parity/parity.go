@@ -4,7 +4,8 @@
 //   - coverage_test.go: every event and field of the protocol is consumed or
 //     ignored, with a reason, by some consumer, once any consumer exists.
 //   - layering_test.go: front/web and front/tui import none of run/engine,
-//     run/flow and run/operator, but for the exemptions it lists, and
+//     run/flow and run/operator, but for the exemptions it lists, the new
+//     TUI's files of front/tui import none of them at all, and
 //     front/events and front/model reach nothing under run/.
 //
 // A consumer is a front end that reads the event stream: the model, the
