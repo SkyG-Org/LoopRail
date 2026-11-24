@@ -200,7 +200,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "what-it-can-read-and-write"}, {ID: "measuring-time-to-resolution"},
 	}},
 	{Label: "The run folder", Sub: []lrinfo.Nav{
-		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
+		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-runner"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{

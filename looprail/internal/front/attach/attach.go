@@ -1,0 +1,116 @@
+// Package attach is how a front end follows a run another process, the
+// runner, runs: it reads the run's events.jsonl from the start, follows it
+// while the runner holds run.lock, and appends the front end's replies to
+// replies.jsonl.
+package attach
+
+import (
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"sync"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+)
+
+// Front is a front end that follows a run through its events.
+type Front interface {
+	// Mode names the front end in the replies it appends, as std.
+	Mode() string
+	// Attached gives the front end the function that appends a reply, one
+	// JSON object, to the run's replies.jsonl. It is called before the
+	// first event.
+	Attached(reply func(reply []byte) error)
+	// Event takes one line of the run's events as it was written, without
+	// its newline, and the line decoded, or the error decoding it gave.
+	Event(raw []byte, line events.Line, err error)
+}
+
+// Attach hands front every event of the run in dir, from the first, until
+// the runner is gone and every line is read, or ctx ends. When the runner
+// started in a folder of its own and went on in the run folder, Attach goes
+// on reading there, so front sees one stream.
+func Attach(ctx context.Context, dir string, front Front) error {
+	var mu sync.Mutex
+	current := dir
+	front.Attached(func(reply []byte) error {
+		mu.Lock()
+		at := current
+		mu.Unlock()
+		return rundir.AppendReply(at, front.Mode(), reply)
+	})
+	skip := 0
+	for {
+		if err := follow(ctx, dir, skip, front); err != nil {
+			return err
+		}
+		moved, ok, err := rundir.ReadMoved(dir)
+		if err != nil || !ok {
+			return err
+		}
+		dir, skip = moved.Dir, moved.Skip
+		mu.Lock()
+		current = dir
+		mu.Unlock()
+	}
+}
+
+// follow hands front the events of dir after the first skip lines, while
+// the runner there neither ended nor went on in another folder.
+func follow(ctx context.Context, dir string, skip int, front Front) error {
+	r := rundir.ReadEvents(dir, func() bool {
+		if !rundir.Running(dir) {
+			return false
+		}
+		_, moved, _ := rundir.ReadMoved(dir)
+		return !moved
+	})
+	defer r.Close()
+	for n := 0; ; n++ {
+		raw, err := r.Next(ctx)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if n < skip {
+			continue
+		}
+		line, err := events.Decode(raw)
+		front.Event(raw, line, err)
+	}
+}
+
+// PassThrough is the front end that writes every line as it is, as run
+// --std prints them.
+type PassThrough struct {
+	out      io.Writer
+	mode     string
+	attached chan struct{}
+	reply    func([]byte) error
+}
+
+// NewPassThrough writes the lines to out, and names mode in its replies.
+func NewPassThrough(out io.Writer, mode string) *PassThrough {
+	return &PassThrough{out: out, mode: mode, attached: make(chan struct{})}
+}
+
+func (p *PassThrough) Mode() string { return p.mode }
+
+func (p *PassThrough) Attached(reply func([]byte) error) {
+	p.reply = reply
+	close(p.attached)
+}
+
+func (p *PassThrough) Event(raw []byte, _ events.Line, _ error) {
+	p.out.Write(append(slices.Clip(raw), '\n'))
+}
+
+// Reply appends reply to the run's replies. It waits for Attach to begin.
+func (p *PassThrough) Reply(reply []byte) error {
+	<-p.attached
+	return p.reply(reply)
+}
