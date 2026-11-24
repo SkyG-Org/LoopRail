@@ -29,14 +29,12 @@ func recordText(i int) string {
 	return fmt.Sprintf("line %d", i)
 }
 
-// loggedRun is a Web whose run folder holds n records, each of which the
-// log handed to Record as it wrote it, as the run does.
+// loggedRun is a Web attached to a run folder that holds n records, which
+// it read from the folder's logs.
 func loggedRun(t *testing.T, n int) *Web {
 	t.Helper()
 	dir := t.TempDir()
-	w := New("127.0.0.1:1", "test", nil)
-	w.Located(dir)
-	l, err := logs.Open(dir, w.Record)
+	l, err := logs.Open(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +49,9 @@ func loggedRun(t *testing.T, n int) *Web {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return w
+	a := attachTo(t, dir)
+	a.w.Sync()
+	return a.w
 }
 
 // get is the answer to GET path, under the token, on w.
@@ -169,7 +169,7 @@ func TestSearchRefusesABadParameter(t *testing.T) {
 	}
 }
 
-func TestSearchBeforeTheRunFolderIsKnownIsEmpty(t *testing.T) {
+func TestSearchBeforeThePageAttachedIsEmpty(t *testing.T) {
 	w := New("127.0.0.1:1", "test", nil)
 	rec := get(w, "search", "127.0.0.1:1")
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"records":[],"before":"","after":""}` {
@@ -219,9 +219,11 @@ func TestAFollowedSearchGetsTheNewRecordsItMatches(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
 		t.Fatalf("follow: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
-	w.Record(logs.Record{V: 1, Seq: 1, Source: logs.SourceShell, Kind: logs.KindCall, Step: "plan", Text: "it failed"})
-	w.Record(logs.Record{V: 1, Seq: 2, Source: logs.SourceShell, Kind: logs.KindCall, Step: "code", Text: "all good"})
-	w.Record(logs.Record{V: 1, Seq: 3, Source: logs.SourceShell, Kind: logs.KindResult, Step: "code", Text: "FAILED: exit 1"})
+	w.mu.Lock()
+	w.hearRecord(logs.Record{V: 1, Seq: 1, Source: logs.SourceShell, Kind: logs.KindCall, Step: "plan", Text: "it failed"})
+	w.hearRecord(logs.Record{V: 1, Seq: 2, Source: logs.SourceShell, Kind: logs.KindCall, Step: "code", Text: "all good"})
+	w.hearRecord(logs.Record{V: 1, Seq: 3, Source: logs.SourceShell, Kind: logs.KindResult, Step: "code", Text: "FAILED: exit 1"})
+	w.mu.Unlock()
 	sc := bufio.NewScanner(resp.Body)
 	for sc.Scan() {
 		data, ok := strings.CutPrefix(sc.Text(), "data: ")
@@ -275,31 +277,12 @@ func TestSearchPagesBothWaysAroundARecordAndCounts(t *testing.T) {
 }
 
 // TestARecordHasOneIDOnEveryRoute writes a run with two loops of a looprail
-// step and a for_each item, and hands each record to one Web as the run
-// does, through the looprail step's prefix, and to another as status --web
-// does, from a Follower.
+// step and a for_each item, and checks that the page's events, its
+// snapshot, a search and a Follower of the folder name each record alike.
 func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 	dir := t.TempDir()
-	w := New("127.0.0.1:1", "test", nil)
-	w.Located(dir)
-	events := &client{ch: make(chan []byte, 100)}
-	w.clients[events] = true
-	prefixed := func(prefix string) func(logs.Record) {
-		return func(r logs.Record) {
-			if r.Step == "" {
-				r.Step = strings.TrimSuffix(prefix, "/")
-			} else {
-				r.Step = prefix + r.Step
-			}
-			w.Record(r)
-		}
-	}
-	write := func(sub, prefix, step string, item *int) {
-		observe := w.Record
-		if prefix != "" {
-			observe = prefixed(prefix)
-		}
-		l, err := logs.Open(filepath.Join(dir, filepath.FromSlash(sub)), observe)
+	write := func(sub, step string, item *int) {
+		l, err := logs.Open(filepath.Join(dir, filepath.FromSlash(sub)), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -310,21 +293,27 @@ func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 		}
 	}
 	three := 3
-	write("", "", "code", nil)
-	write("steps/sub/0/run", "sub/", "inner", nil)
-	write("steps/sub/1/run", "sub/", "inner", nil)
-	write("steps/each/0/items/2/run", "each[2]/", "probe", &three)
+	write("", "code", nil)
+	write("steps/sub/0/run", "inner", nil)
+	write("steps/sub/1/run", "inner", nil)
+	write("steps/each/0/items/2/run", "probe", &three)
 
+	a := attachTo(t, dir)
+	w := a.w
+	events := a.page()
+	w.Sync()
 	routes := map[string]map[string]string{"snapshot": {}, "event": {}, "search": {}, "follower": {}}
-	for _, r := range w.snapshot().Records {
+	w.mu.Lock()
+	snap := w.snapshot()
+	w.mu.Unlock()
+	for _, r := range snap.Records {
 		routes["snapshot"][r.Text] = r.ID
 	}
-	for len(events.ch) > 0 {
-		var m message
-		if err := json.Unmarshal(<-events.ch, &m); err != nil {
-			t.Fatal(err)
+	// The snapshot holds the last ten; these are fewer.
+	for _, m := range heard(t, events) {
+		if m.Type == "record" {
+			routes["event"][m.Record.Text] = m.Record.ID
 		}
-		routes["event"][m.Record.Text] = m.Record.ID
 	}
 	page := search(t, w, url.Values{"limit": {"1000"}})
 	for _, r := range page.Records {
@@ -334,12 +323,8 @@ func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fw := New("127.0.0.1:1", "test", nil)
 	for _, r := range recs {
-		fw.Record(r)
-	}
-	for _, r := range fw.snapshot().Records {
-		routes["follower"][r.Text] = r.ID
+		routes["follower"][r.Text] = logs.ID(r)
 	}
 	if len(page.Records) != 8 {
 		t.Fatalf("search found %v", texts(page.Records))
