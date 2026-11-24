@@ -280,6 +280,9 @@ type Step struct {
 	ForEach       string               `toml:"for_each"`
 	Run           []string             `toml:"run"`
 	AcceptExit    []Int                `toml:"accept_exit"`
+	Timeout       string               `toml:"timeout"`
+	AutoRetries   *Int                 `toml:"retries"`
+	RetryDelay    string               `toml:"retry_delay"`
 	Agent         *Agent               `toml:"agent"`
 	Env           map[string]string    `toml:"env"`
 	Brief         string               `toml:"brief"`

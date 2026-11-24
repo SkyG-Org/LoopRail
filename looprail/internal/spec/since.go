@@ -64,6 +64,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 		"operator", "operator.enabled", "operator.agent", "operator.brief", "operator.stuck_after", "operator.budget",
 		"operator-budget.max_turn_seconds", "operator-budget.max_tokens_per_investigation",
 	},
+}, "0.4.0": {
+	26: {"step.timeout", "step.retries", "step.retry_delay"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version

@@ -56,18 +56,24 @@ func runLooprail(t *testing.T, text string, inputs map[string]any) runResult {
 // about a failed step.
 func runLooprailAsking(t *testing.T, text string, inputs map[string]any, att engine.Attention) runResult {
 	t.Helper()
+	return runLooprailWith(t, text, inputs, att, Runners())
+}
+
+// runLooprailWith runs the looprail as runLooprailAsking does, with runners.
+func runLooprailWith(t *testing.T, text string, inputs map[string]any, att engine.Attention, runners map[string]engine.Runner) runResult {
+	t.Helper()
 	decls := ""
 	for k := range inputs {
 		decls += k + " = { type = \"string\", description = \"The " + k + ".\" }\n"
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n[inputs.static]\n"+decls+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n[inputs.static]\n"+decls+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	st := &states{}
 	var out bytes.Buffer
 	runDir := t.TempDir()
-	e := &engine.Engine{File: f, Inputs: inputs, Runners: Runners(), Observer: st, Attention: att, RunDir: runDir, Output: &out}
+	e := &engine.Engine{File: f, Inputs: inputs, Runners: runners, Observer: st, Attention: att, RunDir: runDir, Output: &out}
 	code := e.Run(context.Background())
 	return runResult{code: code, st: st, output: out.String(), runDir: runDir}
 }
