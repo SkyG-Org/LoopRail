@@ -1,6 +1,7 @@
 package parity
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +11,31 @@ import (
 
 // Consumers are the front ends that read the --std events, each with what
 // it reads and what it ignores, and why.
-var Consumers = []Consumer{modelConsumer}
+var Consumers = []Consumer{modelConsumer, pageConsumer}
+
+// pageScript is the script of the live page that reads the design event
+// itself, from the server's design message, which carries it as it came.
+const pageScript = "../render/assets/js/live-design.js"
+
+// pageConsumer is the live page's JavaScript. It draws the looprail from
+// the design event as the runner sent it. Every other event it reads from
+// the server's messages, which front/web builds from front/model, so the
+// model's declaration covers them.
+var pageConsumer = Consumer{
+	Name: "page",
+	Consumes: []string{
+		"design.looprail", "design.description", "design.path", "design.limits",
+		"design.steps", "design.steps.step", "design.steps.kind", "design.steps.description", "design.steps.needs",
+		"design.steps.on_fail", "design.steps.for_each", "design.steps.brief", "design.steps.agents",
+		"design.steps.runs", "design.steps.runs.looprail", "design.steps.runs.path",
+		"design.agents", "design.agents.name", "design.agents.lifetime", "design.agents.files",
+		"design.agents.llm", "design.agents.llm.provider", "design.agents.llm.model", "design.agents.llm.command",
+	},
+	Ignores: map[string]string{
+		"design.event":                  "the server's message names the design by its type",
+		"design.steps.runs.description": "the card of a looprail step names the looprail it runs and its file, and the Line shows its own steps",
+	},
+}
 
 // modelConsumer is front/model, the reducer every front end shows.
 var modelConsumer = Consumer{
@@ -163,6 +188,27 @@ func TestEveryEventAndFieldIsConsumedOrIgnored(t *testing.T) {
 	}
 	for _, name := range uncovered(names, Consumers) {
 		t.Errorf("no consumer consumes or ignores %s", name)
+	}
+}
+
+// Each field of the design the page consumes is read by the script that
+// draws the looprail, as its last name.
+func TestThePageReadsWhatItConsumesOfTheDesign(t *testing.T) {
+	b, err := os.ReadFile(pageScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(b)
+	for _, name := range pageConsumer.Consumes {
+		field := name[strings.LastIndex(name, ".")+1:]
+		if !strings.Contains(script, "."+field) {
+			t.Errorf("%s consumes %s, which it never reads as .%s", pageScript, name, field)
+		}
+	}
+	for name := range pageConsumer.Ignores {
+		if field, ok := strings.CutPrefix(name, "design.steps.runs."); ok && strings.Contains(script, "runs."+field) {
+			t.Errorf("%s reads %s, which the page declares it ignores", pageScript, name)
+		}
 	}
 }
 

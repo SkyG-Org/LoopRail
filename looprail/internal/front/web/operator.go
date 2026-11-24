@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -460,22 +460,15 @@ func (w *Web) Offers() bool {
 	return w.after.Reflect != nil && w.view.operated && w.heard && w.exit != nil && !w.lingered
 }
 
-// serveAsk puts the question a page posts as {"question": "..."} to the
-// run's operator, refused as an answer is from anywhere but the page, and
-// answers with the operator's answer.
-func (w *Web) serveAsk(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
-		return
-	}
-	var p struct {
-		Question string `json:"question"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil || strings.TrimSpace(p.Question) == "" {
+// askReply puts the question a page posts as {"reply": "operator",
+// "operator": "ask", "question": "..."} to the run's operator, and answers
+// with the operator's answer.
+func (w *Web) askReply(rw http.ResponseWriter, r *http.Request, question string) {
+	if strings.TrimSpace(question) == "" {
 		respond(rw, http.StatusBadRequest, operatorReply{Error: errNoQuestion.Error()})
 		return
 	}
-	turn, answer, path, err := w.ask(r.Context(), p.Question)
+	turn, answer, path, err := w.ask(r.Context(), question)
 	if err != nil {
 		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
 		return
@@ -483,14 +476,9 @@ func (w *Web) serveAsk(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, operatorReply{Answer: answer, Path: path, Turn: turn})
 }
 
-// serveReflect has the operator of a run that ended reflect on it, refused
-// as an answer is from anywhere but the page, and a conflict while the run
-// goes.
-func (w *Web) serveReflect(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, operatorReply{Error: err.Error()})
-		return
-	}
+// reflectReply has the operator of a run that ended reflect on it, a
+// conflict while the run goes.
+func (w *Web) reflectReply(rw http.ResponseWriter, r *http.Request) {
 	turn, reflection, path, err := w.reflect(r.Context())
 	if err != nil {
 		respond(rw, operatorCode(err), operatorReply{Error: err.Error(), Turn: turn})
@@ -499,17 +487,9 @@ func (w *Web) serveReflect(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, operatorReply{Reflection: reflection, Path: path, Turn: turn})
 }
 
-// serveStop stops the turn a page posts as {"id": "..."}, running or
-// queued, refused as an answer is from anywhere but the page.
-func (w *Web) serveStop(rw http.ResponseWriter, r *http.Request) {
-	if err := w.sameSite(r); err != nil {
-		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
-		return
-	}
-	var p struct {
-		ID string `json:"id"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&p); err != nil || p.ID == "" {
+// stopReply stops the operator's turn id a page posts, running or queued.
+func (w *Web) stopReply(rw http.ResponseWriter, r *http.Request, turn string) {
+	if turn == "" {
 		respond(rw, http.StatusBadRequest, reply{Error: errNoTurnID.Error()})
 		return
 	}
@@ -522,7 +502,7 @@ func (w *Web) serveStop(rw http.ResponseWriter, r *http.Request) {
 	}
 	id := attach.NewID()
 	var refused error
-	err := w.await(r.Context(), events.OperatorReply{ReplyMeta: events.ReplyMeta{ID: id}, Operator: events.OperatorStop, Turn: p.ID}, outcomeWait, func(line *events.Line) bool {
+	err := w.await(r.Context(), events.OperatorReply{ReplyMeta: events.ReplyMeta{ID: id}, Operator: events.OperatorStop, Turn: turn}, outcomeWait, func(line *events.Line) bool {
 		if line == nil {
 			return false
 		}
@@ -533,7 +513,7 @@ func (w *Web) serveStop(rw http.ResponseWriter, r *http.Request) {
 				return true
 			}
 		case *events.OperatorTurn:
-			return e.Turn.ID == p.ID
+			return e.Turn.ID == turn
 		}
 		return false
 	})
@@ -549,11 +529,11 @@ func (w *Web) serveStop(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, reply{OK: true})
 }
 
-// serveNote answers note?step=<name> with the operator's latest note on
-// that step, whole, and the run's with no step: from operator/notes.md, or
-// as the events cut it when that has none.
-func (w *Web) serveNote(rw http.ResponseWriter, r *http.Request) {
-	step := r.URL.Query().Get("step")
+// serveNote answers content?of=note&step=<name> with the operator's latest
+// note on that step, whole, and the run's with no step: from
+// operator/notes.md, or as the events cut it when that has none.
+func (w *Web) serveNote(rw http.ResponseWriter, q url.Values) {
+	step := q.Get("step")
 	w.mu.Lock()
 	reader, heard := w.reader, ""
 	if step == "" {
@@ -577,12 +557,12 @@ func (w *Web) serveNote(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, operatorReply{Note: heard})
 }
 
-// serveTranscript answers turn?n=<n> with the transcript of the operator's
-// turn n, from operator/turns/<n>/transcript.md.
-func (w *Web) serveTranscript(rw http.ResponseWriter, r *http.Request) {
-	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+// serveTranscript answers content?of=transcript&n=<n> with the transcript
+// of the operator's turn n, from operator/turns/<n>/transcript.md.
+func (w *Web) serveTranscript(rw http.ResponseWriter, q url.Values) {
+	n, err := strconv.Atoi(q.Get("n"))
 	if err != nil || n < 1 {
-		respond(rw, http.StatusBadRequest, operatorReply{Error: "a turn is read as turn?n=<number>"})
+		respond(rw, http.StatusBadRequest, operatorReply{Error: "a turn's transcript is read as content?of=transcript&n=<number>"})
 		return
 	}
 	w.mu.Lock()

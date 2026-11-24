@@ -39,7 +39,7 @@ func withIDs(recs []logs.Record) []record {
 	return out
 }
 
-// searchPage is what GET /token/search answers: records newest first, the
+// searchPage is what GET /token/content?of=search answers: records newest first, the
 // ids that ask for the pages older and newer than them, "" when there is
 // none, and the count of matches when it was asked for.
 type searchPage struct {
@@ -87,7 +87,7 @@ func number(q url.Values, name string) (*int, error) {
 	return &n, nil
 }
 
-// query is the search a request to /token/search asks for.
+// query is the search a request for content of a search asks for.
 func query(q url.Values) (logs.Query, error) {
 	f, err := filter(q)
 	if err != nil {
@@ -112,8 +112,8 @@ func query(q url.Values) (logs.Query, error) {
 // serveSearch answers one page of the run's log records that the filter
 // matches, read from the run folder's logs through the content reader for
 // each request. Before the page attached to the run, the page is empty.
-func (w *Web) serveSearch(rw http.ResponseWriter, r *http.Request) {
-	sq, err := query(r.URL.Query())
+func (w *Web) serveSearch(rw http.ResponseWriter, q url.Values) {
+	sq, err := query(q)
 	if err != nil {
 		respond(rw, http.StatusBadRequest, reply{Error: err.Error()})
 		return
@@ -133,18 +133,6 @@ func (w *Web) serveSearch(rw http.ResponseWriter, r *http.Request) {
 		answer.Count, answer.Capped = &page.Count, &page.Capped
 	}
 	respond(rw, http.StatusOK, answer)
-}
-
-// serveSearchEvents follows the search: it sends each record the run's logs
-// gain from now on that the filter matches, as a record event, until the
-// page ends or the client goes away.
-func (w *Web) serveSearchEvents(rw http.ResponseWriter, r *http.Request) {
-	f, err := filter(r.URL.Query())
-	if err != nil {
-		respond(rw, http.StatusBadRequest, reply{Error: err.Error()})
-		return
-	}
-	w.stream(rw, r, &f, nil)
 }
 
 // marshal is v as JSON, for an event.

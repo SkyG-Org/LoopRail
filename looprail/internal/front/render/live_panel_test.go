@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -28,25 +27,8 @@ func TestLivePanel(t *testing.T) {
 		}
 		t.Skip("chromium not found; run the test in nix develop")
 	}
-	page, err := Live(loadFixture(t, "ship.toml"), fixtures)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var scripts strings.Builder
-	for _, name := range []string{"live-prelude.js", "live-panel.js"} {
-		b, err := os.ReadFile(filepath.Join("testdata", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		scripts.WriteString("<script>")
-		scripts.Write(b)
-		scripts.WriteString("</script>")
-	}
-	dir := t.TempDir()
-	file := filepath.Join(dir, "live.html")
-	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+scripts.String(), 1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	file := liveFile(t, "ship.toml", "live-panel.js")
+	dir := filepath.Dir(file)
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
 			// The reload is a second browser on the same profile, as in

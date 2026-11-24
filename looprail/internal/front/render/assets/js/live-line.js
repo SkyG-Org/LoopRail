@@ -6,7 +6,7 @@
 // or how many executions it stands for; and a stop the run asks about, a question or a failure, has an Answer
 // button, or Show the question for one answered where the run was started. A gate that sent the run back gets is-back. line.js draws the
 // track from these classes.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, root = document.querySelector('.railhost .line');
   if (!L || !line || !root) return;

@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -82,14 +80,11 @@ func groupEnds(t *testing.T, step string, pgid int) {
 	waitfor.WaitFor(t, "the processes of "+step+" to end", func() bool { return gone(-pgid) })
 }
 
-// control posts action to page's control route, from the page's origin.
+// control posts action to page's reply as a control, from the page's
+// origin.
 func control(t *testing.T, page, action string) (int, map[string]any) {
 	t.Helper()
-	b, _ := json.Marshal(map[string]string{"action": action})
-	req, _ := http.NewRequest(http.MethodPost, page+"control", bytes.NewReader(b))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://"+req.URL.Host)
-	return do(t, req)
+	return reply(t, page, "control", map[string]any{"action": action})
 }
 
 func runIs(what func(map[string]any) bool) func(map[string]any) bool {

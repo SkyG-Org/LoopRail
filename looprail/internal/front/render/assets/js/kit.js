@@ -1,7 +1,20 @@
 // LooprailKit draws the step kinds, so the Line view, lists and chips all
-// draw a kind the same way.
+// draw a kind the same way. It also starts the page's scripts: each waits
+// with ready(fn) for the page's looprail to be drawn, which on a page
+// looprail render wrote is as the document loads, and on the live page once
+// live.js drew the run's design and called start().
 window.LooprailKit = (function () {
   'use strict';
+  var waiting = [], started = false;
+  function ready(fn) { if (started) fn(); else waiting.push(fn); }
+  function start() {
+    if (started) return;
+    started = true;
+    waiting.splice(0).forEach(function (fn) {
+      try { fn(); } catch (e) { setTimeout(function () { throw e; }); }
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () { if (!window.looprailLive) start(); });
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   }
@@ -28,5 +41,5 @@ window.LooprailKit = (function () {
     return '<defs>' + m('-arrow', '') + m('-arrow-fail', ' fail') + m('-arrow-hot', ' hot') + '</defs>';
   }
 
-  return { mini: mini, icon: icon, defs: defs, esc: esc };
+  return { mini: mini, icon: icon, defs: defs, esc: esc, ready: ready, start: start };
 })();

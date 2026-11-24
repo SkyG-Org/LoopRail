@@ -10,9 +10,9 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// design is the design event of f: its steps and those of the looprails its
+// Design is the design event of f: its steps and those of the looprails its
 // looprail steps run, its named agents and its limits.
-func design(f *spec.File, base string) events.Design {
+func Design(f *spec.File, base string) events.Design {
 	d := events.Design{Event: "design", Looprail: f.Name, Description: f.Description, Path: absPath(f.Path, "."), Steps: []events.DesignStep{}}
 	d.Steps = designSteps(d.Steps, f, base, "")
 	d.Agents = designAgents(f, base)
