@@ -86,6 +86,7 @@ How the controls differ from Ctrl-C:
 - [Pause](glossary.md#pause) lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
 - Kill ends the run at once: shell and MCP steps get SIGKILL, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
+- A SIGKILL of looprail itself, from the OOM killer or another process, also ends its steps. Each shell command, MCP server and harness runs in a process group led by a small `sh` guard, which kills the whole group once looprail is gone.
 - The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
 
 The operator's endpoints, each refused from elsewhere as an answer is:

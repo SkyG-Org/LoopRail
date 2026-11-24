@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ import (
 
 // controlled is a looprail for the controls, working in work: hold runs
 // until work/go exists, next runs after it, and hang runs until killed.
-// Each shell step writes its process group to work/<step>.pid.
+// Each shell step writes its pid to work/<step>.pid.
 func controlled(t *testing.T) (wf, work string) {
 	t.Helper()
 	work = t.TempDir()
@@ -55,19 +56,23 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// group is the process group the step wrote to work/<step>.pid.
+// group is the process group of the step whose pid is in work/<step>.pid.
 func group(t *testing.T, work, step string) int {
 	t.Helper()
-	var pid int
+	var pgid int
 	waitfor.WaitFor(t, step+" to start", func() bool {
 		b, err := os.ReadFile(filepath.Join(work, step+".pid"))
 		if err != nil {
 			return false
 		}
-		pid, err = strconv.Atoi(strings.TrimSpace(string(b)))
+		pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			return false
+		}
+		pgid, err = syscall.Getpgid(pid)
 		return err == nil
 	})
-	return pid
+	return pgid
 }
 
 // groupEnds waits until no process of the group survives.
