@@ -45,6 +45,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal.
+- The lines of the `--std` protocol are the types of `internal/front/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. `internal/front/std` turns the engine's types into them.
 - Shared test waits go in `internal/waitfor`.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
@@ -107,7 +108,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | ------ | -------------- |
 | The pages of `docs/spec/`, and `looprail/looprail.schema.json` | `internal/spec`, and the descriptions, page templates (`pages/`) and examples in `internal/docgen/specdoc` |
 | `docs/spec/proposals/`, `docs/spec/migrations/`, `docs/spec/CHANGELOG.md` | The LRPs in `internal/spec/lrp/proposals/` and the guides in `internal/spec/lrp/migrations/` |
-| The marked tables of `looprail/PROTOCOL.md` | The types in `internal/front/std` and the field descriptions in `protocol.go` |
+| The marked tables of `looprail/PROTOCOL.md` | The types of `internal/front/events`: one file per event and per reply, named after it, with its type, field descriptions, example and when it is sent |
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
 | The marked tables of `docs/telemetry.md` | The event structs, `Envelope` and `ErrorClasses` in `internal/telemetry/events.go` |
 | The marked copies in `README.md` and `docs/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
