@@ -27,7 +27,7 @@ func startWatch(t *testing.T, args ...string) *watchRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &watchRun{out: &lockedBuffer{}, errOut: &lockedBuffer{}, code: make(chan int, 1), cancel: cancel}
 	go func() {
-		w.code <- statusWith(ctx, append([]string{"--watch"}, args...), w.out, w.errOut, 5*time.Millisecond, webHooks{})
+		w.code <- statusWith(ctx, append([]string{"--watch"}, args...), nil, w.out, w.errOut, 5*time.Millisecond, webHooks{})
 	}()
 	t.Cleanup(func() {
 		cancel()

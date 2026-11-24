@@ -16,11 +16,11 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
-func statusCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	return statusWith(ctx, args, stdout, stderr, watchPoll, webHooks{})
+func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return statusWith(ctx, args, stdin, stdout, stderr, watchPoll, webHooks{})
 }
 
-func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
+func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
 	fs := newFlags("status", stderr)
 	dir := fs.String("dir", "", "`path` the run folder, or the id of a run under the project")
 	project := fs.String("project", ".", "`path` the project, whose .looprail/runs holds the runs a run id names")
@@ -54,6 +54,9 @@ func statusWith(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		f, ok := stdout.(*os.File)
 		w := &watcher{dir: found, out: stdout, live: ok && term.IsTerminal(f), poll: poll}
 		return w.run(ctx)
+	}
+	if in, out, ok := terminals(stdin, stdout); ok && !*asJSON {
+		return statusTUI(ctx, found, in, out, stderr)
 	}
 	st, err := rundir.Read(found)
 	if err != nil {

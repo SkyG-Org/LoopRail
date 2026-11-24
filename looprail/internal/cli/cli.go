@@ -105,7 +105,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	case "list":
 		return listCmd(args[1:], stdout, stderr)
 	case "status":
-		return statusCmd(ctx, args[1:], stdout, stderr)
+		return statusCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "answer":
 		return answerCmd(ctx, args[1:], stdout, stderr)
 	case "ask":
