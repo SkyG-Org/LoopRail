@@ -64,7 +64,7 @@ func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWeb
 	r := &statusWebRun{code: make(chan int, 1), stderr: &lockedBuffer{}, cancel: cancel}
 	urls := make(chan string, 1)
 	go func() {
-		r.code <- statusWith(ctx, append([]string{"--web"}, args...), io.Discard, r.stderr, 5*time.Millisecond, webHooks{
+		r.code <- statusWith(ctx, append([]string{"--web"}, args...), nil, io.Discard, r.stderr, 5*time.Millisecond, webHooks{
 			open: func(string) error { return errors.New("no browser here") },
 			serving: func(u string) {
 				urls <- u

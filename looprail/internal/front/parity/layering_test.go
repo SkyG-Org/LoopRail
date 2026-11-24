@@ -94,6 +94,42 @@ func TestFrontEndsImportNoRunPackage(t *testing.T) {
 	}
 }
 
+// oldTUI are the files of front/tui that its exemptions are for: the TUI
+// looprail run still draws, until the panes of the new one are built. The
+// new TUI, every other file of front/tui, follows the run through
+// front/attach and front/model alone.
+var oldTUI = []string{"tui.go", "program.go", "live.go", "operator.go", "finish.go"}
+
+func TestTheNewTUIImportsNoRunPackage(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "tui", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	checked := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") || slices.Contains(oldTUI, filepath.Base(f)) {
+			continue
+		}
+		checked++
+		parsed, err := parser.ParseFile(fset, f, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range parsed.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			for _, pkg := range forbidden {
+				if path == module+pkg {
+					t.Errorf("%s imports %s; the new TUI reads front/model, which attach drives", filepath.Base(f), path)
+				}
+			}
+		}
+	}
+	if checked == 0 {
+		t.Error("front/tui holds no file of the new TUI")
+	}
+}
+
 func TestALayeringViolationNamesTheImport(t *testing.T) {
 	imported := map[string][]string{"front/web": {module + "run/engine", module + "run/flow", "fmt"}}
 	got := violations(imported, map[string]map[string]string{"front/web": {"run/flow": "why", "run/operator": "why"}})
