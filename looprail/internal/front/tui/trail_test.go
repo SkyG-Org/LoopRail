@@ -172,7 +172,7 @@ func TestOpeningAStepScopesTheTrailAndWWidensIt(t *testing.T) {
 	if !strings.Contains(trail, "Trail · lint · episodes") || strings.Contains(trail, "plan") {
 		t.Errorf("the trail is not scoped to lint:\n%s", trail)
 	}
-	wide := replayTrail(t, panes, press("j"), press("j"), press("enter"), press("tab"), press("v"), press("w"))
+	wide := replayTrail(t, panes, press("j"), press("j"), press("enter"), press("tab"), press("tab"), press("v"), press("w"))
 	if got := wide.trail(t).shown(); !slices.Equal(got, ids(wide.records(t, ""))) {
 		t.Errorf("w left the trail with %q, not the run's %q", texts(recsOf(wide.trail(t))), texts(wide.records(t, "")))
 	}

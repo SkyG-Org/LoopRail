@@ -180,8 +180,11 @@ func (p *selections) View(*State, int, int) string { return "" }
 
 func TestSelectingARowTellsTheOtherPanes(t *testing.T) {
 	reg := NewRegistry(PaneNames...)
+	// A stand-in takes the detail pane's place, to keep what it is handed.
 	for _, d := range panes.Defs() {
-		reg.Register(d)
+		if d.Name != "detail" {
+			reg.Register(d)
+		}
 	}
 	reg.Register(PaneDef{Name: "detail", Place: PlaceSide, Keys: []key.Binding{selectionsKey}, New: func() Pane { return &selections{} }})
 	// The program runs each command in a goroutine of its own; here each

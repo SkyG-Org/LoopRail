@@ -71,7 +71,8 @@ func opLive(t *testing.T) *opScreen {
 		attach.Attach(ctx, dir, attach.Adapt(viewer{send: s.tm.Send}))
 	}()
 	t.Cleanup(func() { <-done })
-	s.tm.Send(press("tab"))
+	// The focus goes from the steps, past the trail, to the operator.
+	s.keys("tab", "tab")
 	s.waitScreen("the current turn", "checking on build")
 	return s
 }

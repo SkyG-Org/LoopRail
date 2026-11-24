@@ -87,7 +87,7 @@ var (
 
 func TestTheInputsFormSendsTheTypedValues(t *testing.T) {
 	replies, r := answering(t, []string{`{"event":"run","state":"starting"}`, inputsEvent}, 1,
-		press("tab"), typing("fix-login"), nextField, typing("3"), ctrlEnter)
+		press("shift+tab"), typing("fix-login"), nextField, typing("3"), ctrlEnter)
 	if len(replies) != 1 {
 		t.Fatalf("replies %v, want one", replies)
 	}
@@ -103,7 +103,7 @@ func TestTheInputsFormSendsTheTypedValues(t *testing.T) {
 
 func TestAFieldWhoseTextDoesNotConvertKeepsTheFormWithItsError(t *testing.T) {
 	r := replay(t, panes, writeEvents(t, `{"event":"run","state":"starting"}`, inputsEvent),
-		press("tab"), typing("x"), nextField, typing("many"), ctrlEnter)
+		press("shift+tab"), typing("x"), nextField, typing("many"), ctrlEnter)
 	form := r.shows("requests")
 	if !strings.Contains(form, "! \"many\" is not") {
 		t.Errorf("the form shows no error beside count:\n%s", form)
@@ -135,7 +135,7 @@ func TestAChoiceKeySendsTheAnswerByTheQuestionsID(t *testing.T) {
 	replies, _ := answering(t, []string{
 		`{"event":"run","state":"running"}`,
 		`{"event":"question","id":"q4","step":"approve","ask":"Ship **it**?","choices":["yes","no"]}`,
-	}, 1, press("tab"), press("2"))
+	}, 1, press("shift+tab"), press("2"))
 	if len(replies) != 1 || replies[0]["answer"] != "q4" || replies[0]["action"] != "no" || replies[0]["text"] != nil {
 		t.Errorf("replies %v, want the answer no to q4", replies)
 	}
@@ -145,7 +145,7 @@ func TestATextAnswerIsSentWithCtrlEnter(t *testing.T) {
 	replies, _ := answering(t, []string{
 		`{"event":"run","state":"running"}`,
 		`{"event":"question","id":"q1","step":"name","ask":"What is it called?"}`,
-	}, 1, press("tab"), press("enter"), typing("Login fix"), ctrlEnter)
+	}, 1, press("shift+tab"), press("enter"), typing("Login fix"), ctrlEnter)
 	if len(replies) != 1 || replies[0]["answer"] != "q1" || replies[0]["text"] != "Login fix" || replies[0]["action"] != nil {
 		t.Errorf("replies %v, want the text answer to q1", replies)
 	}
@@ -153,7 +153,7 @@ func TestATextAnswerIsSentWithCtrlEnter(t *testing.T) {
 
 func TestACheckpointTakesContinueOrStartOver(t *testing.T) {
 	checkpoint := `{"event":"checkpoint","dir":"/w/.looprail/runs/x","saved":"2026-11-24T10:00:00Z","finished":["plan"]}`
-	replies, r := answering(t, []string{`{"event":"run","state":"starting"}`, checkpoint}, 1, press("tab"), press("s"))
+	replies, r := answering(t, []string{`{"event":"run","state":"starting"}`, checkpoint}, 1, press("shift+tab"), press("s"))
 	if len(replies) != 1 || replies[0]["continue"] != false {
 		t.Errorf("replies %v, want continue false", replies)
 	}
@@ -161,7 +161,7 @@ func TestACheckpointTakesContinueOrStartOver(t *testing.T) {
 		t.Errorf("the checkpoint shows:\n%s", shown)
 	}
 	proceed := `{"event":"proceed","dir":"/w/.looprail/runs/x","why":"the looprail file changed since the checkpoint"}`
-	replies, _ = answering(t, []string{`{"event":"run","state":"starting"}`, checkpoint, proceed}, 1, press("tab"), press("c"))
+	replies, _ = answering(t, []string{`{"event":"run","state":"starting"}`, checkpoint, proceed}, 1, press("shift+tab"), press("c"))
 	if len(replies) != 1 || replies[0]["continue"] != true {
 		t.Errorf("replies %v, want continue true", replies)
 	}
@@ -179,7 +179,7 @@ func TestTwoQuestionsAreListedAndAClosedOneLeavesTheList(t *testing.T) {
 			t.Errorf("the pane shows no %q:\n%s", want, both)
 		}
 	}
-	moved := replay(t, panes, writeEvents(t, asked...), press("tab"), press("j")).shows("requests")
+	moved := replay(t, panes, writeEvents(t, asked...), press("shift+tab"), press("j")).shows("requests")
 	if !strings.Contains(moved, "> Step name[1] asks") || !strings.Contains(moved, "What is it called?") {
 		t.Errorf("j did not select the second question:\n%s", moved)
 	}
@@ -198,7 +198,7 @@ func TestAFailureIsListedAndOpenedForTheFailurePane(t *testing.T) {
 		`{"event":"run","state":"running"}`,
 		`{"event":"step","step":"ci","status":"failed","error":"exit status 1"}`,
 		`{"event":"question","id":"q1","step":"ci","ask":"Step ci failed. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"run[0] (sh ci.sh) exited 1"}}`,
-	), press("tab"), press("enter"))
+	), press("shift+tab"), press("enter"))
 	shown := r.shows("requests")
 	if !strings.Contains(shown, "Step ci failed") || !strings.Contains(shown, "run[0] (sh ci.sh) exited 1") || !strings.Contains(shown, "failure pane") {
 		t.Errorf("the failure shows:\n%s", shown)
