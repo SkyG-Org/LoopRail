@@ -47,7 +47,7 @@ One rail runs down the page, and the one-eyed robot rides it. In the hero it rid
 
 The page carries render's look rather than a copy that could drift:
 
-- `theme.css`, `theme-head.js`, `theme.js` and `kit.js` from `looprail/internal/front/render/v2` are on the page as they are. A change to one is copied into the page.
+- `theme.css`, `theme-head.js`, `theme.js` and `kit.js` from `looprail/internal/front/render/assets` are on the page as they are. A change to one is copied into the page.
 - The page's own styles reuse the state colours of `live.css` and the keyframes `drift`, `rl-pulse`, `live-pulse`, `rail-r` and `rail-flash` by name and value, and render's icons and favicon.
 - The theme button saves the choice as `looprail-theme`, as render's page does.
 
@@ -66,7 +66,7 @@ The page carries render's look rather than a copy that could drift:
   - Each kind of TOML token has its own colour and reads at 4.5:1 or more on the `pre`.
   - These checks take longer than render's, so they get a virtual time budget of 36 s.
 
-The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches the page, render's `v2/` folder or the package, on main, and by hand:
+The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches the page, render's `assets/` folder or the package, on main, and by hand:
 
 - `vnu` validates the HTML. Its one filter drops a false report on `var()` inside `color-mix()`.
 - Headless Chromium takes screenshots at 1200 and 375 px, light and dark, of the first screen and of the whole page. They are the `site-screenshots` artifact of the run.

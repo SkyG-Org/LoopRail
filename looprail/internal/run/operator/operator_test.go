@@ -128,7 +128,7 @@ func TestTitleIsSetReplacedAndCut(t *testing.T) {
 	if _, err := f.WriteTitle("  \n "); err == nil {
 		t.Error("an empty title was written")
 	}
-	if got, err := f.WriteTitle("  Fix flaky\n V2 trail test "); err != nil || got != "Fix flaky V2 trail test" {
+	if got, err := f.WriteTitle("  Fix flaky\n trail test "); err != nil || got != "Fix flaky trail test" {
 		t.Errorf("WriteTitle = %q, %v", got, err)
 	}
 	if got, err := f.WriteTitle("Issue #123: named agents"); err != nil || got != "Issue #123: named agents" {

@@ -362,7 +362,7 @@ func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte
 	}
 	icon := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(logo)
 	if icon != render.Favicon {
-		return nil, fmt.Errorf("%s differs from internal/front/render/v2/favicon.svg, the icon the binary embeds: copy one over the other", iconFile)
+		return nil, fmt.Errorf("%s differs from internal/front/render/assets/favicon.svg, the icon the binary embeds: copy one over the other", iconFile)
 	}
 	ids := map[string]bool{}
 	for _, b := range blocks {

@@ -313,8 +313,8 @@ func TestNotesTitleSetsReplacesAndCutsTheTitle(t *testing.T) {
 	}
 	turn := startTurn(t, f.runDir, operator.TurnNote)
 	var out titleOut
-	c.call("notes.title", map[string]any{"title": " Fix flaky\nV2 trail test "}, &out)
-	if out.Title != "Fix flaky V2 trail test" || out.Path != "operator/title.txt" {
+	c.call("notes.title", map[string]any{"title": " Fix flaky\ntrail test "}, &out)
+	if out.Title != "Fix flaky trail test" || out.Path != "operator/title.txt" {
 		t.Errorf("notes.title = %+v", out)
 	}
 	c.call("notes.title", map[string]any{"title": "\x1b[2JIssue #1\x1b[0m"}, &out)
@@ -330,7 +330,7 @@ func TestNotesTitleSetsReplacesAndCutsTheTitle(t *testing.T) {
 		t.Errorf("title.txt = %q, %v", b, err)
 	}
 	entries := journal(t, f.runDir, turn)
-	if len(entries) != 3 || entries[0].Kind != operator.EntryTitle || entries[0].Title.Text != "Fix flaky V2 trail test" || entries[1].Title.Text != "[2JIssue #1[0m" || entries[2].Title.Text != out.Title {
+	if len(entries) != 3 || entries[0].Kind != operator.EntryTitle || entries[0].Title.Text != "Fix flaky trail test" || entries[1].Title.Text != "[2JIssue #1[0m" || entries[2].Title.Text != out.Title {
 		t.Errorf("journal = %+v", entries)
 	}
 	if msg := c.fails("notes.title", map[string]any{"title": " "}); !strings.Contains(msg, "needs text") {

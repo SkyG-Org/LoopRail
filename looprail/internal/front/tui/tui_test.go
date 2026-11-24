@@ -350,12 +350,12 @@ func TestTitleShowsTheRunsTokens(t *testing.T) {
 }
 
 func TestTitleShowsTheRunsTitleBeforeTheFile(t *testing.T) {
-	s := snapshot{title: "w.toml", version: "v1", op: opView{title: "Fix flaky V2 trail test"}}
-	if top, _ := s.frame(0, false); top[0] != "looprail  Fix flaky V2 trail test  w.toml  v1" {
+	s := snapshot{title: "w.toml", version: "v1", op: opView{title: "Fix flaky trail test"}}
+	if top, _ := s.frame(0, false); top[0] != "looprail  Fix flaky trail test  w.toml  v1" {
 		t.Errorf("title %q", top[0])
 	}
 	top, _ := s.frame(60, false)
-	if n := len([]rune(top[0])); n != 60 || !strings.HasPrefix(top[0], "looprail  Fix flaky V2 trail test  w.toml") {
+	if n := len([]rune(top[0])); n != 60 || !strings.HasPrefix(top[0], "looprail  Fix flaky trail test  w.toml") {
 		t.Errorf("title %q is %d columns wide", top[0], n)
 	}
 	s.op.title = "\x1b[2J\x1b[HFix\tit"
