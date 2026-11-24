@@ -11,6 +11,7 @@ interface LooprailKit {
 interface Window {
   LooprailKit: LooprailKit;
   looprailDetail: any;
+  looprailFailure: any;
   looprailGraph: any;
   looprailHash: any;
   looprailIO: any;
@@ -20,6 +21,7 @@ interface Window {
   looprailMarkdown: any;
   looprailNodes: any;
   looprailOp: any;
+  looprailOpStatus: any;
   looprailPanel: any;
   looprailRecords: any;
   looprailTrack: any;

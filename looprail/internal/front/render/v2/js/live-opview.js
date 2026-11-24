@@ -14,7 +14,8 @@
 // there. A question waiting shows under the ask box and never in Queued.
 // Once the run ended its events end too, so the page shows a question or a
 // reflection it posted as waiting until the reply comes, and keeps the
-// turn the reply names.
+// turn the reply names; its Stop aborts the page's post, which ends the
+// turn on the server, and the turn shows as stopped.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -72,20 +73,27 @@
     return s;
   }
 
-  // post marks a turn of kind the page asked for as waiting.
+  // post marks a turn of kind the page asked for as waiting, and returns
+  // the signal that stops it. Its stop aborts the page's own post, which
+  // ends the turn on the server: once the run ended the page hears no
+  // events, so it never learns the turn's id to stop it by.
   function post(kind, q) {
-    var now = new Date().toISOString();
-    posted[kind] = { id: 'page-' + (++seq), kind: kind, ask: q, queued: now, started: now, lines: [], page: true };
+    var now = new Date().toISOString(), halt = new AbortController();
+    var t = posted[kind] = { id: 'page-' + (++seq), kind: kind, ask: q, queued: now, started: now, lines: [], page: true };
+    op().onStop(t.id, function () { halt.abort(); });
+    return halt.signal;
   }
 
   // replied keeps the turn a reply of kind names. With none, once the
-  // run's events ended, it keeps what the reply holds as the turn.
+  // run's events ended, it keeps what the reply holds as the turn, or a
+  // stopped turn when a person stopped it.
   function replied(kind, res, text) {
     var asked = posted[kind], b = res.body || {};
     posted[kind] = null;
+    if (asked) op().onStop(asked.id, null);
     var t = b.turn;
-    if (!t && live.over() && res.status === 200 && asked) {
-      t = { kind: kind, ask: asked.ask, queued: asked.queued, started: asked.started, ended: new Date().toISOString(), outcome: 'done', result: text };
+    if (!t && live.over() && asked && (res.status === 200 || b.aborted)) {
+      t = { kind: kind, ask: asked.ask, queued: asked.queued, started: asked.started, ended: new Date().toISOString(), outcome: b.aborted ? 'stopped' : 'done', result: b.aborted ? '' : text };
     }
     if (t) live.keepTurn(t);
   }
@@ -95,9 +103,9 @@
     if (asking || !q.trim()) return;
     asking = true;
     said.textContent = '';
-    post('answer', q);
+    var signal = post('answer', q);
     paint();
-    live.ask(q).then(function (res) {
+    live.ask(q, signal).then(function (res) {
       asking = false;
       var b = res.body || {};
       replied('answer', res, b.answer);
@@ -111,9 +119,9 @@
     if (reflecting || reflectBtn.disabled) return;
     reflecting = true;
     reflectSaid.textContent = '';
-    post('reflection', '');
+    var signal = post('reflection', '');
     paint();
-    live.reflect().then(function (res) {
+    live.reflect(signal).then(function (res) {
       var b = res.body || {};
       reflecting = false;
       replied('reflection', res, b.reflection);
@@ -188,7 +196,8 @@
   function paintNow(o, cur) {
     var stops = !!o.stop;
     var last = cur && cur.lines.length ? cur.lines[cur.lines.length - 1] : null;
-    var sig = cur ? cur.id + '|' + cur.lines.length + '|' + (last ? last.n + ':' + String(last.text).length : '') + '|' + stops : 'idle|' + o.state;
+    // A tool line ends in place, as done: or failed: in place of call:.
+    var sig = cur ? cur.id + '|' + cur.lines.length + '|' + (last ? last.n + ':' + String(last.text).slice(0, 6) + String(last.text).length : '') + '|' + stops : 'idle|' + o.state;
     if (sig === nowSig) return;
     nowSig = sig;
     if (!cur) {
@@ -225,7 +234,7 @@
     var had = new Map();
     into.querySelectorAll(':scope > .lop-wait').forEach(function (/** @type {HTMLElement} */ e) { had.set(e.dataset.turn, e); });
     var out = list.map(function (t) {
-      var e = had.get(t.id), stops = !!o.stop && !t.page;
+      var e = had.get(t.id), stops = !!o.stop || !!t.page;
       if (e && !!e.querySelector('.lop-stop') === stops) { op().paint(/** @type {HTMLElement} */ (e.querySelector('.lop-status')), t); return e; }
       e = el('div', 'lop-wait');
       e.dataset.turn = t.id;
