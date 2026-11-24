@@ -9,29 +9,33 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-// Supervised is for a run an MCP server started, which sets
-// supervisor.EnvKillAfter. Its server may die without stopping it, killed
-// or on a system with no parent-death signal, so the run treats the end of
-// its stdin as an interrupt, and once interrupted kills its own process
-// group if it has not stopped within the grace period. stop ends the watch
-// when the run is done. It unsets supervisor.EnvKillAfter, so the run's
+// EnvKillAfter tells a run an MCP server started how long after its server
+// goes away, when it gets SIGTERM or the server is no longer its parent, it
+// kills its own process group if it has not stopped by then.
+const EnvKillAfter = "LOOPRAIL_KILL_AFTER"
+
+// Supervised is for a run an MCP server started, which sets EnvKillAfter.
+// Its server may die without stopping it, killed or on a system with no
+// parent-death signal, so the run treats the end of its replies as an
+// interrupt, and once interrupted, by that, SIGTERM or the end of ctx, kills
+// its own process group if it has not stopped within the grace period. stop
+// ends the watch when the run is done. It unsets EnvKillAfter, so the run's
 // steps, and runs they start, never inherit it. The context it returns
-// tells Gone when the end of stdin or SIGTERM said the server went.
+// tells Gone when the end of the replies or SIGTERM said the server went,
+// with the flag ctx already holds, if any.
 // While the run goes it is the only SIGTERM handler, taking it from main's,
 // so it marks the server gone before it cancels the run; once stop is called,
 // SIGTERM has its default action again.
 func Supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
-	grace, err := time.ParseDuration(os.Getenv(supervisor.EnvKillAfter))
-	os.Unsetenv(supervisor.EnvKillAfter)
+	grace, err := time.ParseDuration(os.Getenv(EnvKillAfter))
+	os.Unsetenv(EnvKillAfter)
 	if err != nil || grace <= 0 {
 		return ctx, answers, func() {}
 	}
-	gone := &atomic.Bool{}
-	ctx, cancel := context.WithCancel(context.WithValue(ctx, goneKey{}, gone))
+	ctx, gone := withGone(ctx)
+	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	term := make(chan os.Signal, 1)
 	signal.Reset(syscall.SIGTERM)
