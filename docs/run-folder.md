@@ -172,7 +172,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
 - Answer a question where the run was started, or with [`looprail answer`](cli.md#answer) while a `looprail run` process holds `run.lock`.
 - While a `looprail run` process holds `run.lock`, the `--web` page offers [the controls](running.md#in-a-browser) of `run --web`, for a run started in another terminal or through `looprail mcp` alike. They leave once the run is over or no process holds it.
-- A control or an answer appends a line to `control.json` and sends SIGUSR1 to the PID in `run.lock`, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, whose step processes may then outlive it.
+- A control or an answer appends a line to `control.json` and sends SIGUSR1 to the PID in `run.lock`, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, and its step processes die with it.
 
 ## Runs whose process died
 
