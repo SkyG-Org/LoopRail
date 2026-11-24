@@ -18,7 +18,7 @@ import (
 // one a pass, and the gate sends the run back to the check until none is
 // left.
 const checkFix = `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "check-fix"
 
 [state.errors]
@@ -116,7 +116,7 @@ func TestTheCheckFixLoopRunsUntilNoErrorIsLeft(t *testing.T) {
 func TestAParentReadsItsChildsState(t *testing.T) {
 	child := strings.Replace(checkFix, `run = ["test -f fixed-a && test -f fixed-b"]`, `run = ["true"]`, 1)
 	dir := writeLooprails(t, map[string]string{"check-fix.toml": child, "release.toml": `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "release"
 
 [state.open_errors]
@@ -158,7 +158,7 @@ run = ["N={{ steps.child.outputs.passes }}; test \"$N\" = 1"]
 
 func TestAChildHandsBackTheStateItEndedWith(t *testing.T) {
 	child := `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "child"
 
 [state.errors]
@@ -176,7 +176,7 @@ description = "The open errors."
 from = "{{ state.errors }}"
 `
 	dir := writeLooprails(t, map[string]string{"child.toml": child, "parent.toml": `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "parent"
 
 [state.open_errors]
@@ -215,7 +215,7 @@ run = ["F={{ each.file }}; printf 'open_errors+={\"file\": \"%s\"}\\n' \"$F\" >>
 
 func TestContinueKeepsTheStateAndFreshStartsOver(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"count.toml": `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "count"
 
 [state.passes]

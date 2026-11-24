@@ -8,7 +8,7 @@ import (
 )
 
 const stateFile = `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "check-fix"
 
 [state.errors]
@@ -86,7 +86,7 @@ func TestStateLoadsFromJSON(t *testing.T) {
 
 func TestStateInitialValues(t *testing.T) {
 	f, err := parse(t, `[metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "zero"
 
 [state]
@@ -112,7 +112,7 @@ run = ["true"]
 }
 
 func TestStateRules(t *testing.T) {
-	const top = "[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n\n[inputs.static.n]\ntype = \"int\"\ndescription = \"N.\"\n"
+	const top = "[metadata]\nspec_version = \"0.5.0\"\nname = \"x\"\n\n[inputs.static.n]\ntype = \"int\"\ndescription = \"N.\"\n"
 	const shell = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs.\"\nrun = [\"echo {{ inputs.n }}\"]\n"
 	for _, tt := range []struct {
 		name, text, field, rule, msg string
@@ -130,7 +130,7 @@ func TestStateRules(t *testing.T) {
 		{"enum compared with no value", top + "\n[state.mode]\ntype = \"enum\"\ndescription = \"M.\"\nvalues = [\"a\"]\ndefault = \"a\"\n" + shell + "when = \"{{ state.mode == 'b' }}\"\n", "step.a.when", "when-enum-value", `"b" is not one of the values of state.mode`},
 		{"for_each over a scalar", top + "\n[state.p]\ntype = \"int\"\ndescription = \"P.\"\n" + shell + "for_each = \"{{ state.p }}\"\n", "step.a.for_each", "for-each-not-list", "{{ state.p }} is not a list"},
 		{"output from no such state", top + shell + "\n[outputs.o]\ndescription = \"O.\"\nfrom = \"{{ state.nope }}\"\n", "outputs.o.from", "no-such-state", `no state is named "nope"`},
-		{"too old a spec", strings.Replace(top, "0.4.0", "0.3.0", 1) + "\n[state.p]\ntype = \"int\"\ndescription = \"P.\"\n" + shell, "state", "spec-since", "needs spec_version 0.4.0; this file declares 0.3.0"},
+		{"too old a spec", strings.Replace(top, "0.5.0", "0.3.0", 1) + "\n[state.p]\ntype = \"int\"\ndescription = \"P.\"\n" + shell, "state", "spec-since", "needs spec_version 0.5.0; this file declares 0.3.0"},
 		{"env sets the state file", top + shell + "\n[[step.b]]\nkind = \"agent\"\ndescription = \"Codes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"briefs/code.md\"\nenv = { LOOPRAIL_STATE = \"x\" }\n", "step.b.env.LOOPRAIL_STATE", "env-reserved", "LOOPRAIL_STATE is reserved"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

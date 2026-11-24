@@ -8,7 +8,7 @@ Derived inputs, and the defaults of static ones. Every rule is in the [index of 
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.passes]
 type = "int"

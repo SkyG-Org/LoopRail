@@ -119,7 +119,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.passes]
 type = "int"
@@ -201,7 +201,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="kind-has-no"></a>**`kind-has-no`**: A step sets a field its kind does not have, or outputs on a kind whose outputs are its own. The example [`wrong-kind-field`](../steps.md#example-wrong-kind-field) fails with `step.a.ask: a shell step has no ask`. The example [`env-shell`](../kinds/shell.md#example-env-shell) fails with `step.a.env: a shell step has no env`. The example [`human-outputs`](../outputs.md#example-human-outputs) fails with `step.ask.outputs: a human step has no outputs`. The example [`looprail-has-no`](../kinds/looprail.md#example-looprail-has-no) fails with `step.change.when: a looprail step has no when`.
+<a id="kind-has-no"></a>**`kind-has-no`**: A step sets a field its kind does not have, or outputs on a kind whose outputs are its own. The example [`wrong-kind-field`](../steps.md#example-wrong-kind-field) fails with `step.a.ask: a shell step has no ask`. The example [`env-shell`](../kinds/shell.md#example-env-shell) fails with `step.a.env: a shell step has no env`. The example [`human-outputs`](../outputs.md#example-human-outputs) fails with `step.ask.outputs: a human step has no outputs`. The example [`retries-on-agent`](../failure.md#example-retries-on-agent) fails with `step.code.retries: an agent step has no retries`. The example [`looprail-has-no`](../kinds/looprail.md#example-looprail-has-no) fails with `step.change.when: a looprail step has no when`.
 
 <a id="kind-needs"></a>**`kind-needs`**: A step leaves out a field its kind needs. The example [`missing-kind-field`](../steps.md#example-missing-kind-field) fails with `step.a.accept_exit: a shell-gate step needs accept_exit`. Adding this to the end of the [base file](README.md#base-file) fails with `step.c.looprail: a looprail step needs looprail`:
 
@@ -359,6 +359,73 @@ questions = {}
 provider = "jev"
 ```
 
+<a id="retries-range"></a>**`retries-range`**: A shell, shell-gate or api step's `retries` is below 0 or above 100. This file fails with `step.a.retries: 101 is not from 0 to 100`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+retries = 101
+```
+
+This file fails with `step.a.retries: -1 is not from 0 to 100`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+retries = -1
+```
+
+<a id="retry-delay"></a>**`retry-delay`**: A shell, shell-gate or api step's `retry_delay` is not a duration such as `2s` or `1m`, or is zero. This file fails with `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+retries = 1
+retry_delay = "soon"
+```
+
+<a id="retry-delay-alone"></a>**`retry-delay-alone`**: A step sets `retry_delay` with `retries` unset or 0. This file fails with `step.a.retry_delay: there is no retry to pause before; set retries to 1 or more`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+retry_delay = "1s"
+```
+
+This file fails with `step.a.retry_delay: there is no retry to pause before; set retries to 1 or more`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+retries = 0
+retry_delay = "1s"
+```
+
 <a id="run-empty"></a>**`run-empty`**: A shell or shell-gate step's `run` is an empty list. The example [`quoted-name`](../file.md#example-quoted-name) fails with `step."needs work".run: is empty; a shell step needs at least one command`.
 
 <a id="score-levels"></a>**`score-levels`**: A `score` question has no `levels`, too few or too many. This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 0`:
@@ -410,4 +477,30 @@ name = "x"
 kind = "shell"
 description = "Runs a."
 run = ["true"]
+```
+
+<a id="timeout"></a>**`timeout`**: A shell, shell-gate or api step's `timeout` is not a duration such as `30s` or `5m`, or is zero. This file fails with `step.a.timeout: "0s" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+timeout = "0s"
+```
+
+This file fails with `step.a.timeout: "90" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+timeout = "90"
 ```

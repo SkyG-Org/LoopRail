@@ -64,6 +64,7 @@ const (
 	msgChanged
 	msgSession
 	msgState
+	msgModel
 )
 
 type msg struct {
@@ -321,6 +322,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 		t.Done, t.Prefill = u.Commands, u.Outputs
 	}
 	t.CommandDone = func(i int, outputs string) { r.ck.command(name, loop, key, i, outputs) }
+	t.CommandsReset = func() { r.ck.resetUnit(name, loop, key) }
 	r.liveHooks(t, name, itemOf(sc))
 	t.Spent = func(s Spend) {
 		select {
@@ -341,6 +343,13 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 		case <-r.ctx.Done():
 		}
 	}
+	t.LiveModel = func(model string) {
+		select {
+		case r.msgs <- msg{kind: msgModel, n: n, note: model}:
+		case <-r.ctx.Done():
+		}
+	}
+	t.Log = r.log.Step(name, loop, itemOf(sc), nil)
 	return t, nil
 }
 
@@ -581,6 +590,12 @@ func (r *run) handle(m msg) {
 	case msgSession:
 		if n.running && !n.stale {
 			n.st.Session = m.note
+			r.notify(n, nil)
+		}
+		return
+	case msgModel:
+		if n.running && !n.stale && m.note != "" && n.st.Model != m.note {
+			n.st.Model = m.note
 			r.notify(n, nil)
 		}
 		return
@@ -847,7 +862,7 @@ func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope,
 				}
 			}
 			fc.moved(ActionRetry, shown)
-			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text}, nil
+			return Result{}, "", &Retry{Error: failure.Error(), Summary: f.Summary, Feedback: text, Limited: fc.failed.Limited}, nil
 		}
 	}
 }

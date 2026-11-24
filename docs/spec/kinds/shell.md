@@ -5,7 +5,7 @@
 Runs `run`, each command through `sh -c`. It fails at the first command that exits non-zero. Its outputs are what the commands write to `$LOOPRAIL_OUTPUTS`.
 
 - **Needs:** `kind`, `description` and `run`.
-- **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** none.
@@ -19,6 +19,7 @@ A shell step runs commands.
 - **References** follow the [shell quoting rules](../shell-quoting.md).
 - **Log.** Each command's line and exit go to the step run's log folder in the run folder, and the whole output of a command that fails goes there too.
 - **Outputs.** Written to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object: see [Outputs](../outputs.md).
+- **Timeout and retries.** `timeout` caps how long the commands take, and `retries` runs them again when one fails: see [Timeouts and retries](../failure.md#timeouts-and-retries).
 - **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds its path.
 - **State.** `$LOOPRAIL_STATE` names a file holding the run's state as one JSON object, and the commands change it by writing `KEY=value` and `KEY+=value` lines to the file `$LOOPRAIL_STATE_UPDATES` names: see [State](../state.md).
 

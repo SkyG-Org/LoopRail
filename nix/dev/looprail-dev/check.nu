@@ -228,49 +228,87 @@ def lrp [c: record] {
   error make --unspanned { msg: $"($text)\nA change to the file format needs a new LRP that specifies it, with since set to the bumped spec.Version: see the rule in \"Behaviour you must not break\" in AGENTS.md." }
 }
 
+# The hook tiers, in the order the hooks run: the commit tier is fast and
+# static and runs at pre-commit on what is staged, the push tier runs at
+# pre-push with the affected tests.
+export const tiers = [commit push]
+
+# Every check, by name: its hook tier and the closure that runs it. A check
+# with no tier, or one not in tiers, fails tier-checks, so no hook runs.
 export def registry [] {
   {
-    conflicts: {|c| conflicts $c }
-    docs: {|c| docs $c }
-    lrp: {|c| lrp $c }
-    go-format: {|c|
-      cd ($c.root | path join looprail)
-      let files = logged $c.log gofmt -l .
-      if ($files | is-not-empty) { error make --unspanned { msg: $"Run looprail-dev lint go:\n($files)" } }
-    }
-    nix-format: {|c|
-      cd $c.root
-      let files = nix-files $c.root
-      if ($files | is-not-empty) { logged $c.log nixpkgs-fmt --check ...$files | ignore }
-    }
-    vet: {|c| cd ($c.root | path join looprail); logged $c.log go vet ./... | ignore }
-    staticcheck: {|c| cd ($c.root | path join looprail); logged $c.log staticcheck ./... | ignore }
-    tidy: {|c| cd ($c.root | path join looprail); logged $c.log go mod tidy -diff | ignore }
-    generated: {|c| go-tests $c generated }
-    format: {|c| go-tests $c format }
-    std: {|c| go-tests $c std }
-    mcp: {|c| go-tests $c mcp }
-    acp: {|c| go-tests $c acp }
-    shell: {|c| go-tests $c shell }
-    web: {|c| go-tests $c web }
-    tooling: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore }
-    security: {|c| security $c }
-    nix-build: {|c|
-      if not ($c.changes | any {|p| relevant $p }) {
-        print "No Nix or dependency changes; skipping package build."
-        return
+    conflicts: { tier: commit, run: {|c| conflicts $c } }
+    docs: { tier: commit, run: {|c| docs $c } }
+    lrp: { tier: commit, run: {|c| lrp $c } }
+    go-format: {
+      tier: commit
+      run: {|c|
+        cd ($c.root | path join looprail)
+        let files = logged $c.log gofmt -l .
+        if ($files | is-not-empty) { error make --unspanned { msg: $"Run looprail-dev lint go:\n($files)" } }
       }
-      if not $c.staged {
-        let omitted = git-files $c.root ls-files --others --exclude-standard | where {|p| (relevant $p) or ($p | str starts-with "looprail/") }
-        if ($omitted | is-not-empty) {
-          error make --unspanned { msg: $"Git flakes omit untracked build inputs; review and stage them yourself before this check:\n($omitted | str join "\n")" }
+    }
+    nix-format: {
+      tier: commit
+      run: {|c|
+        cd $c.root
+        let files = nix-files $c.root
+        if ($files | is-not-empty) { logged $c.log nixpkgs-fmt --check ...$files | ignore }
+      }
+    }
+    vet: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c.log go vet ./... | ignore } }
+    staticcheck: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c.log staticcheck ./... | ignore } }
+    tidy: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c.log go mod tidy -diff | ignore } }
+    generated: { tier: push, run: {|c| go-tests $c generated } }
+    format: { tier: push, run: {|c| go-tests $c format } }
+    std: { tier: push, run: {|c| go-tests $c std } }
+    mcp: { tier: push, run: {|c| go-tests $c mcp } }
+    acp: { tier: push, run: {|c| go-tests $c acp } }
+    shell: { tier: push, run: {|c| go-tests $c shell } }
+    web: { tier: push, run: {|c| go-tests $c web } }
+    tooling: { tier: push, run: {|c| cd $c.root; logged $c.log nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore } }
+    security: { tier: push, run: {|c| security $c } }
+    nix-build: {
+      tier: push
+      run: {|c|
+        if not ($c.changes | any {|p| relevant $p }) {
+          print "No Nix or dependency changes; skipping package build."
+          return
         }
+        if not $c.staged {
+          let omitted = git-files $c.root ls-files --others --exclude-standard | where {|p| (relevant $p) or ($p | str starts-with "looprail/") }
+          if ($omitted | is-not-empty) {
+            error make --unspanned { msg: $"Git flakes omit untracked build inputs; review and stage them yourself before this check:\n($omitted | str join "\n")" }
+          }
+        }
+        cd $c.root
+        let flake = if $c.staged { $"path:($c.root)?lastModified=($c.timestamp)" } else { "." }
+        logged $c.log nix build --no-link --no-update-lock-file $"($flake)#looprail" | ignore
       }
-      cd $c.root
-      let flake = if $c.staged { $"path:($c.root)?lastModified=($c.timestamp)" } else { "." }
-      logged $c.log nix build --no-link --no-update-lock-file $"($flake)#looprail" | ignore
     }
   }
+}
+
+# What is wrong with the tiers of CHECKS: each check that has no tier, or one
+# that is not in tiers.
+export def tier-problems [checks: record] {
+  $checks | transpose name check | each {|e|
+    let tier = if ($e.check | describe) =~ '^record' { $e.check.tier? } else { null }
+    if $tier == null {
+      $"($e.name) has no hook tier; give it one of: ($tiers | str join ', ')."
+    } else if $tier not-in $tiers {
+      $"($e.name) has the hook tier ($tier), which is not one of: ($tiers | str join ', ')."
+    }
+  } | compact
+}
+
+# The names of the checks in TIER, in registry order. Fails when any check's
+# tier is missing or unknown, so a hook never leaves a check out unseen.
+export def tier-checks [tier: string, --registry: record] {
+  let checks = $registry | default (registry)
+  let problems = tier-problems $checks
+  if ($problems | is-not-empty) { error make --unspanned { msg: ($problems | str join "\n") } }
+  $checks | transpose name check | where {|e| $e.check.tier == $tier } | get name
 }
 
 def changes [top: path, staged: bool] {
@@ -279,17 +317,32 @@ def changes [top: path, staged: bool] {
   changed-files $top $base
 }
 
-# Runs one check against TOP and returns its error, or null when it passed.
-def run-one [top: path, check: closure, staged: bool] {
+# Where the check NAME exports TOP's index with --staged: the same folder on
+# every run, in the user's cache, since go vet and staticcheck cache their
+# results by path and a fresh folder would redo them at each commit. Two
+# staged runs of one check in one checkout at once share it.
+export def staged-dir [top: path, name: string] {
+  let cache = $env.XDG_CACHE_HOME? | default ($env.HOME | path join .cache)
+  $cache | path join looprail-staged ($top | hash md5 | str substring 0..7) $name
+}
+
+# Runs the check NAME against TOP and returns its error, or null when it passed.
+def run-one [top: path, name: string, check: closure, staged: bool] {
   let temp = ^mktemp -d -t looprail-check.XXXXXX | str trim
   let log = $temp | path join diagnostics
   "" | save --raw $log
+  let snapshot = staged-dir $top $name
   let error = try {
-    let target = if $staged { $temp | path join snapshot } else { $top }
-    let timestamp = if $staged { mkdir $target; export-index $top $target } else { "0" }
+    let target = if $staged { $snapshot } else { $top }
+    let timestamp = if $staged {
+      rm --recursive --force $snapshot
+      mkdir $snapshot
+      export-index $top $snapshot
+    } else { "0" }
     do $check { root: $target, top: $top, log: $log, changes: (changes $top $staged), staged: $staged, timestamp: $timestamp }
     null
   } catch {|e| { msg: $e.msg, log: (open --raw $log) } }
+  if $staged { rm --recursive --force $snapshot }
   rm --recursive --force $temp
   $error
 }
@@ -307,7 +360,7 @@ export def run-checks [top: path, names: list<string>, --staged, --registry: rec
     let failure = $dir | path join $"($name).failure"
     let flaky = $dir | path join $"($name).flaky"
     print $"==> ($name)"
-    let first = run-one $top ($checks | get $name) $staged
+    let first = run-one $top $name ($checks | get $name | get run) $staged
     if $first == null {
       rm --force $failure $flaky
       return null
@@ -315,7 +368,7 @@ export def run-checks [top: path, names: list<string>, --staged, --registry: rec
     let report = {|e| $e.log + $"($name): ($e.msg)\n" }
     print --stderr --no-newline $"($name): ($first.msg)\n"
     print --stderr $"==> ($name) failed; running it once more"
-    let second = run-one $top ($checks | get $name) $staged
+    let second = run-one $top $name ($checks | get $name | get run) $staged
     if $second == null {
       rm --force $failure
       do $report $first | save --raw --force $flaky

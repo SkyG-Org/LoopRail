@@ -13,6 +13,10 @@ _looprail_dev_use() {
   local use=$1
   local -a subcommands
   case $use in
+    hook) subcommands=(
+      'pre-commit:run the commit tier of checks on what is staged'
+      'pre-push:run the push tier of checks and the affected tests'
+    ) ;;
     diff) subcommands=('compute:write the change in the checkout as a diff') ;;
     task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed' 'broken:list the fix for the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
     review) subcommands=(
@@ -93,10 +97,10 @@ _looprail_dev_use() {
           _arguments '--exit-code[exit 1 when a check or the tests failed]' '--report[print only whether anything failed and the failures as text]' ;;
         'diff compute')
           _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
-        'review findings')
-          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' '--json[print whether there are findings and the fix to run, as JSON]' '--task=[the task the branch implements]:task:' ;;
         'task broken')
           _arguments '--task=[the task the branch implements]:task:' ;;
+        'review findings')
+          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' '--json[print whether there are findings and the fix to run, as JSON]' '--task=[the task the branch implements]:task:' ;;
         'review followup')
           _arguments '1:issue:' '2:title:' '3:pr:' ;;
         'worktree add')
@@ -169,6 +173,7 @@ _looprail_dev() {
   local -a commands
   commands=(
     'check:run read-only named checks, or list them'
+    'hook:the Git hooks, each a tier of the checks'
     'auto-fix:rewrite what a command can fix: format, go mod tidy, generated files'
     'lint:fix formatting and run vet and staticcheck'
     'test:run tests in a chosen mode'
@@ -220,7 +225,7 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel foreach)' ;;
-        diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release)
+        hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac

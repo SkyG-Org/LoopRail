@@ -243,6 +243,19 @@ func (c *checkpoints) command(name string, loop int, key string, i int, outputs 
 	c.save()
 }
 
+// resetUnit forgets the commands a unit recorded, so a resume runs them
+// all again.
+func (c *checkpoints) resetUnit(name string, loop int, key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.current(name, loop)
+	if e == nil || e.Units[key] == nil {
+		return
+	}
+	delete(e.Units, key)
+	c.save()
+}
+
 func (c *checkpoints) item(name string, loop, i int) (ItemState, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
