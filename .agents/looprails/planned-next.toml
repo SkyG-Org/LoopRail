@@ -1,0 +1,252 @@
+[metadata]
+spec_version = "0.3.0"
+name = "planned-next"
+description = "Takes every open issue whose project Status is Planned Next (Simple), has one agent check each for enough detail, size and a needed LRP, moves the ones that fail to Needs Scoping or Planned Next (Complex) with a comment, and runs the rest through wave-tickets in waves planned to avoid merge conflicts."
+
+[config]
+enable_nix = true
+
+# Run inside nix develop, from the main checkout, with gh logged in (its token
+# needs the project scope), on demand:
+#   looprail run .agents/looprails/planned-next.toml
+# The project is Looprails: Roadmap, https://github.com/orgs/SkyG-Org/projects/15.
+# It has no plain "Planned Next" status: Planned Next (Simple) is the one this
+# looprail takes tickets from. read writes every open issue of this repository
+# with that Status to the run's folder. One triager agent then reads all of
+# them, with the code and docs, and gives each a verdict: ready (the issue
+# holds enough to do the work, it is one pull request's worth, and any LRP it
+# needs exists), needs-scoping (too little detail, or it changes the file
+# format and no LRP covers it) or complex (too big or too wide for one
+# ticket run). moves then sets the Status of each ticket that is not ready,
+# Needs Scoping or Planned Next (Complex), and comments on the issue why. A
+# set of verdicts that breaks a rule goes back to the triager, at most 3 times.
+# A planner reads the ready tickets and puts them in waves so that tickets of
+# one wave touch no file in common, and as few waves as the dependencies
+# allow, and waves checks the plan the same way plan-waves does; a bad plan
+# goes back to the planner at most 3 times. Last, wave-tickets runs the waves,
+# each wave once the one before it is merged and closed. Nothing is run when
+# no ticket is ready. This looprail only moves tickets that are not ready:
+# merged tickets are closed by their pull requests.
+
+[inputs.static]
+status = {
+  type = "string",
+  description = "The project Status to take tickets from.",
+  min_length = 1,
+  default = "Planned Next (Simple)"
+}
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[limits.shell]
+max_parallel = 4
+
+[agents.triager]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5"
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6"
+  },
+]
+
+[agents.planner]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "fable",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+]
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
+
+[[step.read]]
+kind = "shell"
+description = "Reads every open issue of this repository whose project Status is the one given, and writes each one's text for the triager."
+run = ["looprail-dev project read {{ inputs.status }} > $LOOPRAIL_OUTPUTS"]
+
+[step.read.outputs]
+dir = {
+  type = "string",
+  description = "The folder that holds the tickets and, later, the verdicts and the waves, as an absolute path.",
+  min_length = 1
+}
+count = {
+  type = "int",
+  description = "How many tickets were read.",
+  min = 0
+}
+items = {
+  type = "list",
+  description = "The tickets read.",
+  items = {
+    issue = {
+      type = "int"
+    },
+    title = {
+      type = "string"
+    }
+  }
+}
+
+[[step.triage]]
+kind = "agent"
+description = "One agent goes over every ticket and judges whether it has enough detail, is small enough and has the LRP it needs."
+needs = ["read"]
+when = "{{ steps.read.outputs.count != 0 }}"
+agent = {
+  name = "triager"
+}
+brief = "briefs/planned-next-triage.md"
+
+[step.triage.outputs]
+tickets = {
+  type = "int",
+  description = "How many tickets the agent gave a verdict.",
+  min = 1
+}
+
+[[step.verdicts]]
+kind = "shell"
+description = "Checks the verdicts and lists the tickets to move, with the comment that says why, and the tickets that are ready; a bad set goes back to the triager."
+needs = ["triage"]
+run = ["looprail-dev project verdicts > $LOOPRAIL_OUTPUTS"]
+on_fail = "triage"
+max_loops = 3
+
+[step.verdicts.outputs]
+ready_count = {
+  type = "int",
+  description = "How many tickets are ready.",
+  min = 0
+}
+moves = {
+  type = "list",
+  description = "The tickets that are not ready, each with the Status to move it to and the comment that says why.",
+  items = {
+    issue = {
+      type = "int"
+    },
+    status = {
+      type = "enum",
+      values = ["Needs Scoping", "Planned Next (Complex)"]
+    },
+    comment = {
+      type = "string"
+    }
+  }
+}
+
+[[step.move]]
+kind = "shell"
+description = "Moves each ticket that is not ready to Needs Scoping or Planned Next (Complex) and comments on it why."
+needs = ["verdicts"]
+for_each = "{{ steps.verdicts.outputs.moves }}"
+run = ["looprail-dev project move {{ each.issue }} {{ each.status }} {{ each.comment }}"]
+
+[[step.plan]]
+kind = "agent"
+description = "The planner puts the ready tickets in waves, so that tickets of one wave touch no file in common and the work reaches main fast."
+needs = ["verdicts"]
+when = "{{ steps.verdicts.outputs.ready_count != 0 }}"
+agent = {
+  name = "planner"
+}
+brief = "briefs/planned-next-waves.md"
+
+[step.plan.outputs]
+waves = {
+  type = "int",
+  description = "How many waves the plan has.",
+  min = 1
+}
+summary = {
+  type = "string",
+  description = "How the tickets were split into waves and why, with the tickets whose files overlapped.",
+  min_length = 1
+}
+
+[[step.waves]]
+kind = "shell"
+description = "Checks the waves and gives them as the waves string wave-tickets takes; a bad plan goes back to the planner."
+needs = ["plan", "move"]
+run = ["looprail-dev project waves {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
+on_fail = "plan"
+max_loops = 3
+
+[step.waves.outputs]
+items = {
+  type = "list",
+  description = "One item holding the waves and the worktrees folder, or none when no ticket is ready.",
+  items = {
+    waves = {
+      type = "string"
+    },
+    worktrees_root = {
+      type = "string"
+    }
+  }
+}
+
+[[step.run]]
+kind = "looprail"
+description = "Runs wave-tickets on the waves."
+needs = ["waves"]
+for_each = "{{ steps.waves.outputs.items }}"
+looprail = ".agents/looprails/wave-tickets.toml"

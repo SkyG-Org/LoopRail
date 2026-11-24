@@ -7,6 +7,7 @@ def "nu-complete looprail-dev issue area" [] { [engine spec cli web mcp agents i
 def "nu-complete looprail-dev issue type" [] { [bug feature chore follow-up needs-scoping] }
 def "nu-complete looprail-dev issue priority" [] { [Urgent High Medium Low] }
 def "nu-complete looprail-dev issue effort" [] { [High Medium Low] }
+def "nu-complete looprail-dev project status" [] { ["Follow Up" "Needs Scoping" "Ready for Work" "Planned Next (Simple)" "Planned Next (Complex)" Done] }
 
 def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
 
@@ -239,4 +240,29 @@ export extern "looprail-dev release build" [
 export extern "looprail-dev release publish" [
   version: string
   notes: string
+]
+export extern "looprail-dev project" []
+export extern "looprail-dev project set" [
+  number: int
+  status: string@"nu-complete looprail-dev project status"
+]
+export extern "looprail-dev project file" [
+  number: int
+  type: string@"nu-complete looprail-dev issue type"
+]
+export extern "looprail-dev project read" [
+  status?: string@"nu-complete looprail-dev project status"
+  --dir: path
+]
+export extern "looprail-dev project verdicts" [
+  --dir: path
+]
+export extern "looprail-dev project waves" [
+  worktrees_root?: path
+  --dir: path
+]
+export extern "looprail-dev project move" [
+  number: int
+  status: string@"nu-complete looprail-dev project status"
+  comment: string
 ]

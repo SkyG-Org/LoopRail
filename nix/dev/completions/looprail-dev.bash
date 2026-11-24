@@ -1,7 +1,7 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check hook auto-fix lint test gen run demo diff task review worktree merge branch ticket issue pr ci wave parallel scope release"
+    opts="check hook auto-fix lint test gen run demo diff task review worktree merge branch ticket issue project pr ci wave parallel scope release"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
       check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security --staged" ;;
@@ -19,6 +19,7 @@ _looprail_dev() {
       branch) opts="update-main commit push land" ;;
       ticket) opts="read" ;;
       issue) opts="create fields" ;;
+      project) opts="set file read verdicts waves move" ;;
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
       wave) opts="plan done report prepare start next finish" ;;
@@ -56,6 +57,7 @@ _looprail_dev() {
       "scope print" | "scope issues" | "scope filed" | "scope link") opts="--dir" ;;
       "issue create") opts="--area --type --related" ;;
       "issue fields") opts="--priority --effort" ;;
+      "project read" | "project verdicts" | "project waves") opts="--dir" ;;
       "ci check" | "ci run") opts="--interval --timeout" ;;
       "release build") opts="linux darwin amd64 arm64" ;;
     esac
