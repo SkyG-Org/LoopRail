@@ -123,7 +123,7 @@ func (a *NamedAgent) Reusable() bool {
 // Rows are the indexes of the llm rows a session tries, in order: every row,
 // or the one --set @<name> llm=<index> pins.
 func (a *NamedAgent) Rows() []int {
-	if a.Set != nil && a.Set.LLM != nil {
+	if a.Pinned() {
 		return []int{*a.Set.LLM}
 	}
 	out := make([]int, len(a.LLM))
@@ -131,6 +131,12 @@ func (a *NamedAgent) Rows() []int {
 		out[i] = i
 	}
 	return out
+}
+
+// Pinned reports whether --set @<name> llm=<index> pins one row, which a
+// usage limit never switches from.
+func (a *NamedAgent) Pinned() bool {
+	return a.Set != nil && a.Set.LLM != nil
 }
 
 // Row is llm row i with what --set @<name> pins in place of its own.
@@ -194,8 +200,14 @@ func (f *File) RowModel(name string, env map[string]string) string {
 	if a == nil || len(a.Rows()) == 0 {
 		return ""
 	}
-	i := a.Rows()[0]
-	if i < 0 || i >= len(a.LLM) {
+	return f.RowModelAt(name, a.Rows()[0], env)
+}
+
+// RowModelAt says what llm row i of a named agent runs on, as RowModel
+// does for its first row.
+func (f *File) RowModelAt(name string, i int, env map[string]string) string {
+	a := f.NamedAgent(name)
+	if a == nil || i < 0 || i >= len(a.LLM) {
 		return ""
 	}
 	l := a.Row(i)
@@ -280,6 +292,9 @@ type Step struct {
 	ForEach       string               `toml:"for_each"`
 	Run           []string             `toml:"run"`
 	AcceptExit    []Int                `toml:"accept_exit"`
+	Timeout       string               `toml:"timeout"`
+	AutoRetries   *Int                 `toml:"retries"`
+	RetryDelay    string               `toml:"retry_delay"`
 	Agent         *Agent               `toml:"agent"`
 	Env           map[string]string    `toml:"env"`
 	Brief         string               `toml:"brief"`

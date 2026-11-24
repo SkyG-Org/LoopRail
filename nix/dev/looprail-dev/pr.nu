@@ -18,7 +18,7 @@ export def "main pr open" [
 ] {
   let top = root
   if $start and (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
-    ^git -C $top commit --quiet --allow-empty -m $"Start work on #($issue)"
+    ^git -C $top commit --quiet --no-verify --allow-empty -m $"Start work on #($issue)"
   }
   { url: (open-draft-pr $top $title $"Closes #($issue)") } | to json --raw
 }
@@ -44,7 +44,7 @@ export def "main pr merge" [
   print $"Merged ($url)."
   let ref = $"refs/heads/($branch)"
   if (^git -C $top ls-remote --exit-code origin $ref | complete).exit_code == 0 {
-    git-locked -C $top push --quiet origin --delete $ref | ignore
+    git-locked -C $top push --quiet --no-verify origin --delete $ref | ignore
   }
   print $"Deleted ($branch) on origin."
 }

@@ -1030,8 +1030,15 @@
               },
               "override": false,
               "questions": false,
+              "retries": false,
+              "retry_delay": {
+                "const": ""
+              },
               "run": false,
               "state": {
+                "const": ""
+              },
+              "timeout": {
                 "const": ""
               },
               "tool": {
@@ -1147,8 +1154,15 @@
               },
               "override": false,
               "questions": false,
+              "retries": false,
+              "retry_delay": {
+                "const": ""
+              },
               "run": false,
               "state": {
+                "const": ""
+              },
+              "timeout": {
                 "const": ""
               },
               "tool": {
@@ -1275,9 +1289,16 @@
               },
               "outputs": false,
               "override": false,
+              "retries": false,
+              "retry_delay": {
+                "const": ""
+              },
               "run": false,
               "state": {
                 "minLength": 1
+              },
+              "timeout": {
+                "const": ""
               },
               "tool": {
                 "const": ""
@@ -1341,8 +1362,15 @@
               "outputs": false,
               "override": false,
               "questions": false,
+              "retries": false,
+              "retry_delay": {
+                "const": ""
+              },
               "run": false,
               "state": {
+                "const": ""
+              },
+              "timeout": {
                 "const": ""
               },
               "tool": {
@@ -1460,8 +1488,15 @@
               },
               "override": false,
               "questions": false,
+              "retries": false,
+              "retry_delay": {
+                "const": ""
+              },
               "run": false,
               "state": {
+                "const": ""
+              },
+              "timeout": {
                 "const": ""
               },
               "tool": {
@@ -1526,8 +1561,15 @@
               },
               "outputs": false,
               "questions": false,
+              "retries": false,
+              "retry_delay": {
+                "const": ""
+              },
               "run": false,
               "state": {
+                "const": ""
+              },
+              "timeout": {
                 "const": ""
               },
               "tool": {
@@ -1772,6 +1814,24 @@
           "minProperties": 1,
           "type": "object"
         },
+        "retries": {
+          "description": "How many more times a shell, shell-gate or api step runs when an attempt fails, before the step fails: each attempt runs all of `run` again, or sends the request again. From 0 to 100. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. These retries happen inside one run of the step, so they count toward neither `loops`, `max_loops` nor `max_retries`. See [Timeouts and retries](#timeouts-and-retries).",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "retry_delay": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+            }
+          ],
+          "description": "The pause before each retry of a shell, shell-gate or api step: a duration such as `2s` or `1m`, more than zero, the same each time. Unset, a retry starts at once. It needs `retries` of 1 or more.",
+          "type": "string"
+        },
         "run": {
           "description": "Shell commands, each run through `sh -c` in order, with stdin closed. The step stops at the first that fails. Each is a template under the [shell quoting rules](#shell-quoting).",
           "items": {
@@ -1782,6 +1842,18 @@
         },
         "state": {
           "description": "What the decision model judges: a template, rendered as plain text.",
+          "type": "string"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+            }
+          ],
+          "description": "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands' process group gets SIGTERM, then SIGKILL 5 seconds later if any of it is still running. See [Timeouts and retries](#timeouts-and-retries).",
           "type": "string"
         },
         "tool": {

@@ -481,7 +481,7 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 		n = max(n, p.Number+1)
 	}
 	breaking := fmt.Sprintf("---\nlrp: %d\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 1.0.0\n---\n\n## Motivation\n\nBecause.\n", n)
-	guide := fmt.Sprintf("---\nto: 1.0.0\nfrom: 0.3.0\nlrp: %d\n---\n\n## Steps\n\n1. Do it.\n", n)
+	guide := fmt.Sprintf("---\nto: 1.0.0\nfrom: 0.5.0\nlrp: %d\n---\n\n## Steps\n\n1. Do it.\n", n)
 	file := fmt.Sprintf("proposals/%04d-a-break.md", n)
 	files[file] = &fstest.MapFile{Data: []byte(breaking)}
 	set, err := lrp.Load(files)
@@ -527,7 +527,7 @@ func TestEverySinceIsChecked(t *testing.T) {
 		{"no such place", func(m map[string]spec.Since) { m["step.owner"] = spec.Since{Version: "0.1.0", LRP: 1} }, "SinceTable in spec/since.go has step.owner, which is no field or kind"},
 		{"no such LRP", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.0", LRP: 999} }, "the since of step.when names LRP-0999, which does not exist"},
 		{"a bad version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1", LRP: 1} }, `the since of step.when: "0.1" is not MAJOR.MINOR.PATCH`},
-		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.5.0", LRP: 1} }, "spec.Version is " + spec.Version + ", lower than 0.5.0, the since of step.when; raise it"},
+		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.6.0", LRP: 1} }, "spec.Version is " + spec.Version + ", lower than 0.6.0, the since of step.when; raise it"},
 	} {
 		table := maps.Clone(spec.SinceTable)
 		tt.edit(table)

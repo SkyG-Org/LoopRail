@@ -2,7 +2,7 @@ package specdoc
 
 import "slices"
 
-var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples, stateExamples)
+var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples, attemptRuleExamples, stateExamples)
 
 const (
 	exSpec  = "[metadata]\nspec_version = \"0.1.0\"\n"
@@ -110,9 +110,9 @@ var ruleOnlyExamples = []example{
 	{Name: "metadata-required", Rule: "metadata-required", TOML: exShell, Err: "metadata: is required", SchemaRejects: true},
 	{Name: "name-required", Rule: "name-required", TOML: "\n" + exSpec + exShell, Err: "metadata.name: is required", SchemaRejects: true},
 	{Name: "metadata-unknown-key", Rule: "metadata-unknown-key", TOML: exTop + "version = \"1\"\n" + exShell, Err: `metadata.version: "version" is not a metadata key; use spec_version, name or description`, SchemaRejects: true},
-	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.4.0"`, SchemaRejects: true},
-	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.4.0"`, SchemaRejects: true},
-	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"0.5.0\"\n" + exShell, Err: "metadata.spec_version: this file needs spec 0.5.0; this looprail supports up to 0.4.0, so upgrade looprail"},
+	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.5.0"`, SchemaRejects: true},
+	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.5.0"`, SchemaRejects: true},
+	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"0.6.0\"\n" + exShell, Err: "metadata.spec_version: this file needs spec 0.6.0; this looprail supports up to 0.5.0, so upgrade looprail"},
 	{Name: "spec-since", Rule: "spec-since", TOML: exBase + "\n[step.a.outputs]\no = { type = \"string\", description = \"What a wrote.\" }\n\n[outputs.o]\ndescription = \"What a wrote.\"\nfrom = \"{{ steps.a.outputs.o }}\"\n", Err: "outputs: needs spec_version 0.2.0; this file declares 0.1.0"},
 	{Name: "spec-major", Rule: "spec-major", TOML: exNoVer + "spec_version = \"1.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},
@@ -196,4 +196,18 @@ var ruleOnlyExamples = []example{
 	{Name: "mcp-env", Rule: "mcp-env", TOML: exTop + "\n[[step.a]]\nkind = \"mcp\"\ndescription = \"Runs a.\"\nurl = \"http://127.0.0.1:1985/mcp\"\nenv = {\n  A = \"x\"\n}\ntool = \"post\"\n", Err: "step.a.env: env goes with command"},
 	{Name: "mcp-command", Rule: "mcp-command", TOML: exTop + "\n[[step.a]]\nkind = \"mcp\"\ndescription = \"Runs a.\"\ncommand = [\"slack-mcp\", \"\"]\ntool = \"post\"\n", Err: "step.a.command[1]: is empty", SchemaRejects: true},
 	{Name: "env-ref-form", Rule: "env-ref-form", TOML: exTop + "\n[[step.a]]\nkind = \"api\"\ndescription = \"Runs a.\"\nurl = \"https://example.com/{{ env.TOKEN.x }}\"\n", Err: "write a variable as env.<NAME>"},
+}
+
+const exAttempts = "\n[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n" + exShell
+
+// attemptRuleExamples break the rules of timeout, retries and retry_delay.
+var attemptRuleExamples = []example{
+	{Name: "timeout-zero", Rule: "timeout", TOML: exAttempts + "timeout = \"0s\"\n", Err: `step.a.timeout: "0s" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`},
+	{Name: "timeout-unit", Rule: "timeout", TOML: exAttempts + "timeout = \"90\"\n", Err: `step.a.timeout: "90" is not a duration above zero`, SchemaRejects: true},
+	{Name: "retries-range", Rule: "retries-range", TOML: exAttempts + "retries = 101\n", Err: "step.a.retries: 101 is not from 0 to 100", SchemaRejects: true},
+	{Name: "retries-below", Rule: "retries-range", TOML: exAttempts + "retries = -1\n", Err: "step.a.retries: -1 is not from 0 to 100", SchemaRejects: true},
+	{Name: "retry-delay", Rule: "retry-delay", TOML: exAttempts + "retries = 1\nretry_delay = \"soon\"\n", Err: `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`, SchemaRejects: true},
+	{Name: "retry-delay-alone", Rule: "retry-delay-alone", TOML: exAttempts + "retry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before; set retries to 1 or more"},
+	{Name: "retry-delay-no-retries", Rule: "retry-delay-alone", TOML: exAttempts + "retries = 0\nretry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before"},
+	{Name: "timeout-spec-since", Rule: "spec-since", TOML: exBase + "timeout = \"1m\"\n", Err: "step.a.timeout: needs spec_version 0.4.0; this file declares 0.1.0"},
 }

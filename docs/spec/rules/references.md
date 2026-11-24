@@ -60,7 +60,7 @@ run = ["echo {{ inputs.title }}"]
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.passes]
 type = "int"
@@ -75,7 +75,7 @@ This file fails with `outputs.passes.from: {{ state.runs }}: no state is named "
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.passes]
 type = "int"
@@ -103,7 +103,7 @@ run = ["echo {{ steps.a.outputs }}"]
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.5.0"
 name = "x"
 [state.passes]
 type = "int"

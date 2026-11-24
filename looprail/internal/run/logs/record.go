@@ -242,26 +242,38 @@ type AgentResultData struct {
 }
 
 // ShellCallData is the data of a shell command starting: its index in the
-// step.
+// step. Attempt, here and in the other data of a shell or api step's
+// records, is the attempt that made it, from 1, on a step with retries, and
+// 0 on one without.
 type ShellCallData struct {
-	Index int `json:"index"`
+	Index   int `json:"index"`
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // ShellResultData is the data of a shell command ending.
 type ShellResultData struct {
-	Index int `json:"index"`
-	Exit  int `json:"exit"`
+	Index   int `json:"index"`
+	Exit    int `json:"exit"`
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // ShellOutputData is the data of a piece of a failed shell command's
 // output.
 type ShellOutputData struct {
-	Index int `json:"index"`
+	Index   int `json:"index"`
+	Attempt int `json:"attempt,omitempty"`
 }
 
-// APIResultData is the data of an API call ending: its HTTP status.
+// APICallData is the data of an API call starting on a step with retries.
+type APICallData struct {
+	Attempt int `json:"attempt,omitempty"`
+}
+
+// APIResultData is the data of an API call ending: its HTTP status, 0 when
+// no answer came.
 type APIResultData struct {
-	Status int `json:"status"`
+	Status  int `json:"status"`
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // MCPResultData is the data of an MCP tool call ending.

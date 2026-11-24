@@ -1,6 +1,6 @@
 # Repository checks
 
-This page covers the repo's read-only checks, the tests that call outside tools, and the pre-commit setup. The test modes are in [Development](development.md#tests).
+This page covers the repo's read-only checks, the tests that call outside tools, and the Git hooks. The test modes are in [Development](development.md#tests).
 
 Enter `nix develop`, then run:
 
@@ -10,6 +10,7 @@ Enter `nix develop`, then run:
 What runs them:
 
 - The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
+- The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
 - CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a file, which also covers stale generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
@@ -46,7 +47,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `web`         | `TestV2*` and `TestSite*` in `internal/front/render`, `TestRenderV2*`, `TestWebShowsWhereTheRunIs` and `TestStatusWebPageDraws*` in `internal/cli`: the `render` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/v2-globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live V2 page follows a faked run in headless Chromium (its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, response panel, editable fix, Ask Operator view with its ask box and Self-reflect, the live status line on a failure, its trail, Stop and the swap to the response), Setup hides key values, and the default live page displays recorded questions and failures. `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, hooks and completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review findings --json --task`, and the implement loop's `task blocked` and `task broken` gates |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, the hook tiers, the `.githooks` scripts and `--no-verify` on every commit and push it makes, completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review findings --json --task`, and the implement loop's `task blocked` and `task broken` gates |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
@@ -174,30 +175,34 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 - `check all` runs the checks one after another and exits 1 if any failed.
 - [The checks looprail](repo-looprails.md#the-checks-looprail) runs them all at once.
 
-## Pre-commit setup
+## Git hooks
 
-The flake supplies pre-commit, but nothing installs the hooks for you:
+`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree, also one `looprail-dev worktree add` makes, runs the hooks of its own branch. A `core.hooksPath` that already holds another value is left alone, and the shell says so on entry.
+
+| Hook | Runs | On |
+| ---- | ---- | -- |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `vet`, `staticcheck` and `tidy`, each with `--staged` | What is staged |
+| `pre-push` | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected` | The checkout as it is, uncommitted changes included |
+
+- Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
+- A hook runs every check of its tier and the tests, reports each failure, and stops the commit or push when any failed. A failed check reruns once, as [Failure files](#failure-files) says.
+- `.githooks/pre-commit` and `.githooks/pre-push` call `looprail-dev` directly when it is on the PATH, and through `nix develop --command` otherwise, so a hook enters the dev shell at most once. A push that only deletes remote branches runs nothing.
+- Skip a hook once with `git commit --no-verify` or `git push --no-verify`.
+- Every commit, merge and push `looprail-dev` makes itself passes `--no-verify`. A looprail runs every check and the tests as steps before it commits, and a hook that failed inside a shell step would leave a person with no agent to fix it.
+
+To run a hook's checks yourself:
 
 ```sh
-nix develop
-pre-commit validate-config
-pre-commit install
-```
-
-First look at your existing hooks and `git config --get core.hooksPath`. Do not overwrite another hook manager or change that setting blindly.
-
-Every check is a local hook in `.pre-commit-config.yaml` that runs `looprail-dev check <name> --staged`. So a commit checks what is staged, additions and deletions included, not your working directory. To run one yourself:
-
-```sh
+looprail-dev hook pre-commit
 looprail-dev check tidy --staged
-pre-commit run
 ```
 
 **The staged export.**
 
-- Each check exports the staged files with `git checkout-index` to a fresh temporary directory. Untracked files and unstaged edits cannot make it pass.
+- Each check exports the staged files with `git checkout-index` to an emptied folder, `looprail-staged/<checkout hash>/<check>` in `$XDG_CACHE_HOME` or `~/.cache`. Untracked files and unstaged edits cannot make it pass.
+- The folder is the same on every run, because `go vet` and `staticcheck` cache their results by path. Two staged runs of one check in one checkout at once share it.
 - The export changes nothing in your checkout and is removed afterwards.
-- Even `pre-commit run --all-files` uses the staged files. To test work in progress, run `looprail-dev check all`.
+- To test work in progress, run `looprail-dev check all`.
 - Stage new check tooling before you try its staged form. Do not change what is staged while a hook runs.
 - Ignored local caches and config are missing from the export, so checks must not need them.
 - Git submodules are not exported.
@@ -205,7 +210,7 @@ pre-commit run
 **The Nix build.**
 
 - **When.** `nix-build` runs when `flake.nix`, `flake.lock`, anything under `nix/`, or `looprail/go.mod` and `go.sum` change, deletions included.
-- **Compared to.** Hooks compare what is staged to HEAD. Standalone checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
+- **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses untracked Nix or Go build inputs, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.
 - **To build regardless,** run `nix build .#looprail`.
@@ -216,4 +221,4 @@ pre-commit run
 
 - The first run may fetch a lot. It can be slow, or fail without network or cache access.
 - A successful build proves the current platform only.
-- Hooks are local and opt-in, and can be bypassed. They are not a server-side merge check or a security boundary.
+- Hooks are local and can be skipped. They are not a server-side merge check or a security boundary.
