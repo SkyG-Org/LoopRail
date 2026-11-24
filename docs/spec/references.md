@@ -18,6 +18,7 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 | `{{ steps.<name>.status }}` | One of `pending`, `running`, `passed`, `failed` or `skipped`. |
 | `{{ steps.<name>.loops }}` | How many times the step has run, from 1. |
 | `{{ steps.<name>.accepted }}` | Whether a gate passed. |
+| `{{ state.<name> }}` | A value of the run's state, as the step saw it when it started. It always has a value. See [State](state.md). |
 | `{{ each }}` and `{{ each.<field> }}` | The item of a for_each step, and one of its fields. |
 | `{{ env.<NAME> }}` | A variable of the environment looprail runs in, only in the request fields of an api or mcp step, and hidden from all the step writes. See [Secrets](kinds/api.md#secrets). |
 

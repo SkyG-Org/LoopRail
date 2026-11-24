@@ -89,6 +89,8 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"Questions":        spec.QuestionTypes,
 		"OutputsEnv":       kinds.OutputsEnv,
 		"CurrentRunDirEnv": kinds.CurrentRunDirEnv,
+		"StateEnv":         kinds.StateEnv,
+		"StateUpdatesEnv":  kinds.StateUpdatesEnv,
 		"Common":           r.commonFields(),
 		"Denied":           spec.KindDenies[spec.KindLooprail],
 		"SpecVersion":      spec.Version,

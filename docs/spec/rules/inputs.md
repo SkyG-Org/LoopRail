@@ -4,7 +4,21 @@
 
 Derived inputs, and the defaults of static ones. Every rule is in the [index of load rules](README.md).
 
-<a id="default"></a>**`default`**: An input's `default` is of the wrong type, or outside its bounds or its `values`. The example [`bad-default`](../inputs.md#example-bad-default) fails with `inputs.static.slug.default: "too long" is 8 characters, above max_length 4`.
+<a id="default"></a>**`default`**: An input's `default` is of the wrong type, or outside its bounds or its `values`. The example [`bad-default`](../inputs.md#example-bad-default) fails with `inputs.static.slug.default: "too long" is 8 characters, above max_length 4`. This file fails with `state.passes.default: 1.5 is not a whole number`:
+
+```toml
+[metadata]
+spec_version = "0.5.0"
+name = "x"
+[state.passes]
+type = "int"
+description = "How many times the check ran."
+default = 1.5
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["true"]
+```
 
 <a id="derived-ref"></a>**`derived-ref`**: A derived input references anything but a static input. The example [`derived-from-step`](../inputs.md#example-derived-from-step) fails with `inputs.derived.when: {{ steps.a.status }}: a derived input may only reference a static input`.
 

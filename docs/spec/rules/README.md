@@ -73,7 +73,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`command-empty-arg`](steps.md#command-empty-arg) | [steps](steps.md) | An entry of an agent's or an llm row's `command` is empty. | yes |
 | [`command-required`](steps.md#command-required) | [steps](steps.md) | An inline agent's or an llm row's `command` is an empty list. | yes |
 | [`criteria-not-choice`](steps.md#criteria-not-choice) | [steps](steps.md) | A question that is not a `choice` sets `criteria`. | yes |
-| [`description-required`](steps.md#description-required) | [steps](steps.md) | A static input, a step, a declared output or an entry of `[outputs]` has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
+| [`description-required`](steps.md#description-required) | [steps](steps.md) | A static input, a step, a declared output, an entry of `[outputs]` or an entry of `[state]` has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
 | [`env-name`](steps.md#env-name) | [steps](steps.md) | A name in a step's `env` is not letters, digits and `_`, or starts with a digit. | yes |
 | [`env-nul`](steps.md#env-nul) | [steps](steps.md) | A value in a step's `env` holds a NUL character. | yes |
 | [`env-reserved`](steps.md#env-reserved) | [steps](steps.md) | A step's `env` sets a variable looprail uses itself. | yes |
@@ -145,10 +145,12 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`env-ref-form`](references.md#env-ref-form) | [references](references.md) | An env reference is not `env.<NAME>`, with a variable's name. | no |
 | [`env-ref-place`](references.md#env-ref-place) | [references](references.md) | An `env` reference sits anywhere but the `url`, `headers`, `body`, `command` or `arguments` of an api or mcp step. | no |
 | [`input-ref-form`](references.md#input-ref-form) | [references](references.md) | An input reference is not `inputs.<name>`. | no |
-| [`namespace`](references.md#namespace) | [references](references.md) | A reference starts with something other than `inputs`, `steps`, `each` or `env`. | no |
+| [`namespace`](references.md#namespace) | [references](references.md) | A reference starts with something other than `inputs`, `steps`, `state`, `each` or `env`. | no |
 | [`no-such-input`](references.md#no-such-input) | [references](references.md) | A reference names an input the file does not declare. | no |
 | [`no-such-output`](references.md#no-such-output) | [references](references.md) | A reference names an output the step does not have. | no |
+| [`no-such-state`](references.md#no-such-state) | [references](references.md) | A reference names a state entry the file's `[state]` does not declare. | no |
 | [`output-ref-form`](references.md#output-ref-form) | [references](references.md) | A reference to a step's outputs does not name exactly one output. | no |
+| [`state-ref-form`](references.md#state-ref-form) | [references](references.md) | A state reference is not `state.<name>`: `state` on its own, or a reference past the entry. | no |
 | [`step-field`](references.md#step-field) | [references](references.md) | A reference names a step field other than `outputs`, `status`, `loops` or `accepted`. | no |
 | [`step-field-parts`](references.md#step-field-parts) | [references](references.md) | A reference goes past a step's `status`, `loops` or `accepted`. | no |
 | [`step-ref-form`](references.md#step-ref-form) | [references](references.md) | A step reference names only the step. | no |
@@ -177,7 +179,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`decision-models-redefine`](looprail-steps.md#decision-models-redefine) | [looprail steps](looprail-steps.md) | A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows. | no |
 | [`looprail-invalid`](looprail-steps.md#looprail-invalid) | [looprail steps](looprail-steps.md) | The looprail a looprail step names does not load. | no |
 | [`looprail-nested`](looprail-steps.md#looprail-nested) | [looprail steps](looprail-steps.md) | A looprail step of the looprail a looprail step names fails. | no |
-| [`looprail-output-from`](looprail-steps.md#looprail-output-from) | [looprail steps](looprail-steps.md) | An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs. | no |
+| [`looprail-output-from`](looprail-steps.md#looprail-output-from) | [looprail steps](looprail-steps.md) | An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs or to the state. | no |
 | [`looprail-override-no-agent`](looprail-steps.md#looprail-override-no-agent) | [looprail steps](looprail-steps.md) | A looprail step has overrides, but its looprail has no agent or agent-gate step. | no |
 | [`looprail-path`](looprail-steps.md#looprail-path) | [looprail steps](looprail-steps.md) | A looprail step's looprail path cannot be made absolute. | not known: no example |
 | [`looprail-self`](looprail-steps.md#looprail-self) | [looprail steps](looprail-steps.md) | A looprail step runs the file it is in, directly or through other looprails. | no |
@@ -193,6 +195,8 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`operator-agent-required`](operator.md#operator-agent-required) | [the operator](operator.md) | `[operator]` has no `agent`. | yes |
 | [`operator-budget-low`](operator.md#operator-budget-low) | [the operator](operator.md) | A field of `[operator.budget]` is below 1. | yes |
 | [`operator-stuck-after`](operator.md#operator-stuck-after) | [the operator](operator.md) | The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. | no |
+| [`state-enum-default`](state.md#state-enum-default) | [run state](state.md) | An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from. | no |
+| [`state-name-taken`](state.md#state-name-taken) | [run state](state.md) | A `[state]` entry is named like an input or a step. | no |
 
 ## The base file
 
