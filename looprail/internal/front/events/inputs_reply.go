@@ -3,6 +3,7 @@ package events
 // InputsReply is the inputs reply: values for the inputs an inputs event
 // asked for.
 type InputsReply struct {
+	ReplyMeta
 	Inputs map[string]any `json:"inputs"`
 }
 

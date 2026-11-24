@@ -110,6 +110,12 @@ func (f *Folder) TurnDir(n int) string {
 	return filepath.Join(f.root, turnsDir, strconv.Itoa(n))
 }
 
+// TurnRel is turns/<n>/ relative to the run folder, slash-separated, as
+// operator/turns/3.
+func TurnRel(n int) string {
+	return Dir + "/" + turnsDir + "/" + strconv.Itoa(n)
+}
+
 func (f *Folder) mkdir(rel string) (string, error) {
 	p, err := f.Path(rel)
 	if err != nil {
