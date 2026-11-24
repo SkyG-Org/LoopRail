@@ -167,7 +167,15 @@ func archive(dir string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	for _, name := range []string{StateFile, logsDir, stepsDir, CheckpointFile, OperatorDir} {
+	events, err := filepath.Glob(filepath.Join(dir, "events*.jsonl"))
+	if err != nil {
+		return err
+	}
+	names := []string{StateFile, logsDir, stepsDir, CheckpointFile, OperatorDir, RepliesFile}
+	for _, path := range events {
+		names = append(names, filepath.Base(path))
+	}
+	for _, name := range names {
 		if err := os.Rename(filepath.Join(dir, name), filepath.Join(dest, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

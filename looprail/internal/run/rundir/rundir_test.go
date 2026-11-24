@@ -153,6 +153,45 @@ func TestOpenKeepsThePreviousRecord(t *testing.T) {
 	}
 }
 
+func TestFreshKeepsTheStreams(t *testing.T) {
+	dir := t.TempDir()
+	first := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
+	rec, err := Open(dir, State{Looprail: "w", Started: first}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.maxLines = 1
+	for _, ev := range []string{`{"event":"run"}`, `{"event":"done"}`} {
+		if err := w.Write([]byte(ev)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.Close()
+	if err := AppendReply(dir, "test", []byte(`{"control":"kill"}`)); err != nil {
+		t.Fatal(err)
+	}
+	rec.Finish(0, EndPassed)
+
+	rec, err = Open(dir, State{Looprail: "w", Started: first.Add(time.Hour)}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Finish(0, EndPassed)
+	prev := filepath.Join(dir, "previous", "20261107T100000Z")
+	for _, name := range []string{EventsFile, "events-0002.jsonl", RepliesFile} {
+		if _, err := os.Stat(filepath.Join(prev, name)); err != nil {
+			t.Errorf("%s is not under previous/: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			t.Errorf("the new run sees the old %s", name)
+		}
+	}
+}
+
 func TestQuestionsAndAnswersAreRecords(t *testing.T) {
 	dir := t.TempDir()
 	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)

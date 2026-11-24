@@ -1,0 +1,313 @@
+package rundir
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+// holdRunLock holds RunLock in dir as a runner does, until release.
+func holdRunLock(t *testing.T, dir string) (release func()) {
+	t.Helper()
+	lock, err := Hold(dir, RunLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recordPID(lock); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lock.Close() })
+	return func() { lock.Close() }
+}
+
+type readResult struct {
+	lines []string
+	err   error
+}
+
+// readAllEvents reads the events of dir until the reader ends by itself,
+// polling when poll is set, as where there is no inotify.
+func readAllEvents(ctx context.Context, dir string, poll bool) <-chan readResult {
+	out := make(chan readResult, 1)
+	r := ReadEvents(dir, func() bool { return Owned(dir) })
+	if poll {
+		r.wake.close()
+		r.wake = pollWaker()
+	}
+	go func() {
+		defer r.Close()
+		var res readResult
+		for {
+			line, err := r.Next(ctx)
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					res.err = err
+				}
+				out <- res
+				return
+			}
+			res.lines = append(res.lines, string(line))
+		}
+	}()
+	return out
+}
+
+func event(i int) string { return fmt.Sprintf(`{"n":%d}`, i) }
+
+func writeEvents(t *testing.T, w *EventsWriter, from, to int) []string {
+	t.Helper()
+	var want []string
+	for i := from; i < to; i++ {
+		if err := w.Write([]byte(event(i))); err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, event(i))
+	}
+	return want
+}
+
+func TestEventReadersSeeTheSameLinesAcrossFiles(t *testing.T) {
+	t.Run("inotify", func(t *testing.T) { testEventReaders(t, false) })
+	t.Run("poll", func(t *testing.T) { testEventReaders(t, true) })
+}
+
+func testEventReaders(t *testing.T, poll bool) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	release := holdRunLock(t, dir)
+
+	before := readAllEvents(ctx, dir, poll)
+	w, err := OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.maxLines = 7
+	want := writeEvents(t, w, 0, 10)
+	during := readAllEvents(ctx, dir, poll)
+	want = append(want, writeEvents(t, w, 10, 20)...)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w, err = OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.n != 3 || w.lines != 6 {
+		t.Errorf("the continued writer is at file %d with %d lines, want 3 with 6", w.n, w.lines)
+	}
+	w.maxLines = 7
+	want = append(want, writeEvents(t, w, 20, 30)...)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	after := readAllEvents(ctx, dir, poll)
+
+	for name, ch := range map[string]<-chan readResult{"before": before, "during": during, "after": after} {
+		res := <-ch
+		if res.err != nil {
+			t.Errorf("the reader started %s the writes: %v", name, res.err)
+		}
+		if !slices.Equal(res.lines, want) {
+			t.Errorf("the reader started %s the writes read %v, want %v", name, res.lines, want)
+		}
+	}
+	for n, lines := range []int{7, 7, 7, 7, 2} {
+		b, err := os.ReadFile(filepath.Join(dir, eventsName(n+1)))
+		if err != nil || bytes.Count(b, []byte{'\n'}) != lines {
+			t.Errorf("%s holds %q %v, want %d lines", eventsName(n+1), b, err, lines)
+		}
+	}
+	if exists(filepath.Join(dir, eventsName(6))) {
+		t.Errorf("%s was opened with nothing to write", eventsName(6))
+	}
+}
+
+func TestEventsWriterClosesAFileAtItsSize(t *testing.T) {
+	dir := t.TempDir()
+	w, err := OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.maxBytes = 20
+	writeEvents(t, w, 0, 5)
+	if err := w.Write([]byte("{\"a\":\n1}")); err == nil {
+		t.Error("an event over two lines was written")
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for n, want := range []string{"{\"n\":0}\n{\"n\":1}\n", "{\"n\":2}\n{\"n\":3}\n", "{\"n\":4}\n"} {
+		if b, err := os.ReadFile(filepath.Join(dir, eventsName(n+1))); err != nil || string(b) != want {
+			t.Errorf("%s holds %q %v, want %q", eventsName(n+1), b, err, want)
+		}
+	}
+}
+
+func TestEventsReaderNeverReturnsHalfALine(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	release := holdRunLock(t, dir)
+	path := filepath.Join(dir, EventsFile)
+	appendRaw := func(s string) {
+		t.Helper()
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendRaw(event(0) + "\n" + `{"n":`)
+
+	r := ReadEvents(dir, func() bool { return Owned(dir) })
+	defer r.Close()
+	if line, err := r.Next(ctx); err != nil || string(line) != event(0) {
+		t.Fatalf("first line %q %v", line, err)
+	}
+	appendRaw("1}\n")
+	if line, err := r.Next(ctx); err != nil || string(line) != event(1) {
+		t.Fatalf("the line written in two parts read as %q %v", line, err)
+	}
+	appendRaw(`{"n":2`)
+	release()
+	if line, err := r.Next(ctx); !errors.Is(err, io.EOF) {
+		t.Fatalf("with the runner gone and a half line left the reader gave %q %v, want the end", line, err)
+	}
+
+	w, err := OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeEvents(t, w, 3, 4)
+	w.Close()
+	res := <-readAllEvents(ctx, dir, false)
+	if want := []string{event(0), event(1), event(3)}; res.err != nil || !slices.Equal(res.lines, want) {
+		t.Errorf("after the run continued the events read %v %v, want %v", res.lines, res.err, want)
+	}
+}
+
+func TestAppendedRepliesNeverInterleave(t *testing.T) {
+	dir := t.TempDir()
+	holdRunLock(t, dir)
+	var cmds []*exec.Cmd
+	for range 2 {
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), appendRepliesEnv+"="+dir)
+		cmd.Stderr = os.Stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	next := map[int]int{}
+	for _, cmd := range cmds {
+		if err := cmd.Wait(); err != nil {
+			t.Fatalf("an appender failed: %v", err)
+		}
+		next[cmd.Process.Pid] = 0
+	}
+	b, err := os.ReadFile(filepath.Join(dir, RepliesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range bytes.Split(bytes.TrimSuffix(b, []byte{'\n'}), []byte{'\n'}) {
+		var r struct {
+			N    int  `json:"n"`
+			From From `json:"from"`
+		}
+		if err := json.Unmarshal(line, &r); err != nil {
+			t.Fatalf("line %d is not one reply: %v", i+1, err)
+		}
+		want, ok := next[r.From.PID]
+		if !ok || r.From.Mode != "test" || r.N != want {
+			t.Fatalf("line %d is reply %d from %+v, want reply %d of an appender", i+1, r.N, r.From, want)
+		}
+		next[r.From.PID]++
+	}
+	for pid, n := range next {
+		if n != appendedReplies {
+			t.Errorf("process %d appended %d replies, want %d", pid, n, appendedReplies)
+		}
+	}
+}
+
+func TestAppendReplyNeedsARunner(t *testing.T) {
+	dir := t.TempDir()
+	if err := AppendReply(dir, "test", []byte(`{"answer":"1-1"}`)); err == nil {
+		t.Error("a reply was appended with no runner")
+	}
+	if exists(filepath.Join(dir, RepliesFile)) {
+		t.Errorf("%s was written with no runner", RepliesFile)
+	}
+	holdRunLock(t, dir)
+	for _, bad := range []string{`[]`, `null`, `{"a":1} {"b":2}`, `{"from":{}}`} {
+		if err := AppendReply(dir, "test", []byte(bad)); err == nil {
+			t.Errorf("the reply %s was appended", bad)
+		}
+	}
+	if err := AppendReply(dir, "web", []byte("{\n}")); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, RepliesFile))
+	if want := fmt.Sprintf("{\"from\":{\"pid\":%d,\"mode\":\"web\"}}\n", os.Getpid()); string(b) != want {
+		t.Errorf("the reply was written as %q, want %q", b, want)
+	}
+}
+
+func TestRepliesFollowerSkipsWhatWasThere(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	holdRunLock(t, dir)
+	reply := func(s string) {
+		t.Helper()
+		if err := AppendReply(dir, "test", []byte(s)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	from := fmt.Sprintf(`,"from":{"pid":%d,"mode":"test"}}`, os.Getpid())
+
+	fresh, err := FollowReplies(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	reply(`{"id":"a"}`)
+	reply(`{"id":"b"}`)
+	if line, err := fresh.Next(ctx); err != nil || string(line) != `{"id":"a"`+from {
+		t.Errorf("a follower started before the file read %q %v", line, err)
+	}
+
+	f, err := FollowReplies(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	reply(`{"id":"c"}`)
+	if line, err := f.Next(ctx); err != nil || string(line) != `{"id":"c"`+from {
+		t.Errorf("the follower gave %q %v, want reply c, the first after it started", line, err)
+	}
+	done, stop := context.WithCancel(ctx)
+	stop()
+	if line, err := f.Next(done); !errors.Is(err, context.Canceled) {
+		t.Errorf("the follower gave %q %v once every reply was taken", line, err)
+	}
+	reply(`{"id":"d"}`)
+	if line, err := f.Next(ctx); err != nil || string(line) != `{"id":"d"`+from {
+		t.Errorf("the follower gave %q %v, want reply d", line, err)
+	}
+}
