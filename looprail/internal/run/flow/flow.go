@@ -177,6 +177,8 @@ type Report struct {
 	// End is how the run ended, as its record says, one of the rundir End
 	// values. It is empty when the run never got to its steps.
 	End string
+	// State is the run's state as it ended, nil for a file with no [state].
+	State map[string]any
 }
 
 // End is how a run that returned code ended: interrupted when its server
@@ -207,10 +209,23 @@ func (t *tracker) answered(a engine.Answer) {
 	}
 }
 
-// last keeps the steps of the latest change.
+// last keeps the steps of the latest change, and the latest state.
 type last struct {
 	mu    sync.Mutex
 	steps []engine.StepState
+	state map[string]any
+}
+
+func (l *last) StateChanged(st map[string]any) {
+	l.mu.Lock()
+	l.state = st
+	l.mu.Unlock()
+}
+
+func (l *last) getState() map[string]any {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.state
 }
 
 func (l *last) Changed(_ engine.Event, steps []engine.StepState) {
@@ -381,7 +396,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
 	if rp := cfg.Report; rp != nil {
-		rp.Ran, rp.Continued, rp.Steps, rp.End = true, resume != nil, ended.get(), end
+		rp.Ran, rp.Continued, rp.Steps, rp.End, rp.State = true, resume != nil, ended.get(), end, ended.getState()
 		if resume != nil {
 			rp.Before = map[string]int{}
 			for name, c := range resume.Checkpoint.Steps {
@@ -494,6 +509,14 @@ type observers []engine.Observer
 func (o observers) Changed(ev engine.Event, steps []engine.StepState) {
 	for _, obs := range o {
 		obs.Changed(ev, steps)
+	}
+}
+
+func (o observers) StateChanged(st map[string]any) {
+	for _, obs := range o {
+		if so, ok := obs.(engine.StateObserver); ok {
+			so.StateChanged(st)
+		}
 	}
 }
 

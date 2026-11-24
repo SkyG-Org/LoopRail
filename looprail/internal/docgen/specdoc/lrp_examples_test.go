@@ -132,6 +132,50 @@ func TestLRP0025ExamplesLoad(t *testing.T) {
 	}
 }
 
+// LRP-0029's two files load as written, and fail at load as its text says.
+func TestLRP0029ExamplesLoad(t *testing.T) {
+	files := lrpFiles(t, 29)
+	if len(files) != 2 {
+		t.Fatalf("LRP-0029 has %d TOML examples, want check-fix.toml and release.toml", len(files))
+	}
+	checkFix, release := files[0], files[1]
+	brief := map[string]string{"fix.md": "Fix the open errors.\n"}
+	withChild := map[string]string{"check-fix.toml": checkFix, "fix.md": "Fix the open errors.\n"}
+	swap := func(text, from, to string) string {
+		t.Helper()
+		if !strings.Contains(text, from) {
+			t.Fatalf("the example has no %q", from)
+		}
+		return strings.Replace(text, from, to, 1)
+	}
+	got, err := checkExamples([]example{
+		{Name: "check-fix", TOML: "\n" + checkFix, Files: brief},
+		{Name: "release", TOML: "\n" + release, Files: withChild},
+		{
+			Name: "no description", TOML: "\n" + swap(checkFix, "description = \"The check failures not yet fixed.\"\n", ""), Files: brief,
+			Rule: "description-required", Err: "state.errors.description: is required",
+		},
+		{
+			Name: "no such state", TOML: "\n" + swap(checkFix, "{{ state.passes }}", "{{ state.nope }}"), Files: brief,
+			Rule: "no-such-state", Err: `{{ state.nope }}: no state is named "nope"`,
+		},
+		{
+			Name: "enum with no default", TOML: "\n" + checkFix + "\n[state.mode]\ntype = \"enum\"\ndescription = \"How hard to check.\"\nvalues = [\"fast\", \"full\"]\n", Files: brief,
+			Rule: "state-enum-default", Err: "state.mode.default: is required",
+		},
+		{
+			Name: "env sets the state", TOML: "\n" + swap(checkFix, "brief = \"fix.md\"\n", "brief = \"fix.md\"\nenv = { LOOPRAIL_STATE_UPDATES = \"x\" }\n"), Files: brief,
+			Rule: "env-reserved", Err: "LOOPRAIL_STATE_UPDATES is reserved",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 4 {
+		t.Errorf("failures %v, want the four invalid examples", got)
+	}
+}
+
 // LRP-0026's examples load under a [metadata] of 0.4.0, with the steps they
 // name added, and each bad step fails as its comment says.
 func TestLRP0026ExamplesLoad(t *testing.T) {

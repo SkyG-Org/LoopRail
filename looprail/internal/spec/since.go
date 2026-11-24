@@ -66,6 +66,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	},
 }, "0.4.0": {
 	26: {"step.timeout", "step.retries", "step.retry_delay"},
+}, "0.5.0": {
+	29: {"state", "state-value.type", "state-value.description", "state-value.default"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -107,11 +109,12 @@ var placeTables = map[string]string{
 	"override.agent":        "agent",
 	"operator.agent":        "agent",
 	"operator.budget":       "operator-budget",
+	"state":                 "state-value",
 }
 
 // placeBases are the tables that share the fields of a base table, except
 // those SinceTable keys under the table itself.
-var placeBases = map[string]string{"input": "decl", "output": "decl", "item": "decl"}
+var placeBases = map[string]string{"input": "decl", "output": "decl", "item": "decl", "state-value": "decl"}
 
 func placeIn(table, key string) string {
 	place := key

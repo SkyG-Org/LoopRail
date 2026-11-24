@@ -17,7 +17,7 @@ Written as `[outputs.<name>]`. A value the looprail hands back to the looprail s
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `description` | string | yes | [0.2.0](proposals/0024.md) | One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank. |
-| `from` | string | yes | [0.2.0](proposals/0024.md) | The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed. |
+| `from` | string | yes | [0.2.0](proposals/0024.md) | The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed; one from the state always has the value the run ended with. |
 
 <a id="example-looprail-outputs"></a>**build.toml hands back what it built, and the caller reads it as an output of its looprail step.** (`looprail-outputs`) Loads.
 
@@ -152,7 +152,7 @@ from = "{{ steps.compile.status }}"
 ```
 
 ```
-outputs.passed.from: must be one reference to a step's outputs, such as {{ steps.build.outputs.path }}
+outputs.passed.from: must be one reference to a step's outputs or to the state, such as {{ steps.build.outputs.path }} or {{ state.errors }}
 ```
 
 The load rule of `from` is in [Rules for looprail steps](rules/looprail-steps.md).

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -33,8 +34,9 @@ const (
 
 // quietCommands start no sender and record nothing. Claude Code runs hook
 // and statusline every few seconds, telemetry show must not change the
-// queue it prints, and the operator's tool server writes nothing but MCP.
-var quietCommands = []string{"hook", "statusline", "telemetry", operator.ToolsCommand}
+// queue it prints, and the operator's and an agent step's state tool
+// servers write nothing but MCP.
+var quietCommands = []string{"hook", "statusline", "telemetry", operator.ToolsCommand, kinds.StateToolsCommand}
 
 // quiet says whether the command a flag set or argument names is one of
 // quietCommands.
@@ -119,6 +121,8 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return telemetryCmd(args[1:], stdout, stderr)
 	case operator.ToolsCommand:
 		return operatorToolsCmd(ctx, args[1:], stdin, stdout, stderr)
+	case kinds.StateToolsCommand:
+		return stateToolsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "version":
 		fmt.Fprintf(stdout, "%s (spec %s)\n", version, spec.Version)
 		return 0

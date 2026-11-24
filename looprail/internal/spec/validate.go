@@ -35,6 +35,7 @@ func validate(f *File) Errors {
 	}
 	v.inputs()
 	v.names()
+	v.state()
 	v.namedAgents()
 	v.decisionModels()
 	v.operator()
