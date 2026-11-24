@@ -495,3 +495,28 @@ func TestSearchFindsNestedRecordsAgainAroundTheirID(t *testing.T) {
 		t.Errorf("around the middle deep record %v, want %v", texts(p.Records), texts(deep))
 	}
 }
+
+func TestOnlySessionReadsOneSessionOfAProducer(t *testing.T) {
+	dir := t.TempDir()
+	for _, text := range []string{"first session", "second session"} {
+		l, err := Open(dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := l.Step("code", 1, nil, nil)
+		w.Write(Entry{Source: SourceAgent, Kind: KindMessage, Text: text})
+		w.Close()
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for session, want := range map[int][]string{1: {"first session"}, 2: {"second session"}} {
+		recs, err := Tail(dir, 10, OnlySession(session), OnlyProducer("code~1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := texts(recs); !slices.Equal(got, want) {
+			t.Errorf("session %d holds %q, want %q", session, got, want)
+		}
+	}
+}
