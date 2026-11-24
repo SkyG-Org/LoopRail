@@ -155,7 +155,7 @@ step.c.looprail: child.toml is not valid:
 step: the file has no steps
 ```
 
-<a id="looprail-output-from"></a>**`looprail-output-from`**: An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs. The example [`looprail-output-from`](../looprail-outputs.md#example-looprail-output-from) fails with `outputs.passed.from: must be one reference to a step's outputs, such as {{ steps.build.outputs.path }}`.
+<a id="looprail-output-from"></a>**`looprail-output-from`**: An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs or to the state. The example [`looprail-output-from`](../looprail-outputs.md#example-looprail-output-from) fails with `outputs.passed.from: must be one reference to a step's outputs or to the state, such as {{ steps.build.outputs.path }} or {{ state.errors }}`.
 
 <a id="looprail-override-no-agent"></a>**`looprail-override-no-agent`**: A looprail step has overrides, but its looprail has no agent or agent-gate step. Adding this to the end of the [base file](README.md#base-file), with the files below, fails with `step.c.override: child.toml has no agent or agent-gate step for an override to replace`:
 

@@ -4,6 +4,10 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 0.4.0
+
+- [LRP-0029: Run state](proposals/0029.md), feature.
+
 ## Version 0.3.0
 
 - [LRP-0025: The operator](proposals/0025.md), feature.

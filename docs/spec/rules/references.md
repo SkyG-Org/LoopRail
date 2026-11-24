@@ -30,7 +30,7 @@ description = "Runs a."
 run = ["echo {{ inputs }}"]
 ```
 
-<a id="namespace"></a>**`namespace`**: A reference starts with something other than `inputs`, `steps`, `each` or `env`. This file fails with `step.a.run[0]: {{ vars.HOME }}: "vars" is not a namespace; use inputs, steps, each or env`:
+<a id="namespace"></a>**`namespace`**: A reference starts with something other than `inputs`, `steps`, `state`, `each` or `env`. This file fails with `step.a.run[0]: {{ vars.HOME }}: "vars" is not a namespace; use inputs, steps, state, each or env`:
 
 ```toml
 [metadata]
@@ -56,6 +56,39 @@ run = ["echo {{ inputs.title }}"]
 
 <a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have. The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`. The example [`looprail-output-missing`](../looprail-outputs.md#example-looprail-output-missing) fails with `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`. The example [`looprail-output-unknown`](../looprail-outputs.md#example-looprail-output-unknown) fails with `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`.
 
+<a id="no-such-state"></a>**`no-such-state`**: A reference names a state entry the file's `[state]` does not declare. This file fails with `step.check.run[0]: {{ state.nope }}: no state is named "nope"`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[state.passes]
+type = "int"
+description = "How many times the check ran."
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["echo {{ state.nope }}"]
+```
+
+This file fails with `outputs.passes.from: {{ state.runs }}: no state is named "runs"`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[state.passes]
+type = "int"
+description = "How many times the check ran."
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["true"]
+[outputs.passes]
+description = "How many times the check ran."
+from = "{{ state.runs }}"
+```
+
 <a id="output-ref-form"></a>**`output-ref-form`**: A reference to a step's outputs does not name exactly one output. Adding this to the end of the [base file](README.md#base-file) fails with `step.b.run[0]: {{ steps.a.outputs }}: name one output: steps.a.outputs.<output>`:
 
 ```toml
@@ -64,6 +97,21 @@ kind = "shell"
 description = "Runs b."
 needs = ["a"]
 run = ["echo {{ steps.a.outputs }}"]
+```
+
+<a id="state-ref-form"></a>**`state-ref-form`**: A state reference is not `state.<name>`: `state` on its own, or a reference past the entry. This file fails with `step.check.run[0]: {{ state }}: write a value of the state as state.<name>`:
+
+```toml
+[metadata]
+spec_version = "0.4.0"
+name = "x"
+[state.passes]
+type = "int"
+description = "How many times the check ran."
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["echo {{ state }}"]
 ```
 
 <a id="step-field"></a>**`step-field`**: A reference names a step field other than `outputs`, `status`, `loops` or `accepted`. Adding this to the end of the [base file](README.md#base-file) fails with `step.b.run[0]: {{ steps.a.exit }}: "exit" is not a step field; use outputs, status, loops or accepted`:

@@ -29,6 +29,15 @@ const OutputsEnv = "LOOPRAIL_OUTPUTS"
 // CurrentRunDirEnv names the run folder.
 const CurrentRunDirEnv = "LOOPRAIL_CURRENT_RUN_DIR"
 
+// StateEnv names the file holding the run's state as one JSON object, and
+// StateUpdatesEnv the file a shell step's commands write their changes of
+// it to, as KEY=value and KEY+=value lines. A file with no [state] gets
+// both, empty. A shell-gate gets no StateUpdatesEnv.
+const (
+	StateEnv        = "LOOPRAIL_STATE"
+	StateUpdatesEnv = "LOOPRAIL_STATE_UPDATES"
+)
+
 const killWait = 5 * time.Second
 
 // Shell runs shell and shell-gate steps: each command in order through
@@ -48,7 +57,14 @@ func (Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	if err != nil {
 		return engine.Result{Err: err}
 	}
-	env := append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir)
+	stateFile, updates, err := stateFiles(t, !gate)
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	env := append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	if updates != "" {
+		env = append(env, StateUpdatesEnv+"="+updates)
+	}
 	accept := func(code int) bool {
 		if gate {
 			return slices.Contains(t.Step.AcceptExit, spec.Int(code))
@@ -74,6 +90,11 @@ func (Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 				msg += fmt.Sprintf(", not in accept_exit %v", t.Step.AcceptExit)
 			}
 			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: tail, Log: t.Log.Dir()}, Rejected: gate}
+		}
+		if updates != "" && code == 0 {
+			if err := applyUpdates(t, updates, stateFile); err != nil {
+				return engine.Result{Err: fmt.Errorf("run[%d] (%s): %s: %w", i, t.Step.Run[i], StateUpdatesEnv, err)}
+			}
 		}
 		if t.CommandDone != nil && code == 0 {
 			written, err := os.ReadFile(outFile)
@@ -232,4 +253,119 @@ func parseOutputs(data []byte, decls map[string]*spec.Decl) (map[string]any, err
 		values[key] = v
 	}
 	return values, sc.Err()
+}
+
+// stateFiles writes the unit's state file, and, when the step may change
+// the state, its empty updates file, and returns their absolute paths.
+func stateFiles(t *engine.Task, changes bool) (string, string, error) {
+	stateFile, err := filepath.Abs(filepath.Join(t.Dir, "state.json"))
+	if err != nil {
+		return "", "", err
+	}
+	if err := writeState(t.State, stateFile); err != nil {
+		return "", "", err
+	}
+	if !changes {
+		return stateFile, "", nil
+	}
+	updates, err := filepath.Abs(filepath.Join(t.Dir, "state-updates"))
+	if err != nil {
+		return "", "", err
+	}
+	return stateFile, updates, os.WriteFile(updates, nil, 0o644)
+}
+
+// writeState writes the state as the unit sees it into path: one JSON
+// object, or nothing for a file that declares no state.
+func writeState(st *engine.State, path string) error {
+	if len(st.Declared()) == 0 {
+		return os.WriteFile(path, nil, 0o644)
+	}
+	b, err := json.Marshal(st.All())
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
+// applyUpdates applies the lines the commands wrote to the updates file,
+// in order, then empties it and writes the state file again, so the
+// commands after see the change. A line that fails stops there, naming its
+// line, the state and the rule.
+func applyUpdates(t *engine.Task, updates, stateFile string) error {
+	data, err := os.ReadFile(updates)
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil
+	}
+	if err := os.WriteFile(updates, nil, 0o644); err != nil {
+		return err
+	}
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(nil, 16<<20)
+	for n := 1; sc.Scan(); n++ {
+		line := sc.Text()
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if err := applyUpdate(t, line); err != nil {
+			if werr := writeState(t.State, stateFile); werr != nil {
+				return werr
+			}
+			return fmt.Errorf("line %d: %w", n, err)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	return writeState(t.State, stateFile)
+}
+
+// applyUpdate applies one KEY=value or KEY+=value line. A list, and an
+// entry appended to one, are JSON; any other value is text, as in
+// $LOOPRAIL_OUTPUTS.
+func applyUpdate(t *engine.Task, line string) error {
+	key, value, ok := strings.Cut(line, "=")
+	if !ok {
+		return fmt.Errorf("%q is not KEY=value or KEY+=value", line)
+	}
+	name, add := strings.CutSuffix(key, "+")
+	d := t.File.StateDecl(name)
+	if d == nil {
+		return t.State.Set(name, value)
+	}
+	if add {
+		entry, err := decodeJSON(value)
+		if err != nil {
+			return fmt.Errorf("state %s: an appended entry is written as JSON: %w", name, err)
+		}
+		return t.State.Append(name, []any{entry})
+	}
+	if d.Type == "list" {
+		v, err := decodeJSON(value)
+		if err != nil {
+			return fmt.Errorf("state %s: a list is written as JSON: %w", name, err)
+		}
+		return t.State.Set(name, v)
+	}
+	v, err := d.FromText(value)
+	if err != nil {
+		return fmt.Errorf("state %s: %w", name, err)
+	}
+	return t.State.Set(name, v)
+}
+
+func decodeJSON(text string) (any, error) {
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if dec.More() {
+		return nil, fmt.Errorf("%q holds more than one JSON value", text)
+	}
+	return spec.Normalize(v), nil
 }

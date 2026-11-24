@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -37,6 +37,8 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | `prompt.md`, `reply.md` | What the agent was sent and what it answered. |
 | `usage.json` | The tokens it spent. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
+
+Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUTPUTS` names, and `state.json`, the run's state as `$LOOPRAIL_STATE` gives it. A shell step also writes `state-updates`, the file `$LOOPRAIL_STATE_UPDATES` names, which looprail empties after each command. [State](spec/state.md) says what they hold.
 
 ## The logs
 
@@ -79,6 +81,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer` | What looprail asked, and what a human answered. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
 | `operator` | One thing the operator did. `data.event` is `started`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect`, `failed`, or `fix` for a fix step a person ran, with `edited` when they changed it. |
+| `state` | A change a step made to the run's [state](spec/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
 | `thought`, `message` | A piece of an agent's thinking or message. |
 | `call`, `result` | A call starting, and ending: an agent's tool, a shell command, an api request or an mcp tool. |
@@ -120,14 +123,15 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - the hashes and spec versions of the files it runs,
 - the hashes of the [briefs](glossary.md#brief) it reads,
 - the [static inputs](glossary.md#static-input),
-- what finished in each step.
+- what finished in each step,
+- the run's [state](glossary.md#run-state), as its last change left it.
 
 | Flag of `run` | What it does |
 | ------------- | ------------ |
-| `--continue` | Skips what the checkpoint marks finished. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. |
+| `--continue` | Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. |
 | `--force`, with `--continue` | Continues even when the looprail, a brief or the inputs differ, and prints what differed. |
-| `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. |
-| `--fresh` | Starts from the first step and moves the old record, `logs/` included, into `previous/`. |
+| `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. The state is kept: a step that runs again does not undo what it changed. |
+| `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` included, into `previous/`. |
 
 - Without `--force`, a difference is exit 2, before any step.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
