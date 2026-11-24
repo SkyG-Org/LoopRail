@@ -15,7 +15,7 @@ page_sources = [
   "looprail/cmd/looprail-gen", "looprail/internal/docgen", "looprail/internal/spec",
   "looprail/internal/agent/harness/recipes.go", "looprail/internal/run/kinds/shell.go",
   "looprail/internal/run/engine/engine.go", "looprail/internal/run/supervisor/supervisor.go",
-  "looprail/internal/front/std", "looprail/internal/front/mcpserver", "looprail/internal/telemetry",
+  "looprail/internal/front/std", "looprail/internal/front/events", "looprail/internal/front/mcpserver", "looprail/internal/telemetry",
   "looprail/internal/front/render/favicon.go", "looprail/internal/front/render/assets/favicon.svg",
   "looprail/lrinfo",
 ]
@@ -43,7 +43,10 @@ format = [
   },
 ]
 std = [{
-  packages = ["./internal/front/std"]
+  packages = ["./internal/front/std", "./internal/front/events"]
+}]
+parity = [{
+  packages = ["./internal/front/parity"]
 }]
 mcp = [{
   packages = ["./internal/front/mcpserver"]
