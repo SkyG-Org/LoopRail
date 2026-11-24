@@ -28,6 +28,7 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - During the run you see the step list, a pane following the running step, and any question at the bottom.
 - The title line shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. The counts come from their tool calls, not git.
 - Ctrl-C stops the run. If a checkpoint was kept, it prints the command that continues it.
+- `looprail status <run>` at a terminal opens a terminal UI on a run that already exists, such as one `run --std` or `looprail mcp` started. Leaving it never stops the run, as [Watching a run](run-folder.md#watching-a-run) says.
 
 ## In a browser
 
