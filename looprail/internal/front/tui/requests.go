@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -15,7 +14,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -54,8 +52,8 @@ func init() {
 		New:   func() Pane { return newRequestsPane() }})
 }
 
-// sentMsg says how appending the reply id, to the request req, went.
-type sentMsg struct {
+// requestSentMsg says how appending the reply id, to the request req, went.
+type requestSentMsg struct {
 	req, id string
 	err     error
 }
@@ -197,7 +195,7 @@ func sameFields(have []*inputField, want []events.Field) bool {
 func isFailure(r *runmodel.Request) bool { return r.Kind == runmodel.KindQuestion && r.Failure != nil }
 
 func (p *requestsPane) Update(msg tea.Msg, st *State) tea.Cmd {
-	if m, ok := msg.(sentMsg); ok {
+	if m, ok := msg.(requestSentMsg); ok {
 		if m.err != nil && p.sent[m.req] == m.id {
 			p.said[m.req] = "The reply was not sent: " + m.err.Error()
 		}
@@ -367,14 +365,14 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 	for req, id := range p.sent {
 		for _, e := range run.Errors {
 			if e.Reply == id {
-				p.said[req] = refusal(e)
+				p.said[req] = requestRefusal(e)
 			}
 		}
 	}
 }
 
-// refusal says why the run refused a reply.
-func refusal(e events.Error) string {
+// requestRefusal says why the run refused a reply.
+func requestRefusal(e events.Error) string {
 	why := e.Message
 	if why == "" {
 		why = e.Error
@@ -433,40 +431,8 @@ func (p *requestsPane) send(st *State, r *runmodel.Request, reply func(events.Re
 	}
 	p.sent[r.ID] = id
 	dir, req := st.Reader.Dir(), r.ID
-	return func() tea.Msg { return sentMsg{req: req, id: id, err: appendReply(dir, b)} }
+	return func() tea.Msg { return requestSentMsg{req: req, id: id, err: appendReply(dir, b)} }
 }
-
-// appendReply appends reply to the replies of the run in dir with the
-// function attach hands a front end: it attaches, appends, and leaves
-// before reading any event, since the model the program holds shows what
-// came of it. A run folder that takes no reply gives ErrNoReplies.
-func appendReply(dir string, reply []byte) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a := &appender{reply: reply, cancel: cancel}
-	err := attach.Attach(ctx, dir, a)
-	if !a.attached {
-		return err
-	}
-	return a.err
-}
-
-// appender is the front end appendReply attaches.
-type appender struct {
-	reply    []byte
-	cancel   context.CancelFunc
-	attached bool
-	err      error
-}
-
-func (a *appender) Mode() string { return Mode }
-
-func (a *appender) Attached(reply func([]byte) error, _ *content.Reader) {
-	a.attached, a.err = true, reply(a.reply)
-	a.cancel()
-}
-
-func (a *appender) Event([]byte, events.Line, error) {}
 
 var (
 	askStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("3"))
