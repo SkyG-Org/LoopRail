@@ -14,8 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -167,17 +167,18 @@ func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 	}
 }
 
-func TestStatusWebControlsARunOfAnotherProcess(t *testing.T) {
+// A run another looprail process runs in its own, as the TUI does, writes
+// no events.jsonl: status --web shows it read-only, with no controls, and
+// takes no answer.
+func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	wf, work := controlled(t)
 	dir := filepath.Join(t.TempDir(), "run")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stderr lockedBuffer
 	cmd := exec.Command(self, "run", "--dir", dir, wf)
 	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
-	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -191,22 +192,24 @@ func TestStatusWebControlsARunOfAnotherProcess(t *testing.T) {
 		_, err := rundir.Owner(dir)
 		return err == nil && exists(filepath.Join(dir, "state.json"))
 	})
+	group(t, work, "hold")
 	r := startStatusWeb(t, nil, dir)
-	pauseResumeKill(t, r.url, dir, work)
-	select {
-	case err := <-ended:
-		ended <- err
-		if err == nil {
-			t.Error("the killed run exited 0")
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("the killed run did not exit")
+	ev := follow(t, r.url)
+	ev.find(t, "hold running", stepIs("hold", engine.Running))
+	snap := snapshotOf(t, r.url)
+	if run, _ := snap["run"].(map[string]any); run["controls"] != nil {
+		t.Errorf("the page of a run with no events.jsonl offers its controls: %v", run)
 	}
-	if !strings.Contains(stderr.String(), "another process asked the run to kill") {
-		t.Errorf("stderr of the run: %s", stderr.String())
+	if code, body := control(t, r.url, rundir.ActionPause); code != http.StatusConflict {
+		t.Errorf("a pause of a run with no events.jsonl: %d %v", code, body)
 	}
+	if exists(filepath.Join(dir, rundir.RepliesFile)) || exists(filepath.Join(dir, rundir.ControlFile)) {
+		t.Error("status --web wrote to a run folder with no events.jsonl")
+	}
+	writeFile(t, filepath.Join(work, "go"), "")
+	cmd.Process.Signal(os.Interrupt)
 	if code := r.exit(t); code == 0 {
-		t.Error("status --web of a killed run exited 0")
+		t.Error("status --web of an interrupted run exited 0")
 	}
 }
 
@@ -232,7 +235,7 @@ func TestStatusWebControlsARunner(t *testing.T) {
 		t.Error("the killed run exited 0")
 	}
 	var got []any
-	for _, reply := range repliesOf(t, dir, controlMode) {
+	for _, reply := range repliesOf(t, dir, web.Mode) {
 		if reply["id"] == nil {
 			t.Errorf("a control reply with no id: %v", reply)
 		}
@@ -249,14 +252,5 @@ func TestStatusWebControlsARunner(t *testing.T) {
 	}
 	if code := r.exit(t); code == 0 {
 		t.Error("status --web of a killed run exited 0")
-	}
-}
-
-// A run no process holds takes no control.
-func TestControlOwnerNeedsTheRunHeld(t *testing.T) {
-	dir := t.TempDir()
-	writeJSON(t, filepath.Join(dir, "state.json"), rundir.State{Looprail: "wf", Started: time.Now().UTC()})
-	if err := controlOwner(dir, rundir.ActionPause); err == nil || !strings.Contains(err.Error(), "no looprail process") {
-		t.Errorf("a pause of a run nobody holds: %v", err)
 	}
 }

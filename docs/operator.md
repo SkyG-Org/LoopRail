@@ -119,7 +119,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status` and the status call. On `--std`, `failure.operator.verdict` is `stopped`. |
 
 - With no terminal, a line that starts with `?` is a question to the operator and never an answer.
-- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers no ask, no Self-reflect and no Stop.
+- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers the ask, the Self-reflect and Stop as `run --web` does. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
 - A stopped turn ends there and the operator takes its next one. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - A turn that left the queue and waits for the operator's slot is starting: it is the current turn with no start time, and `✕ stop` stops it as it would a running turn.
 - Once the run ended, the page hears no more events and never learns the id of an ask or a Self-reflect it posts, so its `✕ stop` aborts the page's own request, which ends the turn.
