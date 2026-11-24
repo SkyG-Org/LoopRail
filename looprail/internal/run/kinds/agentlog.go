@@ -128,6 +128,14 @@ func (l *agentLog) close() {
 // is given: those its templates reference, and those the MCP servers of
 // the session name in their env.
 func hideSecrets(w *logs.Writer, s *spec.Step, servers []harness.MCPServer) {
+	if sec := stepSecrets(s, servers); sec != nil {
+		w.Hide(sec.Hide)
+	}
+}
+
+// stepSecrets holds the values of the variables step s is given, as
+// hideSecrets says, and is nil when it has none.
+func stepSecrets(s *spec.Step, servers []harness.MCPServer) *secrets {
 	var names []string
 	for _, n := range s.EnvRefs {
 		if _, ok := os.LookupEnv(n); ok {
@@ -142,9 +150,11 @@ func hideSecrets(w *logs.Writer, s *spec.Step, servers []harness.MCPServer) {
 		}
 	}
 	if len(names) == 0 {
-		return
+		return nil
 	}
-	if sec, err := lookupSecrets(names); err == nil {
-		w.Hide(sec.Hide)
+	sec, err := lookupSecrets(names)
+	if err != nil {
+		return nil
 	}
+	return sec
 }
