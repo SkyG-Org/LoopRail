@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -76,6 +77,32 @@ type Changes struct {
 	Removed     int `json:"removed"`
 	FilesEdited int `json:"files_edited,omitempty"`
 	FilesRead   int `json:"files_read"`
+}
+
+// ReplyMeta is what any reply may carry beside its own key. Every reply's
+// type embeds it, and the protocol documents its fields on every reply.
+type ReplyMeta struct {
+	// ID names the reply: the run repeats it on the error event the reply
+	// causes, and on the outcome that names the reply.
+	ID string `json:"id,omitempty"`
+	// From is added by the writer of replies.jsonl, and ignored by the
+	// run.
+	From *From `json:"from,omitempty"`
+}
+
+// From is who appended a reply to replies.jsonl: the process and the mode
+// it runs in.
+type From struct {
+	PID  int    `json:"pid"`
+	Mode string `json:"mode"`
+}
+
+// replyDocs are the fields of ReplyMeta, documented on every reply.
+var replyDocs = map[string]Doc{
+	"id":        {Type: "string", What: "Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own."},
+	"from":      {Type: "object", What: "Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it."},
+	"from.pid":  {Type: "integer", What: "The pid of the process that appended the reply."},
+	"from.mode": {Type: "string", What: "The mode that process runs in, such as web or tui."},
 }
 
 // entry is one line in the protocol's table.
@@ -157,6 +184,14 @@ func (e entry) message() (Message, error) {
 	} else {
 		walk("", reflect.TypeOf(e.example), keys)
 	}
+	docs := e.fields
+	if e.direction == DirReply {
+		docs = maps.Clone(e.fields)
+		for k, d := range replyDocs {
+			keys[k] = true
+			docs[k] = d
+		}
+	}
 	names := make([]string, 0, len(keys))
 	for k := range keys {
 		names = append(names, k)
@@ -165,7 +200,7 @@ func (e entry) message() (Message, error) {
 	fields := make([]Field, len(names))
 	var missing []string
 	for i, k := range names {
-		doc := e.fields[k]
+		doc := docs[k]
 		if doc.What == "" {
 			missing = append(missing, k)
 		}

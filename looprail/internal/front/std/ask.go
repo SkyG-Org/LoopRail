@@ -123,7 +123,7 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 		Action *string `json:"action"`
 	}
 	if err := json.Unmarshal(line, &a); err != nil || a.Answer == nil || a.Text == nil && a.Action == nil {
-		s.refuse(badInput("", `an answer is {"answer":"<question id or step>","text":"..."} or {"answer":"<question id or step>","action":"<choice>"}`))
+		s.refuseReply(line, badInput("", `an answer is {"answer":"<question id or step>","text":"..."} or {"answer":"<question id or step>","action":"<choice>"}`))
 		return
 	}
 	ans := engine.Answer{}
@@ -136,13 +136,13 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 	w, wasID, bad := s.take(*a.Answer, ans.Action)
 	switch {
 	case bad != "":
-		s.refuse(badInput("action", bad))
+		s.refuseReply(line, badInput("action", bad))
 	case w != nil:
 		w.ch <- ans
 	case wasID:
-		s.refuse(events.Error{Error: events.NotWaiting, ID: *a.Answer})
+		s.refuseReply(line, events.Error{Error: events.NotWaiting, ID: *a.Answer})
 	default:
-		s.refuse(events.Error{Error: events.NotWaiting, Step: *a.Answer})
+		s.refuseReply(line, events.Error{Error: events.NotWaiting, Step: *a.Answer})
 	}
 }
 
