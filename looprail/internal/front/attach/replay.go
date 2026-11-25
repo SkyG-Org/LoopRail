@@ -151,7 +151,7 @@ func (r *replayer) poll(st rundir.State) bool {
 	if r.done {
 		return true
 	}
-	runs := append([]childRun{{st: st}}, childRuns(r.dir, "", "")...)
+	runs := append([]childRun{{st: st}}, childRuns(r.dir, "", "", "")...)
 	run := events.Run{Event: "run", State: events.RunRunning, Dir: r.dir, Logs: "logs", Checkpoint: rundir.CheckpointFile,
 		Pause: st.Pause, Inputs: map[string]map[string]any{}}
 	for _, c := range runs {
@@ -235,7 +235,7 @@ func recordedFile(st rundir.State, project string) string {
 // steps sends the events of the step s of the run c, and of its items.
 // top is the run's own record, whose changes and notes they carry.
 func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
-	name := c.prefix + s.Name
+	name, key := c.prefix+s.Name, c.prefix+s.Name
 	ev := events.Step{Event: "step", Step: name, Status: s.Status, Loops: s.Loops, Error: s.Error, Outcome: s.Outcome,
 		Started: s.Started, Finished: s.Finished, Model: s.Model, Brief: s.Brief, Input: s.Input, Output: s.Output,
 		Tokens: tokens(s.Tokens), Changes: changes(s.Changes), Run: changes(top.Changes), Files: files(s.Files),
@@ -245,6 +245,10 @@ func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
 		ev.Accepted = &accepted
 	}
 	ended := s.Status != engine.Running && s.Status != engine.Pending
+	if c.looped != "" {
+		ev.LoopPath = c.looped + s.Name
+		key = ev.LoopPath
+	}
 	if ended {
 		switch {
 		case s.Outputs != nil:
@@ -261,10 +265,10 @@ func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
 	if !perItem && s.Loops > 0 {
 		ev.Log, ev.OutputLog = r.unitLogs(c, s, nil)
 	}
-	r.once("step "+name, ev)
+	r.once("step "+key, ev)
 	for _, it := range s.Items {
 		i := it.Index
-		item := events.Step{Event: "step", Step: name, Item: &i, Status: it.Status, Loops: s.Loops, Error: it.Error, Outcome: it.Outcome}
+		item := events.Step{Event: "step", Step: name, LoopPath: ev.LoopPath, Item: &i, Status: it.Status, Loops: s.Loops, Error: it.Error, Outcome: it.Outcome}
 		if it.Status != engine.Running && it.Status != engine.Pending {
 			item.Outputs = it.Outputs
 		}
@@ -272,7 +276,7 @@ func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
 			item.Label = label(each[i])
 		}
 		item.Log, item.OutputLog = r.unitLogs(c, s, &i)
-		r.once("step "+name+"["+strconv.Itoa(i)+"]", item)
+		r.once("step "+key+"["+strconv.Itoa(i)+"]", item)
 	}
 }
 
@@ -398,18 +402,20 @@ func turn(t operator.TurnRecord) events.Turn {
 }
 
 // childRun is a run folder of the replayed run: the run itself, or a
-// looprail step's, with its record, its path relative to the run folder and
-// the prefix its steps show under.
+// looprail step's, with its record, its path relative to the run folder,
+// the prefix its steps show under, and that prefix with the loop of each
+// looprail step in it, as the step events' loop_path has it.
 type childRun struct {
 	st     rundir.State
 	rel    string
 	prefix string
+	looped string
 }
 
 // childRuns are the run folders of the looprail steps of the run folder
-// rel, under prefix, recursively: for each step its latest loop's run, or
-// the run of each of its items.
-func childRuns(root, rel, prefix string) []childRun {
+// rel, under prefix and looped, recursively: for each step the run of each
+// of its loops, oldest first, or the run of each item of each loop.
+func childRuns(root, rel, prefix, looped string) []childRun {
 	var out []childRun
 	steps, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel), "steps"))
 	for _, s := range steps {
@@ -417,43 +423,58 @@ func childRuns(root, rel, prefix string) []childRun {
 		if err != nil || !s.IsDir() {
 			continue
 		}
-		loop := latestLoop(filepath.Join(root, filepath.FromSlash(rel), "steps", s.Name()))
-		if loop == "" {
-			continue
-		}
-		base := path.Join(rel, "steps", s.Name(), loop)
-		found := []childRun{{rel: path.Join(base, "run"), prefix: prefix + name + "/"}}
-		items, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(base), "items"))
-		for _, it := range items {
-			found = append(found, childRun{rel: path.Join(base, "items", it.Name(), "run"), prefix: prefix + name + "[" + it.Name() + "]/"})
-		}
-		for _, c := range found {
-			st, err := rundir.Read(filepath.Join(root, filepath.FromSlash(c.rel)))
-			if err != nil {
-				continue
+		for _, loop := range loopFolders(filepath.Join(root, filepath.FromSlash(rel), "steps", s.Name())) {
+			base := path.Join(rel, "steps", s.Name(), strconv.Itoa(loop))
+			at := looped + name + "@" + strconv.Itoa(loop)
+			found := []childRun{{rel: path.Join(base, "run"), prefix: prefix + name + "/", looped: at + "/"}}
+			items, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(base), "items"))
+			slices.SortFunc(items, func(a, b os.DirEntry) int { return byNumber(a.Name(), b.Name()) })
+			for _, it := range items {
+				found = append(found, childRun{rel: path.Join(base, "items", it.Name(), "run"), prefix: prefix + name + "[" + it.Name() + "]/",
+					looped: at + "[" + it.Name() + "]/"})
 			}
-			c.st = st
-			out = append(out, c)
-			out = append(out, childRuns(root, c.rel, c.prefix)...)
+			for _, c := range found {
+				st, err := rundir.Read(filepath.Join(root, filepath.FromSlash(c.rel)))
+				if err != nil {
+					continue
+				}
+				c.st = st
+				out = append(out, c)
+				out = append(out, childRuns(root, c.rel, c.prefix, c.looped)...)
+			}
 		}
 	}
 	return out
 }
 
-// latestLoop is the highest numbered loop folder of a step's folder, ""
-// for none.
-func latestLoop(dir string) string {
+// loopFolders are the numbers of the loop folders of a step's folder, in
+// order.
+func loopFolders(dir string) []int {
 	entries, _ := os.ReadDir(dir)
-	best := -1
+	var out []int
 	for _, e := range entries {
-		if n, err := strconv.Atoi(e.Name()); err == nil && e.IsDir() && n > best {
-			best = n
+		if n, err := strconv.Atoi(e.Name()); err == nil && e.IsDir() {
+			out = append(out, n)
 		}
 	}
-	if best < 0 {
-		return ""
+	slices.Sort(out)
+	return out
+}
+
+// byNumber orders two folder names by their numbers, and any other name
+// after them by its text.
+func byNumber(a, b string) int {
+	x, errA := strconv.Atoi(a)
+	y, errB := strconv.Atoi(b)
+	switch {
+	case errA == nil && errB == nil:
+		return x - y
+	case errA == nil:
+		return -1
+	case errB == nil:
+		return 1
 	}
-	return strconv.Itoa(best)
+	return strings.Compare(a, b)
 }
 
 func label(v any) string {

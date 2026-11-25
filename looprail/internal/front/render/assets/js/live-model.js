@@ -9,6 +9,17 @@
 //
 //   record(v, sel)      The run of step view v shown: the current one, or
 //                       the earlier one kept at v.attempts[sel].
+//   rounds(v)           The loops of a looprail step v that ran more than
+//                       once, oldest first, each { n, status, started,
+//                       finished, items, latest }; none for one that ran
+//                       once, which shows no loops.
+//   round(v, n)         The run of loop n of v, as record gives one.
+//   loopName(v, n)      What the page calls loop n of v.
+//   kid(rec, i)         The prefix of the steps of the run rec of a
+//                       looprail step: of its item i, or its own run
+//                       without i. A loop of it before its latest has its
+//                       steps under its loop path, as w@1[0]/, which
+//                       rec.base holds.
 //   runs(v)             The runs of v the page can show, oldest first.
 //   said(r)             A run of runs(v) in words, as run 2, retry 1.
 //   pick(cv, rec)       The run of a child's view cv that ran in rec.
@@ -54,12 +65,46 @@ window.looprailItems = (function () {
   function record(v, at) {
     if (!v) return null;
     var a = given(at) && v.attempts && v.attempts[at], src = a || v;
-    return {
+    var r = {
       v: v, cur: !a, sel: a ? at : null, status: src.status, labels: src.labels || null, items: src.items || [], lines: src.lines || {},
       begun: src.begun || {}, recent: src.recent || [], started: src.started, finished: src.finished, outputs: src.outputs,
       error: src.error, output: src.output, outcome: src.outcome, retry: src.retry || 0, feedback: src.feedback, src: src
     };
+    var n = a ? a.loop : v.loops;
+    if (v.kind === 'looprail' && given(n) && (v.earlier || n !== latest(v))) r.base = base(v, n);
+    return r;
   }
+
+  // latest is the loop of the looprail step v its run's latest steps are
+  // of, and base the prefix the steps of its loop n are named under once
+  // a loop after it ran, its loop path with the loop, as wave@1[0]/w@2.
+  function latest(v) { var r = v.rounds || []; return r.length ? Math.max(v.loops || 0, r[r.length - 1].n) : v.loops; }
+  function base(v, n) { return (v.loop_path || v.name) + '@' + n; }
+
+  function rounds(v) {
+    var r = (v && v.rounds) || [];
+    if (r.length < 2) return [];
+    var last = latest(v);
+    return r.map(function (x) { return { n: x.n, status: x.n === last ? v.status : x.status, started: x.started, finished: x.finished, items: x.items || 0, latest: x.n === last }; });
+  }
+
+  // round is the run of loop n of v: the latest try of it v kept, else
+  // what its round says, with no items, which its steps then tell.
+  function round(v, n) {
+    if (n === latest(v)) return record(v, null);
+    var a = v.attempts || [];
+    for (var i = a.length - 1; i >= 0; i--) if (a[i].loop === n) return record(v, i);
+    var x = (v.rounds || []).filter(function (r) { return r.n === n; })[0] || {};
+    var src = { loop: n, status: x.status, started: x.started, finished: x.finished };
+    return {
+      v: v, cur: false, sel: null, status: x.status || 'pending', labels: null, items: [], lines: {}, begun: {}, recent: [],
+      started: x.started, finished: x.finished, retry: 0, src: src, base: base(v, n), count: x.items || 0
+    };
+  }
+
+  function loopName(v, n) { return 'loop ' + n; }
+
+  function kid(rec, i) { var b = rec.base || rec.v.name; return given(i) ? b + '[' + i + ']/' : b + '/'; }
 
   // runs lists { sel, n, retry, status } for each run of v kept, and the
   // current one last. n is the engine's run of the step, which the server
@@ -80,7 +125,7 @@ window.looprailItems = (function () {
   // parent, else the latest kept run that started within the parent's.
   function pick(cv, rec) {
     if (!cv) return null;
-    if (!rec || rec.cur) return record(cv, null);
+    if (!rec || rec.cur || rec.base || cv.earlier) return record(cv, null);
     var from = time(rec.started), to = time(rec.finished), all = (cv.attempts || []).concat([cv]);
     if (isNaN(from)) return null;
     for (var i = all.length - 1; i >= 0; i--) {
@@ -121,8 +166,9 @@ window.looprailItems = (function () {
     var seen = {};
     rec.items.forEach(function (it) { seen[it.index] = 1; });
     Object.keys(rec.lines).forEach(function (k) { seen[k] = 1; });
-    if (rail && rec.cur) {
-      var at = rec.v.name + '[';
+    for (var c = 0; c < (rec.count || 0); c++) seen[c] = 1;
+    if (rail && (rec.cur || rec.base)) {
+      var at = (rec.base || rec.v.name) + '[';
       under(at).forEach(function (v) { var m = /^(\d+)\]\//.exec(v.name.slice(at.length)); if (m) seen[m[1]] = 1; });
     }
     return Object.keys(seen).map(Number).sort(function (a, b) { return a - b; });
@@ -132,8 +178,8 @@ window.looprailItems = (function () {
 
   function item(rec, i, rail) {
     var it = rec.items.filter(function (x) { return x.index === i; })[0] || null, name = rec.v.name;
-    var kids = rail ? under(name + '[' + i + ']/').map(function (cv) { return pick(cv, rec); }).filter(Boolean) : [];
-    var st = it ? it.status : 'pending', from = rec.begun[i] || null, to = it && it.ended || null, lines = rec.lines[i] || [];
+    var kids = rail ? under(kid(rec, i)).map(function (cv) { return pick(cv, rec); }).filter(Boolean) : [];
+    var st = it ? it.status : rec.base && kids.length ? told(kids) : 'pending', from = rec.begun[i] || null, to = it && it.ended || null, lines = rec.lines[i] || [];
     kids.forEach(function (k) { if (k.started && (!from || time(k.started) < time(from))) from = k.started; });
     var ran = rail ? kids.some(function (k) { return k.started; }) : lines.length > 0;
     if (!SETTLED[st]) st = ran && rec.cur && rec.status === 'running' ? 'running' : 'pending';
@@ -149,6 +195,14 @@ window.looprailItems = (function () {
       stopped: stopped, last: stopped ? 'stopped when another item failed' : it && it.error ? firstLine(it.error).replace(/^run\[\d+\] \(.*?\):? /, '') : said ? firstLine(said.text) : '', error: it && it.error, outcome: it && it.outcome,
       outputs: it && it.outputs, lines: lines, retries: it && it.attempts ? it.attempts.length + (it.dropped || 0) : 0
     };
+  }
+
+  // told is how the run of an item of a loop before ended, as its steps
+  // tell it when the run kept no try of the loop.
+  function told(kids) {
+    if (kids.some(function (k) { return k.status === 'failed'; })) return 'failed';
+    if (kids.some(function (k) { return k.status === 'running'; })) return 'running';
+    return kids.some(function (k) { return k.status === 'passed'; }) ? 'passed' : 'pending';
   }
 
   function state(rec, name) {
@@ -227,7 +281,7 @@ window.looprailItems = (function () {
   function flip(key, now) { toggles.set(key, !now); }
 
   return {
-    record: record, runs: runs, said: said, pick: pick, indices: indices, item: item, state: state, backs: backs, loops: loops,
+    record: record, rounds: rounds, round: round, loopName: loopName, kid: kid, runs: runs, said: said, pick: pick, indices: indices, item: item, state: state, backs: backs, loops: loops,
     human: human, label: label, loop: loop, settled: function (st) { return !!SETTLED[st]; }, on: on, flip: flip, sel: sel, filters: filters,
     group: group, tally: tally, layout: layout, filtered: filtered, matches: matches, quiet: quiet
   };
