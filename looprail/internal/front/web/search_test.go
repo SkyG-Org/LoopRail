@@ -293,15 +293,17 @@ func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The page connects before the logs are written: the tailer polls once
+	// as it starts, and what it reads before the page connects the page
+	// never hears.
+	a := attachTo(t, dir)
+	w := a.w
+	events := a.page()
 	three := 3
 	write("", "code", nil)
 	write("steps/sub/0/run", "inner", nil)
 	write("steps/sub/1/run", "inner", nil)
 	write("steps/each/0/items/2/run", "probe", &three)
-
-	a := attachTo(t, dir)
-	w := a.w
-	events := a.page()
 	w.Sync()
 	routes := map[string]map[string]string{"snapshot": {}, "event": {}, "search": {}, "follower": {}}
 	w.mu.Lock()
