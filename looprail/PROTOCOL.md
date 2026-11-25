@@ -67,6 +67,18 @@ Once, before anything else the run sends and before its first step: the looprail
   },
   "looprail": "change",
   "path": "/w/.agents/looprails/change.toml",
+  "state": [
+    {
+      "default": "quick",
+      "description": "How careful the review is.",
+      "name": "mode",
+      "type": "enum",
+      "values": [
+        "quick",
+        "deep"
+      ]
+    }
+  ],
   "steps": [
     {
       "agents": [
@@ -87,9 +99,38 @@ Once, before anything else the run sends and before its first step: the looprail
       "runs": {
         "description": "Reviews one part.",
         "looprail": "review",
-        "path": "/w/.agents/looprails/review.toml"
+        "path": "/w/.agents/looprails/review.toml",
+        "state": [
+          {
+            "description": "The problems not yet fixed.",
+            "items": [
+              {
+                "name": "file",
+                "type": "string"
+              },
+              {
+                "name": "message",
+                "type": "string"
+              }
+            ],
+            "name": "errors",
+            "type": "list"
+          }
+        ],
+        "state_outputs": {
+          "open": "errors"
+        }
       },
-      "step": "review"
+      "state": [
+        "mode"
+      ],
+      "step": "review",
+      "takes": [
+        {
+          "output": "parts",
+          "step": "code"
+        }
+      ]
     },
     {
       "agents": [
@@ -99,6 +140,9 @@ Once, before anything else the run sends and before its first step: the looprail
       "description": "Checks the part.",
       "kind": "agent-gate",
       "on_fail": "review/fix",
+      "state": [
+        "errors"
+      ],
       "step": "review/check"
     },
     {
@@ -109,6 +153,16 @@ Once, before anything else the run sends and before its first step: the looprail
         "review/check"
       ],
       "step": "review/fix"
+    },
+    {
+      "description": "Passes once no problem is left.",
+      "kind": "shell-gate",
+      "needs": [
+        "review/fix"
+      ],
+      "on_fail": "review/check",
+      "state_file": true,
+      "step": "review/clean"
     }
   ]
 }
@@ -129,6 +183,17 @@ Once, before anything else the run sends and before its first step: the looprail
 | `limits` | object | The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. A --limit is not in it; the limits event shows the caps the run counts against. Absent when no file sets one. |
 | `looprail` | string | The looprail's name. |
 | `path` | string | The looprail file's absolute path. |
+| `state` | array | The entries of the looprail's [state], in the file's order. Absent when it declares none. |
+| `state.default` | any | The value the run starts the entry with. Absent when the file sets none, and the entry starts as its type's empty value. |
+| `state.description` | string | What the entry holds. |
+| `state.items` | array | The fields every item of a list holds, in name order. Absent when the list does not declare them. |
+| `state.items.description` | string | What the field holds. Absent when it has no description. |
+| `state.items.name` | string | The field's name. |
+| `state.items.type` | string | The field's type. |
+| `state.items.values` | array of string | An enum field's values. Absent for any other type. |
+| `state.name` | string | The entry's name, as {{ state.<name> }} references it. |
+| `state.type` | string | The entry's type: string, int, float, bool, enum or list. |
+| `state.values` | array of string | An enum's values. Absent for any other type. |
 | `steps` | array | Every step, in the file's order, each looprail step followed by the steps of the looprail it runs. |
 | `steps.agents` | array of string | The named agents the step and its overrides use. Absent when it names none. |
 | `steps.brief` | string | The absolute path of the step's brief file. Absent when it has none. |
@@ -141,7 +206,24 @@ Once, before anything else the run sends and before its first step: the looprail
 | `steps.runs.description` | string | Its description. Absent when it has none. |
 | `steps.runs.looprail` | string | Its name. |
 | `steps.runs.path` | string | Its file's absolute path. |
+| `steps.runs.state` | array | The entries of its [state], as state holds the looprail's own. Absent when it declares none. |
+| `steps.runs.state.default` | any | As state.default. |
+| `steps.runs.state.description` | string | As state.description. |
+| `steps.runs.state.items` | array | As state.items. |
+| `steps.runs.state.items.description` | string | As state.items.description. |
+| `steps.runs.state.items.name` | string | As state.items.name. |
+| `steps.runs.state.items.type` | string | As state.items.type. |
+| `steps.runs.state.items.values` | array of string | As state.items.values. |
+| `steps.runs.state.name` | string | As state.name. |
+| `steps.runs.state.type` | string | As state.type. |
+| `steps.runs.state.values` | array of string | As state.values. |
+| `steps.runs.state_outputs` | object | Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is. |
+| `steps.state` | array of string | The state entries the step's text references as {{ state.<name> }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none. |
+| `steps.state_file` | boolean | True on a shell or shell-gate step whose run names $LOOPRAIL_STATE or ${LOOPRAIL_STATE}, the file that holds the state. Writing $LOOPRAIL_STATE_UPDATES alone does not set it. Absent otherwise. |
 | `steps.step` | string | The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step. |
+| `steps.takes` | array | The step outputs the step's text references as {{ steps.<step>.outputs.<name> }}, each once, in the order of the steps they come from. Absent when it references none. |
+| `steps.takes.output` | string | The output's name. |
+| `steps.takes.step` | string | The step the output comes from, named as steps.step names it. |
 
 ### `run`
 
