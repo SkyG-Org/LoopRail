@@ -18,7 +18,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -567,7 +566,7 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		errNixStdin.Error(),
 		errNixSetFile("<file>").Error(),
 	}
-	doc := filepath.Join("..", "..", specdoc.Dir, "file.md")
+	doc := filepath.Join("..", "..", "..", "docs", "cli.md")
 	data, err := os.ReadFile(doc)
 	if err != nil {
 		t.Fatal(err)
