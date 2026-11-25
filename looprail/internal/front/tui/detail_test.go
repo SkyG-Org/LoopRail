@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
@@ -28,7 +27,7 @@ const detailFolder = "testdata/detail"
 
 // replayFolder copies the recorded folder, replays its events into the
 // program as replay does, presses keys, waits until the screen shows
-// until, then leaves with q.
+// until, then leaves with Ctrl-C.
 func replayFolder(t *testing.T, until string, keys ...string) replayed {
 	t.Helper()
 	dir := t.TempDir()
@@ -42,15 +41,11 @@ func replayFolder(t *testing.T, until string, keys ...string) replayed {
 	if err := os.WriteFile(filepath.Join(dir, "state.json"), state, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tm := teatest.NewTestModel(t, newApp(panes, "test"), teatest.WithInitialTermSize(120, 40))
+	tm := teatest.NewTestModel(t, testApp(panes), teatest.WithInitialTermSize(120, 40))
 	if err := attach.Attach(t.Context(), dir, attach.Adapt(viewer{send: tm.Send})); err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range keys {
-		if k == "esc" {
-			tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
-			continue
-		}
 		tm.Send(press(k))
 	}
 	if until != "" {
@@ -62,7 +57,7 @@ func replayFolder(t *testing.T, until string, keys ...string) replayed {
 			return strings.Contains(plain(screen.String()), until)
 		})
 	}
-	tm.Send(press("q"))
+	tm.Send(ctrlC)
 	r := replayed{a: tm.FinalModel(t, teatest.WithFinalTimeout(10*time.Second)).(*app)}
 	t.Cleanup(func() {
 		for _, s := range r.a.slots {
@@ -98,13 +93,21 @@ func TestTheDetailShowsAPassedStepsOutputsAndTokens(t *testing.T) {
 		"read testdata/login.json",
 		"Fix the login test", "fixture",
 	)
-	if r.a.st.Focus != "steps" {
-		t.Errorf("opening the step moved the focus to %q", r.a.st.Focus)
+	if r.a.st.Focus != "detail" {
+		t.Errorf("opening the step put the focus on %q, want the detail", r.a.st.Focus)
+	}
+}
+
+func TestTheDetailShowsTheSelectedStepBeforeItIsOpened(t *testing.T) {
+	r := replayFolder(t, "PASS", "j")
+	wantAll(t, "the detail of test", r.shows("detail"), "passed  test  3s", "Output", "PASS")
+	if r.a.st.Opened != "" || r.a.st.Focus != "steps" {
+		t.Errorf("selecting test opened %q, the focus on %q", r.a.st.Opened, r.a.st.Focus)
 	}
 }
 
 func TestBracketsMoveBetweenARetriedStepsAttempts(t *testing.T) {
-	earlier := replayFolder(t, "I ran out of turns before the verdict.", "enter", "tab", "[")
+	earlier := replayFolder(t, "I ran out of turns before the verdict.", "enter", "[")
 	detail := earlier.shows("detail")
 	wantAll(t, "the first attempt of code", detail,
 		"Attempts · 2", "> Attempt 1  retried  failed  30s", "  Attempt 2  current  passed  1m 5s",
@@ -112,11 +115,11 @@ func TestBracketsMoveBetweenARetriedStepsAttempts(t *testing.T) {
 	if strings.Contains(detail, "verdict=pass") || strings.Contains(detail, "12.0k in") {
 		t.Errorf("the first attempt shows the second's outputs:\n%s", detail)
 	}
-	later := replayFolder(t, "I fixed the login fixture.", "enter", "tab", "[", "[", "]")
+	later := replayFolder(t, "I fixed the login fixture.", "enter", "[", "[", "]")
 	wantAll(t, "the second attempt of code", later.shows("detail"),
 		"  Attempt 1  retried  failed  30s", "> Attempt 2  current  passed  1m 5s", "verdict=pass")
 	if screen := later.screenText(); !strings.Contains(screen, "[/] attempt") {
-		t.Errorf("the help line names no attempt keys:\n%s", screen)
+		t.Errorf("the footer names no attempt keys:\n%s", screen)
 	}
 }
 
@@ -131,8 +134,8 @@ func TestAnOutputLogThatIsGoneIsNoLongerKept(t *testing.T) {
 }
 
 func TestEscClosesTheDetail(t *testing.T) {
-	r := replayFolder(t, "", "enter", "tab", "esc")
-	if r.a.st.Opened != "" || r.shows("detail") != "" || r.a.st.Focus != "steps" {
+	r := replayFolder(t, "", "enter", "esc")
+	if r.a.st.Opened != "" || r.a.st.Focus != "steps" {
 		t.Errorf("esc left %q open, the focus on %q", r.a.st.Opened, r.a.st.Focus)
 	}
 }

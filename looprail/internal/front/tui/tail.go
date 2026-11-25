@@ -182,6 +182,16 @@ func (t *Tail) Update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// scroll moves the viewport a page down, by 1, or up, by -1.
+func (t *Tail) scroll(by int) {
+	if by > 0 {
+		t.view.PageDown()
+	} else {
+		t.view.PageUp()
+	}
+	t.bottom = t.view.AtBottom()
+}
+
 // Lines are the lines the tail keeps.
 func (t *Tail) Lines() []string { return t.lines }
 

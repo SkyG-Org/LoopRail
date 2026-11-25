@@ -95,7 +95,7 @@ pane = "setup"
 [[exempt]]
 web = "trail-grip"
 what = "drag to resize"
-reason = "A terminal has no pointer to drag: the TUI lays its panes out to the terminal's size, and t folds the trail."
+reason = "A terminal has no pointer to drag: the TUI lays its views out to the terminal's size, and the Trail is a view of its own."
 
 [[exempt]]
 what = "hover highlights"

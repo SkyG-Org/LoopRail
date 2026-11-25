@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
@@ -49,12 +50,14 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 // runFront is run at a terminal, after the telemetry notice. The run goes
 // in a runner, as run --std's does, and this process shows it on the
 // terminal in and out until it is over, then writes how it ended there. A
-// person who leaves with q or Ctrl-C is asked whether the run keeps going.
+// person who leaves with q or Ctrl-C is asked on the screen whether the run
+// keeps going, and one who does not keep it has it killed.
 // A signal is passed on to the runner. It is apart from runTUI so tests can
 // drive it through pipes; color paints the end.
 func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io.Writer, color bool) int {
 	telemetry.Notice(stderr)
-	p, err := startRunner(opts, nil, stderr)
+	runnerErr := &offScreen{w: stderr}
+	p, err := startRunner(opts, nil, runnerErr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -62,9 +65,11 @@ func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io
 	stopForwarding := forwardSignals(ctx, p, nil, nil)
 	// The screen ends with the run, not with ctx: a signal reaches the
 	// runner, which stops the run, and the screen shows it stop.
+	runnerErr.screen(true)
 	followed, err := tui.Run(context.WithoutCancel(ctx), p.Dir, in, out, version, func(ctx context.Context, dir string, front attach.Front) error {
 		return attachFront(ctx, followRunTUI, dir, front, nil)
 	})
+	runnerErr.screen(false)
 	if err != nil {
 		// A screen that cannot be drawn, as on a device that only looks
 		// like a terminal, leaves the run going: it is followed a line per
@@ -74,7 +79,7 @@ func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io
 			fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 		}
 	}
-	if followed.Left && leaveRun(p, in, out) {
+	if followed.Left && leaveRun(p, followed.Keep, out) {
 		stopForwarding()
 		return 0
 	}
@@ -92,20 +97,37 @@ func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io
 	return code
 }
 
-// leaveRun asks a person who left the screen of the run p runs whether it
-// keeps going, reading the answer from in, and says whether it does.
-func leaveRun(p *runner.Process, in io.Reader, out io.Writer) bool {
-	answers := make(chan string, 1)
-	go func() {
-		line, err := readLine(in)
-		if err != nil {
-			close(answers)
-			return
-		}
-		answers <- line
-	}()
+// leaveRun keeps the run p runs going, for a person who left the screen
+// and chose to keep it, or kills it, and says whether it goes on.
+func leaveRun(p *runner.Process, keep bool, out io.Writer) bool {
 	reply := func(reply []byte) error {
 		return rundir.AppendReply(cmp.Or(movedTo(p.Dir), p.Dir), tui.Mode, reply)
 	}
-	return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, reply: reply, ended: p.Done(), answers: answers, out: out}.leave()
+	return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, reply: reply, ended: p.Done(), out: out}.decided(keep)
+}
+
+// offScreen is the runner's stderr at a terminal: stderr, but nothing while
+// the screen is up. The runner writes there only once the run's log is open,
+// which keeps it all, and a line written under the screen scrolls it: the
+// screen repaints only the lines that changed, so its top is lost and stale
+// lines stay above.
+type offScreen struct {
+	mu sync.Mutex
+	w  io.Writer
+	up bool
+}
+
+func (o *offScreen) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.up {
+		return len(p), nil
+	}
+	return o.w.Write(p)
+}
+
+func (o *offScreen) screen(up bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.up = up
 }
