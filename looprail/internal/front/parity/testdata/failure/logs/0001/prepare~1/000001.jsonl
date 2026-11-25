@@ -1,0 +1,2 @@
+{"v":1,"seq":3,"at":"2026-11-24T23:41:16.922655392Z","session":1,"source":"shell","kind":"call","step":"prepare","loop":1,"item":null,"block":"","text":"echo preparing","data":{"index":0}}
+{"v":1,"seq":5,"at":"2026-11-24T23:41:16.925628443Z","session":1,"source":"shell","kind":"result","step":"prepare","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":0,"exit":0}}

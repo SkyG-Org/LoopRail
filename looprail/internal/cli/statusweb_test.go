@@ -60,6 +60,13 @@ type statusWebRun struct {
 // ends.
 func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWebRun {
 	t.Helper()
+	return startStatusWebWith(t, hold, nil, args...)
+}
+
+// startStatusWebWith is startStatusWeb with front wrapping the page's
+// front end.
+func startStatusWebWith(t *testing.T, hold chan struct{}, front frontWrap, args ...string) *statusWebRun {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &statusWebRun{code: make(chan int, 1), stderr: &lockedBuffer{}, cancel: cancel}
 	urls := make(chan string, 1)
@@ -72,6 +79,7 @@ func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWeb
 					<-hold
 				}
 			},
+			front: front,
 		})
 	}()
 	t.Cleanup(func() {

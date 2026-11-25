@@ -786,7 +786,12 @@ func stepNotes(execs []*runmodel.Step, st *State) string {
 		parts = append(parts, fmt.Sprintf("%d runs", len(execs)))
 	}
 	s := execs[len(execs)-1]
-	if s.Loops > 1 {
+	// A retry a person asked for says so, as the page's Line does, over
+	// the run the step is on.
+	switch {
+	case s.Retry > 0:
+		parts = append(parts, fmt.Sprintf("retry %d", s.Retry))
+	case s.Loops > 1:
 		parts = append(parts, fmt.Sprintf("run %d", s.Loops))
 	}
 	if len(s.Items) > 0 {

@@ -56,11 +56,11 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	if *watch {
 		f, ok := stdout.(*os.File)
-		w := &watcher{dir: found, out: stdout, live: ok && term.IsTerminal(f), poll: poll}
+		w := &watcher{dir: found, out: stdout, live: ok && term.IsTerminal(f), poll: poll, wrap: h.front}
 		return w.run(ctx)
 	}
 	if in, out, ok := terminals(stdin, stdout); ok && !*asJSON {
-		return statusTUI(ctx, found, in, out, stderr)
+		return statusTUI(ctx, found, in, out, stderr, h.front)
 	}
 	st, err := rundir.Read(found)
 	if err != nil {

@@ -23,14 +23,19 @@ type Followed struct {
 	Exit *int
 }
 
+// Attacher hands front every event of the run in dir, as attach.Attach
+// does: the call the screen gets the run's events through.
+type Attacher func(ctx context.Context, dir string, front attach.Front) error
+
 // Follow shows the run in dir on the terminal in and out, from its first
-// event, and follows it until a person leaves with q or Ctrl-C, or ctx
-// ends. Leaving stops only the screen: the run goes on.
-func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, version string) (Followed, error) {
-	return follow(ctx, dir, panes, version, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
+// event, as through hands them on, and follows it until a person leaves
+// with q or Ctrl-C, or ctx ends. Leaving stops only the screen: the run
+// goes on.
+func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, version string, through Attacher) (Followed, error) {
+	return follow(ctx, dir, panes, version, through, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
 }
 
-func follow(ctx context.Context, dir string, reg *Registry, version string, opts ...tea.ProgramOption) (Followed, error) {
+func follow(ctx context.Context, dir string, reg *Registry, version string, through Attacher, opts ...tea.ProgramOption) (Followed, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	a := newApp(reg, version)
@@ -38,7 +43,7 @@ func follow(ctx context.Context, dir string, reg *Registry, version string, opts
 	attached := make(chan struct{})
 	go func() {
 		defer close(attached)
-		err := attach.Attach(ctx, dir, attach.Adapt(viewer{send: p.Send}))
+		err := through(ctx, dir, attach.Adapt(viewer{send: p.Send}))
 		if ctx.Err() == nil {
 			p.Send(overMsg{err: err})
 		}

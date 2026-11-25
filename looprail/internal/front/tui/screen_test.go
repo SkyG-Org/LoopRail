@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
@@ -130,7 +131,7 @@ func TestFollowShowsALiveRunAndLeavingLeavesItRunning(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		f, err := follow(t.Context(), dir, panes, "test", teaIO(in, out)...)
+		f, err := follow(t.Context(), dir, panes, "test", attach.Attach, teaIO(in, out)...)
 		done <- result{f, err}
 	}()
 	waitfor.WaitFor(t, "the running plan step", func() bool { return out.shows("running     plan") })

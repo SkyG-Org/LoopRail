@@ -40,7 +40,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
-| `parity`      | `internal/front/parity` tests: every event and field of the `--std` events is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first, and the live page's `live-design.js` reads each field of the `design` event the page declares it consumes; `front/web` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator` beyond the exemptions `layering_test.go` lists, and an exemption whose import is gone fails; `front/events` and `front/model` reach nothing under `run/` |
+| `parity`      | `internal/front/parity` tests but the replay: every event and field of the `--std` events is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first, and the live page's `live-design.js` reads each field of the `design` event the page declares it consumes; every `data-el` of the page's assets has an entry in `internal/front/parity.toml`, with the TUI's pane that shows it or an exemption with a reason, every entry's pane is registered and every registered pane is in an entry (`elements_test.go`); `front/web` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator` beyond the exemptions `layering_test.go` lists, and an exemption whose import is gone fails; `front/events` and `front/model` reach nothing under `run/`. The replay and the same-call test run with the tests, as [Front-end parity](#front-end-parity) says |
 | `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and telemetry are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/examples.md` are current (a marker with no end is rejected), and the guide, built in memory since `docs/looprail.html` is not committed, splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
 | `std`         | All `internal/front/std` and `internal/front/events` tests, including wire field coverage, accepted replies and the engine's JSON of a step and a failure |
@@ -67,6 +67,20 @@ These checks catch regressions. They do not:
 Keep the rules in the testing skill.
 
 `looprail-dev test affected` can include external integration tests.
+
+## Front-end parity
+
+The web page and the TUI show the same run. Three parts keep them from drifting apart, the first in `looprail-dev check parity`, the others with the tests:
+
+| Part | Where | Runs |
+| ---- | ----- | ---- |
+| Element coverage | `internal/front/parity/elements_test.go` | In the check: each element of `internal/front/parity.toml` against the page's `data-el` attributes and the TUI's registered panes |
+| Same run, same facts | `TestTheSameRunShowsTheSameFacts` in `internal/front/parity/replay_test.go` | With the tests, in headless Chromium: each recorded run of `internal/front/parity/testdata`, replayed into the page through the live prelude and `testdata/live-parity.js` of `front/render`, and into the TUI with `teatest` |
+| Same call | `TestRunAndStatusReachTheirFrontEndsThroughTheSameCall` in `internal/cli/samecall_test.go` | With the tests: `run --web`, `status --web <run-id>` and `status --watch <run-id>` follow one run, and each front end gets the same events from `attachFront`, byte for byte |
+
+- The replay stops while each question of the run waits, as its last revision has it, and at the end, with the logs as they stood then. For each element with `facts` in `parity.toml` it compares what the page and the TUI's pane show: the run's state, step names and states, the run and retry each step is on, the for_each items, the open requests and the failure's choices, and the step runs the trail lists. A difference names the `data-el`, the pane, the fact and the row.
+- A recorded run is the folder of any run: copy its `events.jsonl` and its `logs/` into a folder of its own under `internal/front/parity/testdata/`, and the replay picks it up. Replace the paths of the machine it ran on, such as `/home/<you>/...`, with `/w`.
+- The same-call test fails when a command reaches its front end with another function than `attachFront`, in `internal/cli/follow.go`, or is given another front function.
 
 ## Harness contract tests
 
