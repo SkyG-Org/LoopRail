@@ -53,6 +53,10 @@ type Record struct {
 	// name inside its own run folder; the readers prefix the steps of a
 	// nested run folder, as in checks[1]/probe.
 	Step string `json:"step"`
+	// LoopPath is set by the readers on a record of a nested run folder:
+	// its Step with the loop of each looprail step in it, as w@2[0]/probe
+	// for w[0]/probe. A file never holds it.
+	LoopPath string `json:"loop_path,omitempty"`
 	// Loop is which loop of the step.
 	Loop int `json:"loop"`
 	// Item is the for_each item, or nil.

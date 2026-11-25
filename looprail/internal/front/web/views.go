@@ -106,12 +106,19 @@ type stepView struct {
 	Dropped int `json:"dropped,omitempty"`
 	// Cut are the runs of the step, as Loops counts them, that started and
 	// that a send-back cut short, which no attempt keeps.
-	Cut      []int           `json:"cut,omitempty"`
-	Name     string          `json:"name"`
-	Path     string          `json:"path"`
-	Kind     string          `json:"kind,omitempty"`
-	Status   string          `json:"status"`
-	Loops    int             `json:"loops"`
+	Cut  []int  `json:"cut,omitempty"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+	// LoopPath is the name with the loop of each looprail step above it,
+	// and Earlier marks a step of an earlier loop of one of them, named by
+	// its loop path, which no page path draws.
+	LoopPath string `json:"loop_path,omitempty"`
+	Earlier  bool   `json:"earlier,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Status   string `json:"status"`
+	Loops    int    `json:"loops"`
+	// Rounds are a looprail step's loops, oldest first.
+	Rounds   []roundView     `json:"rounds,omitempty"`
 	Accepted bool            `json:"accepted,omitempty"`
 	Error    string          `json:"error,omitempty"`
 	Outcome  string          `json:"outcome,omitempty"`
@@ -145,6 +152,16 @@ type stepView struct {
 	OutputLog string `json:"output_log,omitempty"`
 	// Note is the operator's latest note on the step, cut.
 	Note string `json:"note,omitempty"`
+}
+
+// roundView is one loop of a looprail step: how it ended, when it ran and
+// how many for_each items it ran.
+type roundView struct {
+	N        int        `json:"n"`
+	Status   string     `json:"status"`
+	Started  *time.Time `json:"started,omitempty"`
+	Finished *time.Time `json:"finished,omitempty"`
+	Items    int        `json:"items,omitempty"`
 }
 
 type itemView struct {
@@ -243,7 +260,16 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 			names = append(names, s.Name)
 		}
 	}
-	for _, name := range names {
+	w.loops = run.Loops()
+	for _, mv := range c.Moved {
+		w.moved(mv)
+	}
+	if c.Design || c.Session {
+		for _, s := range run.Earlier {
+			names = append(names, s.Name)
+		}
+	}
+	for _, name := range append(slices.Clone(names), c.Earlier...) {
 		if s := run.Step(name); s != nil {
 			w.changedStep(s, run)
 		}
@@ -383,6 +409,10 @@ func stepOf(s *model.Step) *stepView {
 		Finished: s.Finished, Model: s.Model, Input: s.Input, Output: s.Output, Tokens: s.Tokens, Changes: s.Changes,
 		Files: s.Files, Waiting: s.Waiting, Outputs: s.Outputs, Retry: s.Retry, Feedback: s.Feedback, Tools: s.Tools, Note: s.Note,
 		OutputLog: s.OutputLog}
+	v.LoopPath, v.Earlier = s.LoopPath, s.Earlier
+	for _, r := range s.Rounds {
+		v.Rounds = append(v.Rounds, roundView{N: r.N, Status: r.Status, Started: r.Started, Finished: r.Finished, Items: r.Items})
+	}
 	v.Items = itemsOf(s.Items)
 	v.Labels = labelsOf(s.Items)
 	for _, a := range s.Attempts {

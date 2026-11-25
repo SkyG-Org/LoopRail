@@ -216,6 +216,9 @@ type Event struct {
 	// run, or of the item's, relative to the run folder, and empty for
 	// any other step.
 	OutputLog string
+	// LoopPath is set on a step of a looprail step's run: Step with the
+	// loop of each looprail step above it, as w@3[0]/ci for w[0]/ci.
+	LoopPath string
 }
 
 // OutputLog is the file in the folder of a shell or shell-gate step's run
@@ -469,7 +472,9 @@ type Task struct {
 	Item    any
 	Index   int
 	HasItem bool
-	Scope   tmpl.Resolver
+	// Loop is the step's loop the unit runs in, as Loops counts them.
+	Loop  int
+	Scope tmpl.Resolver
 	// State is the unit's hold on the run's state, which Scope reads its
 	// state references through. It is nil for a unit outside the steps.
 	State *State

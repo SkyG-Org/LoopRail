@@ -391,6 +391,8 @@ func tail(s string) string {
 // held.
 func (w *Web) hearRecord(rec logs.Record) {
 	sent := withID(rec)
+	rec.Step = w.recordStep(rec)
+	sent.Step = rec.Step
 	w.records.add(sent)
 	w.broadcast(message{Type: "record", Record: &sent})
 	if rec.Step == "" || rec.Kind == logs.KindOperator {

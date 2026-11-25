@@ -14,7 +14,10 @@
 // keeps it, and the scroll of each stream. Each row, nested stop and fold
 // carries the node key live-nodes.js finds it by: data-node and data-loop
 // on what stands for a node, data-in-node and data-in-loop on what opens
-// under it, and data-hides on a fold, the keys it folds away.
+// under it, and data-hides on a fold, the keys it folds away. A looprail
+// step that ran more than once shows one group per loop, named by
+// looprailItems.loopName, with how it ended, its items and when it ran:
+// the latest open, the ones before folded, each openable to its steps.
 window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems;
@@ -25,7 +28,7 @@ window.LooprailKit.ready(function () {
 
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
   function pill(kind) { return '<span class="pill k-' + E(kind) + '">' + Kit.icon(kind) + E(kind) + '</span>'; }
-  function at(rec) { return rec.cur ? '' : '@' + rec.sel; }
+  function at(rec) { return rec.cur && !rec.base ? '' : '@' + (rec.base || rec.sel); }
   // node marks what stands for the node key k in the run rec, and inside
   // what opens under it.
   function node(k, rec) { var l = M.loop(rec); return ' data-node="' + E(k) + '"' + (l === null ? '' : ' data-loop="' + l + '"'); }
@@ -58,7 +61,7 @@ window.LooprailKit.ready(function () {
   }
 
   function railRow(s, rec, it, kids, depth) {
-    var prefix = rec.v.name + '[' + it.index + ']/', xk = 'x|' + prefix + at(rec), open = M.on(xk, false);
+    var prefix = M.kid(rec, it.index), xk = 'x|' + prefix + at(rec), open = M.on(xk, false);
     var io = 'o|' + rec.v.name + '|' + it.index + at(rec), where = T.at(kids, prefix, rec, it), l = M.loops(prefix, rec);
     var nk = rec.v.name + '[' + it.index + ']';
     var h = '<div class="rl-r is-rail st-' + it.status + (open ? ' is-open' : '') + '" data-item="' + it.index + '"' + node(nk, rec) + '>' +
@@ -83,8 +86,9 @@ window.LooprailKit.ready(function () {
         (note.length ? '<span class="rl-ns-note">' + E(note.join(' · ')) + '</span>' : '') + '</div>' + IO.button(io, function () { return IO.step(c, name, cr); }) + '</div>';
       if (c.forEach) h += block(c, name, depth, rec);
       else if (c.kind === 'looprail') {
-        var inner = line.kids(c.id), sk = 'x|' + name + '/' + at(rec), sub = M.on(sk, false);
-        if (inner.length) h += '<div class="rl-ns-sub"' + inside(name, cr) + '>' + tog(sk, sub, 'btn rl-fe-tog', sub ? 'Hide its steps' : 'Show its ' + count(inner.length, 'step')) + (sub ? nested(inner, name + '/', rec, depth + 1) : '') + '</div>';
+        var inner = line.kids(c.id), sk = 'x|' + name + '/' + at(rec), sub = M.on(sk, false), rs = cr ? M.rounds(cr.v) : [];
+        if (inner.length && rs.length) h += '<div class="rl-ns-sub"' + inside(name, cr) + '>' + loops(cr.v, name, rs, function (r) { return nested(inner, M.kid(r), r, depth + 1); }) + '</div>';
+        else if (inner.length) h += '<div class="rl-ns-sub"' + inside(name, cr) + '>' + tog(sk, sub, 'btn rl-fe-tog', sub ? 'Hide its steps' : 'Show its ' + count(inner.length, 'step')) + (sub ? nested(inner, cr ? M.kid(cr) : name + '/', rec, depth + 1) : '') + '</div>';
       }
       return h;
     }).join('') + '</div>';
@@ -128,34 +132,67 @@ window.LooprailKit.ready(function () {
     return shown.map(function (it) { return railRow(s, rec, it, kids, depth); }).join('') + h;
   }
 
+  // clock is the time of day t says, as 10:34.
+  function clock(t) {
+    var d = new Date(t);
+    return isNaN(d.getTime()) ? '' : ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  // loops is one group per loop of the looprail step v, run as name, that
+  // ran more than once: its name, how it ended, its for_each items, when it
+  // ran, and folded open the latest, inside what draw(rec) gives for the
+  // run rec of that loop.
+  function loops(v, name, rs, draw) {
+    var h = '<div class="rl-loops" data-el="loops">';
+    rs.forEach(function (r) {
+      var k = 'l|' + name + '|' + r.n, open = M.on(k, r.latest), when = r.started ? clock(r.started) + (r.finished ? '–' + clock(r.finished) : '') : '';
+      h += '<div class="rl-loop st-' + r.status + (open ? ' is-open' : '') + '" data-loop-of="' + E(name) + '" data-n="' + r.n + '"><div class="rl-loop-head">' +
+        tog(k, open, 'rl-loop-lab', '<span class="rl-caret" aria-hidden="true"></span><span class="rl-r-name">' + E(M.loopName(v, r.n)) + '</span>', ' title="' + (open ? 'Fold' : 'Open') + ' its steps"') +
+        chip(r.status, r.started, r.finished) + (r.items ? '<span class="rl-loop-n">' + E(count(r.items, 'item')) + '</span>' : '') +
+        (when ? '<span class="rl-loop-when">' + E(when) + '</span>' : '') + '</div>';
+      if (open) { var rec = M.round(v, r.n); rec.grouped = true; h += '<div class="rl-loop-body">' + draw(rec) + '</div>'; }
+      h += '</div>';
+    });
+    return h + '</div>';
+  }
+
   // block is the rows of the for_each step s, run as name, within the run
   // of its parent prec: a line that sums them up and says the loops back
   // inside, then the rows, or nothing while the run has not reported its
-  // list.
+  // list. A looprail step that ran more than once has them per loop.
   function block(s, name, depth, prec) {
     var v = L.step(name);
     if (!v) return '';
-    var rail = s.kind === 'looprail', rec = prec && !prec.cur ? M.pick(v, prec) : M.record(v, depth ? null : M.sel.get(name));
+    var rail = s.kind === 'looprail', chosen = depth ? null : M.sel.get(name);
+    var rec = prec && !prec.cur && !prec.base ? M.pick(v, prec) : M.record(v, chosen);
+    var rs = rail && rec && (chosen === null || chosen === undefined) ? M.rounds(v) : [];
+    if (rs.length) return loops(v, name, rs, function (r) { return rows(s, v, name, depth, r) || '<p class="lv-more rl-fe-none">No items.</p>'; });
+    return rows(s, v, name, depth, rec);
+  }
+
+  function rows(s, v, name, depth, rec) {
+    var rail = s.kind === 'looprail';
     // A step sent back to wait runs its list again, so it shows none.
-    if (!rec || rec.cur && rec.status === 'pending') return '';
+    if (!rec || rec.cur && !rec.base && rec.status === 'pending') return '';
     var key = name + at(rec), idx = M.indices(rec, rail);
     if (!idx.length) {
       var empty = rec.status === 'skipped' && rec.outputs && Array.isArray(rec.outputs.entries) && !rec.outputs.entries.length;
       return empty ? '<div class="rl-fe is-empty"><p class="rl-fe-sum">No items: its list was empty.</p></div>' : '';
     }
     var items = idx.map(function (i) { return M.item(rec, i, rail); }), n = M.tally(items), total = rec.labels ? rec.labels.length : null;
-    var l = rail ? M.loops(name + '[', rec) : [];
+    var l = rail ? M.loops((rec.base || name) + '[', rec) : [];
     var sum = '<b>' + (n.passed || 0) + (total !== null ? ' of ' + total : '') + ' passed</b>';
     [['running', 'running'], ['asking', 'need input'], ['failed', 'failed'], ['stopped', 'stopped'], ['skipped', 'skipped'], ['notrun', 'did not run']].forEach(function (g) { if (n[g[0]]) sum += ' · ' + n[g[0]] + ' ' + g[1]; });
     if (n.pending && total !== null) sum += ' · ' + n.pending + ' waiting';
-    var rk = 'r|' + key, open = M.on(rk, !M.quiet(rec, items, l));
+    var rk = 'r|' + key, open = M.on(rk, rec.grouped && !rec.cur || !M.quiet(rec, items, l));
     var h = '<div class="rl-fe' + (depth ? ' is-nested' : '') + '" data-name="' + E(name) + '"' + inside(name, rec) + '>';
-    if (!rec.cur) h += '<p class="rl-fe-was">' + E(M.runs(v).filter(function (r) { return r.sel === rec.sel; }).map(function (r) { var t = M.said(r); return t.charAt(0).toUpperCase() + t.slice(1); })[0]) + ', an earlier run: its items as they ended.</p>';
+    if (!rec.cur && !rec.grouped) h += '<p class="rl-fe-was">' + E(M.runs(v).filter(function (r) { return r.sel === rec.sel; }).map(function (r) { var t = M.said(r); return t.charAt(0).toUpperCase() + t.slice(1); })[0]) + ', an earlier run: its items as they ended.</p>';
     h += '<div class="rl-fe-head"><p class="rl-fe-sum">' + sum + '</p>' + tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Show ' + count(items.length, 'row')) + '</div>';
     if (l.length) {
       var by = {};
-      l.forEach(function (x) { var m = /^(\d+)\]\//.exec(x.v.name.slice(name.length + 1)); if (m) (by[m[1]] = by[m[1]] || []).push(x); });
-      var said = Object.keys(by).map(function (i) { return '<b>' + E(M.item(rec, +i, rail).label) + '</b> (' + E(loopsSaid(by[i], name + '[' + i + ']/')) + ')'; });
+      var b = rec.base || name;
+      l.forEach(function (x) { var m = /^(\d+)\]\//.exec(x.v.name.slice(b.length + 1)); if (m) (by[m[1]] = by[m[1]] || []).push(x); });
+      var said = Object.keys(by).map(function (i) { return '<b>' + E(M.item(rec, +i, rail).label) + '</b> (' + E(loopsSaid(by[i], b + '[' + i + ']/')) + ')'; });
       h += '<p class="rl-fe-loop">↺ ' + count(said.length, 'item') + ' looped back inside: ' + said.join(', ') + '</p>';
     }
     if (open) h += '<div class="rl-fe-rows">' + (rail ? railRows(rec, items, key, s, depth) : plainRows(rec, items, key, s)) + '</div>';
@@ -189,6 +226,24 @@ window.LooprailKit.ready(function () {
         host = document.createElement('div');
         host.className = 'rl-fes';
         host.setAttribute('data-el', 'rows');
+        it.insertBefore(host, it.querySelector(':scope > .rl-sub'));
+      }
+      if (swap(host, html)) changed = true;
+    });
+    // A looprail step that runs once, not per item, has its steps on the
+    // line below its stop: those of its latest loop. Its loops before are
+    // groups above them.
+    root.querySelectorAll('.rl-item[data-path]:not([data-foreach])').forEach(function (/** @type {HTMLElement} */ it) {
+      var s = line.step(it.dataset.id), x = L.executions(it.dataset.path), host = it.querySelector(':scope > .rl-lps');
+      var v = s && s.kind === 'looprail' && x.length === 1 ? x[0] : null, rs = v ? M.rounds(v) : [], inner = s ? line.kids(s.id) : [];
+      var html = rs.length && inner.length ? loops(v, v.name, rs, function (r) {
+        return r.cur && !r.base ? '<p class="lv-more">Its steps are on the line below.</p>' : nested(inner, M.kid(r), r, 1);
+      }) : '';
+      if (!html) { if (host) { host.remove(); changed = true; } return; }
+      if (!host) {
+        host = document.createElement('div');
+        host.className = 'rl-lps';
+        host.setAttribute('data-el', 'loops');
         it.insertBefore(host, it.querySelector(':scope > .rl-sub'));
       }
       if (swap(host, html)) changed = true;

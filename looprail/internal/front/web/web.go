@@ -118,8 +118,11 @@ type Web struct {
 	// outputLogs are the output.log each step, or item, names now, by
 	// outputKey.
 	outputLogs map[string]string
-	records    ring
-	tail       *tailer
+	// loops are the loops of the looprail steps the model's steps are of,
+	// by which a record of an earlier loop goes to its step there.
+	loops   map[string]int
+	records ring
+	tail    *tailer
 
 	clients  map[*client]bool
 	pages    sync.WaitGroup
