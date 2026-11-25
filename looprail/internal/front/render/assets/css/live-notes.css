@@ -27,6 +27,7 @@
 .line.ln-under .rl-ns > .ln-note, .line.ln-under .rl-fold > .ln-note { margin: 0 6px 4px 34px }
 .line.ln-under .rl-r, .line.ln-under .rl-ns, .line.ln-under .rl-fold { flex-wrap: wrap }
 .line.ln-under .rl-r-more > .ln-note { margin: 0 0 6px }
+.line .rl-lane .rl-tx > .ln-note { order: 1 }
 
 /* A note line: a tag, the text cut to fit, how it ended. */
 .line .ln-l {

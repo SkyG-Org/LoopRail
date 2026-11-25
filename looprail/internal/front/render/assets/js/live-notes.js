@@ -9,7 +9,9 @@
 // A drawn node with no rows on the page asks for its newest once it comes
 // into view, so only drawn nodes cost anything.
 //
-// The notes sit in the margin right of the Line column, which narrows to
+// A stop has a note of up to 3 lines, and a stop in a lane of a split, a
+// line of its own, up to 2, so it never reaches the note of the lane
+// below. The notes sit in the margin right of the Line column, which narrows to
 // 600-720 px for them, while the Line pane is 900 px wide or more, by its
 // measured width, and under their nodes otherwise. A toggle in the Line's
 // head turns them off and on, kept in localStorage; while they are on, the
@@ -151,7 +153,10 @@ window.LooprailKit.ready(function () {
   function nodes() {
     var out = [];
     function each(sel, fn) { Array.prototype.forEach.call(root.querySelectorAll(sel), function (e) { if (shown(e)) { var n = fn(e); if (n) out.push(n); } }); }
-    each('.rl-item[data-node], .rl-item[data-nodes]', function (e) { var tx = e.querySelector(':scope > .rl-row > .rl-tx'); return node(e, tx, 3, tx && tx.querySelector(':scope > .rl-acts')); });
+    each('.rl-item[data-node], .rl-item[data-nodes]', function (e) {
+      var tx = e.querySelector(':scope > .rl-row > .rl-tx');
+      return node(e, tx, e.parentElement.classList.contains('rl-lane') ? 2 : 3, tx && tx.querySelector(':scope > .rl-acts'));
+    });
     each('.rl-r[data-node]', function (e) { return node(e, e, e.classList.contains('is-rail') ? 2 : 1, null); });
     each('.rl-ns[data-node]', function (e) { return node(e, e, 1, null); });
     each('.rl-fold[data-hides]', function (e) { return node(e, e, 1, null, true); });
