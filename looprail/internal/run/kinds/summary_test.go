@@ -59,7 +59,7 @@ func TestAFailedShellStepIsSummarisedInTheLiveSessionOfTheAgentItNeeds(t *testin
 		t.Fatalf("prompts %q", r.prompts)
 	}
 	logDir := filepath.Join(r.runDir, "logs", "0001", "ci~1")
-	for _, part := range []string{"Step ci of this looprail failed after you, as step code", "FAIL TestLogin", "change nothing", "at most four sentences", "log: " + logDir} {
+	for _, part := range []string{"Step ci of this looprail failed after you, as step code", "FAIL TestLogin", "change nothing", "at most four sentences", "The folder of its full log, whose output records hold its whole output: " + logDir} {
 		if !strings.Contains(r.prompts[1], part) {
 			t.Errorf("the summary prompt lacks %q:\n%s", part, r.prompts[1])
 		}

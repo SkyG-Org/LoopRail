@@ -98,10 +98,12 @@ func Tail(dir string, n int, opts ...ReadOption) ([]Record, error) {
 // channel that carries each record written after that, across file
 // splits and new sessions, until ctx is done, when it closes. It polls
 // the files, retries a folder it could not read at the next poll, and
-// reads as Tail does.
+// reads as Tail does. The records of a run folder come in seq order,
+// across its producers: one that may yet be preceded by a record written
+// while the poll read the other files waits for the next poll.
 func Follow(ctx context.Context, dir string, opts ...ReadOption) (<-chan Record, error) {
 	o := readOptions(opts)
-	t := &follower{dir: dir, o: o, files: map[string]*followed{}}
+	t := newFollower(dir, o)
 	if _, err := t.scan(true); err != nil {
 		return nil, err
 	}
@@ -116,8 +118,8 @@ func Follow(ctx context.Context, dir string, opts ...ReadOption) (<-chan Record,
 				return
 			case <-tick.C:
 			}
-			found, _ := t.scan(false)
-			for _, e := range inOrder(found) {
+			found, _ := t.poll()
+			for _, e := range found {
 				select {
 				case out <- e.record():
 				case <-ctx.Done():
@@ -137,19 +139,29 @@ type Follower struct {
 
 // NewFollower reads the run folder dir as Tail does.
 func NewFollower(dir string, opts ...ReadOption) *Follower {
-	return &Follower{t: &follower{dir: dir, o: readOptions(opts), files: map[string]*followed{}}}
+	return &Follower{t: newFollower(dir, readOptions(opts))}
 }
 
 // Read returns the records written since the last Read, every record so
 // far for the first, in the order Tail reads them, each once, across file
-// splits and new sessions. After an error, the next Read tries again.
+// splits and new sessions. A record written while Read read the files
+// may wait for the next Read, so the records of a run folder come in seq
+// order. After an error, the next Read tries again.
 func (f *Follower) Read() ([]Record, error) {
-	found, err := f.t.scan(false)
+	found, err := f.t.poll()
 	if err != nil {
 		return nil, err
 	}
+	if len(f.t.held) > 0 {
+		// A second look hands over every record the first one saw.
+		more, err := f.t.poll()
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, more...)
+	}
 	out := make([]Record, 0, len(found))
-	for _, e := range inOrder(found) {
+	for _, e := range found {
 		out = append(out, e.record())
 	}
 	return out, nil
@@ -438,11 +450,69 @@ type follower struct {
 	dir   string
 	o     reading
 	files map[string]*followed
+	// seqs is where the records of each run folder stand, by its rel, and
+	// held the records read but not handed over yet.
+	seqs map[string]*seqMark
+	held []entry
+}
+
+func newFollower(dir string, o reading) *follower {
+	return &follower{dir: dir, o: o, files: map[string]*followed{}, seqs: map[string]*seqMark{}}
 }
 
 type followed struct {
 	offset int64
 	done   bool
+}
+
+// seqMark is where the records of one run folder stand. One Log writes
+// every producer of a run folder under one lock, a seq at a time, but a
+// scan reads each producer's files at a different instant, so a record
+// can turn up a scan after one with a higher seq. last is the highest seq
+// handed over or skipped, seen the highest read so far, and mark the
+// highest read by the end of the scan before this one: every record up
+// to it was written before this scan began, so this scan read it.
+type seqMark struct {
+	last, seen, mark uint64
+}
+
+func (t *follower) seqOf(f *runFolder) *seqMark {
+	s := t.seqs[f.rel]
+	if s == nil {
+		s = &seqMark{}
+		t.seqs[f.rel] = s
+	}
+	return s
+}
+
+// poll scans the files, and returns the records it may hand over, in
+// order: the longest run of held records each of which has the seq after
+// its run folder's last, or one no higher than its mark. The rest wait.
+func (t *follower) poll() ([]entry, error) {
+	found, err := t.scan(false)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range found {
+		s := t.seqOf(e.folder)
+		s.seen = max(s.seen, e.rec.Seq)
+	}
+	t.held = inOrder(append(t.held, found...))
+	n := 0
+	for _, e := range t.held {
+		s := t.seqOf(e.folder)
+		if e.rec.Seq > s.last+1 && e.rec.Seq > s.mark {
+			break
+		}
+		s.last = max(s.last, e.rec.Seq)
+		n++
+	}
+	out := slices.Clone(t.held[:n])
+	t.held = slices.Delete(t.held, 0, n)
+	for _, s := range t.seqs {
+		s.mark = s.seen
+	}
+	return out, nil
 }
 
 // scan reads what was added to the files since the last scan. The first
@@ -461,11 +531,13 @@ func (t *follower) scan(first bool) ([]entry, error) {
 				f = &followed{}
 				t.files[file] = f
 				if first {
-					off, err := lineEnd(file)
+					off, seq, err := lineEnd(file)
 					if err != nil {
 						return nil, err
 					}
 					f.offset = off
+					sm := t.seqOf(s.folder)
+					sm.last, sm.seen, sm.mark = max(sm.last, seq), max(sm.seen, seq), max(sm.mark, seq)
 					continue
 				}
 			}
@@ -506,30 +578,37 @@ func readFrom(file string, offset int64) ([]byte, error) {
 	return data, nil
 }
 
-// lineEnd is the offset just after the last complete line of file.
-func lineEnd(file string) (int64, error) {
+// lineEnd is the offset just after the last complete line of file, and
+// the seq of the record that line holds, 0 when it holds none.
+func lineEnd(file string) (int64, uint64, error) {
 	f, err := os.Open(file)
 	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
+		return 0, 0, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("logs: %w", err)
+		return 0, 0, fmt.Errorf("logs: %w", err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return 0, fmt.Errorf("logs: %w", err)
+		return 0, 0, fmt.Errorf("logs: %w", err)
 	}
 	start := max(info.Size()-64<<10, 0)
 	buf := make([]byte, info.Size()-start)
 	if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
-		return 0, fmt.Errorf("logs: %w", err)
+		return 0, 0, fmt.Errorf("logs: %w", err)
 	}
 	if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
-		return start + int64(i) + 1, nil
+		var seq uint64
+		if j := bytes.LastIndexByte(buf[:i], '\n'); j >= 0 || start == 0 {
+			if r, ok := decode(buf[j+1 : i]); ok {
+				seq = r.Seq
+			}
+		}
+		return start + int64(i) + 1, seq, nil
 	}
 	if start == 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
-	return info.Size(), nil
+	return info.Size(), 0, nil
 }
