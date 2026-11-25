@@ -26,7 +26,6 @@ Set it to an absolute path and every project shares the folder.
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
-| `control.json`         | The pauses, resumes, kills and [answers](cli.md#answer) other processes ask of a run in its own process, one JSON line each, until that process takes them. A [runner](#the-runner) takes them in `replies.jsonl`. |
 | `events.jsonl`         | The run's [`--std` events](../looprail/PROTOCOL.md), one per line, every session's in order. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
 | `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. |
 | `run.lock`             | Held, with its PID in it, by the process that runs the run. [The runner](#the-runner) says when. |
@@ -213,12 +212,13 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - While a [runner](#the-runner) runs the run, the `--web` page answers its questions and offers [the controls](running.md#in-a-browser) of `run --web`, for a run of `run --std`, `run --web` or `looprail mcp` alike, each as a reply. A question one page answers closes on every other. Ctrl-C stops following, and the run goes on.
 - A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no `events.jsonl`, and a run the terminal UI runs in its own process.
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
-- [`looprail answer`](cli.md#answer) answers a question too, while a `looprail run` process holds `run.lock`.
-- A control or an answer to a run a [runner](#the-runner) runs is a reply appended to `replies.jsonl`. For a run in its own process it appends a line to `control.json` and sends SIGUSR1 to the PID in `run.lock`, which takes every line. A line appended while the run takes the file goes to a new one, so none is lost. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, and its step processes die with it.
+- [`looprail answer`](cli.md#answer) answers a question too, while a [runner](#the-runner) holds `run.lock`.
+- A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. A kill the run has not taken 10 seconds later becomes a SIGKILL of that process, and its step processes die with it.
+- A runner ignores SIGUSR1, which an older looprail sent to ask a run for a control. That signal does not end the run.
 
 ## Runs whose process died
 
-- `looprail run`, or the runner of `run --std`, holds `run.lock`, with its PID in it, while it writes the record. A control from another process acts only while it is held, so a PID left behind is never signalled.
+- `looprail run`, or the runner of `run --std`, holds `run.lock`, with its PID in it, while it writes the record. A reply from another process is appended only while it is held, so a PID left behind never gets one.
 - `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
 - A record with no exit code and neither lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.

@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -105,7 +106,7 @@ func pauseResumeKill(t *testing.T, page, dir, work string) *pageEvents {
 	ev := follow(t, page)
 	ev.find(t, "the controls offered", runIs(func(r map[string]any) bool { return r["controls"] == true }))
 	hold := group(t, work, "hold")
-	if code, body := control(t, page, rundir.ActionPause); code != http.StatusOK {
+	if code, body := control(t, page, events.ControlPause); code != http.StatusOK {
 		t.Fatalf("pause: %d %v", code, body)
 	}
 	ev.find(t, "the run pausing", pauseIs(engine.Pausing))
@@ -118,17 +119,17 @@ func pauseResumeKill(t *testing.T, page, dir, work string) *pageEvents {
 	if exists(filepath.Join(work, "next-ran")) {
 		t.Error("next ran while the run was paused")
 	}
-	if code, _ := control(t, page, rundir.ActionPause); code != http.StatusConflict {
+	if code, _ := control(t, page, events.ControlPause); code != http.StatusConflict {
 		t.Errorf("a pause of a paused run: %d", code)
 	}
-	if code, body := control(t, page, rundir.ActionResume); code != http.StatusOK {
+	if code, body := control(t, page, events.ControlResume); code != http.StatusOK {
 		t.Fatalf("resume: %d %v", code, body)
 	}
 	hang := group(t, work, "hang")
 	if !exists(filepath.Join(work, "next-ran")) {
 		t.Error("next did not run after the resume")
 	}
-	if code, body := control(t, page, rundir.ActionKill); code != http.StatusOK {
+	if code, body := control(t, page, events.ControlKill); code != http.StatusOK {
 		t.Fatalf("kill: %d %v", code, body)
 	}
 	groupEnds(t, "hold", hold)
@@ -164,7 +165,7 @@ func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 
 // A run another looprail process runs in its own, as the TUI does, writes
 // no events.jsonl: status --web shows it read-only, with no controls, and
-// takes no answer.
+// takes no answer, and looprail answer says to answer it where it started.
 func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	wf, work := controlled(t)
 	dir := filepath.Join(t.TempDir(), "run")
@@ -195,10 +196,13 @@ func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	if run, _ := snap["run"].(map[string]any); run["controls"] != nil {
 		t.Errorf("the page of a run with no events.jsonl offers its controls: %v", run)
 	}
-	if code, body := control(t, r.url, rundir.ActionPause); code != http.StatusConflict {
+	if code, body := control(t, r.url, events.ControlPause); code != http.StatusConflict {
 		t.Errorf("a pause of a run with no events.jsonl: %d %v", code, body)
 	}
-	if exists(filepath.Join(dir, rundir.RepliesFile)) || exists(filepath.Join(dir, rundir.ControlFile)) {
+	if code, _, errOut := cli("answer", dir, "retry"); code != 1 || !strings.Contains(errOut, "answered where it was started") {
+		t.Errorf("an answer to a run with no events.jsonl: exit %d, %s", code, errOut)
+	}
+	if exists(filepath.Join(dir, rundir.RepliesFile)) {
 		t.Error("status --web wrote to a run folder with no events.jsonl")
 	}
 	writeFile(t, filepath.Join(work, "go"), "")
@@ -238,9 +242,6 @@ func TestStatusWebControlsARunner(t *testing.T) {
 	}
 	if want := []any{"pause", "resume", "kill"}; !slices.Equal(got, want) {
 		t.Errorf("the control replies %v, want %v", got, want)
-	}
-	if exists(filepath.Join(dir, rundir.ControlFile)) {
-		t.Errorf("status --web wrote %s", rundir.ControlFile)
 	}
 	if strings.Contains(stdout.String(), `"event":"error"`) {
 		t.Errorf("the run reported an error: %s", stdout.String())
