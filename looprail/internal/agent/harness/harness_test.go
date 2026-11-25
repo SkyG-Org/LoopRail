@@ -401,8 +401,8 @@ func TestPersonOverridesARefusal(t *testing.T) {
 }
 
 func TestOnContextHearsTheContextSize(t *testing.T) {
-	heard := make(chan int, 4)
-	s, _, err := startSpec(t, Spec{OnContext: func(n int) { heard <- n }}, "-context", "4321", "-reply", "{}")
+	heard := make(chan [2]int, 4)
+	s, _, err := startSpec(t, Spec{OnContext: func(used, size int) { heard <- [2]int{used, size} }}, "-context", "4321", "-reply", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,8 +410,8 @@ func TestOnContextHearsTheContextSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := <-heard; got != 4321 || turn.Usage.ContextUsed != 4321 {
-		t.Errorf("heard %d, usage %+v", got, turn.Usage)
+	if got := <-heard; got != [2]int{4321, 200000} || turn.Usage.ContextUsed != 4321 {
+		t.Errorf("heard %v, usage %+v", got, turn.Usage)
 	}
 }
 

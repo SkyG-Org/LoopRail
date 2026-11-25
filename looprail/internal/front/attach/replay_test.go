@@ -15,6 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -210,5 +211,66 @@ func TestAReplayFollowsARunThatStillGoes(t *testing.T) {
 	b, _ := json.Marshal(got[len(got)-1].Value)
 	if !strings.Contains(string(b), `"exit":0`) {
 		t.Errorf("the replay ended with %s", b)
+	}
+}
+
+// A replay sends every turn of the operator folder that has not ended as
+// running, the oldest as current, and once one ends, the others alone.
+func TestAReplaySendsEveryTurnThatHasNotEnded(t *testing.T) {
+	dir, _, finish := legacyRun(t)
+	f, err := operator.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := time.Now().UTC()
+	write := func(r operator.TurnRecord) {
+		t.Helper()
+		if err := f.WriteTurn(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var recs []operator.TurnRecord
+	for _, kind := range []operator.TurnKind{operator.TurnNote, operator.TurnInvestigation} {
+		turn, err := f.NewTurn(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := operator.TurnRecord{N: turn.N, Kind: kind, Step: "code", Queued: queued, Started: &queued}
+		if kind == operator.TurnNote {
+			r.Steps = []string{"code", "test"}
+		}
+		write(r)
+		recs = append(recs, r)
+	}
+	front := newLines()
+	front.Attached(func([]byte) error { return ErrNoReplies }, content.Open(dir))
+	ended := make(chan error, 1)
+	go func() { ended <- replay(t.Context(), dir, front, 10*time.Millisecond) }()
+	works := func() []*events.OperatorWork {
+		var out []*events.OperatorWork
+		for _, l := range front.lines() {
+			if w, ok := l.Value.(*events.OperatorWork); ok {
+				out = append(out, w)
+			}
+		}
+		return out
+	}
+	waitfor.WaitFor(t, "both turns running", func() bool { return len(works()) == 1 })
+	w := works()[0]
+	if len(w.Running) != 2 || w.Current == nil || w.Current.Dir != "operator/turns/1" || w.Running[1].Dir != "operator/turns/2" || !slices.Equal(w.Running[0].Steps, []string{"code", "test"}) {
+		t.Fatalf("the replay sent %+v", w)
+	}
+	at := time.Now().UTC()
+	recs[0].Ended, recs[0].Outcome = &at, operator.OutcomeDone
+	write(recs[0])
+	waitfor.WaitFor(t, "one turn left running", func() bool { return len(works()) == 2 })
+	if w := works()[1]; len(w.Running) != 1 || w.Current == nil || w.Current.Dir != "operator/turns/2" {
+		t.Errorf("once the note ended the replay sent %+v", w)
+	}
+	if err := finish(0, rundir.EndPassed); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ended; err != nil {
+		t.Fatal(err)
 	}
 }

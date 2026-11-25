@@ -373,7 +373,7 @@ func TestNumbersFollowTheHighest(t *testing.T) {
 
 func TestCurrentTurnRoundTrip(t *testing.T) {
 	f := open(t)
-	if _, err := f.Current(); !errors.Is(err, ErrNoTurn) {
+	if _, err := f.Current(""); !errors.Is(err, ErrNoTurn) {
 		t.Errorf("no marker: %v, want ErrNoTurn", err)
 	}
 	for i, kind := range turnKinds {
@@ -387,18 +387,62 @@ func TestCurrentTurnRoundTrip(t *testing.T) {
 		if info, err := os.Stat(f.TurnDir(turn.N)); err != nil || !info.IsDir() {
 			t.Errorf("turns/%d: %v", turn.N, err)
 		}
-		if err := f.SetCurrent(turn); err != nil {
+		if err := f.SetCurrent("", turn); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := f.Current(); err != nil || got != turn {
+		if got, err := f.Current(""); err != nil || got != turn {
 			t.Errorf("current %+v, %v, want %+v", got, err, turn)
 		}
 	}
 	if _, err := f.NewTurn("nap"); err == nil {
 		t.Error("a turn of an unknown kind was made")
 	}
-	if err := f.SetCurrent(Turn{N: 99, Kind: TurnNote}); err == nil {
+	if err := f.SetCurrent("", Turn{N: 99, Kind: TurnNote}); err == nil {
 		t.Error("a turn never made was marked")
+	}
+}
+
+// TestEachSessionHasItsOwnTurn marks a turn in each of two sessions and
+// finds each reads its own, and a cleared one none, while the other stays.
+func TestEachSessionHasItsOwnTurn(t *testing.T) {
+	f := open(t)
+	note, err := f.NewTurn(TurnNote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := f.NewTurn(TurnInvestigation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetCurrent("1-1", note); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetCurrent("1-2", inv); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Current("1-1"); err != nil || got != note {
+		t.Errorf("session 1-1: %+v %v", got, err)
+	}
+	if got, err := f.Current("1-2"); err != nil || got != inv {
+		t.Errorf("session 1-2: %+v %v", got, err)
+	}
+	if _, err := f.Current(""); !errors.Is(err, ErrNoTurn) {
+		t.Errorf("the marker of no session: %v", err)
+	}
+	if err := f.ClearCurrent("1-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ClearCurrent("1-1"); err != nil {
+		t.Errorf("clearing twice: %v", err)
+	}
+	if _, err := f.Current("1-1"); !errors.Is(err, ErrNoTurn) {
+		t.Errorf("a cleared session: %v", err)
+	}
+	if got, err := f.Current("1-2"); err != nil || got != inv {
+		t.Errorf("session 1-2 once 1-1 closed: %+v %v", got, err)
+	}
+	if err := f.SetCurrent("../x", note); err == nil {
+		t.Error("a session id that leaves the turns folder was taken")
 	}
 }
 
@@ -501,15 +545,18 @@ func TestJournalEntryIsChecked(t *testing.T) {
 }
 
 func TestToolServerIsGivenTheSecrets(t *testing.T) {
-	got := ToolServer([]string{"/bin/looprail"}, "/runs/a", map[string]string{"B_TOKEN": "b", "A_TOKEN": "a"})
+	got := ToolServer([]string{"/bin/looprail"}, "/runs/a", map[string]string{"B_TOKEN": "b", "A_TOKEN": "a"}, "")
 	if got.Env["A_TOKEN"] != "a" || got.Env["B_TOKEN"] != "b" || got.Env[SecretsEnv] != "A_TOKEN,B_TOKEN" {
 		t.Errorf("env %v", got.Env)
 	}
 	if !slices.Equal(SecretNames(got.Env[SecretsEnv]), []string{"A_TOKEN", "B_TOKEN"}) || SecretNames("") != nil {
 		t.Errorf("names %v", SecretNames(got.Env[SecretsEnv]))
 	}
-	if got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil); got.Env != nil {
+	if got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil, ""); got.Env != nil {
 		t.Errorf("env with no secrets %v", got.Env)
+	}
+	if got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil, "s1"); len(got.Env) != 1 || got.Env[SessionEnv] != "s1" {
+		t.Errorf("env of session s1 %v", got.Env)
 	}
 }
 
@@ -569,12 +616,12 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 }
 
 func TestToolServer(t *testing.T) {
-	got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil)
+	got := ToolServer([]string{"/bin/looprail"}, "/runs/a", nil, "")
 	if got.Name != ToolsServerName || got.Command != "/bin/looprail" || !slices.Equal(got.Args, []string{ToolsCommand, "/runs/a"}) {
 		t.Errorf("%+v", got)
 	}
 	self := []string{"/bin/test", "-test.run=x", "--"}
-	got = ToolServer(self, "/runs/a", nil)
+	got = ToolServer(self, "/runs/a", nil, "")
 	if got.Command != "/bin/test" || !slices.Equal(got.Args, []string{"-test.run=x", "--", ToolsCommand, "/runs/a"}) {
 		t.Errorf("%+v", got)
 	}

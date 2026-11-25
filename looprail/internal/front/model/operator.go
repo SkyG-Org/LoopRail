@@ -33,9 +33,9 @@ type Operator struct {
 	// Events are its latest operator events, notes included, oldest
 	// first, each with its text cut.
 	Events []events.Operator
-	// Current is the turn it takes now, and Queue the turns that wait for
-	// it. A turn's lines are in its Dir.
-	Current *events.Turn
+	// Running are the turns it takes now, oldest first, and Queue the
+	// turns that wait for it. A turn's lines are in its Dir.
+	Running []events.Turn
 	Queue   []events.Turn
 	// Turns are the turns that ended or left the queue, oldest first, one
 	// per turn folder.
@@ -83,7 +83,11 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 
 func (m *Run) operatorWork(ev *events.OperatorWork, c *Change) {
 	op := m.operator()
-	op.Current, op.Queue = ev.Current, ev.Queue
+	op.Running, op.Queue = ev.Running, ev.Queue
+	// An older runner, or a replay, names one running turn as current.
+	if len(op.Running) == 0 && ev.Current != nil {
+		op.Running = []events.Turn{*ev.Current}
+	}
 	c.Operator = true
 }
 

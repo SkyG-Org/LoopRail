@@ -691,6 +691,8 @@ document.addEventListener('DOMContentLoaded', function () {
   addEventListener('resize', function () { if (innerWidth !== builtW || page.offsetHeight !== builtH) rebuild(); else onScroll(); });
   // The page can grow without the window changing, as when a disclosure opens: the chips follow their headings.
   if (window.ResizeObserver) new ResizeObserver(function () { if (page.offsetHeight !== builtH) rebuild(); }).observe(page);
+  // A disclosure's toggle comes as a task of its own, while a ResizeObserver hears the change only at a frame, which a hidden window may not draw for long.
+  page.querySelectorAll('details').forEach(function (d) { d.addEventListener('toggle', function () { if (page.offsetHeight !== builtH) rebuild(); }); });
   requestAnimationFrame(frame);
   addEventListener('pointermove', function (ev) { var m = rail.getScreenCTM(); if (!m) return; var pt = rail.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; ptr = pt.matrixTransform(m.inverse()); paint(); });
 

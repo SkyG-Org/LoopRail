@@ -34,8 +34,15 @@ type TurnRecord struct {
 	N    int      `json:"n,omitempty"`
 	Kind TurnKind `json:"kind"`
 	// Step and Item are the step the turn is about, empty for the run.
-	Step string `json:"step,omitempty"`
-	Item *int   `json:"item,omitempty"`
+	// Steps are the steps a note turn writes a note on, one each, when it
+	// takes several at once; Step is then the first of them.
+	Step  string   `json:"step,omitempty"`
+	Item  *int     `json:"item,omitempty"`
+	Steps []string `json:"steps,omitempty"`
+	// Session is the id of the operator session that took the turn, the
+	// process id of looprail and a count: turns/current-<session>.json
+	// marked the turn while it ran.
+	Session string `json:"session,omitempty"`
 	// Ask is the question a person put to the operator.
 	Ask     string     `json:"ask,omitempty"`
 	Queued  time.Time  `json:"queued"`
@@ -69,15 +76,18 @@ func ReplyOf(ctx context.Context) string {
 	return id
 }
 
-// Work is what the operator does now and what waits for it, oldest first.
+// Work is what the operator does now and what waits for it: Running holds
+// every turn that runs, or was taken from a queue and waits for the
+// operator's slot, and Queue the turns queued behind them, each oldest
+// first.
 type Work struct {
-	Current *TurnRecord  `json:"current,omitempty"`
+	Running []TurnRecord `json:"running,omitempty"`
 	Queue   []TurnRecord `json:"queue,omitempty"`
 }
 
 // Watcher hears the operator at work, as a front end shows it live. Work
-// is called each time the current turn or the queue changes, Line with
-// each line of the current turn, and Turn once a turn ended, or was
+// is called each time a running turn or the queue changes, Line with each
+// line of a running turn, by its id, and Turn once a turn ended, or was
 // dropped from the queue. Line's n counts the turn's lines from 0: a line
 // heard again with the same n replaces it, as a thought grows. Its text is
 // the whole line so far, with the run's secrets hidden. None may block.

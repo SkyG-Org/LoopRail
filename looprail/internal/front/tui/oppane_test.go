@@ -185,7 +185,7 @@ func TestTheOperatorPaneListsTheCurrentTurnAndTheQueue(t *testing.T) {
 		}
 	}
 	op := r.a.st.Run.Operator
-	want := append([]events.Turn{*op.Current}, op.Queue...)
+	want := append(slices.Clone(op.Running), op.Queue...)
 	want = append(want, op.Turns...)
 	ids := func(turns []events.Turn) []string {
 		var out []string
@@ -211,6 +211,31 @@ func TestNowFollowsTheCurrentTurnsLines(t *testing.T) {
 	}
 	f.Close()
 	s.waitScreen("the new line of the turn", "says: Done: the build is not stuck.")
+	s.leave()
+}
+
+// Every turn the operator runs at once has a row of its own, with its own
+// lines and a batched note's steps, and x stops the one selected.
+func TestNowShowsEveryRunningTurnAndStopsTheSelectedOne(t *testing.T) {
+	s := opLive(t)
+	turn := filepath.Join(s.dir, "operator/turns/4")
+	if err := os.MkdirAll(turn, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(turn, "lines.jsonl"), []byte(`{"n":0,"kind":"thought","text":"Reading the plan and the code logs."}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.event(`{"event":"operator_work","current":{"id":"t3","kind":"stuck_check","step":"build","queued":"2026-11-24T10:03:00Z","started":"2026-11-24T10:03:01Z","dir":"operator/turns/3"},` +
+		`"running":[{"id":"t3","kind":"stuck_check","step":"build","queued":"2026-11-24T10:03:00Z","started":"2026-11-24T10:03:01Z","dir":"operator/turns/3"},` +
+		`{"id":"t6","kind":"note","step":"plan","steps":["plan","code"],"queued":"2026-11-24T10:03:30Z","started":"2026-11-24T10:03:31Z","dir":"operator/turns/4"}],` +
+		`"queue":[{"id":"t4","kind":"investigation","step":"lint","queued":"2026-11-24T10:03:10Z"}]}`)
+	s.waitScreen("both running turns", "checking on build", "writing a note on plan, code", "thinks: Reading the plan and the code logs.", "thinks: The build has run for two minutes.")
+	s.keys("j", "x")
+	r := s.replies(1)[0]
+	if r["operator"] != "stop" || r["turn"] != "t6" {
+		t.Fatalf("x appended %v, want a stop of t6", r)
+	}
+	s.waitScreen("the note stopping", "writing a note on plan, code", "stopping")
 	s.leave()
 }
 

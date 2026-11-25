@@ -35,6 +35,9 @@ type Server struct {
 	// it names none.
 	project string
 	folder  *operator.Folder
+	// session is the operator session the server serves, as SessionEnv
+	// names it, whose turn marker its tools read.
+	session string
 	// git says the working folder is a git repository, so the git tools are
 	// served.
 	git bool
@@ -60,7 +63,7 @@ func New(ctx context.Context, runDir string) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("run record: %w", err)
 	}
-	s := &Server{runDir: abs, folder: folder}
+	s := &Server{runDir: abs, folder: folder, session: os.Getenv(operator.SessionEnv)}
 	if st.Project != "" {
 		if s.project, err = filepath.Abs(st.Project); err != nil {
 			return nil, err

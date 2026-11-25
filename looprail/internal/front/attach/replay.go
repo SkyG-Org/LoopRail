@@ -118,10 +118,10 @@ type replayer struct {
 	open map[string]bool
 	// ops reads the run's own records, for what its operator did.
 	ops *logs.Follower
-	// ended are the operator's turns sent as ended, and current the one
-	// sent as the turn it takes.
+	// ended are the operator's turns sent as ended, and running the
+	// numbers of those sent as the turns it takes.
 	ended   map[int]bool
-	current int
+	running string
 	done    bool
 }
 
@@ -356,9 +356,9 @@ func (r *replayer) operator() {
 	}
 }
 
-// turns sends each of the operator's turns that ended, once, and the
-// newest as the turn it takes while it has not ended. A turn's lines are
-// in its folder, which the event names.
+// turns sends each of the operator's turns that ended, once, and every
+// turn that has not ended as the turns it takes, the oldest as current. A
+// turn's lines are in its folder, which the event names.
 func (r *replayer) turns() {
 	f, err := operator.Open(r.dir)
 	if err != nil {
@@ -374,20 +374,26 @@ func (r *replayer) turns() {
 			r.emit(events.OperatorTurn{Event: "operator_turn", Turn: turn(t)})
 		}
 	}
-	last := all[len(all)-1]
-	switch {
-	case last.Ended != nil && r.current != 0:
-		r.current = 0
-		r.emit(events.OperatorWork{Event: "operator_work"})
-	case last.Ended == nil && r.current != last.N:
-		r.current = last.N
-		t := turn(last)
-		r.emit(events.OperatorWork{Event: "operator_work", Current: &t})
+	var running []events.Turn
+	var ns []string
+	for _, t := range all {
+		if t.Ended == nil {
+			running = append(running, turn(t))
+			ns = append(ns, strconv.Itoa(t.N))
+		}
+	}
+	if key := strings.Join(ns, ","); key != r.running {
+		r.running = key
+		ev := events.OperatorWork{Event: "operator_work", Running: running}
+		if len(running) > 0 {
+			ev.Current = &running[0]
+		}
+		r.emit(ev)
 	}
 }
 
 func turn(t operator.TurnRecord) events.Turn {
-	return events.Turn{ID: "turn-" + strconv.Itoa(t.N), Kind: string(t.Kind), Step: t.Step, Item: t.Item, Ask: t.Ask, Queued: t.Queued,
+	return events.Turn{ID: "turn-" + strconv.Itoa(t.N), Kind: string(t.Kind), Step: t.Step, Item: t.Item, Steps: t.Steps, Ask: t.Ask, Queued: t.Queued,
 		Started: t.Started, Ended: t.Ended, Outcome: t.Outcome, Verdict: t.Verdict, Error: t.Error, Dir: operator.TurnRel(t.N)}
 }
 

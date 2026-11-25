@@ -381,8 +381,29 @@ func TestTheOperator(t *testing.T) {
 	if op.State != OperatorFailed || op.Error != "the harness died" || op.Note != "the run goes well" || m.Step("code").Note != "code passed" {
 		t.Errorf("the operator %+v", op)
 	}
-	if op.Current == nil || op.Current.Dir != "operator/turns/1" || len(op.Queue) != 1 || len(op.Turns) != 1 || len(op.Events) != 4 {
-		t.Errorf("its work %+v %+v, turns %+v", op.Current, op.Queue, op.Turns)
+	// An older runner names its one turn as current only.
+	if len(op.Running) != 1 || op.Running[0].Dir != "operator/turns/1" || len(op.Queue) != 1 || len(op.Turns) != 1 || len(op.Events) != 4 {
+		t.Errorf("its work %+v %+v, turns %+v", op.Running, op.Queue, op.Turns)
+	}
+}
+
+// Every turn the operator runs at once is kept, a batched note's steps
+// with it, and a run that starts again clears them.
+func TestTheOperatorsRunningTurns(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"operator_work","current":{"id":"t1","kind":"investigation","step":"ci","queued":`+at(0)+`},"running":[{"id":"t1","kind":"investigation","step":"ci","queued":`+at(0)+`},{"id":"t2","kind":"note","step":"a","steps":["a","b"],"queued":`+at(1)+`}]}`,
+	)
+	op := m.Operator
+	if len(op.Running) != 2 || op.Running[0].ID != "t1" || op.Running[1].ID != "t2" || len(op.Running[1].Steps) != 2 {
+		t.Fatalf("running %+v", op.Running)
+	}
+	if cp := m.Clone(); len(cp.Operator.Running) != 2 {
+		t.Errorf("the clone runs %+v", cp.Operator.Running)
+	}
+	m.Apply(&events.Run{Event: "run", State: events.RunRunning})
+	m.Apply(&events.Run{Event: "run", State: events.RunStarting})
+	if len(m.Operator.Running) != 0 {
+		t.Errorf("a new session runs %+v", m.Operator.Running)
 	}
 }
 

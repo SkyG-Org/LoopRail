@@ -6,8 +6,10 @@
 //                       starting (its turn left the queue and waits for the
 //                       operator's slot), queued, answer, gaveup, stopped,
 //                       or none when it has no investigation of r.
-//   working(r)          The investigation of r the operator takes, starts
-//                       or has queued, as { t, ahead }, null with none.
+//   working(r)          The investigation of r among the turns the
+//                       operator takes, starts or has queued, as
+//                       { t, ahead }, ahead the running turn a queued one
+//                       waits behind; null with none.
 //   chip(r, label)      The bar's chip for r's state: a spinner, what it
 //                       does now and its clock while it works, queued,
 //                       starting, the choice it recommends, named by
@@ -48,9 +50,19 @@
   function working(r) {
     var w = live.work();
     if (!w) return null;
-    if (w.current && about(w.current, r)) return { t: w.current, ahead: null };
-    var q = (w.queue || []).filter(function (t) { return about(t, r); })[0];
-    return q ? { t: q, ahead: w.current } : null;
+    var running = w.running || [];
+    var t = running.filter(function (x) { return about(x, r); })[0];
+    if (t) return { t: t, ahead: null };
+    var q = (w.queue || []).filter(function (x) { return about(x, r); })[0];
+    return q ? { t: q, ahead: aheadOf(running, q) } : null;
+  }
+
+  // aheadOf is the running turn the queued turn q waits behind: the newest
+  // running turn of its kind, as the operator takes each kind in a lane of
+  // its own, else the oldest running turn, null with none.
+  function aheadOf(running, q) {
+    for (var i = running.length - 1; i >= 0; i--) if (running[i].kind === q.kind) return running[i];
+    return running[0] || null;
   }
 
   // investigated is the newest investigation of r's step that ended with a

@@ -92,12 +92,14 @@ var modelConsumer = Consumer{
 		"operator_work", "operator_work.event", "operator_work.current", "operator_work.current.id",
 		"operator_work.current.kind", "operator_work.current.step", "operator_work.current.item",
 		"operator_work.current.ask", "operator_work.current.queued", "operator_work.current.started",
-		"operator_work.current.dir", "operator_work.current.reply", "operator_work.queue",
+		"operator_work.current.dir", "operator_work.current.reply", "operator_work.current.steps", "operator_work.running",
+		"operator_work.queue",
 
 		"operator_turn", "operator_turn.event", "operator_turn.turn", "operator_turn.turn.id", "operator_turn.turn.kind",
 		"operator_turn.turn.step", "operator_turn.turn.item", "operator_turn.turn.ask", "operator_turn.turn.queued",
 		"operator_turn.turn.started", "operator_turn.turn.ended", "operator_turn.turn.outcome",
 		"operator_turn.turn.verdict", "operator_turn.turn.error", "operator_turn.turn.dir", "operator_turn.turn.reply",
+		"operator_turn.turn.steps",
 
 		"limits", "limits.event", "limits.limits", "limits.limits.max", "limits.limits.in_use", "limits.limits.waiting",
 

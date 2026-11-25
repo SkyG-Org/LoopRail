@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,22 +31,32 @@ func operatorPlays(t *testing.T, dir, plays, answer, reflection string) {
 		t.Fatal(err)
 	}
 	respond := acptest.PlayCall{Tool: "mcp__" + operator.ToolsServerName + "__respond", Append: filepath.Join(dir, operator.Dir, "turns", "{turn}", "journal.jsonl"), Line: string(line)}
-	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current.json"), Plays: []acptest.Play{
+	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current-{mcp:"+operator.SessionEnv+"}.json"), Plays: []acptest.Play{
 		{When: "## Question", Calls: []acptest.PlayCall{respond}},
 		{When: "## Reflection", Reply: reflection},
 	}})
 }
 
-// sessions counts the sessions the fake harness logging to log started.
-func sessions(t *testing.T, log string) int {
+// answeredHere says the operator session that took the latest turn
+// answering ask, in the run folder dir, was one of this process: each
+// session's id starts with the process id of the looprail that opened it.
+func answeredHere(t *testing.T, dir, ask string) bool {
 	t.Helper()
-	n := 0
-	for _, c := range acptest.Calls(t, log) {
-		if c == "session/new" {
-			n++
+	f, err := operator.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turns, err := f.Turns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range slices.Backward(turns) {
+		if r.Kind == operator.TurnAnswer && r.Ask == ask {
+			return strings.HasPrefix(r.Session, strconv.Itoa(os.Getpid())+"-")
 		}
 	}
-	return n
+	t.Fatalf("no turn answered %q", ask)
+	return false
 }
 
 func readText(t *testing.T, path string) string {
@@ -90,8 +101,8 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 	if got := readText(t, answer); got != out || !strings.Contains(errOut, answer) {
 		t.Errorf("answers/1.md %q, printed %q, stderr %s", got, out, errOut)
 	}
-	if n := sessions(t, log); n != 1 {
-		t.Errorf("the live run's question started %d harness sessions in all, want the run's own one", n)
+	if answeredHere(t, dir, "What is going on?") {
+		t.Error("the live run's question was answered by a session of the asking process, not of the run's")
 	}
 	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
 		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
@@ -112,8 +123,8 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 	if got := readText(t, filepath.Join(dir, operator.Dir, "answers", "2.md")); got != out {
 		t.Errorf("answers/2.md %q, printed %q", got, out)
 	}
-	if n := sessions(t, log); n != 2 {
-		t.Errorf("%d harness sessions after the ended run's question, want 2", n)
+	if !answeredHere(t, dir, "And now?") {
+		t.Error("the ended run's question was not answered here")
 	}
 
 	code, out, errOut = cli("reflect", dir)
@@ -248,8 +259,8 @@ ask = "Ship it?"
 	if got := readText(t, path); got != answer || !strings.Contains(resultText(res, 1), path) {
 		t.Errorf("answers/1.md %q, the tool said %q and %q", got, answer, resultText(res, 1))
 	}
-	if n := sessions(t, log); n != 1 {
-		t.Errorf("%d harness sessions, want the run's own one", n)
+	if answeredHere(t, st.Dir, "What is going on?") {
+		t.Error("the live run's question was answered by a session of the server, not of the run's")
 	}
 	if msg := h.fails("reflect", map[string]any{"run_id": st.ID}); !strings.Contains(msg, "still going") {
 		t.Errorf("reflect on the live run: %s", msg)
@@ -314,8 +325,8 @@ run = ["exit 1"]
 	if len(replies) != 1 || replies[0]["operator"] != "ask" || replies[0]["question"] != "Why?" || replies[0]["id"] == nil {
 		t.Errorf("the replies of ask: %v", replies)
 	}
-	if n := sessions(t, log); n != 1 {
-		t.Errorf("the question started %d harness sessions in all, want the run's own one", n)
+	if answeredHere(t, dir, "Why?") {
+		t.Error("the question was answered by a session of the asking process, not of the runner's")
 	}
 	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
 		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
