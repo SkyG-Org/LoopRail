@@ -155,7 +155,7 @@ func startTurn(t *testing.T, runDir string, kind operator.TurnKind) operator.Tur
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := folder.SetCurrent(turn); err != nil {
+	if err := folder.SetCurrent("", turn); err != nil {
 		t.Fatal(err)
 	}
 	return turn

@@ -416,8 +416,8 @@ func (w *Web) hearRecord(rec logs.Record) {
 }
 
 // tailer reads, every poll, what the run folder holds that no event
-// carries: the records its logs gained, the lines of the operator's
-// current turn, and what each shell step's output.log gained.
+// carries: the records its logs gained, the lines of each running
+// turn of the operator, and what each shell step's output.log gained.
 type tailer struct {
 	w      *Web
 	reader *content.Reader
@@ -425,10 +425,9 @@ type tailer struct {
 	mu       sync.Mutex
 	dir      string
 	follower *logs.Follower
-	// turn is the folder of the operator's turn whose lines were sent, and
-	// lines what each of them said.
-	turn  string
-	lines map[int]string
+	// turns are what each line sent of a running turn of the operator
+	// said, by the turn's folder and the line's number.
+	turns map[string]map[int]string
 
 	// outputs are the output.log followed, by the step, or item, they are
 	// of. Its own lock, as hearRecord asks it under w.mu.
@@ -456,7 +455,7 @@ func (o *output) stop() {
 }
 
 func newTailer(w *Web, reader *content.Reader) *tailer {
-	return &tailer{w: w, reader: reader, lines: map[int]string{}, outputs: map[string]*output{}}
+	return &tailer{w: w, reader: reader, turns: map[string]map[int]string{}, outputs: map[string]*output{}}
 }
 
 func (t *tailer) run(stop <-chan struct{}, every time.Duration) {
@@ -473,7 +472,7 @@ func (t *tailer) run(stop <-chan struct{}, every time.Duration) {
 	}
 }
 
-// poll hands the page what the logs and the operator's current turn
+// poll hands the page what the logs and the operator's running turns
 // gained since the last poll. The reader moves to the run folder once the
 // runner goes on there, and its logs are read from their start.
 func (t *tailer) poll() {
@@ -497,18 +496,32 @@ func (t *tailer) poll() {
 	t.turnLines()
 }
 
-// turnLines sends each line of the operator's current turn that is new or
-// changed since the last poll. t.mu and w.mu must be held.
+// turnLines sends each line of each running turn of the operator that is
+// new or changed since the last poll, and forgets the turns that no longer
+// run. t.mu and w.mu must be held.
 func (t *tailer) turnLines() {
+	running := map[string]bool{}
+	for _, cur := range t.w.work.Running {
+		if cur.dir == "" {
+			continue
+		}
+		running[cur.dir] = true
+		if t.turns[cur.dir] == nil {
+			t.turns[cur.dir] = map[int]string{}
+		}
+		t.turnLinesOf(cur, t.turns[cur.dir])
+	}
+	for dir := range t.turns {
+		if !running[dir] {
+			delete(t.turns, dir)
+		}
+	}
+}
+
+// turnLinesOf sends each line of the running turn cur that is new or
+// changed since sent. t.mu and w.mu must be held.
+func (t *tailer) turnLinesOf(cur *opTurnView, sent map[int]string) {
 	w := t.w
-	cur := w.work.Current
-	if cur == nil || cur.dir == "" {
-		t.turn = ""
-		return
-	}
-	if t.turn != cur.dir {
-		t.turn, t.lines = cur.dir, map[int]string{}
-	}
 	lines, err := t.reader.TurnLines(cur.dir)
 	if err != nil {
 		return
@@ -522,10 +535,10 @@ func (t *tailer) turnLines() {
 	}
 	for _, l := range lines {
 		text := tail(l.Text)
-		if had, ok := t.lines[l.N]; ok && had == l.Kind+"\x00"+text {
+		if had, ok := sent[l.N]; ok && had == l.Kind+"\x00"+text {
 			continue
 		}
-		t.lines[l.N] = l.Kind + "\x00" + text
+		sent[l.N] = l.Kind + "\x00" + text
 		ol := opLine{N: l.N, Kind: l.Kind, Text: text}
 		if i := slices.IndexFunc(cur.Lines, func(x opLine) bool { return x.N == l.N }); i >= 0 {
 			cur.Lines[i] = ol

@@ -122,10 +122,10 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 `looprail ask <run> "<question>"` puts a question to the run's [operator](glossary.md#operator), and prints the answer. It works on a running or an ended run, through the run folder, so `run --std` needs no MCP server.
 
 - The run is a run folder or a run id, found as `status` finds it, under `--project`. Words after the run are joined into the question.
-- While a runner runs the run, the question goes to it, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
+- While a runner runs the run, the question goes to it, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
 - The runner takes the question in `replies.jsonl`, as an `operator` reply. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no question from another process. `ask` says it has to be asked where it was started, and exits 1.
-- Either way the turn keeps the operator's `max_turn_seconds`, takes one turn at a time and writes only to the operator's folder.
+- Either way the turn keeps the operator's `max_turn_seconds` and writes only to the operator's folder. On an ended run, the turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time.
 - The answer is also written to `operator/answers/<n>.md`, whose path goes to stderr.
 
 ## reflect

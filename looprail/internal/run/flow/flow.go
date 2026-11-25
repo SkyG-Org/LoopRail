@@ -315,7 +315,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			if limits == nil {
 				limits = map[string]int{}
 			}
-			limits[oprun.LimitKey] = 1
+			limits[oprun.LimitKey] = oprun.Workers
 		}
 		slots = engine.NewSlots(limits)
 		lo, _ := cfg.Front.(LimitsObserver)

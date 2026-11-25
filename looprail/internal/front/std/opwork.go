@@ -28,15 +28,18 @@ func (s *Std) SetOperator(h operator.Handle) {
 	s.changeRun(func(r *events.Run) { r.Operator = h != nil })
 }
 
-// OperatorWork sends the operator's current turn and its queue. It makes
-// Std an operator.Watcher.
+// OperatorWork sends the operator's running turns and its queue, with the
+// oldest running turn as current too. It makes Std an operator.Watcher.
 func (s *Std) OperatorWork(w operator.Work) {
 	if !s.runEvents {
 		return
 	}
 	ev := events.OperatorWork{Event: "operator_work"}
-	if w.Current != nil {
-		t := turn(*w.Current)
+	for _, r := range w.Running {
+		ev.Running = append(ev.Running, turn(r))
+	}
+	if len(ev.Running) > 0 {
+		t := ev.Running[0]
 		ev.Current = &t
 	}
 	for _, r := range w.Queue {
@@ -65,7 +68,7 @@ func (s *Std) OperatorTurn(r operator.TurnRecord) {
 }
 
 func turn(r operator.TurnRecord) events.Turn {
-	t := events.Turn{ID: r.ID, Kind: string(r.Kind), Step: r.Step, Item: r.Item, Ask: r.Ask, Queued: r.Queued, Started: r.Started,
+	t := events.Turn{ID: r.ID, Kind: string(r.Kind), Step: r.Step, Item: r.Item, Steps: r.Steps, Ask: r.Ask, Queued: r.Queued, Started: r.Started,
 		Ended: r.Ended, Outcome: r.Outcome, Verdict: r.Verdict, Error: r.Error, Reply: r.Reply}
 	if r.N > 0 {
 		t.Dir = operator.TurnRel(r.N)

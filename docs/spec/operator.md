@@ -82,10 +82,10 @@ run = ["make test"]
 ## How the operator runs
 
 - It is declared like a step's agent and runs like one: in the run's working folder, with the run's environment. It is not in the step order, it has its own slot, and it writes only to a place of its own in the run, never to the working folder.
-- It takes a slot of its own limit key, `operator`, one per run. It takes none of the agent slots the steps share (see [Limits](limits.md)), and its tokens are not added to the run's totals or limits.
-- Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.
+- Its turns take slots of its own limit key, `operator`. They take none of the agent slots the steps share (see [Limits](limits.md)), and its tokens are not added to the run's totals or limits.
+- Beyond the budget, it makes one investigation per failure and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
-- It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.
+- Several failures at once are investigated newest first, with one response when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run says so, and the failure question stands as it would without an operator (see [Failure](failure.md)).
 - One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares.
 - A looprail a looprail step runs may have an `[operator]` table, and loads with it, but that table never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.
