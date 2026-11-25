@@ -30,6 +30,7 @@ These run only when the person asks for them:
 | A list of tasks to build at once onto one branch | `parallel-implement` alone |
 | One ticket too big for one coder | `single-ticket-wave`: it opens the ticket's pull request, has `wave-implement` build it on that branch, pushing as it goes, and merges the pull request |
 | A release | `release` |
+| A map of the codebase per language, as an interactive page | `code-atlas` |
 
 - File a ticket, start a looprail that merges, or start any looprail in the second table only when the person asked for that. An answer to a question about scope is not that ask.
 - A Markdown-only change gets no exception: it is routed by its size like any other.
