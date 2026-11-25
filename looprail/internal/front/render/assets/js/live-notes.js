@@ -26,7 +26,7 @@
 // document, with { mode }, each time it drew the notes again, and
 // looprail-note, with { key, loop, record, note, line }, after a click on
 // a note line opened its node.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive, R = window.looprailRecords, N = window.looprailNodes, M = window.looprailItems, line = window.looprailLine;
   var Kit = window.LooprailKit, root = /** @type {HTMLElement} */ (document.querySelector('.railhost .line'));
@@ -172,6 +172,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!note) {
         note = document.createElement('div');
         note.className = 'ln-note';
+        note.dataset.el = 'margin-notes';
         n.host.insertBefore(note, n.at && n.at.parentNode === n.host ? n.at : null);
         changed = true;
       }

@@ -1,0 +1,214 @@
+package attach
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+)
+
+// lines keeps every line it is handed, decoded, and the reader it was given.
+type lines struct {
+	PassThrough
+	mu     sync.Mutex
+	got    []events.Line
+	errs   []error
+	reader *content.Reader
+}
+
+func newLines() *lines {
+	return &lines{PassThrough: *NewPassThrough(&lockedBuffer{}, "test")}
+}
+
+func (l *lines) Attached(reply func([]byte) error, reader *content.Reader) {
+	l.mu.Lock()
+	l.reader = reader
+	l.mu.Unlock()
+	l.PassThrough.Attached(reply, reader)
+}
+
+func (l *lines) Event(raw []byte, line events.Line, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err != nil {
+		l.errs = append(l.errs, err)
+		return
+	}
+	l.got = append(l.got, line)
+}
+
+func (l *lines) lines() []events.Line {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.got)
+}
+
+// stepsOf is the latest step event of each step, by step.
+func stepsOf(got []events.Line) map[string]*events.Step {
+	out := map[string]*events.Step{}
+	for _, l := range got {
+		if s, ok := l.Value.(*events.Step); ok && s.Item == nil {
+			out[s.Step] = s
+		}
+	}
+	return out
+}
+
+// legacyRun writes a run folder as a looprail before events.jsonl wrote
+// it: only state.json and logs/. The record is still open, and finish
+// ends it once.
+func legacyRun(t *testing.T) (dir string, rec *rundir.Record, finish func(exit int, end string) error) {
+	t.Helper()
+	dir = t.TempDir()
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "demo", Inputs: map[string]any{"slug": "fix-login"}, Started: time.Now()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	finish = func(exit int, end string) error {
+		err := errors.New("the record was already finished")
+		once.Do(func() { err = rec.Finish(exit, end) })
+		return err
+	}
+	t.Cleanup(func() { finish(1, rundir.EndFailed) })
+	code := rec.Log().Step("code", 1, nil, nil)
+	code.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindThought, Text: "Reading the fixture."})
+	code.Close()
+	states := []engine.StepState{
+		{Name: "code", Kind: "agent", Status: engine.Passed, Loops: 1, Outputs: map[string]any{"summary": "fixed"}},
+		{Name: "test", Kind: "shell", Status: engine.Running, Loops: 1},
+	}
+	rec.Changed(engine.Event{Step: "code", Status: engine.Passed, Loops: 1}, states)
+	rec.Changed(engine.Event{Step: "test", Status: engine.Running, Loops: 1}, states)
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "code", Text: "The coder read the fixture first."})
+	return dir, rec, finish
+}
+
+func TestAttachReplaysARunFolderWithNoEvents(t *testing.T) {
+	dir, rec, finish := legacyRun(t)
+	states := []engine.StepState{
+		{Name: "code", Kind: "agent", Status: engine.Passed, Loops: 1, Outputs: map[string]any{"summary": "fixed"}},
+		{Name: "test", Kind: "shell", Status: engine.Failed, Loops: 1, Error: "exit status 1"},
+	}
+	rec.Changed(engine.Event{Step: "test", Status: engine.Failed, Loops: 1}, states)
+	rec.Question(engine.Question{Step: "test", Ask: "test failed. What now?", Choices: []string{"retry", "stop"}})
+	if err := finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, rundir.EventsFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the legacy run folder has an events.jsonl: %v", err)
+	}
+
+	front := newLines()
+	if err := Attach(t.Context(), dir, front); err != nil {
+		t.Fatal(err)
+	}
+	if len(front.errs) > 0 {
+		t.Errorf("lines that do not decode: %v", front.errs)
+	}
+	got := front.lines()
+	var names []string
+	for _, l := range got {
+		names = append(names, l.Name)
+	}
+	if len(names) == 0 || names[0] != "run" || names[len(names)-1] != "done" {
+		t.Fatalf("the replay sent %v, want it to start with run and end with done", names)
+	}
+	done := got[len(got)-1].Value.(*events.Done)
+	if done.Exit != 1 || done.End != rundir.EndFailed {
+		t.Errorf("done is %+v", done)
+	}
+	last := got[len(got)-2].Value.(*events.Run)
+	if last.State != events.RunDone || last.Inputs[""]["slug"] != "fix-login" {
+		t.Errorf("the last run event is %+v", last)
+	}
+
+	if !slices.ContainsFunc(got, func(l events.Line) bool {
+		d, ok := l.Value.(*events.Design)
+		return ok && d.Looprail == "demo" && len(d.Steps) == 2 && d.Steps[1].Step == "test" && d.Steps[1].Kind == "shell"
+	}) {
+		t.Errorf("no design of the record's looprail and steps: %v", names)
+	}
+
+	byStep := stepsOf(got)
+	if s := byStep["code"]; s == nil || s.Status != engine.Passed || s.Outputs["summary"] != "fixed" || s.Log != "logs/0001/code~1" || s.Note != "The coder read the fixture first." {
+		t.Errorf("the code step is %+v", s)
+	}
+	if s := byStep["test"]; s == nil || s.Status != engine.Failed || s.Error != "exit status 1" {
+		t.Errorf("the test step is %+v", s)
+	}
+	if !slices.ContainsFunc(got, func(l events.Line) bool {
+		q, ok := l.Value.(*events.Question)
+		return ok && q.Step == "test" && slices.Equal(q.Choices, []string{"retry", "stop"})
+	}) {
+		t.Errorf("the open question was not sent: %v", names)
+	}
+	if !slices.ContainsFunc(got, func(l events.Line) bool {
+		o, ok := l.Value.(*events.Operator)
+		return ok && o.Kind == engine.OperatorNote && o.Step == "code"
+	}) {
+		t.Errorf("the operator's note was not sent: %v", names)
+	}
+
+	if err := front.Reply([]byte(`{"answer":"1-1","action":"retry"}`)); !errors.Is(err, ErrNoReplies) {
+		t.Errorf("a reply to the replayed run: %v, want it refused", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, rundir.RepliesFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the refused reply was written: %v", err)
+	}
+	if front.reader == nil || front.reader.Dir() != dir {
+		t.Errorf("the front was given no reader of %s", dir)
+	}
+	recs, err := front.reader.StepRecords(byStep["code"].Log, 5)
+	if err != nil || len(recs) != 1 || recs[0].Text != "Reading the fixture." {
+		t.Errorf("the code step's log read through the reader: %v, %v", recs, err)
+	}
+}
+
+func TestAReplayFollowsARunThatStillGoes(t *testing.T) {
+	dir, rec, finish := legacyRun(t)
+	front := newLines()
+	front.Attached(func([]byte) error { return ErrNoReplies }, content.Open(dir))
+	ended := make(chan error, 1)
+	go func() { ended <- replay(t.Context(), dir, front, 10*time.Millisecond) }()
+	waitfor.WaitFor(t, "the running test step", func() bool {
+		s := stepsOf(front.lines())["test"]
+		return s != nil && s.Status == engine.Running
+	})
+	states := []engine.StepState{
+		{Name: "code", Kind: "agent", Status: engine.Passed, Loops: 1},
+		{Name: "test", Kind: "shell", Status: engine.Passed, Loops: 1},
+	}
+	rec.Changed(engine.Event{Step: "test", Status: engine.Passed, Loops: 1}, states)
+	if err := finish(0, rundir.EndPassed); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the replay did not end with the run")
+	}
+	got := front.lines()
+	if s := stepsOf(got)["test"]; s == nil || s.Status != engine.Passed {
+		t.Errorf("the test step ended as %+v", s)
+	}
+	b, _ := json.Marshal(got[len(got)-1].Value)
+	if !strings.Contains(string(b), `"exit":0`) {
+		t.Errorf("the replay ended with %s", b)
+	}
+}

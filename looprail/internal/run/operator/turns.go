@@ -1,6 +1,8 @@
 package operator
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,3 +97,74 @@ func (f *Folder) Current() (Turn, error) {
 }
 
 func (f *Folder) currentPath() string { return filepath.Join(f.root, turnsDir, currentFile) }
+
+// LinesFile is the file of turns/<n>/ that holds the turn's lines as they
+// come, one TurnLine per line, so a reader follows the current turn there.
+const LinesFile = "lines.jsonl"
+
+// TurnLine is one line of a turn: its thinking, a message or a tool call.
+// N counts the turn's lines from 0, and a line written again with the same
+// N replaces it, as a thought grows. Text is the end of the line so far,
+// with the run's secrets hidden.
+type TurnLine struct {
+	N    int    `json:"n"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// TurnLines is a turn's LinesFile, open for append.
+type TurnLines struct {
+	f *os.File
+}
+
+// OpenLines opens turns/<n>/lines.jsonl for append, making it.
+func (f *Folder) OpenLines(n int) (*TurnLines, error) {
+	fh, err := os.OpenFile(filepath.Join(f.TurnDir(n), LinesFile), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	return &TurnLines{f: fh}, nil
+}
+
+// Append writes l as one line.
+func (l *TurnLines) Append(line TurnLine) error {
+	b, err := json.Marshal(line)
+	if err != nil {
+		return err
+	}
+	_, err = l.f.Write(append(b, '\n'))
+	return err
+}
+
+func (l *TurnLines) Close() error { return l.f.Close() }
+
+// Lines reads turns/<n>/lines.jsonl: each line as it was last written, in
+// the order of N. A last line still being written is left out.
+func (f *Folder) Lines(n int) ([]TurnLine, error) {
+	b, err := os.ReadFile(filepath.Join(f.TurnDir(n), LinesFile))
+	if err != nil {
+		return nil, err
+	}
+	return ParseLines(b), nil
+}
+
+// ParseLines folds the content of a LinesFile into its lines, each as it
+// was last written, in the order of N.
+func ParseLines(b []byte) []TurnLine {
+	byN := map[int]TurnLine{}
+	for raw := range bytes.Lines(b) {
+		if !bytes.HasSuffix(raw, []byte{'\n'}) {
+			break
+		}
+		var l TurnLine
+		if json.Unmarshal(raw, &l) == nil {
+			byN[l.N] = l
+		}
+	}
+	out := make([]TurnLine, 0, len(byN))
+	for _, l := range byN {
+		out = append(out, l)
+	}
+	slices.SortFunc(out, func(a, b TurnLine) int { return cmp.Compare(a.N, b.N) })
+	return out
+}

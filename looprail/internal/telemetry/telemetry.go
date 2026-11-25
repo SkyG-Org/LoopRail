@@ -90,6 +90,9 @@ func SetVersion(v string) {
 	std.mu.Unlock()
 }
 
+// Version is the version SetVersion set.
+func Version() string { return std.getVersion() }
+
 // Record queues one event. It never touches the network, waits at most
 // lockWait for another process's queue lock, and does nothing when
 // telemetry is off.

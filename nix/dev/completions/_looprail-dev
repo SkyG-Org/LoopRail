@@ -6,7 +6,7 @@ _looprail_dev_check() {
     _arguments '--failed[list only the checks whose last run failed]' '--exit-code[with --failed, exit 1 when any check failed]'
     return
   fi
-  _arguments '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security)'
+  _arguments '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
 }
 
 _looprail_dev_use() {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -257,7 +257,7 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 	if len(st.Steps) == 0 {
 		return head
 	}
-	return head + "\n" + tui.Compact(st.Steps, now)
+	return head + "\n" + term.Compact(st.Steps, now)
 }
 
 // runsRoot is the nearest folder from dir up that holds a runs folder,
@@ -345,3 +345,20 @@ func runIDIn(v any, depth int) string {
 // runLine is the first line of a status answer's text, which is all Claude
 // Code gets now that the server leaves the JSON copy out for it.
 var runLine = regexp.MustCompile(`(?m)^Run (\S+) \(.*\) is \S+\.$`)
+
+// openQuestions are the run's unanswered questions whose step still runs:
+// a step that stopped asking left its question unanswered.
+func openQuestions(st rundir.State, act rundir.Activity) []rundir.Question {
+	status := map[string]string{}
+	for _, s := range st.Steps {
+		status[s.Name] = s.Status
+	}
+	var out []rundir.Question
+	for _, q := range act.Open {
+		if s, ok := status[q.Step]; ok && s != engine.Running {
+			continue
+		}
+		out = append(out, q)
+	}
+	return out
+}

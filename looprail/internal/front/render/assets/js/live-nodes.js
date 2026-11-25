@@ -258,7 +258,7 @@ window.looprailNodes = (function () {
   function touches(n) { return n.nodeType === 1 && (n.matches(MARKED + ', [data-hides]') || !!n.querySelector(MARKED + ', [data-hides]')); }
 
   document.addEventListener('looprail-notes', reopened);
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     var r = host();
     if (!r || !window.MutationObserver) return;
     new MutationObserver(function (list) {

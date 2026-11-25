@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -153,10 +153,7 @@ type card struct {
 	Params *looprailInfo
 	// ForEach is the expression a step runs once per item of, when it does.
 	ForEach string
-	// Path names the step as a run's events do, as checks/probe, on a
-	// live page only.
-	Path  string
-	Brief *brief
+	Brief   *brief
 	// Text is what the outline filter searches.
 	Text string
 	// Keys are the inputs the step reads, a derived one's static inputs
@@ -222,11 +219,7 @@ type builder struct {
 	// base is what a looprail step's path is relative to.
 	views map[string]string
 	base  string
-	// live gives each card its Path.
-	live bool
-	// run is what a live run uses beyond its files, and paths is each
-	// looprail's path as the page shows it.
-	run   RunLimits
+	// paths is each looprail's path as the page shows it.
 	paths map[*spec.File]string
 }
 
@@ -257,11 +250,12 @@ func pageDoc(title string) *doc {
 	return &doc{CSS: template.CSS(pageAssets.CSS), JS: template.JS(pageAssets.JS), ThemeJS: template.JS(pageAssets.ThemeJS), Title: title}
 }
 
-func newLiveDoc(f *spec.File, base string, run RunLimits) *doc {
-	b := newBuilder(base)
-	b.live, b.run = true, run
-	out := pageDoc(f.Name)
-	out.Views = []*view{b.view(f, overviewID, "step-")}
+// liveTitle is the live page's title until the run's design names its
+// looprail.
+const liveTitle = "run"
+
+func newLiveDoc() *doc {
+	out := pageDoc(liveTitle)
 	out.Live = true
 	out.LiveCSS, out.LiveJS = template.CSS(pageAssets.LiveCSS), template.JS(pageAssets.LiveJS)
 	return out
@@ -358,21 +352,6 @@ func slug(text, empty string) string {
 	return s
 }
 
-// shown is path as the page shows it: on a live page, absolute, with a
-// relative path taken from dir.
-func (b *builder) shown(path, dir string) string {
-	if !b.live || path == "" {
-		return path
-	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
-	if abs, err := filepath.Abs(path); err == nil {
-		return abs
-	}
-	return path
-}
-
 // id makes base unique on the page. A step's base reads as its path, as
 // step-code.review, so a link to it says which step it is and survives a
 // new render.
@@ -388,11 +367,6 @@ func (b *builder) id(base string) string {
 func (b *builder) looprail(f *spec.File, prefix, path string, crumbs []link) *unit {
 	b.looprails++
 	sc := newScope(f, "w"+strconv.Itoa(b.looprails), crumbs)
-	if path != "" {
-		sc.info.Path = b.shown(f.Path, b.base)
-	} else {
-		sc.info.Path = b.shown(f.Path, ".")
-	}
 	b.paths[f] = sc.info.Path
 	u := &unit{Info: sc.info}
 	cards := b.cards(f, prefix, path, crumbs, sc)
@@ -419,15 +393,12 @@ func (b *builder) cards(f *spec.File, prefix, path string, crumbs []link, sc *sc
 			ID: b.id(prefix + slug(s.Name, "_")), Name: s.Name, Kind: s.Kind, Class: "k-" + s.Kind,
 			Description: s.Description, Crumbs: crumbs, step: s, ForEach: s.ForEach, file: f, where: path + s.Name,
 		}
-		if b.live {
-			cards[i].Path = path + s.Name
-		}
 		if s.Brief != "" {
 			text := s.BriefText
 			if strings.TrimSpace(text) == "" {
 				text = ""
 			}
-			cards[i].Brief = &brief{Path: b.shown(s.Brief, f.Dir), Text: text}
+			cards[i].Brief = &brief{Path: s.Brief, Text: text}
 		}
 		sc.cards[s.Name] = cards[i]
 	}
@@ -532,7 +503,7 @@ func newScope(f *spec.File, id string, crumbs []link) *scope {
 	}
 	for _, in := range f.Static {
 		sc.static[in.Name] = &input{
-			Key: id + "." + in.Name, Name: in.Name, Type: tui.Describe(in.Decl),
+			Key: id + "." + in.Name, Name: in.Name, Type: term.Describe(in.Decl),
 			Required: in.Default == nil, Description: in.Description,
 		}
 		sc.info.Inputs = append(sc.info.Inputs, sc.static[in.Name])
@@ -565,7 +536,7 @@ func (b *builder) runBlock(s *spec.Step, child *unit, parent *scope) *runInfo {
 		passed[i] = &c
 	}
 	r := &runInfo{
-		Looprail: &looprailInfo{ID: child.Info.ID, Name: child.Info.Name, Path: b.shown(s.Looprail, b.base), Inputs: passed},
+		Looprail: &looprailInfo{ID: child.Info.ID, Name: child.Info.Name, Path: s.Looprail, Inputs: passed},
 		Steps:    len(child.Items), ForEach: s.ForEach,
 	}
 	if len(child.Items) > 0 {
@@ -658,7 +629,7 @@ func (c *card) writes() {
 		if desc == "" {
 			desc = builtinOutput(c.step, name)
 		}
-		c.Writes = append(c.Writes, &write{Name: name, Type: tui.Describe(*d), Description: desc})
+		c.Writes = append(c.Writes, &write{Name: name, Type: term.Describe(*d), Description: desc})
 	}
 }
 

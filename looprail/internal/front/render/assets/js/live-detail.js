@@ -4,8 +4,7 @@
 // the head of every card with a data-path and the copies page.js puts in a
 // panel among them; the modal of the Line view (live-io.js) borrows the
 // section and its parts through looprailDetail.
-// The card of a looprail's inputs shows the value the run was given for
-// each. A repaint keeps the details a reader opened, the scroll of the
+// A repaint keeps the details a reader opened, the scroll of the
 // panel and of each output box, and the focus; a running step's time ticks
 // once a second without one.
 (function () {
@@ -14,10 +13,13 @@
   if (!live) return;
 
   // CAP is how many entries a list of files shows, as the server keeps.
-  var CAP = 200, CLIP = 200;
+  var CAP = 200;
   // opened holds the details a reader opened or closed, by data-k; feeds
   // holds where each output box was scrolled, -1 at its newest line.
   var opened = new Map(), feeds = new Map();
+  // wholes holds the whole output.log a reader read, by step and file, as
+  // { text } or { error }, and pending while it is read.
+  var wholes = new Map();
 
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
@@ -53,7 +55,6 @@
     return chars.length > n ? chars.slice(0, n - 1).join('') + '…' : chars.join('');
   }
 
-  function shown(v) { return typeof v === 'string' ? v : JSON.stringify(v); }
 
   // attemptNumber counts the attempts the server no longer keeps, which
   // come after the first.
@@ -248,6 +249,33 @@
     into.append(s);
   }
 
+  // whole is the part that reads a shell step's whole output.log, which
+  // the step's lines show the end of, live and once it settled.
+  function whole(v) {
+    var k = v.name + '|' + v.output_log, got = wholes.get(k), part = el('div', 'lv-part lv-whole');
+    if (got && got.text !== undefined) {
+      part.append(el('h4', '', 'Whole output'));
+      part.append(got.text ? el('pre', 'lv-block', got.text) : el('p', 'lv-more', 'The output.log is empty.'));
+      return part;
+    }
+    var b = el('button', 'btn lv-readall', got === 'pending' ? 'Reading the output…' : 'Read the whole output');
+    b.type = 'button';
+    b.disabled = got === 'pending';
+    b.addEventListener('click', function () {
+      wholes.set(k, 'pending');
+      b.disabled = true;
+      b.textContent = 'Reading the output…';
+      live.output(v.name).then(function (res) {
+        var text = res.body && typeof res.body.output === 'string' ? res.body.output : null;
+        wholes.set(k, text === null ? { error: (res.body && res.body.error) || 'status ' + res.status } : { text: text });
+        paintAll();
+      });
+    });
+    part.append(b);
+    if (got && got.error) part.append(el('p', 'lv-more', 'The page could not read the output: ' + got.error));
+    return part;
+  }
+
   // body is what one execution shows.
   function body(v, path, named) {
     var st = state(v), x = el('div', 'lv-x st-' + st);
@@ -261,6 +289,7 @@
       out.append(el('h4', '', 'Output'), feed(v.recent, v.name + '|out'));
       x.append(out);
     }
+    if (v.output_log) x.append(whole(v));
     var hasOutputs = v.outputs && Object.keys(v.outputs).length;
     if (v.output || hasOutputs) {
       var o = el('div', 'lv-part lv-outputs');
@@ -353,48 +382,13 @@
   function cardHead(c) { return c.querySelector(':scope > .chead'); }
 
   function paintCard(c, fresh) {
-    if (c.classList.contains('k-inputs')) { paintInputs(c); return; }
     if (c.dataset.path) paintIn(c, c.dataset.path, cardHead, fresh);
   }
 
   function sel(path) { return '[data-path="' + (window.CSS && CSS.escape ? CSS.escape(path) : path.replace(/"/g, '\\"')) + '"]'; }
 
-  // prefixOf is the run of a looprail that an inputs card stands for, as
-  // run().inputs names it: the path of the looprail step its last crumb
-  // links to, or the top run.
-  function prefixOf(card) {
-    var links = $$('.crumbs a', card), last = links[links.length - 1];
-    var id = last && last.getAttribute('href').replace(/^#/, ''), step = id && document.getElementById(id);
-    return step && step.dataset.path ? step.dataset.path + '/' : '';
-  }
-
-  // paintInputs shows under each input of an inputs card what the run was
-  // given for it; the runs of a for_each step's items each give their own.
-  function paintInputs(card) {
-    var prefix = prefixOf(card), all = live.run().inputs || {}, runs = [];
-    Object.keys(all).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }).forEach(function (k) {
-      if (k.replace(/\[\d+\]/g, '') === prefix) runs.push([k, all[k] || {}]);
-    });
-    $$('.inputs li', card).forEach(function (li) {
-      $$(':scope > .lv-given', li).forEach(function (g) { g.remove(); });
-      var name = li.querySelector('.inname'), given = [];
-      if (!name) return;
-      runs.forEach(function (r) { if (Object.prototype.hasOwnProperty.call(r[1], name.textContent)) given.push([r[0], shown(r[1][name.textContent])]); });
-      if (!given.length) return;
-      var p = el('p', 'lv-given');
-      p.append(el('span', 'lv-sub', 'given'));
-      given.forEach(function (g) {
-        if (given.length > 1) p.append(el('span', 'lv-run', g[0].slice(0, -1)));
-        var c = el('code', '', clip(g[1], CLIP));
-        if (g[1].length > CLIP) c.title = g[1];
-        p.append(c);
-      });
-      li.append(p);
-    });
-  }
-
   function paintAll() {
-    $$('.card[data-path], .card.k-inputs').forEach(function (c) { paintCard(c, false); });
+    $$('.card[data-path]').forEach(function (c) { paintCard(c, false); });
   }
 
   live.onPaint(function (paths, all) {

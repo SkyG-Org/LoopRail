@@ -1,0 +1,27 @@
+{"event":"design","looprail":"ship","description":"Builds, tests and ships.","path":"/w/002/ship.toml","steps":[{"step":"build","kind":"shell","description":"Builds the binary."},{"step":"test","kind":"shell-gate","description":"Runs the tests.","needs":["build"]},{"step":"lint","kind":"shell","description":"Lints the code.","needs":["build"]},{"step":"ship","kind":"shell","description":"Ships it.","needs":["test","lint"]}]}
+{"event":"run","state":"starting"}
+{"event":"run","state":"starting","dir":"/w/001/passed-1","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"starting","dir":"/w/001/passed-1","logs":"logs","checkpoint":"checkpoint.json","controls":true}
+{"event":"run","state":"running","dir":"/w/001/passed-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"controls":true}
+{"event":"limits","limits":{"shell":{"in_use":1}}}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","input":"Builds the binary.","log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"step","step":"test","status":"pending","loops":0,"accepted":false,"input":"Runs the tests. [needs build]"}
+{"event":"step","step":"lint","status":"pending","loops":0,"input":"Lints the code. [needs build]"}
+{"event":"step","step":"ship","status":"pending","loops":0,"input":"Ships it. [needs test, lint]"}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","input":"Builds the binary.","files":{"commands":["echo compiling main.go"]},"log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","input":"Builds the binary.","files":{"commands":["echo compiling main.go","echo built ./bin/app"]},"log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"step","step":"build","status":"passed","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","finished_at":"2026-11-24T23:42:26.032903523Z","input":"Builds the binary.","files":{"commands":["echo compiling main.go","echo built ./bin/app"]},"log":"logs/0001/build~1","output_log":"steps/build/1/output.log"}
+{"event":"step","step":"lint","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.039199288Z","input":"Lints the code. [needs build]","log":"logs/0001/lint~1","output_log":"steps/lint/1/output.log"}
+{"event":"step","step":"test","status":"running","loops":1,"accepted":false,"started_at":"2026-11-24T23:42:26.041976492Z","input":"Runs the tests. [needs build]","log":"logs/0001/test~1","output_log":"steps/test/1/output.log"}
+{"event":"step","step":"lint","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.039199288Z","input":"Lints the code. [needs build]","files":{"commands":["echo no issues"]},"log":"logs/0001/lint~1","output_log":"steps/lint/1/output.log"}
+{"event":"step","step":"test","status":"running","loops":1,"accepted":false,"started_at":"2026-11-24T23:42:26.041976492Z","input":"Runs the tests. [needs build]","files":{"commands":["echo ok  app/login 0.2s"]},"log":"logs/0001/test~1","output_log":"steps/test/1/output.log"}
+{"event":"step","step":"lint","status":"passed","loops":1,"started_at":"2026-11-24T23:42:26.039199288Z","finished_at":"2026-11-24T23:42:26.054908309Z","input":"Lints the code. [needs build]","files":{"commands":["echo no issues"]},"log":"logs/0001/lint~1","output_log":"steps/lint/1/output.log"}
+{"event":"step","step":"test","status":"running","loops":1,"accepted":false,"started_at":"2026-11-24T23:42:26.041976492Z","input":"Runs the tests. [needs build]","files":{"commands":["echo ok  app/login 0.2s","echo ok  app/cart 0.4s"]},"log":"logs/0001/test~1","output_log":"steps/test/1/output.log"}
+{"event":"step","step":"test","status":"passed","loops":1,"accepted":true,"started_at":"2026-11-24T23:42:26.041976492Z","finished_at":"2026-11-24T23:42:26.072002249Z","input":"Runs the tests. [needs build]","files":{"commands":["echo ok  app/login 0.2s","echo ok  app/cart 0.4s"]},"log":"logs/0001/test~1","output_log":"steps/test/1/output.log"}
+{"event":"step","step":"ship","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.078989498Z","input":"Ships it. [needs test, lint]","log":"logs/0001/ship~1","output_log":"steps/ship/1/output.log"}
+{"event":"step","step":"ship","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.078989498Z","input":"Ships it. [needs test, lint]","files":{"commands":["echo shipped v1.2.0"]},"log":"logs/0001/ship~1","output_log":"steps/ship/1/output.log"}
+{"event":"step","step":"ship","status":"passed","loops":1,"started_at":"2026-11-24T23:42:26.078989498Z","finished_at":"2026-11-24T23:42:26.096965528Z","input":"Ships it. [needs test, lint]","files":{"commands":["echo shipped v1.2.0"]},"log":"logs/0001/ship~1","output_log":"steps/ship/1/output.log"}
+{"event":"run","state":"running","dir":"/w/001/passed-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"limits","limits":{"shell":{"in_use":0}}}
+{"event":"run","state":"done","dir":"/w/001/passed-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
+{"event":"done","exit":0,"end":"passed"}

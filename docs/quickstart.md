@@ -99,20 +99,19 @@ Explanation: <what the agent found>
 looprail run --std docs/examples/tidy/tidy.toml '{"target": "hello"}'
 ```
 
-These lines come from a real run, with timestamps, paths and token counts trimmed, and the repeats of a running step left out:
+These lines come from a real run, with timestamps, paths and token counts trimmed, and the `run`, `design` and `limits` lines and the repeats of a running step left out:
 
 ```json
-{"event":"step","step":"format","status":"running","loops":1,"input":"Runs the formatter over the folder."}
+{"event":"step","step":"format","status":"running","loops":1,"input":"Runs the formatter over the folder.","log":"logs/0001/format~1","output_log":"steps/format/1/output.log"}
 {"event":"step","step":"check","status":"pending","loops":0,"accepted":false,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]"}
-{"event":"step","step":"format","status":"passed","loops":1,"input":"Runs the formatter over the folder.","files":{"commands":["gofmt -w 'hello'"]}}
-{"event":"step","step":"check","status":"running","loops":1,"accepted":false,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]"}
-{"event":"live","step":"check","kind":"tool","text":"done: Read hello/hello.go"}
-{"event":"step","step":"check","status":"passed","loops":1,"accepted":true,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]","output":"verdict=clean"}
+{"event":"step","step":"format","status":"passed","loops":1,"input":"Runs the formatter over the folder.","files":{"commands":["gofmt -w 'hello'"]},"log":"logs/0001/format~1","output_log":"steps/format/1/output.log"}
+{"event":"step","step":"check","status":"running","loops":1,"accepted":false,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]","log":"logs/0001/check~1"}
+{"event":"step","step":"check","status":"passed","loops":1,"accepted":true,"model":"claude-agent-acp sonnet","input":"brief check.md [needs format]","output":"verdict=clean","log":"logs/0001/check~1","outputs":{"verdict":"clean"},"tools":1}
 {"event":"done","exit":0,"end":"passed","changes":{"added":0,"removed":0,"files_read":1}}
 ```
 
 - A `step` event comes each time a step changes. Its `status` is `pending`, `running`, `passed`, `failed` or `skipped`, as below.
-- A `live` event is what a running agent is doing.
+- A step's `log` names the folder, in the run folder, that holds what it does: an agent's thinking and tool calls, and a shell step's `output_log` the whole output of its commands. The stream itself carries none of it.
 - `done` is the last line, with the exit code and `end`, how the run ended.
 - A failure is a `question` event with an `id`. A program answers it by that id with a line on stdin, such as `{"answer": "q1", "action": "stop"}`.
 - Stdout carries nothing but events: commands' output and looprail's own messages go to stderr.

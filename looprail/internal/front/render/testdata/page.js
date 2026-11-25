@@ -54,6 +54,11 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(startTheme === '' && !document.documentElement.dataset.theme, 'a theme is set with no choice saved');
   check(getComputedStyle(document.body).backgroundColor === 'rgb(255, 250, 240)', 'with no choice the page does not follow the light device');
   noGraph();
+  // The elements a rendered page shares with the live page are found by
+  // their data-el, and a folder's chooser too.
+  ['header', 'version', 'line', 'outline', 'detail', 'setup'].concat(query.get('page') === 'file' ? [] : ['chooser']).forEach(name => {
+   check($('[data-el="' + name + '"]'), 'no element is found by data-el="' + name + '"');
+  });
 
   if (query.get('page') === 'file') {
    check(!$('#lrpick') && !$('.lrpick-open'), 'a single looprail has a chooser');
