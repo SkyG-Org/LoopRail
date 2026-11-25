@@ -38,7 +38,7 @@ const (
 func init() {
 	register(entry{
 		order: 5, name: "run", direction: DirEvent,
-		when: "The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none.",
+		when: "The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none.",
 		example: Run{Event: "run", State: RunRunning, Title: "Fix the login fixture", TitleBy: TitleByPerson, Dir: "/work/.looprail/runs/change-ab12cd34", Logs: "logs", Checkpoint: "checkpoint.json",
 			Inputs: map[string]map[string]any{"": {"slug": "fix-login"}, "checks[1]/": {"target": "unit"}}, Pause: "paused", Controls: true, Operator: true},
 		fields: map[string]Doc{
