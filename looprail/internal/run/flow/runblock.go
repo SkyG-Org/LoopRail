@@ -46,9 +46,11 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 		return engine.Result{Err: fmt.Errorf("%s: %w", s.Looprail, err)}
 	}
 	prefix := s.Name
+	looped := fmt.Sprintf("%s@%d", s.Name, max(t.Loop, 1))
 	place := engine.Place{Step: s.Name}
 	if t.HasItem {
 		prefix = fmt.Sprintf("%s[%d]", s.Name, t.Index)
+		looped = fmt.Sprintf("%s[%d]", looped, t.Index)
 		i := t.Index
 		place.Item = &i
 	}
@@ -64,7 +66,7 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	code, err := Run(ctx, Config{
 		File: child, Static: static, Dir: dir, Mode: mode,
-		Front: prefixed{f: b.front, prefix: prefix + "/", tally: b.tally, rec: b.rec, dir: engine.InRunDir(t.RunDir, dir)}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
+		Front: prefixed{f: b.front, prefix: prefix + "/", looped: looped + "/", tally: b.tally, rec: b.rec, dir: engine.InRunDir(t.RunDir, dir)}, Output: b.output, Slots: b.slots, KindSlots: b.kinds, Gate: b.gate, Tally: b.tally,
 		Pool: t.Pool, Within: append(slices.Clone(t.Within), place), runners: b.runners, track: b.track, Gone: b.gone, Report: &report,
 		operator: op, child: true,
 	})
@@ -154,6 +156,9 @@ func childInputs(child *spec.File, t *engine.Task) (map[string]any, error) {
 type prefixed struct {
 	f      Front
 	prefix string
+	// looped is prefix with the looprail step's loop, as run@2[0]/, which
+	// the step events carry in their LoopPath.
+	looped string
 	// tally is the parent run's, whose total the step events carry and
 	// whose record rec keeps.
 	tally *engine.Tally
@@ -188,7 +193,10 @@ func (p prefixed) Changed(ev engine.Event, steps []engine.StepState) {
 }
 
 func (p prefixed) ChildChanged(ev engine.Event, st *engine.StepState) {
-	ev.Step, ev.Run = p.prefix+ev.Step, p.tally.Total()
+	if ev.LoopPath == "" {
+		ev.LoopPath = ev.Step
+	}
+	ev.Step, ev.LoopPath, ev.Run = p.prefix+ev.Step, p.looped+ev.LoopPath, p.tally.Total()
 	if ev.Log != "" {
 		ev.Log = path.Join(p.dir, ev.Log)
 	}

@@ -69,7 +69,9 @@ func readOptions(opts []ReadOption) reading {
 // of its looprail steps (steps/<step>/<loop>/run and
 // steps/<step>/<loop>/items/<i>/run), recursively. It prefixes the step of
 // their records with <step>/ or <step>[<i>]/, and names the nested run
-// itself <step> or <step>[<i>]. Records are in seq order within a run
+// itself <step> or <step>[<i>]. Each such record's LoopPath is its step
+// with the loop of each looprail step in it, as <step>@<loop>[<i>]/, so
+// the records of two loops of a looprail step stay apart. Records are in seq order within a run
 // folder and in time order across them. A line that is not a record is
 // skipped, and a run folder with no logs/ has no records.
 func Tail(dir string, n int, opts ...ReadOption) ([]Record, error) {
@@ -174,7 +176,9 @@ func newEntry(r Record, f *runFolder) entry {
 	case p == "":
 	case r.Step == "":
 		r.Step = strings.TrimSuffix(p, "/")
+		r.LoopPath = strings.TrimSuffix(f.looped, "/")
 	default:
+		r.LoopPath = f.looped + r.Step
 		r.Step = p + r.Step
 	}
 	return entry{rec: r, folder: f}
@@ -191,10 +195,14 @@ func (e entry) older(o entry) bool {
 	return e.folder.rel < o.folder.rel
 }
 
+// runFolder is a run folder the reader reads: the run folder itself, or a
+// looprail step's, with the prefix its steps show under and that prefix
+// with the loop of each looprail step in it, as w@2[0]/.
 type runFolder struct {
 	dir    string
 	rel    string
 	prefix string
+	looped string
 }
 
 // runFolders is dir and, unless flat, the run folders of its looprail
@@ -216,10 +224,10 @@ func runFolders(dir string, flat bool) ([]*runFolder, error) {
 
 func nestedRuns(parent *runFolder) ([]*runFolder, error) {
 	var out []*runFolder
-	add := func(rel, prefix string) {
+	add := func(rel, prefix, looped string) {
 		d := filepath.Join(parent.dir, filepath.FromSlash(rel))
 		if info, err := os.Stat(d); err == nil && info.IsDir() {
-			out = append(out, &runFolder{dir: d, rel: path.Join(parent.rel, rel), prefix: parent.prefix + prefix})
+			out = append(out, &runFolder{dir: d, rel: path.Join(parent.rel, rel), prefix: parent.prefix + prefix, looped: parent.looped + looped})
 		}
 	}
 	steps, err := dirs(filepath.Join(parent.dir, "steps"))
@@ -236,13 +244,14 @@ func nestedRuns(parent *runFolder) ([]*runFolder, error) {
 			return nil, err
 		}
 		for _, l := range loops {
-			add(path.Join("steps", s, l, "run"), name+"/")
+			at := name + "@" + l
+			add(path.Join("steps", s, l, "run"), name+"/", at+"/")
 			items, err := dirs(filepath.Join(parent.dir, "steps", s, l, "items"))
 			if err != nil {
 				return nil, err
 			}
 			for _, i := range items {
-				add(path.Join("steps", s, l, "items", i, "run"), name+"["+i+"]/")
+				add(path.Join("steps", s, l, "items", i, "run"), name+"["+i+"]/", at+"["+i+"]/")
 			}
 		}
 	}

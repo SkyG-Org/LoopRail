@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -272,5 +273,38 @@ func TestAReplaySendsEveryTurnThatHasNotEnded(t *testing.T) {
 	}
 	if err := <-ended; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A replay sends the runs of every loop of a looprail step, oldest first,
+// each step with its loop path, so a front end keeps the loops apart.
+func TestAReplaySendsEveryLoopOfALooprailStep(t *testing.T) {
+	dir, rec, finish := legacyRun(t)
+	rec.Changed(engine.Event{Step: "w", Status: engine.Passed, Loops: 3}, []engine.StepState{{Name: "w", Kind: "looprail", Status: engine.Passed, Loops: 3}})
+	for loop, status := range []string{engine.Failed, engine.Passed, engine.Passed} {
+		child, err := rundir.Open(filepath.Join(dir, "steps", "w", strconv.Itoa(loop+1), "run"), rundir.State{Looprail: "inner", Started: time.Now()}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		child.Changed(engine.Event{Step: "x", Status: status, Loops: 1}, []engine.StepState{{Name: "x", Kind: "shell", Status: status, Loops: 1}})
+		if err := child.Finish(0, rundir.EndPassed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := finish(0, rundir.EndPassed); err != nil {
+		t.Fatal(err)
+	}
+	front := newLines()
+	if err := Attach(t.Context(), dir, front); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range front.lines() {
+		if s, ok := l.Value.(*events.Step); ok && s.Step == "w/x" {
+			got = append(got, s.LoopPath+" "+s.Status)
+		}
+	}
+	if want := []string{"w@1/x failed", "w@2/x passed", "w@3/x passed"}; !slices.Equal(got, want) {
+		t.Errorf("the replay sent w/x as %v, want %v", got, want)
 	}
 }

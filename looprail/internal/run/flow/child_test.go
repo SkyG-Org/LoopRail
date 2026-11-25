@@ -361,3 +361,65 @@ for_each = "{{ steps.list.outputs.items }}"
 		t.Errorf("no prefixed record of w[1]/probe passing in %v", heard)
 	}
 }
+
+// A gate that sends the run back over a looprail step runs its looprail
+// again, and the steps of each loop's run carry that loop in their loop
+// path, so a front end keeps the loops apart.
+func TestEachLoopOfALooprailStepCarriesItsLoop(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("child.toml", `[metadata]
+spec_version = "0.1.0"
+name = "child"
+[[step.probe]]
+kind = "shell"
+description = "Probes."
+run = ["true"]
+`)
+	parent := write("parent.toml", `[metadata]
+spec_version = "0.1.0"
+name = "parent"
+[[step.w]]
+kind = "looprail"
+description = "Runs the child."
+looprail = "child.toml"
+[[step.again]]
+kind = "shell-gate"
+description = "Sends the run back to w once."
+needs = ["w"]
+run = ["test -f `+filepath.Join(dir, "marker")+` || { touch `+filepath.Join(dir, "marker")+`; exit 1; }"]
+accept_exit = [0]
+on_fail = "w"
+max_loops = 2
+`)
+	f, err := spec.Load(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.LoadRuns(dir); err != nil {
+		t.Fatal(err)
+	}
+	front := &childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}
+	code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: filepath.Join(dir, "run"), Mode: Fresh, Front: front, Output: io.Discard})
+	if err != nil || code != 0 {
+		t.Fatalf("run: exit %d, %v", code, err)
+	}
+	var got []string
+	for _, ev := range front.events {
+		if ev.Step == "w/probe" && ev.Status == engine.Passed {
+			got = append(got, ev.LoopPath)
+		}
+		if ev.Step == "again" && ev.LoopPath != "" {
+			t.Errorf("a step of the run itself has the loop path %q", ev.LoopPath)
+		}
+	}
+	if !slices.Equal(got, []string{"w@1/probe", "w@2/probe"}) {
+		t.Errorf("w/probe passed with the loop paths %v", got)
+	}
+}

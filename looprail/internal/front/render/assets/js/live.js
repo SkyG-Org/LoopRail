@@ -34,10 +34,16 @@
 //                         the run, ask (whether the page may ask it and,
 //                         once the run ended, have it reflect) and
 //                         reflecting.
-//   step(name)            The step view an event named, as checks[1]/probe.
+//   step(name)            The step view an event named, as checks[1]/probe,
+//                         or of an earlier loop of a looprail step above
+//                         it, by its loop path, as checks@1[1]/probe.
 //   all()                 Every step view, in the order they arrived.
 //   executions(path)      The step views drawn at a page path, as
-//                         checks/probe, in the order they arrived.
+//                         checks/probe, in the order they arrived: those of
+//                         the latest loop of each looprail step above them.
+//                         The server moves a view of a loop before under
+//                         its loop path and dispatches looprail-moved on
+//                         document, with detail { from, to }.
 //   status(path)          asking when a request names the path, else the
 //                         first of running, failed, pending, passed, skipped
 //                         any execution is in, else null.
@@ -233,14 +239,31 @@
   // keep takes a step view as the server sent it. Its item lines are the
   // server's whole record of them: a view with none has none, as after a
   // reset cut a loop short, so the page never keeps an earlier loop's.
+  // A view of an earlier loop of a looprail step above it is named by its
+  // loop path and drawn at no page path: looprailLoops draws it.
   function keep(v) {
     var old = steps.get(v.name);
     if (old && !v.recent) v.recent = old.recent;
     if (old && old.tools && !v.tools) v.tools = old.tools;
     steps.set(v.name, v);
-    if (!byPath.has(v.path)) byPath.set(v.path, new Set());
-    byPath.get(v.path).add(v.name);
+    if (!v.earlier) {
+      if (!byPath.has(v.path)) byPath.set(v.path, new Set());
+      byPath.get(v.path).add(v.name);
+    }
     touch(v.path);
+  }
+
+  // moved drops the view of a step whose looprail step went on to its
+  // next loop: the server sends it again under its loop path, to, and the
+  // loop that runs now starts the step afresh. The records held are its
+  // new name's, and looprail-moved tells the page's other scripts.
+  function moved(from, to) {
+    var v = steps.get(from);
+    steps.delete(from);
+    if (v && byPath.has(v.path)) byPath.get(v.path).delete(from);
+    tail.forEach(function (r) { if (r.step === from) r.step = to; });
+    if (v) touch(v.path);
+    document.dispatchEvent(new CustomEvent('looprail-moved', { detail: { from: from, to: to } }));
   }
 
   // join adds a line to lines, keeping the last most: a thought or message
@@ -412,6 +435,7 @@
       case 'snapshot': snapshot(m); break;
       case 'design': designed(m.design); break;
       case 'step': if (m.step) keep(m.step); break;
+      case 'moved': moved(m.name, m.to); break;
       case 'live': live(m.name, m.line); break;
       case 'note': noted(m.name, m.note); break;
       case 'request': if (m.request) addRequest(m.request); break;

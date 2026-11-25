@@ -213,6 +213,41 @@ func TestReadersPrefixNestedRunFolders(t *testing.T) {
 	}
 }
 
+// The loops of a looprail step each have their run folder: the readers
+// give their records one step, and tell them apart by their loop paths,
+// which a filter picks one loop by.
+func TestReadersTellALooprailStepsLoopsApart(t *testing.T) {
+	dir := t.TempDir()
+	for loop := 1; loop <= 3; loop++ {
+		l := open(t, filepath.Join(dir, "steps", "w", fmt.Sprint(loop), "items", "0", "run"), nil)
+		l.Step("x", 1, nil, nil).Write(Entry{Source: SourceAgent, Kind: KindMessage, Text: fmt.Sprintf("loop %d", loop)})
+		l.Run(nil).Write(Entry{Source: SourceLooprail, Kind: KindStep, Text: fmt.Sprintf("run %d", loop)})
+		closeLog(t, l)
+	}
+	var got []string
+	for _, r := range tail(t, dir, 100) {
+		got = append(got, r.Step+" "+r.LoopPath+" "+r.Text)
+	}
+	slices.Sort(got)
+	want := []string{"w[0] w@1[0] run 1", "w[0] w@2[0] run 2", "w[0] w@3[0] run 3", "w[0]/x w@1[0]/x loop 1", "w[0]/x w@2[0]/x loop 2", "w[0]/x w@3[0]/x loop 3"}
+	if !slices.Equal(got, want) {
+		t.Errorf("records %v, want %v", got, want)
+	}
+	if pages := search(t, dir, Filter{Step: "w@2[0]/x"}, 10); len(pages) != 1 || !slices.Equal(texts(pages[0]), []string{"loop 2"}) {
+		t.Errorf("search of loop 2's x: %v", pages)
+	}
+	if pages := search(t, dir, Filter{Step: "w[0]/x"}, 10); len(pages) != 1 || len(pages[0]) != 3 {
+		t.Errorf("search of every loop's x: %v", pages)
+	}
+	for _, f := range files(t, dir) {
+		for _, line := range lines(t, f) {
+			if strings.Contains(line, "loop_path") {
+				t.Errorf("a file holds a loop path: %s", line)
+			}
+		}
+	}
+}
+
 func TestReadersSkipBadLinesAndMissingLogs(t *testing.T) {
 	dir := t.TempDir()
 	if recs := tail(t, dir, 10); len(recs) != 0 {
