@@ -39,6 +39,8 @@ type ItemState struct {
 	// this invocation.
 	Log       string `json:"-"`
 	OutputLog string `json:"-"`
+	// StartState is the item's StartState file, as on Event.
+	StartState string `json:"-"`
 }
 
 // Limited is the outcome of a step that failed because its harness hit a
@@ -216,6 +218,10 @@ type Event struct {
 	// run, or of the item's, relative to the run folder, and empty for
 	// any other step.
 	OutputLog string
+	// StartState is the StartState file of the step's latest run, or of
+	// the item's, relative to the run folder, for a file with a [state].
+	// It is empty wherever Log is.
+	StartState string
 	// LoopPath is set on a step of a looprail step's run: Step with the
 	// loop of each looprail step above it, as w@3[0]/ci for w[0]/ci.
 	LoopPath string
@@ -651,34 +657,35 @@ func (l *liveWriter) Write(p []byte) (int, error) {
 
 func (e Event) MarshalJSON() ([]byte, error) {
 	out := struct {
-		Event     string     `json:"event"`
-		Step      string     `json:"step"`
-		Item      *int       `json:"item,omitempty"`
-		Status    string     `json:"status"`
-		Loops     int        `json:"loops"`
-		Accepted  *bool      `json:"accepted,omitempty"`
-		Error     string     `json:"error,omitempty"`
-		Outcome   string     `json:"outcome,omitempty"`
-		Started   *time.Time `json:"started_at,omitempty"`
-		Finished  *time.Time `json:"finished_at,omitempty"`
-		Model     string     `json:"model,omitempty"`
-		Brief     string     `json:"brief,omitempty"`
-		Input     string     `json:"input,omitempty"`
-		Output    string     `json:"output,omitempty"`
-		Tokens    *Tokens    `json:"tokens,omitempty"`
-		Changes   *Changes   `json:"changes,omitempty"`
-		Run       *Changes   `json:"run_changes,omitempty"`
-		Files     *Files     `json:"files,omitempty"`
-		Waiting   string     `json:"waiting,omitempty"`
-		Retry     int        `json:"retry,omitempty"`
-		Feedback  string     `json:"feedback,omitempty"`
-		Session   string     `json:"session,omitempty"`
-		Log       string     `json:"log,omitempty"`
-		OutputLog string     `json:"output_log,omitempty"`
+		Event      string     `json:"event"`
+		Step       string     `json:"step"`
+		Item       *int       `json:"item,omitempty"`
+		Status     string     `json:"status"`
+		Loops      int        `json:"loops"`
+		Accepted   *bool      `json:"accepted,omitempty"`
+		Error      string     `json:"error,omitempty"`
+		Outcome    string     `json:"outcome,omitempty"`
+		Started    *time.Time `json:"started_at,omitempty"`
+		Finished   *time.Time `json:"finished_at,omitempty"`
+		Model      string     `json:"model,omitempty"`
+		Brief      string     `json:"brief,omitempty"`
+		Input      string     `json:"input,omitempty"`
+		Output     string     `json:"output,omitempty"`
+		Tokens     *Tokens    `json:"tokens,omitempty"`
+		Changes    *Changes   `json:"changes,omitempty"`
+		Run        *Changes   `json:"run_changes,omitempty"`
+		Files      *Files     `json:"files,omitempty"`
+		Waiting    string     `json:"waiting,omitempty"`
+		Retry      int        `json:"retry,omitempty"`
+		Feedback   string     `json:"feedback,omitempty"`
+		Session    string     `json:"session,omitempty"`
+		Log        string     `json:"log,omitempty"`
+		OutputLog  string     `json:"output_log,omitempty"`
+		StartState string     `json:"start_state,omitempty"`
 	}{Event: "step", Step: e.Step, Item: e.Item, Status: e.Status, Loops: e.Loops, Error: e.Error, Outcome: e.Outcome,
 		Started: e.Started, Finished: e.Finished, Model: e.Model, Brief: e.Brief, Input: e.Input, Output: e.Output, Tokens: e.Tokens,
 		Changes: e.Changes, Run: e.Run, Files: e.Files, Waiting: e.Waiting, Retry: e.Retry, Feedback: e.Feedback, Session: e.Session,
-		Log: e.Log, OutputLog: e.OutputLog}
+		Log: e.Log, OutputLog: e.OutputLog, StartState: e.StartState}
 	if e.Kind == spec.KindShellGate || e.Kind == spec.KindAgentGate {
 		out.Accepted = &e.Accepted
 	}

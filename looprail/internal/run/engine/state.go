@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -12,10 +14,27 @@ import (
 )
 
 // StateObserver is an Observer that also hears the run's state: once as the
-// run starts, and after each change. StateChanged must not block.
+// run starts, with by nil, and after each change, with by the change and
+// the unit that made it. StateChanged must not block.
 type StateObserver interface {
-	StateChanged(map[string]any)
+	StateChanged(values map[string]any, by *StateEdit)
 }
+
+// StateEdit is one change of the run's state: the unit that made it, the
+// step's run as Loops counts them and its for_each item, nil outside one,
+// and the change, set or append on the entry Name.
+type StateEdit struct {
+	Step string
+	Loop int
+	Item *int
+	Op   string
+	Name string
+}
+
+// StartState is the file in the folder of each unit of a file with a
+// [state] that holds the state as the unit started, one JSON object. The
+// unit's own changes never reach it, as they reach state.json.
+const StartState = "start-state.json"
 
 // State is a unit's hold on the run's state, as LRP-0029 has it. The unit
 // reads the state as it was when it started, with its own changes on top:
@@ -24,7 +43,6 @@ type StateObserver interface {
 // A nil State is a unit that has none, and reads an empty state.
 type State struct {
 	file *spec.File
-	log  *logs.Writer
 	// change applies a change to the run's state, nil for a unit that only
 	// reads it.
 	change func(op, name string, value any) error
@@ -83,7 +101,7 @@ func (s *State) Append(name string, entries []any) error {
 
 // apply checks the change against the declaration, then has the run apply
 // it. A change that fails the check changes nothing and never reaches the
-// run. Each change that holds goes into the unit's log.
+// run.
 func (s *State) apply(op, name string, value any) error {
 	if !s.Writable() {
 		return ErrStateReadOnly
@@ -98,18 +116,17 @@ func (s *State) apply(op, name string, value any) error {
 		return err
 	}
 	s.view[name] = v
-	if s.log != nil {
-		shown, _ := json.Marshal(value)
-		s.log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindState, Text: fmt.Sprintf("%s %s %s", op, name, shown),
-			Data: logs.StateData{Op: op, Name: name, Value: value}})
-	}
 	return nil
 }
 
+// stateChange is a change a unit asks the run for: by names the unit and
+// the change, and log is the unit's, which the change goes into once the
+// run applied it.
 type stateChange struct {
-	op, name string
-	value    any
-	reply    chan error
+	by    StateEdit
+	value any
+	log   *logs.Writer
+	reply chan error
 }
 
 // initialState is the state a run starts from: the defaults, with what the
@@ -132,15 +149,16 @@ func initialState(f *spec.File, resume *Checkpoint) map[string]any {
 	return st
 }
 
-// stateFor is the hold on the state a unit of n gets, seeing the state sc
-// was taken with.
-func (r *run) stateFor(n *node, sc *scope, log *logs.Writer) *State {
-	s := &State{file: r.e.File, log: log, view: maps.Clone(sc.state)}
+// stateFor is the hold on the state a unit of n's run loop gets, seeing
+// the state sc was taken with.
+func (r *run) stateFor(n *node, sc *scope, loop int, log *logs.Writer) *State {
+	s := &State{file: r.e.File, view: maps.Clone(sc.state)}
 	if n.step.Kind == spec.KindAgent || n.step.Kind == spec.KindShell {
 		s.change = func(op, name string, value any) error {
 			reply := make(chan error, 1)
+			c := &stateChange{by: StateEdit{Step: n.step.Name, Loop: loop, Item: itemOf(sc), Op: op, Name: name}, value: value, log: log, reply: reply}
 			select {
-			case r.msgs <- msg{kind: msgState, n: n, state: &stateChange{op: op, name: name, value: value, reply: reply}}:
+			case r.msgs <- msg{kind: msgState, n: n, state: c}:
 			case <-r.ctx.Done():
 				return r.ctx.Err()
 			}
@@ -151,20 +169,51 @@ func (r *run) stateFor(n *node, sc *scope, log *logs.Writer) *State {
 }
 
 // changeState applies a change a unit made to the run's state, keeps it in
-// the checkpoint and tells the observer.
+// the checkpoint, writes it into the unit's log and tells the observer. It
+// runs on the run's loop, so the log's records of the changes and what the
+// observer hears of them come in one order.
 func (r *run) changeState(c *stateChange) error {
-	v, err := r.e.File.ChangeState(r.state[c.name], c.op, c.name, c.value)
+	op, name := c.by.Op, c.by.Name
+	v, err := r.e.File.ChangeState(r.state[name], op, name, c.value)
 	if err != nil {
 		return err
 	}
-	r.state[c.name] = v
+	r.state[name] = v
 	r.ck.setState(maps.Clone(r.state))
-	r.stateChanged()
+	if c.log != nil {
+		shown, _ := json.Marshal(c.value)
+		c.log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindState, Text: fmt.Sprintf("%s %s %s", op, name, shown),
+			Data: logs.StateData{Op: op, Name: name, Value: c.value}})
+	}
+	by := c.by
+	r.stateChanged(&by)
 	return nil
 }
 
-func (r *run) stateChanged() {
+func (r *run) stateChanged(by *StateEdit) {
 	if so, ok := r.e.Observer.(StateObserver); ok && len(r.e.File.State) > 0 {
-		so.StateChanged(maps.Clone(r.state))
+		so.StateChanged(maps.Clone(r.state), by)
 	}
+}
+
+// writeStartState writes the state a unit starts with, sc's, into its
+// folder dir, for a file with a [state].
+func (r *run) writeStartState(sc *scope, dir string) error {
+	if len(r.e.File.State) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(sc.state)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, StartState), append(b, '\n'), 0o644)
+}
+
+// startStateOf is the StartState of a unit whose folder is dir, relative
+// to the run folder as Event says, and empty for a file with no [state].
+func (r *run) startStateOf(dir string) string {
+	if len(r.e.File.State) == 0 {
+		return ""
+	}
+	return InRunDir(r.e.RunDir, filepath.Join(dir, StartState))
 }

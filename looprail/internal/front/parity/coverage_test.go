@@ -50,6 +50,12 @@ var modelConsumer = Consumer{
 		"design.steps.runs", "design.steps.runs.looprail", "design.steps.runs.description", "design.steps.runs.path",
 		"design.agents", "design.agents.name", "design.agents.lifetime", "design.agents.files",
 		"design.agents.llm", "design.agents.llm.provider", "design.agents.llm.model", "design.agents.llm.command",
+		"design.state", "design.state.name", "design.state.type", "design.state.description", "design.state.default", "design.state.values", "design.state.items", "design.state.items.name", "design.state.items.type", "design.state.items.description", "design.state.items.values",
+		"design.steps.state", "design.steps.state_file", "design.steps.takes", "design.steps.takes.step", "design.steps.takes.output",
+		"design.steps.runs.state", "design.steps.runs.state_outputs", "design.steps.runs.state.name", "design.steps.runs.state.type", "design.steps.runs.state.description", "design.steps.runs.state.default", "design.steps.runs.state.values", "design.steps.runs.state.items", "design.steps.runs.state.items.name", "design.steps.runs.state.items.type", "design.steps.runs.state.items.description", "design.steps.runs.state.items.values",
+
+		"state", "state.event", "state.run", "state.loop_path", "state.values", "state.at",
+		"state.change", "state.change.step", "state.change.loop", "state.change.item", "state.change.op", "state.change.name",
 
 		"inputs", "inputs.event", "inputs.fields", "inputs.fields.name", "inputs.fields.type", "inputs.fields.description",
 		"inputs.fields.values", "inputs.fields.min", "inputs.fields.max", "inputs.fields.min_length",
@@ -67,7 +73,7 @@ var modelConsumer = Consumer{
 		"step.run_changes", "step.run_changes.added", "step.run_changes.removed", "step.run_changes.files_read",
 		"step.files", "step.files.read", "step.files.read_dropped", "step.files.edited", "step.files.edited_dropped",
 		"step.files.commands", "step.files.commands_dropped",
-		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log",
+		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log", "step.start_state",
 		"step.outputs", "step.outputs.<name>", "step.label", "step.tools", "step.note",
 
 		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices",

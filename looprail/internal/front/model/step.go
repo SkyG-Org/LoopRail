@@ -69,12 +69,13 @@ type Step struct {
 	Feedback string
 	// SessionWhy is why the step's agent got a new session.
 	SessionWhy string
-	// Log and OutputLog point to the step run's log folder and output.log,
-	// relative to the run folder.
-	Log       string
-	OutputLog string
-	Outputs   map[string]any
-	Tools     int
+	// Log, OutputLog and StartState point to the step run's log folder,
+	// output.log and the state it started with, relative to the run folder.
+	Log        string
+	OutputLog  string
+	StartState string
+	Outputs    map[string]any
+	Tools      int
 	// Note is the operator's latest note on the step, cut.
 	Note string
 	// Decision is what the run last decided about the step's run: a gate's
@@ -100,19 +101,20 @@ type Step struct {
 type Item struct {
 	Index int
 	// Label is the item's value, as JSON.
-	Label     string
-	Status    string
-	Error     string
-	Outcome   string
-	Started   *time.Time
-	Finished  *time.Time
-	Model     string
-	Output    string
-	Tokens    *events.Tokens
-	Outputs   map[string]any
-	Log       string
-	OutputLog string
-	Tools     int
+	Label      string
+	Status     string
+	Error      string
+	Outcome    string
+	Started    *time.Time
+	Finished   *time.Time
+	Model      string
+	Output     string
+	Tokens     *events.Tokens
+	Outputs    map[string]any
+	Log        string
+	OutputLog  string
+	StartState string
+	Tools      int
 	// Attempts are the item's tries before, the first and the latest;
 	// Dropped counts the others.
 	Attempts []Attempt
@@ -129,18 +131,19 @@ type Attempt struct {
 	Session int
 	// Retry and Feedback say which retry of a person's the attempt was,
 	// and what they said.
-	Retry     int
-	Feedback  string
-	Status    string
-	Started   *time.Time
-	Finished  *time.Time
-	Output    string
-	Error     string
-	Outcome   string
-	Outputs   map[string]any
-	Decision  string
-	Log       string
-	OutputLog string
+	Retry      int
+	Feedback   string
+	Status     string
+	Started    *time.Time
+	Finished   *time.Time
+	Output     string
+	Error      string
+	Outcome    string
+	Outputs    map[string]any
+	Decision   string
+	Log        string
+	OutputLog  string
+	StartState string
 	// Items are a for_each step's items in that run.
 	Items []*Item
 }
@@ -236,8 +239,8 @@ func (s *Step) apply(ev *events.Step, session int) {
 	if kind != "" {
 		s.Attempts = keepAttempt(s.Attempts, &s.Dropped, Attempt{Kind: kind, Loop: s.Loops, Session: ran, Retry: s.Retry, Feedback: s.Feedback,
 			Status: s.Status, Started: s.Started, Finished: s.Finished, Output: s.Output, Error: s.Error, Outcome: s.Outcome, Outputs: s.Outputs,
-			Decision: s.Decision, Log: s.Log, OutputLog: s.OutputLog, Items: s.Items})
-		s.Output, s.Input, s.Model, s.Decision, s.Log, s.OutputLog, s.SessionWhy = "", "", "", "", "", "", ""
+			Decision: s.Decision, Log: s.Log, OutputLog: s.OutputLog, StartState: s.StartState, Items: s.Items})
+		s.Output, s.Input, s.Model, s.Decision, s.Log, s.OutputLog, s.StartState, s.SessionWhy = "", "", "", "", "", "", "", ""
 		s.Outputs, s.Items, s.Tokens = nil, nil, nil
 	}
 	was, loops, retry := s.Status, s.Loops, s.Retry
@@ -246,6 +249,7 @@ func (s *Step) apply(ev *events.Step, session int) {
 	s.Started, s.Finished = ev.Started, ev.Finished
 	s.Model, s.Brief, s.Input, s.Output = cmpStr(ev.Model, s.Model), cmpStr(ev.Brief, s.Brief), cmpStr(ev.Input, s.Input), cmpStr(ev.Output, s.Output)
 	s.SessionWhy, s.Log, s.OutputLog = cmpStr(ev.Session, s.SessionWhy), cmpStr(ev.Log, s.Log), cmpStr(ev.OutputLog, s.OutputLog)
+	s.StartState = cmpStr(ev.StartState, s.StartState)
 	if ev.Tokens != nil {
 		s.Tokens = ev.Tokens
 	}
@@ -271,13 +275,13 @@ func (s *Step) applyItem(ev *events.Step) {
 	it := s.item(*ev.Item)
 	if kind := attemptKind(it.Status, it.Started, ev.Started); kind != "" {
 		it.Attempts = keepAttempt(it.Attempts, &it.Dropped, Attempt{Kind: kind, Status: it.Status, Started: it.Started, Finished: it.Finished,
-			Output: it.Output, Error: it.Error, Outcome: it.Outcome, Outputs: it.Outputs, Log: it.Log, OutputLog: it.OutputLog})
-		it.Output, it.Outputs, it.Log, it.OutputLog = "", nil, "", ""
+			Output: it.Output, Error: it.Error, Outcome: it.Outcome, Outputs: it.Outputs, Log: it.Log, OutputLog: it.OutputLog, StartState: it.StartState})
+		it.Output, it.Outputs, it.Log, it.OutputLog, it.StartState = "", nil, "", "", ""
 	}
 	it.Status, it.Error, it.Outcome = ev.Status, ev.Error, ev.Outcome
 	it.Started, it.Finished = ev.Started, ev.Finished
 	it.Model, it.Output, it.Label = cmpStr(ev.Model, it.Model), cmpStr(ev.Output, it.Output), cmpStr(ev.Label, it.Label)
-	it.Log, it.OutputLog = cmpStr(ev.Log, it.Log), cmpStr(ev.OutputLog, it.OutputLog)
+	it.Log, it.OutputLog, it.StartState = cmpStr(ev.Log, it.Log), cmpStr(ev.OutputLog, it.OutputLog), cmpStr(ev.StartState, it.StartState)
 	if ev.Tokens != nil {
 		it.Tokens = ev.Tokens
 	}
