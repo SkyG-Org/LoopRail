@@ -1,5 +1,5 @@
 {
-  description = "looprail: runs looprail files";
+  description = "Looprails: runs looprail files";
 
   inputs.nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1";
 
@@ -7,7 +7,7 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       version = import ./nix/packages/version.nix self;
-      vendorHash = "sha256-OEm9X+RT+E5UN/2Xeki0Wsx0+Wwoi6LBluh36yeKmpI=";
+      vendorHash = "sha256-vpG8OA9tUw0FwFClga33Sfv9YKjqwFOFfu+A1V6mmx4=";
       looprail = import ./nix/packages/looprail.nix { inherit nixpkgs version vendorHash; src = ./looprail; };
       looprailDev = system: import ./nix/dev/looprail-dev.nix { pkgs = nixpkgs.legacyPackages.${system}; };
     in
