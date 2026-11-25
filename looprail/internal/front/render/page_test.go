@@ -336,6 +336,38 @@ func TestLineReturnPaths(t *testing.T) {
 	}
 }
 
+// The Line view of a looprail with no inputs draws its first steps as
+// lanes, as the live page does, and its last steps that nothing joins as
+// lanes that end at their last stops, as testdata/splits.js checks.
+func TestLineSplits(t *testing.T) {
+	browser, err := exec.LookPath("chromium")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("chromium not found; nix develop provides it")
+		}
+		t.Skip("chromium not found; run the test in nix develop")
+	}
+	script, err := os.ReadFile("testdata/splits.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := HTML(loadFixture(t, "forks.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "forks.html")
+	page = bytes.Replace(page, []byte("<head>"), []byte("<head><script>"+string(script)+"</script>"), 1)
+	if err := os.WriteFile(file, page, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []string{"390,844", "1440,1000"} {
+		t.Run(size, func(t *testing.T) {
+			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
+		})
+	}
+}
+
 // browse opens url in a headless browser with its own profile and fails
 // unless the page marks its body data-test="passed", as
 // browsertest.Browse does, within a virtual time budget of 20 seconds.
