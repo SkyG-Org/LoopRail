@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 // controlState is the function that does a control reply's action, nil
@@ -28,7 +27,7 @@ func (s *Std) SetControl(do func(action string) error) {
 // controlReply does a control reply's action.
 func (s *Std) controlReply(raw json.RawMessage, line []byte) {
 	var action string
-	if err := json.Unmarshal(raw, &action); err != nil || !slices.Contains(rundir.Actions, action) {
+	if err := json.Unmarshal(raw, &action); err != nil || !slices.Contains([]string{events.ControlPause, events.ControlResume, events.ControlKill}, action) {
 		s.refuseReply(line, badInput("control", "control is pause, resume or kill"))
 		return
 	}

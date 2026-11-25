@@ -291,8 +291,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	ctx, kill := context.WithCancelCause(ctx)
 	defer kill(nil)
 	ctl := &control{gate: &engine.Gate{}, kill: kill}
-	answers := &flow.Answers{}
-	defer ctl.listen(dir, answers, stderr)()
+	ignoreOldSignal()
 	if c, ok := front.(Controllable); ok {
 		c.SetControl(ctl.do)
 		defer c.SetControl(nil)
@@ -307,11 +306,9 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		KindSlots: KindSlots(opts.Kinds),
 		Gate:      ctl.gate,
 		Front:     front, Output: output,
-		Report:       &tel.report,
-		Answers:      answers,
-		HoldOperator: ctl.holdOperator,
-		Gone:         func() bool { return Gone(ctx) },
-		Opened:       opened,
+		Report: &tel.report,
+		Gone:   func() bool { return Gone(ctx) },
+		Opened: opened,
 	})
 	if opts.closed != nil {
 		opts.closed()

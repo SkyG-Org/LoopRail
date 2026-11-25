@@ -320,9 +320,6 @@ run = ["exit 1"]
 	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
 		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
 	}
-	if exists(filepath.Join(dir, rundir.ControlFile)) {
-		t.Errorf("ask wrote %s", rundir.ControlFile)
-	}
 	if code, out, errOut := cli("answer", dir, "stop"); code != 0 {
 		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
 	}

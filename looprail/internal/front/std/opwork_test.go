@@ -150,12 +150,9 @@ func TestAnAskedTurnIsReadFromItsFolder(t *testing.T) {
 	a := attach(t)
 	s := a.s
 	s.Begin(f, ".")
-	held := make(chan operator.Handle, 1)
-	if _, err := flow.Run(context.Background(), flow.Config{File: f, Static: map[string]any{}, Dir: dir, Mode: flow.Fresh, Front: s, Output: io.Discard,
-		HoldOperator: func(h operator.Handle) { held <- h }}); err != nil {
+	if _, err := flow.Run(context.Background(), flow.Config{File: f, Static: map[string]any{}, Dir: dir, Mode: flow.Fresh, Front: s, Output: io.Discard}); err != nil {
 		t.Fatal(err)
 	}
-	<-held
 	for {
 		if a.until("run")["operator"] == true {
 			break
