@@ -1,0 +1,2 @@
+{"v":1,"seq":1,"at":"2026-11-24T10:00:01Z","session":1,"source":"agent","kind":"thought","step":"code","loop":1,"item":null,"block":"b1","text":"I will read the login fixture first.","data":null}
+{"v":1,"seq":2,"at":"2026-11-24T10:00:20Z","session":1,"source":"agent","kind":"message","step":"code","loop":1,"item":null,"block":"b2","text":"I ran out of turns before the verdict.","data":null}

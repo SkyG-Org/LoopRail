@@ -1,0 +1,30 @@
+package events
+
+// Done is the done event, the last line of a run.
+type Done struct {
+	Event string `json:"event"`
+	Exit  int    `json:"exit"`
+	// End is how the run ended: passed, failed, cancelled or interrupted.
+	End string `json:"end,omitempty"`
+	// Changes is what the run's agents changed and read.
+	Changes *Changes `json:"changes,omitempty"`
+}
+
+func init() {
+	register(entry{
+		order: 90, name: "done", direction: DirEvent,
+		when:    "Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
+		example: Done{Event: "done", Exit: 0, End: "passed", Changes: &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}},
+		fields: map[string]Doc{
+			"event": {Type: "string", What: "Always done."},
+			"exit":  {Type: "integer", What: "The run's exit code."},
+			"end":   {Type: "string", What: "How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers."},
+
+			"changes":              {Type: "object", What: "What the whole run's agents changed and read, those of its looprail steps included, as the last step event's run_changes. Absent when they changed and read nothing."},
+			"changes.added":        {Type: "integer", What: "Lines the run's edits added."},
+			"changes.removed":      {Type: "integer", What: "Lines the run's edits removed."},
+			"changes.files_edited": {Type: "integer", What: "Distinct files the run's agents edited. Left out when none."},
+			"changes.files_read":   {Type: "integer", What: "Distinct files the run's agents read."},
+		},
+	})
+}

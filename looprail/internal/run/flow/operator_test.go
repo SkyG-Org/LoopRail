@@ -17,7 +17,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // fakeOperator stands in for a run's operator: it keeps the seat it was
@@ -57,14 +56,14 @@ func (o *fakeOperator) Changed(ev engine.Event, _ []engine.StepState) {
 }
 
 // operatorFront is a front end that hears the operator and revisions, and
-// whose Ask waits until its question is withdrawn.
+// whose Ask waits for the answer the test hands it on answers.
 type operatorFront struct {
 	childFront
-	ops       []engine.OperatorEvent
-	revised   []engine.Question
-	asking    chan engine.Question
-	withdrawn int
-	handle    operator.Handle
+	ops     []engine.OperatorEvent
+	revised []engine.Question
+	asking  chan engine.Question
+	answers chan engine.Answer
+	handle  operator.Handle
 }
 
 func (f *operatorFront) SetOperator(h operator.Handle) {
@@ -75,7 +74,7 @@ func (f *operatorFront) SetOperator(h operator.Handle) {
 
 func newOperatorFront() *operatorFront {
 	return &operatorFront{childFront: childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}},
-		asking: make(chan engine.Question, 1)}
+		asking: make(chan engine.Question, 1), answers: make(chan engine.Answer, 1)}
 }
 
 func (f *operatorFront) Operator(ev engine.OperatorEvent) {
@@ -92,11 +91,12 @@ func (f *operatorFront) Revise(q engine.Question) {
 
 func (f *operatorFront) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
 	f.asking <- q
-	<-ctx.Done()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.withdrawn++
-	return engine.Answer{}, ctx.Err()
+	select {
+	case a := <-f.answers:
+		return a, nil
+	case <-ctx.Done():
+		return engine.Answer{}, ctx.Err()
+	}
 }
 
 // askingRunner is a step that asks a failure question through its task's
@@ -176,7 +176,7 @@ run = ["true"]
 	}
 }
 
-func TestARevisedQuestionIsAnsweredFromTheMailbox(t *testing.T) {
+func TestARevisedQuestionIsRecordedAndAnswered(t *testing.T) {
 	f := loadFile(t, `
 [[step.ci]]
 kind = "shell"
@@ -185,7 +185,6 @@ run = ["true"]
 `)
 	runner := askingRunner{attention: make(chan engine.Attention, 1)}
 	front := newOperatorFront()
-	answers := &Answers{}
 	dir := filepath.Join(t.TempDir(), "run")
 	type exit struct {
 		code int
@@ -194,7 +193,7 @@ run = ["true"]
 	done := make(chan exit, 1)
 	go func() {
 		code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: dir, Mode: Fresh, Front: front, Output: io.Discard,
-			Answers: answers, runners: map[string]engine.Runner{spec.KindShell: runner}})
+			runners: map[string]engine.Runner{spec.KindShell: runner}})
 		done <- exit{code, err}
 	}()
 	attention := <-runner.attention
@@ -229,26 +228,10 @@ run = ["true"]
 	}
 	front.mu.Unlock()
 
-	if err := answers.Put(id, engine.Answer{Action: "merge"}); err == nil {
-		t.Error("the mailbox took an action the question does not offer")
-	}
-	if err := answers.Put("9-9", engine.Answer{Action: engine.ActionSkip}); err == nil {
-		t.Error("the mailbox took an answer to a question that is not open")
-	}
-	if err := answers.Put(id, engine.Answer{Action: engine.ActionFix}); err != nil {
-		t.Fatal(err)
-	}
+	front.answers <- engine.Answer{Action: engine.ActionFix}
 	if got := <-done; got.err != nil || got.code != 0 {
 		t.Fatalf("exit %d, %v", got.code, got.err)
 	}
-	if err := answers.Put(id, engine.Answer{Action: engine.ActionFix}); err == nil {
-		t.Error("the mailbox took a second answer")
-	}
-	waitfor.WaitFor(t, "the front's question to be withdrawn", func() bool {
-		front.mu.Lock()
-		defer front.mu.Unlock()
-		return front.withdrawn == 1
-	})
 	var a logs.AnswerData
 	if recs := runRecords(t, dir, logs.KindAnswer); len(recs) != 1 || json.Unmarshal(recs[0].Data, &a) != nil || a.ID != id || a.Choice != engine.ActionFix {
 		t.Errorf("answers %+v", recs)

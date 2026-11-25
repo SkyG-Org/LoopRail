@@ -1,23 +1,34 @@
 package cli
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
+// webStatusFlag is the flag of status that follows a run as run --web
+// showed it.
+const webStatusFlag = "--web"
+
 // webHooks lets tests open the page without a browser and learn its
-// address.
+// address, and see what the front end of status and run gets.
 type webHooks struct {
 	open    func(url string) error
 	serving func(url string)
+	front   frontWrap
 }
 
 // webAddr is the address --addr names: a port alone, or :port, is on
@@ -41,27 +52,179 @@ func webAddr(addr string) (string, error) {
 	return addr, nil
 }
 
+// runWeb is run --web. The run goes in a runner, as run --std's does, and
+// this process serves the page and attaches to it: the page shows the
+// run's events and hands each answer and control to the runner as a
+// reply. A signal is passed on to the runner; with a terminal on stdin
+// and stderr, a person is there, and Ctrl-C asks whether the run keeps
+// going instead.
 func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Writer, h webHooks) int {
-	var ran runFolder
-	var stopped bool
+	if _, err := webAddr(opts.addr); err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if opts.loaded == nil {
+		data, src, err := runner.ReadLooprail(opts.path, stdin)
+		opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
+	}
+	page, pageErr := webPage(opts)
+	p, err := startRunner(opts, stdin, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if pageErr != nil {
+		// The runner reads the same looprail, and says what is wrong with it.
+		code := p.Wait()
+		p.Remove()
+		return max(code, 2)
+	}
+	var resume string
 	code := serveWeb(ctx, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
-		code, _ := runLooprail(ctx, opts, stdin, w, stderr, stderr, &ran)
-		stopped = (ctx.Err() != nil || ran.killed) && ran.dir != "" && rundir.HasCheckpoint(ran.dir)
-		if stopped {
-			w.Stopped(resumeCommand(ran))
+		if err := w.Begin(page); err != nil {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			p.Signal(os.Interrupt)
+			p.Wait()
+			p.Remove()
+			return 2
 		}
+		w.SetAfterEnd(afterEnd)
+		var leave func() bool
+		if _, tty, ok := terminals(stdin, stderr); ok {
+			lines := newTypedLines(stdin)
+			leave = func() bool {
+				answers, stop := lines.ask()
+				defer stop()
+				return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, flag: webStatusFlag,
+					reply: w.Reply, ended: p.Done(), answers: answers, out: tty}.leave()
+			}
+		}
+		kept := make(chan struct{})
+		stopForwarding := forwardSignals(ctx, p, leave, kept)
+		attached := make(chan struct{})
+		go func() {
+			defer close(attached)
+			if err := attachFront(context.Background(), followRunWeb, p.Dir, w, h.front); err != nil {
+				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+			}
+		}()
+		select {
+		case <-kept:
+			stopForwarding()
+			w.Left("looprail stopped following the run; the run goes on")
+			return 0
+		case <-attached:
+		}
+		code := p.Wait()
+		stopForwarding()
+		p.Remove()
+		resume = w.Resume()
 		return code
 	})
-	if stopped {
-		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", resumeCommand(ran))
+	if resume != "" {
+		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", resume)
 	}
 	return code
 }
 
-// serveWeb serves the page, on addr while follow feeds it,
-// and ends the page with the exit code follow returns. A page that offers a
-// Self-reflect stays up while one is asked for or runs, until ctx ends.
-// what says what the page is for.
+// webPage is what run --web's page shows beyond the run's events: the
+// home's kind limits and the inputs given. The looprail is loaded as the
+// runner loads it only to say what is wrong with it before a page opens;
+// the page draws the looprail from the run's design event.
+func webPage(opts runOptions) (web.Page, error) {
+	l := opts.loaded
+	if l.Err != nil {
+		return web.Page{}, l.Err
+	}
+	f, err := spec.Parse(l.Data, l.Src)
+	if err != nil {
+		return web.Page{}, err
+	}
+	if err := f.LoadRuns("."); err != nil {
+		return web.Page{}, err
+	}
+	if err := f.ApplySets(opts.sets); err != nil {
+		return web.Page{}, err
+	}
+	var page web.Page
+	if ks := runner.KindSlots(opts.kinds); ks != nil {
+		page.Kinds = ks.Limits
+	}
+	if opts.inputs != "" {
+		dec := json.NewDecoder(strings.NewReader(opts.inputs))
+		dec.UseNumber()
+		dec.Decode(&page.Given)
+	}
+	return page, nil
+}
+
+// afterEnd is what the page asks the operator of a run that ended with:
+// the operator opened on the run folder in this process, as looprail ask
+// and looprail reflect open it.
+var afterEnd = web.AfterEnd{
+	Ask: func(ctx context.Context, dir, question string) (string, string, error) {
+		return oprun.AskRun(ctx, dir, question, nil)
+	},
+	Reflect: func(ctx context.Context, dir string) (string, string, error) {
+		return oprun.ReflectRun(ctx, dir, nil)
+	},
+}
+
+// typedLines reads the lines a person types on stdin, and hands each to the
+// question of leaving while it waits for one.
+type typedLines struct {
+	mu    sync.Mutex
+	asked chan string
+	ended bool
+}
+
+func newTypedLines(stdin io.Reader) *typedLines {
+	t := &typedLines{}
+	go func() {
+		sc := bufio.NewScanner(stdin)
+		for sc.Scan() {
+			t.mu.Lock()
+			if t.asked != nil {
+				t.asked <- sc.Text()
+				t.asked = nil
+			}
+			t.mu.Unlock()
+		}
+		t.mu.Lock()
+		t.ended = true
+		if t.asked != nil {
+			close(t.asked)
+			t.asked = nil
+		}
+		t.mu.Unlock()
+	}()
+	return t
+}
+
+// ask hands the next line typed to the channel it returns, until stop is
+// called. The channel is closed once stdin ended.
+func (t *typedLines) ask() (<-chan string, func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	ch := make(chan string, 1)
+	if t.ended {
+		close(ch)
+		return ch, func() {}
+	}
+	t.asked = ch
+	return ch, func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.asked == ch {
+			t.asked = nil
+		}
+	}
+}
+
+// serveWeb serves the page, on addr while follow feeds it, and ends the
+// page with the exit code follow returns. A page that offers a Self-reflect
+// stays up while one is asked for or runs, until ctx ends. what says what
+// the page is for.
 func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
 	addr, err := webAddr(addr)
 	if err != nil {

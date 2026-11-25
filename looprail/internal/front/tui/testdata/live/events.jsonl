@@ -1,0 +1,17 @@
+{"event":"design","looprail":"change","path":"/w/.agents/looprails/change.toml","steps":[{"step":"plan","kind":"agent"},{"step":"build","kind":"shell","needs":["plan"]},{"step":"lint","kind":"shell","needs":["plan"]},{"step":"review","kind":"looprail","needs":["build"],"for_each":"{{ steps.plan.outputs.parts }}","runs":{"looprail":"review","path":"/w/.agents/looprails/review.toml"}},{"step":"review/check","kind":"agent-gate"},{"step":"ship","kind":"shell","needs":["review","lint"]}]}
+{"event":"run","state":"starting"}
+{"event":"step","step":"plan","status":"pending","loops":0}
+{"event":"step","step":"build","status":"pending","loops":0}
+{"event":"step","step":"lint","status":"pending","loops":0}
+{"event":"step","step":"review","status":"pending","loops":0}
+{"event":"step","step":"ship","status":"pending","loops":0}
+{"event":"run","state":"running","title":"Fix the login fixture","dir":"/w/.looprail/runs/change-ab12cd34","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"step","step":"plan","status":"running","loops":1,"started_at":"2026-11-24T10:00:00Z"}
+{"event":"step","step":"plan","status":"passed","loops":1,"started_at":"2026-11-24T10:00:00Z","finished_at":"2026-11-24T10:01:05Z","tokens":{"in":12000,"out":3400},"run_changes":{"added":10,"removed":2,"files_edited":1,"files_read":4}}
+{"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T10:01:06Z","tokens":{"in":800,"out":200}}
+{"event":"step","step":"lint","status":"running","loops":1,"started_at":"2026-11-24T10:01:06Z"}
+{"event":"step","step":"lint","status":"failed","loops":1,"started_at":"2026-11-24T10:01:06Z","finished_at":"2026-11-24T10:01:10Z","error":"exit status 1"}
+{"event":"step","step":"review","status":"running","loops":1,"started_at":"2026-11-24T10:01:20Z"}
+{"event":"step","step":"review[0]/check","status":"running","loops":1,"started_at":"2026-11-24T10:01:21Z"}
+{"event":"limits","limits":{"agent.claude-agent-acp":{"max":2,"in_use":2,"waiting":1}}}
+{"event":"question","id":"q1","step":"lint","ask":"lint failed. What now?","choices":["retry","stop"]}

@@ -2,7 +2,7 @@
 // header opens a sheet that lists every looprail, with a search box. While
 // searching, names that match come first, then descriptions that match,
 // then looprails whose steps or briefs match.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var sheet = document.getElementById('lrpick');
   if (!sheet || !window.LooprailKit) return;

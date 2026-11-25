@@ -1,0 +1,121 @@
+# Every element of the live page, by its data-el, and the pane of the TUI
+# that shows it, or an exemption with the reason the TUI has none. The
+# parity check (front/parity/elements_test.go) fails on a data-el of
+# front/render/assets with no entry here, on an entry whose pane the TUI
+# does not register, and on a registered pane no entry names. facts are
+# what the replay (front/parity/replay_test.go) reads off the element and
+# the pane, for each recorded run in front/parity/testdata, and compares:
+#
+#   run       the run's state, as the run bar's pill says it
+#   steps     each step's path and the words of its state
+#   counts    the run and retry each step says it is on
+#   items     each for_each item's label and the words of its state, or
+#             how many items a fold holds
+#   requests  the step each open request is about
+#   choices   the choices of the open failure
+#   trail     each run of a step the trail has an episode for: its step,
+#             item and run, once each, sorted. How the episodes split and
+#             order is each trail's own: the page's come from the steps,
+#             one per run and retry, the TUI's from the records
+
+[[element]]
+web = "version"
+pane = "status"
+
+[[element]]
+web = "header"
+pane = "status"
+
+[[element]]
+web = "run-bar"
+pane = "status"
+facts = ["run"]
+
+[[element]]
+web = "controls"
+pane = "controls"
+
+[[element]]
+web = "line"
+pane = "steps"
+facts = ["steps", "counts"]
+
+[[element]]
+web = "rows"
+pane = "steps"
+facts = ["items"]
+
+[[element]]
+web = "outline"
+pane = "steps"
+
+[[element]]
+web = "margin-notes"
+pane = "steps"
+
+[[element]]
+web = "run-switcher"
+pane = "detail"
+
+[[element]]
+web = "detail"
+pane = "detail"
+
+[[element]]
+web = "requests"
+pane = "requests"
+facts = ["requests"]
+
+[[element]]
+web = "failure"
+pane = "failure"
+facts = ["choices"]
+
+[[element]]
+web = "operator-status"
+pane = "failure"
+
+[[element]]
+web = "operator"
+pane = "operator"
+
+[[element]]
+web = "notes"
+pane = "operator"
+
+[[element]]
+web = "trail"
+pane = "trail"
+facts = ["trail"]
+
+[[element]]
+web = "setup"
+pane = "setup"
+
+[[exempt]]
+web = "trail-grip"
+what = "drag to resize"
+reason = "A terminal has no pointer to drag: the TUI lays its panes out to the terminal's size, and t folds the trail."
+
+[[exempt]]
+what = "hover highlights"
+reason = "A terminal has no hover: the selected row is the one the TUI marks."
+
+[[exempt]]
+web = "trail-sheet"
+what = "the phone sheet"
+reason = "The sheet is how the trail fits a phone's screen; a terminal has no phone layout."
+
+[[exempt]]
+what = "URL hashes"
+reason = "The hash names the page's view and step so a link opens them; a terminal has no address to link."
+
+[[exempt]]
+web = "theme-toggle"
+what = "the theme toggle"
+reason = "The terminal's own colours are the TUI's theme."
+
+[[exempt]]
+web = "chooser"
+what = "the chooser of looprails"
+reason = "It picks a looprail on the page of a folder of looprail files, which shows no run; the TUI shows one run."
