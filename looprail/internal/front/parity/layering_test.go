@@ -1,6 +1,7 @@
 package parity
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"path/filepath"
@@ -20,16 +21,10 @@ var forbidden = []string{"run/engine", "run/flow", "run/operator"}
 var fronts = []string{"front/web", "front/tui"}
 
 // exempt are the imports of a forbidden package a front end still has, each
-// with its reason, by front end and package. A later task that moves a
-// front end onto the events deletes its exemptions; one no longer needed
-// fails the test, so none outlives its import.
-var exempt = map[string]map[string]string{
-	"front/tui": {
-		"run/engine":   "the TUI is an engine.Observer and Attention in-process; it moves onto front/events when it attaches to the runner's event stream.",
-		"run/flow":     "the TUI asks the checkpoint question and shows the limits through flow's interfaces.",
-		"run/operator": "the TUI shows the operator's journal and runs its asks in-process.",
-	},
-}
+// with its reason, by front end and package. None is left: every front end
+// reads the events. One no longer needed fails the test, so none outlives
+// its import.
+var exempt = map[string]map[string]string{}
 
 // imports is every package the non-test Go files of dir import.
 func imports(t *testing.T, dir string) []string {
@@ -91,42 +86,6 @@ func TestFrontEndsImportNoRunPackage(t *testing.T) {
 	}
 	for _, v := range violations(imported, exempt) {
 		t.Error(v)
-	}
-}
-
-// oldTUI are the files of front/tui that its exemptions are for: the TUI
-// looprail run still draws, until the panes of the new one are built. The
-// new TUI, every other file of front/tui, follows the run through
-// front/attach and front/model alone.
-var oldTUI = []string{"tui.go", "program.go", "live.go", "operator.go", "finish.go"}
-
-func TestTheNewTUIImportsNoRunPackage(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "tui", "*.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	checked := 0
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || slices.Contains(oldTUI, filepath.Base(f)) {
-			continue
-		}
-		checked++
-		parsed, err := parser.ParseFile(fset, f, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, imp := range parsed.Imports {
-			path, _ := strconv.Unquote(imp.Path.Value)
-			for _, pkg := range forbidden {
-				if path == module+pkg {
-					t.Errorf("%s imports %s; the new TUI reads front/model, which attach drives", filepath.Base(f), path)
-				}
-			}
-		}
-	}
-	if checked == 0 {
-		t.Error("front/tui holds no file of the new TUI")
 	}
 }
 
@@ -231,5 +190,60 @@ func TestARunnerImportOfAFrontEndIsNamed(t *testing.T) {
 	want := []string{"runner imports " + module + "front/tui; the runner speaks --std, and a front end attaches to it"}
 	if !slices.Equal(got, want) {
 		t.Errorf("violations %q, want %q", got, want)
+	}
+}
+
+// inProcess are the functions of the runner that run a looprail in the
+// process that calls them. The CLI calls none: every mode of run starts
+// the runner as the hidden command, and attaches to it.
+var inProcess = []string{"Run"}
+
+// inProcessCalls is each call of a function of inProcess of the package
+// imported as path in the non-test Go files of dir.
+func inProcessCalls(t *testing.T, dir, path string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	fset := token.NewFileSet()
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := ""
+		for _, imp := range parsed.Imports {
+			if p, _ := strconv.Unquote(imp.Path.Value); p == path {
+				name = filepath.Base(p)
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+			}
+		}
+		if name == "" {
+			continue
+		}
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if x, ok := sel.X.(*ast.Ident); ok && x.Name == name && slices.Contains(inProcess, sel.Sel.Name) {
+				out = append(out, fset.Position(sel.Pos()).String()+" uses "+name+"."+sel.Sel.Name+"; start the runner and attach to it")
+			}
+			return true
+		})
+	}
+	return out
+}
+
+func TestTheCLIRunsNoLooprailInItsOwnProcess(t *testing.T) {
+	for _, v := range inProcessCalls(t, filepath.Join("..", "..", "cli"), module+"runner") {
+		t.Error(v)
 	}
 }

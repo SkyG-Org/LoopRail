@@ -30,7 +30,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
-| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that `run --std` and the MCP server's supervisor start. |
+| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
@@ -47,6 +47,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal.
 - `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web` or `front/tui`.
+- `internal/cli` runs no looprail in its own process: every mode of `run` starts the runner with `runner.Start` and attaches to it. `looprail-dev check parity` fails on a call of `runner.Run` there.
 - A front end reads what an event points to, such as a step's log or the operator's note, through `internal/front/content`, which may import `run/logs`, `run/rundir` and `run/operator` so the front end does not.
 - The lines of the `--std` protocol are the types of `internal/front/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. `internal/front/std` turns the engine's types into them.
 - `internal/front/model` is the view of a run every front end shows: it applies the `--std` events in order and holds the run, its design, its steps with their items and attempts, the open requests, the limits and the operator, and says what each event changed. It keeps pointers to logs, never their content, and imports `front/events` and nothing under `internal/run/`. A front end that follows a runner wraps itself in `attach.Adapter`, which applies each event to a model and hands the model, the change and the content reader on; it lives in `front/attach` so the model never reaches `internal/run/` through `front/content`. A new field of an event is consumed or ignored, with a reason, in the model's declaration in `internal/front/parity/coverage_test.go`, or `looprail-dev check parity` fails.
