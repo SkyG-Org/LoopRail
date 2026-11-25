@@ -2,7 +2,7 @@
 { pkgs }:
 pkgs.runCommand "looprail-dev" { nativeBuildInputs = [ pkgs.installShellFiles ]; } ''
   mkdir -p $out/share/looprail-dev
-  cp ${./looprail-dev}/*.nu $out/share/looprail-dev/
+  cp ${./looprail-dev}/*.nu ${./looprail-dev}/*.html $out/share/looprail-dev/
   install -Dm755 /dev/stdin $out/bin/looprail-dev <<EOF
   #!/bin/sh
   exec ${pkgs.nushell}/bin/nu --no-config-file $out/share/looprail-dev/main.nu "\$@"
