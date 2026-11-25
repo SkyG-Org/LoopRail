@@ -35,7 +35,7 @@ type opScreen struct {
 
 // opLive copies opFolder into a run folder the test holds, writes its
 // events there, attaches the program to it on a 120 by 40 terminal and
-// puts the focus on the operator pane.
+// shows the Operator view.
 func opLive(t *testing.T) *opScreen {
 	t.Helper()
 	dir := t.TempDir()
@@ -63,7 +63,7 @@ func opLive(t *testing.T) *opScreen {
 	for line := range bytes.SplitSeq(bytes.TrimSpace(recorded), []byte("\n")) {
 		s.event(string(line))
 	}
-	s.tm = teatest.NewTestModel(t, newApp(panes, "test"), teatest.WithInitialTermSize(120, 40))
+	s.tm = teatest.NewTestModel(t, testApp(panes), teatest.WithInitialTermSize(120, 40))
 	done := make(chan struct{})
 	ctx := t.Context()
 	go func() {
@@ -71,7 +71,9 @@ func opLive(t *testing.T) *opScreen {
 		attach.Attach(ctx, dir, attach.Adapt(viewer{send: s.tm.Send}))
 	}()
 	t.Cleanup(func() { <-done })
-	// The focus goes from the steps, past the trail, to the operator.
+	// The Operator view is on the tab line once the run says it has an
+	// operator: tab goes from the steps, past the trail, to it.
+	s.waitScreen("the Operator view", " Operator ")
 	s.keys("tab", "tab")
 	s.waitScreen("the current turn", "checking on build")
 	return s
@@ -135,10 +137,10 @@ func (s *opScreen) replies(n int) []map[string]any {
 	return got
 }
 
-// leave leaves with q and gives the program as it ended.
+// leave leaves with Ctrl-C and gives the program as it ended.
 func (s *opScreen) leave() replayed {
 	s.t.Helper()
-	s.keys("q")
+	s.tm.Send(ctrlC)
 	return replayed{a: s.tm.FinalModel(s.t, teatest.WithFinalTimeout(10*time.Second)).(*app)}
 }
 
@@ -239,9 +241,17 @@ func TestNowShowsEveryRunningTurnAndStopsTheSelectedOne(t *testing.T) {
 	s.leave()
 }
 
+// askBox opens the ask box through the action list, as the action has no
+// key of its own.
+func (s *opScreen) askBox() {
+	s.keys("ctrl+p")
+	s.typeText("ask the")
+	s.keys("enter")
+}
+
 func TestAskingTheOperatorAppendsOneReplyAndShowsTheAnswer(t *testing.T) {
 	s := opLive(t)
-	s.keys("?")
+	s.askBox()
 	s.waitScreen("the text box", "Ask the operator about the run (enter sends, esc goes back):")
 	// A q typed into the box is part of the question, not a way out.
 	question := "is the fixture required? quick"
@@ -275,12 +285,19 @@ func TestAskingTheOperatorAppendsOneReplyAndShowsTheAnswer(t *testing.T) {
 	s.replies(1)
 }
 
+func TestEnterOnTheAskRowOpensTheBox(t *testing.T) {
+	s := opLive(t)
+	s.keys("j", "j", "j", "enter")
+	s.waitScreen("the text box", "Ask the operator about the run (enter sends, esc goes back):")
+	s.leave()
+}
+
 func TestEscClosesTheBoxAndSendsNothing(t *testing.T) {
 	s := opLive(t)
-	s.keys("?")
+	s.askBox()
 	s.typeText("never mind")
 	s.keys("esc")
-	s.waitScreen("the box closed", "? to ask the operator about the run")
+	s.waitScreen("the box closed", "▸ Ask the operator about the run…")
 	s.leave()
 	if _, err := os.Stat(filepath.Join(s.dir, rundir.RepliesFile)); err == nil {
 		b, _ := os.ReadFile(filepath.Join(s.dir, rundir.RepliesFile))
@@ -303,7 +320,7 @@ func TestXAppendsAStopForTheSelectedTurn(t *testing.T) {
 
 func TestEnterOnANoteShowsTheWholeNote(t *testing.T) {
 	s := opLive(t)
-	s.keys("j", "j", "j", "j", "j", "enter")
+	s.keys("j", "j", "j", "j", "j", "j", "enter")
 	s.waitScreen("the whole note", "Issues seen:", "- The plan names no test for the second part.")
 	shows := flat(s.leave().shows("operator"))
 	if !strings.Contains(shows, "▾ plan:") || !strings.Contains(shows, "the second runs the login test against it.") {
@@ -314,7 +331,7 @@ func TestEnterOnANoteShowsTheWholeNote(t *testing.T) {
 func TestEnterOnAPastQuestionShowsItsAnswerAndTranscript(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	s := opLive(t)
-	s.keys("j", "j", "j", "enter")
+	s.keys("j", "j", "j", "j", "enter")
 	s.waitScreen("the answer and transcript", "How the operator got there:", "repo_read login_test.go")
 	shows := flat(s.leave().shows("operator"))
 	if !strings.Contains(shows, "The login test reads **testdata/login.json**, which only the fixture holds.") {
@@ -327,7 +344,7 @@ func TestSelfReflectIsOfferedOnceTheRunEnded(t *testing.T) {
 	s.event(`{"event":"operator_work"}`)
 	s.event(`{"event":"run","state":"done","dir":"/w/.looprail/runs/change-op12","logs":"logs","operator":true}`)
 	s.event(`{"event":"done","exit":0,"end":"passed"}`)
-	s.waitScreen("Self-reflect", "Self-reflect", "r to have the operator look back")
+	s.waitScreen("Self-reflect", "Self-reflect", "Have the operator look back at the run")
 	s.keys("r")
 	r := s.replies(1)[0]
 	if r["operator"] != "reflect" || r["id"] == "" {
@@ -337,10 +354,10 @@ func TestSelfReflectIsOfferedOnceTheRunEnded(t *testing.T) {
 	s.leave()
 }
 
-func TestTheOperatorPaneOfALooprailWithNoneSaysSo(t *testing.T) {
-	shows := replay(t, panes, liveEvents).shows("operator")
-	if !strings.Contains(shows, "This looprail has no operator.") {
-		t.Errorf("the operator pane of a run with no operator shows:\n%s", shows)
+func TestTheOperatorViewOfALooprailWithNoneIsLeftOffTheTabLine(t *testing.T) {
+	r := replay(t, panes, liveEvents)
+	if r.shows("operator") != "" || slices.Contains(r.a.views(), "Operator") {
+		t.Errorf("a run with no operator has the views %q:\n%s", r.a.views(), r.screenText())
 	}
 }
 
