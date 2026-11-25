@@ -1,0 +1,102 @@
+[metadata]
+spec_version = "0.1.0"
+name = "wave-implement"
+description = "The wave-implement of the wave demo: a dummy planner writes 3 waves of 3, 4 and 2 tasks into this run's folder, next picks the first wave not yet merged, w builds it through wave-tasks.toml, and more sends the run back to next while a wave is left. Then the review sends the run back to pending once."
+
+[inputs.static]
+task = {
+  type = "string",
+  description = "The task to implement, as plain text.",
+  min_length = 1
+}
+
+[[step.prepare]]
+kind = "shell"
+description = "Names the scope folder the planner plans the task in."
+run = ["sh wave.sh prepare {{ inputs.task }}"]
+
+[[step.scope]]
+kind = "shell"
+description = "The planner scopes the task into 3 waves of 3, 4 and 2 tasks, and writes the plan into this run's folder."
+needs = ["prepare"]
+run = ["sh wave.sh scope"]
+
+[[step.start]]
+kind = "shell"
+description = "Makes the work branch and its worktree, and saves the plan in it."
+needs = ["scope"]
+run = ["sh wave.sh start"]
+
+[[step.next]]
+kind = "shell"
+description = "Picks the first wave not yet merged from this run's folder, and turns its tasks into wave-tasks' inputs."
+needs = ["start"]
+run = ["sh wave.sh next"]
+
+[step.next.outputs]
+wave = {
+  type = "int",
+  description = "The number of the wave that runs now, from 1, or 0 when every wave is merged.",
+  min = 0
+}
+items = {
+  type = "list",
+  description = "One item with the wave's number and its tasks as a JSON list, which wave-tasks takes as inputs; empty when every wave is merged.",
+  items = {
+    wave = {
+      type = "int"
+    },
+    tasks = {
+      type = "string"
+    }
+  }
+}
+
+[[step.w]]
+kind = "looprail"
+description = "Implements the wave's tasks at once and merges them into the branch, through wave-tasks.toml."
+looprail = "wave-tasks.toml"
+needs = ["next"]
+for_each = "{{ steps.next.outputs.items }}"
+
+[[step.more]]
+kind = "shell-gate"
+description = "Records the wave as merged, and sends the run back to next while a later wave is left."
+needs = ["w"]
+run = ["sh wave.sh more {{ steps.next.outputs.wave }}"]
+accept_exit = [0]
+on_fail = "next"
+max_loops = 10
+
+[[step.pending]]
+kind = "shell"
+description = "Lists the fix for the must_fix findings the last review left, if any."
+needs = ["more"]
+run = ["sh wave.sh pending"]
+
+[[step.fix]]
+kind = "shell"
+description = "Fixes the must_fix findings the last review left, as implement.toml would."
+needs = ["pending"]
+run = ["sh wave.sh fix"]
+
+[[step.review]]
+kind = "shell"
+description = "Reviews the branch against main, as review.toml would. The first review finds two must_fix findings."
+needs = ["fix"]
+run = ["sh wave.sh review"]
+
+[[step.reviewed]]
+kind = "shell-gate"
+description = "Passes when the review left no must_fix findings, and otherwise sends them back to pending."
+needs = ["review"]
+run = ["sh wave.sh reviewed"]
+accept_exit = [0]
+on_fail = "pending"
+max_loops = 2
+
+[[step.commit]]
+kind = "shell"
+description = "Commits the review's fixes on the branch."
+needs = ["reviewed"]
+run = ["sh wave.sh commit"]

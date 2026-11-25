@@ -7,7 +7,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 `nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
 
 - `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
-- It also holds every command a looprail's shell steps run. The steps call nothing else.
+- It also holds every command a looprail's shell steps run, such as `atlas scan` and `atlas report`, which [the code atlas looprail](repo-looprails.md#the-code-atlas-looprail) runs. The steps call nothing else.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
 - Looprails run inside `nix develop`.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.

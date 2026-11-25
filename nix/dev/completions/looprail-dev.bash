@@ -1,7 +1,7 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check hook auto-fix lint test gen run demo diff task review worktree merge branch ticket issue project pr ci wave parallel scope release"
+    opts="check hook auto-fix lint test gen run demo diff task review worktree merge branch ticket issue project pr ci wave parallel scope release atlas"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
       check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged" ;;
@@ -10,7 +10,7 @@ _looprail_dev() {
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
-      demo) opts="home parallel foreach" ;;
+      demo) opts="home parallel foreach wave" ;;
       diff) opts="compute" ;;
       task) opts="init failures broken blocked" ;;
       review) opts="findings followup" ;;
@@ -26,6 +26,7 @@ _looprail_dev() {
       parallel) opts="plan strays merge merged cleanup" ;;
       scope) opts="read print issues filed link" ;;
       release) opts="check docs version build publish" ;;
+      atlas) opts="scan report" ;;
     esac
   else
     case "$cmd $sub" in
@@ -60,6 +61,8 @@ _looprail_dev() {
       "project read" | "project verdicts" | "project waves") opts="--dir" ;;
       "ci check" | "ci run") opts="--interval --timeout" ;;
       "release build") opts="linux darwin amd64 arm64" ;;
+      "atlas scan") opts="--outputs" ;;
+      "atlas report") opts="--out" ;;
     esac
   fi
   mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
