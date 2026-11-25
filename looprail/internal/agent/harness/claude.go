@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -10,6 +11,31 @@ import (
 
 // ClaudeCommand is the argv[0] of the Claude harness.
 const ClaudeCommand = "claude-agent-acp"
+
+// claudeToolIdle is the variable of Claude Code's idle timeout on an MCP
+// tool call: a call with no response and no progress notification for that
+// many milliseconds fails, 30 minutes for a stdio server. 0 turns it off.
+// A tool that waits for a person blocks longer, and its server sends
+// nothing while it waits.
+const claudeToolIdle = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"
+
+// claudeEnv is env as it is, unless command starts claude-agent-acp. Then it
+// is env, or the process's own environment when env is nil, with
+// claudeToolIdle=0 added when it does not set it. Claude Code's limit on a
+// whole tool call, MCP_TOOL_TIMEOUT, is almost 28 hours by default, and
+// stays as it is.
+func claudeEnv(command, env []string) []string {
+	if len(command) == 0 || filepath.Base(command[0]) != ClaudeCommand {
+		return env
+	}
+	if env == nil {
+		env = os.Environ()
+	}
+	if slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, claudeToolIdle+"=") }) {
+		return env
+	}
+	return append(slices.Clip(env), claudeToolIdle+"=0")
+}
 
 // ClaudeFamilies are the model families claude-agent-acp offers an alias for
 // whose version Claude Code reads from ANTHROPIC_DEFAULT_<FAMILY>_MODEL.

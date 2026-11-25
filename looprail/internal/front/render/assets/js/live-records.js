@@ -425,6 +425,15 @@ window.looprailRecords = (function () {
   }
 
   L.onRecord(take);
+  // A step that moved to an earlier loop of its looprail step starts again
+  // under its old name: what was held of it is that loop's.
+  document.addEventListener('looprail-moved', function (/** @type {CustomEvent} */ e) {
+    var k = e.detail.from;
+    function mine(x) { return x === k || x.indexOf(k + '~') === 0 || x.indexOf(k + '[') === 0; }
+    [newest, up, steps, calls, counts].forEach(function (m) { Array.from(m.keys()).forEach(function (x) { if (mine(x)) m.delete(x); }); });
+    Array.from(asked).forEach(function (x) { if (mine(x)) asked.delete(x); });
+    mark(k);
+  });
 
   return {
     id: idOf, key: key, runOf: runOf, parent: parent, inside: inside, fold: fold,

@@ -60,7 +60,7 @@ var modelConsumer = Consumer{
 		"checkpoint", "checkpoint.event", "checkpoint.dir", "checkpoint.saved", "checkpoint.finished",
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",
 
-		"step", "step.event", "step.step", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
+		"step", "step.event", "step.step", "step.loop_path", "step.item", "step.status", "step.loops", "step.accepted", "step.error",
 		"step.outcome", "step.started_at", "step.finished_at", "step.model", "step.brief", "step.input", "step.output",
 		"step.tokens", "step.tokens.in", "step.tokens.out", "step.tokens.context",
 		"step.changes", "step.changes.added", "step.changes.removed", "step.changes.files_read",

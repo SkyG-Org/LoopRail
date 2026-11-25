@@ -48,7 +48,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `web`         | Every test in `internal/front/render`, and `TestRender*`, `TestWebShowsWhereTheRunIs` and `TestStatusWebPageDraws*` in `internal/cli`: the `render` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live page draws the looprail from a `design` event and follows a faked run in headless Chromium (every element of the web inventory found by its `data-el`, a shell step's whole output, its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, the failure bar and the failure modal with its decision bar, keys and operator column, editable fix, Ask Operator view with its ask box and Self-reflect and their Stop, the operator's live work on a failure, its trail, Stop and the swap to the response), Setup hides key values, and the default live page displays recorded questions and failures, and draws the Line and Setup of a run whose looprail file was deleted. `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, the hook tiers, the `.githooks` scripts and `--no-verify` on every commit and push it makes, completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review findings --json --task`, the implement loop's `task blocked` and `task broken` gates, and `atlas scan` and `atlas report` on small fixtures |
+| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `--staged` isolation, the hook tiers, the `.githooks` scripts and `--no-verify` on every commit and push it makes, completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review findings --json --task`, the implement loop's `task blocked` and `task broken` gates, the wave plans (a generated file or an uneven wave in a plan, each task's files in its text, and the strays, never a generated file, and conflicts parallel-implement and wave-implement keep in their run state), and `atlas scan` and `atlas report` on small fixtures |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
@@ -86,7 +86,7 @@ The web page and the TUI show the same run. Three parts keep them from drifting 
 
 A contract test checks that an outside tool still behaves as looprail expects.
 
-- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment.
+- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment. The codex and grok blocking tool tests are the exception, below.
 - They check that initialize agrees on the ACP version and that `session/new` returns a session id.
 
 | Test                     | Binary and arguments |
@@ -97,10 +97,17 @@ A contract test checks that an outside tool still behaves as looprail expects.
 | `TestACPContractGoose`   | `goose acp`          |
 | `TestACPContractPi`      | `pi-acp`             |
 | `TestACPContractClaudeServerTools` | `claude-agent-acp` |
+| `TestACPContractClaudeBlockingTool` | `claude-agent-acp` |
+| `TestACPContractCodexBlockingTool` | `codex-acp`        |
+| `TestACPContractGrokBlockingTool`  | `grok agent stdio` |
 
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
-- The claude tests also send one prompt, to a fake Anthropic API. The others call no model.
+- The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool tests.
+- The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
+- The block is `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration: 3 minutes by default, `65m` for the long run.
+- `go test` stops every test at its `-timeout`, 10 minutes by default, and `looprail-dev test` has no flag for it. Run the long run from `looprail/` as `LOOPRAIL_BLOCKING_TOOL_WAIT=65m go test -timeout 80m -run 'BlockingTool$' ./internal/agent/harness/`. A `-timeout` shorter than the block and 2 minutes fails the tests at once, naming the one they need.
+- The codex and grok ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
 - `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.

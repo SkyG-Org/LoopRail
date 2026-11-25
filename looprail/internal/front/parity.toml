@@ -46,6 +46,10 @@ pane = "steps"
 facts = ["items"]
 
 [[element]]
+web = "loops"
+pane = "steps"
+
+[[element]]
 web = "outline"
 pane = "steps"
 
