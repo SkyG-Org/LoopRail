@@ -274,13 +274,7 @@ func typeCheck(tsc string, files []string) ([]byte, error) {
 }
 
 func TestPageInTheBrowser(t *testing.T) {
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browser := browsertest.Chromium(t)
 	script, err := os.ReadFile("testdata/page.js")
 	if err != nil {
 		t.Fatal(err)
@@ -308,13 +302,7 @@ func TestPageInTheBrowser(t *testing.T) {
 // sends its rejection on to a later step, and gates and on_fail steps
 // around and inside a split.
 func TestLineReturnPaths(t *testing.T) {
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browser := browsertest.Chromium(t)
 	script, err := os.ReadFile("testdata/returns.js")
 	if err != nil {
 		t.Fatal(err)
@@ -340,13 +328,7 @@ func TestLineReturnPaths(t *testing.T) {
 // lanes, as the live page does, and its last steps that nothing joins as
 // lanes that end at their last stops, as testdata/splits.js checks.
 func TestLineSplits(t *testing.T) {
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browser := browsertest.Chromium(t)
 	script, err := os.ReadFile("testdata/splits.js")
 	if err != nil {
 		t.Fatal(err)
