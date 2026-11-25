@@ -662,9 +662,9 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 				u.t.Waiting(what)
 			}
 		},
-		OnContext: func(used int) {
+		OnContext: func(used, size int) {
 			if u := b.unit(); u != nil {
-				spend(u.t, engine.Spend{Context: used})
+				spend(u.t, engine.Spend{Context: used, Window: size})
 			}
 		},
 		OnChange: func(c harness.Change) {

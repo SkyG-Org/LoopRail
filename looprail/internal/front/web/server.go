@@ -40,8 +40,8 @@ type message struct {
 	Record *record              `json:"record,omitempty"`
 	// Records are the run's last log records, oldest first.
 	Records []record `json:"records,omitempty"`
-	// Work is what the operator does now, OpLine a line of its current
-	// turn, named by ID, Turn a turn of it that ended and Turns those that
+	// Work is what the operator does now, OpLine a line of one of its
+	// running turns, named by ID, Turn a turn of it that ended and Turns those that
 	// ended, oldest first.
 	Work   *opWorkView `json:"work,omitempty"`
 	OpLine *opLine     `json:"op_line,omitempty"`

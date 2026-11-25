@@ -58,8 +58,9 @@ type Spec struct {
 	// would refuse. Nil refuses it.
 	Override func(context.Context, RefusedCall) (Allowance, error)
 	// OnContext hears each size of the running turn's context the harness
-	// reports, in tokens.
-	OnContext func(int)
+	// reports, in tokens: used, and size, the whole window, 0 when the
+	// harness does not say.
+	OnContext func(used, size int)
 	// OnChange hears what each tool call that changed or read files did,
 	// once it completed.
 	OnChange func(Change)
@@ -648,7 +649,7 @@ type client struct {
 	commands    bool
 	serverTools []string
 	override    func(context.Context, RefusedCall) (Allowance, error)
-	onContext   func(int)
+	onContext   func(used, size int)
 	onChange    func(Change)
 	onThought   func(string)
 	onTool      func(ToolEvent)
@@ -885,8 +886,8 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 	} else {
 		c.tasks.Touch()
 	}
-	if used, ok := c.update(n); ok && c.onContext != nil {
-		c.onContext(used)
+	if used, size, ok := c.update(n); ok && c.onContext != nil {
+		c.onContext(used, size)
 	}
 	te := c.toolEvent(n.Update)
 	if te.counts() && c.onChange != nil {
@@ -909,9 +910,9 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 	return nil
 }
 
-// update records a session update, and returns the context size when it
-// reports one.
-func (c *client) update(n acp.SessionNotification) (int, bool) {
+// update records a session update, and returns the context size and the
+// window's when it reports them.
+func (c *client) update(n acp.SessionNotification) (int, int, bool) {
 	u := n.Update
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -940,9 +941,9 @@ func (c *client) update(n acp.SessionNotification) (int, bool) {
 		}
 	case u.UsageUpdate != nil:
 		c.usage.ContextUsed = u.UsageUpdate.Used
-		return u.UsageUpdate.Used, true
+		return u.UsageUpdate.Used, u.UsageUpdate.Size, true
 	}
-	return 0, false
+	return 0, 0, false
 }
 
 func (c *client) ReadTextFile(_ context.Context, p acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {

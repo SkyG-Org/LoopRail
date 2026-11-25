@@ -11,7 +11,8 @@ It proposes, and a person decides. It cannot answer a question, cancel a run or 
 - It is not a step: it is outside the step order and has no `on_fail`.
 - The run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
 - One operator covers a run and every looprail step in it, and it is the top file's. An `[operator]` table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as [the spec](spec/operator.md#how-the-operator-runs) says.
-- It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first.
+- It takes a person's questions, investigations and notes in lanes of their own, so a question or a failure never waits behind a queue of notes. Several failures at once are investigated two at a time, newest first.
+- It works in short sessions seeded from its folder, so it never fills a context window however long the run: see [Its sessions](#its-sessions).
 - When it fails, the run records `operator.failed`, the status shows why, and the failure's question stands as it did without it.
 
 ## Turning it on
@@ -32,7 +33,7 @@ agent = { command = ["claude-agent-acp"], model = "sonnet" }
 | Event | What the operator does |
 | ----- | ---------------------- |
 | The run starts | Reads the file, the briefs and the run's inputs, sets the [run's title](#the-runs-title), and writes a "run started" note. |
-| A step ends | Reads the step's log and writes one short paragraph and the issues it saw. No note when a step starts. |
+| A step ends | Writes one short paragraph and the issues it saw, from the step's status, failure summaries and the end of its log, which its turn is given; it reads the log only when that is not enough. Steps that end together share one turn, up to ten. A step that passed on its first loop, with no retry and no error, gets a plain note looprail writes with no turn. No note when a step starts. |
 | A failure's question is posted | Investigates, then attaches its response to the question. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
@@ -114,28 +115,50 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | The `fix` choice | `f` runs the fix as proposed. To run an edited one, answer `fix` with text through `looprail answer`, or on the page. | Run fix-`<n>` in the decision bar, with the command or brief in a field you can edit, and Undo my edit. | Answer `fix`, with text to edit it, through `looprail answer` or `provide_looprail_input`. |
 | Asking it | `?` in the operator pane, then the question. | The box in the Ask Operator view, with a status line and `✕ stop` until the answer, then the answer under Past questions. | `looprail ask`, MCP `ask_operator`. |
 | Self-reflect | `r` in the operator pane once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. | `looprail reflect`, MCP `reflect`. |
-| What it does now | The operator pane: Now, the turn it takes with its live lines, Queued, Past questions and History. | The Ask Operator view: its current turn with its live trail, its queue, and its past turns. | Nothing: the live trail is not on `--std` or MCP. |
+| What it does now | The operator pane: Now, each turn it takes with its live lines, Queued, Past questions and History. | The Ask Operator view: each turn it takes now with its live trail and its own `✕ stop`, its queue, and its past turns. A note turn on several steps names them. | Nothing: the live trail is not on `--std` or MCP. |
 | Stopping a turn | `x` on the selected turn. | `✕ stop` on the turn, running, starting or queued, and Stop investigating in the failure modal. | Nothing. |
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status` and the status call. On `--std`, `failure.operator.verdict` is `stopped`. |
 
 - Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others.
 - `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers the ask, the Self-reflect and Stop as `run --web` does. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
-- A stopped turn ends there and the operator takes its next one. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
-- A turn that left the queue and waits for the operator's slot is starting: it is the current turn with no start time, and `✕ stop` stops it as it would a running turn.
+- A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
+- A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn.
 - Once the run ended, the page hears no more events and never learns the id of an ask or a Self-reflect it posts, so its `✕ stop` aborts the page's own request, which ends the turn.
 - On `--std` the operator's work is `operator` events, and [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
 
 ## Its budget and its slot
 
-The operator has a slot of its own, under the limit key `operator`, one per run. It takes none of the agent slots that steps share, and its tokens are not added to the run's totals or limits. [Limits across runs](running.md#limits-across-runs) covers the shared ones.
+Each turn of the operator takes a slot of its own limit key, `operator`, which a run caps at five, the turns it takes at once. It takes none of the agent slots that steps share, and its tokens are not added to the run's totals or limits. [Limits across runs](running.md#limits-across-runs) covers the shared ones.
 
 | Cap | Default | Set by |
 | --- | ------- | ------ |
 | One investigation, answer or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
 | Tokens of one investigation | 200000 | `operator.budget.max_tokens_per_investigation` |
 
-- Beyond them it makes one investigation per failure, one short turn per note and one fix step per failure. A step that fails again after a person's retry has a new failure.
+- Beyond them it makes one investigation per failure, one short turn for the notes of up to ten steps, and one fix step per failure. A step that fails again after a person's retry has a new failure.
 - A turn that runs out of budget is ended with a give-up that holds what it has so far.
+- The token cap counts the investigation's own session, which starts with it, so an investigation late in a long run has the whole cap.
+
+## Its sessions
+
+The operator keeps no long session. Each of its sessions is short and read-only, with its own tool server, and starts from what the run folder holds, so its context never grows with the run.
+
+| Lane | Takes | Sessions at once | Order |
+| ---- | ----- | ---------------- | ----- |
+| Questions | A person's questions | 1 | Oldest first |
+| Investigations | Failures' investigations | 2 | Newest first |
+| Notes | Stuck checks, then notes | 2 | Stuck checks first, then oldest |
+
+- A lane starts its sessions with its first turn, so a run with no failure never starts an investigation's session.
+- The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`.
+- An investigation and a person's question each get a new session. A notes session takes up to 8 turns, and is replaced sooner once its context passes half of the model's window, for a harness that reports the window.
+- The "run started" turn, which sets the title, goes first in the notes lane; other lanes may start before it ends.
+- A turn that ends on a harness or permission error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
+- The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
+- Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
+- When the run ends, the final note goes first in the notes lane, beside one turn of the notes still waiting, and the operator stops once they are written or one note turn later. The notes beyond that turn are dropped, and the final note's prompt names their steps.
+- Two notes sessions may write notes out of step order. Each note names its step, and the status shows it on its step's line.
+- No session forks, loads or resumes an ACP session, so every harness behaves the same.
 
 ## What it can read and write
 

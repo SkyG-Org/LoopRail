@@ -44,7 +44,7 @@ func newOpRun(t *testing.T) *opRun {
 
 // play writes what the fake does with each turn.
 func (r *opRun) play(plays ...acptest.Play) {
-	acptest.WritePlays(r.t, r.plays, acptest.Plays{TurnFile: filepath.Join(r.dir, operator.Dir, "turns", "current.json"), Plays: plays})
+	acptest.WritePlays(r.t, r.plays, acptest.Plays{TurnFile: filepath.Join(r.dir, operator.Dir, "turns", "current-{mcp:"+operator.SessionEnv+"}.json"), Plays: plays})
 }
 
 // journal is a tool call that journals e, as the operator's tools do.
@@ -131,8 +131,6 @@ func TestTheOperatorNotesTheRunAndEachStep(t *testing.T) {
 	r := newOpRun(t)
 	r.play(
 		acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{r.note("", "The run started.")}},
-		acptest.Play{When: "## Step ended: a", Calls: []acptest.PlayCall{r.note("a", "a passed.")}},
-		acptest.Play{When: "## Step ended: b", Calls: []acptest.PlayCall{r.note("b", "b passed.")}},
 		acptest.Play{When: "## Run ended", Calls: []acptest.PlayCall{r.note("", "The run passed.")}},
 	)
 	f := r.file(`
@@ -163,12 +161,20 @@ run = ["true"]
 	for _, n := range events(recs, engine.OperatorNote) {
 		notes = append(notes, n.Step+": "+n.Text)
 	}
-	if want := []string{": The run started.", "a: a passed.", "b: b passed.", ": The run passed."}; !slices.Equal(notes, want) {
+	slices.Sort(notes)
+	if want := []string{": The run passed.", ": The run started.", "a: a passed on its first loop in 0s, with no retry and no error.", "b: b passed on its first loop in 0s, with no retry and no error."}; !slices.Equal(notes, want) {
 		t.Errorf("notes %q, want %q", notes, want)
 	}
 	st, err := rundir.Read(r.dir)
-	if err != nil || st.Operator == nil || st.Operator.State != rundir.OperatorStopped || st.Operator.Note != "The run passed." || st.Operator.Notes["a"] != "a passed." {
+	if err != nil || st.Operator == nil || st.Operator.State != rundir.OperatorStopped || st.Operator.Note != "The run passed." || !strings.HasPrefix(st.Operator.Notes["a"], "a passed on its first loop") {
 		t.Errorf("state %+v %v", st.Operator, err)
+	}
+	// Steps that passed cleanly get their notes with no turn.
+	prompts, _ := filepath.Glob(filepath.Join(r.dir, operator.Dir, "turns", "*", "prompt.md"))
+	for _, p := range prompts {
+		if b, _ := os.ReadFile(p); strings.Contains(string(b), "## Step ended") {
+			t.Errorf("%s is a note turn on a clean step", p)
+		}
 	}
 	for _, name := range []string{"prompt.md", "transcript.md", "journal.jsonl"} {
 		if _, err := os.Stat(filepath.Join(r.dir, operator.Dir, "turns", "1", name)); err != nil {
@@ -399,7 +405,7 @@ run = ["true"]
 			}
 			front.mu.Lock()
 			defer front.mu.Unlock()
-			if u := front.most[oprun.LimitKey]; u.InUse != 1 || u.Max != 1 {
+			if u := front.most[oprun.LimitKey]; u.InUse < 1 || u.Max != oprun.Workers {
 				t.Errorf("the operator's slots %+v", u)
 			}
 		})
@@ -788,14 +794,15 @@ func (w *watcher) OperatorTurn(r operator.TurnRecord) {
 	w.turns = append(w.turns, r)
 }
 
-// current is the turn the operator takes now, as the watcher last heard.
+// current is the oldest turn the operator takes now, as the watcher last
+// heard.
 func (w *watcher) current() *operator.TurnRecord {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.works) == 0 {
+	if len(w.works) == 0 || len(w.works[len(w.works)-1].Running) == 0 {
 		return nil
 	}
-	return w.works[len(w.works)-1].Current
+	return &w.works[len(w.works)-1].Running[0]
 }
 
 func (w *watcher) turn(kind operator.TurnKind, ask string) *operator.TurnRecord {

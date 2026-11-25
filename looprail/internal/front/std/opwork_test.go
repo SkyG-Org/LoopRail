@@ -26,14 +26,17 @@ func operatorWork() operator.Work {
 	started := queued.Add(time.Second)
 	item := 2
 	return operator.Work{
-		Current: &operator.TurnRecord{ID: "t3", N: 3, Kind: operator.TurnInvestigation, Step: "test", Item: &item, Queued: queued, Started: &started},
-		Queue:   []operator.TurnRecord{{ID: "t4", Kind: operator.TurnAnswer, Ask: "Why?", Queued: queued, Reply: "r1"}},
+		Running: []operator.TurnRecord{
+			{ID: "t3", N: 3, Kind: operator.TurnInvestigation, Step: "test", Item: &item, Queued: queued, Started: &started},
+			{ID: "t5", N: 4, Kind: operator.TurnNote, Step: "lint", Steps: []string{"lint", "build"}, Queued: queued, Started: &started},
+		},
+		Queue: []operator.TurnRecord{{ID: "t4", Kind: operator.TurnAnswer, Ask: "Why?", Queued: queued, Reply: "r1"}},
 	}
 }
 
 // The operator's work and its turns are lines of their own, each turn with
-// its folder relative to the run folder once it started, and no line of a
-// turn's text goes out.
+// its folder relative to the run folder once it started, every running
+// turn with the oldest as current, and no line of a turn's text goes out.
 func TestTheOperatorsWorkAndTurnsAreLines(t *testing.T) {
 	a := attach(t)
 	s := a.s
@@ -42,6 +45,16 @@ func TestTheOperatorsWorkAndTurnsAreLines(t *testing.T) {
 	cur := ev["current"].(map[string]any)
 	want(t, ev, map[string]any{"event": "operator_work"})
 	want(t, cur, map[string]any{"id": "t3", "kind": "investigation", "step": "test", "item": 2.0, "dir": "operator/turns/3", "started": "2026-11-24T10:00:01Z"})
+	running := ev["running"].([]any)
+	if len(running) != 2 {
+		t.Fatalf("running %v", running)
+	}
+	want(t, running[0].(map[string]any), map[string]any{"id": "t3", "dir": "operator/turns/3"})
+	note := running[1].(map[string]any)
+	want(t, note, map[string]any{"id": "t5", "kind": "note", "step": "lint", "dir": "operator/turns/4"})
+	if steps, _ := note["steps"].([]any); len(steps) != 2 || steps[0] != "lint" || steps[1] != "build" {
+		t.Errorf("the batched note's steps %v", note["steps"])
+	}
 	queued := ev["queue"].([]any)[0].(map[string]any)
 	want(t, queued, map[string]any{"id": "t4", "kind": "answer", "ask": "Why?", "reply": "r1"})
 	if queued["dir"] != nil || queued["started"] != nil {
@@ -50,11 +63,11 @@ func TestTheOperatorsWorkAndTurnsAreLines(t *testing.T) {
 	s.OperatorLine("t3", 0, "thought", "Reading the log.")
 	a.none()
 	s.OperatorWork(operator.Work{})
-	if ev := a.next(); ev["event"] != "operator_work" || ev["current"] != nil || ev["queue"] != nil {
+	if ev := a.next(); ev["event"] != "operator_work" || ev["current"] != nil || ev["running"] != nil || ev["queue"] != nil {
 		t.Errorf("an idle operator %v", ev)
 	}
 	ended := time.Date(2026, 11, 24, 10, 1, 0, 0, time.UTC)
-	r := *operatorWork().Current
+	r := operatorWork().Running[0]
 	r.Ended, r.Outcome, r.Verdict, r.Result = &ended, operator.OutcomeDone, "answer", "the whole result"
 	s.OperatorTurn(r)
 	ev = a.next()
@@ -127,7 +140,7 @@ func TestAnAskedTurnIsReadFromItsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tool := "mcp__" + operator.ToolsServerName + "__"
-	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current.json"), Plays: []acptest.Play{
+	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current-{mcp:"+operator.SessionEnv+"}.json"), Plays: []acptest.Play{
 		{When: "Hold on", Hang: true, Calls: []acptest.PlayCall{{Tool: tool + "log_read"}}},
 		{When: "## Question", Reply: "It was missing.", Calls: []acptest.PlayCall{{Tool: tool + "respond",
 			Append: filepath.Join(dir, operator.Dir, "turns", "{turn}", "journal.jsonl"), Line: string(respond)}}},

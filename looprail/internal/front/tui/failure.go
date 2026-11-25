@@ -634,18 +634,35 @@ func operatorState(run *runmodel.Run, r *runmodel.Request) (state string, t, ahe
 	if op == nil {
 		return opNone, nil, nil
 	}
-	if op.Current != nil && about(*op.Current, r) {
-		if op.Current.Started != nil {
-			return opWorking, op.Current, nil
+	for i := range op.Running {
+		if t := &op.Running[i]; about(*t, r) {
+			if t.Started != nil {
+				return opWorking, t, nil
+			}
+			return opStarting, t, nil
 		}
-		return opStarting, op.Current, nil
 	}
 	for i := range op.Queue {
 		if about(op.Queue[i], r) {
-			return opQueued, &op.Queue[i], op.Current
+			return opQueued, &op.Queue[i], aheadOf(op.Running, op.Queue[i])
 		}
 	}
 	return opNone, nil, nil
+}
+
+// aheadOf is the running turn a queued turn t waits behind: the newest
+// running turn of its kind, as the operator takes each kind in a lane of
+// its own, else the oldest running turn, nil with none.
+func aheadOf(running []events.Turn, t events.Turn) *events.Turn {
+	for i := range slices.Backward(running) {
+		if running[i].Kind == t.Kind {
+			return &running[i]
+		}
+	}
+	if len(running) > 0 {
+		return &running[0]
+	}
+	return nil
 }
 
 // about says the turn t investigates the failure r.

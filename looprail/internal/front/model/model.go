@@ -237,8 +237,8 @@ func (m *Run) run(ev *events.Run, c *Change) {
 			m.Limits = nil
 			c.Limits = true
 		}
-		if m.Operator != nil && (m.Operator.Current != nil || len(m.Operator.Queue) > 0) {
-			m.Operator.Current, m.Operator.Queue = nil, nil
+		if m.Operator != nil && (len(m.Operator.Running) > 0 || len(m.Operator.Queue) > 0) {
+			m.Operator.Running, m.Operator.Queue = nil, nil
 			c.Operator = true
 		}
 	}
@@ -339,6 +339,7 @@ func (m *Run) Clone() *Run {
 	if m.Operator != nil {
 		op := *m.Operator
 		op.Events = slices.Clone(op.Events)
+		op.Running = slices.Clone(op.Running)
 		op.Queue = slices.Clone(op.Queue)
 		op.Turns = slices.Clone(op.Turns)
 		out.Operator = &op

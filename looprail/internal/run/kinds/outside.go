@@ -33,9 +33,10 @@ type OutsideSpec struct {
 	Message func(string)
 	Tool    func(string)
 	// OnTool hears each tool call start and end. OnContext hears each size
-	// of the running turn's context. Either may be nil.
+	// of the running turn's context, used, and of the model's whole window,
+	// size, 0 when the harness does not say. Either may be nil.
 	OnTool    func(harness.ToolEvent)
-	OnContext func(int)
+	OnContext func(used, size int)
 	// Stderr receives the harness's own output. Nil drops it.
 	Stderr io.Writer
 }
@@ -62,7 +63,7 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 		Thought: o.Thought, Message: o.Message, Tool: o.Tool,
 		Spent: func(s engine.Spend) {
 			if o.OnContext != nil && s.Context > 0 {
-				o.OnContext(s.Context)
+				o.OnContext(s.Context, s.Window)
 			}
 		},
 	}

@@ -123,10 +123,10 @@ type opPane struct {
 	typing  bool
 	input   textinput.Model
 	sent    []*sent
-	// lines are the live lines of the turn whose folder is linesOf.
-	lines    []content.TurnLine
-	linesOf  string
-	linesErr error
+	// lines are the live lines of each running turn, by its folder, and
+	// linesErr why a turn's could not be read.
+	lines    map[string][]content.TurnLine
+	linesErr map[string]error
 }
 
 func newOpPane() Pane {
@@ -207,13 +207,11 @@ func (p *opPane) sync(st *State) {
 	if st.Reader == nil {
 		return
 	}
-	cur := currentTurn(st.Run)
-	switch {
-	case cur == nil || cur.Dir == "":
-		p.lines, p.linesOf, p.linesErr = nil, "", nil
-	default:
-		p.lines, p.linesErr = st.Reader.TurnLines(cur.Dir)
-		p.linesOf = cur.Dir
+	p.lines, p.linesErr = map[string][]content.TurnLine{}, map[string]error{}
+	for _, cur := range runningTurns(st.Run) {
+		if cur.Dir != "" {
+			p.lines[cur.Dir], p.linesErr[cur.Dir] = st.Reader.TurnLines(cur.Dir)
+		}
 	}
 	for _, s := range p.sent {
 		if t := answered(st.Run, s.id); t != nil && t.Dir != "" && p.results[t.Dir] == nil {
@@ -358,12 +356,12 @@ func (p *opPane) reflectOffered(st *State) bool {
 	return true
 }
 
-// currentTurn is the turn the operator takes now, nil with none.
-func currentTurn(run *runmodel.Run) *events.Turn {
+// runningTurns are the turns the operator takes now, oldest first.
+func runningTurns(run *runmodel.Run) []events.Turn {
 	if run.Operator == nil {
 		return nil
 	}
-	return run.Operator.Current
+	return run.Operator.Running
 }
 
 // answered is the turn that ended which the reply id asked for, nil before
@@ -403,8 +401,8 @@ func turnKey(t events.Turn) string {
 func (p *opPane) rows(st *State) []opRow {
 	var out []opRow
 	if op := st.Run.Operator; op != nil {
-		if op.Current != nil {
-			out = append(out, opRow{key: turnKey(*op.Current), part: partNow, turn: *op.Current})
+		for _, t := range op.Running {
+			out = append(out, opRow{key: turnKey(t), part: partNow, turn: t})
 		}
 		for _, t := range op.Queue {
 			out = append(out, opRow{key: turnKey(t), part: partQueue, turn: t})
@@ -558,12 +556,11 @@ func (p *opPane) row(w *opWriter, st *State, r opRow, line string) {
 	w.add(line)
 }
 
-// now adds what the operator does: the turn it takes, with its live
+// now adds what the operator does: each turn it takes, with its live
 // lines, or that it is idle.
 func (p *opPane) now(w *opWriter, st *State, op *runmodel.Operator) {
 	w.head("Now")
-	cur := op.Current
-	if cur == nil {
+	if len(op.Running) == 0 {
 		if op.State == runmodel.OperatorRunning {
 			w.add(faint.Render("The operator is idle: it waits for the run's next event."))
 		} else {
@@ -571,6 +568,13 @@ func (p *opPane) now(w *opWriter, st *State, op *runmodel.Operator) {
 		}
 		return
 	}
+	for i := range op.Running {
+		p.running(w, st, &op.Running[i])
+	}
+}
+
+// running adds the running turn cur, with its live lines.
+func (p *opPane) running(w *opWriter, st *State, cur *events.Turn) {
 	line := pillStyles[runmodel.Running].Render(opPurpose(*cur))
 	if cur.Started != nil && !st.Now.IsZero() {
 		line += " · " + elapsed(*cur.Started, st.Now)
@@ -582,13 +586,14 @@ func (p *opPane) now(w *opWriter, st *State, op *runmodel.Operator) {
 	if cur.Kind == "answer" && cur.Ask != "" {
 		w.wrap(cur.Ask, "  ", lipgloss.NewStyle().Italic(true))
 	}
+	got := p.lines[cur.Dir]
 	switch {
-	case p.linesErr != nil:
-		w.add(faint.Render("  " + p.linesErr.Error()))
-	case len(p.lines) == 0 || p.linesOf != cur.Dir:
+	case cur.Dir != "" && p.linesErr[cur.Dir] != nil:
+		w.add(faint.Render("  " + p.linesErr[cur.Dir].Error()))
+	case cur.Dir == "" || len(got) == 0:
 		w.add(faint.Render("  It is starting the turn."))
 	default:
-		lines := p.lines[max(len(p.lines)-opLiveLines, 0):]
+		lines := got[max(len(got)-opLiveLines, 0):]
 		for _, l := range lines {
 			text, _, _ := strings.Cut(strings.TrimSpace(l.Text), "\n")
 			w.add(faint.Render("  " + lineKinds[l.Kind] + text))
@@ -670,7 +675,7 @@ func (p *opPane) asked(w *opWriter, st *State, action string) {
 			w.add(failStyle.Render("  refused: ") + refusedReply(st.Run, s.id))
 		case t != nil:
 			p.gave(w, *t, p.results[t.Dir])
-		case currentTurn(st.Run) != nil && currentTurn(st.Run).Reply == s.id:
+		case slices.ContainsFunc(runningTurns(st.Run), func(t events.Turn) bool { return t.Reply == s.id }):
 			w.add(faint.Render("  the operator is on it"))
 		default:
 			w.add(faint.Render("  waits for the operator"))
@@ -776,6 +781,9 @@ func (p *opPane) note(w *opWriter, r opRow) {
 
 // turnName is the step a turn is about, with its item.
 func turnName(t events.Turn) string {
+	if len(t.Steps) > 1 {
+		return strings.Join(t.Steps, ", ")
+	}
 	if t.Item == nil {
 		return t.Step
 	}

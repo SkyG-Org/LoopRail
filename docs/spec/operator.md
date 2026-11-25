@@ -82,10 +82,11 @@ run = ["make test"]
 ## How the operator runs
 
 - It is declared like a step's agent and runs like one: in the run's working folder, with the run's environment. It is not in the step order, it has its own slot, and it writes only to its own folder, `operator/` in the run folder.
-- It takes a slot of its own limit key, `operator`, one per run. It takes none of the agent slots the steps share (see [Limits](limits.md)), and its tokens are not added to the run's totals or limits.
-- Beyond the budget, it makes one investigation per failure, one short turn per note, and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.
+- Each of its turns takes a slot of its own limit key, `operator`, which a run caps at five: one turn for a person's questions, two for investigations and two for notes at once. It takes none of the agent slots the steps share (see [Limits](limits.md)), and its tokens are not added to the run's totals or limits.
+- Beyond the budget, it makes one investigation per failure and one short turn for the notes of up to ten steps that ended together, and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. It listens for the run's events and does not poll. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
-- It takes one turn at a time, and events queue. Several failures at once are investigated one after another, newest first, with one response when the causes match.
+- It takes a person's questions, investigations and notes in lanes of their own, so none waits behind the others, and events queue in their lane. Several failures at once are investigated two at a time, newest first, with one response when the causes match.
+- It works in short sessions, each started with its brief and what the run folder holds of the run so far: its title, the steps and their status, its recent notes, its earlier investigations and the open questions. An investigation and a person's question each start a session of their own; a notes session is replaced after a few turns, once its context passes half of the model's window, or when a turn fails. A turn that fails is taken once more in a new session.
 - It is not a step and has no `on_fail`. When it fails, the run writes one `operator.failed` event, the status shows it, and the failure question stands as it would without an operator (see [Failure](failure.md)).
 - One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares.
 - A looprail a looprail step runs may have an `[operator]` table, and loads with it, but that table never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.
@@ -97,7 +98,7 @@ run = ["make test"]
 | Event | What the operator does |
 |---|---|
 | run started | Reads the file and briefs. Writes a "run started" note. |
-| step ended | Reads the step's log. Writes one short paragraph and a list of issues it saw to `operator/notes.md`, and emits `operator.note` with the step's name. Status shows the note on the step's line, up to 300 characters. No note when a step starts. |
+| step ended | Reads the step's status, failure summaries and the end of its log, which its turn is given, and its log when that is not enough. Writes one short paragraph and a list of issues it saw to `operator/notes.md`, and emits `operator.note` with the step's name. Status shows the note on the step's line, up to 300 characters. No note when a step starts. A step that passed on its first loop with no retry and no error gets a plain note from looprail, with no turn. |
 | failure question posted | Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks capacity and the log tail. Writes a note if the step is stuck. It never cancels. |
@@ -149,7 +150,7 @@ For analysis of what it collected, the operator writes Starlark scripts and runs
 
 ## On the record
 
-Everything the operator does is an event in the run's log: `operator.started`, `operator.note`, `operator.investigation` with tokens, time and verdict, `operator.script`, `operator.proposal`, `operator.gave_up`, `operator.reflect` and `operator.failed`. Its transcripts are under `operator/turns/<n>/`. Status marks text the operator wrote. Two times are recorded per failure, from the question being posted to the answer, and from the failure to the run moving again, with whether the recommended answer was the one given.
+Everything the operator does is an event in the run's log: `operator.started`, `operator.replaced` for a session it replaced and why, `operator.note`, `operator.investigation` with tokens, time and verdict, `operator.script`, `operator.proposal`, `operator.gave_up`, `operator.reflect` and `operator.failed`. Its transcripts are under `operator/turns/<n>/`. Status marks text the operator wrote. Two times are recorded per failure, from the question being posted to the answer, and from the failure to the run moving again, with whether the recommended answer was the one given.
 
 The load rules are in [Rules for the operator](rules/operator.md).
 
