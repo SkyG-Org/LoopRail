@@ -23,7 +23,7 @@ export def --wrapped "main run" [
 
 # Run a dummy looprail from the demo folder named in nix/dev/go-packages.toml in
 # web mode, with looprail built from this checkout, to try the live page. NAME is
-# home, parallel or foreach.
+# home, parallel, foreach or wave.
 #
 #   home      a smart-home pipeline: an agent gate with haiku splits "can we turn
 #             the lights on in the kitchen?" into intent, action and device, a
@@ -36,17 +36,22 @@ export def --wrapped "main run" [
 #             and narrow fan-outs under a shell cap, for_each on shell, gate and
 #             looprail steps three levels deep, and a probe that loops back once
 #             (shell steps only, no agent turns)
+#   wave      a dummy single-ticket-wave nested four deep: one ticket, three
+#             waves of 3, 4 and 2 tasks that more loops back to next for, a
+#             merge conflict, two ci failures and a review that loop back once
+#             (shell steps only, no agent turns)
 #
 # home and parallel need claude-agent-acp. The run folder is a fresh temporary
 # directory.
 export def "main demo" [
-  name: string = "home" # home, parallel or foreach
+  name: string = "home" # home, parallel, foreach or wave
 ] {
   let demo = match $name {
     "home" => "demo.toml"
     "parallel" => "parallel.toml"
     "foreach" => "foreach.toml"
-    _ => { error make --unspanned { msg: $"unknown demo ($name): use home, parallel or foreach" } }
+    "wave" => "wave.toml"
+    _ => { error make --unspanned { msg: $"unknown demo ($name): use home, parallel, foreach or wave" } }
   }
   let bin = lr-bin
   let dir = ^mktemp -d -t looprail-demo.XXXXXX | str trim
