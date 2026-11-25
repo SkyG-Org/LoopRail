@@ -3,6 +3,8 @@ package harness
 import (
 	"errors"
 	"maps"
+	"os"
+	"slices"
 	"testing"
 )
 
@@ -46,4 +48,32 @@ func TestClaudeModelPin(t *testing.T) {
 	if !IsClaude("claude", nil) || !IsClaude("x", []string{"/bin/claude-agent-acp"}) || IsClaude("claude", []string{"codex-acp"}) || IsClaude("codex", nil) {
 		t.Error("IsClaude")
 	}
+}
+
+func TestStartEnvTurnsClaudesToolIdleTimeoutOff(t *testing.T) {
+	t.Setenv(claudeToolIdle, "")
+	os.Unsetenv(claudeToolIdle)
+	for _, tt := range []struct {
+		name    string
+		command []string
+		env     []string
+		want    []string
+	}{
+		{name: "claude", command: []string{"/nix/bin/claude-agent-acp"}, env: []string{"A=1"}, want: []string{"A=1", claudeToolIdle + "=0"}},
+		{name: "a step that sets it", command: []string{"claude-agent-acp"}, env: []string{claudeToolIdle + "=60000"}, want: []string{claudeToolIdle + "=60000"}},
+		{name: "another harness", command: []string{"codex-acp"}, env: []string{"A=1"}, want: []string{"A=1"}},
+		{name: "another harness with no env", command: []string{"codex-acp"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := claudeEnv(tt.command, tt.env); !slices.Equal(got, tt.want) {
+				t.Errorf("claudeEnv(%q, %q) = %q, want %q", tt.command, tt.env, got, tt.want)
+			}
+		})
+	}
+	t.Run("claude with no env", func(t *testing.T) {
+		got := claudeEnv([]string{"claude-agent-acp"}, nil)
+		if want := append(os.Environ(), claudeToolIdle+"=0"); !slices.Equal(got, want) {
+			t.Errorf("claudeEnv with no env = %q, want the process's environment and %s=0", got, claudeToolIdle)
+		}
+	})
 }
