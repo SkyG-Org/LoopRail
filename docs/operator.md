@@ -52,7 +52,7 @@ A run's title is a few words that say what this run is doing, such as "Fix flaky
 - An empty title clears a person's: the operator's last title shows again, and `notes.title` sets one again.
 - Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
 - A [resumed](glossary.md#resume) run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.
-- A run that ended has no runner, so `status --web` writes a person's title to the run folder itself, as it opens the operator for an ask.
+- A run that ended has no runner, so `status --web` writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a `run` event with it to `events.jsonl`, so a front that attaches later shows it too.
 - With no title, every front shows the run as it does without one.
 
 ## A failure, from question to fix to retry

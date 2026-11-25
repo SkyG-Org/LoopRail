@@ -1,9 +1,11 @@
 package rundir
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -100,8 +102,10 @@ func (r *Record) PersonTitle(title string) error {
 
 // SetPersonTitle is PersonTitle for a run that ended, which no runner
 // holds: it writes the run folder's title and state.json under the run's
-// lock, and returns the state it wrote. It fails while the run goes, whose
-// runner takes the title.
+// lock, appends the run's last run event to events.jsonl again with the
+// title in force, so every front that reads the events shows it, and
+// returns the state it wrote. It fails while the run goes, whose runner
+// takes the title.
 func SetPersonTitle(dir, title string) (State, error) {
 	if held(dir, RunLock) {
 		return State{}, fmt.Errorf("the run in %s is still going: its runner takes the title", dir)
@@ -126,5 +130,67 @@ func SetPersonTitle(dir, title string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return st, writeAtomic(filepath.Join(dir, StateFile), append(b, '\n'))
+	if err := writeAtomic(filepath.Join(dir, StateFile), append(b, '\n')); err != nil {
+		return State{}, err
+	}
+	shown, by := st.ShownTitle()
+	return st, appendTitleEvent(dir, shown, by)
+}
+
+// appendTitleEvent appends the last run event of the run's events again,
+// with title and by in place of its own, so a front that reads the events
+// later shows the title and nothing else changes. A run folder with no
+// events.jsonl, which a front replays from state.json, or whose events hold
+// no run event, gets none.
+func appendTitleEvent(dir, title, by string) error {
+	if !exists(filepath.Join(dir, EventsFile)) {
+		return nil
+	}
+	last, err := lastRunEvent(dir)
+	if err != nil || last == nil {
+		return err
+	}
+	delete(last, "title")
+	delete(last, "title_by")
+	if title != "" {
+		last["title"], _ = json.Marshal(title)
+		last["title_by"], _ = json.Marshal(by)
+	}
+	line, err := json.Marshal(last)
+	if err != nil {
+		return err
+	}
+	w, err := OpenEvents(dir)
+	if err != nil {
+		return err
+	}
+	if err := w.Write(line); err != nil {
+		w.Close()
+		return err
+	}
+	return w.Close()
+}
+
+// lastRunEvent is the last run event of the run's events, by its keys, nil
+// when they hold none.
+func lastRunEvent(dir string) (map[string]json.RawMessage, error) {
+	r := ReadEvents(dir, func() bool { return false })
+	defer r.Close()
+	var last map[string]json.RawMessage
+	for {
+		raw, err := r.Next(context.Background())
+		if errors.Is(err, io.EOF) {
+			return last, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var line map[string]json.RawMessage
+		if json.Unmarshal(raw, &line) != nil {
+			continue
+		}
+		if ev, ok := line["event"]; ok && string(ev) == `"run"` {
+			last = line
+		}
+	}
 }
