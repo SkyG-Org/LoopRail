@@ -119,7 +119,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(T.current() === 'episodes' && localStorage.getItem('looprail-trail-view') === null, 'the trail does not start on the episodes');
  await send({ type: 'snapshot', run: { state: 'running', loop: 'rows', inputs }, requests: [], steps, records: seeds });
  await until(() => $('.lp .tr-h'), 'the episodes');
- if (phone) P.sheet('full');
+ // The sheet grows on compositor frames, which a busy machine lets fall
+ // behind the virtual clock, and follow-live below reads the body's height.
+ // This tests the flat view, not that animation, so the sheet opens at once.
+ if (phone) { $('.lp').style.transition = 'none'; P.sheet('full'); }
  await frame();
 
  // ---- the toggle, and a scope set in the Episodes view ----
