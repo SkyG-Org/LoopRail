@@ -26,7 +26,7 @@ looprail help [--json] [command]
 looprail version
 ```
 
-`looprail help <command>`, or `--help`, lists a command's flags. [`help --json`](#help---json) gives every command as JSON.
+`run` starts a [runner](glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](run-folder.md#the-runner) takes them. `looprail help <command>`, or `--help`, lists a command's flags. [`help --json`](#help---json) gives every command as JSON.
 
 | Command | Described in |
 | ------- | ------------ |
@@ -43,6 +43,7 @@ Flags and the two arguments can come in any order.
 - An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
 - A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
+- `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, whatever `--std` or `--web` say, and is exit 2 for a run that needs inputs it was not given.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory.
 - If both folders have the name, `run` asks which, and `--std` fails at once.
 
@@ -66,15 +67,14 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 
 ## answer
 
-`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a `looprail run` process runs, `run --std` included, and needs nothing on that process's stdin.
+`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a runner runs, whatever front end started it or whether one is attached, and needs nothing on that front end's stdin.
 
 - `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. `status --json` lists them in `waiting`.
 - The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
-- A run a [runner](glossary.md#runner) runs, as `run --std`'s and `run --web`'s do, takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id.
-- A run in its own process, the terminal UI's, takes it through `control.json`, as the [controls](run-folder.md#watching-a-run) do.
-- Either way `answer` waits up to 30 seconds until the run records it.
+- The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
+- With no runner holding `run.lock`, there is nothing to take it, and the answer is refused.
 
 | Exit | `answer` |
 | ---- | -------- |
@@ -87,8 +87,8 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 `looprail ask <run> "<question>"` puts a question to the run's [operator](glossary.md#operator), and prints the answer. It works on a running or an ended run, through the run folder, so `run --std` needs no MCP server.
 
 - The run is a run folder or a run id, found as `status` finds it, under `--project`. Words after the run are joined into the question.
-- While a `looprail run` process runs the run, the question goes to it, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
-- A runner takes the question in `replies.jsonl`, as an `operator` reply. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`. A run in its own process takes it through `control.json`.
+- While a runner runs the run, the question goes to it, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
+- A runner takes the question in `replies.jsonl`, as an `operator` reply. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
 - Either way the turn keeps the operator's `max_turn_seconds`, takes one turn at a time and writes only to the operator's folder.
 - The answer is also written to `operator/answers/<n>.md`, whose path goes to stderr.
 

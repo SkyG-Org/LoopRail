@@ -2,7 +2,7 @@
 
 <img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
-`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: it is the lines the run appends to `events.jsonl`, but for the three events below that only a front end reading the run folder gets, as [the runner](../docs/run-folder.md#the-runner) says. Command output, harness stderr and looprail's own messages go to stderr.
+`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else. It is the run folder's `events.jsonl`, byte for byte, less the three events below that only a front end reading the run folder gets, as [the runner](../docs/run-folder.md#the-runner) says. Command output, harness stderr and looprail's own messages go to stderr.
 
 A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 
@@ -16,7 +16,7 @@ A run with an operator adds lines and nothing else: an `operator` event for each
 
 The stream stays small: what an agent thinks and does, what a command writes and the log records stay in the run folder, and each `step` event says where. Its `log` names the folder of the step run's records, and a shell step's `output_log` the file that holds its commands' output, both relative to the run folder. [The run folder](../docs/run-folder.md#the-logs) says how the records are laid out.
 
-There is no `live` event any more. It sent a line of an agent's thinking, or a tool call, while its step ran. A client that showed it reads the folder `step.log` names instead, following its files as they grow, and counts tool calls from `step.tools`.
+There is no `live` event any more. It sent a line of an agent's thinking, or a tool call, while its step ran. Content is read by reference: a client that showed it reads the folder `step.log` names instead, following its files as they grow, and counts tool calls from `step.tools`.
 
 ## Events
 
