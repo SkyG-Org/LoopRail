@@ -415,8 +415,26 @@ func TestACancelledSlotWaitReleasesTheSessionKey(t *testing.T) {
 	p.e.Pool = NewPool()
 	p.e.Slots = NewSlots(map[string]int{"agent.x": 1})
 	key := SessionKey("run", "coder", nil, "", nil)
-	held, started, _ := hold(Result{})
-	p.runner.fn["busy"] = held
+	// The run cancels each step's context in turn, in no set order. Busy keeps
+	// its slot until code has given up its wait, so code never sees a free
+	// slot before its own cancel.
+	gaveUp := make(chan struct{})
+	var waited, closed bool
+	p.e.Slots.Observe(func(usage map[string]Usage) {
+		if usage["agent.x"].Waiting > 0 {
+			waited = true
+		} else if waited && !closed {
+			closed = true
+			close(gaveUp)
+		}
+	})
+	started := make(chan struct{})
+	p.runner.fn["busy"] = func(ctx context.Context, _ *Task, _ int) Result {
+		close(started)
+		<-ctx.Done()
+		<-gaveUp
+		return Result{Err: ctx.Err()}
+	}
 	p.shell.fn["ready"] = func(ctx context.Context, _ *Task, _ int) Result {
 		select {
 		case <-started:
