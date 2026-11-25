@@ -17,6 +17,7 @@ const (
 	replyAnswer   = "answer"
 	replyControl  = "control"
 	replyOperator = "operator"
+	replyTitle    = "title"
 )
 
 // The content a page reads from /token/content, named by of.
@@ -36,14 +37,16 @@ type replyPost struct {
 	Operator string `json:"operator"`
 	Question string `json:"question"`
 	ID       string `json:"id"`
+	// Title is a title reply's title, nil when the post holds none.
+	Title *string `json:"title"`
 }
 
 // serveReply takes what a person does on the page, posted as a JSON object
 // whose reply names it: answer (a question, the inputs form or a
 // checkpoint, as post holds them), control ({"action": "pause"}) or
 // operator ({"operator": "ask", "question": "..."}, {"operator":
-// "reflect"} or {"operator": "stop", "id": "<turn>"}). It is refused from
-// anywhere but the page.
+// "reflect"} or {"operator": "stop", "id": "<turn>"}) or title ({"title":
+// "..."}, empty to clear it). It is refused from anywhere but the page.
 func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 	if err := w.sameSite(r); err != nil {
 		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
@@ -71,8 +74,10 @@ func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 		w.stopReply(rw, r, p.ID)
 	case p.Reply == replyOperator:
 		respond(rw, http.StatusBadRequest, reply{Error: `an operator reply names "operator": "ask", "reflect" or "stop"`})
+	case p.Reply == replyTitle:
+		w.titleReply(rw, r, p.Title)
 	default:
-		respond(rw, http.StatusBadRequest, reply{Error: `a reply names "reply": "answer", "control" or "operator"`})
+		respond(rw, http.StatusBadRequest, reply{Error: `a reply names "reply": "answer", "control", "operator" or "title"`})
 	}
 }
 

@@ -41,7 +41,7 @@ var pageConsumer = Consumer{
 var modelConsumer = Consumer{
 	Name: "front/model",
 	Consumes: []string{
-		"run", "run.event", "run.state", "run.title", "run.dir", "run.logs", "run.checkpoint", "run.inputs",
+		"run", "run.event", "run.state", "run.title", "run.title_by", "run.dir", "run.logs", "run.checkpoint", "run.inputs",
 		"run.pause", "run.controls", "run.operator", "run.resume",
 
 		"design", "design.event", "design.looprail", "design.description", "design.path", "design.limits",

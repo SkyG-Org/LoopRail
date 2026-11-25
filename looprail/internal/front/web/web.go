@@ -44,13 +44,15 @@ const (
 // Mode is the mode the replies of the page name.
 const Mode = "web"
 
-// AfterEnd is what the page does with the run's operator once the run
-// ended and no runner takes a reply: the command line opens the operator
-// on the run folder dir, as looprail ask and looprail reflect do. Either
-// may be nil.
+// AfterEnd is what the page does once the run ended and no runner takes a
+// reply: the command line opens the operator on the run folder dir, as
+// looprail ask and looprail reflect do, and Title writes the title a
+// person gives the run there and returns the title in force. Any may be
+// nil.
 type AfterEnd struct {
 	Ask     func(ctx context.Context, dir, question string) (answer, path string, err error)
 	Reflect func(ctx context.Context, dir string) (reflection, path string, err error)
+	Title   func(ctx context.Context, dir, title string) (shown string, err error)
 }
 
 // Page is what the page shows beyond the run's events: the home's kind
@@ -137,6 +139,9 @@ type Web struct {
 	exit    *int
 	verdict string
 	resume  string
+	// titled is the title in force once this process set one on a run
+	// that ended, which no event brings.
+	titled *string
 	// waiters wait for the outcome of a reply a post appended.
 	waiters []*waiter
 	// reflecting is closed when the running reflection returns, nil while

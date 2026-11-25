@@ -55,6 +55,11 @@ type State struct {
 	Limits map[string]engine.Usage `json:"limits,omitempty"`
 	// Each is the list each for_each step's current loop runs over, by step.
 	Each map[string][]any `json:"each,omitempty"`
+	// Title is the run's title in force, and TitleBy who set it:
+	// TitleByPerson, whose title wins, or TitleByOperator. ShownTitle reads
+	// them, and the operator's title for a record an older looprail wrote.
+	Title   string `json:"title,omitempty"`
+	TitleBy string `json:"title_by,omitempty"`
 	// Operator is what the run's operator is doing, nil for a run with none.
 	Operator *OperatorState `json:"operator,omitempty"`
 	// State is the run's state, as its last change left it, nil for a file
@@ -175,7 +180,7 @@ func archive(dir string) error {
 	if err != nil {
 		return err
 	}
-	names := []string{StateFile, logsDir, stepsDir, CheckpointFile, OperatorDir, RepliesFile}
+	names := []string{StateFile, logsDir, stepsDir, CheckpointFile, OperatorDir, RepliesFile, TitleFile}
 	for _, path := range events {
 		names = append(names, filepath.Base(path))
 	}

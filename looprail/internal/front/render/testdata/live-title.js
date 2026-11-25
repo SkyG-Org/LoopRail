@@ -4,7 +4,10 @@
 // name, in larger text, with the name kept under it. The tab's text takes
 // the title in place of the looprail's name, keeps it through the step's
 // details, Setup and Ask Operator, puts the count of open failures before
-// it, and brings the name back once the title goes away.
+// it, and brings the name back once the title goes away. While the server
+// offers it, a click on the title, or on the pencil beside the name of a
+// run with no title, opens a one-line field: Enter posts the title,
+// Escape cancels, and a refusal shows beside the field.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const head = () => $$('.vtitle').find(visible);
@@ -59,5 +62,67 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!visible($('.runtitle', head())), 'a title that went away still shows');
  await view('#step-code', 'detail', 'code - ship - looprail');
  await view('#overview~line', 'line', 'ship - looprail');
+
+ // The page sets the title only while the server offers it.
+ /** @type {string[]} */
+ const titles = [];
+ let refuse = '';
+ const real = window.fetch;
+ window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string }} */ init) => {
+  const body = url === 'reply' ? JSON.parse(init.body) : null;
+  if (!body || body.reply !== 'title') return real(url, init);
+  titles.push(body.title);
+  return refuse ? respond(409, { error: refuse }) : respond(200, { ok: true });
+ });
+ const pen = () => /** @type {HTMLButtonElement} */ ($('.retitle', head()));
+ const field = () => /** @type {HTMLInputElement} */ ($('.titlefield', head()));
+ const note = () => $('.titlenote', head());
+ const runtitle = () => /** @type {HTMLElement} */ ($('.runtitle', head()));
+ check(!visible(pen()), 'the pencil shows while the server offers no title');
+ runtitle().click();
+ check(!visible(field()), 'the field opened while the server offers no title');
+
+ await send({ type: 'run', run: { state: 'running', loop: 'ship', retitle: true } });
+ await until(() => visible(pen()), 'the pencil of a run with no title');
+ check(pen().closest('h1') === h1 && h1.textContent === before.name, 'the pencil is not beside the name, or changed it: ' + h1.textContent);
+ pen().click();
+ await until(() => visible(field()), 'the field from the pencil');
+ check(field().value === '' && document.activeElement === field(), 'the field of a run with no title holds ' + field().value);
+ check(!visible(pen()), 'the pencil shows while the field is open');
+ field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+ await until(() => !visible(field()), 'Escape to close the field');
+ check(visible(pen()) && titles.length === 0, 'Escape posted ' + JSON.stringify(titles));
+
+ pen().click();
+ await until(() => visible(field()), 'the field again');
+ field().value = '  Ship the title  ';
+ field().form.requestSubmit();
+ await until(() => titles.length === 1, 'the title posted');
+ check(titles[0] === 'Ship the title', 'Enter posted ' + JSON.stringify(titles));
+ await until(() => !visible(field()), 'the field to close once the title was taken');
+ await send({ type: 'run', run: { state: 'running', loop: 'ship', title: 'Ship the title', retitle: true } });
+ check(runtitle().textContent === 'Ship the title' && visible(runtitle()), 'the title set does not show: ' + runtitle().textContent);
+ check(!visible(pen()), 'the pencil shows beside a title');
+
+ // A click on the title opens the field with it; a refusal keeps the
+ // field open and says why beside it.
+ refuse = 'the run takes no title now';
+ runtitle().click();
+ await until(() => visible(field()), 'the field from the title');
+ check(field().value === 'Ship the title' && !visible(runtitle()), 'the field of a titled run holds ' + field().value);
+ field().value = 'Another title';
+ field().form.requestSubmit();
+ await until(() => visible(note()), 'the refusal');
+ check(note().textContent === refuse && visible(field()) && titles[1] === 'Another title', 'the refusal reads ' + note().textContent);
+
+ // An empty title posts as empty, which hands the title back to the
+ // operator.
+ refuse = '';
+ field().value = '';
+ field().form.requestSubmit();
+ await until(() => titles.length === 3, 'the empty title posted');
+ check(titles[2] === '', 'an empty title posted ' + JSON.stringify(titles));
+ await until(() => !visible(field()), 'the field to close once the empty title was taken');
+ window.fetch = real;
  pass();
 });

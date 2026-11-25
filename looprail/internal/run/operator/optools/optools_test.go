@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
 )
 
@@ -335,6 +336,36 @@ func TestNotesTitleSetsReplacesAndCutsTheTitle(t *testing.T) {
 	}
 	if msg := c.fails("notes.title", map[string]any{"title": " "}); !strings.Contains(msg, "needs text") {
 		t.Errorf("an empty title: %s", msg)
+	}
+}
+
+// While a person's title stands, notes.title writes nothing, records no
+// title in the journal, and answers that a person set the title, with it;
+// once the person's title is cleared it sets the title again.
+func TestNotesTitleLeavesAPersonsTitleAlone(t *testing.T) {
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	turn := startTurn(t, f.runDir, operator.TurnNote)
+	if err := os.WriteFile(filepath.Join(f.runDir, rundir.TitleFile), []byte("Ship the release\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out titleOut
+	c.call("notes.title", map[string]any{"title": "Fix flaky trail test"}, &out)
+	if out.Title != "Ship the release" || out.Path != "" || !strings.Contains(out.Done, "a person set the run's title") {
+		t.Errorf("notes.title over a person's title = %+v", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.runDir, "operator", "title.txt")); !os.IsNotExist(err) {
+		t.Errorf("notes.title wrote title.txt over a person's title: %v", err)
+	}
+	if entries := journal(t, f.runDir, turn); len(entries) != 0 {
+		t.Errorf("journal = %+v", entries)
+	}
+	if err := os.Remove(filepath.Join(f.runDir, rundir.TitleFile)); err != nil {
+		t.Fatal(err)
+	}
+	c.call("notes.title", map[string]any{"title": "Fix flaky trail test"}, &out)
+	if out.Title != "Fix flaky trail test" || out.Path != "operator/title.txt" || out.Done != "" {
+		t.Errorf("notes.title once the person's title was cleared = %+v", out)
 	}
 }
 

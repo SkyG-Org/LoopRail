@@ -39,7 +39,9 @@ const headDigest = "## What you know of this run"
 func (o *Operator) digest(j *job) string {
 	var b strings.Builder
 	b.WriteString(headDigest + "\n\nLooprail wrote this from the run folder as your session started. It is no more than a start: the tools read the rest.\n")
-	if title, err := o.folder.Title(); err == nil && title != "" {
+	if person, err := rundir.PersonTitle(o.dir); err == nil && person != "" {
+		fmt.Fprintf(&b, "\nThe run's title, which a person set and notes.title cannot change: %s\n", person)
+	} else if title, err := o.folder.Title(); err == nil && title != "" {
 		fmt.Fprintf(&b, "\nThe run's title: %s\n", title)
 	}
 	if st, err := rundir.Read(o.dir); err == nil && len(st.Steps) > 0 {
