@@ -23,11 +23,13 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 
 `run` without `--std` or `--web` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
 
-- It first asks for each [static input](glossary.md#static-input) that is missing or wrong.
-- If the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
-- During the run you see the step list, a pane following the running step, and any question at the bottom.
-- The title line shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. The counts come from their tool calls, not git.
-- Ctrl-C stops the run. If a checkpoint was kept, it prints the command that continues it.
+The run goes in a [runner](glossary.md#runner), as with `--std`, and `run` shows it on the terminal UI that `looprail status` opens, described in [Watching a run](run-folder.md#watching-a-run). The checks that come before the run stay in `run` itself: the pick of a looprail when a name matches two, the [telemetry](telemetry.md) notice, and the refusal away from a terminal.
+
+- What the run waits for shows at the bottom: the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, or, when the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, whether to continue from it.
+- During the run you see the steps, the pane of the step you open, the failure of a failed step, the operator and the setup, and the run bar with the tokens and what the agents changed and read. The counts come from their tool calls, not git.
+- Once the run is over, the screen closes by itself and `run` prints how it ended: each step and its state, the error of each step that failed, the run's errors, and `looprail: exit <code>`. A run that passed adds its outputs. A run that stopped with its checkpoint kept prints the command that continues it on stderr. The exit codes are the same as with `--std`.
+- `q` or Ctrl-C leaves the screen while the run goes on, and asks whether the run keeps going, as [Leaving a run](#leaving-a-run) says.
+- A signal sent to `run` stops the run, which keeps its checkpoint.
 - `looprail status <run>` at a terminal opens a terminal UI on a run that already exists, such as one `run --std` or `looprail mcp` started. Leaving it never stops the run, as [Watching a run](run-folder.md#watching-a-run) says.
   - What the run waits for shows at the bottom, and is listed when several wait: the inputs form, a step's question, or a checkpoint to continue from. Tab moves to it. Ctrl-Enter sends the form or a typed answer, a number picks one of a question's choices, and `c` or `s` continues from a checkpoint or not. A failed step's question is only listed there, and Enter opens its step.
 
@@ -117,15 +119,14 @@ The operator's replies and content, each reply refused from elsewhere as an answ
 
 ## Leaving a run
 
-`run --std` and `run --web` run the looprail in a background process, the [runner](glossary.md#runner), in a session of its own. A run started by hand still ends with its terminal unless you say otherwise.
+Every mode of `run` runs the looprail in a background process, the [runner](glossary.md#runner), in a session of its own. A run started by hand still ends with its terminal unless you say otherwise.
 
-- At a terminal, Ctrl-C in `run --std` or `run --web` says the run is still going and asks `Should the run keep going? [y/N]`.
-- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f --watch`, or `--web` after `run --web`, and exits 0 while the run goes on.
+- At a terminal, Ctrl-C in `run --std` or `run --web`, and `q` or Ctrl-C in the terminal UI, says the run is still going and asks `Should the run keep going? [y/N]`. The terminal UI asks once its screen is gone.
+- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f` after the terminal UI, `--watch` after `run --std` or `--web` after `run --web`, and exits 0 while the run goes on.
 - Anything else kills the run, a bare Enter and 30 seconds with no answer included. looprail asks the runner to kill the run, waits for it to end, and kills the runner itself 10 seconds later if it has not. The run keeps its checkpoint, as with Kill.
 - A second Ctrl-C while it asks stops the run, as Ctrl-C did before.
 - A terminal that closes, or a `run` process killed with SIGKILL, cannot ask. That counts as no answer: the runner sees the process that started it gone and stops the run itself.
 - Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run. `run --web` asks nothing either, and a signal stops the run.
-- The terminal UI still runs the looprail in its own process, and Ctrl-C there stops it.
 - Leaving `status --web` never ends the run: it stops following it, and says the run goes on.
 
 `run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
