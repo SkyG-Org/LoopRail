@@ -4,12 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
-	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -40,8 +38,9 @@ func startRunner(opts runOptions, stdin io.Reader, stderr io.Writer) (*runner.Pr
 }
 
 // runStd is run --std. The run goes in a runner, a second looprail
-// process, and this one only attaches: it prints the events the runner
-// appends, as they are, and copies each line of stdin to its replies. A
+// process, and this one only attaches: it prints every event the runner
+// appends, as it is, so stdout is the run's events.jsonl byte for byte,
+// and copies each line of stdin to its replies. A
 // signal is passed on to the runner, and the end of stdin ends the
 // runner's, which it takes as a run in this process took the end of stdin.
 // With a terminal on stdin and stderr, a person is there: Ctrl-C asks
@@ -52,7 +51,7 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	front := attach.NewPassThrough(stdLines{stdout}, runner.StdMode)
+	front := attach.NewPassThrough(stdout, runner.StdMode)
 	var leave func() bool
 	if !runner.FromStdin(opts.path) {
 		lines := &replyLines{pass: front, p: p}
@@ -85,31 +84,6 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	stopForwarding()
 	p.Remove()
 	return code
-}
-
-// attachedOnly are the events the runner writes for the front ends that
-// attach to the run, which follow its state, its controls and its operator
-// by them, and which the lines of run --std have never held.
-var attachedOnly = []string{"run", "operator_work", "operator_turn"}
-
-// stdLines writes the lines of the run's events that run --std prints,
-// one line a Write, as attach.PassThrough writes them: all but those of
-// attachedOnly.
-type stdLines struct{ w io.Writer }
-
-func (s stdLines) Write(line []byte) (int, error) {
-	if s.attachedOnly(line) {
-		return len(line), nil
-	}
-	return s.w.Write(line)
-}
-
-// attachedOnly says line is one of the events of attachedOnly.
-func (stdLines) attachedOnly(line []byte) bool {
-	var ev struct {
-		Event string `json:"event"`
-	}
-	return json.Unmarshal(line, &ev) == nil && slices.Contains(attachedOnly, ev.Event)
 }
 
 // movedTo is the run folder the runner that started in start went on in,
