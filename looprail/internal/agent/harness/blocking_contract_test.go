@@ -14,8 +14,11 @@ import (
 // agent's turn for as long as a person takes to answer, as ask_human's does.
 //
 // LOOPRAIL_BLOCKING_TOOL_WAIT is how long the tool blocks, as a Go duration:
-// blockingWait by default, 65m for the long run. LOOPRAIL_PAID_TESTS=1 runs
-// the tests that need a harness's real model, with the developer's own login.
+// blockingWait by default, 65m for the long run. go test's -timeout, 10
+// minutes by default, must outlast the block: the long run needs
+// -timeout 80m, and a test whose -timeout is too short fails at once, naming
+// the one it needs. LOOPRAIL_PAID_TESTS=1 runs the tests that need a
+// harness's real model, with the developer's own login.
 //
 // What each harness caps, as found with claude-agent-acp 0.100.0 (Claude
 // Code 2.1.322), codex-acp 2.8.0 (codex 0.171.0) and grok 1.0.77:
@@ -49,6 +52,9 @@ const (
 	blockingWait = 3 * time.Minute
 	// blockingMargin is what a turn may take beyond the tool's block.
 	blockingMargin = 5 * time.Minute
+	// blockingStart is what starting the harness and ending the turn take
+	// at least, beyond the tool's block.
+	blockingStart = 2 * time.Minute
 )
 
 // TestBlockingToolStub is the stdio MCP server the blocking tool contract
@@ -78,16 +84,21 @@ func TestBlockingToolStub(t *testing.T) {
 	}
 }
 
-// blockingDuration is LOOPRAIL_BLOCKING_TOOL_WAIT, or blockingWait.
+// blockingDuration is LOOPRAIL_BLOCKING_TOOL_WAIT, or blockingWait. It fails
+// the test at once when go test's -timeout, 10 minutes by default, ends
+// before the block and blockingStart could: go test would panic part way.
 func blockingDuration(t *testing.T) time.Duration {
 	t.Helper()
-	v := os.Getenv(blockingWaitVar)
-	if v == "" {
-		return blockingWait
+	d := blockingWait
+	if v := os.Getenv(blockingWaitVar); v != "" {
+		var err error
+		if d, err = time.ParseDuration(v); err != nil || d <= 0 {
+			t.Fatalf("%s=%q is not a positive Go duration", blockingWaitVar, v)
+		}
 	}
-	d, err := time.ParseDuration(v)
-	if err != nil || d <= 0 {
-		t.Fatalf("%s=%q is not a positive Go duration", blockingWaitVar, v)
+	if deadline, ok := t.Deadline(); ok && time.Until(deadline) < d+blockingStart {
+		t.Fatalf("%s=%s needs a go test -timeout of at least %s; this run's ends in %s",
+			blockingWaitVar, d, d+blockingStart, time.Until(deadline).Round(time.Second))
 	}
 	return d
 }
