@@ -20,3 +20,16 @@ func TestLiveLine(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	liveScenario(t, "ship.toml", "live-line.js")
 }
+
+// The live page draws the first steps of a run as lanes, and its last
+// steps that nothing joins as lanes that end at their last stops, each in
+// its own stop's state, as testdata/live-splits.js checks.
+func TestLiveLineSplits(t *testing.T) {
+	tmp, err := os.MkdirTemp("/tmp", "lr-splits-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+	t.Setenv("TMPDIR", tmp)
+	liveScenario(t, "forks.toml", "live-splits.js")
+}
