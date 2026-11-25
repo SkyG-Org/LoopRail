@@ -22,7 +22,8 @@
 //   howFold(n)        A closed fold, How the operator got there, that
 //                     reads the transcript of turn n when it opens.
 //   mark()            The mark on what the operator wrote.
-//   nameOf(t)         The step a turn is about, with its item.
+//   nameOf(t)         The step a turn is about, with its item, or the
+//                     steps of a note turn that writes a note on several.
 //
 // A stop button carries data-op-stop with the turn's id, and binds by
 // delegation on document.
@@ -41,7 +42,10 @@
 
   function mark() { return el('span', 'op-mark', 'operator'); }
 
-  function nameOf(t) { return (t.step || '') + (t.item !== undefined && t.item !== null ? '[' + t.item + ']' : ''); }
+  function nameOf(t) {
+    if (t.steps && t.steps.length > 1) return t.steps.join(', ');
+    return (t.step || '') + (t.item !== undefined && t.item !== null ? '[' + t.item + ']' : '');
+  }
 
   function purpose(t) {
     var on = nameOf(t);

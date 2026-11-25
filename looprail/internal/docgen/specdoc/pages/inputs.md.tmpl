@@ -1,13 +1,6 @@
 A step reads an input as `{{ inputs.<name> }}`: see [References](#references).
 
-**Static inputs** come from the caller:
-
-- `run`'s inputs JSON,
-- the `inputs` event in `--std` mode,
-- the terminal UI's questions, or
-- the `--web` form.
-
-Each is checked against its declaration.
+**Static inputs** come from the caller, when it starts a run, however looprail asks for them. Each is checked against its declaration before any step runs.
 
 - A missing input takes its `default`.
 - With no default, it is required.

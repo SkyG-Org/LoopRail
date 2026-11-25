@@ -1095,7 +1095,7 @@ func TestRenderDrawsTheLinePage(t *testing.T) {
 			t.Errorf("render draws no %s", want)
 		}
 	}
-	if !strings.Contains(folder, `<div class="lrpick" id="lrpick" hidden>`) || strings.Contains(file, `<div class="lrpick" id="lrpick"`) {
+	if !strings.Contains(folder, `<div class="lrpick" id="lrpick" data-el="chooser" hidden>`) || strings.Contains(file, `<div class="lrpick" id="lrpick"`) {
 		t.Error("the chooser is not on the folder's page alone")
 	}
 	for _, page := range []string{file, folder} {

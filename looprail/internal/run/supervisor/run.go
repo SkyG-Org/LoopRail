@@ -13,8 +13,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
 
 // Request kinds: what a run waits for.
@@ -146,54 +148,64 @@ type Operator struct {
 	Note  string `json:"note,omitempty"`
 }
 
+// proc is a run's runner, which the supervisor started and follows
+// through the run folder's events.
 type proc struct {
-	cmd       *exec.Cmd
-	wmu       sync.Mutex
-	stdin     io.WriteCloser
-	lock      *os.File
+	runner *runner.Process
+	pid    int
+	lock   *os.File
+	// reply appends a reply to the run's replies, once the supervisor
+	// attached to the run.
+	reply     func([]byte) error
 	cancelled bool
-	exited    chan struct{}
+	// kill is the id of the control reply that kills the run, once
+	// cancel_looprail sent it.
+	kill   string
+	exited chan struct{}
+	// state is how the runner exited, once it was reaped.
+	state *os.ProcessState
 
-	// kmu and reaped keep a signal to the child's process group from
-	// reaching another group that took its id after the child was reaped.
+	// kmu and reaped keep a signal to the runner's process group from
+	// reaching another group that took its id after the runner was reaped.
 	kmu    sync.Mutex
 	reaped bool
 
-	// waitUnreaped waits for the child to exit without reaping it, and
+	// waitUnreaped waits for the runner to exit without reaping it, and
 	// says whether it could. Nil is waitExited.
 	waitUnreaped func(pid int) bool
 }
 
-// signal sends sig to the child's process group while the child's id is
+// signal sends sig to the runner's process group while the runner's id is
 // still its own.
 func (p *proc) signal(sig syscall.Signal) {
 	p.kmu.Lock()
 	defer p.kmu.Unlock()
 	if !p.reaped {
-		syscall.Kill(-p.cmd.Process.Pid, sig)
+		syscall.Kill(-p.pid, sig)
 	}
 }
 
-// wait waits for the child to exit and kills what is left of its process
-// group. Where it can wait without reaping (Linux), it kills the group
-// while the unreaped child still holds the group's id, then reaps it.
-// Elsewhere it reaps the child first and then kills the group, so what the
-// child left in its group still dies, though the group's id is free again
-// for that moment.
-func (p *proc) wait() error {
-	pid := p.cmd.Process.Pid
+// wait waits for the runner cmd to exit and kills what is left of its
+// process group. Where it can wait without reaping (Linux), it kills the
+// group while the unreaped runner still holds the group's id, then reaps
+// it. Elsewhere it reaps the runner first and then kills the group, so
+// what the runner left in its group still dies, though the group's id is
+// free again for that moment.
+func (p *proc) wait(cmd *exec.Cmd) error {
+	pid := cmd.Process.Pid
 	waitUnreaped := p.waitUnreaped
 	if waitUnreaped == nil {
 		waitUnreaped = waitExited
 	}
+	defer func() { p.state = cmd.ProcessState }()
 	if waitUnreaped(pid) {
 		p.kmu.Lock()
 		syscall.Kill(-pid, syscall.SIGKILL)
 		p.reaped = true
 		p.kmu.Unlock()
-		return p.cmd.Wait()
+		return cmd.Wait()
 	}
-	err := p.cmd.Wait()
+	err := cmd.Wait()
 	p.kmu.Lock()
 	p.reaped = true
 	syscall.Kill(-pid, syscall.SIGKILL)
@@ -352,7 +364,7 @@ func (r *run) status() Status {
 		st.Limits = r.limits
 	}
 	if r.proc != nil {
-		st.PID = r.proc.cmd.Process.Pid
+		st.PID = r.proc.pid
 	}
 	if r.operator != nil {
 		op := *r.operator
@@ -360,70 +372,6 @@ func (r *run) status() Status {
 	}
 	st.Resumable = r.proc == nil && r.state != Passed && r.file != "" && rundir.HasCheckpoint(r.dir)
 	return st
-}
-
-type event struct {
-	Event    string           `json:"event"`
-	ID       string           `json:"id"`
-	Step     string           `json:"step"`
-	Item     *int             `json:"item"`
-	Ask      string           `json:"ask"`
-	Choices  []string         `json:"choices"`
-	Failure  *engine.Failure  `json:"failure"`
-	Fields   json.RawMessage  `json:"fields"`
-	Status   string           `json:"status"`
-	Loops    int              `json:"loops"`
-	Accepted *bool            `json:"accepted"`
-	Error    string           `json:"error"`
-	Outcome  string           `json:"outcome"`
-	Field    string           `json:"field"`
-	Message  string           `json:"message"`
-	Limits   map[string]Limit `json:"limits"`
-	Exit     *int             `json:"exit"`
-	End      string           `json:"end"`
-	Saved    time.Time        `json:"saved"`
-	Finished []string         `json:"finished"`
-	// The step event's own fields.
-	StartedAt  *time.Time `json:"started_at"`
-	FinishedAt *time.Time `json:"finished_at"`
-	Model      string     `json:"model"`
-	Brief      string     `json:"brief"`
-	Input      string     `json:"input"`
-	Output     string     `json:"output"`
-	Tokens     *Tokens    `json:"tokens"`
-	// Changes is a step's on a step event, and the run's on done.
-	Changes    *engine.Changes `json:"changes"`
-	RunChanges *engine.Changes `json:"run_changes"`
-	Files      *engine.Files   `json:"files"`
-	Waiting    string          `json:"waiting"`
-	Retry      int             `json:"retry"`
-	Feedback   string          `json:"feedback"`
-	// The operator event's own fields.
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-}
-
-func (s *Supervisor) readEvents(r *run, out io.Reader) {
-	sc := bufio.NewScanner(out)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	for sc.Scan() {
-		line := slices.Clone(sc.Bytes())
-		var ev event
-		if err := json.Unmarshal(line, &ev); err != nil || ev.Event == "" {
-			s.mu.Lock()
-			r.addOutput(string(line))
-			s.mu.Unlock()
-			continue
-		}
-		s.mu.Lock()
-		r.handle(ev, line)
-		if ev.Event != "limits" {
-			r.version++
-			s.notify()
-		}
-		s.mu.Unlock()
-	}
-	io.Copy(io.Discard, out)
 }
 
 func (s *Supervisor) readOutput(r *run, errOut io.Reader) {
@@ -454,7 +402,8 @@ func (r *run) addError(msg string) {
 	}
 }
 
-func (r *run) handle(ev event, line []byte) {
+// handle applies one event of the run, the line it was decoded from.
+func (r *run) handle(ev any, line []byte) {
 	now := time.Now().UTC()
 	r.lastEvent = &now
 	r.nEvents++
@@ -462,46 +411,84 @@ func (r *run) handle(ev event, line []byte) {
 	if len(r.events) > keepEvents {
 		r.events = slices.Delete(r.events, 0, len(r.events)-keepEvents)
 	}
-	if ev.Event != "inputs" && ev.Event != "error" && ev.Event != "limits" {
-		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
+	switch ev.(type) {
+	case *events.Inputs, *events.Error, *events.Limits, *events.Design, *events.Run:
+	default:
+		// A run that sends no run event says its inputs are in by going on.
+		r.dropInputs()
 	}
-	switch ev.Event {
-	case "inputs":
-		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
-		r.pending = append(r.pending, Request{ID: KindInputs, Kind: KindInputs, Schema: ev.Fields})
-	case "error":
-		r.handleError(ev)
-	case "question":
-		r.handleQuestion(ev)
-	case "checkpoint":
-		finished := "nothing"
-		if len(ev.Finished) > 0 {
-			finished = strings.Join(ev.Finished, ", ")
+	switch v := ev.(type) {
+	case *events.Run:
+		r.handleRun(v)
+	case *events.Design:
+		if v.Looprail != "" {
+			r.looprail = v.Looprail
 		}
-		ask := fmt.Sprintf("The run folder has a checkpoint saved %s, with %s finished. Continue from it (true), or start from the first step (false)?", ev.Saved.Format(time.RFC3339), finished)
+	case *events.Inputs:
+		r.dropInputs()
+		schema, _ := json.Marshal(v.Fields)
+		r.pending = append(r.pending, Request{ID: KindInputs, Kind: KindInputs, Schema: schema})
+	case *events.Error:
+		r.handleError(v)
+	case *events.Question:
+		r.handleQuestion(v)
+	case *events.Checkpoint:
+		finished := "nothing"
+		if len(v.Finished) > 0 {
+			finished = strings.Join(v.Finished, ", ")
+		}
+		ask := fmt.Sprintf("The run folder has a checkpoint saved %s, with %s finished. Continue from it (true), or start from the first step (false)?", v.Saved.Format(time.RFC3339), finished)
 		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
-	case "step":
-		r.handleStep(ev)
-	case "limits":
-		r.limits = ev.Limits
-	case "operator":
-		r.handleOperator(ev)
-	case "done":
+	case *events.Proceed:
+		ask := fmt.Sprintf("The checkpoint no longer matches: %s. Continue from it anyway (true), or stop (false)?", v.Why)
+		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
+	case *events.Closed:
+		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == v.ID })
+	case *events.Step:
+		r.handleStep(v)
+	case *events.Limits:
+		r.limits = map[string]Limit{}
+		for key, l := range v.Limits {
+			r.limits[key] = Limit{Max: l.Max, InUse: l.InUse}
+			if l.Waiting != nil {
+				r.limits[key] = Limit{Max: l.Max, InUse: l.InUse, Waiting: *l.Waiting}
+			}
+		}
+	case *events.Operator:
+		r.handleOperator(v)
+	case *events.Done:
 		if r.operator != nil && r.operator.State == rundir.OperatorRunning {
 			r.operator.State = rundir.OperatorStopped
 		}
+		exit := v.Exit
 		r.sawDone = true
-		r.exit, r.end = ev.Exit, ev.End
-		r.changes = engine.Latest(r.changes, ev.Changes)
+		r.exit, r.end = &exit, v.End
+		r.changes = engine.Latest(r.changes, changes(v.Changes))
 	}
 	r.settleState()
+}
+
+func (r *run) dropInputs() {
+	r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
+}
+
+// handleRun takes the run's own state: once it has its folder its inputs
+// are in, and once it runs it asks no more whether to continue from its
+// checkpoint.
+func (r *run) handleRun(ev *events.Run) {
+	if ev.Dir != "" || ev.State != events.RunStarting {
+		r.dropInputs()
+	}
+	if ev.State != events.RunStarting {
+		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindCheckpoint })
+	}
 }
 
 // handleQuestion waits on a new question, and puts a question sent again
 // under the id of one still waiting in its place. A question sent again
 // once it was answered waits on nothing.
-func (r *run) handleQuestion(ev event) {
-	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: ev.Failure}
+func (r *run) handleQuestion(ev *events.Question) {
+	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure)}
 	if i := slices.IndexFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == ev.ID }); i >= 0 {
 		r.pending[i] = req
 		return
@@ -518,7 +505,7 @@ func (r *run) handleQuestion(ev event) {
 
 // handleOperator keeps the operator's state, why it failed, the run's
 // title, and its latest note on the run and on each step.
-func (r *run) handleOperator(ev event) {
+func (r *run) handleOperator(ev *events.Operator) {
 	if r.operator == nil {
 		r.operator = &Operator{State: rundir.OperatorRunning}
 	}
@@ -540,9 +527,14 @@ func (r *run) handleOperator(ev event) {
 	}
 }
 
-func (r *run) handleError(ev event) {
+func (r *run) handleError(ev *events.Error) {
+	if p := r.proc; p != nil && p.kill != "" && ev.Reply == p.kill {
+		// The run takes no control yet, so it is interrupted instead.
+		p.signal(syscall.SIGINT)
+		return
+	}
 	i := slices.IndexFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
-	if ev.Error == "bad input" && ev.Field != "" && i >= 0 {
+	if ev.Error == events.BadInput && ev.Field != "" && i >= 0 {
 		r.pending[i].Errors = append(r.pending[i].Errors, InputError{Field: ev.Field, Message: ev.Message})
 		return
 	}
@@ -555,7 +547,7 @@ func (r *run) handleError(ev event) {
 	r.addError(msg)
 }
 
-func (r *run) handleStep(ev event) {
+func (r *run) handleStep(ev *events.Step) {
 	if len(r.steps) == 0 {
 		if st, err := rundir.Read(r.dir); err == nil {
 			if r.looprail == "" {
@@ -570,11 +562,6 @@ func (r *run) handleStep(ev event) {
 	if ev.Outcome == "limited" && !slices.Contains(r.limited, ev.Step) {
 		r.limited = append(r.limited, ev.Step)
 	}
-	if ev.Status != "running" {
-		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool {
-			return q.Kind == KindQuestion && q.Step == ev.Step && (ev.Item == nil || q.Item != nil && *q.Item == *ev.Item)
-		})
-	}
 	step := r.stepAt(ev.Step)
 	if ev.Item != nil {
 		if step.items == nil {
@@ -584,7 +571,7 @@ func (r *run) handleStep(ev event) {
 		return
 	}
 	step.Status, step.Loops, step.Accepted, step.Error, step.Outcome = ev.Status, ev.Loops, ev.Accepted, ev.Error, ev.Outcome
-	step.Started, step.Finished = ev.StartedAt, ev.FinishedAt
+	step.Started, step.Finished = ev.Started, ev.Finished
 	step.Model, step.Brief, step.Input, step.Output = ev.Model, ev.Brief, ev.Input, ev.Output
 	step.Waiting = ev.Waiting
 	switch {
@@ -593,14 +580,38 @@ func (r *run) handleStep(ev event) {
 	case ev.Retry > len(step.Retries):
 		step.Retries = append(step.Retries, ev.Feedback)
 	}
-	r.changes = engine.Latest(r.changes, ev.RunChanges)
+	r.changes = engine.Latest(r.changes, changes(ev.Run))
 	if ev.Changes != nil {
-		step.Changes = ev.Changes
+		step.Changes = changes(ev.Changes)
 	}
-	if ev.Files != nil {
-		step.Files = ev.Files
+	if f := ev.Files; f != nil {
+		step.Files = &engine.Files{Read: f.Read, ReadDropped: f.ReadDropped, Edited: f.Edited, EditedDropped: f.EditedDropped, Commands: f.Commands, CommandsDropped: f.CommandsDropped}
 	}
-	if ev.Tokens != nil {
-		step.Tokens = ev.Tokens
+	if t := ev.Tokens; t != nil {
+		step.Tokens = &Tokens{In: t.In, Out: t.Out, Context: t.Context}
 	}
+}
+
+func changes(c *events.Changes) *engine.Changes {
+	if c == nil {
+		return nil
+	}
+	return &engine.Changes{Added: c.Added, Removed: c.Removed, FilesEdited: c.FilesEdited, FilesRead: c.FilesRead}
+}
+
+// failure is a question's failure as the status reports it, which has the
+// event's fields.
+func failure(f *events.Failure) *engine.Failure {
+	if f == nil {
+		return nil
+	}
+	b, err := json.Marshal(f)
+	if err != nil {
+		return nil
+	}
+	var out engine.Failure
+	if json.Unmarshal(b, &out) != nil {
+		return nil
+	}
+	return &out
 }

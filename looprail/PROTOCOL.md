@@ -2,28 +2,186 @@
 
 <img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
-`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else: command output, harness stderr and looprail's own messages go to stderr.
+`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else. It is the run folder's `events.jsonl`, byte for byte, as [the runner](../docs/run-folder.md#the-runner) says. Command output, harness stderr and looprail's own messages go to stderr.
 
 A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 
-Answer a question by its id, or by the step's name when no question with that id is waiting. A line that is not a JSON object, or holds none of `inputs`, `continue` and `answer`, gets `bad input`.
+Answer a question by its id, or by the step's name when no question with that id is waiting. A line that is not a JSON object, or holds none of `inputs`, `continue`, `answer`, `control` and `operator`, gets `bad input`.
+
+Any reply may carry an `id`, which the `error` event the reply causes repeats as `reply`, so the process that wrote the reply knows its own. A reply appended to a run folder's `replies.jsonl` also carries `from`, which its writer adds and the run ignores.
+
+The `run`, `operator_work` and `operator_turn` events carry the run's state, its pause state and controls, its resume command and its operator. Stdout carries them as `events.jsonl` does, and a client that ignores events it does not know needs no change for them. The `control` and `operator` replies act on what they show.
 
 A run with an operator adds lines and nothing else: an `operator` event for each thing the operator does, and a failure's `question` sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.
+
+The stream stays small: what an agent thinks and does, what a command writes and the log records stay in the run folder, and each `step` event says where. Its `log` names the folder of the step run's records, and a shell step's `output_log` the file that holds its commands' output, both relative to the run folder. [The run folder](../docs/run-folder.md#the-logs) says how the records are laid out.
+
+There is no `live` event any more. It sent a line of an agent's thinking, or a tool call, while its step ran. Content is read by reference: a client that showed it reads the folder `step.log` names instead, following its files as they grow, and counts tool calls from `step.tools`.
 
 ## Events
 
 <!-- BEGIN generated events -->
 | Name | When |
 | --- | --- |
+| `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
+| `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
 | `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
+| `proceed` | Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. |
 | `step` | A step, or one item of a for_each step, changed state. |
 | `question` | A human step, or a failover, asks a person. |
-| `operator` | The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
+| `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
+| `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
+| `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
+| `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
-| `live` | A line of an agent's thinking, or a tool call of an agent, while its step runs. |
 | `done` | Always the last line. |
+
+### `design`
+
+Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text.
+
+```json
+{
+  "agents": [
+    {
+      "files": [
+        "/w/.agents/looprails/change.toml",
+        "/w/.agents/looprails/review.toml"
+      ],
+      "lifetime": "run",
+      "llm": [
+        {
+          "model": "opus",
+          "provider": "claude-agent-acp"
+        }
+      ],
+      "name": "coder"
+    }
+  ],
+  "description": "Changes the code and checks it.",
+  "event": "design",
+  "limits": {
+    "agent.claude-agent-acp": 2
+  },
+  "looprail": "change",
+  "path": "/w/.agents/looprails/change.toml",
+  "steps": [
+    {
+      "agents": [
+        "coder"
+      ],
+      "brief": "/w/.agents/briefs/code.md",
+      "description": "Writes the change.",
+      "kind": "agent",
+      "step": "code"
+    },
+    {
+      "description": "Reviews the change.",
+      "for_each": "{{ steps.code.outputs.parts }}",
+      "kind": "looprail",
+      "needs": [
+        "code"
+      ],
+      "runs": {
+        "description": "Reviews one part.",
+        "looprail": "review",
+        "path": "/w/.agents/looprails/review.toml"
+      },
+      "step": "review"
+    },
+    {
+      "agents": [
+        "coder"
+      ],
+      "brief": "/w/.agents/briefs/check.md",
+      "description": "Checks the part.",
+      "kind": "agent-gate",
+      "on_fail": "review/fix",
+      "step": "review/check"
+    },
+    {
+      "brief": "/w/.agents/briefs/fix.md",
+      "description": "Fixes what the check found.",
+      "kind": "agent",
+      "needs": [
+        "review/check"
+      ],
+      "step": "review/fix"
+    }
+  ]
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `agents` | array | The named agents the looprail and those it runs define, each once. Absent when none does. |
+| `agents.files` | array of string | The absolute paths of the looprail files that define it. |
+| `agents.lifetime` | string | How long its session lives: step, item or run. |
+| `agents.llm` | array | Its llm rows, in the order a session tries them. |
+| `agents.llm.command` | array of string | The row's command. Absent when it names a provider. |
+| `agents.llm.model` | string | The row's model. Absent when it leaves the model to the harness. |
+| `agents.llm.provider` | string | The row's provider. Absent when it names a command. |
+| `agents.name` | string | The agent's name. |
+| `description` | string | The looprail's description. Absent when it has none. |
+| `event` | string | Always design. |
+| `limits` | object | The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. A --limit is not in it; the limits event shows the caps the run counts against. Absent when no file sets one. |
+| `looprail` | string | The looprail's name. |
+| `path` | string | The looprail file's absolute path. |
+| `steps` | array | Every step, in the file's order, each looprail step followed by the steps of the looprail it runs. |
+| `steps.agents` | array of string | The named agents the step and its overrides use. Absent when it names none. |
+| `steps.brief` | string | The absolute path of the step's brief file. Absent when it has none. |
+| `steps.description` | string | The step's description. |
+| `steps.for_each` | string | What the step runs once per item of, as the file writes it. Absent for a step that runs once. |
+| `steps.kind` | string | The step's kind. |
+| `steps.needs` | array of string | The steps it needs, named as steps.step names them. Absent when it needs none. |
+| `steps.on_fail` | string | The step a gate's rejection goes to, named as steps.step names it. Absent when none. |
+| `steps.runs` | object | The looprail a looprail step runs. Absent for any other kind. |
+| `steps.runs.description` | string | Its description. Absent when it has none. |
+| `steps.runs.looprail` | string | Its name. |
+| `steps.runs.path` | string | Its file's absolute path. |
+| `steps.step` | string | The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step. |
+
+### `run`
+
+The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none.
+
+```json
+{
+  "checkpoint": "checkpoint.json",
+  "controls": true,
+  "dir": "/work/.looprail/runs/change-ab12cd34",
+  "event": "run",
+  "inputs": {
+    "": {
+      "slug": "fix-login"
+    },
+    "checks[1]/": {
+      "target": "unit"
+    }
+  },
+  "logs": "logs",
+  "operator": true,
+  "pause": "paused",
+  "state": "running",
+  "title": "Fix the login fixture"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `checkpoint` | string | The run's checkpoint, relative to dir: checkpoint.json, which exists while the run has something to continue from. Absent with dir. |
+| `controls` | boolean | Set while the run takes a control reply: pause, resume or kill. |
+| `dir` | string | The run folder, absolute, once the run knows it: after the inputs are in. Absent before. |
+| `event` | string | Always run. |
+| `inputs` | object | Each run's input values, the derived ones included, by the prefix its steps show under: the empty key for the run itself, and as checks[1]/ for a looprail step's run. Absent before the run starts. |
+| `logs` | string | The run's log folder, relative to dir: logs. Absent with dir. |
+| `operator` | boolean | Set while the run has an operator an operator reply can ask, have reflect, or stop a turn of. |
+| `pause` | string | pausing while the units that started before a pause finish, paused once they did. Absent while the run goes. |
+| `resume` | string | On the last run event, the command that continues the run, when it stopped with its checkpoint kept. Absent otherwise. |
+| `state` | string | starting, running or done. |
+| `title` | string | The run's title, once its operator set one. Absent before. |
 
 ### `inputs`
 
@@ -66,24 +224,26 @@ Before anything runs, only when a static input is missing or wrong. An input wit
 
 ### `error`
 
-A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, and field when it is about one input or continue) or not waiting (with id or step for an answer, or message for inputs or continue).
+A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, and field when it is about one input, continue, control or operator), not waiting (with id or step for an answer, or message for the other replies), or refused (with message) for a control or operator reply the run would not do. An error a reply caused carries the reply's id as reply, when the reply had one.
 
 ```json
 {
   "error": "bad input",
   "event": "error",
   "field": "slug",
-  "message": "\"\" is 0 characters, below min_length 1"
+  "message": "\"\" is 0 characters, below min_length 1",
+  "reply": "r1"
 }
 ```
 
 | Field | Type | What |
 | --- | --- | --- |
-| `error` | string | bad input or not waiting. |
+| `error` | string | bad input, not waiting or refused. |
 | `event` | string | Always error. |
-| `field` | string | The input the bad input is about, or continue. |
+| `field` | string | The input the bad input is about, or continue, control or operator. |
 | `id` | string | The question id a not waiting answer named. |
-| `message` | string | Why a bad input was refused, or which reply was not waited for. |
+| `message` | string | Why a bad input or a refused reply was refused, or which reply was not waited for. |
+| `reply` | string | The id of the reply that caused the error. Absent when the reply had none, and for an error of the inputs the command line gave. |
 | `step` | string | The step a not waiting answer named. |
 
 ### `checkpoint`
@@ -108,9 +268,27 @@ Before any step, when the run folder holds a checkpoint and neither --continue n
 | `finished` | array of string | The steps the checkpoint marks finished. |
 | `saved` | string | When the checkpoint was saved, RFC 3339. |
 
+### `proceed`
+
+Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. Nothing runs until the continue reply comes: true continues anyway, false ends the run as a refused continue.
+
+```json
+{
+  "dir": "/work/.looprail/runs/change-ab12cd34",
+  "event": "proceed",
+  "why": "the looprail file changed since the checkpoint"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `dir` | string | The run folder. |
+| `event` | string | Always proceed. |
+| `why` | string | Why the checkpoint no longer matches. |
+
 ### `step`
 
-A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>.
+A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.
 
 ```json
 {
@@ -138,9 +316,14 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
   "finished_at": "2026-11-09T10:03:07Z",
   "input": "brief check.md",
   "item": 2,
+  "label": "\"internal/check\"",
+  "log": "logs/0001/check~1~2",
   "loops": 1,
   "model": "claude-agent-acp opus",
   "output": "verdict=pass",
+  "outputs": {
+    "verdict": "pass"
+  },
   "run_changes": {
     "added": 1231,
     "files_edited": 17,
@@ -153,7 +336,8 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
   "tokens": {
     "in": 120400,
     "out": 6100
-  }
+  },
+  "tools": 14
 }
 ```
 
@@ -178,10 +362,16 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `finished_at` | string | When the step ended, RFC 3339. Absent while it runs. |
 | `input` | string | One line on what the step is given. |
 | `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
+| `label` | string | On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters. |
+| `log` | string | The folder, relative to the run folder, that holds the log records of the step's latest run, or of the item's: its agent's thinking, messages and tool calls, its commands and the output of those that failed, as JSONL files. A reader follows it to show what a running step does. Absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on the events of a for_each step itself, whose items carry their own. |
 | `loops` | integer | How many times the step has run, counting the one in flight. |
 | `model` | string | The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
+| `note` | string | The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
+| `output_log` | string | The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or of the item's: the whole output of its commands, appended as they write. Absent for any other step, and wherever log is absent. |
+| `outputs` | object | What the step, or the item, wrote, once it ended: its outputs, or for a for_each step entries, one per item with the item's fields and the outputs the step added for it. A looprail step's steps carry theirs too. Absent while it runs and when it wrote none. |
+| `outputs.<name>` | any | One output, by its name, as the step wrote it. |
 | `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |
 | `run_changes` | object | The whole run's changes so far, those of its looprail steps included, on every step event once the run's agents changed or read anything. Each count only grows. |
 | `run_changes.added` | integer | Lines the run's edits added so far. |
@@ -195,6 +385,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `tokens.context` | integer | The context size of a turn still running. |
 | `tokens.in` | integer | Input tokens of the turns that ended, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turns that ended. |
+| `tools` | integer | How many tool calls the step's agents started over every loop so far; on an item's event, the item's. Absent before the first. |
 | `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
 
 ### `question`
@@ -261,9 +452,27 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `item` | integer | The for_each item, when the step runs per item. |
 | `step` | string | The step that asks, named as in a step event. |
 
+### `closed`
+
+A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. An answer without an id is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.
+
+```json
+{
+  "event": "closed",
+  "id": "q3",
+  "reply": "r2"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `event` | string | Always closed. |
+| `id` | string | The question's id. |
+| `reply` | string | The id the answer that answered it carried. Absent when the run stopped waiting for it. |
+
 ### `operator`
 
-The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
+The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
 
 ```json
 {
@@ -285,7 +494,7 @@ The run's operator did something: it started, wrote a note on a step or on the r
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
 | `event` | string | Always operator. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
+| `kind` | string | What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
 | `text` | string | The note for note, the title for title, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
@@ -294,6 +503,114 @@ The run's operator did something: it started, wrote a note on a step or on the r
 | `tokens.in` | integer | Input tokens of the turn, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turn. |
 | `verdict` | string | How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page. |
+
+### `operator_work`
+
+Only a run with an operator: each time one of the operator's running turns or its queue changes. No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn runs.
+
+```json
+{
+  "current": {
+    "dir": "operator/turns/3",
+    "id": "t3",
+    "item": 1,
+    "kind": "investigation",
+    "queued": "2026-11-09T10:00:00Z",
+    "started": "2026-11-09T10:00:01Z",
+    "step": "test"
+  },
+  "event": "operator_work",
+  "queue": [
+    {
+      "ask": "Why does the login test need a fixture?",
+      "id": "t4",
+      "kind": "answer",
+      "queued": "2026-11-09T10:03:07Z",
+      "reply": "r3"
+    }
+  ],
+  "running": [
+    {
+      "dir": "operator/turns/3",
+      "id": "t3",
+      "item": 1,
+      "kind": "investigation",
+      "queued": "2026-11-09T10:00:00Z",
+      "started": "2026-11-09T10:00:01Z",
+      "step": "test"
+    },
+    {
+      "dir": "operator/turns/4",
+      "id": "t5",
+      "kind": "note",
+      "queued": "2026-11-09T10:00:00Z",
+      "started": "2026-11-09T10:00:01Z",
+      "step": "lint",
+      "steps": [
+        "lint",
+        "build"
+      ]
+    }
+  ]
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `current` | object | The oldest turn of running, for a reader that shows one turn. Absent when the operator takes none. |
+| `current.ask` | string | The question a person put to the operator, for an answer. |
+| `current.dir` | string | The turn's folder, operator/turns/<n>, relative to the run folder, once it started: lines.jsonl holds its lines as they come, one JSON object of n, kind and text each, a line written again with the same n replacing the one before; transcript.md the whole of each block once it ended; and turn.json what the turn was for and, once it ended, how, with the result it gave, such as the answer. |
+| `current.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
+| `current.item` | integer | The for_each item the turn is about. Absent for any other step. |
+| `current.kind` | string | What the turn is for: note, stuck_check, investigation, answer or reflection. |
+| `current.queued` | string | When the turn was queued, RFC 3339. |
+| `current.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |
+| `current.started` | string | When the turn started, RFC 3339. Absent while it waits for the operator's slot. |
+| `current.step` | string | The step the turn is about, named as in step events. Absent when it is about the run. |
+| `current.steps` | array | The steps a note turn writes a note on, one each, when it takes several at once; step is then the first of them. Absent for a turn about one step or the run. |
+| `event` | string | Always operator_work. |
+| `queue` | array | The turns waiting for the operator, oldest first, each with the fields of current but started and dir. Absent when none waits. |
+| `running` | array | Every turn the operator takes now, oldest first, each with the fields of current. The operator takes a person's questions, investigations and notes in lanes of their own, so several turns run at once. A turn taken from a queue that waits for the operator's slot is here with no started. Absent when it takes none. |
+
+### `operator_turn`
+
+Only a run with an operator: a turn ended, or a person stopped it while it waited. A run sends one first for each turn its operator folder already holds, so a continued run's history shows. The outcome of an operator reply that asks or has the operator reflect is the operator_turn of the turn it made, whose reply is the reply's id; the answer or the reflection is in the turn's dir, as turn.json's result.
+
+```json
+{
+  "event": "operator_turn",
+  "turn": {
+    "ask": "Why does the login test need a fixture?",
+    "dir": "operator/turns/4",
+    "ended": "2026-11-09T10:03:07Z",
+    "id": "t4",
+    "kind": "answer",
+    "outcome": "done",
+    "queued": "2026-11-09T10:00:00Z",
+    "reply": "r3",
+    "started": "2026-11-09T10:00:01Z"
+  }
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `event` | string | Always operator_turn. |
+| `turn` | object | The turn, as operator_work showed it, with how it ended. |
+| `turn.ask` | string | The question a person put to the operator, for an answer. |
+| `turn.dir` | string | The turn's folder, operator/turns/<n>, relative to the run folder, once it started: lines.jsonl holds its lines as they come, one JSON object of n, kind and text each, a line written again with the same n replacing the one before; transcript.md the whole of each block once it ended; and turn.json what the turn was for and, once it ended, how, with the result it gave, such as the answer. |
+| `turn.ended` | string | When the turn ended, RFC 3339. |
+| `turn.error` | string | Why the turn failed or ran out. Absent otherwise. |
+| `turn.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
+| `turn.item` | integer | The for_each item the turn is about. Absent for any other step. |
+| `turn.kind` | string | What the turn is for: note, stuck_check, investigation, answer or reflection. |
+| `turn.outcome` | string | How the turn ended: done, stopped by a person, cancelled when its caller or run stopped waiting, ran_out of time or tokens, or failed. |
+| `turn.queued` | string | When the turn was queued, RFC 3339. |
+| `turn.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |
+| `turn.started` | string | When the turn started, RFC 3339. Absent while it waits for the operator's slot. |
+| `turn.step` | string | The step the turn is about, named as in step events. Absent when it is about the run. |
+| `turn.steps` | array | The steps a note turn writes a note on, one each, when it takes several at once; step is then the first of them. Absent for a turn about one step or the run. |
+| `turn.verdict` | string | How an investigation ended: answer, give_up, or stopped. Absent for any other turn. |
 
 ### `limits`
 
@@ -322,27 +639,6 @@ How many units hold a slot of each limit key, and how many wait for one. At most
 | `limits.in_use` | integer | How many units hold a slot of the key. |
 | `limits.max` | integer | The cap, from the file or --limit. Absent when the key has no cap. |
 | `limits.waiting` | integer | How many units wait for a slot. Present only when the key has a cap. |
-
-### `live`
-
-A line of an agent's thinking, or a tool call of an agent, while its step runs. Not part of any step event, and not kept: a reader that wants a trail shows the last few. A thought goes out once its line is complete, at most 300 characters.
-
-```json
-{
-  "event": "live",
-  "kind": "tool",
-  "step": "code",
-  "text": "Read main.go"
-}
-```
-
-| Field | Type | What |
-| --- | --- | --- |
-| `event` | string | Always live. |
-| `item` | integer | The item of a for_each step the line comes from. Absent for any other step. |
-| `kind` | string | thought for a line of thinking, tool for a tool call. |
-| `step` | string | The step the line comes from, named as in step events. |
-| `text` | string | The line. |
 
 ### `done`
 
@@ -383,6 +679,8 @@ Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 
 | `inputs` | Answers an inputs event. |
 | `continue` | Answers a checkpoint event. |
 | `answer` | Answers a question, with action, text or both. |
+| `control` | Pauses, resumes or kills the run, once it takes controls, as the run event's controls says. |
+| `operator` | Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. |
 
 ### `inputs`
 
@@ -398,6 +696,10 @@ Answers an inputs event. Merged over the inputs the command line gave. Each inpu
 
 | Field | Type | What |
 | --- | --- | --- |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
 | `inputs` | object | Values for the inputs the inputs event asked for, by name. |
 
 ### `continue`
@@ -413,6 +715,10 @@ Answers a checkpoint event. Anything other than true or false gets bad input wit
 | Field | Type | What |
 | --- | --- | --- |
 | `continue` | boolean | True continues from the checkpoint. False starts from the first step. |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
 
 ### `answer`
 
@@ -430,7 +736,52 @@ Answers a question, with action, text or both. Answer by the question's id: answ
 | --- | --- | --- |
 | `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent's live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none, and fix runs the fix step the operator proposed, as the step fix-<number> of this run only. For a human step it becomes the step's answer output. |
 | `answer` | string | The question's id, or, for older producers, a step name when no question with that id is waiting. |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
 | `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, with ask the question the agent answers, and with fix the command or brief that replaces the proposed one, recorded as edited by a person. A failover answer with text alone is refused and asked again, unless the text is stop. |
+
+### `control`
+
+Pauses, resumes or kills the run, once it takes controls, as the run event's controls says. A pause lets the units already running finish and starts no other, and the run event says pausing and then paused; resume lets the run go on; kill ends it at once, and done follows. Any other action gets bad input with field control, a control while the run takes none gets not waiting, and one the run would not do, such as a pause of a paused run, gets refused.
+
+```json
+{
+  "control": "pause",
+  "id": "r2"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `control` | string | pause, resume or kill. |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
+
+### `operator`
+
+Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. The run never waits for it. The outcome of ask and reflect is the operator_turn event of the turn they made, whose reply is this reply's id; a stop's is the operator_turn of the turn it stopped. Any other action, or an ask with no question or a stop with no turn, gets bad input with field operator; one while the run has no operator gets not waiting; and one the operator would not do, such as a reflect while the run goes or a stop of no turn it runs or queues, gets refused.
+
+```json
+{
+  "id": "r3",
+  "operator": "ask",
+  "question": "Why does the login test need a fixture?"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
+| `operator` | string | ask, reflect or stop. |
+| `question` | string | For ask, the question. |
+| `turn` | string | For stop, the id of the turn, as operator_work or operator_turn showed it. |
 
 <!-- END generated replies -->
 

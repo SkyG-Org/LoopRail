@@ -12,9 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
 
@@ -45,95 +43,24 @@ type turnResult struct {
 	result string
 }
 
-// open starts the operator's session.
-func (o *Operator) open(ctx context.Context) error {
-	o.turnMu.Lock()
-	defer o.turnMu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, o.turnLimit)
-	defer cancel()
-	if err := os.MkdirAll(o.folder.Root(), 0o755); err != nil {
-		return err
-	}
-	stderr, err := os.OpenFile(filepath.Join(o.folder.Root(), "harness.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	s, err := kinds.StartOutside(ctx, kinds.OutsideSpec{
-		File: o.cfg.File, Agent: o.cfg.File.Operator.Agent, Name: "operator", Cwd: o.cwd, RunDir: o.dir,
-		Servers: []harness.MCPServer{operator.ToolServer(o.cfg.Self, o.dir, kinds.SecretEnv(o.cfg.File))},
-		Thought: func(text string) { o.hear("thought", text, true) },
-		Message: func(text string) { o.hear("message", text, true) },
-		Tool:    func(text string) { o.hear("tool", text, false) },
-		OnTool: func(e harness.ToolEvent) {
-			if e.State == harness.ToolEnded || e.State == harness.ToolFailed {
-				if t := o.current(); t != nil {
-					t.read()
-				}
-			}
-		},
-		OnContext: func(used int) {
-			if t := o.current(); t != nil && t.tokens > 0 && used > t.tokens {
-				t.cancel(errTurnTokens)
-			}
-		},
-		Stderr: stderr,
-	})
-	if err != nil {
-		stderr.Close()
-		return fmt.Errorf("the operator's agent: %w", err)
-	}
-	o.sess, o.stderr = s, stderr
-	return nil
-}
-
-func (o *Operator) closeSession() {
-	o.turnMu.Lock()
-	defer o.turnMu.Unlock()
-	if o.sess != nil {
-		o.sess.Close()
-		o.stderr.Close()
-		o.sess, o.stderr = nil, nil
-	}
-}
-
-func (o *Operator) current() *turnState {
+// setCurrent marks t as j's turn, current in its session, for the hooks
+// and the watcher.
+func (o *Operator) setCurrent(s *session, j *job, t *turnState) {
+	s.setCurrent(t)
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.cur
-}
-
-func (o *Operator) setCurrent(t *turnState) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.cur = t
-	o.unstart(t.j)
+	j.turn = t
 	o.publish()
 }
 
-// unstart clears j as the starting job. o.mu must be held.
-func (o *Operator) unstart(j *job) {
-	if o.starting == j {
-		o.starting = nil
-	}
-}
-
-func (o *Operator) hear(kind, text string, chunk bool) {
-	if t := o.current(); t != nil {
-		t.tr.add(kind, text, chunk)
-	}
-}
-
-// take runs j as one turn of the session: it holds the operator's slot,
-// makes turns/<n>/ with the prompt, marks the turn current before sending
-// it, and reads the journal as each tool call ends and as the turn ends.
-// A person who stops j while it starts, waiting for the slot or before
-// its turn is current, stops it as they would its turn.
-func (o *Operator) take(ctx context.Context, j *job) turnResult {
-	o.turnMu.Lock()
-	defer o.turnMu.Unlock()
-	if o.sess == nil {
-		return turnResult{err: errStopped}
-	}
+// take runs j as one turn of s: it holds the operator's slot, makes
+// turns/<n>/ with the prompt, marks the turn current in s's marker before
+// sending it, and reads the journal as each tool call ends and as the turn
+// ends. The first prompt of a session holds the brief and the digest of
+// the run before the turn's own; a later one only the turn's. A person who
+// stops j while it starts, waiting for the slot or before its turn is
+// current, stops it as they would its turn.
+func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	for _, c := range []context.Context{j.ctx, j.halted} {
 		if c != nil {
 			var stop context.CancelFunc
@@ -152,12 +79,19 @@ func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	if j.stopped() {
 		return turnResult{stopped: true}
 	}
+	if j.prompt == "" && len(j.ends) > 0 {
+		j.prompt = o.stepsEndedPrompt(j.ends)
+	}
 	turn, err := o.folder.NewTurn(j.kind)
 	if err != nil {
 		return turnResult{err: err}
 	}
 	dir := o.folder.TurnDir(turn.N)
-	prompt := o.sess.Hide(o.brief() + "\n" + j.prompt)
+	text := j.prompt
+	if !s.briefed {
+		text = o.brief() + "\n" + o.digest(j) + "\n" + j.prompt
+	}
+	prompt := s.out.Hide(text)
 	if err := os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
 		return turnResult{err: err}
 	}
@@ -167,31 +101,43 @@ func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	}
 	rec := j.record()
 	started := time.Now().UTC()
-	rec.N, rec.Started = turn.N, &started
+	rec.N, rec.Started, rec.Session = turn.N, &started, s.id
 	if err := o.folder.WriteTurn(rec); err != nil {
 		return turnResult{err: err}
 	}
-	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), o.sess.Hide, o.sess.HideSpan())
+	lines, err := o.folder.OpenLines(turn.N)
 	if err != nil {
 		return turnResult{err: err, turn: &rec}
 	}
-	if w := o.cfg.Watch; w != nil {
-		tr.live = func(n int, kind, text string) { w.OperatorLine(rec.ID, n, kind, text) }
+	defer lines.Close()
+	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), s.out.Hide, s.out.HideSpan())
+	if err != nil {
+		return turnResult{err: err, turn: &rec}
 	}
 	defer tr.close()
-	if err := o.folder.SetCurrent(turn); err != nil {
+	w := o.cfg.Watch
+	tr.live = func(n int, kind, text string) {
+		lines.Append(operator.TurnLine{N: n, Kind: kind, Text: text})
+		if w != nil {
+			w.OperatorLine(rec.ID, n, kind, text)
+		}
+	}
+	if err := o.folder.SetCurrent(s.id, turn); err != nil {
 		return turnResult{err: err, turn: &rec}
 	}
 	tctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: o.sess.Hide}
-	o.setCurrent(t)
+	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: s.out.Hide}
+	o.setCurrent(s, j, t)
+	defer s.setCurrent(nil)
 	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
 	start := time.Now()
-	reply, err := o.sess.Prompt(tctx, prompt)
+	s.briefed = true
+	s.turns++
+	reply, err := s.out.Prompt(tctx, prompt)
 	limit.Stop()
 	t.read()
-	res := turnResult{text: o.sess.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(), turn: &rec,
+	res := turnResult{text: s.out.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(), turn: &rec,
 		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}}
 	cause := context.Cause(tctx)
 	switch {
@@ -252,8 +198,28 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 }
 
 // closeTurn records how j's turn ended, in its turn.json once it started,
-// tells the watcher, and then clears the current turn.
+// tells the watcher, and then clears j from the running jobs.
 func (o *Operator) closeTurn(j *job, res turnResult) {
+	o.ended(j, res)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	j.turn = nil
+	o.unrun(j)
+}
+
+// retried records j's turn that failed, as closeTurn does, and keeps j
+// running for its next try.
+func (o *Operator) retried(j *job, res turnResult) {
+	o.ended(j, res)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	j.turn = nil
+	o.publish()
+}
+
+// ended writes how j's turn ended to its turn.json once it started, and
+// tells the watcher.
+func (o *Operator) ended(j *job, res turnResult) {
 	rec := j.record()
 	if res.turn != nil {
 		rec = *res.turn
@@ -283,16 +249,6 @@ func (o *Operator) closeTurn(j *job, res turnResult) {
 	}
 	if o.cfg.Watch != nil {
 		o.cfg.Watch.OperatorTurn(rec)
-	}
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	changed := o.starting == j
-	o.unstart(j)
-	if o.cur != nil && o.cur.rec.ID == rec.ID {
-		o.cur, changed = nil, true
-	}
-	if changed {
-		o.publish()
 	}
 }
 

@@ -4,8 +4,10 @@
 // trail so far; the failure bar's chip and the failure modal's operator
 // column while it investigates, with what it does now, its steps updating
 // live, its clock, Watch it work and Stop investigating; a turn that is
-// starting or queued, stoppable by its id; the Ask Operator view's Now with
-// the trail, a tool line that ends in place, and Queued with its own Stop;
+// starting or queued, stoppable by its id, or that runs beside a note; the
+// Ask Operator view's Now with the trail, a tool line that ends in place,
+// and Queued with its own Stop; two turns running at once, each with its
+// trail and Stop, and a note on several steps with those steps;
 // the column's swap to the response once it came, with How the operator
 // got there folded under it; and a stopped investigation, which leaves the
 // choices as they are without an operator.
@@ -16,8 +18,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const real = window.fetch;
  const json = body => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
  window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string }} */ init) => {
-  if (url === 'stop') { stops.push(JSON.parse(init.body)); return json({ ok: true }); }
-  if (url === 'turn?n=5') return json({ transcript: '### tool\n\ncall: log_read\n\n### message\n\nThe build ran out of memory.\n' });
+  const r = route(url, init);
+  if (r.is === 'stop') { stops.push(r.body); return json({ ok: true }); }
+  if (r.is === 'transcript' && r.params.get('n') === '5') return json({ transcript: '### tool\n\ncall: log_read\n\n### message\n\nThe build ran out of memory.\n' });
   return real(url, init);
  });
 
@@ -79,6 +82,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(stops[1].id === 't9', 'the starting turn\'s stop posted ' + JSON.stringify(stops[1]));
  await send({ type: 'op_work', work: { current: { id: 't8', kind: 'note', step: 'review', queued: started, started }, queue: [{ id: 't9', kind: 'investigation', step: 'code', queued: started }] } });
  check($('.lrq-opstate', col).textContent === 'Queued behind writing a note on review' && chip('f1').textContent === 'operator · queued', 'the queued turn shows as ' + $('.lrq-optop', col).textContent);
+ // An investigation that runs beside a note is found among the running
+ // turns, and works.
+ const beside = { id: 't8', kind: 'note', step: 'review', queued: started, started };
+ await send({ type: 'op_work', work: { current: beside, running: [beside, { id: 't9', kind: 'investigation', step: 'code', queued: started, started }] } });
+ check($('.lrq-opstate', col).textContent.startsWith('Investigating') && $('.lrq-spin', chip('f1')), 'the investigation beside a note shows as ' + $('.lrq-optop', col).textContent + ', its chip ' + chip('f1').textContent);
  await send({ type: 'op_work', work: { current: turn } });
  click(watch.isConnected ? watch : $('[data-lrq-watch]', col));
  await until(() => ov.hidden, 'Watch it work to close the modal');
@@ -104,6 +112,25 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(named(queued, '✕ stop'));
  await until(() => stops.length === 3, 'the queued stop posted');
  check(stops[2].id === 't2', 'the queued stop posted ' + JSON.stringify(stops[2]));
+
+ // Every turn the operator takes at once shows in Now, each with its own
+ // trail and Stop, a note on several steps with those steps, and the
+ // button counts them; Stop ends only the turn it is on.
+ const runs = () => $$('.lop-run', view);
+ const had = $$('.lv-l', runs()[0]).length;
+ const note = { id: 't3', kind: 'note', step: 'review', steps: ['review', 'docs'], queued: started, started };
+ await send({ type: 'op_work', work: { current: Object.assign({}, turn, { lines: undefined }), running: [Object.assign({}, turn, { lines: undefined }), note] } });
+ check(runs().length === 2 && runs()[1].textContent.includes('writing a note on review, docs') && $$('.lop-steps li', runs()[1]).map(l => l.textContent).join() === 'review,docs',
+  'Now shows ' + $('.lop-nowbody', view).textContent);
+ check($$('.lv-l', runs()[0]).length === had, 'the first turn lost its lines when a second started');
+ check($('.opdoing', opmode).textContent === 'investigating code and 1 more', 'the button says ' + $('.opdoing', opmode).textContent);
+ await send({ type: 'op_line', id: 't3', op_line: { n: 0, kind: 'thought', text: 'Both steps passed.' } });
+ check($('.lv-thought', runs()[1]) && $$('.lv-l', runs()[0]).length === had, 'the note\'s line went to ' + $('.lop-nowbody', view).innerHTML);
+ click(named(runs()[1], '✕ stop'));
+ await until(() => stops.length === 4, 'the second turn\'s stop posted');
+ check(stops[3].id === 't3', 'the second turn\'s stop posted ' + JSON.stringify(stops[3]));
+ await send({ type: 'op_work', work: { current: Object.assign({}, turn, { lines: undefined }), running: [Object.assign({}, turn, { lines: undefined })] } });
+ check(runs().length === 1 && runs()[0].textContent.includes('investigating code') && $$('.lv-l', runs()[0]).length === had, 'once the note ended Now shows ' + $('.lop-nowbody', view).textContent);
 
  // The response takes the column's place, with how it got there folded.
  location.hash = '#' + opmode.getAttribute('href').slice(1).replace(/~operator$/, '~line');

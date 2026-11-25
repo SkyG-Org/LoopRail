@@ -30,6 +30,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
+| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
@@ -45,7 +46,14 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal.
+- `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web` or `front/tui`.
+- `internal/cli` runs no looprail in its own process: every mode of `run` starts the runner with `runner.Start` and attaches to it. `looprail-dev check parity` fails on a call of `runner.Run` there.
+- A front end reads what an event points to, such as a step's log or the operator's note, through `internal/front/content`, which may import `run/logs`, `run/rundir` and `run/operator` so the front end does not.
+- The lines of the `--std` protocol are the types of `internal/front/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. `internal/front/std` turns the engine's types into them.
+- `internal/front/model` is the view of a run every front end shows: it applies the `--std` events in order and holds the run, its design, its steps with their items and attempts, the open requests, the limits and the operator, and says what each event changed. It keeps pointers to logs, never their content, and imports `front/events` and nothing under `internal/run/`. A front end that follows a runner wraps itself in `attach.Adapter`, which applies each event to a model and hands the model, the change and the content reader on; it lives in `front/attach` so the model never reaches `internal/run/` through `front/content`. A new field of an event is consumed or ignored, with a reason, in the model's declaration in `internal/front/parity/coverage_test.go`, or `looprail-dev check parity` fails.
+- A new element of the live page, named by its `data-el`, or a new pane of the TUI needs its entry in `internal/front/parity.toml`, or `looprail-dev check parity` fails. A command that follows a run reaches its front end through `attachFront` in `internal/cli/follow.go`. [Front-end parity](checks.md#front-end-parity) says what the tests compare.
 - Shared test waits go in `internal/waitfor`.
+- Headless Chromium for a page's tests goes through `internal/front/render/browsertest`.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
 - Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts, and with `telemetrytest.Terminal`, which makes one writer count as a terminal so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
@@ -107,7 +115,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | ------ | -------------- |
 | The pages of `docs/spec/`, and `looprail/looprail.schema.json` | `internal/spec`, and the descriptions, page templates (`pages/`) and examples in `internal/docgen/specdoc` |
 | `docs/spec/proposals/`, `docs/spec/migrations/`, `docs/spec/CHANGELOG.md` | The LRPs in `internal/spec/lrp/proposals/` and the guides in `internal/spec/lrp/migrations/` |
-| The marked tables of `looprail/PROTOCOL.md` | The types in `internal/front/std` and the field descriptions in `protocol.go` |
+| The marked tables of `looprail/PROTOCOL.md` | The types of `internal/front/events`: one file per event and per reply, named after it, with its type, field descriptions, example and when it is sent |
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
 | The marked tables of `docs/telemetry.md` | The event structs, `Envelope` and `ErrorClasses` in `internal/telemetry/events.go` |
 | The marked copies in `README.md` and `docs/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
@@ -130,15 +138,36 @@ The spec's pages:
 
 A new load check adds a rule, in `internal/spec/rules.go` or `internal/spec/tmpl/rules.go`, and an example in `internal/docgen/specdoc` that breaks only that rule. The generator fails, naming the field or rule, when a description or example is missing.
 
+### Proposals in the code
+
+[LRP-0000](spec/proposals/0000.md) sets out what an LRP covers and its life. In the code:
+
+- An LRP is `internal/spec/lrp/proposals/<NNNN>-<slug>.md`, and a migration guide `internal/spec/lrp/migrations/<version>.md`. The binary embeds both, so `looprail spec` and the MCP tools serve them.
+- The spec version is `spec.Version`.
+- A new or changed field or kind needs an entry in `spec.SinceTable`, keyed by its place (`KindPlace(kind)` for a kind). The entry names the LRP and the spec version, which must match the LRP's `since` once it is implemented. The implementing pull request adds these entries along with the `spec.Version` bump.
+
+The generator writes each LRP and guide into the spec's pages, with an index of the LRPs and a changelog of the implemented ones by version. It adds the LRP's number to each heading of its body, and a guide's version to each of its headings, so their anchors stay unique across the spec. It fails on two LRPs with one number, an unknown status or type, an implemented LRP with no `since`, a breaking LRP with no migration guide, and a guide that names an LRP that does not exist. It also fails on:
+
+- a field or kind with no `since` entry;
+- a `since` that names an LRP that is missing, or is neither implemented nor accepted;
+- a `since` whose version differs from the LRP's `since`;
+- a `spec.Version` lower than the highest `since`;
+- an LRP that supersedes itself, or names in `supersedes` an LRP whose status is not `superseded`;
+- a `superseded` LRP that no LRP names in `supersedes`;
+- a breaking LRP whose guide does not list it;
+- a guide that lists an LRP that is not breaking, or whose `migration` is another version;
+- a guide whose `from` is not below its `to`.
+
 ## Which doc to update
 
 Update the matching doc in the same change.
 
 | A change to | Updates |
 | ----------- | ------- |
-| The looprail file format | Its sources under [Generated files](#generated-files), and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
+| The looprail file format, as [LRP-0000](spec/proposals/0000.md#what-an-lrp-covers-lrp-0000) bounds it | Its sources under [Generated files](#generated-files), and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
 | The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`. The generator fails on a breaking LRP with no guide. |
-| The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). |
+| How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
+| The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). No LRP. |
 | A command, its flags or its exit codes | [Command line](cli.md) |
 | What a run shows or how it is answered | [Running a looprail](running.md) |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](run-folder.md) |

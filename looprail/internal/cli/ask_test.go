@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,22 +31,32 @@ func operatorPlays(t *testing.T, dir, plays, answer, reflection string) {
 		t.Fatal(err)
 	}
 	respond := acptest.PlayCall{Tool: "mcp__" + operator.ToolsServerName + "__respond", Append: filepath.Join(dir, operator.Dir, "turns", "{turn}", "journal.jsonl"), Line: string(line)}
-	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current.json"), Plays: []acptest.Play{
+	acptest.WritePlays(t, plays, acptest.Plays{TurnFile: filepath.Join(dir, operator.Dir, "turns", "current-{mcp:"+operator.SessionEnv+"}.json"), Plays: []acptest.Play{
 		{When: "## Question", Calls: []acptest.PlayCall{respond}},
 		{When: "## Reflection", Reply: reflection},
 	}})
 }
 
-// sessions counts the sessions the fake harness logging to log started.
-func sessions(t *testing.T, log string) int {
+// answeredHere says the operator session that took the latest turn
+// answering ask, in the run folder dir, was one of this process: each
+// session's id starts with the process id of the looprail that opened it.
+func answeredHere(t *testing.T, dir, ask string) bool {
 	t.Helper()
-	n := 0
-	for _, c := range acptest.Calls(t, log) {
-		if c == "session/new" {
-			n++
+	f, err := operator.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turns, err := f.Turns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range slices.Backward(turns) {
+		if r.Kind == operator.TurnAnswer && r.Ask == ask {
+			return strings.HasPrefix(r.Session, strconv.Itoa(os.Getpid())+"-")
 		}
 	}
-	return n
+	t.Fatalf("no turn answered %q", ask)
+	return false
 }
 
 func readText(t *testing.T, path string) string {
@@ -90,8 +101,8 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 	if got := readText(t, answer); got != out || !strings.Contains(errOut, answer) {
 		t.Errorf("answers/1.md %q, printed %q, stderr %s", got, out, errOut)
 	}
-	if n := sessions(t, log); n != 1 {
-		t.Errorf("the live run's question started %d harness sessions in all, want the run's own one", n)
+	if answeredHere(t, dir, "What is going on?") {
+		t.Error("the live run's question was answered by a session of the asking process, not of the run's")
 	}
 	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
 		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
@@ -112,8 +123,8 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 	if got := readText(t, filepath.Join(dir, operator.Dir, "answers", "2.md")); got != out {
 		t.Errorf("answers/2.md %q, printed %q", got, out)
 	}
-	if n := sessions(t, log); n != 2 {
-		t.Errorf("%d harness sessions after the ended run's question, want 2", n)
+	if !answeredHere(t, dir, "And now?") {
+		t.Error("the ended run's question was not answered here")
 	}
 
 	code, out, errOut = cli("reflect", dir)
@@ -248,8 +259,8 @@ ask = "Ship it?"
 	if got := readText(t, path); got != answer || !strings.Contains(resultText(res, 1), path) {
 		t.Errorf("answers/1.md %q, the tool said %q and %q", got, answer, resultText(res, 1))
 	}
-	if n := sessions(t, log); n != 1 {
-		t.Errorf("%d harness sessions, want the run's own one", n)
+	if answeredHere(t, st.Dir, "What is going on?") {
+		t.Error("the live run's question was answered by a session of the server, not of the run's")
 	}
 	if msg := h.fails("reflect", map[string]any{"run_id": st.ID}); !strings.Contains(msg, "still going") {
 		t.Errorf("reflect on the live run: %s", msg)
@@ -273,4 +284,55 @@ ask = "Ship it?"
 	if res.IsError || readText(t, filepath.Join(st.Dir, operator.Dir, "answers", "2.md")) != resultText(res, 0) {
 		t.Errorf("ask_operator on the ended run: %v %q", res.IsError, resultText(res, 0))
 	}
+}
+
+// TestAskGoesToTheRepliesOfARunner asks the operator of a run --std, which
+// a runner runs, and checks the question went to its replies.jsonl as an
+// operator reply, and the answer came from the runner's own operator.
+func TestAskGoesToTheRepliesOfARunner(t *testing.T) {
+	project, work := t.TempDir(), t.TempDir()
+	dir := filepath.Join(t.TempDir(), "run")
+	plays, log := filepath.Join(work, "plays.json"), filepath.Join(work, "agent.log")
+	operatorPlays(t, dir, plays, "ci fails on purpose.", "# Reflection\n")
+	path := filepath.Join(project, "fails.toml")
+	writeFile(t, path, fmt.Sprintf(`
+[metadata]
+spec_version = "0.3.0"
+name = "fails"
+
+[operator]
+agent = { command = %s }
+
+[[step.ci]]
+kind = "shell"
+description = "Fails."
+run = ["exit 1"]
+`, agentVector(t, "-play", plays, "-log", log)))
+	_, wait := runInAnotherAt(t, dir, project, path)
+	waitOpen(t, dir, 1)
+	if !rundir.RunnerRuns(dir) {
+		t.Fatal("run --std is not run by a runner")
+	}
+
+	code, out, errOut := cli("ask", dir, "Why?")
+	if code != 0 || !strings.Contains(out, "ci fails on purpose.") {
+		t.Fatalf("ask: exit %d, %q %s", code, out, errOut)
+	}
+	if answer := filepath.Join(dir, operator.Dir, "answers", "1.md"); readText(t, answer) != out || !strings.Contains(errOut, answer) {
+		t.Errorf("printed %q, stderr %s", out, errOut)
+	}
+	replies := repliesOf(t, dir, "cli")
+	if len(replies) != 1 || replies[0]["operator"] != "ask" || replies[0]["question"] != "Why?" || replies[0]["id"] == nil {
+		t.Errorf("the replies of ask: %v", replies)
+	}
+	if answeredHere(t, dir, "Why?") {
+		t.Error("the question was answered by a session of the asking process, not of the runner's")
+	}
+	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
+		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
+	}
+	if code, out, errOut := cli("answer", dir, "stop"); code != 0 {
+		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
+	}
+	wait()
 }

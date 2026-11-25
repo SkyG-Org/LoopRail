@@ -5,34 +5,32 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
-type brokenPipe struct{}
-
-func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
-func (brokenPipe) Close() error              { return nil }
+func brokenReply([]byte) error { return errors.New("the run folder is gone") }
 
 func TestProvideKeepsTheRequestWhenTheWriteFails(t *testing.T) {
 	s := New(Config{Scope: t.TempDir()})
 	s.discover.Do(func() {})
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
-	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stdin: brokenPipe{}}
+	r.proc = &proc{pid: 1, reply: brokenReply}
 	s.add(r)
 	feed(t, r,
 		`{"event":"question","id":"q1","step":"a","ask":"a?"}`,
 		`{"event":"question","id":"q2","step":"b","ask":"b?"}`,
 	)
 	text := "yes"
-	if _, err := s.Provide(context.Background(), r.id, "q1", nil, &text, nil, nil); err == nil || !strings.Contains(err.Error(), "broken pipe") {
+	if _, err := s.Provide(context.Background(), r.id, "q1", nil, &text, nil, nil); err == nil || !strings.Contains(err.Error(), "the run folder is gone") {
 		t.Fatalf("provide: %v", err)
 	}
 	if len(r.pending) != 2 || r.pending[0].ID != "q1" || r.state != NeedsInput {
@@ -41,36 +39,71 @@ func TestProvideKeepsTheRequestWhenTheWriteFails(t *testing.T) {
 	r.pending = nil
 	feed(t, r, `{"event":"inputs","fields":[]}`, `{"event":"error","error":"bad input","field":"who","message":"is required"}`)
 	if _, err := s.Provide(context.Background(), r.id, "", map[string]any{"who": "x"}, nil, nil, nil); err == nil {
-		t.Fatal("inputs over a broken pipe")
+		t.Fatal("inputs to a run folder that is gone")
 	}
 	if len(r.pending) != 1 || len(r.pending[0].Errors) != 1 || r.state != AwaitingInputs {
 		t.Errorf("after failed inputs: %s %+v", r.state, r.pending)
 	}
 }
 
-func TestQuestionsGoWhenTheirStepEnds(t *testing.T) {
+// A question waits until the run closes it, whatever its step does.
+func TestQuestionsGoWhenTheRunClosesThem(t *testing.T) {
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
-	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}}
+	r.proc = &proc{pid: 1}
 	feed(t, r,
 		`{"event":"question","id":"q1","step":"review","item":0,"ask":"a?"}`,
 		`{"event":"question","id":"q2","step":"review","item":1,"ask":"b?"}`,
 		`{"event":"question","id":"q3","step":"ship","ask":"c?"}`,
 		`{"event":"step","step":"review","item":0,"status":"running"}`,
+		`{"event":"closed","id":"q2"}`,
 		`{"event":"step","step":"review","item":1,"status":"failed"}`,
 	)
 	if len(r.pending) != 2 || r.pending[0].ID != "q1" || r.pending[1].ID != "q3" {
-		t.Fatalf("after item 1 ended: %+v", r.pending)
+		t.Fatalf("after q2 closed: %+v", r.pending)
 	}
-	feed(t, r, `{"event":"step","step":"ship","status":"failed","error":"timed out"}`, `{"event":"step","step":"review","status":"passed"}`)
+	feed(t, r, `{"event":"closed","id":"q3","reply":"r-1"}`, `{"event":"closed","id":"q1"}`, `{"event":"step","step":"review","status":"passed"}`)
 	if len(r.pending) != 0 || r.state != Running {
-		t.Errorf("after both steps ended: %s %+v", r.state, r.pending)
+		t.Errorf("after every question closed: %s %+v", r.state, r.pending)
+	}
+}
+
+// The run event says the inputs are in once the run has its folder, and
+// that the checkpoint question is answered once the run runs.
+func TestTheRunEventEndsTheInputsAndTheCheckpointQuestion(t *testing.T) {
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	r.proc = &proc{pid: 1}
+	feed(t, r, `{"event":"run","state":"starting"}`, `{"event":"inputs","fields":[]}`, `{"event":"run","state":"starting"}`)
+	if r.state != AwaitingInputs {
+		t.Fatalf("before the inputs are in: %s %+v", r.state, r.pending)
+	}
+	feed(t, r, `{"event":"run","state":"starting","dir":"/r"}`, `{"event":"checkpoint","dir":"/r","saved":"2026-11-09T10:00:00Z","finished":["a"]}`)
+	if r.state != NeedsInput || len(r.pending) != 1 || r.pending[0].Kind != KindCheckpoint {
+		t.Fatalf("at the checkpoint question: %s %+v", r.state, r.pending)
+	}
+	feed(t, r, `{"event":"run","state":"running","dir":"/r"}`)
+	if r.state != Running || len(r.pending) != 0 {
+		t.Errorf("once the run runs: %s %+v", r.state, r.pending)
+	}
+}
+
+// A kill the run refuses, as it takes no control yet, interrupts it.
+func TestARefusedKillInterrupts(t *testing.T) {
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	r.proc = &proc{pid: 1, kill: "r-kill", reaped: true}
+	feed(t, r, `{"event":"error","error":"not waiting","message":"the run takes no control now","reply":"r-kill"}`)
+	if len(r.errors) != 0 {
+		t.Errorf("the refused kill shows as an error: %q", r.errors)
+	}
+	feed(t, r, `{"event":"error","error":"not waiting","id":"q7","reply":"r-other"}`)
+	if len(r.errors) != 1 {
+		t.Errorf("another refusal: %q", r.errors)
 	}
 }
 
 func TestChangesLogEachStateOnce(t *testing.T) {
 	s := New(Config{Scope: t.TempDir()})
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
-	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}}
+	r.proc = &proc{pid: 1}
 	r.state = Running
 	s.mu.Lock()
 	s.add(r)
@@ -128,19 +161,20 @@ func TestDiscoverResumesSharedRunsInTheirOwnProject(t *testing.T) {
 	}
 }
 
-func TestSpawnTellsTheChildItRunsForMCP(t *testing.T) {
+func TestSpawnTellsTheRunnerItRunsForMCP(t *testing.T) {
 	project := t.TempDir()
 	t.Setenv(rundir.RunDirEnv, t.TempDir())
 	t.Setenv(telemetry.EnvVia, "")
-	env := filepath.Join(project, "child.env")
+	env := filepath.Join(project, "runner.env")
 	wf := filepath.Join(project, "wf.toml")
 	if err := os.WriteFile(wf, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The child is a shell that writes its env and exits, whatever run
-	// arguments follow it.
-	s := New(Config{Scope: project, Cwd: project, Command: []string{"sh", "-c", `env > "$0"`, env}})
-	if _, err := s.Start(context.Background(), wf, nil, Fresh); err != nil {
+	// The runner is a shell that writes its env and its options and exits,
+	// whatever arguments follow it.
+	s := New(Config{Scope: project, Cwd: project, Command: []string{"sh", "-c", `env > "$0"; head -n 1 > "$0.opts"`, env}, KindLimits: map[string]int{"agent": 2}})
+	st, err := s.Start(context.Background(), wf, nil, Fresh)
+	if err != nil {
 		t.Fatal(err)
 	}
 	s.wg.Wait()
@@ -148,9 +182,15 @@ func TestSpawnTellsTheChildItRunsForMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(string(got), "\n")
-	if !slices.Contains(lines, telemetry.EnvVia+"=mcp") || !slices.Contains(lines, EnvKillAfter+"="+killAfter.String()) {
-		t.Errorf("the child's env holds no %s=mcp beside %s:\n%s", telemetry.EnvVia, EnvKillAfter, got)
+	if lines := strings.Split(string(got), "\n"); !slices.Contains(lines, telemetry.EnvVia+"=mcp") || !slices.Contains(lines, EnvKillAfter+"="+killAfter.String()) {
+		t.Errorf("the runner's env holds no %s=mcp beside %s:\n%s", telemetry.EnvVia, EnvKillAfter, got)
+	}
+	var opts runner.Options
+	if b, err := os.ReadFile(env + ".opts"); err != nil || json.Unmarshal(b, &opts) != nil {
+		t.Fatalf("the runner's options: %v\n%s", err, b)
+	}
+	if opts.Via != telemetry.ViaMCP || opts.Path != wf || opts.Dir != st.Dir || opts.Mode != flow.Fresh || opts.Kinds["agent"] != 2 || opts.Parent != os.Getpid() {
+		t.Errorf("the runner's options %+v", opts)
 	}
 }
 
@@ -211,11 +251,11 @@ func TestARunStoppedFromOutsideEndsCancelled(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := newRun("x-1", t.TempDir(), "/wf.toml")
-		p := &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stdin: brokenPipe{}, lock: lock, exited: make(chan struct{})}
+		p := &proc{pid: 1, lock: lock, exited: make(chan struct{})}
 		r.proc = p
 		s.add(r)
 		feed(t, r, `{"event":"done","exit":1,"end":"`+tc.end+`"}`)
-		s.exited(r, p, nil, nil)
+		s.exited(r, p, nil)
 		if r.state != tc.want {
 			t.Errorf("end %q: %s, want %s", tc.end, r.state, tc.want)
 		}

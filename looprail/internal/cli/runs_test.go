@@ -106,9 +106,6 @@ run = ["test -f ok"]
 	if st.Project != project {
 		t.Errorf("recorded project %q, want %q", st.Project, project)
 	}
-	if _, err := loadRecorded(st, projectOf(st, dir, ".")); err != nil {
-		t.Errorf("status --web from another folder: %v", err)
-	}
 	errb.Reset()
 	if code := runsCmd(t.Context(), []string{"resume", "--std", id}, strings.NewReader(""), io.Discard, &errb); code != 0 {
 		t.Errorf("runs resume from another folder: exit %d: %s", code, errb.String())

@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   await until(() => flat().classList.contains('is-wide'), 'the table wide at 660 px');
   check(heads() === 'time,type,kind,name,step.id,inputs,text', 'the wide table heads ' + heads());
   const r = rowOf(mcp.id);
-  check($('.fl-k .mini.k-shell', r) && cell(r, 'n') === 'canary' && cell(r, 'id') === 'region[eu]/zone[eu/b]/canary r2' && cell(r, 'in') === 'zone="b"' && cell(r, 'xt') === 'create_issue on tracker',
+  check($('.fl-k .mini.k-shell', r) && cell(r, 'n') === 'canary' && cell(r, 'id') === 'region[eu]/zone[eu/b]/canary r2' && cell(r, 'in') === 'region="eu", zone="b"' && cell(r, 'xt') === 'create_issue on tracker',
    'the wide row of the mcp call says ' + [cell(r, 'n'), cell(r, 'id'), cell(r, 'in'), cell(r, 'xt')].join(' | '));
   check(cell(rowOf(tls.id), 'id') === 'check[tls]' && cell(rowOf(tls.id), 'in') === 'each="tls"', 'the wide row of tls says ' + cell(rowOf(tls.id), 'id') + ' | ' + cell(rowOf(tls.id), 'in'));
   check(!shown($('.fl-more', r)), 'a wide row opens under itself');

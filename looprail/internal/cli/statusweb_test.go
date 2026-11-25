@@ -60,11 +60,18 @@ type statusWebRun struct {
 // ends.
 func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWebRun {
 	t.Helper()
+	return startStatusWebWith(t, hold, nil, args...)
+}
+
+// startStatusWebWith is startStatusWeb with front wrapping the page's
+// front end.
+func startStatusWebWith(t *testing.T, hold chan struct{}, front frontWrap, args ...string) *statusWebRun {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &statusWebRun{code: make(chan int, 1), stderr: &lockedBuffer{}, cancel: cancel}
 	urls := make(chan string, 1)
 	go func() {
-		r.code <- statusWith(ctx, append([]string{"--web"}, args...), io.Discard, r.stderr, 5*time.Millisecond, webHooks{
+		r.code <- statusWith(ctx, append([]string{"--web"}, args...), nil, io.Discard, r.stderr, 5*time.Millisecond, webHooks{
 			open: func(string) error { return errors.New("no browser here") },
 			serving: func(u string) {
 				urls <- u
@@ -72,6 +79,7 @@ func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWeb
 					<-hold
 				}
 			},
+			front: front,
 		})
 	}()
 	t.Cleanup(func() {
@@ -202,8 +210,9 @@ func liveIs(name, text string) func(map[string]any) bool {
 	}
 }
 
+// A run folder an older looprail is running, with no events.jsonl, is
+// followed from its record to its end.
 func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
-
 	parent, child, dir := openStatusRun(t)
 	r := startStatusWeb(t, nil, dir)
 	page := follow(t, r.url)
@@ -217,9 +226,10 @@ func TestStatusWebFollowsARunToItsEnd(t *testing.T) {
 	id := child.rec.Question(asked)
 	post := map[string]any{"id": "1", "text": "yes"}
 	q := page.findRequest(t, "question")
-	if q["step"] != "checks/probe" || q["ask"] != "Go on?" || q["elsewhere"] != true {
+	if q["step"] != "checks/probe" || q["ask"] != "Go on?" {
 		t.Errorf("the question on the page %v", q)
 	}
+	// An older looprail's run, with no events.jsonl, takes no answer.
 	post["id"] = q["id"]
 	if code, _ := (&webRun{t: t, url: r.url}).post(post); code != http.StatusConflict {
 		t.Errorf("a post to answer: %d, want %d", code, http.StatusConflict)
@@ -315,7 +325,6 @@ func TestStatusWebUsage(t *testing.T) {
 		{[]string{"status", "--web", "--watch", "wf-abc"}, "usage"},
 		{[]string{"status", "--addr", "8080", "wf-abc"}, "usage"},
 		{[]string{"status", "--web", "--addr", "0.0.0.0:8080", "wf-abc"}, "is not a loopback address"},
-		{[]string{"status", "--web", "wf-abc"}, "from stdin"},
 	} {
 		var stderr bytes.Buffer
 		code := Run(context.Background(), append(c.args[:1:1], append([]string{"--project", project}, c.args[1:]...)...), strings.NewReader(""), io.Discard, &stderr)
@@ -354,7 +363,7 @@ func commands(from, to int) []string {
 
 func searchRecords(t *testing.T, page string) []any {
 	t.Helper()
-	resp, err := http.Get(page + "search?limit=1000")
+	resp, err := http.Get(page + "content?of=search&limit=1000")
 	if err != nil {
 		t.Fatal(err)
 	}

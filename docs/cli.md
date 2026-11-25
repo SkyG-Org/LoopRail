@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--std | --web [--addr address]] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--std | --web [--addr address]] [--detach] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent|[operator] key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
@@ -26,7 +26,7 @@ looprail help [--json] [command]
 looprail version
 ```
 
-`looprail help <command>`, or `--help`, lists a command's flags. [`help --json`](#help---json) gives every command as JSON.
+`run` starts a [runner](glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](run-folder.md#the-runner) takes them. `looprail help <command>`, or `--help`, lists a command's flags. [`help --json`](#help---json) gives every command as JSON.
 
 | Command | Described in |
 | ------- | ------------ |
@@ -43,6 +43,7 @@ Flags and the two arguments can come in any order.
 - An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
 - A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
+- `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, whatever `--std` or `--web` say, and is exit 2 for a run that needs inputs it was not given.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory.
 - If both folders have the name, `run` asks which, and `--std` fails at once.
 
@@ -64,20 +65,56 @@ Flags and the two arguments can come in any order.
 
 Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer`, `ask`, `reflect` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
+## The Nix dev shell
+
+This is how looprail enters the shell that [`enable_nix`](spec/file.md#the-nix-dev-shell) asks for.
+
+- **When it enters.**
+  - `looprail run` enters before any step, when no Nix shell is active.
+  - So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory.
+  - Only the file given to `run` counts. `enable_nix` in a `looprail` step's file has no effect.
+- **Which shell.**
+  - `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from.
+  - Not in parent directories, the looprail file's folder or `--dir`.
+  - `flake.nix`: `nix develop <dir> -c`.
+  - `shell.nix`: `nix-shell <dir>/shell.nix --run`.
+  - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
+- **No nesting.**
+  - With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools.
+  - The entered shell sets it, so the run enters only once.
+- **Cost.**
+  - `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
+  - Nix evaluates the shell once before the first step, building it if needed.
+
+When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step. `<dir>` is the directory's absolute path.
+
+| Message | Cause |
+|---|---|
+| `Missing Nix installation but enable_nix is on` | The needed tool is not on `PATH`: `nix` for a `flake.nix`, `nix-shell` for a `shell.nix`. |
+| `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix` | No shell file. |
+| `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>` | Looking for a shell file failed, as on a symlink loop. |
+| `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The looprail came from stdin or a pipe, and entering the shell runs the command again. |
+| `looprail: enable_nix is on and --set-file <file> cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The same, for a `--set-file` that is a pipe, such as `/dev/fd/3`. |
+| `looprail: entering the Nix shell: <reason>` | The shell's command could not start. |
+
+`looprail doctor` shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
+
 ## answer
 
-`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a `looprail run` process runs, `run --std` included, and needs nothing on that process's stdin.
+`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
 
 - `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. `status --json` lists them in `waiting`.
 - The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
-- It sends the answer through `control.json`, as the [controls](run-folder.md#watching-a-run) do, and waits up to 30 seconds until the run records it.
+- The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
+- A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
+- With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
 
 | Exit | `answer` |
 | ---- | -------- |
 | 0    | The run took the answer and recorded it. |
-| 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits with no `--id`, the question does not offer the action, or the run refused it. The message says which. |
+| 1    | Nothing was answered: no process runs the run, no runner runs it, nothing waits, the id is not open, more than one question waits with no `--id`, the question does not offer the action, or the run refused it. The message says which. |
 | 2    | The invocation was wrong, or the run folder could not be found or read. |
 
 ## ask
@@ -85,15 +122,18 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 `looprail ask <run> "<question>"` puts a question to the run's [operator](glossary.md#operator), and prints the answer. It works on a running or an ended run, through the run folder, so `run --std` needs no MCP server.
 
 - The run is a run folder or a run id, found as `status` finds it, under `--project`. Words after the run are joined into the question.
-- While a `looprail run` process runs the run, the question goes to it through `control.json`, and its operator answers in its own session, after the turn it is taking. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
-- Either way the turn keeps the operator's `max_turn_seconds`, takes one turn at a time and writes only to the operator's folder.
+- While a runner runs the run, the question goes to it, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. Once the run ended, `ask` opens the operator on the folder and starts a session of its own.
+- The runner takes the question in `replies.jsonl`, as an `operator` reply. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
+- A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no question from another process. `ask` says it has to be asked where it was started, and exits 1.
+- Either way the turn keeps the operator's `max_turn_seconds` and writes only to the operator's folder. On an ended run, the turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time.
 - The answer is also written to `operator/answers/<n>.md`, whose path goes to stderr.
 
 ## reflect
 
-`looprail reflect <run>` has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while a process runs the run.
+`looprail reflect <run>` has the operator of a run that ended look back at it. It works on any ended run whose folder still exists, and is refused while the run goes.
 
-- It opens the operator on the folder for one turn, prints the reflection, writes it to `operator/reflection.md` and records `operator.reflect` in the run's log. The path goes to stderr.
+- While a runner runs the run, `reflect` goes to it in `replies.jsonl`, as an `operator` reply, and its operator reflects once the run ended. Otherwise `reflect` opens the operator itself.
+- It takes one turn of the operator, prints the reflection, writes it to `operator/reflection.md` and records `operator.reflect` in the run's log. The path goes to stderr.
 - It needs no git and opens no pull request. A change it proposes to the looprail takes a new run, since a resume is refused once the file changed.
 
 | Exit | `ask` | `reflect` |
@@ -185,18 +225,19 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
   - Inline agents: each agent and [agent-gate](glossary.md#agent-gate) step's provider, command, model and limit key `agent.<command[0]>`.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
-- **Setup, live.** On `run --web` the Limits table holds the run's `--limit` as well, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and the home's kind limits. On `status --web` a key the run's `--limit` set shows once the run reports its slots.
+- **Live pages.** `run --web` and `status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../looprail/PROTOCOL.md) event, not the file, so a file changed or deleted since the run started changes nothing. The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the named agents and the limits: what a step reads and writes, its scripts, decision models, inline agents and a looprail's inputs show on `render`'s page only.
+- **Setup, live.** The Limits table holds the limits the design resolved, a key the run's `--limit` set once the run reports its slots, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and, on `run --web`, the home's kind limits.
 - **Line, live.** On `run --web` and `status --web` the Line also shows the run.
-- **Controls, live.** On `run --web`, and on `status --web` while a process holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
+- **Controls, live.** On `run --web`, and on `status --web` while a runner holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line.
   - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. The label opens the item's own line in place, to any depth.
   - A list of more than 8 items folds what passed and what waits, and puts what asks, failed or runs first. More than 12 get a filter. A stop that is done with nothing amiss folds its rows.
   - In and out is the one way to a node's details: the button on every stop, row and nested stop, and a stop on a track, opens them in a modal. Pressing a stop or a row opens nothing under it, a looprail step is gone into and never opens in place, and a stop has no Show brief button and no link to a page of its own.
-  - The modal shows what the node does in the run: its state, stream, outputs, files, items and attempts, with the values the run gave the inputs it reads. An item's shows its stream, its `each` value and outputs, and a looprail item's its run inputs and what it gave back.
-  - Under them it shows the step: what it reads and writes, its flow, its brief, its scripts, its agent or decision model with their `llm` rows, and the rest of its configuration.
+  - The modal shows what the node does in the run: its state, stream, outputs, files, items and attempts, with the values the run gave the inputs of its run. An item's shows its stream, its `each` value and outputs, and a looprail item's its run inputs and what it gave back.
+  - Under them it shows what the design says of the step: its flow, the looprail it runs, its brief, and its named agents with their `llm` rows.
   - A click in the trail shows its node on the Line. `o` or Enter there, and a click on a margin note's line, open the node's modal at that record.
-  - A gate that sent the run back says once why and where to, and how often against its `max_loops`. Its `on_fail` path is drawn solid and marked taken, and a path never used is faint.
+  - A gate that sent the run back says once why and where to, and how often. Its `on_fail` path is drawn solid and marked taken, and a path never used is faint.
   - A stop that ran again has a switch of its runs, each by the engine's number for it. An earlier run shows its items, rows and log as they ended. The server keeps a stop's first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.
   - A loop back inside an item's run shows on its track as an arc with a count, and on the row and the stop above it, naming the item.
   - Margin notes show each stop, row and nested stop's newest one to three log records beside it: a call and its result on one line, a thought as its growing last line, a failure's output as its first line in red. A parent rolls up the newest line from inside it, with a short path such as `…/zone b/probe`, and a fold rolls up the rows it hides. A settled node shows one summary line, such as `14 items · 25 calls · ✗1 on try 1, then ✓ · 19s`. Clicking a note line opens that node's stream, failed output or files.
