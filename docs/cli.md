@@ -65,6 +65,40 @@ Flags and the two arguments can come in any order.
 
 Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer`, `ask`, `reflect` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
 
+## The Nix dev shell
+
+This is how looprail enters the shell that [`enable_nix`](spec/file.md#the-nix-dev-shell) asks for.
+
+- **When it enters.**
+  - `looprail run` enters before any step, when no Nix shell is active.
+  - So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory.
+  - Only the file given to `run` counts. `enable_nix` in a `looprail` step's file has no effect.
+- **Which shell.**
+  - `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from.
+  - Not in parent directories, the looprail file's folder or `--dir`.
+  - `flake.nix`: `nix develop <dir> -c`.
+  - `shell.nix`: `nix-shell <dir>/shell.nix --run`.
+  - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
+- **No nesting.**
+  - With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools.
+  - The entered shell sets it, so the run enters only once.
+- **Cost.**
+  - `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
+  - Nix evaluates the shell once before the first step, building it if needed.
+
+When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step. `<dir>` is the directory's absolute path.
+
+| Message | Cause |
+|---|---|
+| `Missing Nix installation but enable_nix is on` | The needed tool is not on `PATH`: `nix` for a `flake.nix`, `nix-shell` for a `shell.nix`. |
+| `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix` | No shell file. |
+| `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>` | Looking for a shell file failed, as on a symlink loop. |
+| `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The looprail came from stdin or a pipe, and entering the shell runs the command again. |
+| `looprail: enable_nix is on and --set-file <file> cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The same, for a `--set-file` that is a pipe, such as `/dev/fd/3`. |
+| `looprail: entering the Nix shell: <reason>` | The shell's command could not start. |
+
+`looprail doctor` shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
+
 ## answer
 
 `looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.

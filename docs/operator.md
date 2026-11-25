@@ -162,13 +162,38 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 
 ## What it can read and write
 
-It gets every tool, and a file cannot narrow the list. [The spec](spec/operator.md#operator-tools) lists them with what each returns, and `notes.title` sets the [run's title](#the-runs-title) beside them.
+It gets every tool below, and a file cannot narrow the list. Every result is capped in size: a tool returns a page, never a whole file. `read` tools read the run or the working folder, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
 
-- It reads the run's state, events, logs, inputs, outputs and briefs, and the working folder. A result is a page, never a whole file.
-- The git tools appear only when the working folder is a git repo. Nothing it can call changes the repo, and it has no shell.
+| Tool | Kind | Returns |
+| ---- | ---- | ------- |
+| `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief` | read | The run's state and steps, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
+| `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
+| `repo.list`, `repo.read` | read | Files under a path; a file's lines by range. |
+| `repo.git_status`, `repo.git_log`, `repo.git_diff` | read | Only when the working folder is a git repo; absent otherwise, and the brief says so. Nothing that changes the repo. |
+| `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
+| `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title). |
+| `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
+| `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
+| `propose.fix_step` | propose | Writes `operator/proposals/<n>.toml` and adds the `fix` choice. |
+| `propose.loop_change` | propose | In a reflection only: a diff and its reason. |
+| `request_access` | propose | One line in the response's "access I did not have". The section always appears, "none" when empty. |
+| `give_up` | propose | Ends an investigation as "no answer": what it looked at, ruled out, and what would help. Not counted as resolved. |
+| `respond` | propose | Ends an investigation or answer with the fixed sections. |
+
+- It has no shell, and nothing it can call changes the repo.
 - It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
-- Its scripts run in a [sandbox](spec/operator.md#analysis-in-a-sandbox) with no file, network or clock, and only the data handed to it.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers and reflection.
+
+### Its sandbox
+
+For analysis of what it collected, the operator writes Starlark scripts and runs them in a [sandbox](glossary.md#sandbox). No modules are registered: a script sees only the language's built-ins, and the data arrives as the one argument of `main(input)`, so it can reach no file, network or clock.
+
+- `script.write` validates a script first and returns its problems with line and column.
+- `script.run` runs it in looprail's process within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints, and records the input and result next to the script.
+
+### What it records
+
+Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix, gave up, reflected or failed. [PROTOCOL.md](../looprail/PROTOCOL.md) lists the events. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
 
 ## Measuring time to resolution
 

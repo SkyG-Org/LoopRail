@@ -25,5 +25,5 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 
 - **It checks** each field on its own: its type, its allowed values, what each kind and type may set, and that a required string is not empty.
 - **It cannot** compare fields, read other files or follow references. So a file it accepts can still fail to load.
-- **The loader decides.** `looprail validate`, `looprail doctor` or `looprail run` loads the file and every file it runs, and reports every error.
+- **The loader decides.** Loading a file loads every file it runs, and reports every error.
 - **Which rules** the schema lets through is in the last column above.
