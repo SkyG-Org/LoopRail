@@ -88,6 +88,7 @@ func TestRepoLooprailsMatchTheSchema(t *testing.T) {
 	}{
 		{filepath.Join("..", "..", "cli", "testdata", "demo"), "demo.toml"},
 		{filepath.Join("..", "..", "cli", "testdata", "demo"), "foreach.toml"},
+		{filepath.Join("..", "..", "cli", "testdata", "demo"), "wave.toml"},
 		{filepath.Join("..", "..", "..", "..", ".agents", "looprails"), "checks.toml"},
 		{filepath.Join("..", "..", "..", "..", ".agents", "looprails"), "code-atlas.toml"},
 		{filepath.Join("..", "..", "..", "..", "docs", "examples", "tidy"), "tidy.toml"},
