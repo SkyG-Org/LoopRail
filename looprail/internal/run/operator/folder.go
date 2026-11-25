@@ -1,5 +1,5 @@
 // Package operator owns the operator folder, <run folder>/operator/: the
-// layout LRP-0025 gives it, its typed files, the journal through which the
+// layout docs/run-folder.md gives it, its typed files, the journal through which the
 // operator's tool server tells the run's process what a tool call did, and
 // the handle a front end holds on the run's operator.
 package operator
@@ -39,7 +39,7 @@ type Folder struct {
 }
 
 // HideWith has the folder hide what it writes with hide: the run's
-// secrets, as LRP-0025's D12 has them hidden from everything the run
+// secrets, as LRP-0025 has them hidden from everything the run
 // writes. It covers notes.md, title.txt, the answers, reflection.md, the
 // proposals and the journal entries.
 func (f *Folder) HideWith(hide func(string) string) { f.hide = hide }
