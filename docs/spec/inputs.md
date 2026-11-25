@@ -4,14 +4,7 @@
 
 A step reads an input as `{{ inputs.<name> }}`: see [References](references.md).
 
-**Static inputs** come from the caller:
-
-- `run`'s inputs JSON,
-- the `inputs` event in `--std` mode,
-- the terminal UI's questions, or
-- the `--web` form.
-
-Each is checked against its declaration.
+**Static inputs** come from the caller, when it starts a run, however looprail asks for them. Each is checked against its declaration before any step runs.
 
 - A missing input takes its `default`.
 - With no default, it is required.
@@ -35,7 +28,7 @@ Written as `inputs.static.<name>`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `type` | string | yes | [0.1.0](proposals/0004.md) | The input's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int` or `float`. |
-| `description` | string | yes | [0.1.0](proposals/0004.md) | One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it. Must not be blank. |
+| `description` | string | yes | [0.1.0](proposals/0004.md) | One sentence on what the input means. It is shown to whoever passes the input. Must not be blank. |
 | `default` | string, number, or true or false |  | [0.1.0](proposals/0005.md) | The value used when the caller gives none. It must check out against the declaration. An input without one is required. |
 | `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
 | `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
