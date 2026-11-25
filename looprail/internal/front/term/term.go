@@ -50,19 +50,9 @@ var Marks = map[string]string{
 	engine.Failed: "!!", engine.Skipped: "--",
 }
 
-// StepLine is one row of the step list: status, name, loops, and whether a
-// gate accepted or a harness was limited.
-func StepLine(s engine.StepState) string {
-	line := fmt.Sprintf("  %-2s %-8s %s", Marks[s.Status], s.Status, StepLabel(s))
-	if s.Error != "" && s.Status == engine.Failed {
-		line += ": " + Cut(s.Error)
-	}
-	return line
-}
-
-// StepLabel is a step's name with its loop, items, accepted, limited and
+// stepLabel is a step's name with its loop, items, accepted, limited and
 // failover notes, without the error of a failed step.
-func StepLabel(s engine.StepState) string {
+func stepLabel(s engine.StepState) string {
 	line := s.Name
 	if s.Loops > 1 {
 		line += fmt.Sprintf("  loop %d", s.Loops)
@@ -90,16 +80,16 @@ func StepLabel(s engine.StepState) string {
 
 // Cut is s on one line, cut to a fixed width.
 func Cut(s string) string {
-	s = Clean(s)
+	s = clean(s)
 	if len(s) > lineWidth {
 		return s[:lineWidth] + "..."
 	}
 	return s
 }
 
-// Clean turns tabs and newlines into spaces and drops other control
+// clean turns tabs and newlines into spaces and drops other control
 // characters, so s stays on one line.
-func Clean(s string) string {
+func clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '\t' || r == '\n' {
 			return ' '

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -39,19 +40,67 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 		fmt.Fprintln(stderr, "looprail: the terminal UI needs a looprail file; pass its path, or pass --std to read it from stdin")
 		return 2
 	}
-	return runFront(ctx, opts, tui.New(in, out, opts.path, version), stderr)
+	return runFront(ctx, opts, in, out, stderr, os.Getenv("NO_COLOR") == "")
 }
 
-// runFront runs the looprail in the terminal UI front end t, after the
-// telemetry notice. It is apart from runTUI so tests can drive t through
-// pipes.
-func runFront(ctx context.Context, opts runOptions, t *tui.TUI, stderr io.Writer) int {
+// runFront is run at a terminal, after the telemetry notice. The run goes
+// in a runner, as run --std's does, and this process shows it on the
+// terminal in and out until it is over, then writes how it ended there. A
+// person who leaves with q or Ctrl-C is asked whether the run keeps going.
+// A signal is passed on to the runner. It is apart from runTUI so tests can
+// drive it through pipes; color paints the end.
+func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io.Writer, color bool) int {
 	telemetry.Notice(stderr)
-	var ran runner.Folder
-	code, _ := runLooprail(ctx, opts, nil, t, stderr, t, &ran)
-	t.Done(code)
-	if ctx.Err() != nil && ran.Dir != "" && rundir.HasCheckpoint(ran.Dir) {
-		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", runner.ResumeCommand(ran))
+	p, err := startRunner(opts, nil, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	stopForwarding := forwardSignals(ctx, p, nil, nil)
+	// The screen ends with the run, not with ctx: a signal reaches the
+	// runner, which stops the run, and the screen shows it stop.
+	followed, err := tui.Run(context.WithoutCancel(ctx), p.Dir, in, out, version)
+	if err != nil {
+		// A screen that cannot be drawn, as on a device that only looks
+		// like a terminal, leaves the run going: it is followed a line per
+		// change instead.
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		if err := tui.Print(context.WithoutCancel(ctx), p.Dir, out); err != nil {
+			fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+		}
+	}
+	if followed.Left && leaveRun(p, in, out) {
+		stopForwarding()
+		return 0
+	}
+	code := p.Wait()
+	stopForwarding()
+	run, err := tui.Ended(context.Background(), p.Dir)
+	p.Remove()
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+	}
+	tui.End(out, run, code, color)
+	if run.Resume != "" {
+		fmt.Fprintf(stderr, "looprail: stopped; to continue, run:\n  %s\n", run.Resume)
 	}
 	return code
+}
+
+// leaveRun asks a person who left the screen of the run p runs whether it
+// keeps going, reading the answer from in, and says whether it does.
+func leaveRun(p *runner.Process, in io.Reader, out io.Writer) bool {
+	answers := make(chan string, 1)
+	go func() {
+		line, err := readLine(in)
+		if err != nil {
+			close(answers)
+			return
+		}
+		answers <- line
+	}()
+	reply := func(reply []byte) error {
+		return rundir.AppendReply(cmp.Or(movedTo(p.Dir), p.Dir), tui.Mode, reply)
+	}
+	return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, reply: reply, ended: p.Done(), answers: answers, out: out}.leave()
 }

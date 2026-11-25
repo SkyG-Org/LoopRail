@@ -72,10 +72,10 @@ func RecordLine(r logs.Record) string {
 	return r.At.Local().Format(time.TimeOnly) + "  " + step + "  " + r.Source + " " + r.Kind + "  " + text
 }
 
-// ResponseLines are OperatorLines of the operator's response as a question
+// ResponseLines are operatorLines of the operator's response as a question
 // event carries it. A nil response has no lines.
 func ResponseLines(r *events.OperatorResponse) []string {
-	return OperatorLines(operatorResponse(r))
+	return operatorLines(operatorResponse(r))
 }
 
 // ResponseLine is the operator's response on one line: what happened and
