@@ -216,7 +216,7 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 
 - **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a [`shell-gate`](glossary.md#gate) is a shield, and the inputs are a door.
 - **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
-  - Steps that each need only one step, and that the next step joins again, run as lanes side by side. A step with an `on_fail` path stays on the main line, so its path has the gutter.
+  - Steps that each need only one step, or that start a looprail and need no step, run as lanes side by side, the next step joining them again if there is one. A step with an `on_fail` path stays on the main line, so its path has the gutter.
   - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
   - A `for_each` step is tagged "repeats per item".
