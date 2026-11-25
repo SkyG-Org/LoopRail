@@ -10,7 +10,7 @@ _looprail_dev() {
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
-      demo) opts="home parallel foreach wave" ;;
+      demo) opts="home parallel foreach wave state" ;;
       diff) opts="compute" ;;
       task) opts="init failures broken blocked" ;;
       review) opts="findings followup" ;;
