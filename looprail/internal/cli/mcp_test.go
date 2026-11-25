@@ -794,6 +794,16 @@ func TestMCPStatusWaits(t *testing.T) {
 	h := startMCP(t, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}})
 	waitFile(t, filepath.Join(work, "waiting"))
+	// The supervisor reads the run's events on its own: the step event that
+	// lists the command b runs may come after b touched the file. Once the
+	// supervisor shows it, the run sends nothing until b ends.
+	waitfor.WaitFor(t, "the supervisor to show the command b runs", func() bool {
+		var b supervisor.Status
+		h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "step": "b", "wait_seconds": 0}, &b)
+		return slices.ContainsFunc(b.Steps, func(s supervisor.Step) bool {
+			return s.Name == "b" && s.Status == "running" && s.Files != nil && len(s.Files.Commands) > 0
+		})
+	})
 	begin := time.Now()
 	h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}, &st)
 	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != supervisor.Running {
