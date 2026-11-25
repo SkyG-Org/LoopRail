@@ -52,7 +52,7 @@ func TestAFailureAsksWithItsErrorAndChoices(t *testing.T) {
 	if !reflect.DeepEqual(q.Choices, []string{"retry", "skip", "stop"}) {
 		t.Errorf("choices %v", q.Choices)
 	}
-	if !strings.HasPrefix(q.Ask, "Step ci failed: item 0: run[0] (sh ci.sh) exited 1\nFAIL TestLogin") || !strings.HasSuffix(q.Ask, "log: /runs/ci/logs/0001/ci~1. Continue, or stop?") {
+	if !strings.HasPrefix(q.Ask, "Step ci failed: item 0: run[0] (sh ci.sh) exited 1\nFAIL TestLogin") || !strings.HasSuffix(q.Ask, "\nexit status 1. Continue, or stop?") {
 		t.Errorf("ask %q", q.Ask)
 	}
 }

@@ -132,6 +132,39 @@ func TestToolCallsSendNoLineAndCountOnTheStepEvents(t *testing.T) {
 	}
 }
 
+// A step of a looprail step's run counts the tool calls of each loop of it
+// apart: the next loop starts from none.
+func TestANewLoopCountsItsToolCallsAfresh(t *testing.T) {
+	out := &lineLog{}
+	s := New(strings.NewReader(""), out)
+	ev := func(loopPath string) engine.Event {
+		return engine.Event{Step: "w/code", LoopPath: loopPath, Kind: "agent", Status: engine.Running, Loops: 1}
+	}
+	s.ChildChanged(ev("w@1/code"), nil)
+	s.Live("w/code", nil, engine.LiveTool, "call: Read a.go")
+	s.ChildChanged(ev("w@1/code"), nil)
+	s.ChildChanged(ev("w@2/code"), nil)
+	s.Live("w/code", nil, engine.LiveTool, "call: Read b.go")
+	s.ChildChanged(ev("w@2/code"), nil)
+
+	out.mu.Lock()
+	defer out.mu.Unlock()
+	var got []string
+	for _, line := range out.lines {
+		var e struct {
+			LoopPath string `json:"loop_path"`
+			Tools    int
+		}
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s %d", e.LoopPath, e.Tools))
+	}
+	if want := []string{"w@1/code 0", "w@1/code 1", "w@2/code 0", "w@2/code 1"}; !slices.Equal(got, want) {
+		t.Errorf("lines %q, want %q", got, want)
+	}
+}
+
 // A step that ended carries its outputs, a for_each step its entries, and
 // an item its own outputs and its label; one that runs carries none.
 func TestAStepEventCarriesOutputsLabelsAndTheNote(t *testing.T) {

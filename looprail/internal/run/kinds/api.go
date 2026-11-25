@@ -85,7 +85,7 @@ func request(ctx context.Context, t *engine.Task, sec *secrets, a attempt) (engi
 	if n := a.logged(); n > 0 {
 		call.Data = logs.APICallData{Attempt: n}
 	}
-	t.Log.Write(call)
+	block := t.Log.Start(call)
 	t.Hear(call)
 	timeout := func(err error) error {
 		if timedOut(ctx) {
@@ -96,7 +96,7 @@ func request(ctx context.Context, t *engine.Task, sec *secrets, a attempt) (engi
 	resp, err := (&http.Client{CheckRedirect: noRedirects}).Do(req)
 	if err != nil {
 		err = timeout(err)
-		res := logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Text: err.Error()}
+		res := logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Block: block, Text: err.Error()}
 		if n := a.logged(); n > 0 {
 			res.Data = logs.APIResultData{Attempt: n}
 		}
@@ -104,7 +104,7 @@ func request(ctx context.Context, t *engine.Task, sec *secrets, a attempt) (engi
 		return engine.Result{Err: failed(t, err)}, true
 	}
 	defer resp.Body.Close()
-	t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Text: strconv.Itoa(resp.StatusCode),
+	t.Log.Write(logs.Entry{Source: logs.SourceAPI, Kind: logs.KindResult, Block: block, Text: strconv.Itoa(resp.StatusCode),
 		Data: logs.APIResultData{Status: resp.StatusCode, Attempt: a.logged()}})
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {

@@ -248,10 +248,10 @@ window.looprailTrail = (function () {
     if (e.forEach) {
       if (!(rec.cur && rec.status === 'pending')) {
         e.items = M.indices(rec, rail).map(function (i) { return M.item(rec, i, rail); });
-        e.loops = rail ? M.loops(name + '[', rec) : [];
+        e.loops = rail ? M.loops((rec.base || name) + '[', rec) : [];
         e.items.forEach(function (it) { if (!it.notRun && (it.status !== 'pending' || it.from)) e.kids.push(itemEp(e, it, rail)); });
       }
-    } else if (rail) nest(e, name + '/', rec);
+    } else if (rail) nest(e, M.kid(rec), rec);
     return e;
   }
 
@@ -259,7 +259,9 @@ window.looprailTrail = (function () {
     var e = make(p.key + '[' + it.index + ']', p.loop, p, p.kind);
     e.item = it; e.v = p.v; e.design = p.design; e.rec = p.rec; e.state = it.status; e.started = it.from; e.finished = it.to;
     e.title = it.label;
-    if (rail) nest(e, e.key + '/', p.rec);
+    // A loop of a looprail step before its latest has its steps under its
+    // loop path.
+    if (rail) nest(e, p.rec.base ? M.kid(p.rec, it.index) : e.key + '/', p.rec);
     return e;
   }
 
@@ -928,6 +930,13 @@ window.looprailTrail = (function () {
 
   if (L && M && R && P) {
     L.onRecord(heard);
+    // The rows of a step that moved to an earlier loop are that loop's:
+    // its episode under the old name starts again.
+    document.addEventListener('looprail-moved', function (/** @type {CustomEvent} */ e) {
+      var k = e.detail.from;
+      Array.from(held.keys()).forEach(function (id) { if (id.indexOf(k + '~') === 0 || id.indexOf(k + '[') === 0) held.delete(id); });
+      queue();
+    });
     R.onChange(function () { queue(); });
     L.onPaint(function () { if (!host) mount(); else queue(); });
     document.addEventListener('looprail-panel', function () { if (host) queue(); });

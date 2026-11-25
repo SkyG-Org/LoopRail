@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -22,7 +23,12 @@ import (
 func TestAKilledRunLeavesNoStepProcessBehind(t *testing.T) {
 	work := t.TempDir()
 	bg, harnessPID := filepath.Join(work, "bg.pid"), filepath.Join(work, "harness.pid")
-	harness := append([]string{"sh", "-c", `echo $$ > "$0"; exec "$@"`, harnessPID}, acptest.Command(t, "TestFakeAgent", "-hang")...)
+	runDir := filepath.Join(t.TempDir(), "run")
+	// Before the run starts, it starts each harness once to check its model,
+	// and that hanging harness lives until killed too. Only the step's own
+	// harness, the one started with the run's folder in its env, writes its
+	// pid, so the test never waits on the check's, which goes on its own.
+	harness := append([]string{"sh", "-c", `[ "$` + kinds.CurrentRunDirEnv + `" = "$1" ] && echo $$ > "$0"; shift; exec "$@"`, harnessPID, runDir}, acptest.Command(t, "TestFakeAgent", "-hang")...)
 	vector, err := json.Marshal(harness)
 	if err != nil {
 		t.Fatal(err)
@@ -45,8 +51,7 @@ agent = { command = %s }
 `, bg, vector))
 	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
 
-	dir := filepath.Join(t.TempDir(), "run")
-	argv := append(selfCommand(t), "run", "--dir", dir, path)
+	argv := append(selfCommand(t), "run", "--dir", runDir, path)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	var stderr lockedBuffer
 	cmd.Stderr = &stderr
@@ -60,7 +65,7 @@ agent = { command = %s }
 		<-ended
 		if t.Failed() {
 			t.Logf("stderr of the run: %s", stderr.String())
-			events, err := os.ReadFile(filepath.Join(dir, rundir.EventsFile))
+			events, err := os.ReadFile(filepath.Join(runDir, rundir.EventsFile))
 			t.Logf("events of the run: %s %v", events, err)
 		}
 	})

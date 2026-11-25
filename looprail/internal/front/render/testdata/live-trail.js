@@ -111,7 +111,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  const n0 = searches.length;
  await send({ type: 'snapshot', run: { state: 'running', loop: 'rows', inputs }, requests: [], steps, records: seeds });
  await until(() => $('.lp .tr-h'), 'the episodes');
- if (phone) P.sheet('full');
+ // The sheet grows on compositor frames, which a busy machine lets fall
+ // behind the virtual clock, and the jumps and follow-live below read the
+ // body's height. This tests the trail, not that animation, so the sheet
+ // opens at once, here and when it returns from peek.
+ if (phone) { $('.lp').style.transition = 'none'; P.sheet('full'); }
  await frame();
 
  // ---- the episodes, one per step run, nested as the Line ----

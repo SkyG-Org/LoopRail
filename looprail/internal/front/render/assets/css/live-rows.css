@@ -108,3 +108,14 @@
    stop are not pressed. */
 .line div.rl-r-main, .line div.rl-ns-main { cursor: default }
 .line .rl-r:not(.is-rail):hover { background: none }
+/* The loops of a looprail step that ran more than once, one group each. */
+.line .rl-loops { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.line .rl-lps { margin: 6px 0 }
+.line .rl-loop { border: 1px solid var(--line); border-radius: 3px; background: var(--card); font-size: .86rem; min-width: 0 }
+.line .rl-loop-head { display: flex; align-items: center; gap: 10px; padding: 4px 8px; min-width: 0 }
+.line .rl-loop-lab { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; font-weight: 600 }
+.line .rl-loop-lab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.line .rl-loop-lab[aria-expanded="true"] .rl-caret { transform: rotate(90deg) }
+.line .rl-loop-n, .line .rl-loop-when { color: var(--muted); font-variant-numeric: tabular-nums }
+.line .rl-loop-body { padding: 0 8px 6px }
+.line .rl-loop-body > .rl-fe { border: 0 }
