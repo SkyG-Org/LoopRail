@@ -858,7 +858,7 @@ def "test each run scopes in its own folder and wave prepare names its run folde
   rm --recursive --force $top
 }
 
-def "test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge" [] {
+def "test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
@@ -894,10 +894,15 @@ def "test branch update-main fast-forwards main, branch commit commits only chan
   ^git -C $other fetch -q origin
   ^git -C $other merge -q --no-edit origin/feature/1/x
   ^git -C $other push -q origin main
+  let main_before = ^git -C $top rev-parse main | str trim
+  "mine\n" | save ($top | path join mine.txt)
   do { cd $top; main worktree remove .worktrees/feature-1-x } | ignore
   assert not ($wt | path exists)
   assert ((^git -C $top branch --list feature/1/x | str trim) | is-empty)
-  assert equal (^git -C $top rev-parse main | str trim) (^git -C $other rev-parse main | str trim)
+  assert equal (^git -C $top rev-parse main | str trim) $main_before
+  assert not equal (^git -C $top rev-parse origin/main | str trim) $main_before
+  assert equal (^git -C $top rev-parse origin/main | str trim) (^git -C $other rev-parse main | str trim)
+  assert equal (open --raw ($top | path join mine.txt)) "mine\n"
   rm --recursive --force $top $origin $other $hooks
 }
 
@@ -1601,7 +1606,7 @@ def main [] {
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
     { name: "each run scopes in its own folder and wave prepare names its run folder", run: { test each run scopes in its own folder and wave prepare names its run folder } }
-    { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge } }
+    { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
