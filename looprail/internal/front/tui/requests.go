@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -20,37 +21,22 @@ import (
 )
 
 // The requests pane is the page's requests: what the run waits for a
-// person to answer. It opens across the bottom while one waits, as the old
-// TUI's prompt did, and lists them when several do. The inputs form takes a value per field; a question of a human step
-// takes one of its choices by its number, or a text answer; a checkpoint,
-// or a proceed, takes continue or not. A failure question is the failure
-// pane's: this pane lists it and opens its step there.
-var requestKeys = struct {
-	Send, Down, Up, Open, Back, Next, Prev, Choose, Continue, Over key.Binding
-}{
-	// Most terminals send Ctrl-Enter as Ctrl-J; Ctrl-S is for those that
-	// send it as Enter.
-	Send: key.NewBinding(key.WithKeys("ctrl+j", "ctrl+s"), key.WithHelp("ctrl+enter", "send")),
-	Down: key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/k", "choose a request")),
-	Up:   key.NewBinding(key.WithKeys("k", "up")),
-	Open: key.NewBinding(key.WithKeys("enter", "a"), key.WithHelp("enter", "answer")),
-	Back: key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
-	Next: key.NewBinding(key.WithKeys("ctrl+n")),
-	Prev: key.NewBinding(key.WithKeys("ctrl+p")),
-	// The body of each request names the keys it takes, which the help
-	// line leaves out.
-	Choose:   key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9")),
-	Continue: key.NewBinding(key.WithKeys("c")),
-	Over:     key.NewBinding(key.WithKeys("s")),
-}
-
+// person to answer, drawn in the box above the footer, which takes the
+// keys by itself when a request comes. It names every request that waits,
+// and the box shows one of them. The inputs form takes a value per field,
+// Enter moving to the next field and from the last to the button that
+// sends it; an input with values is picked with ←/→. A question of a human
+// step, a checkpoint and a proceed take one of a choice list, a question's
+// own choices and a line typed as its answer. A failure question is the
+// failure pane's, which the box draws instead.
 func init() {
-	k := requestKeys
-	panes.Register(PaneDef{Name: "requests", Place: PlaceFooter,
-		Keys:  []key.Binding{k.Send, k.Down, k.Up, k.Open, k.Back, k.Next, k.Prev, k.Choose, k.Continue, k.Over},
+	panes.Register(PaneDef{Name: "requests", Place: PlaceDock,
 		Opens: func(st *State) bool { return len(st.Run.Requests) > 0 },
 		New:   func() Pane { return newRequestsPane() }})
 }
+
+// startLabel is the inputs form's button.
+const startLabel = "Start the run now?"
 
 // requestSentMsg says how appending the reply id, to the request req, went.
 type requestSentMsg struct {
@@ -59,79 +45,101 @@ type requestSentMsg struct {
 }
 
 type requestsPane struct {
-	// at is the id of the selected request, and typing says the keys go
-	// to its text: the inputs form's fields, or a question's answer.
-	at     string
-	typing bool
-	// forms are the inputs and answers being typed, by request id, so a
-	// repaint, a revised question or a move to another request keeps them.
+	// forms are the inputs being typed, and lists the choice lists, by
+	// request id, so a repaint, a revised question or a move to another
+	// request keeps them.
 	forms map[string]*requestForm
+	lists map[string]*choiceList
 	// sent is the id of the latest reply to each request, and said what
 	// came of it that the request does not show: a refusal, or why it
 	// could not be appended.
 	sent map[string]string
 	said map[string]string
 	// focusLine is the line of the body the field being typed starts on,
-	// which a body cut to the pane's height keeps in sight.
+	// which a body cut to the box's height keeps in sight.
 	focusLine int
 }
 
 func newRequestsPane() *requestsPane {
-	return &requestsPane{forms: map[string]*requestForm{}, sent: map[string]string{}, said: map[string]string{}}
+	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, sent: map[string]string{}, said: map[string]string{}}
 }
 
-// requestForm is what a person types for one request: a field per input
-// of the inputs form, or the one answer of a question.
+// requestForm is what a person types for the inputs form: a field per
+// input, and the button after them. at is the field the keys go to, and
+// len(fields) the button.
 type requestForm struct {
 	fields []*inputField
 	at     int
-	answer textarea.Model
-	// bad are the errors the typed text gave before it was sent, by field.
-	bad map[string]string
+	// bad are the errors the typed text gave before it was sent, by field,
+	// and refocused the reply whose errors from the run last moved the
+	// focus.
+	bad       map[string]string
+	refocused string
 }
 
-// inputField is one input of the form, typed in a textarea for a string
-// and a textinput for any other type.
+// inputField is one input of the form: picked from its values, or typed
+// in a textarea for a string and a textinput for any other type.
 type inputField struct {
 	f    events.Field
 	area *textarea.Model
 	line *textinput.Model
+	// values are what a picked input is picked from, and pick the one
+	// picked, -1 for none.
+	values []string
+	pick   int
 }
 
 func newTextarea() textarea.Model {
 	t := textarea.New()
 	t.ShowLineNumbers = false
 	t.Prompt = "│ "
-	t.SetHeight(3)
+	t.SetHeight(1)
 	t.CharLimit = 0
 	t.Placeholder = ""
-	// The pane's keys move between fields; Enter stays a new line.
-	t.KeyMap.LineNext = key.NewBinding(key.WithKeys("down"))
-	t.KeyMap.LinePrevious = key.NewBinding(key.WithKeys("up"))
+	t.Cursor.SetMode(cursor.CursorStatic)
+	// Enter, Up and Down move between the fields; these add a line.
+	t.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
+	t.KeyMap.LineNext = key.NewBinding(key.WithDisabled())
+	t.KeyMap.LinePrevious = key.NewBinding(key.WithDisabled())
 	return t
 }
 
 func newField(f events.Field) *inputField {
-	in := &inputField{f: f}
+	in := &inputField{f: f, pick: -1}
 	def := ""
 	if f.Default != nil {
 		def = fmt.Sprint(f.Default)
 	}
-	if f.Type == "string" {
+	switch {
+	case len(f.Values) > 0:
+		in.values = f.Values
+	case f.Type == "bool":
+		in.values = []string{"true", "false"}
+	case f.Type == "string":
 		t := newTextarea()
 		t.Placeholder = def
 		in.area = &t
-		return in
+	default:
+		t := textinput.New()
+		t.Prompt = "> "
+		t.Placeholder = def
+		t.Cursor.SetMode(cursor.CursorStatic)
+		in.line = &t
 	}
-	t := textinput.New()
-	t.Prompt = "> "
-	t.Placeholder = def
-	in.line = &t
 	return in
 }
 
+// picked says the input is picked from values, not typed.
+func (in *inputField) picked() bool { return in.values != nil }
+
 func (in *inputField) value() string {
-	if in.area != nil {
+	switch {
+	case in.picked():
+		if in.pick < 0 {
+			return ""
+		}
+		return in.values[in.pick]
+	case in.area != nil:
 		return in.area.Value()
 	}
 	return in.line.Value()
@@ -139,6 +147,7 @@ func (in *inputField) value() string {
 
 func (in *inputField) focus(on bool) tea.Cmd {
 	switch {
+	case in.picked():
 	case in.area != nil && on:
 		return in.area.Focus()
 	case in.area != nil:
@@ -151,18 +160,41 @@ func (in *inputField) focus(on bool) tea.Cmd {
 	return nil
 }
 
-func (in *inputField) update(msg tea.Msg) tea.Cmd {
+func (in *inputField) update(msg tea.KeyMsg) tea.Cmd {
 	var cmd tea.Cmd
-	if in.area != nil {
+	switch {
+	case in.picked():
+		switch msg.String() {
+		case "right", " ":
+			in.pick = (in.pick + 1) % len(in.values)
+		case "left":
+			in.pick = (max(in.pick, 0) + len(in.values) - 1) % len(in.values)
+		}
+	case in.area != nil:
 		*in.area, cmd = in.area.Update(msg)
-	} else {
+		in.area.SetHeight(min(max(in.area.LineCount(), 1), 5))
+	default:
 		*in.line, cmd = in.line.Update(msg)
 	}
 	return cmd
 }
 
-func (in *inputField) view(width int) string {
-	if in.area != nil {
+func (in *inputField) view(width int, on bool) string {
+	switch {
+	case in.picked():
+		row := "  "
+		for i, v := range in.values {
+			if i == in.pick {
+				row += choiceOn.Render(" "+v+" ") + " "
+			} else {
+				row += faint.Render(" "+v+" ") + " "
+			}
+		}
+		if on {
+			row += faint.Render(" ←/→ picks")
+		}
+		return row
+	case in.area != nil:
 		in.area.SetWidth(max(width-2, 10))
 		return in.area.View()
 	}
@@ -174,13 +206,16 @@ func (in *inputField) view(width int) string {
 // the inputs it asks for change.
 func (p *requestsPane) form(r *runmodel.Request) *requestForm {
 	f := p.forms[r.ID]
-	if f != nil && r.Kind == runmodel.KindInputs && !sameFields(f.fields, r.Fields) {
+	if f != nil && !sameFields(f.fields, r.Fields) {
 		f = nil
 	}
 	if f == nil {
-		f = &requestForm{answer: newTextarea(), bad: map[string]string{}}
+		f = &requestForm{bad: map[string]string{}}
 		for _, field := range r.Fields {
 			f.fields = append(f.fields, newField(field))
+		}
+		if len(f.fields) > 0 {
+			f.fields[0].focus(true)
 		}
 		p.forms[r.ID] = f
 	}
@@ -191,8 +226,67 @@ func sameFields(have []*inputField, want []events.Field) bool {
 	return slices.EqualFunc(have, want, func(in *inputField, f events.Field) bool { return in.f.Name == f.Name && in.f.Type == f.Type })
 }
 
+// to moves the keys to the field i, or the button for len(fields).
+func (f *requestForm) to(i int) tea.Cmd {
+	i = min(max(i, 0), len(f.fields))
+	if i == f.at {
+		return nil
+	}
+	if f.at < len(f.fields) {
+		f.fields[f.at].focus(false)
+	}
+	f.at = i
+	if i < len(f.fields) {
+		return f.fields[i].focus(true)
+	}
+	return nil
+}
+
+// typing says the keys go to a field's text.
+func (f *requestForm) typing() bool { return f.at < len(f.fields) && !f.fields[f.at].picked() }
+
+// list is the choice list of r, revised when its choices change: a
+// question's choices and a line to type an answer on, a checkpoint's
+// continue or start over, a proceed's proceed or stop.
+func (p *requestsPane) list(r *runmodel.Request) *choiceList {
+	var choices []choice
+	switch r.Kind {
+	case runmodel.KindQuestion:
+		for _, c := range r.Choices {
+			choices = append(choices, choice{label: c})
+		}
+		typed := "Type an answer…"
+		if len(r.Choices) > 0 {
+			typed = "Type another answer…"
+		}
+		choices = append(choices, choice{label: typed, text: true})
+	case runmodel.KindCheckpoint:
+		choices = []choice{{label: "Continue from the checkpoint"}, {label: "Start over"}}
+	case runmodel.KindProceed:
+		choices = []choice{{label: "Proceed"}, {label: "Stop"}}
+	}
+	l := p.lists[r.ID]
+	if l == nil {
+		l = newChoiceList(choices)
+		p.lists[r.ID] = l
+	}
+	l.revise(choices)
+	return l
+}
+
 // isFailure says r is a failed step's question, the failure pane's.
 func isFailure(r *runmodel.Request) bool { return r.Kind == runmodel.KindQuestion && r.Failure != nil }
+
+// current is the request the box shows: the one it asks, else the first.
+func current(st *State) *runmodel.Request {
+	if r := st.Run.Request(st.Asking); r != nil {
+		return r
+	}
+	if len(st.Run.Requests) == 0 {
+		return nil
+	}
+	return st.Run.Requests[0]
+}
 
 func (p *requestsPane) Update(msg tea.Msg, st *State) tea.Cmd {
 	if m, ok := msg.(requestSentMsg); ok {
@@ -202,158 +296,92 @@ func (p *requestsPane) Update(msg tea.Msg, st *State) tea.Cmd {
 		return nil
 	}
 	p.settle(st.Run)
-	r := p.selected(st.Run)
-	k, ok := msg.(tea.KeyMsg)
-	if !ok || r == nil {
-		return nil
-	}
-	if p.typing {
-		return p.typed(k, r, st)
-	}
-	switch {
-	case key.Matches(k, requestKeys.Down), key.Matches(k, requestKeys.Up):
-		p.move(st.Run, key.Matches(k, requestKeys.Down))
-		return nil
-	case isFailure(r):
-		if key.Matches(k, requestKeys.Open) {
-			st.Open(r.Path)
-		}
-		return nil
-	}
-	switch r.Kind {
-	case runmodel.KindInputs:
-		switch {
-		case key.Matches(k, requestKeys.Send):
-			return p.sendInputs(r, st)
-		case key.Matches(k, requestKeys.Open):
-			return p.startTyping(r)
-		}
-	case runmodel.KindQuestion:
-		switch {
-		case key.Matches(k, requestKeys.Choose):
-			n, _ := strconv.Atoi(k.String())
-			if n >= 1 && n <= len(r.Choices) {
-				return p.send(st, r, func(m events.ReplyMeta) any {
-					return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Action: r.Choices[n-1]}
-				})
-			}
-		case key.Matches(k, requestKeys.Open):
-			return p.startTyping(r)
-		}
-	case runmodel.KindCheckpoint, runmodel.KindProceed:
-		yes := key.Matches(k, requestKeys.Continue)
-		if yes || key.Matches(k, requestKeys.Over) {
-			return p.send(st, r, func(m events.ReplyMeta) any { return events.ContinueReply{ReplyMeta: m, Continue: &yes} })
-		}
-	}
 	return nil
 }
 
-// typed takes a key while the keys go to r's text.
-func (p *requestsPane) typed(k tea.KeyMsg, r *runmodel.Request, st *State) tea.Cmd {
-	f := p.form(r)
-	if key.Matches(k, requestKeys.Back) {
-		p.stopTyping(r)
-		return nil
-	}
-	if r.Kind == runmodel.KindQuestion {
-		if key.Matches(k, requestKeys.Send) {
-			text := strings.TrimSpace(f.answer.Value())
-			if text == "" {
-				p.said[r.ID] = "Type an answer first, or choose one by its number."
-				return nil
-			}
-			return p.send(st, r, func(m events.ReplyMeta) any { return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Text: text} })
-		}
-		var cmd tea.Cmd
-		f.answer, cmd = f.answer.Update(k)
-		return cmd
-	}
-	if len(f.fields) == 0 {
-		p.typing = false
-		return nil
-	}
-	field := f.fields[f.at]
-	onLine := field.line != nil
+// boxTyping says the box takes text: a field of the form, or the line of
+// a typed answer.
+func (p *requestsPane) boxTyping(st *State) bool {
+	r := current(st)
 	switch {
-	case key.Matches(k, requestKeys.Send):
-		return p.sendInputs(r, st)
-	case key.Matches(k, requestKeys.Next), onLine && (k.Type == tea.KeyEnter || k.Type == tea.KeyDown):
-		return f.move(1)
-	case key.Matches(k, requestKeys.Prev), onLine && k.Type == tea.KeyUp:
-		return f.move(-1)
+	case r == nil, isFailure(r):
+		return false
+	case r.Kind == runmodel.KindInputs:
+		return p.form(r).typing()
 	}
-	return field.update(k)
+	return p.list(r).typing
 }
 
-func (f *requestForm) move(by int) tea.Cmd {
-	next := min(max(f.at+by, 0), len(f.fields)-1)
-	if next == f.at {
-		return nil
+// boxKey takes a key while the box shows a request of this pane's. back
+// says Esc left it, to be answered later.
+func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
+	r := current(st)
+	if r == nil || isFailure(r) {
+		return nil, k.Type == tea.KeyEsc
 	}
-	f.fields[f.at].focus(false)
-	f.at = next
-	return f.fields[f.at].focus(true)
+	if r.Kind == runmodel.KindInputs {
+		return p.formKey(k, r, st)
+	}
+	move, cmd := p.list(r).key(k)
+	switch {
+	case move.back:
+		return nil, true
+	case move.pick < 0:
+		return cmd, false
+	}
+	switch r.Kind {
+	case runmodel.KindQuestion:
+		if move.pick < len(r.Choices) {
+			action := r.Choices[move.pick]
+			return p.send(st, r, func(m events.ReplyMeta) any { return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Action: action} }), false
+		}
+		text := move.text
+		return p.send(st, r, func(m events.ReplyMeta) any { return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Text: text} }), false
+	case runmodel.KindCheckpoint, runmodel.KindProceed:
+		yes := move.pick == 0
+		return p.send(st, r, func(m events.ReplyMeta) any { return events.ContinueReply{ReplyMeta: m, Continue: &yes} }), false
+	}
+	return nil, false
 }
 
-func (p *requestsPane) startTyping(r *runmodel.Request) tea.Cmd {
+// formKey takes a key of the inputs form: Enter moves to the next field
+// and sends the form from the button, Tab and Down move on, Shift-Tab and
+// Up back, and the rest go to the field.
+func (p *requestsPane) formKey(k tea.KeyMsg, r *runmodel.Request, st *State) (tea.Cmd, bool) {
 	f := p.form(r)
-	p.typing = true
-	if r.Kind == runmodel.KindInputs {
-		if len(f.fields) == 0 {
-			p.typing = false
-			return nil
+	switch k.String() {
+	case "esc":
+		return nil, true
+	case "enter":
+		if f.at == len(f.fields) {
+			return p.sendInputs(r, st), false
 		}
-		return f.fields[f.at].focus(true)
+		return f.to(f.at + 1), false
+	case "tab", "down":
+		return f.to(f.at + 1), false
+	case "shift+tab", "up":
+		return f.to(f.at - 1), false
 	}
-	return f.answer.Focus()
-}
-
-func (p *requestsPane) stopTyping(r *runmodel.Request) {
-	p.typing = false
-	if f := p.forms[r.ID]; f != nil {
-		f.answer.Blur()
-		for _, in := range f.fields {
-			in.focus(false)
-		}
+	if f.at == len(f.fields) {
+		return nil, false
 	}
-}
-
-// selected is the selected request, the first when the one selected
-// closed. Selecting the inputs form puts the keys on its first field.
-func (p *requestsPane) selected(run *runmodel.Run) *runmodel.Request {
-	if r := run.Request(p.at); r != nil {
-		return r
-	}
-	p.typing = false
-	if len(run.Requests) == 0 {
-		p.at = ""
-		return nil
-	}
-	r := run.Requests[0]
-	p.at = r.ID
-	if r.Kind == runmodel.KindInputs {
-		p.startTyping(r)
-	}
-	return r
-}
-
-func (p *requestsPane) move(run *runmodel.Run, down bool) {
-	i := slices.IndexFunc(run.Requests, func(r *runmodel.Request) bool { return r.ID == p.at })
-	if down {
-		i = min(i+1, len(run.Requests)-1)
-	} else {
-		i = max(i-1, 0)
-	}
-	p.at = run.Requests[i].ID
+	in := f.fields[f.at]
+	delete(f.bad, in.f.Name)
+	return in.update(k), false
 }
 
 // settle forgets what was typed and sent for each request that closed,
-// and keeps the refusal of the latest reply to each that is open.
+// keeps the refusal of the latest reply to each that is open, and moves
+// the form's keys to the first field the run's answer to it found wrong.
 func (p *requestsPane) settle(run *runmodel.Run) {
 	for id := range p.forms {
 		if run.Request(id) == nil {
 			delete(p.forms, id)
+		}
+	}
+	for id := range p.lists {
+		if run.Request(id) == nil {
+			delete(p.lists, id)
 		}
 	}
 	for id := range p.sent {
@@ -366,6 +394,23 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 		for _, e := range run.Errors {
 			if e.Reply == id {
 				p.said[req] = requestRefusal(e)
+			}
+		}
+	}
+	for _, r := range run.Requests {
+		id := p.sent[r.ID]
+		if r.Kind != runmodel.KindInputs || id == "" {
+			continue
+		}
+		f := p.form(r)
+		if f.refocused == id {
+			continue
+		}
+		for i, in := range f.fields {
+			if slices.ContainsFunc(r.Errors, func(e events.Error) bool { return e.Reply == id && e.Field == in.f.Name }) {
+				f.refocused = id
+				f.to(i)
+				break
 			}
 		}
 	}
@@ -391,12 +436,14 @@ func requestRefusal(e events.Error) string {
 // sendInputs sends the inputs form, each field's text turned into its
 // value as the page does: an empty field is left out, so the command
 // line's value or the default holds. A field whose text does not convert
-// keeps the form, with its error beside it.
+// keeps the form, with its error under it and the keys on the first such
+// field.
 func (p *requestsPane) sendInputs(r *runmodel.Request, st *State) tea.Cmd {
 	f := p.form(r)
 	values := map[string]any{}
 	f.bad = map[string]string{}
-	for _, in := range f.fields {
+	first := -1
+	for i, in := range f.fields {
 		text := strings.TrimSpace(in.value())
 		if text == "" {
 			continue
@@ -405,12 +452,15 @@ func (p *requestsPane) sendInputs(r *runmodel.Request, st *State) tea.Cmd {
 		v, err := d.FromText(text)
 		if err != nil {
 			f.bad[in.f.Name] = err.Error()
+			if first < 0 {
+				first = i
+			}
 			continue
 		}
 		values[in.f.Name] = v
 	}
-	if len(f.bad) > 0 {
-		return nil
+	if first >= 0 {
+		return f.to(first)
 	}
 	return p.send(st, r, func(m events.ReplyMeta) any { return events.InputsReply{ReplyMeta: m, Inputs: values} })
 }
@@ -441,50 +491,83 @@ var (
 )
 
 func (p *requestsPane) View(st *State, width, height int) string {
-	run := st.Run
-	r := run.Request(p.at)
-	if r == nil && len(run.Requests) > 0 {
-		r = run.Requests[0]
-	}
+	r := current(st)
 	if r == nil {
 		return ""
 	}
-	lines := []string{faint.Render(strings.Repeat("─", width))}
-	if len(run.Requests) > 1 {
-		lines = append(lines, askStyle.Render(fmt.Sprintf("%d requests wait", len(run.Requests))))
-		for _, o := range run.Requests {
-			line := "  " + requestTitle(o)
-			if o.ID == r.ID {
-				line = "> " + requestTitle(o)
-				if st.Focus == "requests" && !p.typing {
-					line = cursorStyle.Render(lipgloss.NewStyle().MaxWidth(width).Render(line))
-				}
-			}
-			lines = append(lines, line)
-		}
-		lines = append(lines, "")
-	} else {
-		lines = append(lines, askStyle.Render(requestTitle(r)))
+	lines := p.head(st, width)
+	return strings.Join(append(lines, p.body(st, r, width, height-len(lines))...), "\n")
+}
+
+// head names the request the box shows, or every request that waits, the
+// one shown marked, when several do.
+func (p *requestsPane) head(st *State, width int) []string {
+	r := current(st)
+	if r == nil {
+		return nil
 	}
+	run := st.Run
+	if len(run.Requests) == 1 {
+		return []string{askStyle.Render(requestTitle(r))}
+	}
+	lines := []string{askStyle.Render(fmt.Sprintf("%d requests wait", len(run.Requests))) + faint.Render(" · ctrl+n shows the next")}
+	for _, o := range run.Requests {
+		line := "  " + requestTitle(o)
+		if o.ID == r.ID {
+			line = "> " + requestTitle(o)
+			line = titleStyle.Render(lipgloss.NewStyle().MaxWidth(width).Render(line))
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// body is what the request r shows under its title, with what came of
+// its latest reply, in at most height lines: a body cut to them keeps the
+// field being typed.
+func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) []string {
 	p.focusLine = 0
-	body := p.body(r, width)
+	focused := st.Focus == "requests"
+	var body []string
+	switch {
+	case r.Kind == runmodel.KindInputs:
+		body = p.inputsBody(r, width, focused)
+	case isFailure(r):
+		why := r.Failure.Error
+		if why == "" {
+			why = "The step left no error."
+		}
+		body = []string{why}
+	case r.Kind == runmodel.KindQuestion:
+		body = append([]string{Markdown(r.Ask, width), ""}, p.list(r).view(width, focused)...)
+	case r.Kind == runmodel.KindCheckpoint:
+		when := "at an unknown time"
+		if r.Saved != nil {
+			when = r.Saved.Local().Format("2006-01-02 15:04:05")
+		}
+		done := "No step had finished."
+		if len(r.Finished) > 0 {
+			done = "Finished: " + strings.Join(r.Finished, ", ") + "."
+		}
+		body = append([]string{"A checkpoint is in " + r.Dir + ".", "It was saved " + when + ". " + done, ""}, p.list(r).view(width, focused)...)
+	case r.Kind == runmodel.KindProceed:
+		body = append([]string{"The checkpoint in " + r.Dir + " does not match the looprail:", r.Why,
+			"Finished steps are not run again, even if they changed.", ""}, p.list(r).view(width, focused)...)
+	default:
+		body = []string{"The run asks something this screen cannot answer."}
+	}
+	body = strings.Split(strings.Join(body, "\n"), "\n")
 	var tail []string
 	if said := p.said[r.ID]; said != "" {
 		tail = append(tail, "", errStyle.Render(said))
 	} else if _, sent := p.sent[r.ID]; sent && !p.answered(r) {
 		tail = append(tail, "", faint.Render("Sent."))
 	}
-	if st.Focus != "requests" {
-		tail = append(tail, "", faint.Render("tab to answer"))
-	}
-	// The pane takes at most two thirds of the screen, so the steps stay
-	// in sight; a body cut to it keeps the field being typed.
-	if room := max(height*2/3, 8) - len(lines) - len(tail); room > 0 && len(body) > room {
-		from := min(p.focusLine, len(body)-room)
+	if room := height - len(tail); room > 0 && len(body) > room {
+		from := min(max(p.focusLine-1, 0), len(body)-room)
 		body = body[from : from+room]
 	}
-	lines = append(lines, body...)
-	return strings.Join(append(lines, tail...), "\n")
+	return append(body, tail...)
 }
 
 // answered says the inputs form carries errors of its latest reply.
@@ -514,38 +597,7 @@ func requestStep(r *runmodel.Request) string {
 	return r.Step
 }
 
-// body is what the selected request shows under its title.
-func (p *requestsPane) body(r *runmodel.Request, width int) []string {
-	switch {
-	case r.Kind == runmodel.KindInputs:
-		return p.inputsBody(r, width)
-	case isFailure(r):
-		why := r.Failure.Error
-		if why == "" {
-			why = "The step left no error."
-		}
-		return []string{why, "", faint.Render("It is answered in the failure pane: enter opens it there.")}
-	case r.Kind == runmodel.KindQuestion:
-		return p.questionBody(r, width)
-	case r.Kind == runmodel.KindCheckpoint:
-		when := "at an unknown time"
-		if r.Saved != nil {
-			when = r.Saved.Local().Format("2006-01-02 15:04:05")
-		}
-		done := "No step had finished."
-		if len(r.Finished) > 0 {
-			done = "Finished: " + strings.Join(r.Finished, ", ") + "."
-		}
-		return []string{"A checkpoint is in " + r.Dir + ".", "It was saved " + when + ". " + done, "",
-			faint.Render("c continue from it · s start over")}
-	case r.Kind == runmodel.KindProceed:
-		return []string{"The checkpoint in " + r.Dir + " does not match the looprail:", r.Why,
-			"Finished steps are not run again, even if they changed.", "", faint.Render("c proceed · s stop")}
-	}
-	return []string{"The run asks something this screen cannot answer."}
-}
-
-func (p *requestsPane) inputsBody(r *runmodel.Request, width int) []string {
+func (p *requestsPane) inputsBody(r *runmodel.Request, width int, focused bool) []string {
 	f := p.form(r)
 	runErrs := map[string]string{}
 	for _, e := range r.Errors {
@@ -553,13 +605,14 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int) []string {
 	}
 	var lines []string
 	for i, in := range f.fields {
+		on := i == f.at && focused
 		label := labelStyle.Render(in.f.Name) + " " + faint.Render(describeField(in.f))
 		if in.f.Default == nil {
 			label += " " + askStyle.Render("required")
 		}
-		if i == f.at && p.typing {
+		if on {
 			p.focusLine = len(lines)
-			label = "▸ " + label
+			label = choiceMark.Render("▸") + " " + label
 		} else {
 			label = "  " + label
 		}
@@ -567,7 +620,7 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int) []string {
 		if in.f.Description != "" {
 			lines = append(lines, faint.Render("  "+in.f.Description))
 		}
-		lines = append(lines, strings.Split(in.view(width), "\n")...)
+		lines = append(lines, strings.Split(in.view(width, on), "\n")...)
 		msg := f.bad[in.f.Name]
 		if msg == "" {
 			msg = runErrs[in.f.Name]
@@ -576,11 +629,12 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int) []string {
 			lines = append(lines, errStyle.Render("  ! "+msg))
 		}
 	}
-	hint := "ctrl+enter starts the run · ctrl+n/p moves between fields"
-	if !p.typing {
-		hint = "enter fills the form · ctrl+enter starts the run"
+	button := "  " + labelStyle.Render("[ "+startLabel+" ]")
+	if f.at == len(f.fields) && focused {
+		p.focusLine = len(lines)
+		button = choiceMark.Render("▸") + " " + choiceOn.Render("[ "+startLabel+" ]")
 	}
-	return append(lines, "", faint.Render(hint))
+	return append(lines, "", button)
 }
 
 // describeField is an input's type and bounds, as the form shows them.
@@ -607,27 +661,35 @@ func describeField(f events.Field) string {
 	return strings.Join(parts, ", ")
 }
 
-func (p *requestsPane) questionBody(r *runmodel.Request, width int) []string {
+// boxHints are the keys the footer names while the box shows a request of
+// this pane's.
+func (p *requestsPane) boxHints(st *State) []string {
+	r := current(st)
+	if r == nil {
+		return nil
+	}
+	if r.Kind != runmodel.KindInputs {
+		return listHints(p.list(r))
+	}
 	f := p.form(r)
-	lines := []string{Markdown(r.Ask, width), ""}
-	if len(r.Choices) > 0 {
-		var keys []string
-		for i, c := range r.Choices {
-			if i < 9 {
-				keys = append(keys, fmt.Sprintf("%d %s", i+1, c))
-			}
-		}
-		lines = append(lines, strings.Join(keys, " · "), "")
+	if f.at == len(f.fields) {
+		return []string{"enter starts the run", "esc answer later", "↑/↓ fields"}
 	}
-	lines = append(lines, labelStyle.Render("Your answer"))
-	f.answer.SetWidth(max(width-2, 10))
-	lines = append(lines, strings.Split(f.answer.View(), "\n")...)
-	hint := "ctrl+enter sends it · esc goes back"
-	if !p.typing {
-		hint = "enter types an answer"
-		if len(r.Choices) > 0 {
-			hint = "a number chooses · " + hint
-		}
+	hints := []string{"enter next field", "esc answer later"}
+	switch in := f.fields[f.at]; {
+	case in.picked():
+		hints = append(hints, "←/→ pick")
+	case in.area != nil:
+		hints = append(hints, "alt+enter new line")
 	}
-	return append(lines, "", faint.Render(hint))
+	return append(hints, "↑/↓ fields")
+}
+
+// listHints are the keys of a choice list, the ones that matter most
+// first, as the footer drops the last that do not fit.
+func listHints(l *choiceList) []string {
+	if l.typing {
+		return []string{"enter sends it", "esc back to the choices"}
+	}
+	return []string{"↑/↓ choose", "enter confirms", "esc answer later", "1-9 picks"}
 }

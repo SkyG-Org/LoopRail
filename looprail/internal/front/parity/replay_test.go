@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -313,25 +313,18 @@ func TestCutsStopWhileEachQuestionWaitsAndAtTheEnd(t *testing.T) {
 
 // ---- the TUI's side
 
-// screens lets one TUI program run at a time: the operator pane turns
-// the program's own keys, which are package-level bindings, off while a
-// person types, so two programs in one process race on them.
-var screens sync.Mutex
-
 // screenFacts replays the run folder dir into the TUI with teatest and
 // reads each fact off the pane that shows it.
 func screenFacts(t *testing.T, dir string, els []element) shown {
 	t.Helper()
-	screens.Lock()
-	defer screens.Unlock()
 	tm := teatest.NewTestModel(t, tui.Program(tui.Panes(), "test"), teatest.WithInitialTermSize(tuiWidth, tuiHeight))
 	if err := attach.Attach(t.Context(), dir, attach.Adapt(tui.Viewer(tm.Send))); err != nil {
 		t.Fatal(err)
 	}
-	// The trail reads the records itself, after the events.
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return strings.Contains(plain(string(b)), " record") },
-		teatest.WithDuration(10*time.Second))
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	// The trail reads the records itself once the reader comes, which is
+	// handed to the program before Ctrl-C, as every event is. Ctrl-C
+	// leaves wherever the keys are, as a form's field takes q.
+	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(10*time.Second))
 	out := shown{}
 	for _, e := range els {
@@ -408,8 +401,10 @@ var (
 	foldShape  = regexp.MustCompile(`^[+-] (\d+ .+)$`)
 	tryShape   = regexp.MustCompile(`^try \d+$`)
 	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail))$`)
-	keyShape   = regexp.MustCompile(`\[[A-Z]\] `)
-	episode    = regexp.MustCompile(`^[▾▸] (.+?)(?:  run (\d+))?(?:  .*)?$`)
+	// choiceShape is a row of a choice list: its number, then its label,
+	// the operator's recommendation starred.
+	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
+	episode     = regexp.MustCompile(`^[▾▸] (.+?)(?:  run (\d+))?(?:  .*)?$`)
 )
 
 // screenReaders read each fact off the rows of a pane, in the words the
@@ -485,16 +480,18 @@ var screenReaders = map[string]func(rows []string) []string{
 		}
 		return out
 	},
+	// The choices are the rows of the failure's choice list, numbered from
+	// 1 in turn: a row that breaks the count starts the list again.
 	"choices": func(rows []string) []string {
 		var out []string
 		for _, r := range rows {
-			if !keyShape.MatchString(r) && !strings.Contains(r, "Stop the run") {
-				continue
-			}
-			for _, b := range regexp.MustCompile(`\s{3,}`).Split(strings.TrimSpace(r), -1) {
-				b = strings.TrimPrefix(b, "★ ")
-				b = keyShape.ReplaceAllString(b, "")
-				out = append(out, strings.TrimSuffix(b, "…"))
+			m := choiceShape.FindStringSubmatch(strings.TrimRight(r, " "))
+			switch {
+			case m == nil:
+			case m[1] == strconv.Itoa(len(out)+1):
+				out = append(out, m[2])
+			case m[1] == "1":
+				out = []string{m[2]}
 			}
 		}
 		return out

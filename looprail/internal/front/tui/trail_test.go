@@ -28,21 +28,23 @@ type trailReplay struct {
 }
 
 // replayTrail runs the program over reg on a copy of the recorded run
-// folder, then hands it msgs, then leaves with q.
+// folder, answers its question later, then hands it msgs, then leaves with
+// Ctrl-C.
 func replayTrail(t *testing.T, reg *Registry, msgs ...tea.Msg) trailReplay {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS(trailRun)); err != nil {
 		t.Fatal(err)
 	}
-	tm := teatest.NewTestModel(t, newApp(reg, "test"), teatest.WithInitialTermSize(120, 40))
+	tm := teatest.NewTestModel(t, testApp(reg), teatest.WithInitialTermSize(120, 40))
 	if err := attach.Attach(t.Context(), dir, attach.Adapt(viewer{send: tm.Send})); err != nil {
 		t.Fatal(err)
 	}
+	tm.Send(press("esc"))
 	for _, m := range msgs {
 		tm.Send(m)
 	}
-	tm.Send(press("q"))
+	tm.Send(ctrlC)
 	a := tm.FinalModel(t, teatest.WithFinalTimeout(10*time.Second)).(*app)
 	return trailReplay{replayed{a: a}, content.Open(dir)}
 }
@@ -149,10 +151,10 @@ func TestTheEpisodesViewGroupsAndFoldsAStepRun(t *testing.T) {
 	if !inOrder(open, "▾ plan  run 1  passed  6 records", "Reading the login fixture.", "▾ build  run 1", "▾ lint  run 1  failed  6 records", "unused variable fixture") {
 		t.Errorf("the episodes view does not group the records by step run:\n%s", open)
 	}
-	r := replayTrail(t, panes, press("tab"), press("g"), press("g"), press("z"), press("a"))
+	r := replayTrail(t, panes, press("tab"), press("g"), press("z"))
 	folded := r.shows("trail")
 	if !strings.Contains(folded, "▸ plan  run 1") || strings.Contains(folded, "Reading the login fixture.") {
-		t.Errorf("za did not fold the plan step's run:\n%s", folded)
+		t.Errorf("z did not fold the plan step's run:\n%s", folded)
 	}
 	if !strings.Contains(folded, "golangci-lint run") {
 		t.Errorf("folding plan folded the other episodes too:\n%s", folded)
@@ -160,7 +162,7 @@ func TestTheEpisodesViewGroupsAndFoldsAStepRun(t *testing.T) {
 }
 
 func TestOpeningAStepScopesTheTrailAndWWidensIt(t *testing.T) {
-	r := replayTrail(t, panes, press("j"), press("j"), press("enter"))
+	r := replayTrail(t, panes, press("j"), press("j"), press("o"))
 	lint := r.records(t, "lint")
 	if len(lint) != 6 {
 		t.Fatalf("the reader gives %d records of lint", len(lint))
@@ -172,7 +174,7 @@ func TestOpeningAStepScopesTheTrailAndWWidensIt(t *testing.T) {
 	if !strings.Contains(trail, "Trail · lint · episodes") || strings.Contains(trail, "plan") {
 		t.Errorf("the trail is not scoped to lint:\n%s", trail)
 	}
-	wide := replayTrail(t, panes, press("j"), press("j"), press("enter"), press("tab"), press("tab"), press("v"), press("w"))
+	wide := replayTrail(t, panes, press("j"), press("j"), press("o"), press("tab"), press("v"), press("w"))
 	if got := wide.trail(t).shown(); !slices.Equal(got, ids(wide.records(t, ""))) {
 		t.Errorf("w left the trail with %q, not the run's %q", texts(recsOf(wide.trail(t))), texts(wide.records(t, "")))
 	}
@@ -234,11 +236,11 @@ func TestPagingBackPastTheWindowReadsOlderRecords(t *testing.T) {
 		t.Errorf("the trail does not say the folder holds more at both ends:\n%s", trail)
 	}
 
-	ends := replayTrail(t, trailPanes(5, 3), press("tab"), press("v"), press("g"), press("g"))
+	ends := replayTrail(t, trailPanes(5, 3), press("tab"), press("v"), press("g"))
 	if p := ends.trail(t); !slices.Equal(p.shown(), ids(all[:5])) || p.before != "" || p.sel != recRow(content.RecordID(all[0])) {
-		t.Errorf("gg left the window at %q", texts(recsOf(p)))
+		t.Errorf("g left the window at %q", texts(recsOf(p)))
 	}
-	back := replayTrail(t, trailPanes(5, 3), press("tab"), press("v"), press("g"), press("g"), press("G"))
+	back := replayTrail(t, trailPanes(5, 3), press("tab"), press("v"), press("g"), press("G"))
 	if p := back.trail(t); !slices.Equal(p.shown(), ids(all[9:])) || !p.follow || p.after != "" {
 		t.Errorf("G left the window at %q, following %v", texts(recsOf(p)), p.follow)
 	}
@@ -262,16 +264,9 @@ func TestOOpensARecordWhole(t *testing.T) {
 	if !strings.Contains(whole, "\nThe fixture needs a new user.\nAdd it to users.json.") || !strings.Contains(whole, "Esc goes back") {
 		t.Errorf("o did not open the message whole:\n%s", whole)
 	}
-	back := replayTrail(t, panes, append(keys, press("o"), tea.KeyMsg{Type: tea.KeyEsc})...)
+	back := replayTrail(t, panes, append(keys, press("o"), press("esc"))...)
 	if strings.Contains(back.shows("trail"), "Esc goes back") {
 		t.Errorf("Esc left the record open:\n%s", back.shows("trail"))
-	}
-}
-
-func TestTFoldsTheTrailToItsHead(t *testing.T) {
-	trail := replayTrail(t, panes, press("tab"), press("t")).shows("trail")
-	if !strings.Contains(trail, "folded, t opens it") || strings.Contains(trail, "golangci-lint") {
-		t.Errorf("t did not fold the trail:\n%s", trail)
 	}
 }
 

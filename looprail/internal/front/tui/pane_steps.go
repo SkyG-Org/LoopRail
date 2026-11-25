@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -21,22 +20,12 @@ import (
 // steps as a tree, each with the mark of its state, a for_each step's
 // items under it, folded as the page folds them, a note for a step's
 // on_fail and its send-backs, and the newest record of each running step
-// on screen. j and k move, Enter opens the step or a fold, / filters the
-// rows by text and Esc clears the filter.
-var stepKeys = struct {
-	Down, Up, Open, Filter, Clear key.Binding
-}{
-	Down:   key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/k", "move")),
-	Up:     key.NewBinding(key.WithKeys("k", "up")),
-	Open:   key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
-	Filter: key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
-	Clear:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear")),
-}
-
+// on screen. It is the left column of the Steps view: the action table
+// moves its selection, opens the step or a fold, and filters the rows by
+// text, and Esc clears the filter.
 func init() {
-	panes.Register(PaneDef{Name: "steps", Place: PlaceMain,
-		Keys: []key.Binding{stepKeys.Down, stepKeys.Up, stepKeys.Open, stepKeys.Filter, stepKeys.Clear},
-		New:  func() Pane { return &stepsPane{follows: map[string]*follower{}, toggles: map[string]bool{}} }})
+	panes.Register(PaneDef{Name: "steps", Place: PlaceSteps,
+		New: func() Pane { return &stepsPane{follows: map[string]*follower{}, toggles: map[string]bool{}} }})
 }
 
 // SelectedMsg says which row the steps pane selected, for the panes that
@@ -558,11 +547,10 @@ func (p *stepsPane) Update(msg tea.Msg, st *State) tea.Cmd {
 				delete(p.follows, log)
 			}
 		}
-	case tea.KeyMsg:
-		p.key(msg, st)
 	}
 	rows := p.rows(st.Run)
 	p.reselect(rows)
+	st.Select(p.atPath)
 	if p.at != p.sent {
 		p.sent = p.at
 		if sel, ok := selected(rows, p.at); ok {
@@ -606,51 +594,73 @@ func selected(rows []stepRow, k string) (SelectedMsg, bool) {
 	return sel, true
 }
 
-func (p *stepsPane) key(k tea.KeyMsg, st *State) {
-	if p.typing {
-		switch k.Type {
-		case tea.KeyEsc:
-			p.typing, p.filter = false, ""
-		case tea.KeyEnter:
-			p.typing = false
-		case tea.KeyBackspace:
-			if r := []rune(p.filter); len(r) > 0 {
-				p.filter = string(r[:len(r)-1])
-			}
-		case tea.KeySpace:
-			p.filter += " "
-		case tea.KeyRunes:
-			p.filter += string(k.Runes)
+// typed takes a key while the filter is typed: Enter keeps it, Esc clears
+// it.
+func (p *stepsPane) typed(k tea.KeyMsg, _ *State) tea.Cmd {
+	switch k.Type {
+	case tea.KeyEsc:
+		p.typing, p.filter = false, ""
+	case tea.KeyEnter:
+		p.typing = false
+	case tea.KeyBackspace:
+		if r := []rune(p.filter); len(r) > 0 {
+			p.filter = string(r[:len(r)-1])
 		}
-		return
+	case tea.KeySpace:
+		p.filter += " "
+	case tea.KeyRunes:
+		p.filter += string(k.Runes)
 	}
-	switch {
-	case key.Matches(k, stepKeys.Filter):
-		p.typing = true
-		return
-	case key.Matches(k, stepKeys.Clear):
-		p.filter = ""
-		return
-	}
+	return nil
+}
+
+func (p *stepsPane) isTyping() bool { return p.typing }
+
+func (p *stepsPane) search(*State) tea.Cmd {
+	p.typing = true
+	return nil
+}
+
+// at is the index of the selected row of rows.
+func (p *stepsPane) index(rows []stepRow) int {
+	return max(slices.IndexFunc(rows, func(r stepRow) bool { return r.key() == p.at }), 0)
+}
+
+func (p *stepsPane) move(st *State, by int) {
 	rows := p.rows(st.Run)
 	if len(rows) == 0 {
 		return
 	}
-	i := max(slices.IndexFunc(rows, func(r stepRow) bool { return r.key() == p.at }), 0)
-	switch {
-	case key.Matches(k, stepKeys.Down):
-		i = min(i+1, len(rows)-1)
-	case key.Matches(k, stepKeys.Up):
-		i = max(i-1, 0)
-	case key.Matches(k, stepKeys.Open):
-		if r := rows[i]; r.kind == foldKind {
-			p.toggles[r.fold] = !r.open
-		} else {
-			st.Open(r.path)
-		}
-	}
+	i := min(max(p.index(rows)+by, 0), len(rows)-1)
 	p.at, p.atPath = rows[i].key(), rows[i].path
 }
+
+func (p *stepsPane) page(st *State, by int) tea.Cmd {
+	p.move(st, by*max(p.height-2, 1))
+	return nil
+}
+
+func (p *stepsPane) opens(st *State) bool { return len(p.rows(st.Run)) > 0 }
+
+// open opens the fold selected, or the step of the row selected.
+func (p *stepsPane) open(st *State) tea.Cmd {
+	rows := p.rows(st.Run)
+	if len(rows) == 0 {
+		return nil
+	}
+	r := rows[p.index(rows)]
+	if r.kind == foldKind {
+		p.toggles[r.fold] = !r.open
+	} else {
+		st.Open(r.path)
+	}
+	p.at, p.atPath = r.key(), r.path
+	return nil
+}
+
+func (p *stepsPane) backs(*State) bool { return p.filter != "" }
+
+func (p *stepsPane) back(*State) { p.filter = "" }
 
 func (p *stepsPane) View(st *State, width, height int) string {
 	var head []string
@@ -677,8 +687,12 @@ func (p *stepsPane) View(st *State, width, height int) string {
 	lines := head
 	for n, r := range rows[p.top:end] {
 		line := p.rowLine(st, r, width)
-		if p.top+n == i && st.Focus == "steps" {
+		switch {
+		case p.top+n != i:
+		case st.Focus == "steps":
 			line = cursorStyle.Render(lipgloss.NewStyle().MaxWidth(width).Render(line))
+		default:
+			line = titleStyle.Render(lipgloss.NewStyle().MaxWidth(width).Render(line))
 		}
 		lines = append(lines, line)
 	}
