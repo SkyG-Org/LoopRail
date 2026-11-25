@@ -36,6 +36,17 @@ These pages are generated from the code:
 - Never edit a page by hand. The generator writes every page and removes those it no longer writes. Tests fail on a page that differs.
 - A new load check needs a rule and an example that breaks it: see [Load rules](rules/README.md).
 
+## What the spec leaves unspecified
+
+The spec is the file and what a run of it means to its author. It leaves how looprail implements that open, and each of these can change in any version without a proposal:
+
+- the command line: commands, flags, exit codes, and what `validate` and `doctor` print;
+- the front ends: the terminal, the web page, the `--std` protocol and the MCP tools;
+- the run folder: its layout, logs, checkpoints, events and telemetry;
+- the engine: how steps are scheduled, how a step's process is stopped and how long it is given, how harnesses are spoken to, and the operator's internal tools and sandbox.
+
+Where a field's meaning depends on one of these, the spec states what an author sees and not how. The user docs describe the current implementation.
+
 ## A first looprail
 
 

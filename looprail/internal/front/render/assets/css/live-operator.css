@@ -43,6 +43,10 @@
 .lop-part > * + * { margin-top: .4rem }
 .lop-turn { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
 .lop-idle { color: var(--muted); font-size: .9rem }
+.lop-nowbody { display: grid; gap: .8rem }
+.lop-run > * + * { margin-top: .4rem }
+.lop-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; font-size: .8rem; color: var(--muted) }
+.lop-steps li { border: 1px solid var(--line); border-radius: .3rem; padding: 0 .3rem }
 .lop-feed { max-height: 26rem; overflow-y: auto }
 .lop-queued { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .88rem }
 .lop-qd { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }

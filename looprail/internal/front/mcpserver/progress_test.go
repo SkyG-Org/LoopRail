@@ -28,9 +28,9 @@ type progressHarness struct {
 	notes []mcp.ProgressNotificationParams
 }
 
-// startProgress serves the server with a child that reports step a running
-// and step b pending, then step a passed once the file go exists, and ends
-// once end exists.
+// startProgress serves the server with a runner that reports step a
+// running and step b pending, then step a passed once the file go exists,
+// and ends once end exists.
 func startProgress(t *testing.T, o Options) *progressHarness {
 	t.Helper()
 	h := &progressHarness{t: t, dir: t.TempDir()}
@@ -38,11 +38,11 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 	if err := os.WriteFile(h.file, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"wf\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	script := fmt.Sprintf(`printf '%%s\n' '{"event":"step","step":"a","status":"running","model":"sonnet"}' '{"event":"step","step":"b","status":"pending"}'
-while [ ! -e %[1]q/go ]; do sleep 0.02; done
-printf '%%s\n' '{"event":"step","step":"a","status":"passed"}'
-while [ ! -e %[1]q/end ]; do sleep 0.02; done`, h.dir)
-	sup := supervisor.New(supervisor.Config{Scope: h.dir, Cwd: h.dir, Command: []string{"sh", "-c", script, "sh"}})
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup := supervisor.New(supervisor.Config{Scope: h.dir, Cwd: h.dir, Command: []string{self, fakeRunner, h.dir}})
 	o.Version, o.Dir, o.Home, o.Supervisor = "test", h.dir, t.TempDir(), sup
 	s := New(o)
 	st, ct := mcp.NewInMemoryTransports()

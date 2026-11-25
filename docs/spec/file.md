@@ -40,8 +40,8 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.5.0: no leading `v`, no pre-release and no part left out. |
-| `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. A looprail read from stdin names its run folder with it. Must not be blank. |
-| `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. `looprail list` shows it. |
+| `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. Must not be blank. |
+| `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. |
 
 <a id="example-metadata"></a>**A file that says which spec it is written to.** (`metadata`) Loads.
 
@@ -81,7 +81,7 @@ run = ["echo hello"]
 **Deprecation.** A field or kind may be deprecated within a major, and removed only in the next.
 
 - The field tables mark it with the version and proposal that deprecated it, and what to use instead.
-- A file that sets one still loads. `looprail validate` and `looprail doctor` print a warning, and exit as they would without it.
+- A file that sets one still loads. Checking it gives a warning, which never fails the file.
 
 ## Config
 
@@ -96,7 +96,7 @@ Written as `[config]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `enable_nix` | true or false |  | [0.1.0](proposals/0003.md) | Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
+| `enable_nix` | true or false |  | [0.1.0](proposals/0003.md) | Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
 
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 
@@ -118,35 +118,12 @@ run = ["true"]
 
 With `enable_nix` on, the whole run happens inside the Nix dev shell of the directory it started in. Every step, agent and child run has that shell's tools.
 
-- **When it enters.**
-  - `looprail run` enters before any step, when no Nix shell is active.
-  - So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory.
-  - Only the file given to `run` counts. `enable_nix` in a `looprail` step's file has no effect.
-- **Which shell.**
-  - `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from.
-  - Not in parent directories, the looprail file's folder or `--dir`.
-  - `flake.nix`: `nix develop <dir> -c`.
-  - `shell.nix`: `nix-shell <dir>/shell.nix --run`.
-  - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
-- **No nesting.**
-  - With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools.
-  - The entered shell sets it, so the run enters only once.
-- **Cost.**
-  - `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
-  - Nix evaluates the shell once before the first step, building it if needed.
+- **Which shell.** The directory's `flake.nix`, or else its `shell.nix`. Parent directories, the looprail file's folder and the folder the steps run in are not searched. A directory with a `flake.nix` needs `nix`, even with a `shell.nix` beside it.
+- **When it enters.** Before any step, when no Nix shell is active. A run started inside a Nix shell, with `IN_NIX_SHELL` set, stays where it is.
+- **Which file counts.** Only the file a run starts from. `enable_nix` in a `looprail` step's file has no effect.
+- **When it cannot.** A run whose shell cannot be entered fails before any step, saying why.
 
-When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step. `<dir>` is the directory's absolute path.
-
-| Message | Cause |
-|---|---|
-| `Missing Nix installation but enable_nix is on` | The needed tool is not on `PATH`: `nix` for a `flake.nix`, `nix-shell` for a `shell.nix`. |
-| `enable_nix is on but <dir> has neither a flake.nix nor a shell.nix` | No shell file. |
-| `enable_nix is on but <dir> could not be checked for a Nix shell: <reason>` | Looking for a shell file failed, as on a symlink loop. |
-| `looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The looprail came from stdin or a pipe, and entering the shell runs the command again. |
-| `looprail: enable_nix is on and --set-file <file> cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell` | The same, for a `--set-file` that is a pipe, such as `/dev/fd/3`. |
-| `looprail: entering the Nix shell: <reason>` | The shell's command could not start. |
-
-`looprail doctor` shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
+The user docs, under Command line, say how looprail enters the shell and what it prints when it cannot.
 
 ## JSON
 

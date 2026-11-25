@@ -31,17 +31,30 @@ const ToolsServerName = "looprail-operator"
 // comma-separated, the variables whose values it hides from what it writes.
 const SecretsEnv = "LOOPRAIL_OPERATOR_SECRETS"
 
+// SessionEnv is the variable of the tool server's environment that names
+// the operator session it serves, whose turn marker its tools read: see
+// Folder.Current.
+const SessionEnv = "LOOPRAIL_OPERATOR_SESSION"
+
 // ToolServer is the stdio MCP server the operator's harness starts for the
 // run folder runDir. self is the command that starts looprail: the binary's
 // own path, and any arguments before the command's name. secrets are the
 // run's secret values by name, which the server is given, with SecretsEnv
 // naming them, so it hides them from what it writes as the run does.
-func ToolServer(self []string, runDir string, secrets map[string]string) harness.MCPServer {
+// session is the id of the session the server serves, given as SessionEnv
+// when set.
+func ToolServer(self []string, runDir string, secrets map[string]string, session string) harness.MCPServer {
 	args := append(append([]string{}, self[1:]...), ToolsCommand, runDir)
 	m := harness.MCPServer{Name: ToolsServerName, Command: self[0], Args: args}
 	if len(secrets) > 0 {
 		m.Env = maps.Clone(secrets)
 		m.Env[SecretsEnv] = strings.Join(slices.Sorted(maps.Keys(secrets)), ",")
+	}
+	if session != "" {
+		if m.Env == nil {
+			m.Env = map[string]string{}
+		}
+		m.Env[SessionEnv] = session
 	}
 	return m
 }

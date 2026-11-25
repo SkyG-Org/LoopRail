@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -204,28 +204,6 @@ run = ["exit 1"]
 	}
 }
 
-// TestAnAnswerRecordedAsTheRunEndsIsNotLost has the run take the answer
-// and end between the read of its reply and the check that it still runs,
-// as the last answer of a run does, and finds the answer reported taken.
-func TestAnAnswerRecordedAsTheRunEndsIsNotLost(t *testing.T) {
-	dir := t.TempDir()
-	const reply = ".answer-test.json"
-	a := rundir.AnswerRequest{ID: "1-1", Action: "skip", Reply: reply}
-	gone := func(dir string) error {
-		if err := rundir.ReplyAnswer(dir, a, nil); err != nil {
-			t.Fatal(err)
-		}
-		return errors.New("no process holds the run")
-	}
-	if err := awaitAnswer(context.Background(), dir, a.ID, reply, gone); err != nil {
-		t.Errorf("an answer the run recorded: %v", err)
-	}
-	stillGone := func(string) error { return errors.New("no process holds the run") }
-	if err := awaitAnswer(context.Background(), dir, a.ID, ".answer-never.json", stillGone); err == nil || !strings.Contains(err.Error(), "ended before it recorded the answer") {
-		t.Errorf("an answer the run never took: %v", err)
-	}
-}
-
 func TestHelpDescribesAnswer(t *testing.T) {
 	code, out, _ := cli("help", "answer")
 	for _, want := range []string{"looprail answer", "--id", "--text", "--project"} {
@@ -259,5 +237,85 @@ func TestHelpDescribesAnswer(t *testing.T) {
 	}
 	if fmt.Sprint(codes) != "[0 1 2]" {
 		t.Errorf("exit codes %v", codes)
+	}
+}
+
+// repliesOf are the replies appended to the run in dir by mode, decoded.
+func repliesOf(t *testing.T, dir, mode string) []map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, rundir.RepliesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]any
+	for line := range bytes.Lines(b) {
+		var r map[string]any
+		if err := json.Unmarshal(line, &r); err != nil {
+			t.Fatalf("a reply line %q: %v", line, err)
+		}
+		if from, _ := r["from"].(map[string]any); from["mode"] == mode {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// TestAnswerGoesToTheRepliesOfARunner answers a run --std, which a runner
+// runs, and checks the answer went to its replies.jsonl with an id of its
+// own, and the run sent the closed event that names it. A SIGUSR1 sent to
+// the runner first does not end it.
+func TestAnswerGoesToTheRepliesOfARunner(t *testing.T) {
+	work := t.TempDir()
+	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "flaky"
+
+[[step.ci]]
+kind = "shell"
+description = "Fails the first time."
+run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; exit 1; fi"]
+`, work))
+	q := waitOpen(t, dir, 1)[0]
+	if !rundir.RunnerRuns(dir) {
+		t.Fatal("run --std is not run by a runner")
+	}
+	// An older looprail sent SIGUSR1 to ask a run for a control: the runner
+	// ignores it, and the run goes on to take the answer below.
+	pid, err := rundir.Owner(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGUSR1); err != nil {
+		t.Fatal(err)
+	}
+
+	stale := rundir.Question{ID: "1-9", Step: "gone"}
+	if err := sendAnswer(t.Context(), dir, stale, answerRequest{ID: stale.ID, Action: "retry"}); err == nil || err.Error() != "the run refused the answer: question 1-9 is not open" {
+		t.Errorf("an answer to a question no longer open: %v", err)
+	}
+
+	code, out, errOut := cli("answer", dir, "retry")
+	if code != 0 || !strings.Contains(out, "answered question "+q.ID+" of step ci with retry") {
+		t.Fatalf("answer retry: exit %d, %s %s", code, out, errOut)
+	}
+	replies := repliesOf(t, dir, replyMode)
+	if len(replies) != 1 || replies[0]["answer"] != "q1" || replies[0]["action"] != "retry" {
+		t.Fatalf("the replies of answer: %v", replies)
+	}
+	id, _ := replies[0]["id"].(string)
+	if id == "" {
+		t.Fatalf("the answer carries no id: %v", replies[0])
+	}
+	closed := fmt.Sprintf(`{"event":"closed","id":"q1","reply":%q}`, id)
+	waitfor.WaitFor(t, "the closed event on stdout", func() bool { return strings.Contains(stdout.String(), closed) })
+	if err := wait(); err != nil {
+		t.Fatalf("the run: %v\nstdout: %s", err, stdout.String())
+	}
+	if !exists(filepath.Join(work, "passed")) {
+		t.Error("ci did not run again")
+	}
+	if strings.Contains(stdout.String(), `"event":"error"`) {
+		t.Errorf("the run reported an error: %s", stdout.String())
 	}
 }

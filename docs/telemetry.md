@@ -141,7 +141,7 @@ looprail install ends.
 What each event names:
 
 - **`command`.** The first argument when it is a command, `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, or `unknown` for a page that does not exist.
-- **`run_end`.** Only the top-level run sends it, so a looprail a step runs counts in `nested` and never sends its own. `via` is `mcp` for a `--std` run the MCP server started, and otherwise the front end the flags pick. `harnesses` holds each built-in harness's provider name, or `custom` for any other agent command.
+- **`run_end`.** Only the top-level run sends it, so a looprail a step runs counts in `nested` and never sends its own. `via` is `mcp` for a run the MCP server started, and otherwise the front end the flags pick. `harnesses` holds each built-in harness's provider name, or `custom` for any other agent command.
 - **`run_end` counts.** On `--continue`, `loops_used` and `gate_rejects` count only what this invocation ran, while `loops_exhausted` measures `max_loops` across every invocation, as the cap does. A gate rejects when its verdict or exit is not accepted, not when it crashes. `loops_exhausted` and `failed_kind` are set only when `outcome` is `failed`, so a passed, cancelled or interrupted run never has them.
 - **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`. `calls` and `errors` count by built-in tool name, one key `looprail_<file>` for every looprail's own tool, and `unknown` for a tool the server does not have. `pages` counts the spec pages read through `get_looprail_file_spec` and the `looprail://spec` resources, and `guide`, `migration` and `cli` (`get_looprail_cli` and `looprail://cli`), with `unknown` for a page the server does not have.
 - **`install`.** `harnesses` names `claude`, `codex`, `grok`, `goose` and `pi`.
@@ -220,6 +220,6 @@ Recording an event only appends to the queue. Sending happens in the background:
 | `LOOPRAIL_TELEMETRY` | Every command | `off`, `0` or `false` turns telemetry off. |
 | `DO_NOT_TRACK` | Every command | `1` or `true` turns telemetry off. |
 | `LOOPRAIL_TELEMETRY_URL` | Every command | Sends to this URL instead, and lets a test binary send. |
-| `LOOPRAIL_VIA` | `run` | The MCP server sets it to `mcp` on the `run --std` it starts, so the run reports `via` `mcp`. |
+| `LOOPRAIL_VIA` | `run`, the runner | The MCP server sets it to `mcp` on the runner it starts, whose options also say so, so the run reports `via` `mcp`. Set on `run --std`, it does the same. |
 
-`run` unsets `LOOPRAIL_VIA` once it has read it, after the Nix shell's re-execution and before any step starts, so no step ever sees it. Telemetry adds nothing else to a step's environment.
+`run` unsets `LOOPRAIL_VIA` once it has read it, after the Nix shell's re-execution and before any step starts, and the runner unsets it as it starts, so no step ever sees it. Telemetry adds nothing else to a step's environment.

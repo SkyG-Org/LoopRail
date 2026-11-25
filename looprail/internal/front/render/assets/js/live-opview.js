@@ -3,13 +3,15 @@
 // #<view>~operator to it). The button shows only for a run with an
 // operator: a dot pulses on it while the operator takes a turn, and it
 // says in a few words what the turn is for. The view (.opview) holds, top
-// to bottom, the operator's state and its note on the run; Now, the turn
-// it takes with its live trail and Stop, or that it is idle; Queued, the
-// turns waiting behind it, each with Stop; the box to ask it a question,
-// with a status line under it for each question it has not answered yet,
-// and once the run ended a Self-reflect, with its status line and then
-// the reflection; Past questions, newest first, each opening to its
-// answer; and History, its other turns, each opening to what it gave.
+// to bottom, the operator's state and its note on the run; Now, every
+// turn it takes at once, oldest first, each with its live trail, its Stop
+// and, for a note turn on several steps, those steps, or that it is idle;
+// Queued, the turns waiting behind them, each with Stop; the box to ask it
+// a question, with a status line under it for each question it has not
+// answered yet, and once the run ended a Self-reflect, with its status
+// line and then the reflection; Past questions, newest first, each
+// opening to its answer; and History, its other turns, each opening to
+// what it gave.
 // Every finished turn folds its transcript under How the operator got
 // there. A question waiting shows under the ask box and never in Queued.
 // Once the run ended its events end too, so the page shows a question or a
@@ -134,6 +136,7 @@
     var requests = document.getElementById('requests');
     if (!requests) return;
     view = el('section', 'opview');
+    view.dataset.el = 'operator';
     view.setAttribute('aria-label', 'The run\'s operator');
     view.hidden = true;
     var head = el('h2', 'lop-head');
@@ -182,40 +185,66 @@
     reflectBtn.addEventListener('click', reflect);
   }
 
-  function paintButtons(o, cur) {
+  function paintButtons(o, running) {
     document.querySelectorAll('.modes .opmode').forEach(function (/** @type {HTMLElement} */ a) {
       a.hidden = !o;
       var doing = /** @type {HTMLElement} */ (a.querySelector('.opdoing')), dot = a.querySelector('.opdot');
-      var words = cur ? op().purpose(cur) : '';
+      var cur = running[0], words = cur ? op().purpose(cur) + (running.length > 1 ? ' and ' + (running.length - 1) + ' more' : '') : '';
       if (doing.textContent !== words) doing.textContent = words;
       dot.classList.toggle('is-on', !!cur);
       a.title = cur ? 'The operator is ' + words + ': watch it, ask it a question' : 'Ask the operator a question, and see what it did';
     });
   }
 
-  function paintNow(o, cur) {
+  // turnSig is what paintNow redraws a running turn on: a tool line ends
+  // in place, as done: or failed: in place of call:.
+  function turnSig(t) {
+    var last = t.lines.length ? t.lines[t.lines.length - 1] : null;
+    return t.id + '|' + (t.started ? 's' : '') + '|' + t.lines.length + '|' + (last ? last.n + ':' + String(last.text).slice(0, 6) + String(last.text).length : '');
+  }
+
+  // paintNow draws every running turn, oldest first, each with its live
+  // trail and its own Stop. A turn whose signature did not change keeps
+  // its block, and its feed where it was scrolled.
+  function paintNow(o, running) {
     var stops = !!o.stop;
-    var last = cur && cur.lines.length ? cur.lines[cur.lines.length - 1] : null;
-    // A tool line ends in place, as done: or failed: in place of call:.
-    var sig = cur ? cur.id + '|' + cur.lines.length + '|' + (last ? last.n + ':' + String(last.text).slice(0, 6) + String(last.text).length : '') + '|' + stops : 'idle|' + o.state;
+    var sig = running.length ? running.map(turnSig).join('/') + '|' + stops : 'idle|' + o.state;
     if (sig === nowSig) return;
     nowSig = sig;
-    if (!cur) {
+    if (!running.length) {
       nowBody.replaceChildren(el('p', 'lop-idle', o.state === 'running' ? 'The operator is idle: it waits for the run\'s next event.' : 'The operator ' + (STATES[o.state] || o.state) + '.'));
       return;
     }
-    var old = nowBody.querySelector('.lv-feed'), stuck = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 4;
-    var line = el('p', 'lop-turn');
-    line.append(el('strong', '', op().purpose(cur)), ' · ', clock(cur.started || cur.queued));
-    if (stops) line.append(' ', stopButton(cur));
-    var parts = [line];
-    if (cur.kind === 'answer' && cur.ask) parts.push(el('p', 'lop-q', cur.ask));
-    var feed = op().trail(cur.lines, 'op|' + cur.id);
-    feed.classList.add('lop-feed');
-    feed.setAttribute('aria-label', 'What the operator does');
-    parts.push(cur.lines.length ? feed : el('p', 'lv-more', 'It is starting the turn.'));
-    nowBody.replaceChildren.apply(nowBody, parts);
-    if (stuck && cur.lines.length) feed.scrollTop = feed.scrollHeight;
+    var had = new Map();
+    nowBody.querySelectorAll(':scope > .lop-run').forEach(function (/** @type {HTMLElement} */ e) { had.set(e.dataset.turn, e); });
+    var scroll = [];
+    var out = running.map(function (cur) {
+      var s = turnSig(cur) + '|' + stops, e = had.get(cur.id);
+      if (e && e.dataset.sig === s) return e;
+      var old = e && e.querySelector('.lv-feed'), stuck = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 4;
+      e = el('div', 'lop-run');
+      e.dataset.turn = cur.id;
+      e.dataset.sig = s;
+      var line = el('p', 'lop-turn');
+      line.append(el('strong', '', op().purpose(cur)), ' · ', clock(cur.started || cur.queued));
+      if (stops) line.append(' ', stopButton(cur));
+      e.append(line);
+      if (cur.kind === 'answer' && cur.ask) e.append(el('p', 'lop-q', cur.ask));
+      if (cur.steps && cur.steps.length > 1) {
+        var on = el('ul', 'lop-steps');
+        on.setAttribute('aria-label', 'The steps it writes a note on');
+        cur.steps.forEach(function (s) { on.append(el('li', '', s)); });
+        e.append(on);
+      }
+      var feed = op().trail(cur.lines, 'op|' + cur.id);
+      feed.classList.add('lop-feed');
+      feed.setAttribute('aria-label', 'What the operator does');
+      e.append(cur.lines.length ? feed : el('p', 'lv-more', 'It is starting the turn.'));
+      if (stuck && cur.lines.length) scroll.push(feed);
+      return e;
+    });
+    nowBody.replaceChildren.apply(nowBody, out);
+    scroll.forEach(function (f) { f.scrollTop = f.scrollHeight; });
   }
 
   function paintQueue(o, queued) {
@@ -304,8 +333,8 @@
 
   function paint() {
     if (!view || !op()) return;
-    var run = live.run(), o = run.operator, w = live.work() || { current: null, queue: [] }, cur = w.current;
-    paintButtons(o, cur);
+    var run = live.run(), o = run.operator, w = live.work() || { current: null, running: [], queue: [] }, running = w.running || [];
+    paintButtons(o, running);
     view.hidden = !o;
     if (!o) return;
     var words = STATES[o.state] || o.state || '';
@@ -314,8 +343,8 @@
     view.classList.toggle('is-failed', o.state === 'failed');
     runNote.textContent = o.note || '';
     runNote.hidden = !o.note;
-    paintNow(o, cur);
-    var all = (cur ? [cur] : []).concat(w.queue || []);
+    paintNow(o, running);
+    var all = running.concat(w.queue || []);
     // With the run's events ended, the page's own posts are all it knows
     // of what waits.
     if (live.over()) all = all.concat([posted.answer, posted.reflection].filter(Boolean));
@@ -332,7 +361,7 @@
     paintFolds(histList, rest, function (t) { return 'h' + (t.n || t.id); }, title);
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     build();
     live.onOperator(paint);
     live.onPaint(function (paths, all) { if (all) paint(); });

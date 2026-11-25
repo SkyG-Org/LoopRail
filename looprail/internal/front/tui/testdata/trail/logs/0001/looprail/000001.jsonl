@@ -1,0 +1,6 @@
+{"v":1,"seq":1,"at":"2026-11-24T10:00:00Z","session":1,"source":"looprail","kind":"step","step":"plan","loop":1,"item":null,"block":"","text":"running","data":null}
+{"v":1,"seq":6,"at":"2026-11-24T10:01:05Z","session":1,"source":"looprail","kind":"step","step":"plan","loop":1,"item":null,"block":"","text":"passed","data":null}
+{"v":1,"seq":7,"at":"2026-11-24T10:01:06Z","session":1,"source":"looprail","kind":"step","step":"build","loop":1,"item":null,"block":"","text":"running","data":null}
+{"v":1,"seq":8,"at":"2026-11-24T10:01:06Z","session":1,"source":"looprail","kind":"step","step":"lint","loop":1,"item":null,"block":"","text":"running","data":null}
+{"v":1,"seq":13,"at":"2026-11-24T10:01:10Z","session":1,"source":"looprail","kind":"step","step":"lint","loop":1,"item":null,"block":"","text":"failed","data":null}
+{"v":1,"seq":14,"at":"2026-11-24T10:01:11Z","session":1,"source":"looprail","kind":"question","step":"lint","loop":1,"item":null,"block":"","text":"lint failed. What now?","data":null}

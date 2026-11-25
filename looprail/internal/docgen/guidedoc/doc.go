@@ -13,9 +13,9 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -104,7 +104,7 @@ func (g generated) files() map[string][]byte {
 
 func build() (generated, error) {
 	var g generated
-	proto, err := std.Protocol()
+	proto, err := events.Protocol()
 	if err != nil {
 		return g, err
 	}
@@ -187,7 +187,7 @@ var wholeFiles = []struct{ path, id, title string }{
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "from-an-agent"},
+		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},
 	}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
@@ -196,15 +196,15 @@ var usageGroups = []lrinfo.Nav{
 	{Label: "The operator", Sub: []lrinfo.Nav{
 		{ID: "what-the-operator-is"}, {ID: "turning-it-on"}, {ID: "what-it-does-on-each-event"}, {ID: "the-runs-title"},
 		{ID: "a-failure-from-question-to-fix-to-retry"}, {ID: "notes-and-stuck-checks"}, {ID: "asking-it-a-question"},
-		{ID: "self-reflect"}, {ID: "where-each-run-mode-shows-it"}, {ID: "its-budget-and-its-slot"},
+		{ID: "self-reflect"}, {ID: "where-each-run-mode-shows-it"}, {ID: "its-budget-and-its-slot"}, {ID: "its-sessions"},
 		{ID: "what-it-can-read-and-write"}, {ID: "measuring-time-to-resolution"},
 	}},
 	{Label: "The run folder", Sub: []lrinfo.Nav{
-		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
+		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-runner"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
-		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "list"},
+		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "the-nix-dev-shell"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "list"},
 		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }
@@ -244,7 +244,7 @@ func specGroup(id string) int {
 // does not have.
 var usageLeftOut = map[string]bool{"getting-started": true, "docs": true, "working-on-this-repo": true}
 
-func pageBytes(proto []std.Message, tools []mcpserver.Tool, g generated) ([]byte, error) {
+func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]byte, error) {
 	pictures, err := readPictures()
 	if err != nil {
 		return nil, err
@@ -560,7 +560,7 @@ func stateRows(states []mcpserver.State) string {
 	return b.String()
 }
 
-func messageCards(msgs []std.Message, dir string) string {
+func messageCards(msgs []events.Message, dir string) string {
 	kind, flow := "Event", "Looprail writes it to stdout"
 	if dir == "reply" {
 		kind, flow = "Reply", "you write it to stdin"
@@ -630,7 +630,7 @@ func filled(path string, parts ...string) ([]byte, error) {
 	return []byte(s), nil
 }
 
-func eventsTable(msgs []std.Message, dir string) string {
+func eventsTable(msgs []events.Message, dir string) string {
 	var b strings.Builder
 	b.WriteString("| Name | When |\n| --- | --- |\n")
 	for _, m := range msgs {

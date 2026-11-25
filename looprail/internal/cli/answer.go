@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
@@ -26,6 +29,11 @@ const answerTimeout = 30 * time.Second
 const answerPoll = 50 * time.Millisecond
 
 const answerUsage = "looprail: usage: looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text"
+
+// answerRequest answers the open question ID with an action, text or both.
+type answerRequest struct {
+	ID, Action, Text string
+}
 
 // errNotAnswered is an answer the run did not take: its message is printed
 // already, and the command exits 1.
@@ -65,7 +73,7 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	a := rundir.AnswerRequest{ID: *id, Action: action, Text: *text}
+	a := answerRequest{ID: *id, Action: action, Text: *text}
 	q, err := pickQuestion(dir, &a, stderr)
 	if errors.Is(err, errNotAnswered) {
 		return 1
@@ -75,7 +83,7 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if err := sendAnswer(ctx, dir, a); err != nil {
+	if err := sendAnswer(ctx, dir, q, a); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 1
 	}
@@ -84,11 +92,11 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 }
 
 // pickQuestion checks a against the run in dir before anything is sent: a
-// live process holds the run, the question a names is open, or, with no id,
-// only one is, and the action is one it offers. It sets a's id to the
+// runner runs it, the question a names is open, or, with no id, only one
+// is, and the action is one it offers. It sets a's id to the
 // question it answers, and an action a question with no choices cannot take
 // becomes its text. Each refusal is printed, and is errNotAnswered.
-func pickQuestion(dir string, a *rundir.AnswerRequest, stderr io.Writer) (rundir.Question, error) {
+func pickQuestion(dir string, a *answerRequest, stderr io.Writer) (rundir.Question, error) {
 	refuse := func(format string, args ...any) (rundir.Question, error) {
 		fmt.Fprintf(stderr, "looprail: "+format+"\n", args...)
 		return rundir.Question{}, errNotAnswered
@@ -99,6 +107,9 @@ func pickQuestion(dir string, a *rundir.AnswerRequest, stderr io.Writer) (rundir
 	}
 	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil {
 		return refuse("the run in %s is not running: no looprail process holds it, so nothing can take an answer", dir)
+	}
+	if !rundir.RunnerRuns(dir) {
+		return refuse("%v", rundir.StartedHere(dir, "answered"))
 	}
 	act, err := rundir.ReadActivity(dir)
 	if err != nil {
@@ -143,58 +154,113 @@ func openList(open []rundir.Question) string {
 	return strings.TrimPrefix(b.String(), "\n")
 }
 
-// sendAnswer sends a to the process running the run in dir, and waits until
-// it refused it or the run's record shows the question answered.
-func sendAnswer(ctx context.Context, dir string, a rundir.AnswerRequest) error {
-	reply, err := rundir.ControlAnswer(dir, a)
+// sendAnswer appends a, the answer to q, to the replies of the run a
+// runner runs in dir, as the answer reply to the question the events name
+// for q, and waits for the closed event or the error that names the reply,
+// then for the run's record to show the question answered.
+func sendAnswer(ctx context.Context, dir string, q rundir.Question, a answerRequest) error {
+	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
+	defer cancel()
+	notTaken := fmt.Errorf("the run has not taken the answer in %s; it may still take it", answerTimeout)
+	asked, err := stdQuestion(ctx, dir, q)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return notTaken
+	}
 	if err != nil {
 		return err
 	}
-	return awaitAnswer(ctx, dir, a.ID, reply, func(dir string) error {
-		_, err := rundir.Owner(dir)
+	id := attach.NewID()
+	reply := map[string]string{"id": id, "answer": asked}
+	if a.Action != "" {
+		reply["action"] = a.Action
+	}
+	if a.Text != "" || a.Action == "" {
+		reply["text"] = a.Text
+	}
+	line, err := json.Marshal(reply)
+	if err != nil {
 		return err
+	}
+	err = attach.Await(ctx, dir, replyMode, line, func(l events.Line) (bool, error) {
+		switch e := l.Value.(type) {
+		case *events.Closed:
+			return e.Reply == id, nil
+		case *events.Error:
+			if e.Reply != id {
+				return false, nil
+			}
+			if e.Error == events.NotWaiting {
+				return true, fmt.Errorf("the run refused the answer: question %s is not open", q.ID)
+			}
+			return true, fmt.Errorf("the run refused the answer: %s", e.Message)
+		}
+		return false, nil
 	})
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return notTaken
+	case errors.Is(err, attach.ErrGone):
+	case err != nil:
+		if _, gone := rundir.Owner(dir); gone != nil {
+			return fmt.Errorf("the run in %s ended before it recorded the answer", dir)
+		}
+		return err
+	}
+	return awaitRecorded(ctx, dir, q.ID)
 }
 
-// awaitAnswer waits until the reply file reply says the run refused the
-// answer to question id, or the run's record shows it answered. gone is
-// what says the run in dir ended: an error once no process holds it.
-func awaitAnswer(ctx context.Context, dir, id, reply string, gone func(dir string) error) error {
-	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
-	defer cancel()
+// replyMode is the mode the replies of looprail answer name.
+const replyMode = "cli"
+
+// stdQuestion is the id the events of the run in dir give q, the open
+// question of the run's record: the latest waiting question of q's step and
+// item. The record holds a question just before the events do, so it waits
+// for it until ctx ends.
+func stdQuestion(ctx context.Context, dir string, q rundir.Question) (string, error) {
 	tick := time.NewTicker(answerPoll)
 	defer tick.Stop()
-	took := false
-	// recorded reads the reply and, once the run took the answer, whether
-	// the question is still open.
-	recorded := func() (bool, error) {
-		if !took {
-			out, ok, err := rundir.AnswerReply(dir, reply)
-			switch {
-			case err != nil:
-				return false, err
-			case ok && out.Error != "":
-				return false, fmt.Errorf("the run refused the answer: %s", out.Error)
-			case ok:
-				took = true
-			}
-		}
-		if !took {
-			return false, nil
-		}
-		act, err := rundir.ReadActivity(dir)
+	for {
+		waiting, err := attach.Waiting(ctx, dir)
 		if err != nil {
-			return false, err
+			return "", err
 		}
-		return !slices.ContainsFunc(act.Open, func(q rundir.Question) bool { return q.ID == id }), nil
+		slices.Reverse(waiting)
+		i := slices.IndexFunc(waiting, func(w events.Question) bool {
+			return w.Step == q.Step && (w.Item == nil) == (q.Item == nil) && (w.Item == nil || *w.Item == *q.Item)
+		})
+		if i >= 0 {
+			return waiting[i].ID, nil
+		}
+		if act, err := rundir.ReadActivity(dir); err != nil {
+			return "", err
+		} else if !slices.ContainsFunc(act.Open, func(o rundir.Question) bool { return o.ID == q.ID }) {
+			return "", fmt.Errorf("the run refused the answer: question %s is not open", q.ID)
+		}
+		if !rundir.Running(dir) {
+			return "", fmt.Errorf("the run in %s ended before it recorded the answer", dir)
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+// awaitRecorded waits until the record of the run in dir no longer holds
+// the question id open, once the run took its answer.
+func awaitRecorded(ctx context.Context, dir, id string) error {
+	tick := time.NewTicker(answerPoll)
+	defer tick.Stop()
+	recorded := func() (bool, error) {
+		act, err := rundir.ReadActivity(dir)
+		return err == nil && !slices.ContainsFunc(act.Open, func(q rundir.Question) bool { return q.ID == id }), err
 	}
 	for {
 		if done, err := recorded(); err != nil || done {
 			return err
 		}
-		if err := gone(dir); err != nil {
-			// The run may have recorded the answer and ended since the
-			// read above: read once more before calling it lost.
+		if !rundir.Running(dir) {
 			if done, err := recorded(); err != nil || done {
 				return err
 			}
@@ -202,17 +268,14 @@ func awaitAnswer(ctx context.Context, dir, id, reply string, gone func(dir strin
 		}
 		select {
 		case <-ctx.Done():
-			if took {
-				return fmt.Errorf("the run took the answer but has not recorded it in %s", answerTimeout)
-			}
-			return fmt.Errorf("the run has not taken the answer in %s; it may still take it", answerTimeout)
+			return fmt.Errorf("the run took the answer but has not recorded it in %s", answerTimeout)
 		case <-tick.C:
 		}
 	}
 }
 
 // answerText is how the command's last line names the answer.
-func answerText(a rundir.AnswerRequest) string {
+func answerText(a answerRequest) string {
 	switch {
 	case a.Action == "":
 		return fmt.Sprintf("the text %q", a.Text)

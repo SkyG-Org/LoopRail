@@ -1,8 +1,6 @@
 package supervisor
 
 import (
-	"os"
-	"os/exec"
 	"slices"
 	"testing"
 
@@ -11,7 +9,7 @@ import (
 
 func TestARevisedQuestionReplacesItsRequest(t *testing.T) {
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
-	r.proc = &proc{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}}
+	r.proc = &proc{pid: 1}
 	feed(t, r,
 		`{"event":"question","id":"q1","step":"test","ask":"Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}`,
 		`{"event":"question","id":"q2","step":"other","ask":"?"}`,

@@ -1,11 +1,29 @@
 // live.js is the core of the live page: it follows the run's events from
 // events, beside the page, holds the run's state, paints the run bar, the
-// run's title and the run folder, and posts answers to answer and a person's pause, resume
-// or kill to control. It posts a question to the run's operator to ask
-// and a Self-reflect to reflect, and reads the operator's whole note on a
-// step from note. It paints no node, row, request or card: the other live scripts do, through window.looprailLive,
-// which is defined as this file is read, so they can register at once.
+// run's title and the run folder, and posts what a person does to reply:
+// each answer, input and continue, a pause, resume or kill, and a question,
+// a Self-reflect or a stop to the run's operator. It reads what the events
+// point to from content: a page of the run's records, the operator's whole
+// note on a step, a turn's transcript, a shell step's output and a brief.
+// It draws the looprail from the run's design event through the drawers
+// registered with onDesign, then starts the page's other scripts, so no
+// script waits on the looprail file. It paints no node, row, request or
+// card: the other live scripts do, through window.looprailLive, which is
+// defined as this file is read, so they can register at once.
 //
+//   design()              The run's design event, as the runner sent it,
+//                         null until it came: looprail, description, path,
+//                         steps (step, kind, description, needs, on_fail,
+//                         for_each, brief, agents, runs: { looprail,
+//                         description, path }), agents (name, lifetime,
+//                         llm: [{ provider, model, command }], files) and
+//                         limits.
+//   kinds()               The home's kind limits, by kind.
+//   onDesign(fn)          Registers fn(design), called once, when the
+//                         design came, before the page's scripts start. A
+//                         promise fn returns holds them back until it
+//                         settles. A run that ended with no design starts
+//                         them with nothing drawn.
 //   run()                 The run view: state, loop, title (the run's title
 //                         its operator set), dir, checkpoint, exit,
 //                         verdict, resume, changes, inputs, pause (pausing
@@ -32,15 +50,18 @@
 //                         changed, and all true after a snapshot or a run or
 //                         limits change. A request with no path changes no
 //                         path, so a painter of requests reads requests().
-//   answer(id, body)      Posts body with the id to answer as JSON, and
-//                         resolves to { status, body }. It never throws.
-//   control(action)       Posts { action } to control, as pause, resume or
-//                         kill, and resolves to { status, body }. It never
+//   answer(id, body)      Posts body with the id to reply as an answer, as
+//                         JSON, and resolves to { status, body }. It never
 //                         throws.
-//   ask(question, signal) Posts { question } to ask, and resolves to
-//                         { status, body }, body.answer the operator's.
-//   reflect(signal)       Posts to reflect, and resolves to { status, body },
-//                         body.reflection the operator's. With signal, an
+//   control(action)       Posts { action } to reply as a control, as pause,
+//                         resume or kill, and resolves to { status, body }.
+//                         It never throws.
+//   ask(question, signal) Posts { question } to reply as the operator's ask,
+//                         and resolves to { status, body }, body.answer the
+//                         operator's.
+//   reflect(signal)       Posts the operator's reflect to reply, and
+//                         resolves to { status, body }, body.reflection the
+//                         operator's. With signal, an
 //                         AbortSignal, aborting either cancels its turn on
 //                         the server and resolves to status 0 with
 //                         body.aborted set.
@@ -68,12 +89,15 @@
 //                         did not hand on before, by their id. A record
 //                         repaints nothing: a listener paints what it needs.
 //   work()                What the run's operator does now, null while the
-//                         page heard of no operator: current, its turn
-//                         with the lines it has so far, and queue, the
-//                         turns waiting behind it. A turn has id, n, kind
-//                         (note, stuck_check, investigation, answer or
-//                         reflection), step, item, ask, queued and
-//                         started; a line n, kind and text.
+//                         page heard of no operator: running, every turn
+//                         it takes at once, oldest first, each with the
+//                         lines it has so far; current, the oldest of
+//                         them or null; and queue, the turns waiting
+//                         behind them. A turn has id, n, kind (note,
+//                         stuck_check, investigation, answer or
+//                         reflection), step, item, steps (the steps of a
+//                         note turn that writes a note on several), ask,
+//                         queued and started; a line n, kind and text.
 //   turns()               The operator's turns that ended, oldest first,
 //                         with ended, outcome (done, stopped, cancelled,
 //                         ran_out or failed), verdict, result and error.
@@ -83,12 +107,21 @@
 //   keepTurn(t)           Keeps the turn t that ended as turns() does, for
 //                         a turn an ask or a reflect answered with once
 //                         the run's events ended.
-//   stop(id)              Posts { id } to stop, to end or drop the
-//                         operator's turn id, and resolves to
-//                         { status, body }.
+//   stop(id)              Posts { id } to reply as the operator's stop, to
+//                         end or drop the operator's turn id, and resolves
+//                         to { status, body }.
 //   transcript(n)         Gets the transcript of the operator's turn n,
 //                         and resolves to { status, body }, with
 //                         body.transcript. Neither throws.
+//   output(step, item)    Gets the whole output.log of a shell step, or of
+//                         its item, and resolves to { status, body }, with
+//                         body.output. It never throws.
+//   brief(path)           Gets the brief the design names at path, and
+//                         resolves to { status, body }, with body.brief.
+//                         It never throws.
+//   content(of, params)   Gets the content of a kind from content, with
+//                         params, and resolves to { status, body }. It
+//                         never throws.
 //   since()               When the page began to hold every record the run
 //                         writes: 0 when it saw the run from its start, as
 //                         when the first snapshot held fewer records than
@@ -111,6 +144,9 @@
   // OPLINES is how many lines of the operator's current turn the page
   // keeps, as the server does.
   var work = null, turns = [], opPainters = [], opDirty = false, OPLINES = 200;
+  // drawn is the design the page drew, started whether the page's scripts
+  // started.
+  var drawn = null, kinds = {}, drawers = [], started = false;
 
   var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
@@ -176,7 +212,7 @@
 
   function flush() {
     queued = false;
-    if (!bar) return;
+    if (!bar || !started) return;
     var paths = new Set(dirty), full = all;
     dirty.clear();
     all = false;
@@ -244,20 +280,24 @@
     queue();
   }
 
-  // working takes the operator's work: the current turn keeps the lines it
-  // has while it stays the same turn.
+  // working takes the operator's work: each running turn keeps the lines it
+  // has while it stays the same turn. An older runner names only current.
   function working(w) {
     w = w || {};
-    var had = work && work.current, cur = w.current || null;
-    if (cur && !cur.lines) cur.lines = had && had.id === cur.id ? had.lines : [];
-    work = { current: cur, queue: w.queue || [] };
+    var had = new Map();
+    if (work) work.running.forEach(function (t) { had.set(t.id, t); });
+    var running = (w.running && w.running.length ? w.running : w.current ? [w.current] : []).map(function (t) {
+      if (!t.lines) t.lines = had.has(t.id) ? had.get(t.id).lines : [];
+      return t;
+    });
+    work = { current: running[0] || null, running: running, queue: w.queue || [] };
     opTouch();
   }
 
-  // opLine replaces line n of the current turn id, or adds it.
+  // opLine replaces line n of the running turn id, or adds it.
   function opLine(id, line) {
-    var cur = work && work.current;
-    if (!cur || cur.id !== id || !line) return;
+    var cur = work && work.running.filter(function (t) { return t.id === id; })[0];
+    if (!cur || !line) return;
     var at = -1;
     for (var i = cur.lines.length - 1; i >= 0; i--) if (cur.lines[i].n === line.n) { at = i; break; }
     if (at >= 0) cur.lines[at] = line;
@@ -273,7 +313,7 @@
     if (!t) return;
     if (t.n) turns = turns.filter(function (x) { return x.n !== t.n; });
     turns.push(t);
-    if (!work) work = { current: null, queue: [] };
+    if (!work) work = { current: null, running: [], queue: [] };
     opTouch();
   }
 
@@ -319,7 +359,28 @@
     list.forEach(record);
   }
 
+  // designed draws the run's design, once, and then starts the page's
+  // scripts.
+  function designed(d) {
+    if (drawn || !d) return;
+    drawn = d;
+    var held = drawers.map(function (fn) {
+      try { return fn(d); } catch (e) { setTimeout(function () { throw e; }); return null; }
+    });
+    Promise.all(held).catch(function () { return null; }).then(begin);
+  }
+
+  function begin() {
+    if (started) return;
+    started = true;
+    window.LooprailKit.start();
+    repaint();
+    opTouch();
+  }
+
   function snapshot(m) {
+    if (m.kinds) kinds = m.kinds;
+    designed(m.design);
     steps.forEach(function (v) { dirty.add(v.path); });
     open.forEach(function (r) { if (r.path) dirty.add(r.path); });
     steps.clear();
@@ -340,6 +401,7 @@
   function ended() {
     if (run.state !== 'done') return;
     over = true;
+    if (!drawn) begin();
     Array.from(open.keys()).forEach(closeRequest);
     document.body.classList.add('over');
     if (src) src.close();
@@ -348,6 +410,7 @@
   function receive(m) {
     switch (m.type) {
       case 'snapshot': snapshot(m); break;
+      case 'design': designed(m.design); break;
       case 'step': if (m.step) keep(m.step); break;
       case 'live': live(m.name, m.line); break;
       case 'note': noted(m.name, m.note); break;
@@ -367,9 +430,13 @@
     src.onmessage = function (e) {
       var m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
-      seen = connected = true;
-      lost = false;
-      lastEvent = Date.now();
+      // A design message comes after the snapshot, which says the page is
+      // connected; on its own it says nothing of the run.
+      if (m.type !== 'design') {
+        seen = connected = true;
+        lost = false;
+        lastEvent = Date.now();
+      }
       receive(m);
     };
     src.onerror = function () {
@@ -468,15 +535,15 @@
       });
   }
 
-  function answer(id, body) { return post('answer', Object.assign({}, body, { id: id }), 'answer'); }
+  function answer(id, body) { return post('reply', Object.assign({}, body, { reply: 'answer', id: id }), 'answer'); }
 
-  function control(action) { return post('control', { action: action }, action); }
+  function control(action) { return post('reply', { reply: 'control', action: action }, action); }
 
-  function ask(question, signal) { return post('ask', { question: question }, 'question', signal); }
+  function ask(question, signal) { return post('reply', { reply: 'operator', operator: 'ask', question: question }, 'question', signal); }
 
-  function reflect(signal) { return post('reflect', {}, 'Self-reflect', signal); }
+  function reflect(signal) { return post('reply', { reply: 'operator', operator: 'reflect' }, 'Self-reflect', signal); }
 
-  function stop(id) { return post('stop', { id: id }, 'stop'); }
+  function stop(id) { return post('reply', { reply: 'operator', operator: 'stop', id: id }, 'stop'); }
 
   // get reads url as JSON and resolves to { status, body }.
   function get(url, what) {
@@ -488,9 +555,22 @@
       .catch(function (e) { return { status: 0, body: { error: 'Could not read the ' + what + ': ' + e } }; });
   }
 
-  function note(step) { return get('note?step=' + encodeURIComponent(step), 'note'); }
+  // content reads what the events point to, of a kind, with params.
+  function content(of, params, what) {
+    var q = new URLSearchParams({ of: of });
+    Object.keys(params).forEach(function (k) {
+      if (params[k] !== undefined && params[k] !== null) q.set(k, String(params[k]));
+    });
+    return get('content?' + q.toString(), what);
+  }
 
-  function transcript(n) { return get('turn?n=' + encodeURIComponent(String(n)), 'transcript'); }
+  function note(step) { return content('note', { step: step }, 'note'); }
+
+  function transcript(n) { return content('transcript', { n: n }, 'transcript'); }
+
+  function output(step, item) { return content('output', { step: step, item: item }, 'output'); }
+
+  function brief(path) { return content('brief', { path: path }, 'brief'); }
 
   function answerAt(path, item) {
     return !document.dispatchEvent(new CustomEvent('looprail-answer', { cancelable: true, detail: { path: path, item: item } }));
@@ -524,6 +604,12 @@
     onOperator: function (fn) { opPainters.push(fn); if (seen) opTouch(); },
     stop: stop,
     transcript: transcript,
+    output: output,
+    brief: brief,
+    content: content,
+    design: function () { return drawn; },
+    kinds: function () { return kinds; },
+    onDesign: function (fn) { drawers.push(fn); },
     since: function () { return begun || 0; }
   };
 

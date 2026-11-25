@@ -44,7 +44,7 @@ func newOpRun(t *testing.T) *opRun {
 
 // play writes what the fake does with each turn.
 func (r *opRun) play(plays ...acptest.Play) {
-	acptest.WritePlays(r.t, r.plays, acptest.Plays{TurnFile: filepath.Join(r.dir, operator.Dir, "turns", "current.json"), Plays: plays})
+	acptest.WritePlays(r.t, r.plays, acptest.Plays{TurnFile: filepath.Join(r.dir, operator.Dir, "turns", "current-{mcp:"+operator.SessionEnv+"}.json"), Plays: plays})
 }
 
 // journal is a tool call that journals e, as the operator's tools do.
@@ -131,8 +131,6 @@ func TestTheOperatorNotesTheRunAndEachStep(t *testing.T) {
 	r := newOpRun(t)
 	r.play(
 		acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{r.note("", "The run started.")}},
-		acptest.Play{When: "## Step ended: a", Calls: []acptest.PlayCall{r.note("a", "a passed.")}},
-		acptest.Play{When: "## Step ended: b", Calls: []acptest.PlayCall{r.note("b", "b passed.")}},
 		acptest.Play{When: "## Run ended", Calls: []acptest.PlayCall{r.note("", "The run passed.")}},
 	)
 	f := r.file(`
@@ -163,12 +161,20 @@ run = ["true"]
 	for _, n := range events(recs, engine.OperatorNote) {
 		notes = append(notes, n.Step+": "+n.Text)
 	}
-	if want := []string{": The run started.", "a: a passed.", "b: b passed.", ": The run passed."}; !slices.Equal(notes, want) {
+	slices.Sort(notes)
+	if want := []string{": The run passed.", ": The run started.", "a: a passed on its first loop in 0s, with no retry and no error.", "b: b passed on its first loop in 0s, with no retry and no error."}; !slices.Equal(notes, want) {
 		t.Errorf("notes %q, want %q", notes, want)
 	}
 	st, err := rundir.Read(r.dir)
-	if err != nil || st.Operator == nil || st.Operator.State != rundir.OperatorStopped || st.Operator.Note != "The run passed." || st.Operator.Notes["a"] != "a passed." {
+	if err != nil || st.Operator == nil || st.Operator.State != rundir.OperatorStopped || st.Operator.Note != "The run passed." || !strings.HasPrefix(st.Operator.Notes["a"], "a passed on its first loop") {
 		t.Errorf("state %+v %v", st.Operator, err)
+	}
+	// Steps that passed cleanly get their notes with no turn.
+	prompts, _ := filepath.Glob(filepath.Join(r.dir, operator.Dir, "turns", "*", "prompt.md"))
+	for _, p := range prompts {
+		if b, _ := os.ReadFile(p); strings.Contains(string(b), "## Step ended") {
+			t.Errorf("%s is a note turn on a clean step", p)
+		}
 	}
 	for _, name := range []string{"prompt.md", "transcript.md", "journal.jsonl"} {
 		if _, err := os.Stat(filepath.Join(r.dir, operator.Dir, "turns", "1", name)); err != nil {
@@ -254,10 +260,9 @@ run = ["true"]
 `)
 	step := investigating{op: make(chan *oprun.Operator, 1), results: make(chan investigated, 1)}
 	front := newOperatorFront()
-	answers := &Answers{}
 	done := make(chan error, 1)
 	go func() {
-		_, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard, Answers: answers,
+		_, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard,
 			runners: map[string]engine.Runner{spec.KindShell: step}, operator: seatOperator(oprun.Config{}, step.op)})
 		done <- err
 	}()
@@ -288,9 +293,7 @@ run = ["true"]
 	if got.reflectLive == nil {
 		t.Error("a live run was reflected on")
 	}
-	if err := answers.Put(open.ID, engine.Answer{Action: engine.ActionSkip}); err != nil {
-		t.Fatal(err)
-	}
+	front.answers <- engine.Answer{Action: engine.ActionSkip}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +405,7 @@ run = ["true"]
 			}
 			front.mu.Lock()
 			defer front.mu.Unlock()
-			if u := front.most[oprun.LimitKey]; u.InUse != 1 || u.Max != 1 {
+			if u := front.most[oprun.LimitKey]; u.InUse < 1 || u.Max != oprun.Workers {
 				t.Errorf("the operator's slots %+v", u)
 			}
 		})
@@ -791,14 +794,15 @@ func (w *watcher) OperatorTurn(r operator.TurnRecord) {
 	w.turns = append(w.turns, r)
 }
 
-// current is the turn the operator takes now, as the watcher last heard.
+// current is the oldest turn the operator takes now, as the watcher last
+// heard.
 func (w *watcher) current() *operator.TurnRecord {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.works) == 0 {
+	if len(w.works) == 0 || len(w.works[len(w.works)-1].Running) == 0 {
 		return nil
 	}
-	return w.works[len(w.works)-1].Current
+	return &w.works[len(w.works)-1].Running[0]
 }
 
 func (w *watcher) turn(kind operator.TurnKind, ask string) *operator.TurnRecord {
@@ -845,13 +849,13 @@ url = "https://example.com/notes"
 headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
 `)
 	w := &watcher{}
-	got := make(chan operator.Handle, 1)
+	front := newOperatorFront()
 	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
-	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{newOperatorFront(), w}, Output: io.Discard,
-		runners: map[string]engine.Runner{spec.KindAPI: ok}, HoldOperator: func(h operator.Handle) { got <- h }}); err != nil {
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{front, w}, Output: io.Discard,
+		runners: map[string]engine.Runner{spec.KindAPI: ok}}); err != nil {
 		t.Fatal(err)
 	}
-	op := (<-got).(*oprun.Operator)
+	op := front.handle.(*oprun.Operator)
 	if w.turn(operator.TurnNote, "") == nil {
 		t.Fatal("the front end heard none of the operator's turns while the run went")
 	}
@@ -920,14 +924,14 @@ description = "Posts."
 run = ["true"]
 `)
 	w := &watcher{}
-	got := make(chan operator.Handle, 1)
+	front := newOperatorFront()
 	slots := engine.NewSlots(map[string]int{oprun.LimitKey: 1})
 	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
-	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{newOperatorFront(), w}, Output: io.Discard,
-		Slots: slots, runners: map[string]engine.Runner{spec.KindShell: ok}, HoldOperator: func(h operator.Handle) { got <- h }}); err != nil {
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{front, w}, Output: io.Discard,
+		Slots: slots, runners: map[string]engine.Runner{spec.KindShell: ok}}); err != nil {
 		t.Fatal(err)
 	}
-	op := (<-got).(*oprun.Operator)
+	op := front.handle.(*oprun.Operator)
 	release, err := slots.Acquire(context.Background(), oprun.LimitKey)
 	if err != nil {
 		t.Fatal(err)

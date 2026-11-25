@@ -24,6 +24,7 @@ type ReadOption func(*reading)
 
 type reading struct {
 	producer string
+	session  int
 	flat     bool
 	poll     time.Duration
 	countCap int
@@ -33,6 +34,11 @@ type reading struct {
 // RunProducer or code~0.
 func OnlyProducer(name string) ReadOption {
 	return func(r *reading) { r.producer = name }
+}
+
+// OnlySession reads one session of each run folder, as 1 for logs/0001.
+func OnlySession(n int) ReadOption {
+	return func(r *reading) { r.session = n }
 }
 
 // NoNested reads the run folder alone, not the run folders of its
@@ -276,6 +282,9 @@ func folderStreams(f *runFolder, o reading) ([]stream, error) {
 	}
 	var out []stream
 	for _, s := range sessions {
+		if o.session != 0 && s != o.session {
+			continue
+		}
 		producers, err := dirs(filepath.Join(root, sessionName(s)))
 		if err != nil {
 			return nil, err

@@ -1,0 +1,4 @@
+{"v":1,"seq":15,"at":"2026-11-24T23:42:26.0491987Z","session":1,"source":"shell","kind":"call","step":"test","loop":1,"item":null,"block":"","text":"echo ok  app/login 0.2s","data":{"index":0}}
+{"v":1,"seq":21,"at":"2026-11-24T23:42:26.054538948Z","session":1,"source":"shell","kind":"result","step":"test","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":22,"at":"2026-11-24T23:42:26.06089767Z","session":1,"source":"shell","kind":"call","step":"test","loop":1,"item":null,"block":"","text":"echo ok  app/cart 0.4s","data":{"index":1}}
+{"v":1,"seq":26,"at":"2026-11-24T23:42:26.068565812Z","session":1,"source":"shell","kind":"result","step":"test","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":1,"exit":0}}
