@@ -334,6 +334,19 @@ func TestTheOperatorStateFollowsItsTurnsAndVerdict(t *testing.T) {
 	if s, _, _ := operatorState(run, q); s != opWorking {
 		t.Errorf("a started turn is %s", s)
 	}
+	// Among several running turns, the investigation of q is found, and a
+	// queued one waits behind the running turn of its kind.
+	note := events.Turn{ID: "t8", Kind: "note", Step: "a", Started: &started}
+	inv := events.Turn{ID: "t1", Kind: "investigation", Step: "lint", Started: &started}
+	run.Apply(&events.OperatorWork{Current: &note, Running: []events.Turn{note, inv}})
+	if s, t1, _ := operatorState(run, q); s != opWorking || t1.ID != "t1" {
+		t.Errorf("the second running turn is %s", s)
+	}
+	other := events.Turn{ID: "t7", Kind: "investigation", Step: "build", Started: &started}
+	run.Apply(&events.OperatorWork{Current: &note, Running: []events.Turn{note, other}, Queue: []events.Turn{{ID: "t1", Kind: "investigation", Step: "lint"}}})
+	if s, _, ahead := operatorState(run, q); s != opQueued || ahead == nil || ahead.ID != "t7" {
+		t.Errorf("a queued investigation is %s behind %+v", s, ahead)
+	}
 	for verdict, want := range map[string]string{"answer": opAnswer, "give_up": opGaveUp, "stopped": opStopped} {
 		q.Failure = &events.Failure{Error: "x", Operator: &events.OperatorResponse{Verdict: verdict}}
 		if s, _, _ := operatorState(run, q); s != want {

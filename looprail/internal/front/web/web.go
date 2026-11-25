@@ -34,7 +34,7 @@ const (
 	// person to ask the operator for a Self-reflect.
 	reflectWait = 2 * time.Minute
 	// tailEvery is how often the server reads the run's logs and the
-	// operator's current turn, which no event carries.
+	// operator's running turns, which no event carries.
 	tailEvery = 250 * time.Millisecond
 	// outcomeWait bounds how long a post waits for the outcome of the reply
 	// it appended when the run sends no event that names it.
