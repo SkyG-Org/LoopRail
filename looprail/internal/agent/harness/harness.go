@@ -106,8 +106,27 @@ type MCPServer struct {
 	Env     map[string]string `json:"env,omitempty"`
 }
 
+// harnessEnv is the environment Start gives the harness: spec.Env, or the
+// process's own when it is nil, with what claudeEnv adds, and for codex-acp
+// the MCP servers, as codexEnv says.
+func harnessEnv(spec Spec) ([]string, error) {
+	env := claudeEnv(spec.Command, spec.Env)
+	if !isCodex(spec.Command) || len(spec.MCPServers) == 0 {
+		return env, nil
+	}
+	if env == nil {
+		env = os.Environ()
+	}
+	return codexEnv(env, spec.MCPServers)
+}
+
+// mcpServers are the MCP servers session/new gives the harness: none for
+// codex-acp, which gets them in its environment, as codexEnv says.
 func (s *Session) mcpServers() []acp.McpServer {
 	out := []acp.McpServer{}
+	if isCodex(s.spec.Command) {
+		return out
+	}
 	for _, m := range s.spec.MCPServers {
 		env := []acp.EnvVariable{}
 		for _, k := range slices.Sorted(maps.Keys(m.Env)) {
@@ -228,8 +247,12 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		return nil, err
 	}
 	stderr := &lockedWriter{w: cmp.Or[io.Writer](spec.Stderr, io.Discard)}
+	env, err := harnessEnv(spec)
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
-	cmd.Dir, cmd.Env, cmd.Stderr = cwd, spec.Env, stderr
+	cmd.Dir, cmd.Env, cmd.Stderr = cwd, env, stderr
 	cmd.WaitDelay = killWait
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

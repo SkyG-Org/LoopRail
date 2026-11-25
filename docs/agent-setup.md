@@ -218,3 +218,19 @@ brief = "brief.md"
 - **Limits.**
   - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](spec/limits.md).
   - An HTTP backend has the limits of ollama: no tools, no `config`, and a reply that ends with the step's JSON.
+
+## A tool call that waits for a person
+
+A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail times nothing inside a turn, so any cap on the call is the harness's own. The `*BlockingTool` [contract tests](checks.md#harness-contract-tests) prove how long each harness lets the call run.
+
+| Harness | Its cap on one MCP tool call | What looprail configures | 65-minute run |
+| ------- | ---------------------------- | ------------------------ | ------------- |
+| claude-agent-acp 0.100.0, Claude Code 2.1.322 | 30 minutes in which a stdio server sends no response and no progress notification, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`. 1e8 ms, almost 28 hours, on the whole call, `MCP_TOOL_TIMEOUT` | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`, which turns the idle cap off, unless the step's environment sets it | Passed. Without the setting, the call failed at 30 minutes |
+| codex-acp 2.8.0, Codex 0.171.0 | 300 seconds on the whole call, Codex's default `tool_timeout_sec`, which a progress notification does not extend. It is set per server only, and codex-acp gives Codex a server from `session/new` without it | Each MCP server of the session goes to Codex in `CODEX_CONFIG`, added to what the step sets, with a `tool_timeout_sec` of a week. `session/new` gets none | Passed. Without the setting, the call failed at 5 minutes |
+| grok 1.0.77 | 6000 seconds, 100 minutes, on the whole call: the default of `tool_timeout_sec` in grok's own docs, not measured. `MCP_TOOL_TIMEOUT` does not change it, and the `GROK_CONFIG` overlay cannot set `mcp_servers` | Nothing | Passed |
+
+What the tool server of `ask_human` must build in:
+
+- With claude-agent-acp and codex-acp, nothing: the call may block until the person answers, within almost 28 hours and a week.
+- With grok, answer the call with `pending` before 6000 seconds pass, and send the person's answer as a follow-up prompt in the same session. A wait that long was not run here.
+- Whether a progress notification extends grok's cap is not known. grok sends a progress token, but its cap could not be lowered to test it.
