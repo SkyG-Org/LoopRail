@@ -42,19 +42,82 @@ func TestIsGitRepo(t *testing.T) {
 	}
 }
 
-func TestTheNewestFailureIsTakenFirst(t *testing.T) {
-	o := &Operator{queue: []*job{
-		{kind: operator.TurnNote, step: "a"},
-		{kind: operator.TurnInvestigation, step: "b"},
-		{kind: operator.TurnNote, step: "c"},
-		{kind: operator.TurnInvestigation, step: "d"},
-	}}
-	var order []string
-	for j := o.pop(); j != nil; j = o.pop() {
-		order = append(order, j.step)
+// TestEachLaneTakesItsJobsInItsOrder queues jobs of every kind and finds
+// a person's questions taken oldest first, the newest investigation first,
+// and in the notes lane the run's start alone while it holds, then a stuck
+// check, then the oldest, with the steps that ended taken together, at
+// most batchSteps a turn.
+func TestEachLaneTakesItsJobsInItsOrder(t *testing.T) {
+	o := blank(Config{})
+	o.lanes[laneNotes].hold = true
+	at := time.Now()
+	step := func(name string) *job {
+		at = at.Add(time.Second)
+		return &job{kind: operator.TurnNote, step: name, ended: &engine.Event{Step: name}, queued: at}
 	}
-	if got := strings.Join(order, ""); got != "dbac" {
-		t.Errorf("taken in order %s", got)
+	o.lanes[laneQuestions].queue = []*job{{kind: operator.TurnAnswer, ask: "a"}, {kind: operator.TurnAnswer, ask: "b"}}
+	o.lanes[laneInvestigations].queue = []*job{{kind: operator.TurnInvestigation, step: "b"}, {kind: operator.TurnInvestigation, step: "d"}}
+	notes := []*job{step("s1"), {kind: operator.TurnNote, first: true}}
+	for i := 2; i <= 12; i++ {
+		notes = append(notes, step("s"+strconv.Itoa(i)))
+	}
+	notes = append(notes, &job{kind: operator.TurnStuckCheck, step: "slow"})
+	o.lanes[laneNotes].queue = notes
+	var order []string
+	take := func(id laneID) *job {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		j := o.pop(id)
+		if j != nil {
+			order = append(order, j.ask+j.step+strings.Join(j.steps(), ","))
+		}
+		return j
+	}
+	for take(laneQuestions) != nil {
+	}
+	for take(laneInvestigations) != nil {
+	}
+	first := take(laneNotes)
+	if first == nil || !first.first || take(laneNotes) != nil {
+		t.Fatalf("the notes lane holds for its first job: %q", order)
+	}
+	o.mu.Lock()
+	o.unrun(first)
+	o.mu.Unlock()
+	for take(laneNotes) != nil {
+	}
+	want := []string{"a", "b", "d", "b", "", "slow", "s1s1,s2,s3,s4,s5,s6,s7,s8,s9,s10", "s11s11,s12"}
+	if !slices.Equal(order, want) {
+		t.Errorf("taken in order %q, want %q", order, want)
+	}
+}
+
+// TestACleanStepGetsAPlainNote ends a step that passed on its first loop
+// with no retry and no error, and others, and finds only the others wait
+// for a note turn.
+func TestACleanStepGetsAPlainNote(t *testing.T) {
+	o := blank(Config{})
+	now := time.Now()
+	later := now.Add(3 * time.Second)
+	for _, ev := range []engine.Event{
+		{Step: "clean", Status: engine.Passed, Loops: 1},
+		{Step: "again", Status: engine.Passed, Loops: 2},
+		{Step: "retried", Status: engine.Passed, Loops: 1, Retry: 1},
+		{Step: "failed", Status: engine.Failed, Loops: 1, Error: "exit 1"},
+		{Step: "limited", Status: engine.Failed, Loops: 1, Outcome: engine.Limited, Error: "rate limited"},
+	} {
+		ev.Started, ev.Finished = &now, &later
+		o.Changed(ev, nil)
+	}
+	if len(o.plain) != 1 || o.plain[0].Step != "clean" || o.plain[0].Text != "clean passed on its first loop in 3s, with no retry and no error." {
+		t.Errorf("plain notes %+v", o.plain)
+	}
+	var queued []string
+	for _, j := range o.lanes[laneNotes].queue {
+		queued = append(queued, j.step+":"+strconv.FormatBool(j.ended != nil))
+	}
+	if want := []string{"again:true", "retried:true", "failed:true", "limited:false"}; !slices.Equal(queued, want) {
+		t.Errorf("queued %q, want %q", queued, want)
 	}
 }
 
@@ -95,13 +158,13 @@ func TestALimitedStepsPromptGivesTheResetTime(t *testing.T) {
 // about the failure of a person's retry of the same loop, and counts the
 // investigations queued.
 func TestARetrysFailureIsInvestigatedAgain(t *testing.T) {
-	o := &Operator{loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+	o := blank(Config{})
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
 	q := engine.Question{Step: "ci", Failure: &engine.Failure{Error: "exit 1"}}
 	queued := func() int {
 		n := 0
-		for _, j := range o.queue {
+		for _, j := range o.lanes[laneInvestigations].queue {
 			if j.kind == operator.TurnInvestigation {
 				n++
 			}
@@ -159,8 +222,7 @@ func TestAStoppedInvestigationLeavesTheFailureAlone(t *testing.T) {
 	w := &watched{}
 	var mu sync.Mutex
 	var events []engine.OperatorEvent
-	o := &Operator{cfg: Config{Watch: w, Emit: func(ev engine.OperatorEvent) { mu.Lock(); events = append(events, ev); mu.Unlock() }},
-		wake: make(chan struct{}, 1), loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+	o := blank(Config{Watch: w, Emit: func(ev engine.OperatorEvent) { mu.Lock(); events = append(events, ev); mu.Unlock() }})
 	o.Changed(engine.Event{Step: "ci", Status: engine.Failed, Loops: 1, Started: &time.Time{}}, nil)
 	got := make(chan *engine.OperatorResponse, 1)
 	go func() {

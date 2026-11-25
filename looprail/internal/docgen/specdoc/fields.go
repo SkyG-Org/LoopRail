@@ -127,11 +127,11 @@ var fields = map[string]field{
 	},
 	"metadata.name": {
 		Required: true,
-		Desc:     "The looprail's name. A looprail read from stdin names its run folder with it.",
+		Desc:     "The looprail's name.",
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
 	},
-	"metadata.description": {Desc: "One sentence on what the looprail does. `looprail list` shows it."},
+	"metadata.description": {Desc: "One sentence on what the looprail does."},
 	"inputs":               {Desc: "The inputs the looprail takes."},
 	"step": {
 		Required: true, Key: "name", Def: "step", Single: true,
@@ -172,7 +172,7 @@ var fields = map[string]field{
 	"operator.enabled": {Desc: "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out."},
 	"operator.agent": {
 		Required: true, Def: "agent",
-		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn. `--set '" + spec.OperatorSet + "' model=<model>,command=<command>` changes an inline one for a run.",
+		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn.",
 	},
 	"operator.brief": {
 		Desc: "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
@@ -192,7 +192,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minimum": 1},
 	},
 
-	"config.enable_nix": {Desc: "Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
+	"config.enable_nix": {Desc: "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
 
 	"inputs.static": {
 		Key: "name", Def: "input",
@@ -215,7 +215,7 @@ var fields = map[string]field{
 	},
 	"limit.max_parallel": {
 		Required: true,
-		Desc:     "How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api.",
+		Desc:     "How many such steps, or for_each items, of this run run at once. Every step may also count against a limit of its kind that runs share, set outside the file.",
 		Schema:   map[string]any{"minimum": 1},
 	},
 
@@ -228,7 +228,7 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the step does. `looprail list` and `looprail doctor --json` show it.",
+		Desc:     "One sentence on what the step does.",
 	},
 	"step.needs": {
 		Desc: "The steps that must settle before this one starts. A step may reference only the steps it needs, directly or through others. Each name must exist, appear once, not be the step itself, and the needs may not form a cycle.",
@@ -266,7 +266,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 	},
 	"step.timeout": {
-		Desc:   "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands' process group gets SIGTERM, then SIGKILL 5 seconds later if any of it is still running. See [Timeouts and retries](#timeouts-and-retries).",
+		Desc:   "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands are asked to exit, then killed after a short grace period. See [Timeouts and retries](#timeouts-and-retries).",
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
@@ -297,7 +297,7 @@ var fields = map[string]field{
 		Desc: "The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate.",
 	},
 	"step.idle_limit": {
-		Desc:   "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does. `--set <step> idle_limit=10m` changes it for a run.",
+		Desc:   "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does.",
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,
 		Rules: []string{"A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."},
 	},
@@ -369,7 +369,7 @@ var fields = map[string]field{
 		Elem:   map[string]any{"minLength": 1},
 	},
 	"agent.model": {
-		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`.",
+		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`.",
 	},
 	"agent.lifetime": {Desc: "A step's agent has no lifetime: it belongs to the named agent.", Not: "lifetime belongs on [agents.<name>], not on a step's agent"},
 
@@ -380,7 +380,7 @@ var fields = map[string]field{
 	},
 	"named-agent.llm": {
 		Required: true, Def: "llm",
-		Desc:   "The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. `--set @<name> llm=<index>` pins one for a run, with no switch.",
+		Desc:   "The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. A row pinned for a run never switches.",
 		Schema: map[string]any{"minItems": 1},
 	},
 	"llm.provider": {
@@ -460,7 +460,7 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it.",
+		Desc:     "One sentence on what the input means. It is shown to whoever passes the input.",
 	},
 	"output.description": {
 		Required: true,

@@ -10,7 +10,7 @@ A step fails when:
 - a command or a request runs past its `timeout`, or
 - a reference has no value.
 
-A failed command's error ends with the last 80 lines of its output (about 8 KB at most) and the path of the step run's log folder.
+A failed command's error ends with the end of its output.
 
 A shell, shell-gate or api step with `retries` first runs again by itself, as [Timeouts and retries](#timeouts-and-retries) says. Only the failure of its last attempt goes on. `on_fail` handles a failure first, then `failover`. That order lets the file's own loop, such as a coder fixing what a check found, try first, and leaves a new session or a person for what the loop could not fix.
 
@@ -20,13 +20,12 @@ A `shell`, `shell-gate` or `api` step may cap how long it takes with `timeout`, 
 
 - **An attempt** is one full run of the step: all of `run` from its first entry, or one request. A step makes up to `retries + 1` of them, and the last one's result is the step's.
 - **`timeout`** caps one attempt, from when it starts, after the step took its slot. It covers every entry of `run` together, or the whole request: connecting, sending and reading the answer.
-- **A timed-out command** is stopped by its process group, so the children it started go with it. looprail sends SIGTERM to the group, waits up to 5 seconds for the command to exit, then sends SIGKILL to what of the group is still running. The group's guard, which kills it when looprail dies, ignores the SIGTERM. The commands after it in `run` do not run. Stopping a run or a step by hand still sends SIGKILL at once.
+- **A timed-out command** is stopped together with the processes it started. It is first asked to exit and given a short grace period to clean up, then killed if it has not exited. The commands after it in `run` do not run. Stopping a run or a step by hand does not wait for it.
 - **A timeout is no exit code.** `accept_exit` cannot accept it, and a timed-out gate failed rather than rejected.
 - **A failed attempt** is one whose command exits non-zero, or outside `accept_exit` on a gate, is killed, cannot start or times out, or whose request cannot be sent, drops, times out or answers outside 2xx, a redirect included. A gate's rejection is retried, and its `accepted` is the last attempt's.
 - **Between attempts** the step waits `retry_delay`, the same each time, which is not under `timeout`. Each attempt has the whole `timeout`. The step keeps its `[limits.shell]` slot through the attempts and the pauses, and a run that stops during a pause stops at once.
-- **Each attempt starts clean**: a fresh `$LOOPRAIL_OUTPUTS` file, or a new request. Only the last attempt's outputs are read, and the checkpoint forgets the commands earlier attempts passed, so a resumed run continues the attempt it was in.
+- **Each attempt starts clean**: a fresh `$LOOPRAIL_OUTPUTS` file, or a new request. Only the last attempt's outputs are read, and a resumed run continues the attempt it was in.
 - **They are not loops.** `steps.<name>.loops` does not count them, they count toward neither `max_loops` nor `max_retries`, and the step gets its attempts afresh each time `on_fail` or a person's `retry` runs it again. A `for_each` step retries each item on its own.
-- **The log** of the step run holds every attempt's calls and results, in order. On a step with `retries`, each record's data holds the `attempt` that made it, from 1. A timed-out attempt's result says `timed out after <duration>`, and whether SIGKILL was needed.
 
 ## Going back with on_fail
 
@@ -42,7 +41,7 @@ A `shell`, `shell-gate` or `api` step may cap how long it takes with `timeout`, 
 
 ### What the person sees
 
-- The error, the end of a failed command's output and the path of the step run's log folder, which holds all of that output, or the records of a failed api or mcp call.
+- The error and the end of a failed command's output, or what a failed api or mcp call returned.
 - A `summary`, if any: see [The failure summary](#the-failure-summary).
 - The actions `retry`, `skip` and `stop`.
 - `feedback` (while retries are left) and `ask`, when a failed gate's `on_fail` target, or the gate itself, names an agent with a live session. A `for_each` step whose agent's lifetime is not `run` has a session per item, so that is the session of the first failed item that still has one.

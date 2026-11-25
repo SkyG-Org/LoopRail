@@ -6,10 +6,13 @@ interface LooprailKit {
   icon(kind: string): string;
   defs(prefix?: string): string;
   esc(s: unknown): string;
+  ready(fn: () => void): void;
+  start(): void;
 }
 
 interface Window {
   LooprailKit: LooprailKit;
+  looprailDesign: any;
   looprailDetail: any;
   looprailFailure: any;
   looprailGraph: any;
@@ -27,6 +30,12 @@ interface Window {
   looprailTrack: any;
   looprailTrail: any;
   feed: any;
+  testBriefs: any;
+  testDesign: any;
+  testOutputs: any;
+  testSnapshot: any;
+  testRecords: any;
+  testElements: any;
   searchRecords: any;
   searchCap: number;
   statusFed: any;

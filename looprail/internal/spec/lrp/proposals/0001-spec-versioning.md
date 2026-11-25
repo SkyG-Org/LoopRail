@@ -39,7 +39,7 @@ Every field and step kind records the spec version that added it, its `since`, a
 
 ### Moving a file over
 
-There is no `looprail migrate`. A file moves to a new major version by hand, following the version's migration guide. The guides are pages of the spec, as `looprail spec migrations/<version>`, and the MCP tool `get_looprail_migration` returns the guides a file needs, from its declared version to the spec of the running looprail. `validate_looprail` points to the tool when a file is of an older major version.
+There is no `looprail migrate`. A file moves to a new major version by hand, following the version's migration guide. The guides are pages of the spec.
 
 ## Examples
 

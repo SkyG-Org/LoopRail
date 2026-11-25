@@ -1,0 +1,2 @@
+{"v":1,"seq":29,"at":"2026-11-24T23:42:26.08910128Z","session":1,"source":"shell","kind":"call","step":"ship","loop":1,"item":null,"block":"","text":"echo shipped v1.2.0","data":{"index":0}}
+{"v":1,"seq":32,"at":"2026-11-24T23:42:26.093867113Z","session":1,"source":"shell","kind":"result","step":"ship","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":0,"exit":0}}

@@ -1,0 +1,242 @@
+package oprun
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+)
+
+// When a notes worker replaces its session with a new one: once it took
+// sessionTurns turns, or once its context passed 1/windowShare of the
+// model's window. A harness that reports no window is replaced by its
+// turns alone.
+const (
+	sessionTurns = 8
+	windowShare  = 2
+)
+
+// startTries is how many sessions in a row may fail to start before the
+// operator fails for the run.
+const startTries = 3
+
+// jobTries is how many sessions take a job whose turn fails on an error:
+// once more in a new one, then it is recorded as failed.
+const jobTries = 2
+
+// session is one agent session of the operator, with its own tool server
+// and its own turn marker, that takes the turns of one worker.
+type session struct {
+	o   *Operator
+	id  string
+	out *kinds.Outside
+	// stderr is the session's harness.log.
+	stderr *os.File
+	// turns counts the turns it took. briefed says its first prompt went,
+	// which holds the brief and the digest.
+	turns   int
+	briefed bool
+
+	mu sync.Mutex
+	// cur is its turn in progress, which its hooks reach.
+	cur *turnState
+	// used is the size of its context, and size its window's, as the
+	// harness last reported them.
+	used, size int
+}
+
+func (s *session) current() *turnState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur
+}
+
+func (s *session) setCurrent(t *turnState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cur = t
+}
+
+func (s *session) hear(kind, text string, chunk bool) {
+	if t := s.current(); t != nil {
+		t.tr.add(kind, text, chunk)
+	}
+}
+
+// open starts a session of the operator, read-only with its own tool
+// server, in the time of one turn.
+func (o *Operator) open(ctx context.Context) (*session, error) {
+	ctx, cancel := context.WithTimeout(ctx, o.turnLimit)
+	defer cancel()
+	if err := os.MkdirAll(o.folder.Root(), 0o755); err != nil {
+		return nil, err
+	}
+	stderr, err := os.OpenFile(filepath.Join(o.folder.Root(), "harness.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	o.mu.Lock()
+	o.sessions++
+	s := &session{o: o, id: strconv.Itoa(os.Getpid()) + "-" + strconv.Itoa(o.sessions), stderr: stderr}
+	o.mu.Unlock()
+	s.out, err = kinds.StartOutside(ctx, kinds.OutsideSpec{
+		File: o.cfg.File, Agent: o.cfg.File.Operator.Agent, Name: "operator", Cwd: o.cwd, RunDir: o.dir,
+		Servers: []harness.MCPServer{operator.ToolServer(o.cfg.Self, o.dir, kinds.SecretEnv(o.cfg.File), s.id)},
+		Thought: func(text string) { s.hear("thought", text, true) },
+		Message: func(text string) { s.hear("message", text, true) },
+		Tool:    func(text string) { s.hear("tool", text, false) },
+		OnTool: func(e harness.ToolEvent) {
+			if e.State == harness.ToolEnded || e.State == harness.ToolFailed {
+				if t := s.current(); t != nil {
+					t.read()
+				}
+			}
+		},
+		OnContext: func(used, size int) {
+			s.mu.Lock()
+			s.used, s.size = used, size
+			t := s.cur
+			s.mu.Unlock()
+			if t != nil && t.tokens > 0 && used > t.tokens {
+				t.cancel(errTurnTokens)
+			}
+		},
+		Stderr: stderr,
+	})
+	if err != nil {
+		stderr.Close()
+		return nil, fmt.Errorf("the operator's agent: %w", err)
+	}
+	return s, nil
+}
+
+// close ends the session and removes its turn marker. A nil session is
+// none.
+func (s *session) close() {
+	if s == nil {
+		return
+	}
+	s.out.Close()
+	s.stderr.Close()
+	s.o.folder.ClearCurrent(s.id)
+}
+
+// spent says why the session is to be replaced once its turn ended, empty
+// while it may take another.
+func (s *session) spent() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.turns >= sessionTurns:
+		return fmt.Sprintf("it took %d turns", s.turns)
+	case s.size > 0 && s.used*windowShare > s.size:
+		return fmt.Sprintf("its context of %d tokens passed 1/%d of its window of %d", s.used, windowShare, s.size)
+	}
+	return ""
+}
+
+// start opens a session for a worker of the live operator. A session that
+// fails to start is tried again; once startTries in a row failed, across
+// every worker, the operator fails for the run. The first session to start
+// records that the operator started.
+func (o *Operator) start() (*session, error) {
+	for {
+		s, err := o.open(o.ctx)
+		if o.ctx.Err() != nil {
+			s.close()
+			return nil, errStopped
+		}
+		o.mu.Lock()
+		if err != nil {
+			o.startFails++
+			fails := o.startFails
+			o.mu.Unlock()
+			if fails >= startTries {
+				o.fail(err)
+				return nil, err
+			}
+			continue
+		}
+		o.startFails = 0
+		first := !o.started
+		o.started = true
+		o.mu.Unlock()
+		if first {
+			o.emit(engine.OperatorEvent{Kind: engine.OperatorStarted, Text: "the operator started"})
+		}
+		return s, nil
+	}
+}
+
+// replace closes s and records why its worker starts a new one.
+func (o *Operator) replace(s *session, why string) {
+	s.close()
+	o.emit(engine.OperatorEvent{Kind: engine.OperatorReplaced, Text: "replaced a session: " + why})
+}
+
+// worker takes the jobs of lane id until the operator stops: a fresh lane
+// each in a new session, the notes lane in a session it keeps until spent.
+func (o *Operator) worker(id laneID) {
+	defer o.wg.Done()
+	var s *session
+	defer func() { s.close() }()
+	for {
+		j := o.next(id)
+		if j == nil {
+			return
+		}
+		s = o.run(id, s, j)
+	}
+}
+
+// run takes j in s, or in a new session when s is nil, and returns the
+// session the worker keeps. A turn that fails on an error closes its
+// session, and a new one takes the job once more; a job that failed
+// jobTries times is recorded as failed, and the operator goes on.
+func (o *Operator) run(id laneID, s *session, j *job) *session {
+	for try := 1; ; try++ {
+		if s == nil {
+			var err error
+			if s, err = o.start(); err != nil {
+				rec := turnResult{err: err}
+				if err == errStopped {
+					rec = turnResult{cancelled: true}
+				}
+				o.closeTurn(j, rec)
+				j.finish(turnResult{err: errStopped})
+				return nil
+			}
+		}
+		res := o.take(o.ctx, s, j)
+		if res.err != nil && o.ctx.Err() == nil {
+			o.replace(s, "its turn failed: "+o.hide(res.err.Error()))
+			s = nil
+			if try < jobTries && res.turn != nil && !j.stopped() {
+				o.retried(j, res)
+				continue
+			}
+			o.closeTurn(j, res)
+			j.finish(res)
+			return nil
+		}
+		res = o.settle(j, res)
+		o.closeTurn(j, res)
+		j.finish(res)
+		if o.lanes[id].fresh {
+			s.close()
+			return nil
+		}
+		if why := s.spent(); why != "" {
+			o.replace(s, why)
+			return nil
+		}
+		return s
+	}
+}

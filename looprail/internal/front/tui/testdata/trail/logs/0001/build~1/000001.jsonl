@@ -1,0 +1,1 @@
+{"v":1,"seq":9,"at":"2026-11-24T10:01:07Z","session":1,"source":"shell","kind":"call","step":"build","loop":1,"item":null,"block":"","text":"go build ./...","data":null}

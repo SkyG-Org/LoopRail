@@ -4,34 +4,43 @@ This page covers a run as you see it: the ways to start one, what each shows, ho
 
 ## Ways to run one
 
-Every mode runs the same [looprail](glossary.md#looprail) file through the same code. The difference is who answers its questions.
+A run is a background process, the [runner](glossary.md#runner), in a session of its own. What you see is a front end attached to it: the runner appends its events to the run folder's `events.jsonl` and takes replies from `replies.jsonl`, and a front end reads the one and writes the other. Every mode runs the same [looprail](glossary.md#looprail) file through the same runner. The difference is the front end, and so who answers its questions.
 
 <img src="../assets/diagrams/runs.svg" alt="One looprail file goes to the runner, which runs it in a terminal with looprail run, in a browser with looprail run --web, for a program in JSON lines with looprail run --std, or for an agent through MCP tools with looprail mcp.">
 
 | Mode     | Command                        | Who answers                       | Use it for                                                        |
 | -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
-| Terminal | `looprail run tidy.toml`       | You, under a live list of [steps](glossary.md#step). | Running a looprail by hand and watching it.                       |
+| Terminal | `looprail run tidy.toml`       | You, in the terminal UI.          | Running a looprail by hand and watching it.                       |
 | Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the Line in view, or with no terminal.      |
 | Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
 | Agent    | `looprail mcp`                 | The agent, through the [MCP](glossary.md#mcp) tools. | An agent that starts, watches, answers, cancels and [resumes](glossary.md#resume) runs. |
+| Nothing  | `looprail run --detach tidy.toml` | Whoever attaches later.        | A run that goes on with no front end, as [leaving a run](#leaving-a-run) says. |
 
-- With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
+- `run` starts a runner and attaches to it. `looprail status <run-id>`, `status --watch` and `status --web` attach to one that exists, however it started: the terminal UI, the page, a followed stream, or a client of `--std` or `looprail mcp`. [Watching a run](run-folder.md#watching-a-run) says which front end each is.
+- Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
+- With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. [PROTOCOL.md](../looprail/PROTOCOL.md) lists them, and the stream is the run's `events.jsonl`, byte for byte.
 - With `looprail mcp`, the agent calls the tools in [MCP.md](../looprail/MCP.md). A run it started stops on its own soon after the server dies.
 - To find errors before a run, use [`validate`](cli.md#validate) or [`doctor`](cli.md#doctor). No step runs.
 
 ## In a terminal
 
-`run` without `--std` or `--web` is the terminal UI. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise.
+`run` without `--std`, `--web` or `--detach` starts the runner and attaches the terminal UI to it. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise. `looprail status <run-id>` at a terminal opens the same UI on a run that exists, such as one `run --std`, `run --detach` or `looprail mcp` started.
 
-- It first asks for each [static input](glossary.md#static-input) that is missing or wrong.
-- If the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, it asks whether to continue.
-- During the run you see the step list, a pane following the running step, and any question at the bottom.
-- The title line shows tokens and what the agents changed and read, as in `changes: +12 -3, 4 files read`. The counts come from their tool calls, not git.
-- Ctrl-C stops the run. If a checkpoint was kept, it prints the command that continues it.
+The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](telemetry.md) notice, and the refusal away from a terminal.
+
+- What the run waits for shows in the requests pane at the bottom, and is listed when several wait: the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, or, when the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, whether to continue from it. Tab moves to it. Ctrl-Enter sends the form or a typed answer, a number picks one of a question's choices, and `c` or `s` continues from a checkpoint or not. A failed step's question is only listed there, and Enter opens its step.
+- The run bar shows the tokens and what the agents changed and read, as in `+12 -3, 4 files read`. The counts come from their tool calls, not git.
+- Once the run is over, the screen closes by itself and `run` prints how it ended: each step and its state, the error of each step that failed, the run's errors, and `looprail: exit <code>`. A run that passed adds its outputs. A run that stopped with its checkpoint kept prints the command that continues it on stderr. The exit codes are the same as with `--std`.
+- In `run`, `q` or Ctrl-C leaves the screen while the run goes on, and asks whether the run keeps going, as [leaving a run](#leaving-a-run) says. In `status`, `q` or Ctrl-C only stops watching, and the run goes on.
+- A signal sent to `run` stops the run, which keeps its checkpoint.
+
+The panes beside the steps are those of [the page](#in-a-browser), and each is [described under Watching a run](run-folder.md#watching-a-run): the steps and a step's detail, the failure, the trail, the operator and Setup. Tab moves between the panes, `j` and `k` move in one, and Enter opens what is selected. `p` pauses the run and resumes it, and `K` kills it after a confirm, while the run takes controls.
 
 ## In a browser
 
 `run --web` runs the looprail from a page in your browser. It takes `run`'s flags and arguments and needs no terminal. `--web` with `--std` is exit 2.
+
+The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web` only serves the page and attaches to it. The page draws the looprail from the run's `design` event, so it needs no looprail file, and shows the run's events, and what they do not carry, the log records, a shell step's output and the operator's turns, from the run folder. Each answer, input, control and question to the operator goes to the runner as a reply. [`status --web`](run-folder.md#watching-a-run) serves the same page for a run that exists, even once its looprail file changed or is gone.
 
 - It serves on a free port of `127.0.0.1`, and prints the address on stderr.
 - `--addr` picks another port or address, for this machine only: `8080`, `:8080`, `localhost:8080` or `[::1]:8080`.
@@ -42,9 +51,18 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - A step keeps its first attempt and its latest four.
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
-- A reloaded page gets the whole state, then live changes. That holds the run's last 10 log records, and each new one comes as a `record` event.
+- The server answers four routes under the address, and any other is status 404:
+
+| Route | What it is |
+| --- | --- |
+| `GET <address>` | The page. |
+| `GET <address>events` | The run's state, then each change, as server-sent events. |
+| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control` or `operator`. |
+| `GET <address>content?of=<what>` | What the events point to: `search`, a page of the log records; `note`, the operator's note; `transcript` and `lines`, a turn's; `output`, a shell step's `output.log`; `brief`, a brief the design names. |
+
+- A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
 - Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
-- `GET <address>search` gives a page of the run's log records, read from the run folder's `logs/`. It takes:
+- `GET <address>content?of=search` gives a page of the run's log records, read from the run folder's `logs/`. It takes:
 
 | Parameter | Meaning |
 | --- | --- |
@@ -60,10 +78,10 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 - `before` is the `id` of the page's oldest record and `after` that of its newest, each `""` when no match lies beyond. Passing them back walks the matches both ways with no gap and no repeat.
 - `count` is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says `capped: true`.
 - Two of `before`, `after` and `around`, a value that is no record `id`, or an `item`, `loop` or `count` that is not a number is status 400 with `{"error": "..."}`.
-- `GET <address>search/events` takes `q`, `step`, `item`, `loop`, `source` and `kind` the same way, and sends each new record it matches as a `record` event.
-- `POST <address>control` takes `{"action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
+- A control is `{"reply": "control", "action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
+- `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, with `&item=<n>` an item's, and `content?of=brief&path=<path>` a brief the design names as `{"brief": "..."}`. Each is status 404 for a file the run does not name.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
-- Ctrl-C stops the run and keeps its checkpoint.
+- At a terminal, Ctrl-C asks whether the run keeps going, as [leaving a run](#leaving-a-run) says. Away from one, Ctrl-C stops the run and keeps its checkpoint.
 
 | On the `--web` page | What it is |
 | -------------------- | ---------- |
@@ -71,14 +89,14 @@ Every mode runs the same [looprail](glossary.md#looprail) file through the same 
 | Line | The opening view: each stop's state, the stop the run is at, its runs, and a [`for_each`](glossary.md#for_each) step's rows, as [Line, live](cli.md#render) says. |
 | Trail | A panel beside the Line with the run's log records grouped by step run, each group under a header, nested as the Line nests. A quiet group folds and a running, asking or failed one stays open, by the Line's own rules. A `for_each` folds its quiet items into one line, and a send-back is a divider before the next run. It follows the run live until you scroll up, and a pill counts what is new. A jump bar reaches each failure and send-back, and a crumb scopes it to a node. Clicking a row or a header opens its node on the Line. Its search looks through every record of the run, not only those the page holds, within the scope, and says which hit of how many it shows. A **flat** toggle shows the plain chronological table instead, with the time, type, step.kind, step.name, step.id, inputs and text, all seven at 640 px or wider. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet. |
 | Trail keys | On the Line, outside a field: `/` searches, `Enter` confirms, `n` and `N` walk the hits, and `Esc` clears the search, then the selection. `j` and `k` move the selection, `gg` and `G` go to the top and the bottom, and `G` follows the run again. `o` or `Enter` opens the selected row's node, `[` and `]` move between groups, `za` folds or opens one, and `t` collapses or opens the panel. A desktop lists them at the panel's foot. |
-| Setup | The agents, decision models and [limits](glossary.md#limits) the run uses, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](cli.md#render) says. |
-| Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. |
-| Failure bar | A row for each open failure: its step, its error on one line, the operator's state and Open, or Show on `status --web`. It opens the failure modal on its own for a failure the page has not seen, unless another modal is open. |
+| Setup | The named agents and [limits](glossary.md#limits) the run's design gives, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](cli.md#render) says. |
+| Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. A shell step's whole `output.log` is a button away, while it runs and once it passed or failed. What the design does not say, such as what a step reads and writes or its scripts, the page does not show: [`render`](cli.md#render) draws it from the file. |
+| Failure bar | A row for each open failure: its step, its error on one line, the operator's state and Open. It opens the failure modal on its own for a failure the page has not seen, unless another modal is open. |
 | Failure modal | Opened by a row of the failure bar. It shows the whole error and tabs for the output (with numbered lines), the session error, the agent's last reply and the explanation, the log path, the operator's column, and a decision bar at the bottom. See [When a step fails](#answering-a-failure). |
 | Theme | The light and dark switch, as on `render`'s page. |
 | Controls | Pause, which reads Resume while the run is paused, and Kill, which asks first, in the run bar while the run goes. The pill reads `pausing`, then `paused`. |
 | Operator | With an [operator](glossary.md#operator), a line under a stop holds its latest [note](glossary.md#note) on the step, cut to 300 characters; a tap opens the whole note and the issues it saw. Everything the operator wrote is marked `operator`. |
-| Ask Operator | A third button beside Line and Setup, for a run with an operator. A dot pulses on it while the operator takes a turn, and it says what the turn is for, such as "investigating build" (only the dot on a phone). Its view shows, top to bottom: the operator's state and its note on the run; Now, the turn it takes with its live trail of thoughts, messages and tool calls, or that it is idle; Queued, the turns waiting behind it; the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes; Past questions, newest first; and History, its other turns. Each finished turn opens to what it gave, with its transcript folded under "How the operator got there". The ask box shows nowhere else. |
+| Ask Operator | A third button beside Line and Setup, for a run with an operator. A dot pulses on it while the operator takes a turn, and it says what the turn is for, such as "investigating build", and how many more run beside it (only the dot on a phone). Its view shows, top to bottom: the operator's state and its note on the run; Now, every turn it takes at once, since it takes questions, investigations and notes side by side, each with its live trail of thoughts, messages and tool calls and its own Stop, and a note turn on several steps with those steps, or that it is idle; Queued, the turns waiting behind them; the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes; Past questions, newest first; and History, its other turns. Each finished turn opens to what it gave, with its transcript folded under "How the operator got there". The ask box shows nowhere else. |
 | Stop | A `✕ stop` on each turn the operator takes, is starting or has queued ends that turn, or drops it, without waiting for its budget. Stop investigating in the failure modal does the same for an investigation. Once the run ended, the page's `✕ stop` aborts its own ask or Self-reflect request. The operator goes on with its next turn. A stopped question shows `stopped`, and a stopped investigation leaves its failure answerable as with no operator. |
 | Operator's response | While the operator investigates a failure, a chip on the failure's row of the failure bar shows what it does now and its time, or queued, or starting. The failure modal's operator column shows what it does now, its steps so far live, its time, Watch it work and Stop investigating. The response goes in that column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. The decision bar marks the recommended choice ★, and the row's chip names it. The fix is Run fix-`<n>`, with an editable field and Undo my edit; it posts `fix`, with the field's text when you edited it. See [a failure from question to fix to retry](operator.md#a-failure-from-question-to-fix-to-retry). |
 
@@ -88,24 +106,47 @@ How the controls differ from Ctrl-C:
 - Kill ends the run at once: shell and MCP steps get SIGKILL, never the SIGTERM a step's [`timeout`](spec/failure.md#timeouts-and-retries) sends first, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`. looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](cli.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
 - A SIGKILL of looprail itself, from the OOM killer or another process, also ends its steps. Each shell command, MCP server and harness runs in a process group led by a small `sh` guard, which kills the whole group once looprail is gone.
-- The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for a run another process runs.
+- A step that runs past its [`timeout`](spec/failure.md#timeouts-and-retries) is stopped by its process group: looprail sends SIGTERM to the group, waits up to 5 seconds for the command to exit, then sends SIGKILL to what of the group is still running. The group's guard ignores the SIGTERM. The step's log records the attempt as `timed out after <duration>`, and whether SIGKILL was needed.
+- The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for any run a runner runs.
 
-The operator's endpoints, each refused from elsewhere as an answer is:
+The operator's replies and content, each reply refused from elsewhere as an answer is:
 
-- `POST <address>ask` takes `{"question": "..."}`, puts it to the operator and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
-- `POST <address>reflect` takes `{}` and answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
+- `{"reply": "operator", "operator": "ask", "question": "..."}` puts the question to the operator through the run's replies, and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
+- `{"reply": "operator", "operator": "reflect"}` answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
 - Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. A page's events end with the run, so the page shows a question or reflection asked after the end from the reply.
-- `GET <address>note?step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
-- `POST <address>stop` takes `{"id": "..."}`, the id the page has for a turn running or queued, and stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when the page cannot stop the operator.
-- `GET <address>turn?n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`. It is status 404 when there is none.
-- Once a run whose page offers an ask ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
-- `status --web` shows the notes, the operator's state and its responses from the run's record, and its turns from `operator/turns/`: the one it takes shows its transcript a block at a time, as it is written. It offers no ask, no Self-reflect and no Stop.
+- `GET <address>content?of=note&step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
+- `{"reply": "operator", "operator": "stop", "id": "..."}`, the id the page has for a turn running or queued, stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when no runner runs the run.
+- `GET <address>content?of=transcript&n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`, and `content?of=lines&n=<n>` its lines as `{"lines": [...]}`. Each is status 404 when there is none.
+- Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail ask`](cli.md#ask) and `looprail reflect` do.
+- Once a run with an operator ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
+- `status --web` offers the same ask, Self-reflect and Stop. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only.
+
+## Leaving a run
+
+The runner is in a session of its own, so leaving a front end does not signal it. What happens to the run depends on how you leave, and a run started by hand still ends with its terminal unless you say otherwise.
+
+- At a terminal, Ctrl-C in `run --std` or `run --web`, and `q` or Ctrl-C in the terminal UI of `run`, says the run is still going and asks `Should the run keep going? [y/N]`. The terminal UI asks once its screen is gone.
+- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f` after the terminal UI, `--watch` after `run --std` or `--web` after `run --web`, and exits 0 while the run goes on.
+- Anything else kills the run, a bare Enter and 30 seconds with no answer included. looprail asks the runner to kill the run, waits for it to end, and kills the runner itself 10 seconds later if it has not. The run keeps its checkpoint, as with Kill.
+- A second Ctrl-C while it asks stops the run, as Ctrl-C did before.
+- A terminal that closes, or a `run` process killed with SIGKILL, cannot ask. That counts as no answer: the runner sees the process that started it gone and stops the run itself, unless the run was kept.
+- Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run. `run --web` asks nothing either, and a signal stops the run.
+- Leaving `status`, with `q` or Ctrl-C, `status --watch` or `status --web` never ends the run: it stops following it, and says the run goes on.
+- A run goes on after its terminal only when you answer `y` or started it with `run --detach`. Any other way of leaving the terminal that started it ends the run.
+
+`run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
+
+- It takes every other flag of `run`, and shows nothing but the run id.
+- `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions.
+- A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
+- A file that does not load is exit 2, with the errors on stderr.
 
 ## From an agent
 
 `looprail mcp` is the MCP server. [Installing looprail](looprail-install.md#let-an-agent-run-looprails) registers it with a harness.
 
 - `start_looprail` answers with a run id at once, without waiting for the run.
+- Each run it starts is a runner, and the server attaches to it as any front end does. You can attach another, such as `looprail status <run-id>` or `status --web`, while it goes.
 - Each looprail is also its own tool, [`looprail_<name>`](../looprail/MCP.md#looprail-tools).
 - A client that declares them gets two [optional layers](../looprail/MCP.md#optional-layers): runs as tasks, and two HTML apps.
 
@@ -113,23 +154,25 @@ The operator's endpoints, each refused from elsewhere as an answer is:
 
 When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
 
-- The question appears as `question` on `--std`, as the page's request, and in `get_looprail_status`.
+- The question appears as `question` on `--std`, as the page's request, in the terminal UI's failure pane, and in `get_looprail_status`.
+- Every answer, from any front end, is a reply the runner takes. A failure one front end answers closes on every other that is attached.
 - It holds the error, the end of a failed command's output, the path of the failed step run's log folder (see [the logs](run-folder.md#the-logs)), a `summary` and your choices.
 
 | Answer     | Send                                                    | In the terminal or on the page |
 | ---------- | ------------------------------------------------------- | ------------------------------ |
-| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry `<step>`, or R on the page. They send no text. |
-| `skip`     | `{"action": "skip"}`                                    | Skip, or S on the page.        |
-| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run.                  |
-| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `feedback: <text>` in the terminal. Feedback…, or B, on the page. |
-| `ask`      | `{"action": "ask", "text": "<question>"}`               | `ask: <text>` in the terminal. Ask the agent…, or A, on the page. |
+| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | `r` in the terminal, Retry `<step>`, or R, on the page. They send no text. |
+| `skip`     | `{"action": "skip"}`                                    | `s`, Skip, or S.               |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Kill, as the controls do, or Ctrl-C. |
+| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `b`, then the text, in the terminal. Feedback…, or B, on the page. |
+| `ask`      | `{"action": "ask", "text": "<question>"}`               | `a`, then the text, in the terminal. Ask the agent…, or A, on the page. |
 | `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
 
 - On the page (`--web`), each open failure is a row of the failure bar at the top: its step, its error on one line, the operator's state and Open. A failure the page has not seen opens the failure modal on its own, unless another modal is open. Answer later closes it, and the failure stays in the bar.
 - The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
 - Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
 - The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal. With several failures open, the modal has a tab for each, and answering one shows the next.
-- The page's buttons each post `{"id", "action"}`. `status --web` shows a failure in the same modal with no decision bar, because it is answered where the run was started.
+- The terminal UI's failure pane shows the same tabs, the operator's work and the same choices, each on its key, and Feedback and Ask open a text box that Enter sends. Esc leaves the failure and the run keeps waiting.
+- The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
@@ -153,6 +196,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - A step that names a named agent takes no `model` or `command` of its own.
+- `llm=<index>` starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.
 - `[operator]` takes `model` and `command` alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with `--set @<agent>`. `*` does not reach it.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
@@ -195,7 +239,7 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 - If the harness does not offer `agent.model`, the step asks a person which model to use.
 - looprail allows every tool call the harness asks about.
 - The harness gets looprail's environment, with the step's `env` merged over it, then `LOOPRAIL_CURRENT_RUN_DIR`.
-- Shell steps' output goes to the run folder and, with `--std` or `--web`, to stderr. It never goes to stdout.
+- Shell steps' output goes to the run's [`output.log`](run-folder.md#what-a-run-folder-holds) and, with `--std` or `--web`, to stderr. It never goes to stdout.
 - A looprail step's steps are named `<looprail step>[<item>]/<step>` on stdout. Answer such a question by that name or by its id.
 
 ### Usage limits

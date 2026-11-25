@@ -1,9 +1,10 @@
-// Package oprun runs a run's operator, as LRP-0025 specifies: one agent
-// session beside the run that starts with it, hears every event, takes one
-// turn at a time, and records what its tools journal as the run's operator
-// events. It investigates failures for the engine, hears the run as an
-// observer, and answers a person's questions and reflections as the handle
-// a front end holds.
+// Package oprun runs a run's operator, as LRP-0025 and docs/operator.md describe it: short
+// agent sessions beside the run, each seeded from what the operator keeps
+// in the run folder, that take its turns in lanes of their own, a person's
+// questions, investigations and notes, and record what their tools journal
+// as the run's operator events. It investigates failures for the engine,
+// hears the run as an observer, and answers a person's questions and
+// reflections as the handle a front end holds.
 package oprun
 
 import (
@@ -28,11 +29,26 @@ import (
 )
 
 // LimitKey is the limit key whose slot a turn of the operator holds. A run
-// caps it at one.
+// caps it at Workers.
 const LimitKey = "operator"
+
+// The workers of each lane: the most turns of its kind the operator takes
+// at once, each in a session of its own.
+const (
+	questionWorkers      = 1
+	investigationWorkers = 2
+	noteWorkers          = 2
+)
+
+// Workers is the most turns the operator takes at once, the cap a run puts
+// on LimitKey.
+const Workers = questionWorkers + investigationWorkers + noteWorkers
 
 // noteTurn caps a note turn, one short turn, below max_turn_seconds.
 const noteTurn = 2 * time.Minute
+
+// batchSteps is the most ended steps one note turn writes the notes of.
+const batchSteps = 10
 
 // Config is what an operator runs with.
 type Config struct {
@@ -66,14 +82,51 @@ const (
 	failed
 )
 
+// laneID names one of the operator's lanes.
+type laneID int
+
+const (
+	laneQuestions laneID = iota
+	laneInvestigations
+	laneNotes
+)
+
+// lane is the queue of one kind of turn and the workers that take it. Its
+// fields are o.mu's.
+type lane struct {
+	workers int
+	// fresh lanes take each job in a new session.
+	fresh bool
+	queue []*job
+	// started counts the workers started, idle those that wait for a job,
+	// and signaled those of them a job woke that have not taken it yet;
+	// wake wakes them.
+	started, idle, signaled int
+	wake                    *sync.Cond
+	// hold keeps the notes lane to its first job, the run's start, until
+	// that turn ended.
+	hold bool
+}
+
+// laneOf is the lane that takes turns of kind.
+func laneOf(kind operator.TurnKind) laneID {
+	switch kind {
+	case operator.TurnInvestigation:
+		return laneInvestigations
+	case operator.TurnNote, operator.TurnStuckCheck:
+		return laneNotes
+	}
+	return laneQuestions
+}
+
 // Operator is a run's operator. It is an engine.Operator, an
 // engine.Observer and an operator.Handle.
 type Operator struct {
 	cfg      Config
 	dir, cwd string
 	folder   *operator.Folder
-	// hide hides the run's secrets, as the session's Hide does, also once
-	// the session is closed.
+	// hide hides the run's secrets, as a session's Hide does, also once
+	// its sessions are closed.
 	hide       func(string) string
 	stuckAfter time.Duration
 	turnLimit  time.Duration
@@ -82,19 +135,23 @@ type Operator struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	done   chan struct{}
-	wake   chan struct{}
-
-	// turnMu holds one turn, and the session, at a time. offline holds
-	// the session a turn starts once the run ended.
-	turnMu  sync.Mutex
-	sess    *kinds.Outside
-	stderr  *os.File
+	// wg counts the workers and the plain notes' writer.
+	wg sync.WaitGroup
+	// offline holds the turn of a run that ended to one at a time in this
+	// process.
 	offline sync.Mutex
 
 	mu    sync.Mutex
 	state state
-	queue []*job
+	lanes [3]*lane
+	// running are the jobs taken from a lane, oldest first: each runs its
+	// turn, or waits for the operator's slot or its turn folder.
+	running []*job
+	// plain are the notes written with no turn, waiting for plainNotes.
+	plain     []operator.Note
+	plainWake chan struct{}
+	// changed is closed and replaced each time a job ends, for End.
+	changed chan struct{}
 	// loops is each step's latest loop, retries its latest retry of that
 	// loop, and status its latest status, by stepKey.
 	loops        map[string]int
@@ -102,19 +159,19 @@ type Operator struct {
 	status       map[string]string
 	investigated map[string]bool
 	timers       map[string]*time.Timer
-	cur          *turnState
-	// starting is the job taken from the queue whose turn has not started:
-	// it waits for the operator's slot, or its turn folder is being made.
-	// The watcher hears it as the current turn, with no start.
-	starting *job
-	// seq numbers the jobs, for their ids.
-	seq int
+	// seq numbers the jobs, for their ids, and sessions the sessions.
+	seq, sessions int
+	// startFails counts the sessions that failed to start in a row, and
+	// started says one did start.
+	startFails int
+	started    bool
 }
 
-// New makes the operator of a live run and starts it: its session starts
-// in the background, and its first turn sets the run's title and writes
-// the "run started" note. A resumed run's title, kept in its folder, is
-// emitted at once, so it shows until the operator sets a new one.
+// New makes the operator of a live run and starts it: its first turn, in
+// the notes lane, sets the run's title and writes the "run started" note.
+// A resumed run's title, kept in its folder, is emitted at once, so it
+// shows until the operator sets a new one. A lane's sessions start with its
+// first job.
 func New(cfg Config) (*Operator, error) {
 	o, err := newOperator(cfg)
 	if err != nil {
@@ -124,7 +181,13 @@ func New(cfg Config) (*Operator, error) {
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: title})
 	}
 	o.ctx, o.cancel = context.WithCancel(context.Background())
-	o.done, o.wake = make(chan struct{}), make(chan struct{}, 1)
+	context.AfterFunc(o.ctx, func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		for _, l := range o.lanes {
+			l.wake.Broadcast()
+		}
+	})
 	if cfg.Watch != nil {
 		if turns, err := o.folder.Turns(); err == nil {
 			for _, r := range turns {
@@ -132,8 +195,10 @@ func New(cfg Config) (*Operator, error) {
 			}
 		}
 	}
-	o.enqueue(&job{kind: operator.TurnNote, prompt: runStartedPrompt(), limit: o.noteLimit})
-	go o.work()
+	o.lanes[laneNotes].hold = true
+	o.enqueue(&job{kind: operator.TurnNote, prompt: runStartedPrompt(), limit: o.noteLimit, first: true})
+	o.wg.Add(1)
+	go o.plainNotes()
 	return o, nil
 }
 
@@ -179,9 +244,8 @@ func newOperator(cfg Config) (*Operator, error) {
 	}
 	hide := kinds.HideEnv(slices.Collect(maps.Keys(kinds.SecretEnv(cfg.File))))
 	folder.HideWith(hide)
-	o := &Operator{cfg: cfg, dir: dir, cwd: cwd, folder: folder, hide: hide,
-		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap,
-		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+	o := blank(cfg)
+	o.dir, o.cwd, o.folder, o.hide = dir, cwd, folder, hide
 	if o.stuckAfter <= 0 {
 		o.stuckAfter = op.StuckWait()
 	}
@@ -204,8 +268,16 @@ type job struct {
 	prompt string
 	step   string
 	item   *int
+	// ended is the step a note waits to be written on, until a notes
+	// worker takes it with the others waiting, as one turn of ends.
+	ended *engine.Event
+	ends  []engine.Event
+	// first is the run's start, which the notes lane takes first.
+	first bool
 	// ask is a person's question, for an answer.
-	ask    string
+	ask string
+	// reply is the id of the --std reply that asked for the turn.
+	reply  string
 	limit  time.Duration
 	tokens int
 	// ctx, when set, is the caller's: the turn ends when it does.
@@ -218,14 +290,8 @@ type job struct {
 	// turn is current and the turn's own cancel takes over.
 	halt   context.CancelFunc
 	halted context.Context
-}
-
-// start marks j, just taken, as starting, stoppable by its id. o.mu must
-// be held.
-func (o *Operator) start(j *job) {
-	j.halted, j.halt = context.WithCancel(context.Background())
-	o.starting = j
-	o.publish()
+	// turn is the job's turn once it is current. o.mu holds it.
+	turn *turnState
 }
 
 // stopped says a person stopped j before its turn was current.
@@ -237,9 +303,21 @@ func (j *job) finish(r turnResult) {
 	}
 }
 
+// steps are the steps j writes a note on each of, when it takes several.
+func (j *job) steps() []string {
+	if len(j.ends) < 2 {
+		return nil
+	}
+	out := make([]string, len(j.ends))
+	for i, ev := range j.ends {
+		out[i] = ev.Step
+	}
+	return out
+}
+
 // record is what j is for, as a front end shows it before it starts.
 func (j *job) record() operator.TurnRecord {
-	return operator.TurnRecord{ID: j.id, Kind: j.kind, Step: j.step, Item: j.item, Ask: j.ask, Queued: j.queued}
+	return operator.TurnRecord{ID: j.id, Kind: j.kind, Step: j.step, Item: j.item, Steps: j.steps(), Ask: j.ask, Queued: j.queued, Reply: j.reply}
 }
 
 var (
@@ -250,72 +328,101 @@ var (
 	errStoppedByYou = errors.New("stopped by you")
 )
 
-func (o *Operator) work() {
-	defer close(o.done)
-	if err := o.open(o.ctx); err != nil {
-		o.fail(err)
-		return
-	}
-	o.emit(engine.OperatorEvent{Kind: engine.OperatorStarted, Text: "the operator started"})
+// next waits for the next job of lane id, which it marks running. It is nil
+// once the operator is stopped.
+func (o *Operator) next(id laneID) *job {
+	l := o.lanes[id]
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	for {
-		j := o.next()
-		if j == nil {
-			return
+		if o.ctx.Err() != nil || o.state != live {
+			return nil
 		}
-		res := o.take(o.ctx, j)
-		if res.err != nil && o.ctx.Err() == nil {
-			o.closeTurn(j, res)
-			j.finish(res)
-			o.fail(res.err)
-			return
-		}
-		res = o.settle(j, res)
-		o.closeTurn(j, res)
-		j.finish(res)
-	}
-}
-
-// next waits for the next job: the newest investigation, else the oldest
-// job. It is nil once the operator is stopped.
-func (o *Operator) next() *job {
-	for {
-		o.mu.Lock()
-		j := o.pop()
-		o.mu.Unlock()
-		if j != nil {
+		if j := o.pop(id); j != nil {
 			if j.ctx != nil && j.ctx.Err() != nil {
-				o.mu.Lock()
-				o.unstart(j)
+				o.unrun(j)
 				o.mu.Unlock()
 				o.dropped(j, operator.OutcomeCancelled)
 				j.finish(turnResult{cancelled: true})
+				o.mu.Lock()
 				continue
 			}
 			return j
 		}
-		select {
-		case <-o.wake:
-		case <-o.ctx.Done():
-			return nil
-		}
+		l.idle++
+		l.wake.Wait()
+		l.idle--
+		l.signaled = max(l.signaled-1, 0)
 	}
 }
 
-func (o *Operator) pop() *job {
-	if len(o.queue) == 0 {
+// pop takes the next job of lane id and marks it running: a person's
+// questions oldest first, the newest investigation, and in the notes lane
+// a stuck check, else the oldest job. A note on a step that ended is taken
+// with the others waiting, up to batchSteps, as one turn. o.mu must be
+// held.
+func (o *Operator) pop(id laneID) *job {
+	l := o.lanes[id]
+	if len(l.queue) == 0 {
 		return nil
 	}
 	i := 0
-	for k := len(o.queue) - 1; k >= 0; k-- {
-		if o.queue[k].kind == operator.TurnInvestigation {
-			i = k
+	switch id {
+	case laneInvestigations:
+		i = len(l.queue) - 1
+	case laneNotes:
+		if l.hold {
+			i = slices.IndexFunc(l.queue, func(j *job) bool { return j.first })
+			if i < 0 {
+				return nil
+			}
 			break
 		}
+		if k := slices.IndexFunc(l.queue, func(j *job) bool { return j.kind == operator.TurnStuckCheck }); k >= 0 {
+			i = k
+		}
 	}
-	j := o.queue[i]
-	o.queue = append(o.queue[:i], o.queue[i+1:]...)
-	o.start(j)
+	j := l.queue[i]
+	l.queue = slices.Delete(l.queue, i, i+1)
+	if j.ended != nil {
+		j = o.batch(l, j)
+	}
+	j.halted, j.halt = context.WithCancel(context.Background())
+	o.running = append(o.running, j)
+	o.publish()
 	return j
+}
+
+// batch is the note turn of first, a step that ended, and the steps after
+// it in l that wait for theirs, up to batchSteps, which it takes from l. It
+// keeps first's id. o.mu must be held.
+func (o *Operator) batch(l *lane, first *job) *job {
+	b := &job{id: first.id, queued: first.queued, kind: operator.TurnNote, step: first.step, limit: o.noteLimit, ends: []engine.Event{*first.ended}}
+	l.queue = slices.DeleteFunc(l.queue, func(j *job) bool {
+		if j.ended == nil || len(b.ends) >= batchSteps {
+			return false
+		}
+		b.ends = append(b.ends, *j.ended)
+		return true
+	})
+	return b
+}
+
+// unrun clears j from the running jobs, and tells End a job ended. o.mu
+// must be held.
+func (o *Operator) unrun(j *job) {
+	if i := slices.Index(o.running, j); i >= 0 {
+		o.running = slices.Delete(o.running, i, i+1)
+		o.publish()
+	}
+	if j.first {
+		if l := o.lanes[laneNotes]; l.hold {
+			l.hold = false
+			l.wake.Broadcast()
+		}
+	}
+	close(o.changed)
+	o.changed = make(chan struct{})
 }
 
 // enqueue queues j, and is false when the operator takes no more turns.
@@ -325,18 +432,32 @@ func (o *Operator) enqueue(j *job) bool {
 	if o.state != live {
 		return false
 	}
-	o.push(j)
+	o.push(j, false)
 	return true
 }
 
-// push gives j its id, queues it and wakes the worker. o.mu must be held.
-func (o *Operator) push(j *job) {
+// push gives j its id and queues it in its lane, at the front when first
+// is set, and wakes a worker of the lane, starting one when none waits and
+// the lane has room for it. o.mu must be held.
+func (o *Operator) push(j *job, front bool) {
 	o.name(j)
-	o.queue = append(o.queue, j)
+	id := laneOf(j.kind)
+	l := o.lanes[id]
+	if front {
+		l.queue = slices.Insert(l.queue, 0, j)
+	} else {
+		l.queue = append(l.queue, j)
+	}
 	o.publish()
-	select {
-	case o.wake <- struct{}{}:
-	default:
+	if l.idle > l.signaled {
+		l.signaled++
+		l.wake.Signal()
+		return
+	}
+	if l.started < l.workers && o.ctx != nil {
+		l.started++
+		o.wg.Add(1)
+		go o.worker(id)
 	}
 }
 
@@ -346,53 +467,66 @@ func (o *Operator) name(j *job) {
 	j.id, j.queued = "t"+strconv.Itoa(o.seq), time.Now().UTC()
 }
 
-// publish hands the watcher the current turn and the queue. o.mu must be
+// queued are the jobs of every lane, oldest first. o.mu must be held.
+func (o *Operator) queued() []*job {
+	var out []*job
+	for _, l := range o.lanes {
+		out = append(out, l.queue...)
+	}
+	slices.SortStableFunc(out, func(a, b *job) int { return a.queued.Compare(b.queued) })
+	return out
+}
+
+// publish hands the watcher the running turns and the queue. o.mu must be
 // held, so it hears each change in order.
 func (o *Operator) publish() {
 	if o.cfg.Watch == nil {
 		return
 	}
 	var w operator.Work
-	switch {
-	case o.cur != nil:
-		r := o.cur.rec
-		w.Current = &r
-	case o.starting != nil:
-		r := o.starting.record()
-		w.Current = &r
+	for _, j := range o.running {
+		if j.turn != nil {
+			w.Running = append(w.Running, j.turn.rec)
+		} else {
+			w.Running = append(w.Running, j.record())
+		}
 	}
-	for _, j := range o.queue {
+	for _, j := range o.queued() {
 		w.Queue = append(w.Queue, j.record())
 	}
 	o.cfg.Watch.OperatorWork(w)
 }
 
-// Stop ends the turn id while it runs, or drops it from the queue. The
-// operator goes on with its next turn.
+// Stop ends the turn id while it runs, or drops it from its queue. The
+// operator goes on with its other turns.
 func (o *Operator) Stop(id string) error {
 	o.mu.Lock()
-	if t := o.cur; t != nil && t.rec.ID == id {
+	if i := slices.IndexFunc(o.running, func(j *job) bool { return j.id == id }); i >= 0 {
+		j := o.running[i]
+		t := j.turn
 		o.mu.Unlock()
-		t.cancel(errStoppedByYou)
+		if t != nil {
+			t.cancel(errStoppedByYou)
+		} else {
+			j.halt()
+		}
 		return nil
 	}
-	if j := o.starting; j != nil && j.id == id {
+	for _, l := range o.lanes {
+		i := slices.IndexFunc(l.queue, func(j *job) bool { return j.id == id })
+		if i < 0 {
+			continue
+		}
+		j := l.queue[i]
+		l.queue = slices.Delete(l.queue, i, i+1)
+		o.publish()
 		o.mu.Unlock()
-		j.halt()
+		o.dropped(j, operator.OutcomeStopped)
+		j.finish(turnResult{stopped: true})
 		return nil
 	}
-	i := slices.IndexFunc(o.queue, func(j *job) bool { return j.id == id })
-	if i < 0 {
-		o.mu.Unlock()
-		return operator.ErrNoSuchTurn
-	}
-	j := o.queue[i]
-	o.queue = slices.Delete(o.queue, i, i+1)
-	o.publish()
 	o.mu.Unlock()
-	o.dropped(j, operator.OutcomeStopped)
-	j.finish(turnResult{stopped: true})
-	return nil
+	return operator.ErrNoSuchTurn
 }
 
 // dropped tells the watcher of a job that left the queue without a turn.
@@ -423,6 +557,18 @@ func (o *Operator) submit(ctx context.Context, j *job) (turnResult, error) {
 	}
 }
 
+// drain empties every lane. o.mu must be held; the caller finishes what it
+// returns once it let go of it.
+func (o *Operator) drain() []*job {
+	left := o.queued()
+	for _, l := range o.lanes {
+		l.queue = nil
+		l.wake.Broadcast()
+	}
+	o.publish()
+	return left
+}
+
 // fail records the operator's failure once and stops it. The jobs it
 // leaves hear errStopped.
 func (o *Operator) fail(err error) {
@@ -432,17 +578,14 @@ func (o *Operator) fail(err error) {
 		return
 	}
 	o.state = failed
-	left := o.queue
-	o.queue = nil
 	o.stopTimers()
-	o.publish()
+	left := o.drain()
 	o.mu.Unlock()
 	o.emit(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: err.Error()})
 	for _, j := range left {
 		j.finish(turnResult{err: errStopped})
 	}
 	o.cancel()
-	o.closeSession()
 }
 
 func (o *Operator) emit(ev engine.OperatorEvent) {
@@ -451,41 +594,89 @@ func (o *Operator) emit(ev engine.OperatorEvent) {
 	}
 }
 
-// End stops the operator as its run ends: once its final note is written,
-// or one note turn later, whichever comes first. A run killed or cancelled
+// End stops the operator as its run ends: once its final note and the
+// notes it was writing are written, or one note turn later, whichever comes
+// first. The final note goes first in the notes lane, beside one turn of
+// the notes still waiting; the notes beyond that one turn are dropped, and
+// the final note's prompt names their steps. A run killed or cancelled
 // gets no final note.
 func (o *Operator) End(ctx context.Context, code int) {
-	if o.done == nil {
+	if o.ctx == nil {
 		return
 	}
 	o.mu.Lock()
 	o.stopTimers()
-	o.mu.Unlock()
-	final := &job{kind: operator.TurnNote, prompt: runEndedPrompt(code), limit: o.noteLimit, done: make(chan turnResult, 1)}
-	if ctx.Err() == nil && o.enqueue(final) {
-		wait := time.NewTimer(o.noteLimit)
-		select {
-		case <-final.done:
-		case <-wait.C:
-		case <-o.done:
+	notes := o.lanes[laneNotes]
+	var dropped []*job
+	var names []string
+	kept := 0
+	notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
+		switch {
+		case j.kind == operator.TurnStuckCheck:
+		case j.ended != nil && kept < batchSteps:
+			kept++
+			return false
+		case j.ended != nil:
+			names = append(names, j.step)
+		default:
+			return false
 		}
-		wait.Stop()
+		dropped = append(dropped, j)
+		return true
+	})
+	o.publish()
+	o.mu.Unlock()
+	for _, j := range dropped {
+		o.dropped(j, operator.OutcomeCancelled)
+	}
+	final := &job{kind: operator.TurnNote, prompt: runEndedPrompt(code, names), limit: o.noteLimit, done: make(chan turnResult, 1)}
+	o.mu.Lock()
+	queued := ctx.Err() == nil && o.state == live
+	if queued {
+		o.push(final, true)
+	}
+	o.mu.Unlock()
+	if queued {
+		o.awaitNotes(final)
 	}
 	o.mu.Lock()
 	if o.state == live {
 		o.state = ended
 	}
 	o.stopTimers()
-	left := o.queue
-	o.queue = nil
-	o.publish()
+	left := o.drain()
 	o.mu.Unlock()
 	for _, j := range left {
 		j.finish(turnResult{err: errStopped})
 	}
 	o.cancel()
-	<-o.done
-	o.closeSession()
+	o.wg.Wait()
+}
+
+// awaitNotes waits for final, and then for the notes lane to run and hold
+// no job, for at most one note turn, or until the operator stops.
+func (o *Operator) awaitNotes(final *job) {
+	wait := time.NewTimer(o.noteLimit)
+	defer wait.Stop()
+	got := false
+	for {
+		o.mu.Lock()
+		changed := o.changed
+		idle := len(o.lanes[laneNotes].queue) == 0 && !slices.ContainsFunc(o.running, func(j *job) bool { return laneOf(j.kind) == laneNotes })
+		o.mu.Unlock()
+		if got && idle {
+			return
+		}
+		select {
+		case <-final.done:
+			got = true
+		case <-changed:
+		case <-wait.C:
+			return
+		case <-o.ctx.Done():
+			return
+		}
+	}
 }
 
 // Investigate runs one investigation of the failure q asks about, at most
@@ -538,8 +729,11 @@ func stepKey(step string, item *int) string {
 	return step + "[" + strconv.Itoa(*item) + "]"
 }
 
-// Changed hears each step event: it queues a note on each step that ended,
-// and keeps each running step's stuck timer.
+// Changed hears each step event: it notes each step that ended, and keeps
+// each running step's stuck timer. A step that passed on its first loop,
+// with no retry and no error, gets a plain note with no turn; one limited
+// by its provider a turn of its own; any other waits for a notes worker to
+// take it with the others that ended.
 func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	key := stepKey(ev.Step, ev.Item)
 	o.mu.Lock()
@@ -559,16 +753,63 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	if ev.Item != nil || prev == ev.Status || ev.Started == nil {
 		return
 	}
-	var prompt string
 	switch {
 	case ev.Outcome == engine.Limited:
-		prompt = stepLimitedPrompt(ev)
+		o.push(&job{kind: operator.TurnNote, prompt: stepLimitedPrompt(ev), step: ev.Step, limit: o.noteLimit}, false)
+	case clean(ev):
+		o.plain = append(o.plain, plainNote(ev))
+		select {
+		case o.plainWake <- struct{}{}:
+		default:
+		}
 	case ev.Status == engine.Passed || ev.Status == engine.Failed || ev.Status == engine.Skipped:
-		prompt = stepEndedPrompt(ev)
-	default:
-		return
+		ended := ev
+		o.push(&job{kind: operator.TurnNote, step: ev.Step, ended: &ended}, false)
 	}
-	o.push(&job{kind: operator.TurnNote, prompt: prompt, step: ev.Step, limit: o.noteLimit})
+}
+
+// clean says ev is a step that passed on its first loop, with no retry and
+// no error: its note needs no turn.
+func clean(ev engine.Event) bool {
+	return ev.Status == engine.Passed && ev.Loops <= 1 && ev.Retry == 0 && ev.Error == "" && ev.Outcome == ""
+}
+
+// plainNote is the note of a clean step.
+func plainNote(ev engine.Event) operator.Note {
+	text := fmt.Sprintf("%s passed on its first loop, with no retry and no error.", ev.Step)
+	if ev.Started != nil && ev.Finished != nil {
+		text = fmt.Sprintf("%s passed on its first loop in %s, with no retry and no error.", ev.Step, ev.Finished.Sub(*ev.Started).Round(time.Second))
+	}
+	return operator.Note{Step: ev.Step, Text: text}
+}
+
+// plainNotes writes each plain note to notes.md, in the order the steps
+// ended, and records it as a note the operator wrote, until the operator
+// stops.
+func (o *Operator) plainNotes() {
+	defer o.wg.Done()
+	for {
+		o.mu.Lock()
+		notes := o.plain
+		o.plain = nil
+		o.mu.Unlock()
+		for _, n := range notes {
+			if err := o.folder.AppendNote(n); err != nil {
+				continue
+			}
+			o.emit(engine.OperatorEvent{Kind: engine.OperatorNote, Step: n.Step, Text: o.hide(n.Text)})
+		}
+		select {
+		case <-o.plainWake:
+		case <-o.ctx.Done():
+			o.mu.Lock()
+			left := len(o.plain) > 0
+			o.mu.Unlock()
+			if !left {
+				return
+			}
+		}
+	}
 }
 
 // Live hears what a running unit does, which resets its stuck timer.
@@ -599,12 +840,10 @@ func (o *Operator) stuck(key, step string) {
 	if o.state != live || o.status[key] != engine.Running {
 		return
 	}
-	for _, j := range o.queue {
-		if j.stuck == key {
-			return
-		}
+	if slices.ContainsFunc(o.lanes[laneNotes].queue, func(j *job) bool { return j.stuck == key }) {
+		return
 	}
-	o.push(&job{kind: operator.TurnStuckCheck, prompt: stuckPrompt(key, o.stuckAfter), step: step, limit: o.noteLimit, stuck: key})
+	o.push(&job{kind: operator.TurnStuckCheck, prompt: stuckPrompt(key, o.stuckAfter), step: step, limit: o.noteLimit, stuck: key}, false)
 }
 
 // stopTimers stops every stuck timer. o.mu must be held.
@@ -620,7 +859,7 @@ var errLive = errors.New("the run is still going: a reflection is made once it e
 // Ask puts a person's question to the operator, and writes the answer to
 // the next answers/<n>.md.
 func (o *Operator) Ask(ctx context.Context, question string) (string, string, error) {
-	res, err := o.handleTurn(ctx, &job{kind: operator.TurnAnswer, prompt: questionPrompt(question), limit: o.turnLimit, ask: question})
+	res, err := o.handleTurn(ctx, &job{kind: operator.TurnAnswer, prompt: questionPrompt(question), limit: o.turnLimit, ask: question, reply: operator.ReplyOf(ctx)})
 	if err != nil {
 		return "", "", err
 	}
@@ -644,7 +883,7 @@ func (o *Operator) Reflect(ctx context.Context) (string, string, error) {
 	if s, err := rundir.Read(o.dir); err == nil && s.Finished == nil && !rundir.Dead(o.dir, s) {
 		return "", "", errLive
 	}
-	res, err := o.handleTurn(ctx, &job{kind: operator.TurnReflection, prompt: reflectionPrompt(), limit: o.turnLimit})
+	res, err := o.handleTurn(ctx, &job{kind: operator.TurnReflection, prompt: reflectionPrompt(), limit: o.turnLimit, reply: operator.ReplyOf(ctx)})
 	if err != nil {
 		return "", "", err
 	}
@@ -660,8 +899,8 @@ func (o *Operator) Reflect(ctx context.Context) (string, string, error) {
 	return text, path, nil
 }
 
-// handleTurn takes a turn for the handle: queued behind the others while
-// the run goes, and in a session of its own once the run ended.
+// handleTurn takes a turn for the handle: in the questions lane while the
+// run goes, and in a session of its own once the run ended, one at a time.
 func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 	o.mu.Lock()
 	st := o.state
@@ -688,15 +927,18 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 		return turnResult{}, err
 	}
 	defer unlock()
-	if err := o.open(ctx); err != nil {
+	s, err := o.open(ctx)
+	if err != nil {
 		return turnResult{}, fmt.Errorf("starting the operator: %w", err)
 	}
-	defer o.closeSession()
+	defer s.close()
 	o.mu.Lock()
 	o.name(j)
-	o.start(j)
+	j.halted, j.halt = context.WithCancel(context.Background())
+	o.running = append(o.running, j)
+	o.publish()
 	o.mu.Unlock()
-	res := o.take(ctx, j)
+	res := o.take(ctx, s, j)
 	if res.err != nil {
 		o.closeTurn(j, res)
 		return res, res.err
@@ -710,8 +952,7 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 }
 
 // turnLock is the file of the operator folder an offline turn holds, so the
-// run's operator takes one turn at a time across processes, as its slot
-// holds it to one in a run.
+// operator of a run that ended takes one turn at a time across processes.
 const turnLock = ".turn.lock"
 
 // turnLockPoll is how often holdTurn tries the lock again while another
@@ -739,4 +980,22 @@ func (o *Operator) holdTurn(ctx context.Context) (func(), error) {
 		}
 	}
 	return func() { f.Close() }, nil
+}
+
+// blank is an operator of cfg with its lanes and maps made, and nothing
+// else: no folder and no context, so no worker starts.
+func blank(cfg Config) *Operator {
+	o := &Operator{cfg: cfg, hide: func(s string) string { return s },
+		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap,
+		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
+		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+	o.lanes = [3]*lane{
+		laneQuestions:      {workers: questionWorkers, fresh: true},
+		laneInvestigations: {workers: investigationWorkers, fresh: true},
+		laneNotes:          {workers: noteWorkers},
+	}
+	for _, l := range o.lanes {
+		l.wake = sync.NewCond(&o.mu)
+	}
+	return o
 }

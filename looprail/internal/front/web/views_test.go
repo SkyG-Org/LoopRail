@@ -1,0 +1,242 @@
+package web
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+)
+
+// The page's snapshot is the model's run: where it is, its steps, what it
+// asks and its limits.
+func TestTheSnapshotIsTheRunTheEventsTell(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	now := time.Now().UTC()
+	a.feed(t,
+		events.Run{Event: "run", State: events.RunRunning, Dir: dir, Logs: "logs", Checkpoint: "checkpoint.json", Controls: true,
+			Inputs: map[string]map[string]any{"": {"count": 3}}},
+		events.Step{Event: "step", Step: "write", Status: "passed", Loops: 1, Started: &now, Finished: &now, Output: "wrote"},
+		events.Step{Event: "step", Step: "checks[1]/probe", Status: "running", Loops: 1, Started: &now},
+		events.Step{Event: "step", Step: "approve", Status: "running", Loops: 1, Started: &now},
+		events.Question{Event: "question", ID: "q1", Step: "approve", Ask: "Ship it?"},
+		events.Limits{Event: "limits", Limits: map[string]events.Limit{"shell": {Max: 2, InUse: 1}}},
+	)
+	snap := a.snapshot(t)
+	run := snap["run"].(map[string]any)
+	if run["dir"] != dir || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") || run["state"] != "running" || run["controls"] != true {
+		t.Errorf("the snapshot's run %v", run)
+	}
+	if in := run["inputs"].(map[string]any)[""].(map[string]any); in["count"] != float64(3) {
+		t.Errorf("the run's inputs %v", run["inputs"])
+	}
+	s := steps(snap)
+	if s["write"]["status"] != "passed" || s["write"]["output"] != "wrote" || s["approve"]["status"] != "running" ||
+		s["checks[1]/probe"]["path"] != "checks/probe" {
+		t.Errorf("the snapshot's steps %v", s)
+	}
+	reqs := snap["requests"].([]any)
+	if len(reqs) != 1 {
+		t.Fatalf("the snapshot's requests %v", reqs)
+	}
+	if q := reqs[0].(map[string]any); q["id"] != "q1" || q["kind"] != "question" || q["path"] != "approve" || q["ask"] != "Ship it?" {
+		t.Errorf("the question %v", q)
+	}
+	if l := snap["limits"].(map[string]any)["shell"].(map[string]any); l["max"] != float64(2) || l["in_use"] != float64(1) {
+		t.Errorf("the limits %v", snap["limits"])
+	}
+}
+
+// Each message the page gets goes out once, when what it shows changed.
+func TestAMessageGoesOutWhenWhatItShowsChanged(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	page := a.page()
+	run := events.Run{Event: "run", State: events.RunRunning, Dir: dir}
+	a.feed(t, run, run, events.Step{Event: "step", Step: "write", Status: "running", Loops: 1})
+	a.feed(t, events.Question{Event: "question", ID: "q1", Step: "write", Ask: "Go on?"}, events.Closed{Event: "closed", ID: "q1"})
+	var kinds []string
+	for _, m := range heard(t, page) {
+		kinds = append(kinds, m.Type)
+	}
+	if want := []string{"run", "step", "request", "closed"}; !slices.Equal(kinds, want) {
+		t.Errorf("the page heard %v, want %v", kinds, want)
+	}
+}
+
+// A step's lines come from its log folder, and a run it made before keeps
+// the lines it wrote and the decision the run made about it.
+func TestAStepsRunsKeepTheirLines(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	l, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := time.Now().UTC(), time.Now().UTC().Add(time.Second)
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir},
+		events.Step{Event: "step", Step: "code", Status: "running", Loops: 1, Started: &first, Log: "logs/0001/code~1"})
+	try := l.Step("code", 1, nil, nil)
+	try.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindCall, Text: "read go.mod"})
+	try.Close()
+	a.w.Sync()
+	a.feed(t, events.Step{Event: "step", Step: "code", Status: "failed", Loops: 1, Error: "exit 1\nmore", Started: &first, Finished: &first},
+		events.Step{Event: "step", Step: "code", Status: "running", Loops: 1, Retry: 1, Started: &second})
+	l.Close()
+	code := steps(a.snapshot(t))["code"]
+	attempts, _ := code["attempts"].([]any)
+	if len(attempts) != 1 {
+		t.Fatalf("code's attempts %v", code["attempts"])
+	}
+	past := fmt.Sprint(attempts[0].(map[string]any)["recent"])
+	if !strings.Contains(past, "call: read go.mod") || !strings.Contains(past, "failed: exit 1") || strings.Contains(past, "more") {
+		t.Errorf("the failed run's lines %s", past)
+	}
+	if now := fmt.Sprint(code["recent"]); !strings.Contains(now, "retried by a person: retry 1") || strings.Contains(now, "read go.mod") {
+		t.Errorf("the retry's lines %s", now)
+	}
+	if recs, _ := a.snapshot(t)["records"].([]any); len(recs) != 1 {
+		t.Errorf("the snapshot's records %v", recs)
+	}
+}
+
+// A for_each step's items are named by their values, and timed from the
+// first line each wrote to its end.
+func TestItemsAreNamedAndTimedFromTheirLines(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	l, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	now := time.Now().UTC()
+	a.feed(t, events.Step{Event: "step", Step: "each", Status: "running", Loops: 1, Started: &now},
+		events.Step{Event: "step", Step: "each", Item: ptr(0), Status: "running", Loops: 1, Label: `"a"`},
+		events.Step{Event: "step", Step: "each", Item: ptr(1), Status: "running", Loops: 1, Label: `"b"`})
+	l.Step("each", 1, ptr(1), nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "probe b"})
+	a.w.Sync()
+	end := time.Now().UTC().Add(time.Minute)
+	a.feed(t, events.Step{Event: "step", Step: "each", Item: ptr(1), Status: "passed", Loops: 1, Finished: &end})
+	each := steps(a.snapshot(t))["each"]
+	if fmt.Sprint(each["labels"]) != `["a" "b"]` {
+		t.Errorf("the labels %v", each["labels"])
+	}
+	begun, _ := each["begun"].(map[string]any)
+	items, _ := each["items"].([]any)
+	if begun["1"] == nil || begun["0"] != nil || len(items) != 2 {
+		t.Fatalf("each's items %v, begun %v", items, begun)
+	}
+	if b := items[1].(map[string]any); b["ended"] == nil || items[0].(map[string]any)["ended"] != nil {
+		t.Errorf("the items' ends %v", items)
+	}
+	if lines, _ := each["lines"].(map[string]any); !strings.Contains(fmt.Sprint(lines["1"]), "probe b") {
+		t.Errorf("each's lines by item %v", each["lines"])
+	}
+}
+
+// A shell step's output comes from its output.log, a line at a time, and
+// not from the output records of the same command too.
+func TestAShellStepsOutputComesFromItsOutputLog(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	unit := filepath.Join(dir, "steps", "build", "1")
+	if err := os.MkdirAll(unit, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(unit, "output.log"), []byte("compiling\nFAIL x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now().UTC().Add(-time.Minute)
+	a.feed(t, events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started, OutputLog: "steps/build/1/output.log"})
+	a.w.Sync()
+	l, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Step("build", 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindOutput, Text: "FAIL x\n"})
+	l.Close()
+	waitfor.WaitFor(t, "build's output lines", func() bool {
+		a.w.Sync()
+		a.w.mu.Lock()
+		defer a.w.mu.Unlock()
+		return len(a.w.stepNow("build").Recent) >= 2
+	})
+	a.w.Sync()
+	a.w.mu.Lock()
+	recent := slices.Clone(a.w.stepNow("build").Recent)
+	a.w.mu.Unlock()
+	var texts []string
+	for _, l := range recent {
+		texts = append(texts, l.Kind+": "+l.Text)
+	}
+	if want := []string{"log: compiling", "log: FAIL x"}; !slices.Equal(texts, want) {
+		t.Errorf("build's lines %q, want %q", texts, want)
+	}
+}
+
+// The output records a page heard before it knew a step's output.log are
+// what the output.log holds, so they give way to it.
+func TestOutputRecordsGiveWayToTheOutputLog(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	l, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Step("build", 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindOutput, Text: "FAIL x\n"})
+	l.Close()
+	started := time.Now().UTC().Add(-time.Minute)
+	a.feed(t, events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started})
+	a.w.Sync()
+	if got := fmt.Sprint(a.w.stepNow("build").Recent); !strings.Contains(got, "FAIL x") {
+		t.Fatalf("build's lines before its output.log is known %s", got)
+	}
+	unit := filepath.Join(dir, "steps", "build", "1")
+	if err := os.MkdirAll(unit, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(unit, "output.log"), []byte("FAIL x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finished := time.Now().UTC()
+	a.feed(t, events.Step{Event: "step", Step: "build", Status: "failed", Loops: 1, Error: "exit 1", Started: &started, Finished: &finished,
+		OutputLog: "steps/build/1/output.log"})
+	a.w.Sync()
+	var texts []string
+	for _, l := range a.w.stepNow("build").Recent {
+		texts = append(texts, l.Kind+": "+l.Text)
+	}
+	if want := []string{"log: FAIL x", "decision: failed: exit 1"}; !slices.Equal(texts, want) {
+		t.Errorf("build's lines %q, want %q", texts, want)
+	}
+}
+
+// The run's end reaches the page as the page ends: its exit and verdict,
+// and how to continue a run that stopped with its checkpoint.
+func TestTheEndSaysHowTheRunEnded(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.w.flushWait = 0
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir, Controls: true, Pause: "paused"},
+		events.Run{Event: "run", State: events.RunDone, Dir: dir, Resume: "looprail runs resume x"}, events.Done{Event: "done", Exit: 130})
+	if exit, ok := a.w.Exit(); !ok || exit != 130 {
+		t.Errorf("the exit %d, %v", exit, ok)
+	}
+	if run := a.snapshot(t)["run"].(map[string]any); run["state"] != "running" {
+		t.Errorf("the page ended before it was told: %v", run)
+	}
+	a.w.Done(130)
+	run := a.snapshot(t)["run"].(map[string]any)
+	if run["state"] != "done" || run["exit"] != float64(130) || run["verdict"] != "the run stopped" || run["resume"] != "looprail runs resume x" ||
+		run["controls"] != nil || run["pause"] != nil {
+		t.Errorf("the page's end %v", run)
+	}
+}

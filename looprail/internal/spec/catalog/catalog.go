@@ -16,7 +16,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -332,7 +332,7 @@ func errorLines(errs []LoadError) []string {
 }
 
 func describe(in spec.Input) string {
-	d := tui.Describe(in.Decl)
+	d := term.Describe(in.Decl)
 	if in.Default == nil {
 		d += ", required"
 	}

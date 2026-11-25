@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -64,6 +65,8 @@ agent = { command = %s }
 		<-ended
 		if t.Failed() {
 			t.Logf("stderr of the run: %s", stderr.String())
+			events, err := os.ReadFile(filepath.Join(runDir, rundir.EventsFile))
+			t.Logf("events of the run: %s %v", events, err)
 		}
 	})
 
