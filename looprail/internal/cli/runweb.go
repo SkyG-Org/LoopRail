@@ -30,6 +30,10 @@ type webHooks struct {
 	open    func(url string) error
 	serving func(url string)
 	front   frontWrap
+	// listen, when set, opens the page's listener in place of net.Listen:
+	// tests use it to hand over a listener they already hold, so no other
+	// process can take the port between a probe and the run's listen.
+	listen func(network, addr string) (net.Listener, error)
 }
 
 // webAddr is the address --addr names: a port alone, or :port, is on
@@ -235,7 +239,11 @@ func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHoo
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	ln, err := net.Listen("tcp", addr)
+	listen := h.listen
+	if listen == nil {
+		listen = net.Listen
+	}
+	ln, err := listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
