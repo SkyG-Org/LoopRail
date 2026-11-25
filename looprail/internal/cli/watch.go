@@ -37,6 +37,8 @@ type watcher struct {
 	// poll is not read: the run's events and records wake the watcher.
 	// statusWith still sets it.
 	poll time.Duration
+	// wrap wraps the front end, for a test.
+	wrap frontWrap
 
 	adapter *attach.Adapter
 	reader  *content.Reader
@@ -61,7 +63,7 @@ func (w *watcher) run(ctx context.Context) int {
 	w.adapter = attach.Adapt(w)
 	follow, stop := context.WithCancel(ctx)
 	w.follow = follow
-	err := attach.Attach(ctx, w.dir, w.adapter)
+	err := attachFront(ctx, followStatusWatch, w.dir, w.adapter, w.wrap)
 	stop()
 	w.followed.Wait()
 	code := 0

@@ -1,0 +1,5 @@
+{"v":1,"seq":12,"at":"2026-11-24T23:42:26.222169457Z","session":1,"source":"shell","kind":"call","step":"rollout","loop":1,"item":1,"block":"","text":"if [ 'us' = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out 'us'","data":{"index":0}}
+{"v":1,"seq":17,"at":"2026-11-24T23:42:26.22786528Z","session":1,"source":"shell","kind":"result","step":"rollout","loop":1,"item":1,"block":"","text":"exit 1","data":{"index":0,"exit":1}}
+{"v":1,"seq":19,"at":"2026-11-24T23:42:26.227974184Z","session":1,"source":"shell","kind":"output","step":"rollout","loop":1,"item":1,"block":"19","text":"us is down\n","data":{"index":0}}
+{"v":1,"seq":33,"at":"2026-11-24T23:42:26.268297831Z","session":1,"source":"shell","kind":"call","step":"rollout","loop":1,"item":1,"block":"","text":"if [ 'us' = us ] \u0026\u0026 [ ! -f /w/003/tried ]; then touch /w/003/tried; echo us is down; exit 1; fi; echo rolled out 'us'","data":{"index":0}}
+{"v":1,"seq":40,"at":"2026-11-24T23:42:26.276687593Z","session":1,"source":"shell","kind":"result","step":"rollout","loop":1,"item":1,"block":"","text":"exit 0","data":{"index":0,"exit":0}}
