@@ -50,11 +50,13 @@ export def "main scope read" [
   $work | reject text | insert dir $dir | to json --raw
 }
 
-def text-of [value: any] {
+# VALUE trimmed when it is a string, and "" when it is anything else.
+export def text-of [value: any] {
   if ($value | describe) == "string" { $value | str trim } else { "" }
 }
 
-def is-list [value: any] {
+# Whether VALUE is a list or a table.
+export def is-list [value: any] {
   ($value | describe) =~ '^(list|table)'
 }
 
