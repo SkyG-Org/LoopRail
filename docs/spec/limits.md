@@ -26,7 +26,7 @@ An unset key has no cap.
 
 Limits are worked out per key before anything runs:
 
-1. `--limit key=N` wins.
+1. A limit given for the run when it starts wins.
 2. Then a key this file sets.
 3. Then the largest value any looprail it runs sets.
 
@@ -48,7 +48,7 @@ Written as `[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-mo
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `max_parallel` | whole number | yes | [0.1.0](proposals/0023.md) | How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api. At least 1. |
+| `max_parallel` | whole number | yes | [0.1.0](proposals/0023.md) | How many such steps, or for_each items, of this run run at once. Every step may also count against a limit of its kind that runs share, set outside the file. At least 1. |
 
 <a id="example-limits"></a>**Limits by key.** (`limits`) Loads.
 
