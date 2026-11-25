@@ -180,7 +180,7 @@ run = ["looprail-dev pr merge {{ each.url }}"]
 
 [[step.cleanup]]
 kind = "shell"
-description = "Removes the worktree and its branch."
+description = "Removes the worktree and its branch, leaving the local main and the main checkout alone."
 needs = ["merge"]
 for_each = "{{ steps.pr.outputs }}"
 run = ["looprail-dev worktree remove {{ each.worktree }}"]
