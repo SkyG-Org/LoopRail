@@ -166,7 +166,7 @@ func (a *attached) post(kind, body string, edit func(*http.Request)) <-chan post
 // kind.
 func replyBody(kind, body string) string {
 	named := `"reply":"` + kind + `"`
-	if kind != replyAnswer && kind != replyControl {
+	if kind != replyAnswer && kind != replyControl && kind != replyTitle {
 		named = `"reply":"operator","operator":"` + kind + `"`
 	}
 	if rest := strings.TrimPrefix(strings.TrimSpace(body), "{"); strings.TrimSpace(rest) != "}" {

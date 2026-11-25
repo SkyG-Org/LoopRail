@@ -387,6 +387,34 @@ func TestTheOperator(t *testing.T) {
 	}
 }
 
+// An operator's title is the run's until a person's comes on a run event,
+// after which an operator event's title changes nothing, and the run
+// event that clears the person's brings the operator's back.
+func TestAPersonsTitleStandsOverTheOperators(t *testing.T) {
+	m, c := replay(t,
+		`{"event":"run","state":"running"}`,
+		`{"event":"operator","kind":"title","text":"Fix flaky trail test"}`,
+	)
+	if m.Title != "Fix flaky trail test" || m.TitleBy != events.TitleByOperator || !c.Run {
+		t.Errorf("the operator's title %q by %q, changed %v", m.Title, m.TitleBy, c.Run)
+	}
+	m, c = replay(t,
+		`{"event":"run","state":"running","title":"Ship the release","title_by":"person"}`,
+		`{"event":"operator","kind":"title","text":"Another title"}`,
+	)
+	if m.Title != "Ship the release" || m.TitleBy != events.TitleByPerson || c.Run {
+		t.Errorf("over a person's title %q by %q, changed %v", m.Title, m.TitleBy, c.Run)
+	}
+	m, _ = replay(t,
+		`{"event":"run","state":"running","title":"Ship the release","title_by":"person"}`,
+		`{"event":"run","state":"running","title":"Another title","title_by":"operator"}`,
+		`{"event":"operator","kind":"title","text":"A third title"}`,
+	)
+	if m.Title != "A third title" || m.TitleBy != events.TitleByOperator {
+		t.Errorf("once the person's title was cleared %q by %q", m.Title, m.TitleBy)
+	}
+}
+
 // Every turn the operator runs at once is kept, a batched note's steps
 // with it, and a run that starts again clears them.
 func TestTheOperatorsRunningTurns(t *testing.T) {

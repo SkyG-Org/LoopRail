@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -160,13 +161,16 @@ func webPage(opts runOptions) (web.Page, error) {
 
 // afterEnd is what the page asks the operator of a run that ended with:
 // the operator opened on the run folder in this process, as looprail ask
-// and looprail reflect open it.
+// and looprail reflect open it; and how it writes a person's title there.
 var afterEnd = web.AfterEnd{
 	Ask: func(ctx context.Context, dir, question string) (string, string, error) {
 		return oprun.AskRun(ctx, dir, question, nil)
 	},
 	Reflect: func(ctx context.Context, dir string) (string, string, error) {
 		return oprun.ReflectRun(ctx, dir, nil)
+	},
+	Title: func(_ context.Context, dir, title string) (string, error) {
+		return flow.TitleEnded(dir, title)
 	},
 }
 

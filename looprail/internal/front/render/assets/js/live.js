@@ -491,8 +491,8 @@
   }
 
   // paintWhere shows the run folder and checkpoint in the header, and the
-  // run's title, once its operator set one, above the looprail's name and
-  // in the tab in place of it.
+  // run's title, once a person or its operator set one, above the
+  // looprail's name and in the tab in place of it.
   function paintWhere() {
     if (window.looprailTabTitle) window.looprailTabTitle(run.title ? run.title + ' - looprail' : '');
     document.querySelectorAll('.runtitle').forEach(function (e) {
@@ -571,6 +571,10 @@
 
   function stop(id) { return post('reply', { reply: 'operator', operator: 'stop', id: id }, 'stop'); }
 
+  // title sets the run's title a person gives, or with an empty one hands
+  // it back to the operator.
+  function title(text) { return post('reply', { reply: 'title', title: text }, 'title'); }
+
   // get reads url as JSON and resolves to { status, body }.
   function get(url, what) {
     return Promise.resolve()
@@ -629,6 +633,7 @@
     keepTurn: turned,
     onOperator: function (fn) { opPainters.push(fn); if (seen) opTouch(); },
     stop: stop,
+    title: title,
     transcript: transcript,
     output: output,
     brief: brief,

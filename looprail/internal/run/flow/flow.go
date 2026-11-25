@@ -303,6 +303,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		cfg.Opened(rec.Log())
 	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
+	if !cfg.child {
+		defer keepTitles(cfg.Dir, f, rec, cfg.Front)()
+	}
 	makeOperator := cfg.operator
 	if makeOperator == nil && !cfg.child && f.OperatorEnabled() {
 		makeOperator = newOperator

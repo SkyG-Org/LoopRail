@@ -122,7 +122,7 @@ func TestACleanStepGetsAPlainNote(t *testing.T) {
 }
 
 func TestTheRunStartedPromptAsksForATitleFromTheInputs(t *testing.T) {
-	p := runStartedPrompt()
+	p := runStartedPrompt(false)
 	for _, want := range []string{"run.inputs", "notes.title", "title"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the prompt does not say %s:\n%s", want, p)
@@ -130,6 +130,14 @@ func TestTheRunStartedPromptAsksForATitleFromTheInputs(t *testing.T) {
 	}
 	if !strings.Contains(defaultBrief, "`notes.title`") {
 		t.Error("the default brief does not name notes.title")
+	}
+}
+
+// With a person's title standing, the run-started turn sets no title.
+func TestTheRunStartedPromptLeavesAPersonsTitleAlone(t *testing.T) {
+	p := runStartedPrompt(true)
+	if strings.Contains(p, "notes.title") || !strings.Contains(p, "leave it alone") || !strings.Contains(p, "notes.write") {
+		t.Errorf("the prompt with a person's title:\n%s", p)
 	}
 }
 
