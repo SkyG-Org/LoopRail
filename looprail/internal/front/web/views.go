@@ -32,9 +32,11 @@ type runState struct {
 
 type runView struct {
 	Looprail string `json:"loop,omitempty"`
-	// Title is the run's title its operator set, shown above Looprail;
-	// empty until it sets one.
-	Title string `json:"title,omitempty"`
+	// Title is the run's title a person or its operator set, a person's
+	// winning, shown above Looprail; empty until one is set. Retitle says
+	// the page may set it.
+	Title   string `json:"title,omitempty"`
+	Retitle bool   `json:"retitle,omitempty"`
 	// Dir is the run folder and Checkpoint the checkpoint in it, both
 	// absolute.
 	Dir        string `json:"dir,omitempty"`
@@ -320,6 +322,10 @@ func (w *Web) refreshRun() {
 	if w.over {
 		r.State, r.Exit, r.Verdict, r.Pause = events.RunDone, w.exit, w.verdict, ""
 	}
+	if w.titled != nil {
+		r.Title = *w.titled
+	}
+	r.Retitle = !w.over && st.state != events.RunDone || w.over && w.after.Title != nil && w.reader != nil
 	if st.op != nil || st.ask {
 		o := &operatorView{State: model.OperatorRunning, Reflecting: w.reflecting != nil}
 		if st.op != nil {

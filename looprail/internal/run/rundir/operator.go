@@ -54,7 +54,8 @@ const (
 const noteLimit = 300
 
 // OperatorState is the operator part of state.json: its state, why it
-// failed, the run's title it set, and its latest note on the run and on
+// failed, the run's title it set last, which State.Title holds unless a
+// person's stands, and its latest note on the run and on
 // each step, each cut to noteLimit characters.
 type OperatorState struct {
 	State string            `json:"state"`
@@ -91,6 +92,15 @@ func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
 	return s
 }
 
+// applyOperator applies ev to the operator part of s, and a title it set
+// to the title in force.
+func (s *State) applyOperator(ev engine.OperatorEvent) {
+	s.Operator = s.Operator.apply(ev)
+	if ev.Kind == engine.OperatorTitle {
+		s.operatorTitled()
+	}
+}
+
 func cutNote(text string) string {
 	r := []rune(text)
 	if len(r) <= noteLimit {
@@ -116,7 +126,7 @@ func (r *Record) Operator(ev engine.OperatorEvent) bool {
 	if r.st.Finished != nil {
 		return false
 	}
-	r.st.Operator = r.st.Operator.apply(ev)
+	r.st.applyOperator(ev)
 	r.keep(r.write())
 	r.run.Write(operatorEntry(ev))
 	return true
@@ -180,7 +190,7 @@ func AppendOperator(dir string, ev engine.OperatorEvent) error {
 	if err := log.Close(); err != nil {
 		return err
 	}
-	st.Operator = st.Operator.apply(ev)
+	st.applyOperator(ev)
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err

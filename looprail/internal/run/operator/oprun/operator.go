@@ -168,9 +168,10 @@ type Operator struct {
 }
 
 // New makes the operator of a live run and starts it: its first turn, in
-// the notes lane, sets the run's title and writes the "run started" note.
-// A resumed run's title, kept in its folder, is emitted at once, so it
-// shows until the operator sets a new one. A lane's sessions start with its
+// the notes lane, sets the run's title, unless a person's stands, and
+// writes the "run started" note. A resumed run's title, kept in its
+// folder, is emitted at once, so it shows until the operator sets a new
+// one, and is in force again when a person clears theirs. A lane's sessions start with its
 // first job.
 func New(cfg Config) (*Operator, error) {
 	o, err := newOperator(cfg)
@@ -196,7 +197,8 @@ func New(cfg Config) (*Operator, error) {
 		}
 	}
 	o.lanes[laneNotes].hold = true
-	o.enqueue(&job{kind: operator.TurnNote, prompt: runStartedPrompt(), limit: o.noteLimit, first: true})
+	person, _ := rundir.PersonTitle(o.dir)
+	o.enqueue(&job{kind: operator.TurnNote, prompt: runStartedPrompt(person != ""), limit: o.noteLimit, first: true})
 	o.wg.Add(1)
 	go o.plainNotes()
 	return o, nil

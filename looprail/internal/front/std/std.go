@@ -53,6 +53,7 @@ type Std struct {
 	run        runState
 	control    controlState
 	op         opState
+	title      titleState
 }
 
 // Option changes what a Std sends.
@@ -136,6 +137,7 @@ var replies = []struct {
 	{"answer", (*Std).answerReply},
 	{"control", (*Std).controlReply},
 	{"operator", (*Std).operatorReply},
+	{"title", (*Std).titleReply},
 }
 
 func (s *Std) read(in io.Reader) {

@@ -146,6 +146,12 @@ func TestStatusHeaderShowsTheRunsTitle(t *testing.T) {
 	if !strings.Contains(titled.String(), "## Show the user\nRun code-1 (code): Fix flaky trail test is needs_input.\n") {
 		t.Errorf("the header with a title:\n%s", titled.String())
 	}
+	st.Title, st.TitleBy = "Ship the release", "person"
+	var person strings.Builder
+	writeStatus(&person, st)
+	if !strings.Contains(person.String(), "## Show the user\nRun code-1 (code): Ship the release is needs_input.\n") {
+		t.Errorf("the header with a person's title:\n%s", person.String())
+	}
 }
 
 func TestStatusShowsAFailedOperatorAndTheQuestionStands(t *testing.T) {

@@ -97,10 +97,6 @@ func (s *Std) Stopped(resume string) {
 	}
 }
 
-func (s *Std) runTitle(title string) {
-	s.changeRun(func(r *events.Run) { r.Title = title })
-}
-
 // endRun sends the last run event, in state done: the run takes no control
 // and is not paused.
 func (s *Std) endRun() {
