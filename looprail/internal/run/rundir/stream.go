@@ -204,6 +204,14 @@ func RunnerRuns(dir string) bool {
 	return exists(filepath.Join(dir, EventsFile)) && Running(dir)
 }
 
+// StartedHere is why another process can ask nothing of the run in dir,
+// which runs but writes no EventsFile, so no runner takes replies for it:
+// an older looprail runs it in the process that started it. done says
+// what was asked, such as "answered", which has to be done there.
+func StartedHere(dir, done string) error {
+	return fmt.Errorf("the run in %s is run by an older looprail, which takes nothing from another process: it has to be %s where it was started", dir, done)
+}
+
 // eventLines counts the event lines of the run in dir.
 func eventLines(dir string) (int, error) {
 	total := 0
@@ -382,7 +390,42 @@ func AppendReply(dir, mode string, reply []byte) error {
 	line.WriteString(`"from":`)
 	line.Write(from)
 	line.WriteString("}\n")
-	return appendControl(filepath.Join(dir, RepliesFile), line.Bytes())
+	return appendLocked(filepath.Join(dir, RepliesFile), line.Bytes())
+}
+
+// appendLocked appends line to the file at path under its lock. A file
+// renamed away meanwhile is not the one at path any more, and the line goes
+// to a new one, so no line is lost.
+func appendLocked(path string, line []byte) error {
+	for {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return err
+		}
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+			f.Close()
+			return err
+		}
+		if !samePath(f, path) {
+			f.Close()
+			continue
+		}
+		_, err = f.Write(line)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return err
+	}
+}
+
+// samePath says whether f is still the file at path.
+func samePath(f *os.File, path string) bool {
+	held, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	now, err := os.Stat(path)
+	return err == nil && os.SameFile(held, now)
 }
 
 // RepliesFollower gives the runner each reply appended to a run once, in

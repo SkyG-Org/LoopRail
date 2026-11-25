@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -204,28 +204,6 @@ run = ["exit 1"]
 	}
 }
 
-// TestAnAnswerRecordedAsTheRunEndsIsNotLost has the run take the answer
-// and end between the read of its reply and the check that it still runs,
-// as the last answer of a run does, and finds the answer reported taken.
-func TestAnAnswerRecordedAsTheRunEndsIsNotLost(t *testing.T) {
-	dir := t.TempDir()
-	const reply = ".answer-test.json"
-	a := rundir.AnswerRequest{ID: "1-1", Action: "skip", Reply: reply}
-	gone := func(dir string) error {
-		if err := rundir.ReplyAnswer(dir, a, nil); err != nil {
-			t.Fatal(err)
-		}
-		return errors.New("no process holds the run")
-	}
-	if err := awaitAnswer(context.Background(), dir, a.ID, reply, gone); err != nil {
-		t.Errorf("an answer the run recorded: %v", err)
-	}
-	stillGone := func(string) error { return errors.New("no process holds the run") }
-	if err := awaitAnswer(context.Background(), dir, a.ID, ".answer-never.json", stillGone); err == nil || !strings.Contains(err.Error(), "ended before it recorded the answer") {
-		t.Errorf("an answer the run never took: %v", err)
-	}
-}
-
 func TestHelpDescribesAnswer(t *testing.T) {
 	code, out, _ := cli("help", "answer")
 	for _, want := range []string{"looprail answer", "--id", "--text", "--project"} {
@@ -284,8 +262,8 @@ func repliesOf(t *testing.T, dir, mode string) []map[string]any {
 
 // TestAnswerGoesToTheRepliesOfARunner answers a run --std, which a runner
 // runs, and checks the answer went to its replies.jsonl with an id of its
-// own, the run sent the closed event that names it, and no control.json
-// was written.
+// own, and the run sent the closed event that names it. A SIGUSR1 sent to
+// the runner first does not end it.
 func TestAnswerGoesToTheRepliesOfARunner(t *testing.T) {
 	work := t.TempDir()
 	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
@@ -302,9 +280,18 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	if !rundir.RunnerRuns(dir) {
 		t.Fatal("run --std is not run by a runner")
 	}
+	// An older looprail sent SIGUSR1 to ask a run for a control: the runner
+	// ignores it, and the run goes on to take the answer below.
+	pid, err := rundir.Owner(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGUSR1); err != nil {
+		t.Fatal(err)
+	}
 
 	stale := rundir.Question{ID: "1-9", Step: "gone"}
-	if err := sendAnswer(t.Context(), dir, stale, rundir.AnswerRequest{ID: stale.ID, Action: "retry"}); err == nil || err.Error() != "the run refused the answer: question 1-9 is not open" {
+	if err := sendAnswer(t.Context(), dir, stale, answerRequest{ID: stale.ID, Action: "retry"}); err == nil || err.Error() != "the run refused the answer: question 1-9 is not open" {
 		t.Errorf("an answer to a question no longer open: %v", err)
 	}
 
@@ -327,9 +314,6 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	}
 	if !exists(filepath.Join(work, "passed")) {
 		t.Error("ci did not run again")
-	}
-	if exists(filepath.Join(dir, rundir.ControlFile)) {
-		t.Errorf("answer wrote %s", rundir.ControlFile)
 	}
 	if strings.Contains(stdout.String(), `"event":"error"`) {
 		t.Errorf("the run reported an error: %s", stdout.String())
