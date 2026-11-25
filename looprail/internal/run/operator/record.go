@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,24 @@ type TurnRecord struct {
 	// investigation's what happened, or a note's last message.
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Reply is the id of the --std reply that asked for the turn, as
+	// WithReply gave it. turn.json leaves it out, as it does ID.
+	Reply string `json:"reply,omitempty"`
+}
+
+type replyKey struct{}
+
+// WithReply is ctx carrying id, the id of the --std reply that puts a
+// question or a reflection to the operator, so the records of the turn it
+// makes carry it as Reply.
+func WithReply(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, replyKey{}, id)
+}
+
+// ReplyOf is the reply id WithReply put in ctx, empty when none.
+func ReplyOf(ctx context.Context) string {
+	id, _ := ctx.Value(replyKey{}).(string)
+	return id
 }
 
 // Work is what the operator does now and what waits for it, oldest first.
@@ -86,7 +105,7 @@ const (
 // WriteTurn writes r to turns/<r.N>/turn.json, with the secrets hidden.
 func (f *Folder) WriteTurn(r TurnRecord) error {
 	r.Ask, r.Result, r.Error = f.hidden(r.Ask), f.hidden(r.Result), f.hidden(r.Error)
-	r.ID = ""
+	r.ID, r.Reply = "", ""
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err

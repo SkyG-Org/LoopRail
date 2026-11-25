@@ -1,0 +1,1 @@
+{"n":2,"kind":"answer","ask":"Why does the login test need a fixture?","queued":"2026-11-24T10:01:40Z","started":"2026-11-24T10:01:41Z","ended":"2026-11-24T10:02:10Z","outcome":"done","result":"The login test reads **testdata/login.json**, which only the fixture holds."}

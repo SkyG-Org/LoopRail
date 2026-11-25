@@ -274,3 +274,54 @@ ask = "Ship it?"
 		t.Errorf("ask_operator on the ended run: %v %q", res.IsError, resultText(res, 0))
 	}
 }
+
+// TestAskGoesToTheRepliesOfARunner asks the operator of a run --std, which
+// a runner runs, and checks the question went to its replies.jsonl as an
+// operator reply, and the answer came from the runner's own operator.
+func TestAskGoesToTheRepliesOfARunner(t *testing.T) {
+	project, work := t.TempDir(), t.TempDir()
+	dir := filepath.Join(t.TempDir(), "run")
+	plays, log := filepath.Join(work, "plays.json"), filepath.Join(work, "agent.log")
+	operatorPlays(t, dir, plays, "ci fails on purpose.", "# Reflection\n")
+	path := filepath.Join(project, "fails.toml")
+	writeFile(t, path, fmt.Sprintf(`
+[metadata]
+spec_version = "0.3.0"
+name = "fails"
+
+[operator]
+agent = { command = %s }
+
+[[step.ci]]
+kind = "shell"
+description = "Fails."
+run = ["exit 1"]
+`, agentVector(t, "-play", plays, "-log", log)))
+	_, wait := runInAnotherAt(t, dir, project, path)
+	waitOpen(t, dir, 1)
+	if !rundir.RunnerRuns(dir) {
+		t.Fatal("run --std is not run by a runner")
+	}
+
+	code, out, errOut := cli("ask", dir, "Why?")
+	if code != 0 || !strings.Contains(out, "ci fails on purpose.") {
+		t.Fatalf("ask: exit %d, %q %s", code, out, errOut)
+	}
+	if answer := filepath.Join(dir, operator.Dir, "answers", "1.md"); readText(t, answer) != out || !strings.Contains(errOut, answer) {
+		t.Errorf("printed %q, stderr %s", out, errOut)
+	}
+	replies := repliesOf(t, dir, "cli")
+	if len(replies) != 1 || replies[0]["operator"] != "ask" || replies[0]["question"] != "Why?" || replies[0]["id"] == nil {
+		t.Errorf("the replies of ask: %v", replies)
+	}
+	if n := sessions(t, log); n != 1 {
+		t.Errorf("the question started %d harness sessions in all, want the run's own one", n)
+	}
+	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
+		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
+	}
+	if code, out, errOut := cli("answer", dir, "stop"); code != 0 {
+		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
+	}
+	wait()
+}

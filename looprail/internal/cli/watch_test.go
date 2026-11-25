@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -27,7 +29,7 @@ func startWatch(t *testing.T, args ...string) *watchRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &watchRun{out: &lockedBuffer{}, errOut: &lockedBuffer{}, code: make(chan int, 1), cancel: cancel}
 	go func() {
-		w.code <- statusWith(ctx, append([]string{"--watch"}, args...), w.out, w.errOut, 5*time.Millisecond, webHooks{})
+		w.code <- statusWith(ctx, append([]string{"--watch"}, args...), nil, w.out, w.errOut, 5*time.Millisecond, webHooks{})
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -54,6 +56,107 @@ func (w *watchRun) exit(t *testing.T) int {
 
 func stepLine(name, status string) string { return "  " + name + "  " + status }
 
+// eventRun is a run folder as a runner writes it: it holds run.lock, and
+// appends the run's events to events.jsonl and its records to logs/. Its
+// state.json, which status needs to find the folder, is a stale record
+// that names another looprail and no step, so a watch that read it would
+// show it.
+type eventRun struct {
+	t      *testing.T
+	dir    string
+	claim  *rundir.Claim
+	events *rundir.EventsWriter
+	log    *logs.Log
+	steps  map[string]*events.Step
+	ended  bool
+}
+
+// staleRecord is the looprail the stale state.json of an eventRun names.
+const staleRecord = "stale-record"
+
+// startEvents starts the events of a run of the looprail wf in dir, whose
+// steps are all pending.
+func startEvents(t *testing.T, dir, wf string, steps ...string) *eventRun {
+	t.Helper()
+	claim, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, _ := json.Marshal(rundir.State{Looprail: staleRecord, Started: time.Now().UTC()})
+	if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), stale, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, err := rundir.OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &eventRun{t: t, dir: dir, claim: claim, events: w, log: log, steps: map[string]*events.Step{}}
+	t.Cleanup(func() { r.done(1, rundir.EndFailed) })
+	abs, _ := filepath.Abs(dir)
+	r.emit(events.Run{Event: "run", State: events.RunStarting})
+	design := events.Design{Event: "design", Looprail: wf, Path: "/w/" + wf + ".toml", Steps: []events.DesignStep{}}
+	for _, s := range steps {
+		design.Steps = append(design.Steps, events.DesignStep{Step: s, Kind: "shell"})
+	}
+	r.emit(design)
+	r.emit(events.Run{Event: "run", State: events.RunRunning, Dir: abs, Logs: "logs", Checkpoint: rundir.CheckpointFile})
+	for _, s := range steps {
+		r.step(s, model.Pending)
+	}
+	return r
+}
+
+func (r *eventRun) emit(v any) {
+	r.t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.events.Write(b); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// step sends the step event of name in status: it starts when it runs,
+// and finishes when it settles.
+func (r *eventRun) step(name, status string) {
+	r.t.Helper()
+	s := r.steps[name]
+	if s == nil {
+		s = &events.Step{Event: "step", Step: name}
+		r.steps[name] = s
+	}
+	now := time.Now().UTC()
+	s.Status = status
+	switch {
+	case status == model.Running:
+		s.Loops++
+		s.Started, s.Finished = &now, nil
+		s.Log = fmt.Sprintf("logs/0001/%s~%d", name, s.Loops)
+	case model.Settled(status):
+		s.Finished = &now
+	}
+	r.emit(*s)
+}
+
+// done ends the run with exit, and lets go of the folder.
+func (r *eventRun) done(exit int, end string) {
+	r.t.Helper()
+	if r.ended {
+		return
+	}
+	r.ended = true
+	r.emit(events.Run{Event: "run", State: events.RunDone})
+	r.emit(events.Done{Event: "done", Exit: exit, End: end})
+	r.log.Close()
+	r.events.Close()
+	r.claim.Release()
+}
+
 func TestWatchPrintsALinePerChange(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -62,11 +165,7 @@ func TestWatchPrintsALinePerChange(t *testing.T) {
 	}{{"passed", 0, 0}, {"failed", 3, 1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "run")
-			steps := []engine.StepState{{Name: "build", Kind: "shell", Status: engine.Pending}, {Name: "test", Kind: "shell", Status: engine.Pending}}
-			rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(), Steps: steps}, false)
-			if err != nil {
-				t.Fatal(err)
-			}
+			run := startEvents(t, dir, "wf", "build", "test")
 			w := startWatch(t, dir)
 			waitfor.WaitFor(t, "the watch to start", func() bool { return strings.Contains(w.out.String(), "watching wf") })
 
@@ -74,18 +173,11 @@ func TestWatchPrintsALinePerChange(t *testing.T) {
 				{"build", engine.Running}, {"build", engine.Passed}, {"test", engine.Running}, {"test", engine.Passed},
 			}
 			for _, c := range changes {
-				for i := range steps {
-					if steps[i].Name == c.step {
-						steps[i].Status = c.status
-					}
-				}
-				rec.Changed(engine.Event{Step: c.step, Status: c.status}, append([]engine.StepState(nil), steps...))
-				rec.Log().Step(c.step, 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "a record of " + c.step})
+				run.step(c.step, c.status)
+				run.log.Step(c.step, 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "a record of " + c.step})
 				waitfor.WaitFor(t, c.step+" "+c.status, func() bool { return strings.Contains(w.out.String(), stepLine(c.step, c.status)) })
 			}
-			if err := rec.Finish(tc.exit, tc.name); err != nil {
-				t.Fatal(err)
-			}
+			run.done(tc.exit, tc.name)
 			if got := w.exit(t); got != tc.want {
 				t.Fatalf("exit %d, want %d; output:\n%s", got, tc.want, w.out.String())
 			}
@@ -101,22 +193,22 @@ func TestWatchPrintsALinePerChange(t *testing.T) {
 			if strings.Contains(out, "a record of") || strings.Contains(out, "Last records") {
 				t.Errorf("records away from a terminal:\n%s", out)
 			}
+			if strings.Contains(out, staleRecord) {
+				t.Errorf("the watch read state.json:\n%s", out)
+			}
 		})
 	}
 }
 
 func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
-	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(),
-		Steps: []engine.StepState{{Name: "build", Kind: "shell", Status: engine.Running}}}, false)
+	run := startEvents(t, dir, "wf", "build")
+	run.step("build", engine.Running)
+	childLog, err := logs.Open(filepath.Join(dir, "steps", "checks", "1", "items", "1", "run"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	child, err := rundir.Open(filepath.Join(dir, "steps", "checks", "1", "items", "1", "run"), rundir.State{Looprail: "child", Started: time.Now().UTC()}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	build, probe := rec.Log().Step("build", 1, nil, nil), child.Log().Step("probe", 1, nil, nil)
+	build, probe := run.log.Step("build", 1, nil, nil), childLog.Step("probe", 1, nil, nil)
 	for i := range 12 {
 		w := build
 		if i == 11 {
@@ -124,12 +216,9 @@ func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
 		}
 		w.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: fmt.Sprintf("record %02d\nmore", i)})
 	}
-	if err := child.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
-	if err := rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
+	childLog.Close()
+	run.step("build", engine.Passed)
+	run.done(0, rundir.EndPassed)
 	var out lockedBuffer
 	w := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
 	if code := w.run(context.Background()); code != 0 {
@@ -156,6 +245,30 @@ func TestWatchAtATerminalShowsTheLastRecords(t *testing.T) {
 	}
 }
 
+// A record written while the live screen is up shows under the steps
+// before the run's next event.
+func TestWatchAtATerminalFollowsTheRecords(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startEvents(t, dir, "wf", "build")
+	run.step("build", engine.Running)
+	var out lockedBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := &watcher{dir: dir, out: &out, live: true}
+	code := make(chan int, 1)
+	go func() { code <- w.run(ctx) }()
+	waitfor.WaitFor(t, "the screen", func() bool { return strings.Contains(out.String(), "STATUS") })
+	run.log.Step("build", 1, nil, nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "make all"})
+	waitfor.WaitFor(t, "the record", func() bool { return strings.Contains(out.String(), "  build  shell call  make all\n") })
+	cancel()
+	if c := <-code; c != 130 {
+		t.Errorf("exit %d after the watch was stopped, want 130", c)
+	}
+	if !rundir.Running(dir) {
+		t.Error("stopping the watch let go of the run")
+	}
+}
+
 func TestWatchExitsOnAnInterruptedRun(t *testing.T) {
 	project := t.TempDir()
 	dir := filepath.Join(rundir.RunsDir(project), "wf-abc")
@@ -166,6 +279,83 @@ func TestWatchExitsOnAnInterruptedRun(t *testing.T) {
 	}
 	if out := w.out.String(); !strings.Contains(out, "interrupted") || !strings.Contains(out, "looprail runs resume") {
 		t.Errorf("no resume hint:\n%s", out)
+	}
+}
+
+// A run whose runner died before its done event is interrupted too.
+func TestWatchExitsOnARunnerThatDied(t *testing.T) {
+	project := t.TempDir()
+	dir := filepath.Join(rundir.RunsDir(project), "wf-abc")
+	run := startEvents(t, dir, "wf", "build")
+	run.step("build", engine.Running)
+	if err := os.WriteFile(filepath.Join(dir, rundir.CheckpointFile), []byte(`{"inputs":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The runner dies: it lets go of the folder and sends no done event.
+	run.ended = true
+	run.log.Close()
+	run.events.Close()
+	run.claim.Release()
+	w := startWatch(t, "--project", project, "wf-abc")
+	if got := w.exit(t); got != 1 {
+		t.Fatalf("exit %d, want 1; output:\n%s%s", got, w.out.String(), w.errOut.String())
+	}
+	out := w.out.String()
+	if !strings.Contains(out, stepLine("build", engine.Running)) || !strings.Contains(out, "interrupted") || !strings.Contains(out, "looprail runs resume wf-abc") {
+		t.Errorf("no resume hint:\n%s", out)
+	}
+}
+
+// A run folder an older looprail wrote, with a state.json and no
+// events.jsonl, still shows its state and ends.
+func TestWatchFollowsARunFolderWithNoEvents(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	steps := []engine.StepState{{Name: "build", Kind: "shell", Status: engine.Passed, Loops: 1}, {Name: "test", Kind: "shell", Status: engine.Failed, Loops: 1, Error: "exit 1"}}
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(), Steps: steps}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Changed(engine.Event{Step: "test", Status: engine.Failed}, steps)
+	if err := rec.Finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+	w := startWatch(t, dir)
+	if got := w.exit(t); got != 1 {
+		t.Fatalf("exit %d, want 1; output:\n%s", got, w.out.String())
+	}
+	out := w.out.String()
+	for _, want := range []string{"watching wf in", stepLine("build", engine.Passed), stepLine("test", engine.Failed), "wf  run run  failed (exit 1)", "STATUS"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+}
+
+// TestWatchFollowsAStdRun watches a run run --std started, in a runner of
+// its own, to its end.
+func TestWatchFollowsAStdRun(t *testing.T) {
+	wf := writeLooprail(t, askingLooprail)
+	dir := filepath.Join(t.TempDir(), "run")
+	p := startStdProcess(t, "--dir", dir, wf, "{}")
+	id := p.waitQuestion(t)
+	w := startWatch(t, dir)
+	waitfor.WaitFor(t, "the question", func() bool {
+		return strings.Contains(w.out.String(), "  ask asks: Go on? (answer it in the harness)\n")
+	})
+	if err := rundir.AppendReply(dir, "test", fmt.Appendf(nil, `{"answer":%q,"text":"yes"}`, id)); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.exit(t); got != 0 {
+		t.Fatalf("exit %d, want 0; output:\n%s", got, w.out.String())
+	}
+	out := w.out.String()
+	for _, want := range []string{"watching asks in", stepLine("write", engine.Passed), stepLine("ask", engine.Passed), "asks  run run  passed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	if err := p.wait(t); err != nil {
+		t.Fatalf("the run failed: %v\n%s", err, p.stderr.String())
 	}
 }
 
@@ -202,51 +392,45 @@ func TestStatusTakesARunID(t *testing.T) {
 // A pause shows as a line when it comes and when it goes, and in the header.
 func TestWatchShowsAPausedRun(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
-	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC()}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	run := startEvents(t, dir, "wf")
 	w := startWatch(t, dir)
 	waitfor.WaitFor(t, "the watch to start", func() bool { return strings.Contains(w.out.String(), "watching wf") })
-	rec.Pause(engine.Paused)
+	paused := events.Run{Event: "run", State: events.RunRunning, Pause: engine.Paused}
+	run.emit(paused)
 	waitfor.WaitFor(t, "the pause", func() bool { return strings.Contains(w.out.String(), "the run is paused") })
-	if st, _ := rundir.Read(dir); !strings.Contains(watchHeader(dir, st, rundir.Activity{}, time.Now()), engine.Paused) {
-		t.Errorf("the header of a paused run: %q", watchHeader(dir, st, rundir.Activity{}, time.Now()))
+	m := model.New()
+	m.Apply(&paused)
+	if header := watchHeader(dir, m, time.Now()); !strings.Contains(header, engine.Paused) {
+		t.Errorf("the header of a paused run: %q", header)
 	}
-	rec.Pause("")
+	run.emit(events.Run{Event: "run", State: events.RunRunning})
 	waitfor.WaitFor(t, "the resume", func() bool { return strings.Contains(w.out.String(), "the run is resumed") })
-	if err := rec.Finish(0, rundir.EndPassed); err != nil {
-		t.Fatal(err)
-	}
+	run.done(0, rundir.EndPassed)
 	w.exit(t)
 }
 
-// operatorRun is a run folder whose operator wrote a note on build and
-// responded to the failure question of test, which stays open.
-func operatorRun(t *testing.T) (string, *rundir.Record) {
+// operatorRun is a run whose operator wrote a note on build and responded
+// to the failure question of test, which stays open.
+func operatorRun(t *testing.T) (string, *eventRun) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "run")
-	rec, err := rundir.Open(dir, rundir.State{Looprail: "wf", Started: time.Now().UTC(), Steps: []engine.StepState{
-		{Name: "build", Kind: "shell", Status: engine.Passed}, {Name: "test", Kind: "shell", Status: engine.Running}}}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStarted})
-	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
-	q := engine.Question{Step: "test", Ask: "Step test failed: exit 1. Continue, or stop?",
-		Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}}
-	rec.Question(q)
-	f := *q.Failure
-	f.Operator = &engine.OperatorResponse{Verdict: engine.VerdictAnswer, WhatHappened: "The test could not open testdata/x.",
-		Recommended: &engine.Recommendation{Choice: engine.ActionRetry}}
-	q.Failure = &f
-	rec.Revise(q)
-	return dir, rec
+	run := startEvents(t, dir, "wf", "build", "test")
+	run.step("build", engine.Running)
+	run.step("build", engine.Passed)
+	run.step("test", engine.Running)
+	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorStarted})
+	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
+	q := events.Question{Event: "question", ID: "q1", Step: "test", Ask: "Step test failed: exit 1. Continue, or stop?",
+		Choices: engine.FailureChoices, Failure: &events.Failure{Error: "exit 1"}}
+	run.emit(q)
+	q.Failure = &events.Failure{Error: "exit 1", Operator: &events.OperatorResponse{Verdict: engine.VerdictAnswer,
+		WhatHappened: "The test could not open testdata/x.", Recommended: &events.Recommendation{Choice: engine.ActionRetry}}}
+	run.emit(q)
+	return dir, run
 }
 
 func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
-	dir, rec := operatorRun(t)
-	defer rec.Finish(1, rundir.EndFailed)
+	dir, _ := operatorRun(t)
 	var out lockedBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -267,33 +451,24 @@ func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
 }
 
 func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
-	dir, rec := operatorRun(t)
+	dir, run := operatorRun(t)
 	w := startWatch(t, dir)
 	waitfor.WaitFor(t, "the note and the response", func() bool {
 		out := w.out.String()
 		return strings.Contains(out, "  build  operator: Built in 3s; no warnings.\n") &&
 			strings.Contains(out, "  test  operator: The test could not open testdata/x.; it recommends retry\n")
 	})
-	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
-	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorNote, Text: "The run goes on."})
-	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
+	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
+	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorNote, Text: "The run goes on."})
+	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
 	waitfor.WaitFor(t, "the run's note", func() bool { return strings.Contains(w.out.String(), "  run  operator: The run goes on.\n") })
 	waitfor.WaitFor(t, "the run's title", func() bool { return strings.Contains(w.out.String(), "  run  title: Fix flaky trail test\n") })
-	if err := rec.Finish(1, rundir.EndFailed); err != nil {
-		t.Fatal(err)
-	}
+	run.done(1, rundir.EndFailed)
 	w.exit(t)
 	out := w.out.String()
 	for _, line := range []string{"build  operator:", "test  operator:", "run  title:"} {
 		if n := strings.Count(out, line); n != 1 {
 			t.Errorf("%q printed %d times, want once:\n%s", line, n, out)
 		}
-	}
-}
-
-func TestAStoppedInvestigationsLineSaysSo(t *testing.T) {
-	got := responseLine(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."})
-	if got != "the operator was stopped before it answered" {
-		t.Errorf("the line is %q", got)
 	}
 }

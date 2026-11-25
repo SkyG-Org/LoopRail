@@ -124,7 +124,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.mini.k-shell', h) && $('.tr-name', h).textContent === 'plan' && $('.tr-run', h).textContent === 'run 1' && h.classList.contains('is-old'), 'plan run 1 says ' + h.outerHTML.slice(0, 300));
  const deep = ep('region[0]/zone[1]/canary', 2);
  check(deep && $('.mini.k-shell', deep) && $('.tr-name', deep).textContent === 'canary' && $$('.tr-crumbs .tr-cr', deep).map(b => b.textContent).join() === '…,eu/b', 'the canary of eu/b says ' + (deep && deep.textContent));
- check($('.tr-run', deep).textContent === 'run 2' && $('.tr-in', deep).textContent === 'zone="b"' && $('.rl-st', deep).classList.contains('st-running') && $('.rl-time', deep).dataset.started === at(12), 'the canary\'s run, inputs, state or time are ' + deep.textContent);
+ check($('.tr-run', deep).textContent === 'run 2' && $('.tr-in', deep).textContent === 'region="eu", zone="b"' && $('.rl-st', deep).classList.contains('st-running') && $('.rl-time', deep).dataset.started === at(12), 'the canary\'s run, inputs, state or time are ' + deep.textContent);
  check(kids('region', 1).join() === 'region[0]~1,region[1]~1' && kids('region[0]', 1).sort().join() === ['region[0]/zone~1', 'region[0]/zones~1'].sort().join(), 'region nests ' + kids('region', 1) + ' and ' + kids('region[0]', 1));
  check(kids('region[0]/zone[1]', 1).join() === 'region[0]/zone[1]/canary~1,region[0]/zone[1]/probe~1,region[0]/zone[1]/canary~2', 'zone b nests ' + kids('region[0]/zone[1]', 1));
  check(ep('check[1]', 1) && $('.tr-name', ep('check[1]', 1)).textContent === 'tls' && $('.tr-in', ep('check[1]', 1)).textContent === 'each="tls"', 'the item tls says ' + (ep('check[1]', 1) || {}).textContent);
@@ -140,9 +140,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(kids('check', 2).join() === 'check[10]~2', 'check run 2 shows ' + kids('check', 2));
  // A send-back: a divider after run 1, which stays greyed.
  const back = sec('check', 1).nextElementSibling;
- check(back && back.classList.contains('tr-back') && back.textContent.startsWith('↩ sent back to plan (1 of 1)') && ep('check', 1).classList.contains('is-old'), 'the send-back is ' + (back && back.outerHTML));
+ check(back && back.classList.contains('tr-back') && back.textContent.startsWith('↩ sent back to plan (1)') && ep('check', 1).classList.contains('is-old'), 'the send-back is ' + (back && back.outerHTML));
  const back2 = sec('region[0]/zone[1]/probe', 1).nextElementSibling;
- check(back2 && back2.textContent.startsWith('↩ sent back to canary (1 of 2)'), 'the probe\'s send-back is ' + (back2 && back2.textContent));
+ check(back2 && back2.textContent.startsWith('↩ sent back to canary (1)'), 'the probe\'s send-back is ' + (back2 && back2.textContent));
 
  // The rows of an episode not on the page come from search, without step records.
  await until(() => $$('.tr-r', sec('check[1]', 1)).length === 2, 'the rows of tls in run 1');

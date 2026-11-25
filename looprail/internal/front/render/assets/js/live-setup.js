@@ -2,6 +2,7 @@
 // each key's units in use and waiting, from the limits message. A key the
 // table does not hold, or holds with another max_parallel, was set by the
 // run's --limit, as a page that follows a run it did not start finds out.
+// It also shows the home's kind limits, when the server names them.
 (function () {
   'use strict';
   var L = window.looprailLive;
@@ -15,23 +16,38 @@
   function addRow(body, key) {
     var tr = document.createElement('tr');
     tr.dataset.limit = key;
-    tr.dataset.max = '0';
+    // No max yet, so paint words the row's max and where it comes from.
+    tr.dataset.max = '';
     var name = document.createElement('td'), code = document.createElement('code');
     code.textContent = key;
     name.append(code);
     tr.append(name);
-    ['lmax', 'lsrc', '', 'luse', 'lwait'].forEach(function (cls) {
+    ['lmax', 'lsrc', 'luse', 'lwait'].forEach(function (cls) {
       var td = document.createElement('td');
-      if (cls) td.className = cls;
+      td.className = cls;
       tr.append(td);
     });
-    tr.children[3].innerHTML = '<span class="note">none</span>';
     var after = Array.prototype.filter.call(body.children, function (r) { return r.dataset.limit > key; })[0];
     body.insertBefore(tr, after || null);
     return tr;
   }
 
+  // kindLimits shows the home's kind limits below the Limits of each Setup.
+  function kindLimits() {
+    var kinds = L.kinds() || {}, keys = Object.keys(kinds).sort();
+    if (!keys.length) return;
+    document.querySelectorAll('.setup').forEach(function (setup) {
+      if (setup.querySelector('.skinds')) return;
+      var g = document.createElement('div'), E = window.LooprailKit.esc;
+      g.className = 'group skinds';
+      g.innerHTML = '<h3>Kind limits of the home</h3><div class="stable"><table><thead><tr><th>Kind</th><th>At once, across every run in the home</th></tr></thead><tbody>' +
+        keys.map(function (k) { return '<tr><td><code>' + E(k) + '</code></td><td>' + E(kinds[k]) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      setup.append(g);
+    });
+  }
+
   function paint() {
+    kindLimits();
     var limits = L.limits() || {};
     document.querySelectorAll('.setup table.limits tbody').forEach(function (body) {
       Object.keys(limits).forEach(function (key) {

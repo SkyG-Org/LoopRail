@@ -1,0 +1,177 @@
+package events
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestProtocolCoversEveryWireField(t *testing.T) {
+	msgs, err := Protocol()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) == 0 {
+		t.Fatal("no messages")
+	}
+	seen := map[string]int{}
+	for _, m := range msgs {
+		seen[m.Direction+" "+m.Name]++
+		if m.Example == "" || m.When == "" || len(m.Fields) == 0 {
+			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
+		}
+	}
+	for _, name := range []string{"event run", "event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"} {
+		if seen[name] != 1 {
+			t.Errorf("%s appears %d times", name, seen[name])
+		}
+	}
+}
+
+func TestTheProtocolKeepsItsOrder(t *testing.T) {
+	msgs, err := Protocol()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range msgs {
+		got = append(got, m.Direction+" "+m.Name)
+	}
+	want := []string{"event design", "event run", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event question", "event closed", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"}
+	if !slices.Equal(got, want) {
+		t.Errorf("order %q, want %q", got, want)
+	}
+}
+
+// Every example decodes back to its line's type and name.
+func TestDecodeReadsEveryExample(t *testing.T) {
+	msgs, err := Protocol()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		line, err := Decode([]byte(m.Example))
+		if err != nil {
+			t.Errorf("%s %s: %v", m.Direction, m.Name, err)
+			continue
+		}
+		if line.Direction != m.Direction || line.Name != m.Name {
+			t.Errorf("%s %s decoded as %s %s", m.Direction, m.Name, line.Direction, line.Name)
+		}
+	}
+	line, err := Decode([]byte(`{"event":"step","step":"ci","status":"running","loops":1,"tokens":{"in":3,"out":4}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, ok := line.Value.(*Step); !ok || st.Step != "ci" || st.Tokens == nil || st.Tokens.Out != 4 {
+		t.Errorf("step %#v", line.Value)
+	}
+	line, err = Decode([]byte(`{"answer":"q1","action":"retry"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, ok := line.Value.(*AnswerReply); !ok || *a != (AnswerReply{Answer: "q1", Action: "retry"}) {
+		t.Errorf("answer %#v", line.Value)
+	}
+}
+
+func TestDecodeRefusesWhatIsNoLine(t *testing.T) {
+	for _, in := range []string{`[1]`, `null`, `{"event":"nope"}`, `{"event":3}`, `{"nope":1}`, `{"event":"step","loops":"x"}`} {
+		if _, err := Decode([]byte(in)); err == nil {
+			t.Errorf("%s decoded", in)
+		}
+	}
+	if _, err := Decode([]byte(`{"nope":1}`)); err != ErrUnknown {
+		t.Errorf("an unknown line: %v", err)
+	}
+}
+
+func TestReplyKeysAreTheReplies(t *testing.T) {
+	if got := ReplyKeys(); !slices.Equal(got, []string{"inputs", "continue", "answer", "control", "operator"}) {
+		t.Errorf("reply keys %q", got)
+	}
+}
+
+// throwaway is an event a test adds the way an event's file does: its type,
+// and one register call with its fields, its example and its when-text.
+type throwaway struct {
+	Event string `json:"event"`
+	Note  string `json:"note,omitempty"`
+}
+
+func registerThrowaway() {
+	register(entry{
+		order: 85, name: "throwaway", direction: DirEvent,
+		when:    "Never: a test adds it.",
+		example: throwaway{Event: "throwaway", Note: "hi"},
+		fields: map[string]Doc{
+			"event": {Type: "string", What: "Always throwaway."},
+			"note":  {Type: "string", What: "A note."},
+		},
+	})
+}
+
+// An event is added by one file alone: no shared list names it, and the
+// table, the protocol and the decoder all take it.
+func TestAnEventIsAddedByItsOwnFile(t *testing.T) {
+	saved := slices.Clone(table)
+	t.Cleanup(func() { table = saved })
+	registerThrowaway()
+	msgs, err := Protocol()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(msgs, func(m Message) bool { return m.Name == "throwaway" })
+	if i < 0 || msgs[i-1].Name != "limits" || msgs[i+1].Name != "done" {
+		t.Fatalf("throwaway is not between limits and done: %v", i)
+	}
+	if got := msgs[i].Fields; len(got) != 2 || got[1].Name != "note" || got[1].Type != "string" {
+		t.Errorf("fields %+v", got)
+	}
+	line, err := Decode([]byte(`{"event":"throwaway","note":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := line.Value.(*throwaway); !ok || v.Note != "x" {
+		t.Errorf("decoded %#v", line.Value)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a second throwaway was registered")
+		}
+	}()
+	registerThrowaway()
+}
+
+func TestAFieldWithNoDescriptionFails(t *testing.T) {
+	saved := slices.Clone(table)
+	t.Cleanup(func() { table = saved })
+	register(entry{order: 1, name: "bare", direction: DirEvent, when: "Never.", example: throwaway{Event: "bare"},
+		fields: map[string]Doc{"event": {Type: "string", What: "Always bare."}}})
+	if _, err := Protocol(); err == nil || !strings.Contains(err.Error(), "event bare has no description for note") {
+		t.Errorf("error %v", err)
+	}
+}
+
+// walk follows pointers, slices and maps to the structs they hold, and
+// stops at a time.
+func TestWalkFindsNestedFields(t *testing.T) {
+	keys := map[string]bool{}
+	walk("", reflect.TypeFor[Question](), keys)
+	for _, k := range []string{"failure.operator.access_missing.why", "failure.operator.fix.commands", "item"} {
+		if !keys[k] {
+			t.Errorf("no %s in %v", k, keys)
+		}
+	}
+	keys = map[string]bool{}
+	walk("", reflect.TypeFor[Limits](), keys)
+	if !keys["limits.in_use"] {
+		t.Errorf("no limits.in_use in %v", keys)
+	}
+	keys = map[string]bool{}
+	walk("", reflect.TypeFor[Checkpoint](), keys)
+	if len(keys) != 4 {
+		t.Errorf("checkpoint keys %v", keys)
+	}
+}

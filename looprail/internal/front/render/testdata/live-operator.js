@@ -30,18 +30,19 @@ document.addEventListener('DOMContentLoaded', async function () {
  });
  const done = (n, kind, extra) => Object.assign({ n, kind, queued: new Date().toISOString(), started: new Date().toISOString(), ended: new Date().toISOString(), outcome: 'done' }, extra);
  window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body: string, signal?: AbortSignal }} */ init) => {
-  if (url === 'ask' && ended) {
-   asked.push(JSON.parse(init.body));
+  const r = route(url, init);
+  if (r.is === 'ask' && ended) {
+   asked.push(r.body);
    return later({ answer: 'It failed on review.', path: '/tmp/runs/ship-1/operator/answers/2.md', turn: done(9, 'answer', { ask: 'and now?', result: 'It failed on **review**.' }) }, init);
   }
-  if (url === 'ask') { asked.push(JSON.parse(init.body)); return json({ answer: 'It waits on **review**.', path: '/tmp/runs/ship-1/operator/answers/1.md' }); }
-  if (url === 'reflect') {
+  if (r.is === 'ask') { asked.push(r.body); return json({ answer: 'It waits on **review**.', path: '/tmp/runs/ship-1/operator/answers/1.md' }); }
+  if (r.is === 'reflect') {
    reflected++;
    const result = '# Reflection\n\nreview failed twice on a missing fixture.';
    return later({ reflection: result, path: '/tmp/runs/ship-1/operator/reflection.md', turn: done(8, 'reflection', { result }) }, init);
   }
-  if (url === 'turn?n=7') return json({ transcript: '### thought\n\nThe run waits on review.\n' });
-  if (url.startsWith('note?')) { notes.push(new URLSearchParams(url.slice(5)).get('step')); return json({ note: 'code passed in 40s, and wrote the whole change.', issues: ['one flaky test'] }); }
+  if (r.is === 'transcript' && r.params.get('n') === '7') return json({ transcript: '### thought\n\nThe run waits on review.\n' });
+  if (r.is === 'note') { notes.push(r.params.get('step')); return json({ note: 'code passed in 40s, and wrote the whole change.', issues: ['one flaky test'] }); }
   return real(url, init);
  });
 
