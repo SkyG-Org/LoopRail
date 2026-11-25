@@ -203,6 +203,9 @@ func (p prefixed) ChildChanged(ev engine.Event, st *engine.StepState) {
 	if ev.OutputLog != "" {
 		ev.OutputLog = path.Join(p.dir, ev.OutputLog)
 	}
+	if ev.StartState != "" {
+		ev.StartState = path.Join(p.dir, ev.StartState)
+	}
 	p.rec.SetChanges(ev.Run)
 	if co, ok := p.f.(ChildObserver); ok {
 		co.ChildChanged(ev, st)
@@ -215,6 +218,21 @@ func (p prefixed) RunInputs(prefix string, inputs map[string]any) {
 	if io, ok := p.f.(InputsObserver); ok {
 		io.RunInputs(p.prefix+prefix, inputs)
 	}
+}
+
+// RunState passes a run's state on with the looprail step's prefix and
+// loop in front, and the step of the change that made it prefixed.
+func (p prefixed) RunState(prefix, loopPath string, state map[string]any, by *engine.StateChange) {
+	so, ok := p.f.(StateObserver)
+	if !ok {
+		return
+	}
+	if by != nil {
+		c := *by
+		c.Step = p.prefix + c.Step
+		by = &c
+	}
+	so.RunState(p.prefix+prefix, p.looped+loopPath, state, by)
 }
 
 func (p prefixed) Live(step string, item *int, kind engine.LiveKind, text string) {
