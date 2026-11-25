@@ -156,7 +156,7 @@ func answerOf(t *testing.T, v any) *events.AnswerReply {
 
 func TestTheFailurePaneShowsTheErrorAndTheChoicesAndRRetries(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
+	l.waitShows("What went wrong")
 	l.press("tab", "R")
 	if a := answerOf(t, l.replies(1)[0]); a.Action != "retry" || a.Text != "" {
 		t.Errorf("R answered %+v, want retry", a)
@@ -184,7 +184,7 @@ func TestTheFailurePaneShowsTheErrorAndTheChoicesAndRRetries(t *testing.T) {
 func TestAKeyForAChoiceTheQuestionDoesNotOfferDoesNothing(t *testing.T) {
 	asks := strings.Replace(lintAsks, `["retry","skip","stop","feedback","ask"]`, `["retry","stop"]`, 1)
 	l := newLiveFailure(t, lintFailed, asks)
-	l.waitShows("lint failed")
+	l.waitShows("What went wrong")
 	l.press("tab", "s", "S", "f", "b", "a", "r")
 	got := l.replies(1)
 	if len(got) != 1 {
@@ -200,7 +200,7 @@ func TestAKeyForAChoiceTheQuestionDoesNotOfferDoesNothing(t *testing.T) {
 
 func TestFeedbackTakesItsTextFromTheBox(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
+	l.waitShows("What went wrong")
 	l.press("tab", "b")
 	l.tm.Type("drop the unused x")
 	l.tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
@@ -286,7 +286,7 @@ func TestAQuestionAnsweredElsewhereClosesThePaneAndSaysSo(t *testing.T) {
 
 func TestEscLeavesThePaneAndOpeningTheStepBringsItBack(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
+	l.waitShows("What went wrong")
 	l.press("tab", "esc")
 	l.waitShows("j/k move")
 	left := l.final()
@@ -295,7 +295,7 @@ func TestEscLeavesThePaneAndOpeningTheStepBringsItBack(t *testing.T) {
 	}
 
 	l = newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
+	l.waitShows("What went wrong")
 	l.press("tab", "esc")
 	l.waitShows("j/k move")
 	l.press("j", "j", "enter")

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -237,6 +238,13 @@ func TestKillingTheStdRunEndsItsRunner(t *testing.T) {
 // runner, in a session of its own, gets none, yet stops the run once the
 // process that started it is gone.
 func TestAHangUpOfTheTerminalEndsTheRunner(t *testing.T) {
+	// A terminal's job takes SIGHUP as the default does, but this test may
+	// run under a process that ignores it, which run --std would inherit
+	// and so outlive the hang-up. A handler here is reset to the default
+	// in the child when it execs.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	t.Cleanup(func() { signal.Stop(hup) })
 	wf := writeLooprail(t, askingLooprail)
 	dir := filepath.Join(t.TempDir(), "run")
 	p := startStdProcessWith(t, func(cmd *exec.Cmd) {
