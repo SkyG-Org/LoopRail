@@ -67,10 +67,11 @@ func (s *Server) proposeTools() []tool {
 	}
 }
 
-// turn is the turn in progress, read from the operator folder's marker on
-// each call, since the server outlives a turn, and its journal.
+// turn is the turn in progress, read from the marker of the server's
+// session in the operator folder on each call, since the server outlives a
+// turn, and its journal.
 func (s *Server) turn() (operator.Turn, *operator.Journal, error) {
-	t, err := s.folder.Current()
+	t, err := s.folder.Current(s.session)
 	if errors.Is(err, operator.ErrNoTurn) {
 		return operator.Turn{}, nil, errors.New("no operator turn is in progress, so nothing can be recorded")
 	}

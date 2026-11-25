@@ -112,9 +112,12 @@ type AccessRequest struct {
 
 // The kinds of OperatorEvent, the kinds of the operator events PROTOCOL.md lists.
 // OperatorFix is a fix step a person ran, with whether they edited it, and
-// OperatorTitle the run's title the operator set, in Text.
+// OperatorTitle the run's title the operator set, in Text. OperatorReplaced
+// is a session of the operator it closed to start a new one, with why in
+// Text.
 const (
 	OperatorStarted       = "started"
+	OperatorReplaced      = "replaced"
 	OperatorNote          = "note"
 	OperatorTitle         = "title"
 	OperatorInvestigation = "investigation"

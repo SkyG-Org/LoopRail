@@ -101,6 +101,8 @@ type agent struct {
 	config map[string]string
 	// air is set once the agent advertised the asyncTasks capability.
 	air bool
+	// mcpEnv is the environment session/new gave the stdio MCP servers.
+	mcpEnv map[string]string
 }
 
 // ScriptSeparator splits the updates of -before and -after.
@@ -360,7 +362,20 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 	return resp, nil
 }
 
-func (a *agent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+func (a *agent) NewSession(_ context.Context, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+	a.mu.Lock()
+	for _, m := range p.McpServers {
+		if m.Stdio == nil {
+			continue
+		}
+		for _, e := range m.Stdio.Env {
+			if a.mcpEnv == nil {
+				a.mcpEnv = map[string]string{}
+			}
+			a.mcpEnv[e.Name] = e.Value
+		}
+	}
+	a.mu.Unlock()
 	if err := a.record("session/new"); err != nil {
 		return acp.NewSessionResponse{}, err
 	}

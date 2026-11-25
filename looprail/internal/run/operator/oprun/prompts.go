@@ -27,8 +27,8 @@ const (
 	headReflection    = "## Reflection"
 )
 
-// brief is what every turn starts with: the default brief, the file's own
-// operator brief, and where the operator works.
+// brief is what the first prompt of every session starts with: the default
+// brief, the file's own operator brief, and where the operator works.
 func (o *Operator) brief() string {
 	var b strings.Builder
 	b.WriteString(defaultBrief)
@@ -64,17 +64,34 @@ started" note on the run, naming no step, with notes.write. End the turn.
 `
 }
 
-func stepEndedPrompt(ev engine.Event) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s%s\n\nStep %s ended %s after %d loop(s).", headStepEnded, ev.Step, ev.Step, ev.Status, ev.Loops)
-	if ev.Error != "" {
-		fmt.Fprintf(&b, " Its error: %s", ev.Error)
-	}
-	b.WriteString(`
+// headStepsEnded opens the prompt of a note turn on several steps.
+const headStepsEnded = "## Steps ended"
 
-Read its log with log.summary and log.read. Then write one note on the
-step with notes.write: one short paragraph and the issues you saw. Keep it
-short. End the turn.
+// stepsEndedPrompt is the prompt of a note turn on the steps that ended in
+// ends: what a note needs of each, so the turn reads a log only when that
+// is not enough.
+func (o *Operator) stepsEndedPrompt(ends []engine.Event) string {
+	var b strings.Builder
+	if len(ends) > 1 {
+		names := make([]string, len(ends))
+		for i, ev := range ends {
+			names[i] = ev.Step
+		}
+		fmt.Fprintf(&b, "%s: %s\n\n%d steps ended. What a note needs of each is below.\n\n", headStepsEnded, strings.Join(names, ", "), len(ends))
+	}
+	for _, ev := range ends {
+		b.WriteString(o.stepFacts(ev))
+		b.WriteString("\n")
+	}
+	if len(ends) > 1 {
+		b.WriteString(`Write one note on each of these steps with notes.write, naming the step:
+one short paragraph and the issues you saw. Keep each short.`)
+	} else {
+		b.WriteString(`Write one note on the step with notes.write: one short paragraph and the
+issues you saw. Keep it short.`)
+	}
+	b.WriteString(` Call log.read or log.summary only when what is above is not enough.
+End the turn.
 `)
 	return b.String()
 }
@@ -145,12 +162,20 @@ with your answer as your last message.
 `, headQuestion, question)
 }
 
-func runEndedPrompt(code int) string {
-	return fmt.Sprintf(`%s
+// runEndedPrompt is the final note's prompt. dropped are the steps whose
+// notes waited when the run ended and will not be written.
+func runEndedPrompt(code int, dropped []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `%s
 
 The run ended with exit code %d. Write a final note on the run, naming no
-step, with notes.write. End the turn.
-`, headRunEnded, code)
+step, with notes.write.`, headRunEnded, code)
+	if len(dropped) > 0 {
+		fmt.Fprintf(&b, ` These steps ended while you had no time left for their notes, which
+will not be written: %s. Say so in the final note.`, strings.Join(dropped, ", "))
+	}
+	b.WriteString(" End the turn.\n")
+	return b.String()
 }
 
 func reflectionPrompt() string {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -341,6 +342,55 @@ func TestTheCurrentTurnsLinesAreReadFromItsFolder(t *testing.T) {
 	cur := work["current"].(map[string]any)
 	if cur["n"] != float64(1) || len(cur["lines"].([]any)) != 2 {
 		t.Errorf("the snapshot's current turn %v", cur)
+	}
+}
+
+// Every running turn's lines are read from its own folder, under its own
+// id, and a turn that ends keeps the others' lines.
+func TestEachRunningTurnsLinesAreReadFromItsFolder(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	page := a.page()
+	f, err := operator.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []operator.TurnKind{operator.TurnNote, operator.TurnInvestigation} {
+		turn, err := f.NewTurn(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines, err := f.OpenLines(turn.N)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines.Append(operator.TurnLine{N: 0, Kind: "thought", Text: "turn " + strconv.Itoa(turn.N)})
+		lines.Close()
+	}
+	now := time.Now().UTC()
+	note := events.Turn{ID: "t1", Kind: "note", Step: "a", Steps: []string{"a", "b"}, Queued: now, Started: &now, Dir: "operator/turns/1"}
+	inv := events.Turn{ID: "t2", Kind: "investigation", Step: "ci", Queued: now, Started: &now, Dir: "operator/turns/2"}
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir, Operator: true},
+		events.OperatorWork{Event: "operator_work", Current: &note, Running: []events.Turn{note, inv}})
+	a.w.Sync()
+	got := map[string]string{}
+	for _, m := range heard(t, page) {
+		if m.Type == "op_line" {
+			got[m.ID] = m.OpLine.Text
+		}
+	}
+	if got["t1"] != "turn 1" || got["t2"] != "turn 2" {
+		t.Errorf("the page heard the lines %v", got)
+	}
+	a.feed(t, events.OperatorWork{Event: "operator_work", Current: &inv, Running: []events.Turn{inv}})
+	a.w.Sync()
+	work := a.snapshot(t)["work"].(map[string]any)
+	running := work["running"].([]any)
+	if len(running) != 1 {
+		t.Fatalf("the snapshot runs %v", running)
+	}
+	if r := running[0].(map[string]any); r["id"] != "t2" || len(r["lines"].([]any)) != 1 {
+		t.Errorf("the turn left running %v", r)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 )
 
@@ -38,9 +39,12 @@ type Turn struct {
 	Kind TurnKind `json:"kind"`
 }
 
-// currentFile marks the turn in progress. The tool server lives across
-// turns, so the run's process writes it before each prompt and a tool reads
-// it to find the turn's journal.
+// currentFile marks the turn in progress of a session that names none, and
+// current-<session>.json that of the session named so. The tool server
+// lives across turns, so the run's process writes a session's marker before
+// each prompt and a tool reads it, by the session SessionEnv names, to find
+// the turn's journal. Each session has its own, so turns of several
+// sessions run at once.
 const currentFile = "current.json"
 
 // ErrNoTurn is the error Current returns before any turn was marked.
@@ -62,9 +66,13 @@ func (f *Folder) NewTurn(kind TurnKind) (Turn, error) {
 	return Turn{N: n, Kind: kind}, nil
 }
 
-// SetCurrent marks t as the turn in progress.
-func (f *Folder) SetCurrent(t Turn) error {
+// SetCurrent marks t as the turn in progress of session.
+func (f *Folder) SetCurrent(session string, t Turn) error {
 	if err := t.Kind.check(); err != nil {
+		return err
+	}
+	path, err := f.currentPath(session)
+	if err != nil {
 		return err
 	}
 	if info, err := os.Stat(f.TurnDir(t.N)); err != nil || !info.IsDir() {
@@ -74,12 +82,16 @@ func (f *Folder) SetCurrent(t Turn) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(f.currentPath(), append(b, '\n'))
+	return writeAtomic(path, append(b, '\n'))
 }
 
-// Current reads the turn in progress.
-func (f *Folder) Current() (Turn, error) {
-	b, err := os.ReadFile(f.currentPath())
+// Current reads the turn in progress of session.
+func (f *Folder) Current(session string) (Turn, error) {
+	path, err := f.currentPath(session)
+	if err != nil {
+		return Turn{}, err
+	}
+	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Turn{}, ErrNoTurn
 	}
@@ -88,15 +100,42 @@ func (f *Folder) Current() (Turn, error) {
 	}
 	var t Turn
 	if err := json.Unmarshal(b, &t); err != nil {
-		return Turn{}, fmt.Errorf("%s: %w", currentFile, err)
+		return Turn{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
 	if err := t.Kind.check(); err != nil {
-		return Turn{}, fmt.Errorf("%s: %w", currentFile, err)
+		return Turn{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
 	return t, nil
 }
 
-func (f *Folder) currentPath() string { return filepath.Join(f.root, turnsDir, currentFile) }
+// ClearCurrent removes the marker of session, as the session closes. A
+// marker that is not there is no error.
+func (f *Folder) ClearCurrent(session string) error {
+	path, err := f.currentPath(session)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// sessionName is what a session's id may hold, so its marker stays in the
+// turns folder.
+var sessionName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// currentPath is the marker of session: current.json for "", else
+// current-<session>.json.
+func (f *Folder) currentPath(session string) (string, error) {
+	if session == "" {
+		return filepath.Join(f.root, turnsDir, currentFile), nil
+	}
+	if !sessionName.MatchString(session) {
+		return "", fmt.Errorf("%q is no operator session's id", session)
+	}
+	return filepath.Join(f.root, turnsDir, "current-"+session+".json"), nil
+}
 
 // LinesFile is the file of turns/<n>/ that holds the turn's lines as they
 // come, one TurnLine per line, so a reader follows the current turn there.

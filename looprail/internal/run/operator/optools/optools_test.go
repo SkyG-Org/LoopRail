@@ -548,3 +548,37 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 		t.Errorf("the calls wrote no proposal: %v", err)
 	}
 }
+
+// TestAToolJournalsToItsSessionsTurn serves the tools of the session that
+// SessionEnv names, marks a turn in it and another in a second session,
+// and finds a note journalled to the server's own session's turn only.
+func TestAToolJournalsToItsSessionsTurn(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv(operator.SessionEnv, "7-2")
+	folder, err := operator.Open(f.runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := folder.NewTurn(operator.TurnNote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := folder.NewTurn(operator.TurnInvestigation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := folder.SetCurrent("7-2", mine); err != nil {
+		t.Fatal(err)
+	}
+	if err := folder.SetCurrent("7-3", other); err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, f.runDir)
+	c.call("notes.write", map[string]any{"step": "code", "text": "It passed."}, nil)
+	if entries := journal(t, f.runDir, mine); len(entries) != 1 || entries[0].Kind != operator.EntryNote {
+		t.Errorf("the session's turn journalled %+v", entries)
+	}
+	if entries := journal(t, f.runDir, other); len(entries) != 0 {
+		t.Errorf("the other session's turn journalled %+v", entries)
+	}
+}

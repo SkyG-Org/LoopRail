@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	// opLines is how many lines of the operator's current turn the page
-	// keeps.
+	// opLines is how many lines of each running turn of the operator the
+	// page keeps.
 	opLines = 200
 	// operatorTurns is where the operator keeps its turns, in the run
 	// folder, each in a folder named by its number.
@@ -66,6 +66,7 @@ type turnView struct {
 	Kind    string     `json:"kind"`
 	Step    string     `json:"step,omitempty"`
 	Item    *int       `json:"item,omitempty"`
+	Steps   []string   `json:"steps,omitempty"`
 	Ask     string     `json:"ask,omitempty"`
 	Queued  time.Time  `json:"queued"`
 	Started *time.Time `json:"started,omitempty"`
@@ -80,7 +81,7 @@ type turnView struct {
 	dir string
 }
 
-// opLine is one line of the operator's current turn: N counts them from
+// opLine is one line of a running turn of the operator: N counts them from
 // 0, and a line heard again with the same N replaces it.
 type opLine struct {
 	N    int    `json:"n"`
@@ -88,16 +89,20 @@ type opLine struct {
 	Text string `json:"text"`
 }
 
-// opTurnView is the operator's current turn with the lines it has so far.
+// opTurnView is a running turn of the operator with the lines it has so
+// far.
 type opTurnView struct {
 	turnView
 	Lines []opLine `json:"lines,omitempty"`
 }
 
-// opWorkView is what the operator does now and what waits for it.
+// opWorkView is what the operator does now and what waits for it: every
+// turn it runs, oldest first, with current the oldest of them for a reader
+// that shows one, and the turns queued behind them.
 type opWorkView struct {
-	Current *opTurnView `json:"current,omitempty"`
-	Queue   []turnView  `json:"queue,omitempty"`
+	Current *opTurnView   `json:"current,omitempty"`
+	Running []*opTurnView `json:"running,omitempty"`
+	Queue   []turnView    `json:"queue,omitempty"`
 }
 
 // turnN is the number of the turn whose folder dir is, 0 when it is none.
@@ -111,7 +116,7 @@ func turnN(dir string) int {
 }
 
 func turnOf(t events.Turn) turnView {
-	return turnView{ID: t.ID, N: turnN(t.Dir), Kind: t.Kind, Step: t.Step, Item: t.Item, Ask: t.Ask, Queued: t.Queued, Started: t.Started,
+	return turnView{ID: t.ID, N: turnN(t.Dir), Kind: t.Kind, Step: t.Step, Item: t.Item, Steps: t.Steps, Ask: t.Ask, Queued: t.Queued, Started: t.Started,
 		Ended: t.Ended, Outcome: t.Outcome, Verdict: t.Verdict, Error: t.Error, Reply: t.Reply, dir: t.Dir}
 }
 
@@ -154,24 +159,26 @@ func (w *Web) withResult(t turnView) turnView {
 }
 
 // changedOperator sends what the operator does now, and each of its turns
-// that ended, or left the queue, since the last change. w.mu must be held.
+// that ended, or left the queue, since the last change. A running turn
+// keeps the lines it has while it stays the same turn. w.mu must be held.
 func (w *Web) changedOperator(op *model.Operator) {
-	var cur *opTurnView
-	if op.Current != nil {
-		cur = &opTurnView{turnView: turnOf(*op.Current)}
-		if had := w.work.Current; had != nil && had.ID == cur.ID && had.dir == cur.dir {
-			cur.Lines = had.Lines
+	var work, shown opWorkView
+	for _, t := range op.Running {
+		cur := &opTurnView{turnView: turnOf(t)}
+		if i := slices.IndexFunc(w.work.Running, func(had *opTurnView) bool { return had.ID == cur.ID && had.dir == cur.dir }); i >= 0 {
+			cur.Lines = w.work.Running[i].Lines
 		}
+		work.Running = append(work.Running, cur)
+		shown.Running = append(shown.Running, &opTurnView{turnView: cur.turnView})
 	}
-	work := opWorkView{Current: cur}
+	if len(work.Running) > 0 {
+		work.Current, shown.Current = work.Running[0], shown.Running[0]
+	}
 	for _, t := range op.Queue {
 		work.Queue = append(work.Queue, turnOf(t))
 	}
+	shown.Queue = work.Queue
 	w.work = work
-	shown := opWorkView{Queue: work.Queue}
-	if cur != nil {
-		shown.Current = &opTurnView{turnView: cur.turnView}
-	}
 	w.sendOnce("work", message{Type: "op_work", Work: &shown})
 	for _, t := range op.Turns {
 		v := turnOf(t)

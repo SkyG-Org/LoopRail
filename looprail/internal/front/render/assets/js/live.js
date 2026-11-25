@@ -89,12 +89,15 @@
 //                         did not hand on before, by their id. A record
 //                         repaints nothing: a listener paints what it needs.
 //   work()                What the run's operator does now, null while the
-//                         page heard of no operator: current, its turn
-//                         with the lines it has so far, and queue, the
-//                         turns waiting behind it. A turn has id, n, kind
-//                         (note, stuck_check, investigation, answer or
-//                         reflection), step, item, ask, queued and
-//                         started; a line n, kind and text.
+//                         page heard of no operator: running, every turn
+//                         it takes at once, oldest first, each with the
+//                         lines it has so far; current, the oldest of
+//                         them or null; and queue, the turns waiting
+//                         behind them. A turn has id, n, kind (note,
+//                         stuck_check, investigation, answer or
+//                         reflection), step, item, steps (the steps of a
+//                         note turn that writes a note on several), ask,
+//                         queued and started; a line n, kind and text.
 //   turns()               The operator's turns that ended, oldest first,
 //                         with ended, outcome (done, stopped, cancelled,
 //                         ran_out or failed), verdict, result and error.
@@ -277,20 +280,24 @@
     queue();
   }
 
-  // working takes the operator's work: the current turn keeps the lines it
-  // has while it stays the same turn.
+  // working takes the operator's work: each running turn keeps the lines it
+  // has while it stays the same turn. An older runner names only current.
   function working(w) {
     w = w || {};
-    var had = work && work.current, cur = w.current || null;
-    if (cur && !cur.lines) cur.lines = had && had.id === cur.id ? had.lines : [];
-    work = { current: cur, queue: w.queue || [] };
+    var had = new Map();
+    if (work) work.running.forEach(function (t) { had.set(t.id, t); });
+    var running = (w.running && w.running.length ? w.running : w.current ? [w.current] : []).map(function (t) {
+      if (!t.lines) t.lines = had.has(t.id) ? had.get(t.id).lines : [];
+      return t;
+    });
+    work = { current: running[0] || null, running: running, queue: w.queue || [] };
     opTouch();
   }
 
-  // opLine replaces line n of the current turn id, or adds it.
+  // opLine replaces line n of the running turn id, or adds it.
   function opLine(id, line) {
-    var cur = work && work.current;
-    if (!cur || cur.id !== id || !line) return;
+    var cur = work && work.running.filter(function (t) { return t.id === id; })[0];
+    if (!cur || !line) return;
     var at = -1;
     for (var i = cur.lines.length - 1; i >= 0; i--) if (cur.lines[i].n === line.n) { at = i; break; }
     if (at >= 0) cur.lines[at] = line;
@@ -306,7 +313,7 @@
     if (!t) return;
     if (t.n) turns = turns.filter(function (x) { return x.n !== t.n; });
     turns.push(t);
-    if (!work) work = { current: null, queue: [] };
+    if (!work) work = { current: null, running: [], queue: [] };
     opTouch();
   }
 

@@ -166,10 +166,12 @@ func TotalTokens(steps []StepState) *Tokens {
 	return sum
 }
 
-// Spend is what one agent session reports: the context of its running turn,
-// or, with Ended set, the input and output of a turn that ended.
+// Spend is what one agent session reports: the context of its running turn
+// and Window, the size of the model's whole context window when the harness
+// says it, or, with Ended set, the input and output of a turn that ended.
 type Spend struct {
 	In, Out, Context int
+	Window           int
 	Ended            bool
 }
 
