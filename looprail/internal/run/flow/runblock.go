@@ -203,6 +203,9 @@ func (p prefixed) ChildChanged(ev engine.Event, st *engine.StepState) {
 	if ev.OutputLog != "" {
 		ev.OutputLog = path.Join(p.dir, ev.OutputLog)
 	}
+	if ev.StartState != "" {
+		ev.StartState = path.Join(p.dir, ev.StartState)
+	}
 	p.rec.SetChanges(ev.Run)
 	if co, ok := p.f.(ChildObserver); ok {
 		co.ChildChanged(ev, st)
@@ -215,6 +218,19 @@ func (p prefixed) RunInputs(prefix string, inputs map[string]any) {
 	if io, ok := p.f.(InputsObserver); ok {
 		io.RunInputs(p.prefix+prefix, inputs)
 	}
+}
+
+func (p prefixed) RunState(prefix, loopPath string, values map[string]any, by *engine.StateEdit) {
+	so, ok := p.f.(RunStateObserver)
+	if !ok {
+		return
+	}
+	if by != nil {
+		edit := *by
+		edit.Step = p.prefix + edit.Step
+		by = &edit
+	}
+	so.RunState(p.prefix+prefix, p.looped+loopPath, values, by)
 }
 
 func (p prefixed) Live(step string, item *int, kind engine.LiveKind, text string) {

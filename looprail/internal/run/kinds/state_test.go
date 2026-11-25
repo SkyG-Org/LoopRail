@@ -36,7 +36,7 @@ type stateStates struct {
 	state map[string]any
 }
 
-func (s *stateStates) StateChanged(st map[string]any) {
+func (s *stateStates) StateChanged(st map[string]any, _ *engine.StateEdit) {
 	s.smu.Lock()
 	defer s.smu.Unlock()
 	s.state = st

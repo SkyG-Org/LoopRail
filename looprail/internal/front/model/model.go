@@ -1,7 +1,7 @@
 // Package model is the view of a run every front end shows: a reducer of
 // the --std events. Run takes the events in order, through Apply, and holds
-// the run, its design, its steps with their items and attempts, the open
-// requests, the limits and the operator. Apply says what changed, so a
+// the run, its design, its steps with their items and attempts, each run's
+// state, the open requests, the limits and the operator. Apply says what changed, so a
 // front end redraws only that.
 //
 // The model keeps pointers, not content: a step's log folder and output
@@ -90,6 +90,12 @@ type Run struct {
 	// Errors are the latest error events, oldest first, but those about
 	// the inputs form, which its request holds.
 	Errors []events.Error
+	// States are the [state] of the run and of its looprail steps' runs,
+	// by loop path: empty for the run itself, as checks@2[1]/ for a
+	// looprail step's run.
+	States map[string]*RunState
+	// stateOrder are the keys of States, in the order they came.
+	stateOrder []string
 
 	index map[string]int
 	// earlier indexes Earlier by name, and loops holds the loop of each
@@ -129,12 +135,14 @@ type Change struct {
 	Limits   bool
 	Operator bool
 	Errors   bool
+	// State names the loop paths of the runs whose state changed or came.
+	State []string
 }
 
 // Empty says the event changed nothing.
 func (c Change) Empty() bool {
 	return !c.Run && !c.Session && !c.Design && len(c.Steps) == 0 && len(c.Earlier) == 0 && len(c.Moved) == 0 &&
-		!c.Requests && !c.Limits && !c.Operator && !c.Errors
+		!c.Requests && !c.Limits && !c.Operator && !c.Errors && len(c.State) == 0
 }
 
 func (c *Change) step(name string) {
@@ -178,6 +186,8 @@ func (m *Run) Apply(event any) Change {
 		c.Design = true
 	case *events.Step:
 		m.step(ev, &c)
+	case *events.State:
+		m.state(ev, &c)
 	case *events.Inputs:
 		m.inputs(ev, &c)
 	case *events.Checkpoint:
@@ -215,6 +225,8 @@ func (m *Run) applyValue(event any) Change {
 	case events.Design:
 		return m.Apply(&ev)
 	case events.Step:
+		return m.Apply(&ev)
+	case events.State:
 		return m.Apply(&ev)
 	case events.Inputs:
 		return m.Apply(&ev)
@@ -369,6 +381,13 @@ func (m *Run) Clone() *Run {
 		out.Earlier[i] = s.clone()
 	}
 	out.loops = maps.Clone(m.loops)
+	out.stateOrder = slices.Clone(m.stateOrder)
+	if m.States != nil {
+		out.States = make(map[string]*RunState, len(m.States))
+		for k, rs := range m.States {
+			out.States[k] = rs.clone()
+		}
+	}
 	out.Requests = make([]*Request, len(m.Requests))
 	for i, r := range m.Requests {
 		cp := *r

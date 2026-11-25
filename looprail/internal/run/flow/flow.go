@@ -89,6 +89,17 @@ type InputsObserver interface {
 	RunInputs(prefix string, inputs map[string]any)
 }
 
+// RunStateObserver is a Front that hears each run's state: once as the run
+// starts, with by nil, and after each change, with by the change and the
+// unit that made it, its step named as the step events name it. prefix
+// names the looprail step a child run's steps show under, as checks[1]/,
+// and loopPath is prefix with the loop of each looprail step in it, as
+// checks@2[1]/; both are empty for the run itself. A file with no [state]
+// sends none. RunState must not block.
+type RunStateObserver interface {
+	RunState(prefix, loopPath string, values map[string]any, by *engine.StateEdit)
+}
+
 // RecordObserver is a Front that hears every record of the run's log as it
 // is written, and those of its looprail steps' runs with their steps
 // prefixed, as the logs readers prefix them. Record must not block.
@@ -212,7 +223,7 @@ type last struct {
 	state map[string]any
 }
 
-func (l *last) StateChanged(st map[string]any) {
+func (l *last) StateChanged(st map[string]any, _ *engine.StateEdit) {
 	l.mu.Lock()
 	l.state = st
 	l.mu.Unlock()
@@ -508,10 +519,13 @@ func (o observers) Changed(ev engine.Event, steps []engine.StepState) {
 	}
 }
 
-func (o observers) StateChanged(st map[string]any) {
+func (o observers) StateChanged(st map[string]any, by *engine.StateEdit) {
 	for _, obs := range o {
-		if so, ok := obs.(engine.StateObserver); ok {
-			so.StateChanged(st)
+		switch so := obs.(type) {
+		case engine.StateObserver:
+			so.StateChanged(st, by)
+		case RunStateObserver:
+			so.RunState("", "", st, by)
 		}
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -44,7 +46,7 @@ type stateSeen struct {
 
 func (s *stateSeen) Changed(Event, []StepState) {}
 
-func (s *stateSeen) StateChanged(st map[string]any) {
+func (s *stateSeen) StateChanged(st map[string]any, _ *StateEdit) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.list = append(s.list, st)
@@ -285,5 +287,97 @@ func TestAFileWithNoStateRunsAsBefore(t *testing.T) {
 	}
 	if len(seen.list) != 0 || len(sv.last.State) != 0 {
 		t.Errorf("a file with no [state]: observer heard %v, checkpoint state %v", seen.list, sv.last.State)
+	}
+}
+
+// edits keeps the step events and what the state's observer heard.
+type edits struct {
+	stateSeen
+	mu     sync.Mutex
+	events []Event
+	by     []*StateEdit
+}
+
+func (e *edits) Changed(ev Event, _ []StepState) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.events = append(e.events, ev)
+}
+
+func (e *edits) StateChanged(st map[string]any, by *StateEdit) {
+	e.stateSeen.StateChanged(st, by)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.by = append(e.by, by)
+}
+
+func TestEachUnitKeepsTheStateItStartedWith(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("do it"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+agentStep("code", "")+shell("check", `needs = ["code"]`)), spec.Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fk := newFake()
+	fk.fn["code"] = func(_ context.Context, tk *Task, _ int) Result {
+		if err := tk.State.Set("passes", int64(3)); err != nil {
+			return Result{Err: err}
+		}
+		return Result{Err: tk.State.Set("ready", true)}
+	}
+	seen := &edits{}
+	runDir := t.TempDir()
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk, spec.KindAgent: fk}, Observer: seen, RunDir: runDir}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	starts := map[string]string{}
+	for _, ev := range seen.events {
+		if ev.StartState != "" {
+			starts[ev.Step] = ev.StartState
+		}
+	}
+	for step, want := range map[string]string{
+		"code":  `{"errors":[],"passes":0,"ready":false}`,
+		"check": `{"errors":[],"passes":3,"ready":true}`,
+	} {
+		if starts[step] != "steps/"+step+"/1/"+StartState {
+			t.Errorf("%s names start state %q", step, starts[step])
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(runDir, filepath.FromSlash(starts[step])))
+		if err != nil || strings.TrimSpace(string(b)) != want {
+			t.Errorf("%s started with %s (%v), want %s", step, b, err, want)
+		}
+	}
+	want := []*StateEdit{nil, {Step: "code", Loop: 1, Op: spec.StateSet, Name: "passes"}, {Step: "code", Loop: 1, Op: spec.StateSet, Name: "ready"}}
+	if !reflect.DeepEqual(seen.by, want) {
+		t.Errorf("the observer heard the changes by %+v, want %+v", seen.by, want)
+	}
+}
+
+func TestAFileWithNoStateWritesNoStartState(t *testing.T) {
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+shell("a", "")), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := &edits{}
+	runDir := t.TempDir()
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: newFake()}, Observer: seen, RunDir: runDir}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, ev := range seen.events {
+		if ev.StartState != "" {
+			t.Errorf("%s names start state %q", ev.Step, ev.StartState)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(runDir, "steps", "a", "1", StartState)); !os.IsNotExist(err) {
+		t.Errorf("a start state was written: %v", err)
+	}
+	if len(seen.by) != 0 {
+		t.Errorf("the observer heard the state %d times", len(seen.by))
 	}
 }
