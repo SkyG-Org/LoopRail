@@ -14,17 +14,17 @@ func intp(n spec.Int) *spec.Int { return &n }
 
 func floatp(f float64) *float64 { return &f }
 
-func TestStepLines(t *testing.T) {
+func TestStepLabels(t *testing.T) {
 	for _, c := range []struct {
 		s    engine.StepState
 		want string
 	}{
-		{engine.StepState{Name: "code", Status: engine.Passed}, "  ok passed   code"},
-		{engine.StepState{Name: "review", Status: engine.Passed, Loops: 2, Accepted: true}, "  ok passed   review  loop 2  accepted"},
-		{engine.StepState{Name: "fix", Status: engine.Failed, Outcome: engine.Limited, Error: "usage limit"}, "  !! failed   fix  limited: usage limit"},
-		{engine.StepState{Name: "file", Status: engine.Running, Items: []engine.ItemState{{Status: engine.Passed}, {Status: engine.Running}}}, "  .. running  file  1/2 items"},
+		{engine.StepState{Name: "code", Status: engine.Passed}, "code"},
+		{engine.StepState{Name: "review", Status: engine.Passed, Loops: 2, Accepted: true}, "review  loop 2  accepted"},
+		{engine.StepState{Name: "fix", Status: engine.Failed, Outcome: engine.Limited, Error: "usage limit"}, "fix  limited"},
+		{engine.StepState{Name: "file", Status: engine.Running, Items: []engine.ItemState{{Status: engine.Passed}, {Status: engine.Running}}}, "file  1/2 items"},
 	} {
-		if got := StepLine(c.s); got != c.want {
+		if got := stepLabel(c.s); got != c.want {
 			t.Errorf("got  %q\nwant %q", got, c.want)
 		}
 	}
@@ -64,17 +64,17 @@ func TestCutDropsTabsAndControlCharacters(t *testing.T) {
 }
 
 func TestAResponseThatFoundNoAnswerSaysWhatItLookedAt(t *testing.T) {
-	lines := OperatorLines(&engine.OperatorResponse{Verdict: engine.VerdictGiveUp, WhatHappened: "exit 1",
+	lines := operatorLines(&engine.OperatorResponse{Verdict: engine.VerdictGiveUp, WhatHappened: "exit 1",
 		LookedAt: []string{"the log", "the brief"}, RuledOut: []string{"the network"}, WouldHelp: []string{"the CI logs"}})
 	want := []string{"The operator found no answer.", "  What happened: exit 1", "  What it looked at: the log; the brief",
 		"  What it ruled out: the network", "  What would help: the CI logs"}
 	if !slices.Equal(lines, want) {
 		t.Errorf("lines:\n%s", strings.Join(lines, "\n"))
 	}
-	if OperatorLines(nil) != nil {
+	if operatorLines(nil) != nil {
 		t.Error("no response has lines")
 	}
-	if got := OperatorLines(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}); !slices.Equal(got, []string{"The operator was stopped before it answered."}) {
+	if got := operatorLines(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}); !slices.Equal(got, []string{"The operator was stopped before it answered."}) {
 		t.Errorf("a stopped investigation shows as %q", got)
 	}
 }

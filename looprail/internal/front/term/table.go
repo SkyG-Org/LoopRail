@@ -35,8 +35,8 @@ func Painter(color bool) func(code, s string) string {
 	}
 }
 
-// Fit cuts a line to width columns, when width is above 0.
-func Fit(s string, width int) string {
+// fit cuts a line to width columns, when width is above 0.
+func fit(s string, width int) string {
 	if r := []rune(s); width > 0 && len(r) > width {
 		return string(r[:max(width-3, 0)]) + "..."
 	}
@@ -145,7 +145,7 @@ func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int
 		} else if s.Tokens != nil {
 			tokens.Code = Cyan
 		}
-		name := Cell{Text: StepLabel(s)}
+		name := Cell{Text: stepLabel(s)}
 		switch s.Status {
 		case engine.Running:
 			name.Code = Bold
@@ -168,7 +168,7 @@ func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int
 	for i, s := range steps {
 		out = append(out, lines[i+1])
 		if note := o.Notes[s.Name]; note != "" {
-			out = append(out, NoteLine(note, o.Width, Painter(o.Color)))
+			out = append(out, noteLine(note, o.Width, Painter(o.Color)))
 		}
 	}
 	return out, wide
@@ -177,19 +177,19 @@ func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int
 // noteLimit is how many characters of a note show, as state.json keeps it.
 const noteLimit = 300
 
-// NoteText is an operator's note on one line, cut to noteLimit characters.
-func NoteText(text string) string {
-	r := []rune(strings.Join(strings.Fields(Clean(text)), " "))
+// noteText is an operator's note on one line, cut to noteLimit characters.
+func noteText(text string) string {
+	r := []rune(strings.Join(strings.Fields(clean(text)), " "))
 	if len(r) <= noteLimit {
 		return string(r)
 	}
 	return string(r[:noteLimit-1]) + "…"
 }
 
-// NoteLine is the operator's note on a step, as it shows under the step's
+// noteLine is the operator's note on a step, as it shows under the step's
 // row: marked as the operator's, and cut to width when width is above 0.
-func NoteLine(note string, width int, paint func(code, s string) string) string {
-	return paint(Cyan, Fit("       operator: "+NoteText(note), width))
+func noteLine(note string, width int, paint func(code, s string) string) string {
+	return paint(Cyan, fit("       operator: "+noteText(note), width))
 }
 
 // Grid lays rows out in columns two spaces apart, each line indented by two,
@@ -247,7 +247,7 @@ func dash(s string) string {
 func Compact(steps []engine.StepState, now time.Time) string {
 	var rows [][]Cell
 	for _, s := range steps {
-		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: StepLabel(s)}, {Text: engine.Elapsed(s.Started, s.Finished, now)}}
+		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: engine.Elapsed(s.Started, s.Finished, now)}}
 		if s.Model != "" {
 			row = append(row, Cell{Text: s.Model})
 		}
