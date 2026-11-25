@@ -40,7 +40,7 @@ An override swaps the agent for some `for_each` items. Write it as `[[step.<name
 - **Matching.** Each key must equal the item's field of that name: numbers by value, strings and booleans exactly.
 - **No match** for an item missing the field, or one that is not an object.
 - **Without `for_each`** there is no item, so no override applies.
-- **Effect.** Its `agent` replaces the agent of every agent and agent-gate step of the looprail, for that item. A `--set` on one of those steps still applies over it.
+- **Effect.** Its `agent` replaces the agent of every agent and agent-gate step of the looprail, for that item. A change made to one of those steps for one run still applies over it.
 - **Several matches.** The last wins.
 - **No agent step** in the looprail fails at load.
 
