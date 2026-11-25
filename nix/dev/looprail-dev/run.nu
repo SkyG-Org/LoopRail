@@ -23,7 +23,7 @@ export def --wrapped "main run" [
 
 # Run a dummy looprail from the demo folder named in nix/dev/go-packages.toml in
 # web mode, with looprail built from this checkout, to try the live page. NAME is
-# home, parallel, foreach or wave.
+# home, parallel, foreach, wave or state.
 #
 #   home      a smart-home pipeline: an agent gate with haiku splits "can we turn
 #             the lights on in the kitchen?" into intent, action and device, a
@@ -40,18 +40,23 @@ export def --wrapped "main run" [
 #             waves of 3, 4 and 2 tasks that more loops back to next for, a
 #             merge conflict, two ci failures and a review that loop back once
 #             (shell steps only, no agent turns)
+#   state     the ship-tickets run, shell steps nested two deep that keep and
+#             change [state]: three tickets, each through single-ticket and
+#             checks, and one of them goes round fix and clean three times
+#             (shell steps only, no agent turns)
 #
 # home and parallel need claude-agent-acp. The run folder is a fresh temporary
 # directory.
 export def "main demo" [
-  name: string = "home" # home, parallel, foreach or wave
+  name: string = "home" # home, parallel, foreach, wave or state
 ] {
   let demo = match $name {
     "home" => "demo.toml"
     "parallel" => "parallel.toml"
     "foreach" => "foreach.toml"
     "wave" => "wave.toml"
-    _ => { error make --unspanned { msg: $"unknown demo ($name): use home, parallel, foreach or wave" } }
+    "state" => "state.toml"
+    _ => { error make --unspanned { msg: $"unknown demo ($name): use home, parallel, foreach, wave or state" } }
   }
   let bin = lr-bin
   let dir = ^mktemp -d -t looprail-demo.XXXXXX | str trim
