@@ -40,6 +40,13 @@ type Step struct {
 	Name string
 	Path string
 	Kind string
+	// LoopPath is Name with the loop of each looprail step above it, as
+	// w@3[0]/probe, as the step's events give it; empty for a step of the
+	// run itself. Earlier says the step ran in a loop of a looprail step
+	// above it that is no longer the latest: it is in the run's Earlier,
+	// named by its LoopPath.
+	LoopPath string
+	Earlier  bool
 	// Session is the session of the run the step is on.
 	Session  int
 	Status   string
@@ -84,6 +91,9 @@ type Step struct {
 	// that never started, as one that waited for a slot or was skipped, is
 	// in neither.
 	Cut []int
+	// Rounds are a looprail step's loops, oldest first, the one it is on
+	// last.
+	Rounds []Round
 }
 
 // Item is one item of a for_each step.
@@ -135,12 +145,18 @@ type Attempt struct {
 	Items []*Item
 }
 
-var itemIndex = regexp.MustCompile(`\[\d+\]`)
+var itemIndex = regexp.MustCompile(`(@\d+)?\[\d+\]|@\d+/`)
 
 // PathOf is the step a name from the events is drawn as: a looprail
-// step's item, as checks[1]/probe, is drawn once, as checks/probe.
+// step's item, as checks[1]/probe, is drawn once, as checks/probe, and so
+// is each of its loops, as checks@2[1]/probe.
 func PathOf(name string) string {
-	return itemIndex.ReplaceAllString(name, "")
+	return itemIndex.ReplaceAllStringFunc(name, func(m string) string {
+		if strings.HasSuffix(m, "/") {
+			return "/"
+		}
+		return ""
+	})
 }
 
 // Settled says a status is passed, failed or skipped.
@@ -161,16 +177,35 @@ func (m *Run) named(name string) *Step {
 }
 
 func (m *Run) step(ev *events.Step, c *Change) {
+	m.changes(ev.Run, c)
+	if m.routed(ev, c) {
+		s := m.earlierStep(ev)
+		c.earlier(s.Name)
+		m.applyTo(s, ev)
+		m.heard(ev)
+		return
+	}
 	s := m.named(ev.Step)
 	c.step(s.Name)
-	m.changes(ev.Run, c)
+	if ev.LoopPath != "" {
+		s.LoopPath = ev.LoopPath
+	}
+	m.ownLoop(s, ev, c)
+	m.applyTo(s, ev)
+	m.heard(ev)
+	m.settleQuestions(ev, c)
+	m.closeAsked(c)
+}
+
+func (m *Run) applyTo(s *Step, ev *events.Step) {
 	if ev.Item != nil {
 		s.applyItem(ev)
 	} else {
 		s.apply(ev, m.Session)
 	}
-	m.settleQuestions(ev, c)
-	m.closeAsked(c)
+	if m.looprail(s) {
+		s.round(ev)
+	}
 }
 
 // apply takes a step's own event, in session.
@@ -451,6 +486,7 @@ func (s *Step) clone() *Step {
 	out := *s
 	out.Items = cloneItems(s.Items)
 	out.Cut = slices.Clone(s.Cut)
+	out.Rounds = slices.Clone(s.Rounds)
 	out.Attempts = cloneAttempts(s.Attempts)
 	return &out
 }

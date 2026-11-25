@@ -96,7 +96,7 @@ retries = 2
 	if n, _ := os.ReadFile(filepath.Join(work, "n")); string(n) != "3\n" {
 		t.Errorf("the command ran %q times, want 3", n)
 	}
-	if !strings.Contains(a.Error, "exited 1\nrun 3\n") {
+	if !strings.HasSuffix(a.Error, "exited 1\nrun 3") {
 		t.Errorf("error %q, want the last attempt's", a.Error)
 	}
 }
@@ -219,7 +219,7 @@ timeout = "300ms"
 	if _, err := os.Stat(filepath.Join(work, "after")); err == nil {
 		t.Error("the command after the timed-out one ran")
 	}
-	if !strings.HasPrefix(a.Error, "run[0] (trap 'echo got TERM; exit 3' TERM; sleep 30 & echo $! > child; wait) timed out after 300ms\ngot TERM\nlog: ") {
+	if !strings.HasPrefix(a.Error, "run[0] (trap 'echo got TERM; exit 3' TERM; sleep 30 & echo $! > child; wait) timed out after 300ms\ngot TERM") || strings.Contains(a.Error, "log: ") {
 		t.Errorf("error %q", a.Error)
 	}
 	got := shellLines(t, r, "a~1")

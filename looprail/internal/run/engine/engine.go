@@ -216,6 +216,9 @@ type Event struct {
 	// run, or of the item's, relative to the run folder, and empty for
 	// any other step.
 	OutputLog string
+	// LoopPath is set on a step of a looprail step's run: Step with the
+	// loop of each looprail step above it, as w@3[0]/ci for w[0]/ci.
+	LoopPath string
 }
 
 // OutputLog is the file in the folder of a shell or shell-gate step's run
@@ -402,7 +405,9 @@ type Attention interface {
 
 // CommandError is a shell command that failed: its error, the end of its
 // output, and the step run's log folder, whose output records hold all of
-// it.
+// it. Its message is the error and the output's end. The log folder is an
+// absolute path, so it stays out of the message, which a step's error, the
+// checkpoint and the question show, and only Failure.Log carries it.
 type CommandError struct {
 	Msg    string
 	Output string
@@ -410,15 +415,10 @@ type CommandError struct {
 }
 
 func (e *CommandError) Error() string {
-	var b strings.Builder
-	b.WriteString(e.Msg)
-	if e.Output != "" {
-		b.WriteString("\n" + strings.TrimRight(e.Output, "\n"))
+	if e.Output == "" {
+		return e.Msg
 	}
-	if e.Log != "" {
-		b.WriteString("\nlog: " + e.Log)
-	}
-	return b.String()
+	return e.Msg + "\n" + strings.TrimRight(e.Output, "\n")
 }
 
 // loggedError is the error of a failed unit, such as an agent step's, that
@@ -469,7 +469,9 @@ type Task struct {
 	Item    any
 	Index   int
 	HasItem bool
-	Scope   tmpl.Resolver
+	// Loop is the step's loop the unit runs in, as Loops counts them.
+	Loop  int
+	Scope tmpl.Resolver
 	// State is the unit's hold on the run's state, which Scope reads its
 	// state references through. It is nil for a unit outside the steps.
 	State *State

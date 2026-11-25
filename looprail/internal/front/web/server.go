@@ -32,7 +32,9 @@ type message struct {
 	Request  *request    `json:"request,omitempty"`
 	ID       string      `json:"id,omitempty"`
 	Name     string      `json:"name,omitempty"`
-	Line     *liveLine   `json:"line,omitempty"`
+	// To is the name a moved step has now, its loop path.
+	To   string    `json:"to,omitempty"`
+	Line *liveLine `json:"line,omitempty"`
 	// Note is the operator's note on the step Name, cut.
 	Note   string               `json:"note,omitempty"`
 	Limits map[string]limitView `json:"limits,omitempty"`

@@ -102,7 +102,9 @@ window.looprailIO = (function () {
   // rail when the step runs a looprail. key names its stream.
   function item(s, rec, it, rail, key) {
     var h = part('Ran with each', it.raw !== undefined && it.raw !== null ? '<pre class="lv-block">' + E(pretty(it.raw)) + '</pre>' : '', 'The run did not report its value.');
-    if (rail) h += part('Its run got', values((L.run().inputs || {})[rec.v.name + '[' + it.index + ']/']), 'Its run has not started.');
+    // The run event holds the inputs of each looprail step's latest loop.
+    if (rail && rec.base) h += part('Its run got', '', 'The run shows the inputs of the latest loop only.');
+    else if (rail) h += part('Its run got', values((L.run().inputs || {})[rec.v.name + '[' + it.index + ']/']), 'Its run has not started.');
     h += part(rail ? 'Gave back' : 'Wrote', values(it.outputs), window.looprailItems.settled(it.status) ? 'Nothing.' : 'Nothing yet.');
     var lines = it.lines || [], lastLine = lines[lines.length - 1];
     return {

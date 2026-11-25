@@ -30,6 +30,9 @@ type liveState struct {
 	tools map[string]int
 	// notes is the operator's latest note on each step, cut.
 	notes map[string]string
+	// looped is the loop path of each step of a looprail step's run, as its
+	// latest event gave it: a new loop of the step counts its tools afresh.
+	looped map[string]string
 }
 
 // Changed sends a step event. It makes Std an engine.Observer. The first one
@@ -121,6 +124,7 @@ func (s *Std) stepEvent(ev engine.Event, st *engine.StepState) events.Step {
 		}
 	}
 	s.live.mu.Lock()
+	s.live.newLoop(ev.Step, ev.LoopPath)
 	out.Tools = s.live.tools[liveKey(ev.Step, ev.Item)]
 	if ev.Item == nil {
 		out.Note = s.live.notes[ev.Step]
@@ -132,7 +136,7 @@ func (s *Std) stepEvent(ev engine.Event, st *engine.StepState) events.Step {
 // stepEvent is the step event of ev alone. Only a gate says whether it
 // accepted.
 func stepEvent(ev engine.Event) events.Step {
-	out := events.Step{Event: "step", Step: ev.Step, Item: ev.Item, Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
+	out := events.Step{Event: "step", Step: ev.Step, LoopPath: ev.LoopPath, Item: ev.Item, Status: ev.Status, Loops: ev.Loops, Error: ev.Error, Outcome: ev.Outcome,
 		Started: ev.Started, Finished: ev.Finished, Model: ev.Model, Brief: ev.Brief, Input: ev.Input, Output: ev.Output,
 		Tokens: tokens(ev.Tokens), Changes: changes(ev.Changes), Run: changes(ev.Run), Files: files(ev.Files),
 		Waiting: ev.Waiting, Retry: ev.Retry, Feedback: ev.Feedback, Session: ev.Session, Log: ev.Log, OutputLog: ev.OutputLog}
@@ -206,6 +210,25 @@ func (s *Std) Live(step string, item *int, kind engine.LiveKind, text string) {
 	if item != nil {
 		s.live.tools[liveKey(step, item)]++
 	}
+}
+
+// newLoop forgets the tool calls counted of step and its items when its
+// loop path is not the one its events gave before. l.mu must be held.
+func (l *liveState) newLoop(step, loopPath string) {
+	if loopPath == "" || l.looped[step] == loopPath {
+		return
+	}
+	if l.looped == nil {
+		l.looped = map[string]string{}
+	}
+	if _, ok := l.looped[step]; ok {
+		for k := range l.tools {
+			if rest, ok := strings.CutPrefix(k, step); ok && (rest == "" || strings.HasPrefix(rest, "[") && !strings.Contains(rest, "/")) {
+				delete(l.tools, k)
+			}
+		}
+	}
+	l.looped[step] = loopPath
 }
 
 func liveKey(step string, item *int) string {
