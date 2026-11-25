@@ -214,12 +214,13 @@ Any number of these attach to one run, and a question one answers closes on the 
 - While a [runner](#the-runner) runs the run, the `--web` page answers its questions and offers [the controls](running.md#in-a-browser) of `run --web`, for a run of `run --std`, `run --web` or `looprail mcp` alike, each as a reply. A question one page answers closes on every other. Ctrl-C stops following, and the run goes on.
 - A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no `events.jsonl`, and a run an older looprail ran in its own process.
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
-- [`looprail answer`](cli.md#answer) answers a question too, while the runner holds `run.lock`.
-- A control or an answer is a reply appended to `replies.jsonl`. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it.
+- [`looprail answer`](cli.md#answer) answers a question too, while a [runner](#the-runner) holds `run.lock`.
+- A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it.
+- A runner ignores SIGUSR1, which an older looprail sent to ask a run for a control. That signal does not end the run.
 
 ## Runs whose process died
 
-- The runner holds `run.lock`, with its PID in it, until its last event. A reply appended while it is free is refused, so a PID left behind is never signalled.
+- The runner holds `run.lock`, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one.
 - `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
 - A record with no exit code and no lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.
