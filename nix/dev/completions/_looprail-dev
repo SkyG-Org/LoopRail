@@ -59,10 +59,12 @@ _looprail_dev_use() {
       'prepare:name the scope folder plan-waves plans a task in'
       'start:start wave-implement on the plan in a scope folder'
       'next:turn the next wave of the plan into parallel-implement inputs'
+      'overlaps:append the strays and conflicts of a wave to the run state'
       'finish:record a wave as merged and exit 1 while one is left'
     ) ;;
     parallel) subcommands=(
       'plan:make the branch worktree and plan a worktree per task'
+      'strays:record the files each task changed outside its own'
       'merge:commit and merge each task branch in order'
       'merged:exit 1 while a task is not merged'
       'cleanup:remove the merged task worktrees and branches'
@@ -155,6 +157,8 @@ _looprail_dev_use() {
           _arguments '--branch=[the branch to work on]:branch:' '--scope=[the scope folder plan-waves planned in]:scope:_files -/' '--task=[the task the branch implements]:task:' '1:base:' '2:root:_files -/' ;;
         'wave next')
           _arguments '1:worktree:_files -/' '2:root:_files -/' '3:push_remote:(true false)' ;;
+        'wave overlaps')
+          _arguments '1:wave:' '*:entry:' ;;
         'wave finish')
           _arguments '1:worktree:_files -/' '2:wave:' ;;
         'parallel plan')
@@ -254,8 +258,8 @@ _looprail_dev() {
             "${watch_flags[@]}" \
             '1:generator:(spec pages all)' ;;
         demo)
-          _arguments '1:demo:(home parallel foreach)' ;;
-        hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release | atlas)
+          _arguments '1:demo:(home parallel foreach wave)' ;;
+        hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release| atlas)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac

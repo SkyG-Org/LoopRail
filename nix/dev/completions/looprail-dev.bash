@@ -10,7 +10,7 @@ _looprail_dev() {
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
-      demo) opts="home parallel foreach" ;;
+      demo) opts="home parallel foreach wave" ;;
       diff) opts="compute" ;;
       task) opts="init failures broken blocked" ;;
       review) opts="findings followup" ;;
@@ -22,8 +22,8 @@ _looprail_dev() {
       project) opts="set file read verdicts waves move" ;;
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
-      wave) opts="plan done report prepare start next finish" ;;
-      parallel) opts="plan merge merged cleanup" ;;
+      wave) opts="plan done report prepare start next overlaps finish" ;;
+      parallel) opts="plan strays merge merged cleanup" ;;
       scope) opts="read print issues filed link" ;;
       release) opts="check docs version build publish" ;;
       atlas) opts="scan report" ;;
