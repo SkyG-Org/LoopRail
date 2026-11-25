@@ -27,6 +27,7 @@ interface Window {
   looprailOpStatus: any;
   looprailPanel: any;
   looprailRecords: any;
+  looprailTabTitle: (base: string) => void;
   looprailTrack: any;
   looprailTrail: any;
   feed: any;
