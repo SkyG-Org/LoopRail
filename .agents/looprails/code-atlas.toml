@@ -1,0 +1,397 @@
+[metadata]
+spec_version = "0.5.0"
+name = "code-atlas"
+description = "Maps the codebase per language, its structure, features, components, tests, config and where the languages meet, and writes it as one interactive HTML page."
+
+[config]
+enable_nix = true
+
+# Run inside nix develop, from the main checkout:
+#   looprail run .agents/looprails/code-atlas.toml
+#   looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
+#   looprail run .agents/looprails/code-atlas.toml '{"out": ".tmp/reports/atlas-go.html", "languages": "go"}'
+# It starts five analysts per language, one aggregator per language and one
+# linker, so it costs many agent turns.
+# Every result lives in the run's state; no agent or step writes a file, but
+# the last step, which turns the state into the page at out. The file is one
+# flat looprail on purpose: a child looprail has its own state, and handing its
+# results up through outputs inlined into a shell command would break the
+# 128 KiB argv limit on a real repo.
+# The state's list of languages is found_languages, not languages: a state
+# entry may not share its name with an input, and the input languages is what
+# a person or a looprail starting this one passes.
+
+[inputs.static]
+languages = {
+  type = "string",
+  description = "Comma-separated language names to restrict the map to, such as go,nushell; empty maps every language found.",
+  default = ""
+}
+out = {
+  type = "string",
+  description = "Where the page is written, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = ".tmp/reports/code-atlas.html"
+}
+
+[state.found_languages]
+type = "list"
+description = "The languages of the tracked files, the most files first, each with its file count, the git pathspecs that list its files and the folders holding them."
+items = {
+  name = {
+    type = "string",
+    description = "The language, such as go or nushell."
+  },
+  files = {
+    type = "int",
+    description = "How many tracked files it has."
+  },
+  pathspecs = {
+    type = "string",
+    description = "The git pathspecs, space separated and quoted for the shell, that list its tracked files, plus the extensionless files found by shebang."
+  },
+  dirs = {
+    type = "string",
+    description = "The top folders holding its files, with their counts."
+  }
+}
+
+[state.nodes]
+type = "list"
+description = "Every unit the agents found: packages, files, symbols, features, components, tests, config and the boundaries between languages."
+items = {
+  id = {
+    type = "string",
+    description = "<language>/<aspect>/<slug>, unique across languages.",
+    min_length = 1
+  },
+  language = {
+    type = "string",
+    description = "The language, or cross for a boundary between languages."
+  },
+  aspect = {
+    type = "enum",
+    description = "The analysis that found it.",
+    values = ["structure", "feature", "component", "test", "config", "interop"]
+  },
+  kind = {
+    type = "string",
+    description = "What it is, such as package, module, file, function, feature, component, test, flag, env, config-key or interface."
+  },
+  name = {
+    type = "string",
+    description = "Its name."
+  },
+  path = {
+    type = "string",
+    description = "The file or folder it lives in, relative to the repo, or empty."
+  },
+  parent = {
+    type = "string",
+    description = "The id of the node holding it in the structure hierarchy, or empty."
+  },
+  summary = {
+    type = "string",
+    description = "One line on what it is or does."
+  },
+  details = {
+    type = "string",
+    description = "The explanation in plain text, which may be several paragraphs."
+  }
+}
+
+[state.links]
+type = "list"
+description = "How the nodes relate: who calls, imports, contains, spans, uses, tests, configures or sets what, and the interop across languages."
+items = {
+  from = {
+    type = "string",
+    description = "The id of the node the link starts at."
+  },
+  to = {
+    type = "string",
+    description = "The id of the node the link ends at."
+  },
+  relation = {
+    type = "string",
+    description = "calls, imports, contains, spans, uses, tests, configures, sets, interop or another verb."
+  },
+  note = {
+    type = "string",
+    description = "A few words on the link, or empty."
+  }
+}
+
+[state.aliases]
+type = "list"
+description = "Pairs of node ids an aggregator found to be the same thing; the report merges from into to."
+items = {
+  from = {
+    type = "string",
+    description = "The id of the duplicate node, which the report drops."
+  },
+  to = {
+    type = "string",
+    description = "The id of the node it is merged into."
+  }
+}
+
+[state.summaries]
+type = "list"
+description = "One summary per language and aspect, an overview per language, and the cross-language overview."
+items = {
+  language = {
+    type = "string",
+    description = "The language, or cross."
+  },
+  aspect = {
+    type = "enum",
+    description = "The aspect summed up, or overview.",
+    values = ["structure", "feature", "component", "test", "config", "interop", "overview"]
+  },
+  summary = {
+    type = "string",
+    description = "The summary, in plain text."
+  }
+}
+
+# Each language gets five analysts at once, so a repo of nine languages asks
+# for 45 sessions. Eight at a time keeps the machine and the usage limits
+# within reach while the analysis still runs wide; the rest queue.
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[agents.analyst]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "sonnet"
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6"
+  },
+]
+
+[agents.aggregator]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-opus-5-5"
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6"
+  },
+]
+
+[agents.linker]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "fable",
+    config = {
+      effort = "high"
+    }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = {
+      reasoning_effort = "high"
+    }
+  },
+]
+
+# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
+# start. It runs only for the top run, so in a looprail another one runs,
+# this table counts only when the file is run on its own.
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
+
+[[step.scan]]
+kind = "shell"
+description = "Classifies the tracked files by language and records the languages in the state."
+run = ["looprail-dev atlas scan {{ inputs.languages }} --outputs $LOOPRAIL_OUTPUTS >> $LOOPRAIL_STATE_UPDATES"]
+
+[step.scan.outputs]
+count = {
+  type = "int",
+  description = "How many languages the atlas maps."
+}
+
+[[step.structure]]
+kind = "agent"
+description = "An analyst maps what code calls what in one language: its packages, modules, files and main symbols."
+needs = ["scan"]
+for_each = "{{ state.found_languages }}"
+agent = {
+  name = "analyst"
+}
+brief = "briefs/atlas-structure.md"
+
+[step.structure.outputs]
+summary = {
+  type = "string",
+  description = "One line on the language's structure.",
+  min_length = 1
+}
+
+[[step.features]]
+kind = "agent"
+description = "An analyst finds the systems of one language that span several folders."
+needs = ["scan"]
+for_each = "{{ state.found_languages }}"
+agent = {
+  name = "analyst"
+}
+brief = "briefs/atlas-features.md"
+
+[step.features.outputs]
+summary = {
+  type = "string",
+  description = "One line on the language's features.",
+  min_length = 1
+}
+
+[[step.components]]
+kind = "agent"
+description = "An analyst finds the parts of one language that live in their own folder, isolated from the rest."
+needs = ["scan"]
+for_each = "{{ state.found_languages }}"
+agent = {
+  name = "analyst"
+}
+brief = "briefs/atlas-components.md"
+
+[step.components.outputs]
+summary = {
+  type = "string",
+  description = "One line on the language's components.",
+  min_length = 1
+}
+
+[[step.tests]]
+kind = "agent"
+description = "An analyst explains every kind of test of one language in plain language."
+needs = ["scan"]
+for_each = "{{ state.found_languages }}"
+agent = {
+  name = "analyst"
+}
+brief = "briefs/atlas-tests.md"
+
+[step.tests.outputs]
+summary = {
+  type = "string",
+  description = "One line on the language's tests.",
+  min_length = 1
+}
+
+[[step.config]]
+kind = "agent"
+description = "An analyst lists the flags, environment variables, config files and keys of one language."
+needs = ["scan"]
+for_each = "{{ state.found_languages }}"
+agent = {
+  name = "analyst"
+}
+brief = "briefs/atlas-config.md"
+
+[step.config.outputs]
+summary = {
+  type = "string",
+  description = "One line on the language's configuration.",
+  min_length = 1
+}
+
+[[step.aggregate]]
+kind = "agent"
+description = "An aggregator links one language's aspects together, marks duplicates as aliases and writes its overview."
+needs = ["structure", "features", "components", "tests", "config"]
+for_each = "{{ state.found_languages }}"
+agent = {
+  name = "aggregator"
+}
+brief = "briefs/atlas-aggregate.md"
+
+[step.aggregate.outputs]
+summary = {
+  type = "string",
+  description = "One line on what the aggregator linked and merged.",
+  min_length = 1
+}
+
+[[step.interop]]
+kind = "agent"
+description = "A linker finds where the languages meet and records each boundary with the nodes on either side."
+needs = ["aggregate"]
+agent = {
+  name = "linker"
+}
+brief = "briefs/atlas-interop.md"
+
+[step.interop.outputs]
+summary = {
+  type = "string",
+  description = "One line on the boundaries between languages it found.",
+  min_length = 1
+}
+
+[[step.report]]
+kind = "shell"
+description = "Turns the state into one self-contained interactive HTML page, the only file the run writes."
+needs = ["interop"]
+run = ["looprail-dev atlas report $LOOPRAIL_STATE --out {{ inputs.out }} >> $LOOPRAIL_OUTPUTS"]
+
+[step.report.outputs]
+file = {
+  type = "string",
+  description = "The absolute path of the page.",
+  min_length = 1
+}
+nodes = {
+  type = "int",
+  description = "How many nodes the page shows, duplicates merged."
+}
+links = {
+  type = "int",
+  description = "How many links the page shows, those with a missing end dropped."
+}
