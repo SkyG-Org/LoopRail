@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -35,7 +34,7 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHoo
 		attached := make(chan struct{})
 		go func() {
 			defer close(attached)
-			if err := attach.Attach(follow, dir, w); err != nil && follow.Err() == nil {
+			if err := attachFront(follow, followStatusWeb, dir, w, h.front); err != nil && follow.Err() == nil {
 				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 			}
 		}()

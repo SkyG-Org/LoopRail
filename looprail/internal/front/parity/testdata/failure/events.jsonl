@@ -1,0 +1,67 @@
+{"event":"design","looprail":"flaky","description":"Runs ci, which fails once.","path":"/w/002/flaky.toml","steps":[{"step":"prepare","kind":"shell","description":"Prepares."},{"step":"ci","kind":"shell","description":"Fails the first time.","needs":["prepare"]},{"step":"deploy","kind":"shell","description":"Deploys.","needs":["ci"]}]}
+{"event":"run","state":"starting"}
+{"event":"run","state":"starting","dir":"/w/001/flaky-1","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"starting","dir":"/w/001/flaky-1","logs":"logs","checkpoint":"checkpoint.json","controls":true}
+{"event":"run","state":"running","dir":"/w/001/flaky-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"controls":true}
+{"event":"limits","limits":{"operator":{"max":1,"in_use":0,"waiting":0}}}
+{"event":"operator_work","queue":[{"id":"t1","kind":"note","queued":"2026-11-24T23:41:16.91530157Z"}]}
+{"event":"run","state":"running","dir":"/w/001/flaky-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"controls":true,"operator":true}
+{"event":"step","step":"prepare","status":"running","loops":1,"started_at":"2026-11-24T23:41:16.915780916Z","input":"Prepares.","log":"logs/0001/prepare~1","output_log":"steps/prepare/1/output.log"}
+{"event":"step","step":"ci","status":"pending","loops":0,"input":"Fails the first time. [needs prepare]"}
+{"event":"step","step":"deploy","status":"pending","loops":0,"input":"Deploys. [needs ci]"}
+{"event":"step","step":"prepare","status":"running","loops":1,"started_at":"2026-11-24T23:41:16.915780916Z","input":"Prepares.","files":{"commands":["echo preparing"]},"log":"logs/0001/prepare~1","output_log":"steps/prepare/1/output.log"}
+{"event":"step","step":"prepare","status":"passed","loops":1,"started_at":"2026-11-24T23:41:16.915780916Z","finished_at":"2026-11-24T23:41:16.928670191Z","input":"Prepares.","files":{"commands":["echo preparing"]},"log":"logs/0001/prepare~1","output_log":"steps/prepare/1/output.log"}
+{"event":"operator_work","queue":[{"id":"t1","kind":"note","queued":"2026-11-24T23:41:16.91530157Z"},{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z"}]}
+{"event":"step","step":"ci","status":"running","loops":1,"started_at":"2026-11-24T23:41:16.934951328Z","input":"Fails the first time. [needs prepare]","log":"logs/0001/ci~1","output_log":"steps/ci/1/output.log"}
+{"event":"operator","kind":"started","text":"the operator started"}
+{"event":"operator_work","current":{"id":"t1","kind":"note","queued":"2026-11-24T23:41:16.91530157Z"},"queue":[{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z"}]}
+{"event":"operator_work","current":{"id":"t1","kind":"note","queued":"2026-11-24T23:41:16.91530157Z","started":"2026-11-24T23:41:16.94233123Z","dir":"operator/turns/1"},"queue":[{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z"}]}
+{"event":"operator_turn","turn":{"id":"t1","kind":"note","queued":"2026-11-24T23:41:16.91530157Z","started":"2026-11-24T23:41:16.94233123Z","ended":"2026-11-24T23:41:16.943316312Z","outcome":"done","dir":"operator/turns/1"}}
+{"event":"operator_work","queue":[{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z"}]}
+{"event":"operator_work","current":{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z"}}
+{"event":"operator_work","current":{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z","started":"2026-11-24T23:41:16.943682687Z","dir":"operator/turns/2"}}
+{"event":"operator_turn","turn":{"id":"t2","kind":"note","step":"prepare","queued":"2026-11-24T23:41:16.934730996Z","started":"2026-11-24T23:41:16.943682687Z","ended":"2026-11-24T23:41:16.944308397Z","outcome":"done","dir":"operator/turns/2"}}
+{"event":"operator_work"}
+{"event":"step","step":"ci","status":"running","loops":1,"started_at":"2026-11-24T23:41:16.934951328Z","input":"Fails the first time. [needs prepare]","files":{"commands":["if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi"]},"log":"logs/0001/ci~1","output_log":"steps/ci/1/output.log"}
+{"event":"step","step":"ci","status":"failed","loops":1,"error":"run[0] (if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi) exited 1\nFAIL TestLogin\nlog: /w/001/flaky-1/logs/0001/ci~1","started_at":"2026-11-24T23:41:16.934951328Z","finished_at":"2026-11-24T23:41:16.946370464Z","input":"Fails the first time. [needs prepare]","files":{"commands":["if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi"]},"log":"logs/0001/ci~1","output_log":"steps/ci/1/output.log"}
+{"event":"operator_work","queue":[{"id":"t3","kind":"note","step":"ci","queued":"2026-11-24T23:41:16.950778958Z"}]}
+{"event":"operator_work","current":{"id":"t3","kind":"note","step":"ci","queued":"2026-11-24T23:41:16.950778958Z"}}
+{"event":"operator_work","current":{"id":"t3","kind":"note","step":"ci","queued":"2026-11-24T23:41:16.950778958Z"},"queue":[{"id":"t4","kind":"investigation","step":"ci","queued":"2026-11-24T23:41:16.951006323Z"}]}
+{"event":"question","id":"q1","step":"ci","ask":"Step ci failed: run[0] (if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi) exited 1\nFAIL TestLogin\nlog: /w/001/flaky-1/logs/0001/ci~1. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"run[0] (if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi) exited 1","output":"FAIL TestLogin","log":"/w/001/flaky-1/logs/0001/ci~1"}}
+{"event":"operator_work","current":{"id":"t3","kind":"note","step":"ci","queued":"2026-11-24T23:41:16.950778958Z","started":"2026-11-24T23:41:16.951039936Z","dir":"operator/turns/3"},"queue":[{"id":"t4","kind":"investigation","step":"ci","queued":"2026-11-24T23:41:16.951006323Z"}]}
+{"event":"operator_turn","turn":{"id":"t3","kind":"note","step":"ci","queued":"2026-11-24T23:41:16.950778958Z","started":"2026-11-24T23:41:16.951039936Z","ended":"2026-11-24T23:41:16.951834172Z","outcome":"done","dir":"operator/turns/3"}}
+{"event":"operator_work","queue":[{"id":"t4","kind":"investigation","step":"ci","queued":"2026-11-24T23:41:16.951006323Z"}]}
+{"event":"operator_work","current":{"id":"t4","kind":"investigation","step":"ci","queued":"2026-11-24T23:41:16.951006323Z"}}
+{"event":"operator_work","current":{"id":"t4","kind":"investigation","step":"ci","queued":"2026-11-24T23:41:16.951006323Z","started":"2026-11-24T23:41:16.952215415Z","dir":"operator/turns/4"}}
+{"event":"operator","kind":"investigation","step":"ci","text":"ci could not find its fixture.","tokens":{"in":10,"out":5},"seconds":0.000896086,"verdict":"answer"}
+{"event":"operator_turn","turn":{"id":"t4","kind":"investigation","step":"ci","queued":"2026-11-24T23:41:16.951006323Z","started":"2026-11-24T23:41:16.952215415Z","ended":"2026-11-24T23:41:16.955888644Z","outcome":"done","verdict":"answer","dir":"operator/turns/4"}}
+{"event":"operator_work"}
+{"event":"question","id":"q1","step":"ci","ask":"Step ci failed: run[0] (if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi) exited 1\nFAIL TestLogin\nlog: /w/001/flaky-1/logs/0001/ci~1. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"run[0] (if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi) exited 1","output":"FAIL TestLogin","log":"/w/001/flaky-1/logs/0001/ci~1","operator":{"verdict":"answer","what_happened":"ci could not find its fixture.","likely_cause":"The fixture is made by the first run.","confidence":"high","recommended":{"choice":"retry","evidence":"fixture missing"}}}}
+{"event":"closed","id":"q1","reply":"r-NHG7TEYDZ5SDIBWO246357G6CR"}
+{"event":"step","step":"ci","status":"pending","loops":1,"input":"Fails the first time. [needs prepare]","files":{"commands":["if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi"]},"retry":1,"log":"logs/0001/ci~1","output_log":"steps/ci/1/output.log"}
+{"event":"step","step":"ci","status":"running","loops":1,"started_at":"2026-11-24T23:41:16.984790005Z","input":"Fails the first time. [needs prepare]","files":{"commands":["if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi"]},"retry":1,"log":"logs/0001/ci~1","output_log":"steps/ci/1/retry-1/output.log"}
+{"event":"step","step":"ci","status":"running","loops":1,"started_at":"2026-11-24T23:41:16.984790005Z","input":"Fails the first time. [needs prepare]","files":{"commands":["if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi","if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi"]},"retry":1,"log":"logs/0001/ci~1","output_log":"steps/ci/1/retry-1/output.log"}
+{"event":"step","step":"ci","status":"passed","loops":1,"started_at":"2026-11-24T23:41:16.984790005Z","finished_at":"2026-11-24T23:41:16.997756314Z","input":"Fails the first time. [needs prepare]","files":{"commands":["if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi","if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi"]},"retry":1,"log":"logs/0001/ci~1","output_log":"steps/ci/1/retry-1/output.log"}
+{"event":"operator_work","queue":[{"id":"t5","kind":"note","step":"ci","queued":"2026-11-24T23:41:17.003741757Z"}]}
+{"event":"operator_work","current":{"id":"t5","kind":"note","step":"ci","queued":"2026-11-24T23:41:17.003741757Z"}}
+{"event":"operator_work","current":{"id":"t5","kind":"note","step":"ci","queued":"2026-11-24T23:41:17.003741757Z","started":"2026-11-24T23:41:17.003922045Z","dir":"operator/turns/5"}}
+{"event":"operator_turn","turn":{"id":"t5","kind":"note","step":"ci","queued":"2026-11-24T23:41:17.003741757Z","started":"2026-11-24T23:41:17.003922045Z","ended":"2026-11-24T23:41:17.004600564Z","outcome":"done","dir":"operator/turns/5"}}
+{"event":"operator_work"}
+{"event":"step","step":"deploy","status":"running","loops":1,"started_at":"2026-11-24T23:41:17.003891688Z","input":"Deploys. [needs ci]","log":"logs/0001/deploy~1","output_log":"steps/deploy/1/output.log"}
+{"event":"step","step":"deploy","status":"running","loops":1,"started_at":"2026-11-24T23:41:17.003891688Z","input":"Deploys. [needs ci]","files":{"commands":["echo deployed"]},"log":"logs/0001/deploy~1","output_log":"steps/deploy/1/output.log"}
+{"event":"step","step":"deploy","status":"passed","loops":1,"started_at":"2026-11-24T23:41:17.003891688Z","finished_at":"2026-11-24T23:41:17.014723525Z","input":"Deploys. [needs ci]","files":{"commands":["echo deployed"]},"log":"logs/0001/deploy~1","output_log":"steps/deploy/1/output.log"}
+{"event":"operator_work","queue":[{"id":"t6","kind":"note","step":"deploy","queued":"2026-11-24T23:41:17.019878135Z"}]}
+{"event":"operator_work","current":{"id":"t6","kind":"note","step":"deploy","queued":"2026-11-24T23:41:17.019878135Z"}}
+{"event":"operator_work","current":{"id":"t6","kind":"note","step":"deploy","queued":"2026-11-24T23:41:17.019878135Z"},"queue":[{"id":"t7","kind":"note","queued":"2026-11-24T23:41:17.01999808Z"}]}
+{"event":"operator_work","current":{"id":"t6","kind":"note","step":"deploy","queued":"2026-11-24T23:41:17.019878135Z","started":"2026-11-24T23:41:17.020075094Z","dir":"operator/turns/6"},"queue":[{"id":"t7","kind":"note","queued":"2026-11-24T23:41:17.01999808Z"}]}
+{"event":"operator_turn","turn":{"id":"t6","kind":"note","step":"deploy","queued":"2026-11-24T23:41:17.019878135Z","started":"2026-11-24T23:41:17.020075094Z","ended":"2026-11-24T23:41:17.020669485Z","outcome":"done","dir":"operator/turns/6"}}
+{"event":"operator_work","queue":[{"id":"t7","kind":"note","queued":"2026-11-24T23:41:17.01999808Z"}]}
+{"event":"operator_work","current":{"id":"t7","kind":"note","queued":"2026-11-24T23:41:17.01999808Z"}}
+{"event":"operator_work","current":{"id":"t7","kind":"note","queued":"2026-11-24T23:41:17.01999808Z","started":"2026-11-24T23:41:17.020933649Z","dir":"operator/turns/7"}}
+{"event":"operator_turn","turn":{"id":"t7","kind":"note","queued":"2026-11-24T23:41:17.01999808Z","started":"2026-11-24T23:41:17.020933649Z","ended":"2026-11-24T23:41:17.021351641Z","outcome":"done","dir":"operator/turns/7"}}
+{"event":"operator_work"}
+{"event":"operator_work"}
+{"event":"run","state":"running","dir":"/w/001/flaky-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"operator":true}
+{"event":"limits","limits":{"operator":{"max":1,"in_use":0,"waiting":0},"shell":{"in_use":0}}}
+{"event":"run","state":"done","dir":"/w/001/flaky-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"operator":true}
+{"event":"done","exit":0,"end":"passed"}
