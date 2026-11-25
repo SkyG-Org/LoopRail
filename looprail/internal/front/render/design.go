@@ -29,7 +29,8 @@ type assets struct {
 	// page paints.
 	ThemeJS string
 	LiveCSS string
-	LiveJS  string
+	// LiveJS starts with the run icons, as runIconsJS hands them on.
+	LiveJS string
 }
 
 var pageAssets = loadAssets()
@@ -55,7 +56,7 @@ func loadAssets() assets {
 		JS:       join("js", pageScripts),
 		ThemeJS:  read("js/theme-head.js"),
 		LiveCSS:  join("css", liveNames("css", "live.css")),
-		LiveJS:   join("js", liveNames("js", "live.js")),
+		LiveJS:   runIconsJS + join("js", liveNames("js", "live.js")),
 	}
 }
 

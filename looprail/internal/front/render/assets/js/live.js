@@ -1,6 +1,6 @@
 // live.js is the core of the live page: it follows the run's events from
 // events, beside the page, holds the run's state, paints the run bar, the
-// run's title and the run folder, and posts what a person does to reply:
+// tab's icon, the run's title and the run folder, and posts what a person does to reply:
 // each answer, input and continue, a pause, resume or kill, and a question,
 // a Self-reflect or a stop to the run's operator. It reads what the events
 // point to from content: a page of the run's records, the operator's whole
@@ -143,6 +143,9 @@
   var seen = false, connected = false, lost = false, lastEvent = 0, src = null;
   var dirty = new Set(), all = false, queued = false;
   var bar = null, pill = null, text = null, clock = null, freshness = null;
+  // favicon is the tab's icon link and bot the icon it was served with;
+  // ran is whether a run event came.
+  var favicon = null, bot = '', ran = false;
   // RECORDS is how many records the page holds, KEPT how many the server's
   // snapshot carries, and IDS how many ids it remembers to seed again.
   var RECORDS = 50, KEPT = 10, IDS = 500;
@@ -223,6 +226,7 @@
     dirty.clear();
     all = false;
     paintBar();
+    paintIcon();
     paintWhere();
     painters.forEach(function (fn) {
       try { fn(paths, full); } catch (e) { setTimeout(function () { throw e; }); }
@@ -410,6 +414,7 @@
     byPath.clear();
     open.clear();
     run = m.run || { state: 'starting' };
+    ran = !!m.run;
     limits = m.limits || {};
     (m.steps || []).forEach(keep);
     (m.requests || []).forEach(addRequest);
@@ -441,7 +446,7 @@
       case 'request': if (m.request) addRequest(m.request); break;
       case 'closed': closeRequest(m.id); break;
       case 'limits': limits = m.limits || {}; repaint(); break;
-      case 'run': run = m.run || run; ended(); repaint(); break;
+      case 'run': if (m.run) { run = m.run; ran = true; } ended(); repaint(); break;
       case 'record': record(m.record); break;
       case 'op_work': working(m.work); break;
       case 'op_line': opLine(m.id, m.op_line); break;
@@ -462,11 +467,16 @@
         lastEvent = Date.now();
       }
       receive(m);
+      // The tab's icon is painted at once, not on the next frame: a
+      // hidden tab runs no animation frame, and it is the tab the icon is
+      // for.
+      paintIcon();
     };
     src.onerror = function () {
       if (over) return;
       connected = false;
       lost = src.readyState === EventSource.CLOSED;
+      paintIcon();
       queue();
     };
   }
@@ -543,6 +553,26 @@
     if (run.pause === 'pausing') parts.unshift('pausing: the running steps finish, and no new step starts');
     else if (run.pause === 'paused') parts.unshift('paused: no step runs until the run is resumed');
     text.textContent = parts.length ? parts.join(' · ') : 'The run is starting.';
+  }
+
+  // runIcon names the tab's icon for the run: passed or failed once it
+  // ended with an exit, '' for the bot while the page is not connected,
+  // looprail stopped following it or no run event came, waiting while a
+  // request is open or a person has it pausing or paused, else running.
+  function runIcon() {
+    if (over && run.exit != null) return run.exit === 0 ? 'passed' : 'failed';
+    if (over || !connected || !ran) return '';
+    return open.size || run.pause ? 'waiting' : 'running';
+  }
+
+  // paintIcon sets the tab's icon, only when it changes, so the browser
+  // loads it again only then. It runs on each event and lost connection,
+  // as well as on each paint, so a hidden tab's icon follows the run.
+  function paintIcon() {
+    if (!favicon) return;
+    var icons = window.looprailIcons || {}, name = runIcon();
+    var href = (name && icons[name]) || bot;
+    if (favicon.getAttribute('href') !== href) favicon.setAttribute('href', href);
   }
 
   // post sends body to url as JSON and resolves to { status, body }. With
@@ -647,6 +677,8 @@
   document.addEventListener('DOMContentLoaded', function () {
     var b = document.getElementById('runbar');
     if (!b) return;
+    favicon = document.querySelector('link[rel="icon"]');
+    bot = favicon ? favicon.getAttribute('href') || '' : '';
     pill = b.querySelector('.runstate');
     text = b.querySelector('.runtext');
     clock = el('span', 'runclock');
