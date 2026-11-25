@@ -349,7 +349,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	state := r.stateFor(n, sc, log)
 	t := &Task{
 		Step: n.step, File: r.e.File, Scope: sc.withState(state), State: state, Dir: dir, RunDir: r.e.RunDir,
-		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log,
+		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop,
 	}
 	if sc.hasEach {
 		t.Item, t.Index, t.HasItem = sc.each, sc.index, true

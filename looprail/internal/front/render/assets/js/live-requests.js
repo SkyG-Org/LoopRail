@@ -389,7 +389,10 @@
     if (c && showCard(c)) e.preventDefault();
   });
 
+  // page.js sets the tab's text again on each navigation, so the count goes
+  // back before it then as well as after each change.
   document.addEventListener('looprail-update', title);
+  document.addEventListener('looprail-navigation', title);
 
   window.LooprailKit.ready(function () {
     box = document.getElementById('requests');

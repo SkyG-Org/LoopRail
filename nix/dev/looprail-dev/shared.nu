@@ -70,6 +70,22 @@ export def changed-files [top: path, base: string] {
   (git-files $top diff --no-renames --name-only $base) ++ (git-files $top ls-files --others --exclude-standard) | uniq
 }
 
+# Append ENTRIES to the run state's list NAME, as KEY+=<json> lines in
+# $LOOPRAIL_STATE_UPDATES, in a looprail shell step whose looprail declares
+# it. An entry the list holds already in $LOOPRAIL_STATE is left out, so a
+# step run again records nothing twice. Outside such a step it does nothing.
+export def state-append [name: string, entries: list] {
+  let updates = $env.LOOPRAIL_STATE_UPDATES? | default ""
+  if ($updates | is-empty) { return }
+  let file = $env.LOOPRAIL_STATE? | default ""
+  let state = if ($file | is-not-empty) and ($file | path exists) { open --raw $file | str trim } else { "" }
+  let held = if ($state | is-empty) { [] } else { $state | from json | get --optional $name | default [] | each {|h| $h | sort } }
+  # A re-run of `parallel merge` on the same open merge reports the same
+  # conflict again, which must not be recorded twice.
+  let lines = $entries | where {|e| ($e | sort) not-in $held } | each {|e| $"($name)+=($e | to json --raw)\n" } | str join
+  $lines | save --raw --append $updates
+}
+
 # Runs git, and runs it again when another git process holds one of its locks,
 # as tickets running at once in one repository do. Returns git's stdout.
 export def --wrapped git-locked [...args: string] {

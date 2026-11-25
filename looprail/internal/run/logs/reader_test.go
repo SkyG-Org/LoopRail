@@ -1,6 +1,7 @@
 package logs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -213,6 +214,41 @@ func TestReadersPrefixNestedRunFolders(t *testing.T) {
 	}
 }
 
+// The loops of a looprail step each have their run folder: the readers
+// give their records one step, and tell them apart by their loop paths,
+// which a filter picks one loop by.
+func TestReadersTellALooprailStepsLoopsApart(t *testing.T) {
+	dir := t.TempDir()
+	for loop := 1; loop <= 3; loop++ {
+		l := open(t, filepath.Join(dir, "steps", "w", fmt.Sprint(loop), "items", "0", "run"), nil)
+		l.Step("x", 1, nil, nil).Write(Entry{Source: SourceAgent, Kind: KindMessage, Text: fmt.Sprintf("loop %d", loop)})
+		l.Run(nil).Write(Entry{Source: SourceLooprail, Kind: KindStep, Text: fmt.Sprintf("run %d", loop)})
+		closeLog(t, l)
+	}
+	var got []string
+	for _, r := range tail(t, dir, 100) {
+		got = append(got, r.Step+" "+r.LoopPath+" "+r.Text)
+	}
+	slices.Sort(got)
+	want := []string{"w[0] w@1[0] run 1", "w[0] w@2[0] run 2", "w[0] w@3[0] run 3", "w[0]/x w@1[0]/x loop 1", "w[0]/x w@2[0]/x loop 2", "w[0]/x w@3[0]/x loop 3"}
+	if !slices.Equal(got, want) {
+		t.Errorf("records %v, want %v", got, want)
+	}
+	if pages := search(t, dir, Filter{Step: "w@2[0]/x"}, 10); len(pages) != 1 || !slices.Equal(texts(pages[0]), []string{"loop 2"}) {
+		t.Errorf("search of loop 2's x: %v", pages)
+	}
+	if pages := search(t, dir, Filter{Step: "w[0]/x"}, 10); len(pages) != 1 || len(pages[0]) != 3 {
+		t.Errorf("search of every loop's x: %v", pages)
+	}
+	for _, f := range files(t, dir) {
+		for _, line := range lines(t, f) {
+			if strings.Contains(line, "loop_path") {
+				t.Errorf("a file holds a loop path: %s", line)
+			}
+		}
+	}
+}
+
 func TestReadersSkipBadLinesAndMissingLogs(t *testing.T) {
 	dir := t.TempDir()
 	if recs := tail(t, dir, 10); len(recs) != 0 {
@@ -343,6 +379,82 @@ func TestFollowerReadsFromTheStartEachRecordOnce(t *testing.T) {
 	}
 	if got := read(); len(got) != 0 {
 		t.Errorf("read %v with nothing new", got)
+	}
+}
+
+// A scan reads each producer's files at a different instant, so it can
+// miss a record one producer wrote after its file was read, yet see a
+// later one of another producer. The follower holds the later one back
+// until the earlier turns up, or until a scan that began after both were
+// written.
+func TestTheFollowerHandsOverTwoProducersRecordsInSeqOrder(t *testing.T) {
+	dir := t.TempDir()
+	l := open(t, dir, nil)
+	run, code := l.Run(nil), l.Step("code", 1, nil, nil)
+	run.Write(Entry{Text: "1"})
+	f := newFollower(dir, readOptions(nil))
+	if _, err := f.scan(true); err != nil {
+		t.Fatal(err)
+	}
+	run.Write(Entry{Text: "2"})
+	run.Write(Entry{Text: "3"})
+	code.Write(Entry{Text: "4"})
+	closeLog(t, l)
+
+	// The scan reads the run's file once 2 is in it, but before 3 is.
+	runFile := filepath.Join(dir, "logs", "0001", RunProducer, fileName(1))
+	whole, err := os.ReadFile(runFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := whole[:bytes.LastIndexByte(whole[:len(whole)-1], '\n')+1]
+	if err := os.WriteFile(runFile, cut, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	poll := func() []string {
+		t.Helper()
+		found, err := f.poll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range found {
+			out = append(out, e.rec.Text)
+		}
+		return out
+	}
+	if got := poll(); !slices.Equal(got, []string{"2"}) {
+		t.Errorf("first poll %v, want 2 alone, with 4 held until 3 is read", got)
+	}
+	if err := os.WriteFile(runFile, whole, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := poll(); !slices.Equal(got, []string{"3", "4"}) {
+		t.Errorf("second poll %v", got)
+	}
+	if got := poll(); len(got) != 0 {
+		t.Errorf("third poll %v", got)
+	}
+}
+
+// A record whose seq follows no record read, as when a filter leaves the
+// others out, waits for one scan more, and one Read still hands it over.
+func TestTheFollowerHandsOverARecordAfterAGap(t *testing.T) {
+	dir := t.TempDir()
+	l := open(t, dir, nil)
+	l.Step("code", 1, nil, nil).Write(Entry{Text: "step"})
+	l.Run(nil).Write(Entry{Text: "run"})
+	closeLog(t, l)
+	f := newFollower(dir, readOptions([]ReadOption{OnlyProducer(RunProducer)}))
+	if found, err := f.poll(); err != nil || len(found) != 0 {
+		t.Errorf("first poll %+v %v, want the record held", found, err)
+	}
+	if found, err := f.poll(); err != nil || len(found) != 1 || found[0].rec.Text != "run" {
+		t.Errorf("second poll %+v %v", found, err)
+	}
+	recs, err := NewFollower(dir, OnlyProducer(RunProducer)).Read()
+	if err != nil || !slices.Equal(texts(recs), []string{"run"}) {
+		t.Errorf("read %+v %v", recs, err)
 	}
 }
 

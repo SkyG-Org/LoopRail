@@ -1,10 +1,11 @@
-// The Line view draws a looprail top to bottom as a rail. A clean split, a
-// step whose two or more followers each need only it and are joined again
-// by the very next step, none with an on_fail path, runs as lanes side by
-// side; anything else stays a
-// list. on_fail paths run in a gutter on the left, one lane each, the
-// shortest innermost. A looprail step opens in place or is gone into, and
-// an agent's brief opens in a sheet. The steps come from design.js: on a
+// The Line view draws a looprail top to bottom as a rail. A clean split
+// runs as lanes side by side: two or more steps that each need only the
+// same step, or that start a level needing nothing in it, each going on
+// with the steps that need only the one above, and joined again by the
+// very next step, if there is one; none of its stops has an on_fail path.
+// Anything else stays a list. on_fail paths run in a gutter on the left,
+// one lane each, the shortest innermost. A looprail step opens in place or
+// is gone into, and an agent's brief opens in a sheet. The steps come from design.js: on a
 // page looprail render wrote, from its step data and cards, so the line
 // always shows what a step's details show, and on the live page from the
 // run's design event. On the live page a stop opens nothing: live-io.js
@@ -35,30 +36,46 @@ window.LooprailKit.ready(function () {
   function inner(s) { return kids(s.id).filter(function (t) { return t.kind !== 'inputs'; }); }
   function chain(id) { var out = []; for (var s = step(id); s; s = s.parent && step(s.parent)) out.unshift(s.id); return out; }
 
-  // model turns one level of steps into items and clean splits.
+  // model turns one level of steps into items and clean splits. Only the
+  // needs inside the level count: a level's first steps need nothing in it.
   function model(level) {
     var out = [], i = 0, ids = new Set(level.map(function (s) { return s.id; }));
+    function within(t) { return t.needs.filter(function (n) { return ids.has(n); }); }
+    // split is the lanes of a clean split that starts at level[i], and the
+    // number of steps in them, or null: its heads are the steps that need
+    // only fork, or nothing in the level when fork is null. Each lane goes
+    // on with the steps that need only the one above, and the step after
+    // the lanes, if any, joins them all.
+    function split(fork) {
+      var rest = level.slice(i), want = fork === null ? 0 : 1;
+      var next = rest.filter(function (t) { var w = within(t); return fork === null ? !w.length : w.indexOf(fork) >= 0; });
+      if (next.length < 2 || !next.every(function (t) { return within(t).length === want; })) return null;
+      var lanes = next.map(function (t) { return [t]; }), used = new Set(next.map(function (t) { return t.id; })), n = 0;
+      rest.forEach(function (t) {
+        if (used.has(t.id)) return;
+        var w = within(t);
+        lanes.forEach(function (l) {
+          if (!used.has(t.id) && w.length === 1 && w[0] === l[l.length - 1].id) { l.push(t); used.add(t.id); }
+        });
+      });
+      lanes.forEach(function (l) { n += l.length; });
+      if (!level.slice(i, i + n).every(function (t) { return used.has(t.id); })) return null;
+      var join = level[i + n];
+      if (join && !lanes.every(function (l) { return join.needs.indexOf(l[l.length - 1].id) >= 0; })) return null;
+      // A stop whose on_fail path needs the gutter stays on the main line.
+      if (lanes.some(function (l) { return l.some(function (t) { return t.onFail; }); })) return null;
+      return { lanes: lanes, n: n };
+    }
+    function take(fork) {
+      var sp = split(fork);
+      if (sp) { out.push({ lanes: sp.lanes }); i += sp.n; }
+    }
+    take(null);
     while (i < level.length) {
       var s = level[i];
       out.push({ step: s });
       i++;
-      var next = level.slice(i).filter(function (t) { return t.needs.indexOf(s.id) >= 0; });
-      if (next.length < 2 || !next.every(function (t) { return t.needs.length === 1; })) continue;
-      var lanes = next.map(function (t) { return [t]; }), used = new Set(next.map(function (t) { return t.id; })), n = 0;
-      level.slice(i).forEach(function (t) {
-        if (used.has(t.id)) return;
-        lanes.forEach(function (l) {
-          if (!used.has(t.id) && t.needs.length === 1 && t.needs[0] === l[l.length - 1].id) { l.push(t); used.add(t.id); }
-        });
-      });
-      lanes.forEach(function (l) { n += l.length; });
-      var join = level[i + n];
-      if (!join || !level.slice(i, i + n).every(function (t) { return used.has(t.id); })) continue;
-      if (!lanes.every(function (l) { return join.needs.indexOf(l[l.length - 1].id) >= 0; })) continue;
-      // A stop whose on_fail path needs the gutter stays on the main line.
-      if (lanes.some(function (l) { return l.some(function (t) { return t.onFail; }); })) continue;
-      out.push({ lanes: lanes });
-      i += n;
+      take(s.id);
     }
     out.forEach(function (m, k) {
       if (!m.step) return;
@@ -117,7 +134,7 @@ window.LooprailKit.ready(function () {
     var gp = nf && fits(nf) ? 14 + nf * LANE_W : 0, ll = ll0 + gp;
     var html = m.map(function (x, k) {
       if (x.step) return item(x.step, { compact: d >= 2, ll: ll, d: d, also: x.also, ahead: x.step.onFail && order.indexOf(x.step.onFail.to) > order.indexOf(x.step.id) });
-      return '<div class="rl-split' + (k === 0 ? ' is-first' : '') + '">' + x.lanes.map(function (l) {
+      return '<div class="rl-split' + (k === 0 ? ' is-first' : '') + (k === m.length - 1 ? ' is-last' : '') + '">' + x.lanes.map(function (l) {
         return '<div class="rl-lane">' + l.map(function (s) { return item(s, { compact: true, lane: true, ll: ll, d: d }); }).join('') + '</div>';
       }).join('') + '</div>';
     }).join('');
@@ -289,33 +306,44 @@ window.LooprailKit.ready(function () {
     });
   }
 
+  // laneStops is the stops of one lane, top to bottom.
+  function laneStops(lane) { return Array.prototype.filter.call(lane.children, function (c) { return c.classList.contains('rl-item'); }); }
+
   // drawList draws one level's track, its split lanes and its return
-  // paths, then the levels opened in place inside it.
+  // paths, then the levels opened in place inside it. A split that starts
+  // the level has its lanes start at their first stops, and one that ends
+  // it has them end at their last stops, as no step forks or joins them.
   function drawList(lst, br, out, depth) {
     var ks = Array.prototype.filter.call(lst.children, function (c) { return c.classList.contains('rl-item') || isSplit(c); });
     if (!ks.length) return;
-    var x0 = box(lst, br).x + (+lst.dataset.gp || 0) + 18, e = 30;
-    var top = stop(isSplit(ks[0]) ? $('.rl-item', ks[0]) : ks[0], br), last = ks[ks.length - 1];
-    var end = isSplit(last) ? box(last, br).y + box(last, br).h : stop(last, br).cy;
-    out.push('<path class="e" d="M' + x0 + ' ' + top.cy + 'V' + end + '"/>');
+    var x0 = box(lst, br).x + (+lst.dataset.gp || 0) + 18, e = 30, n = ks.length;
+    // bottom is where the main line leaves k: below a split, or at the last
+    // stop of its first lane when the split ends the level.
+    var bottom = function (k, ki) {
+      if (!isSplit(k)) return stop(k, br).cy;
+      if (ki < n - 1) return box(k, br).y + box(k, br).h;
+      var s = laneStops(k.children[0]);
+      return stop(s[s.length - 1], br).cy;
+    };
+    var top = stop(isSplit(ks[0]) ? laneStops(ks[0].children[0])[0] : ks[0], br);
+    out.push('<path class="e" d="M' + x0 + ' ' + top.cy + 'V' + bottom(ks[n - 1], n - 1) + '"/>');
     var far = -1;
     ks.forEach(function (k, i) { if (isSplit(k) ? $$('.rl-item', k).every(done) : done(k)) far = i; });
-    if (far >= 0) {
-      var fk = ks[far], fy = isSplit(fk) ? box(fk, br).y + box(fk, br).h : stop(fk, br).cy;
-      out.push('<path class="e rl-gone" d="M' + x0 + ' ' + top.cy + 'V' + fy + '"/>');
-    }
+    if (far >= 0) out.push('<path class="e rl-gone" d="M' + x0 + ' ' + top.cy + 'V' + bottom(ks[far], far) + '"/>');
     ks.forEach(function (k, ki) {
       if (!isSplit(k)) return;
-      var sp = box(k, br), y0 = sp.y, y1 = sp.y + sp.h;
+      var sp = box(k, br), y0 = sp.y, y1 = sp.y + sp.h, first = ki === 0, last = ki === n - 1;
       Array.prototype.forEach.call(k.children, function (lane, i) {
-        var st = laneState(lane), cls = st ? 'e rl-lane st-' + st : 'e';
+        var st = laneState(lane), cls = st ? 'e rl-lane st-' + st : 'e', s = laneStops(lane);
+        var a = stop(s[0], br), z = stop(s[s.length - 1], br);
         if (!i) {
-          if (st) out.push('<path class="' + cls + '" d="M' + x0 + ' ' + (ki === 0 ? stop($('.rl-item', lane), br).cy : y0) + 'V' + y1 + '"/>');
+          if (st) out.push('<path class="' + cls + '" d="M' + x0 + ' ' + (first ? a.cy : y0) + 'V' + (last ? z.cy : y1) + '"/>');
           return;
         }
-        var lx = stop($('.rl-item', lane), br).cx;
-        var d = ki === 0 ? 'M' + lx + ' ' + stop($('.rl-item', lane), br).cy : 'M' + x0 + ' ' + y0 + 'C' + x0 + ' ' + (y0 + e * .8) + ' ' + lx + ' ' + (y0 + e * .2) + ' ' + lx + ' ' + (y0 + e);
-        out.push('<path class="' + cls + '" d="' + d + 'V' + (y1 - e) + 'C' + lx + ' ' + (y1 - e * .2) + ' ' + x0 + ' ' + (y1 - e * .8) + ' ' + x0 + ' ' + y1 + '"/>');
+        var lx = a.cx;
+        var d = first ? 'M' + lx + ' ' + a.cy : 'M' + x0 + ' ' + y0 + 'C' + x0 + ' ' + (y0 + e * .8) + ' ' + lx + ' ' + (y0 + e * .2) + ' ' + lx + ' ' + (y0 + e);
+        d += last ? 'V' + z.cy : 'V' + (y1 - e) + 'C' + lx + ' ' + (y1 - e * .2) + ' ' + x0 + ' ' + (y1 - e * .8) + ' ' + x0 + ' ' + y1;
+        out.push('<path class="' + cls + '" d="' + d + '"/>');
       });
     });
     if (+lst.dataset.n) returns(ks.filter(function (k) { return !isSplit(k); }), br, out);
