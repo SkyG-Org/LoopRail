@@ -22,9 +22,11 @@ const Mode = "tui"
 
 // Followed is how following a run on the screen ended.
 type Followed struct {
-	// Left says a person left while a runner still ran the run; Exit is the run's
-	// exit code once it ended, nil before.
+	// Left says a person left while a runner still ran the run, and Keep
+	// that they chose to leave it going, which looprail run asks; Exit is
+	// the run's exit code once it ended, nil before.
 	Left bool
+	Keep bool
 	Exit *int
 }
 
@@ -42,8 +44,9 @@ func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, versio
 
 // Run shows the run a runner started in dir on the terminal in and out,
 // as Follow does, for looprail run: the screen ends by itself once the run
-// is over and its runner gone, or when a person leaves with q or Ctrl-C.
-// It takes no signal: the caller hands them to the runner.
+// is over and its runner gone, or when a person leaves with q or Ctrl-C,
+// which asks first whether the run keeps going. It takes no signal: the
+// caller hands them to the runner.
 func Run(ctx context.Context, dir string, in io.Reader, out io.Writer, version string, through Attacher) (Followed, error) {
 	a := newApp(panes, version)
 	a.untilOver = true
@@ -80,7 +83,8 @@ func followIn(ctx context.Context, dir string, a *app, through Attacher, opts ..
 	if a, _ = final.(*app); a == nil {
 		return Followed{}, nil
 	}
-	return Followed{Left: a.left && a.st.Run.Exit == nil && !a.st.Over, Exit: a.st.Run.Exit}, a.err
+	left := a.left && a.st.Run.Exit == nil && !a.st.Over
+	return Followed{Left: left, Keep: left && a.keep, Exit: a.st.Run.Exit}, a.err
 }
 
 // viewer is the attach.Viewer that hands the program each change.

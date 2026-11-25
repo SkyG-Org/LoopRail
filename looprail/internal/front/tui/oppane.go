@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -22,34 +21,19 @@ import (
 )
 
 // The operator pane is the page's Ask Operator view and the operator's
-// notes on the steps (web elements 14, 15): the operator's state and its
-// note on the run; Now, the turn it takes with its live lines; Queued, the
-// turns that wait; Ask, the questions this screen put and their answers;
-// Self-reflect once the run ended; Past questions and History, the turns
-// that ended, each opening to what it gave and its transcript; and Notes,
-// the operator's note on each step, each opening to the whole note. j and
-// k move between the turns and notes, Enter opens one, x stops the turn
-// selected, ? asks and r reflects.
-var opKeys = struct {
-	Down, Up, Open, Ask, Reflect, Stop, Send, Back, More, Less key.Binding
-}{
-	Down:    key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/k", "move")),
-	Up:      key.NewBinding(key.WithKeys("k", "up")),
-	Open:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
-	Ask:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "ask the operator")),
-	Reflect: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "self-reflect")),
-	Stop:    key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "stop the turn")),
-	Send:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "send")),
-	Back:    key.NewBinding(key.WithKeys("esc", "ctrl+c"), key.WithHelp("esc", "back")),
-	More:    key.NewBinding(key.WithKeys("ctrl+d", "pgdown")),
-	Less:    key.NewBinding(key.WithKeys("ctrl+u", "pgup")),
-}
-
+// notes on the steps (web elements 14, 15), the Operator view: the
+// operator's state and its note on the run; Now, the turn it takes with its
+// live lines; Queued, the turns that wait; Ask, the questions this screen
+// put and their answers; Self-reflect once the run ended; Past questions
+// and History, the turns that ended, each opening to what it gave and its
+// transcript; and Notes, the operator's note on each step, each opening to
+// the whole note. The action table moves between the rows, opens one,
+// stops the turn selected, asks and reflects. It is left off the tab line
+// for a looprail with no operator.
 func init() {
-	// The help line shows the keys as they are here; the box says its own.
-	panes.Register(PaneDef{Name: "operator", Place: PlaceSide, Order: 70,
-		Keys: []key.Binding{opKeys.Down, opKeys.Up, opKeys.Open, opKeys.Ask, opKeys.Reflect, opKeys.Stop},
-		New:  newOpPane})
+	panes.Register(PaneDef{Name: "operator", Place: PlaceView, Order: 70, Title: "Operator",
+		Opens: func(st *State) bool { return st.Run.Operator != nil || st.Run.Ask },
+		New:   newOpPane})
 }
 
 const (
@@ -64,6 +48,8 @@ const (
 const (
 	partNow     = "now"
 	partQueue   = "queue"
+	partAsk     = "ask"
+	partReflect = "reflect"
 	partPast    = "past"
 	partHistory = "history"
 	partNotes   = "notes"
@@ -75,7 +61,8 @@ var opStates = map[string]string{
 	runmodel.OperatorReflected: "reflected on the run", "stopped": "stopped with the run",
 }
 
-// opRow is one row j and k move between: a turn, or a step's note.
+// opRow is one row j and k move between: a turn, the ask box, the
+// reflection, or a step's note.
 type opRow struct {
 	key  string
 	part string
@@ -115,7 +102,7 @@ type opPane struct {
 	at          string
 	moved       bool
 	top, scroll int
-	open        map[string]bool
+	unfolded    map[string]bool
 	read        map[string]*opened
 	// results are what each finished turn gave, by its folder, read once
 	// for the turns the pane asked for.
@@ -133,7 +120,7 @@ func newOpPane() Pane {
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Placeholder = "a question about the run"
-	return &opPane{open: map[string]bool{}, read: map[string]*opened{}, results: map[string]*opened{}, input: in}
+	return &opPane{unfolded: map[string]bool{}, read: map[string]*opened{}, results: map[string]*opened{}, input: in}
 }
 
 // appendReply appends reply, one JSON object, to the replies of the run in
@@ -168,28 +155,14 @@ func (r *replier) Attached(reply func([]byte) error, _ *content.Reader) {
 
 func (r *replier) Event([]byte, events.Line, error) {}
 
-// typingKeys hands the keys to the pane's text box while it is open: the
-// program's own keys, q among them, would leave the screen as a question
-// is typed, so they are off until the box closes.
-func (p *opPane) typingKeys() {
-	for _, k := range []*key.Binding{&appKeys.Leave, &appKeys.Next, &appKeys.Prev} {
-		k.SetEnabled(!p.typing)
-	}
-}
-
 func (p *opPane) Update(msg tea.Msg, st *State) tea.Cmd {
-	var cmd tea.Cmd
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		cmd = p.key(msg, st)
-	case replyMsg:
+	if msg, ok := msg.(replyMsg); ok {
 		if s := p.sentOf(msg.id); s != nil {
 			s.err = msg.err
 		}
 	}
 	p.sync(st)
-	p.typingKeys()
-	return cmd
+	return nil
 }
 
 // sync reads what the pane shows from the run folder: the current turn's
@@ -219,7 +192,7 @@ func (p *opPane) sync(st *State) {
 		}
 	}
 	for _, r := range rows {
-		if !p.open[r.key] || p.read[r.key] != nil {
+		if !p.unfolded[r.key] || p.read[r.key] != nil {
 			continue
 		}
 		switch {
@@ -257,50 +230,103 @@ func readTurn(reader *content.Reader, dir string, transcript bool) *opened {
 	return o
 }
 
-func (p *opPane) key(k tea.KeyMsg, st *State) tea.Cmd {
-	if p.typing {
-		return p.typed(k, st)
-	}
+func (p *opPane) isTyping() bool { return p.typing }
+
+// selectedRow is the row selected, and whether there is one.
+func (p *opPane) selectedRow(st *State) (opRow, bool) {
 	rows := p.rows(st)
 	i := slices.IndexFunc(rows, func(r opRow) bool { return r.key == p.at })
-	switch {
-	case key.Matches(k, opKeys.Ask) && st.Run.Ask:
-		p.typing = true
-		p.input.Reset()
-		return p.input.Focus()
-	case key.Matches(k, opKeys.Reflect) && p.reflectOffered(st):
-		return p.send(st, "reflect", "", events.OperatorReply{Operator: events.OperatorReflect})
-	case key.Matches(k, opKeys.Stop) && st.Run.Ask:
-		if i < 0 || (rows[i].part != partNow && rows[i].part != partQueue) || rows[i].turn.ID == "" {
-			return nil
-		}
-		return p.send(st, "stop", "", events.OperatorReply{Operator: events.OperatorStop, Turn: rows[i].turn.ID})
-	case key.Matches(k, opKeys.Down) && len(rows) > 0:
-		p.at, p.scroll, p.moved = rows[min(i+1, len(rows)-1)].key, 0, true
-	case key.Matches(k, opKeys.Up) && len(rows) > 0:
-		p.at, p.scroll, p.moved = rows[max(i-1, 0)].key, 0, true
-	case key.Matches(k, opKeys.Open) && i >= 0:
-		if r := rows[i]; r.part != partNow && r.part != partQueue {
-			p.open[r.key] = !p.open[r.key]
-			p.scroll = 0
-		}
-	case key.Matches(k, opKeys.More):
-		p.scroll += 10
-	case key.Matches(k, opKeys.Less):
-		p.scroll = max(p.scroll-10, 0)
+	if i < 0 {
+		return opRow{}, false
 	}
+	return rows[i], true
+}
+
+func (p *opPane) move(st *State, by int) {
+	rows := p.rows(st)
+	if len(rows) == 0 {
+		return
+	}
+	i := slices.IndexFunc(rows, func(r opRow) bool { return r.key == p.at })
+	p.at, p.scroll, p.moved = rows[min(max(i+by, 0), len(rows)-1)].key, 0, true
+}
+
+func (p *opPane) page(_ *State, by int) tea.Cmd {
+	p.scroll = max(p.scroll+10*by, 0)
 	return nil
+}
+
+func (p *opPane) opens(st *State) bool {
+	r, ok := p.selectedRow(st)
+	return ok && r.part != partNow && r.part != partQueue
+}
+
+// open opens the row selected, or closes it: Enter on the ask row opens
+// its box, and on the reflection asks for it.
+func (p *opPane) open(st *State) tea.Cmd {
+	r, ok := p.selectedRow(st)
+	switch {
+	case !ok, r.part == partNow, r.part == partQueue:
+		return nil
+	case r.part == partAsk:
+		return p.ask(st)
+	case r.part == partReflect:
+		return p.reflectNow(st)
+	}
+	p.unfolded[r.key] = !p.unfolded[r.key]
+	p.scroll = 0
+	return nil
+}
+
+func (p *opPane) backs(*State) bool { return p.unfolded[p.at] }
+
+func (p *opPane) back(*State) { p.unfolded[p.at], p.scroll = false, 0 }
+
+// ask opens the box a question to the operator is typed in.
+func (p *opPane) ask(st *State) tea.Cmd {
+	if !st.Run.Ask {
+		return nil
+	}
+	p.typing = true
+	p.input.Reset()
+	return p.input.Focus()
+}
+
+func (p *opPane) reflectNow(st *State) tea.Cmd {
+	if !p.reflectOffered(st) {
+		return nil
+	}
+	return p.send(st, "reflect", "", events.OperatorReply{Operator: events.OperatorReflect})
+}
+
+// stoppable is the turn the row selected takes or waits to take, which a
+// stop can end.
+func (p *opPane) stoppable(st *State) (events.Turn, bool) {
+	r, ok := p.selectedRow(st)
+	if !ok || !st.Run.Ask || (r.part != partNow && r.part != partQueue) || r.turn.ID == "" {
+		return events.Turn{}, false
+	}
+	return r.turn, true
+}
+
+// stop appends the stop of the turn selected.
+func (p *opPane) stop(st *State) tea.Cmd {
+	t, ok := p.stoppable(st)
+	if !ok {
+		return nil
+	}
+	return p.send(st, "stop", "", events.OperatorReply{Operator: events.OperatorStop, Turn: t.ID})
 }
 
 // typed takes a key while the text box is open: Enter sends the question,
 // Esc closes the box.
 func (p *opPane) typed(k tea.KeyMsg, st *State) tea.Cmd {
-	switch {
-	case key.Matches(k, opKeys.Back):
+	switch k.Type {
+	case tea.KeyEsc:
 		p.typing = false
 		p.input.Blur()
 		return nil
-	case key.Matches(k, opKeys.Send):
+	case tea.KeyEnter:
 		q := strings.TrimSpace(p.input.Value())
 		p.typing = false
 		p.input.Blur()
@@ -396,17 +422,26 @@ func turnKey(t events.Turn) string {
 }
 
 // rows are what j and k move between, top to bottom: the current turn,
-// the queue, the past questions and the rest of the turns that ended,
-// newest first, then each step's note.
+// the queue, the ask box, the reflection, the past questions and the rest
+// of the turns that ended, newest first, then each step's note.
 func (p *opPane) rows(st *State) []opRow {
 	var out []opRow
-	if op := st.Run.Operator; op != nil {
+	op := st.Run.Operator
+	if op != nil {
 		for _, t := range op.Running {
 			out = append(out, opRow{key: turnKey(t), part: partNow, turn: t})
 		}
 		for _, t := range op.Queue {
 			out = append(out, opRow{key: turnKey(t), part: partQueue, turn: t})
 		}
+	}
+	if st.Run.Ask {
+		out = append(out, opRow{key: partAsk, part: partAsk})
+	}
+	if p.reflectOffered(st) {
+		out = append(out, opRow{key: partReflect, part: partReflect})
+	}
+	if op != nil {
 		for _, part := range []string{partPast, partHistory} {
 			for _, t := range slices.Backward(op.Turns) {
 				if (t.Kind == "answer") == (part == partPast) {
@@ -431,7 +466,7 @@ func (p *opPane) rows(st *State) []opRow {
 func (p *opPane) Turns(st *State) []events.Turn {
 	var out []events.Turn
 	for _, r := range p.rows(st) {
-		if r.part != partNotes {
+		if r.part != partNotes && r.part != partAsk && r.part != partReflect {
 			out = append(out, r.turn)
 		}
 	}
@@ -509,7 +544,7 @@ func (p *opPane) View(st *State, width, height int) string {
 			}
 		}
 	}
-	p.ask(w, st)
+	p.askSection(w, st)
 	p.reflect(w, st)
 	for _, part := range []struct{ name, title string }{{partPast, "Past questions"}, {partHistory, "History"}, {partNotes, "Notes"}} {
 		first := true
@@ -537,11 +572,8 @@ func (p *opPane) window(w *opWriter, st *State, height int) string {
 	}
 	i := w.at[p.at]
 	p.top = min(max(p.top, i-height+3), i)
-	if p.open[p.at] {
+	if p.unfolded[p.at] {
 		p.top = i
-	}
-	if st.Focus != "operator" {
-		p.top = 0
 	}
 	top := min(max(p.top+p.scroll, 0), len(lines)-1)
 	return strings.Join(lines[top:min(len(lines), top+height)], "\n")
@@ -550,7 +582,7 @@ func (p *opPane) window(w *opWriter, st *State, height int) string {
 // row adds a row's line, marked when it is selected.
 func (p *opPane) row(w *opWriter, st *State, r opRow, line string) {
 	w.at[r.key] = len(w.lines)
-	if r.key == p.at && st.Focus == "operator" {
+	if r.key == p.at {
 		line = cursorStyle.Render(lipgloss.NewStyle().MaxWidth(w.width).Render(line))
 	}
 	w.add(line)
@@ -630,20 +662,20 @@ func (p *opPane) stopFailed(w *opWriter, st *State) {
 	}
 }
 
-// ask adds the box to ask the operator and the questions this screen put,
+// askSection adds the box to ask the operator and the questions this screen put,
 // each with how it stands, and the answer to the latest once it came.
-func (p *opPane) ask(w *opWriter, st *State) {
+func (p *opPane) askSection(w *opWriter, st *State) {
 	if !st.Run.Ask {
 		return
 	}
 	w.head("Ask")
 	if p.typing {
-		w.add("Ask the operator about the run " + faint.Render("(enter sends, esc goes back):"))
+		p.row(w, st, opRow{key: partAsk}, "Ask the operator about the run "+faint.Render("(enter sends, esc goes back):"))
 		in := p.input
 		in.Width = max(w.width-len(in.Prompt)-1, 10)
 		w.add(in.View())
 	} else {
-		w.add(faint.Render("? to ask the operator about the run"))
+		p.row(w, st, opRow{key: partAsk}, "▸ Ask the operator about the run…")
 	}
 	p.asked(w, st, "ask")
 }
@@ -712,7 +744,7 @@ func (p *opPane) reflect(w *opWriter, st *State) {
 	}
 	w.head("Self-reflect")
 	if offered {
-		w.add(faint.Render("r to have the operator look back at the run and say how the looprail could be faster or more reliable"))
+		p.row(w, st, opRow{key: partReflect}, "▸ Have the operator look back at the run "+faint.Render("and say how the looprail could be faster or more reliable · r"))
 	}
 	p.asked(w, st, "reflect")
 }
@@ -721,12 +753,12 @@ func (p *opPane) reflect(w *opWriter, st *State) {
 // is open.
 func (p *opPane) done(w *opWriter, st *State, r opRow) {
 	mark := "▸ "
-	if p.open[r.key] {
+	if p.unfolded[r.key] {
 		mark = "▾ "
 	}
 	if r.part == partNotes {
 		p.row(w, st, r, mark+r.step+": "+faint.Render(r.note))
-		if p.open[r.key] {
+		if p.unfolded[r.key] {
 			p.note(w, r)
 		}
 		return
@@ -743,7 +775,7 @@ func (p *opPane) done(w *opWriter, st *State, r opRow) {
 		at = *t.Started
 	}
 	p.row(w, st, r, mark+what+" · "+opOutcome(t)+" · "+faint.Render(at.Local().Format("15:04:05")))
-	if !p.open[r.key] {
+	if !p.unfolded[r.key] {
 		return
 	}
 	o := p.read[r.key]

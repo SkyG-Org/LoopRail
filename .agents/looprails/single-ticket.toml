@@ -123,15 +123,10 @@ items = {
   }
 }
 
-[[step.main]]
-kind = "shell"
-description = "Brings the local main up to origin/main."
-run = ["looprail-dev branch update-main"]
-
 [[step.setup]]
 kind = "looprail"
 description = "Makes the worktree and branch from an up-to-date origin/main."
-needs = ["ticket", "main"]
+needs = ["ticket"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/worktree.toml"
 
@@ -231,6 +226,6 @@ looprail = ".agents/looprails/file-issue.toml"
 
 [[step.cleanup]]
 kind = "shell"
-description = "Brings the local main up to the merge, and removes the worktree and its branch."
+description = "Removes the worktree and its branch once the branch is merged into origin/main, leaving the local main and the main checkout alone."
 needs = ["followups"]
 run = ["looprail-dev worktree remove {{ steps.ticket.outputs.worktree }}"]
