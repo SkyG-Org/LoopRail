@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -16,35 +15,16 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 )
 
-// The trail pane is the page's trail: every record of the run, as the
-// content reader reads them from logs/, in episodes, each step run's
-// records under a header that folds, or flat, one record a line with its
-// time, step, source and kind. Opening a step in the steps pane scopes it
-// to the step, and w widens it to the run again. It sticks to the newest
-// record until the reader moves off it, and holds a bounded window of
-// records: moving past either end of the window reads the next page from
-// the folder. / searches the records of the scope through the reader's
-// search, and n and N walk the hits, older and newer.
-var trailKeys = struct {
-	Down, Up, PageDown, PageUp, Top, Bottom, Fold, Open, Search, Next, Prev, View, Widen, Pane, Back key.Binding
-}{
-	Down:     key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/k", "move")),
-	Up:       key.NewBinding(key.WithKeys("k", "up")),
-	PageDown: key.NewBinding(key.WithKeys("ctrl+d", "pgdown")),
-	PageUp:   key.NewBinding(key.WithKeys("ctrl+u", "pgup")),
-	Top:      key.NewBinding(key.WithKeys("home"), key.WithHelp("gg/G", "ends")),
-	Bottom:   key.NewBinding(key.WithKeys("G", "end")),
-	Fold:     key.NewBinding(key.WithKeys("z"), key.WithHelp("za", "fold")),
-	Open:     key.NewBinding(key.WithKeys("o", "enter"), key.WithHelp("o", "open")),
-	Search:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
-	Next:     key.NewBinding(key.WithKeys("n"), key.WithHelp("n/N", "hits")),
-	Prev:     key.NewBinding(key.WithKeys("N")),
-	View:     key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "flat/episodes")),
-	Widen:    key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "whole run")),
-	Pane:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "fold the trail")),
-	Back:     key.NewBinding(key.WithKeys("esc")),
-}
-
+// The trail pane is the page's trail, the Trail view: every record of the
+// run, as the content reader reads them from logs/, in episodes, each step
+// run's records under a header that folds, or flat, one record a line with
+// its time, step, source and kind. Opening a step in the Steps view scopes
+// it to the step, and w widens it to the run again. It sticks to the
+// newest record until the reader moves off it, and holds a bounded window
+// of records: moving past either end of the window reads the next page
+// from the folder. / searches the records of the scope through the
+// reader's search, and n and N walk the hits, older and newer. The action
+// table hands it its keys.
 // trailWindow is the most records the pane holds, and trailPage the most
 // a page back or forward, or of the search's hits, reads at a time.
 const (
@@ -53,9 +33,7 @@ const (
 )
 
 func init() {
-	panes.Register(PaneDef{Name: "trail", Place: PlaceSide, Order: 10,
-		Keys: []key.Binding{trailKeys.Down, trailKeys.Up, trailKeys.Top, trailKeys.Fold, trailKeys.Open,
-			trailKeys.Search, trailKeys.Next, trailKeys.View, trailKeys.Widen, trailKeys.Pane},
+	panes.Register(PaneDef{Name: "trail", Place: PlaceView, Order: 10, Title: "Trail",
 		New: func() Pane { return newTrailPane(trailWindow, trailPage) }})
 }
 
@@ -82,15 +60,13 @@ func fromNewest(recs []content.Record) []trailRec {
 }
 
 type trailPane struct {
-	window, page int
+	window, pageSize int
 	// reader is the reader the records were read with.
 	reader *content.Reader
 	// scope is the step the trail shows, as the steps pane names it, ""
 	// for the whole run, and step the records' step it reads for it.
 	scope, step string
 	flat        bool
-	// shut says t folded the pane to its head.
-	shut bool
 	// recs are the records held, oldest first. before is the ID of the
 	// oldest when older ones are in the folder, after that of the newest
 	// when newer ones are, "" otherwise.
@@ -103,13 +79,11 @@ type trailPane struct {
 	sel    string
 	top    int
 	height int
-	// folded are the episodes za folded, by their key.
+	// folded are the episodes z folded, by their key.
 	folded map[string]bool
 	// whole is the record o opened, drawn whole from its line wholeTop.
 	whole    *content.Record
 	wholeTop int
-	// chord is the first key of gg or za.
-	chord string
 	// gen counts the reads of the window, so a poll that a later read
 	// overtook is dropped; polling says one is under way.
 	gen     int
@@ -143,7 +117,7 @@ type trailPolledMsg struct {
 }
 
 func newTrailPane(window, page int) *trailPane {
-	return &trailPane{window: max(window, 2), page: max(min(page, window-1), 1), follow: true, folded: map[string]bool{}}
+	return &trailPane{window: max(window, 2), pageSize: max(min(page, window-1), 1), follow: true, folded: map[string]bool{}}
 }
 
 func (p *trailPane) filter() content.TrailFilter { return content.TrailFilter{Step: p.step} }
@@ -160,8 +134,6 @@ func (p *trailPane) Update(msg tea.Msg, st *State) tea.Cmd {
 		p.polled(msg)
 	case clockMsg, changedMsg:
 		return p.poll()
-	case tea.KeyMsg:
-		return p.key(msg, st)
 	default:
 		if p.find.typing {
 			var cmd tea.Cmd
@@ -231,7 +203,7 @@ func (p *trailPane) oldest() {
 // older reads the page before the window into it, dropping its newest
 // records past the window.
 func (p *trailPane) older() {
-	page, err := p.reader.Trail(content.TrailQuery{Filter: p.filter(), Before: p.before, Limit: p.page})
+	page, err := p.reader.Trail(content.TrailQuery{Filter: p.filter(), Before: p.before, Limit: p.pageSize})
 	if err != nil {
 		p.err = err
 		return
@@ -247,7 +219,7 @@ func (p *trailPane) older() {
 // newer reads the page after the window into it, dropping its oldest
 // records past the window.
 func (p *trailPane) newer() {
-	page, err := p.reader.Trail(content.TrailQuery{Filter: p.filter(), After: p.after, Limit: p.page})
+	page, err := p.reader.Trail(content.TrailQuery{Filter: p.filter(), After: p.after, Limit: p.pageSize})
 	if err != nil {
 		p.err = err
 		return
@@ -391,64 +363,68 @@ func (p *trailPane) index(rows []trailRow) int {
 	return len(rows) - 1
 }
 
-func (p *trailPane) key(k tea.KeyMsg, st *State) tea.Cmd {
-	if p.find.typing {
-		return p.typed(k)
-	}
-	if p.whole != nil {
-		p.wholeKey(k)
-		return nil
-	}
-	chord := p.chord
-	p.chord = ""
-	s := k.String()
-	switch {
-	case key.Matches(k, trailKeys.Pane):
-		p.shut = !p.shut
-	case p.shut || p.reader == nil:
-	case chord == "g" && s == "g", key.Matches(k, trailKeys.Top):
-		p.toTop()
-	case chord == "z" && s == "a":
-		p.fold()
-	case s == "g" || s == "z":
-		p.chord = s
-	case key.Matches(k, trailKeys.Down):
-		p.move(1)
-	case key.Matches(k, trailKeys.Up):
-		p.move(-1)
-	case key.Matches(k, trailKeys.PageDown):
-		p.move(max(p.height-2, 1))
-	case key.Matches(k, trailKeys.PageUp):
-		p.move(-max(p.height-2, 1))
-	case key.Matches(k, trailKeys.Bottom):
-		p.toBottom()
-	case key.Matches(k, trailKeys.Open):
-		p.open()
-	case key.Matches(k, trailKeys.Search):
-		p.find.typing = true
-		p.find.input = textinput.New()
-		p.find.input.Prompt = "/"
-		p.find.input.SetValue(p.find.q)
-		p.find.input.CursorEnd()
-		return p.find.input.Focus()
-	case key.Matches(k, trailKeys.Next):
-		p.next(1)
-	case key.Matches(k, trailKeys.Prev):
-		p.next(-1)
-	case key.Matches(k, trailKeys.View):
-		p.flat = !p.flat
-	case key.Matches(k, trailKeys.Widen):
-		p.scopeTo(st, "")
-	case key.Matches(k, trailKeys.Back):
-		p.find = trailFind{}
-	}
+func (p *trailPane) isTyping() bool { return p.find.typing }
+
+// ready says the pane has read its records, which its keys move through.
+func (p *trailPane) ready() bool { return p.reader != nil }
+
+func (p *trailPane) page(_ *State, by int) tea.Cmd {
+	p.move(nil, by*max(p.height-2, 1))
 	return nil
 }
+
+func (p *trailPane) opens(*State) bool { return p.ready() && (p.whole != nil || len(p.rows()) > 0) }
+
+// open opens the selected record whole, or folds the selected episode, and
+// closes a record opened whole.
+func (p *trailPane) open(*State) tea.Cmd {
+	if p.whole != nil {
+		p.whole = nil
+		return nil
+	}
+	p.openRow()
+	return nil
+}
+
+func (p *trailPane) backs(*State) bool { return p.whole != nil || p.find.q != "" }
+
+// back closes the record opened whole, else the search.
+func (p *trailPane) back(*State) {
+	if p.whole != nil {
+		p.whole = nil
+		return
+	}
+	p.find = trailFind{}
+}
+
+// search opens the line the search's text is typed on.
+func (p *trailPane) search(*State) tea.Cmd {
+	if !p.ready() {
+		return nil
+	}
+	p.whole = nil
+	p.find.typing = true
+	p.find.input = textinput.New()
+	p.find.input.Prompt = "/"
+	p.find.input.SetValue(p.find.q)
+	p.find.input.CursorEnd()
+	return p.find.input.Focus()
+}
+
+// flip shows the records flat, or in episodes again.
+func (p *trailPane) flip() { p.flat = !p.flat }
 
 // move moves the selection by rows, reading the page before or after the
 // window when it moves past an end of it. The selection follows once it
 // is on the newest record.
-func (p *trailPane) move(by int) {
+func (p *trailPane) move(_ *State, by int) {
+	if p.whole != nil {
+		p.wholeTop = max(p.wholeTop+by, 0)
+		return
+	}
+	if !p.ready() {
+		return
+	}
 	rows := p.rows()
 	if len(rows) == 0 {
 		return
@@ -472,6 +448,10 @@ func (p *trailPane) move(by int) {
 // toTop selects the scope's first record, reading the window it begins
 // with when the window holds a later one.
 func (p *trailPane) toTop() {
+	if !p.ready() {
+		return
+	}
+	p.whole = nil
 	if p.before != "" {
 		p.oldest()
 	}
@@ -483,6 +463,10 @@ func (p *trailPane) toTop() {
 
 // toBottom selects the newest record and follows it.
 func (p *trailPane) toBottom() {
+	if !p.ready() {
+		return
+	}
+	p.whole = nil
 	if p.after != "" {
 		p.newest()
 	}
@@ -504,8 +488,8 @@ func (p *trailPane) fold() {
 	p.sel, p.follow = episodeRow(e.key), false
 }
 
-// open opens the selected record whole, or folds the selected episode.
-func (p *trailPane) open() {
+// openRow opens the selected record whole, or folds the selected episode.
+func (p *trailPane) openRow() {
 	rows := p.rows()
 	if len(rows) == 0 {
 		return
@@ -519,27 +503,14 @@ func (p *trailPane) open() {
 	p.whole, p.wholeTop = &rec, 0
 }
 
-func (p *trailPane) wholeKey(k tea.KeyMsg) {
-	switch {
-	case key.Matches(k, trailKeys.Down):
-		p.wholeTop++
-	case key.Matches(k, trailKeys.Up):
-		p.wholeTop = max(p.wholeTop-1, 0)
-	case key.Matches(k, trailKeys.Back), key.Matches(k, trailKeys.Open):
-		p.whole = nil
-	case key.Matches(k, trailKeys.Pane):
-		p.whole, p.shut = nil, true
-	}
-}
-
 // typed takes a key while the search's text is typed: Enter searches,
 // Esc leaves the text.
-func (p *trailPane) typed(k tea.KeyMsg) tea.Cmd {
+func (p *trailPane) typed(k tea.KeyMsg, _ *State) tea.Cmd {
 	switch k.Type {
 	case tea.KeyEnter:
 		p.find.typing = false
 		if q := strings.TrimSpace(p.find.input.Value()); q != "" {
-			p.search(q)
+			p.searchFor(q)
 		} else {
 			p.find = trailFind{}
 		}
@@ -559,10 +530,10 @@ func (p *trailPane) findFilter() content.TrailFilter {
 	return f
 }
 
-// search finds q in the records of the scope, and selects the newest hit.
-func (p *trailPane) search(q string) {
+// searchFor finds q in the records of the scope, and selects the newest hit.
+func (p *trailPane) searchFor(q string) {
 	p.find = trailFind{q: q, at: -1}
-	page, err := p.reader.Trail(content.TrailQuery{Filter: p.findFilter(), Limit: p.page, Count: true})
+	page, err := p.reader.Trail(content.TrailQuery{Filter: p.findFilter(), Limit: p.pageSize, Count: true})
 	if err != nil {
 		p.find.err = err
 		return
@@ -577,13 +548,14 @@ func (p *trailPane) search(q string) {
 // next walks the hits: n to an older one, read before the oldest held, N
 // to a newer one, read after the newest held, and round at either end.
 func (p *trailPane) next(dir int) {
+	p.whole = nil
 	f := &p.find
 	if f.q == "" || len(f.hits) == 0 {
 		return
 	}
 	if dir > 0 {
 		if f.at+1 >= len(f.hits) && f.before != "" {
-			page, err := p.reader.Trail(content.TrailQuery{Filter: p.findFilter(), Before: f.before, Limit: p.page})
+			page, err := p.reader.Trail(content.TrailQuery{Filter: p.findFilter(), Before: f.before, Limit: p.pageSize})
 			if err != nil {
 				f.err = err
 				return
@@ -601,7 +573,7 @@ func (p *trailPane) next(dir int) {
 		p.goHit(f.at - 1)
 		return
 	}
-	page, err := p.reader.Trail(content.TrailQuery{Filter: p.findFilter(), After: f.hits[0].id, Limit: p.page, Count: true})
+	page, err := p.reader.Trail(content.TrailQuery{Filter: p.findFilter(), After: f.hits[0].id, Limit: p.pageSize, Count: true})
 	if err != nil {
 		f.err = err
 		return
@@ -631,9 +603,6 @@ func (p *trailPane) goHit(i int) {
 func (p *trailPane) View(st *State, width, height int) string {
 	p.height = height
 	head := p.head()
-	if p.shut {
-		return head + faint.Render("  folded, t opens it")
-	}
 	if p.whole != nil {
 		return p.wholeView(head, width, height)
 	}
@@ -712,7 +681,7 @@ func (p *trailPane) body(st *State, width, room int) []string {
 	for n, r := range rows[p.top:min(len(rows), p.top+room)] {
 		line := cut.Render(p.rowLine(st, r))
 		switch {
-		case p.top+n == i && st.Focus == "trail":
+		case p.top+n == i:
 			line = cursorStyle.Render(line)
 		case r.rec >= 0 && hits[p.recs[r.rec].id]:
 			line = hitStyle.Render(line)

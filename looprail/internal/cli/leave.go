@@ -66,7 +66,13 @@ func (l leaving) leave() bool {
 		fmt.Fprintln(l.out)
 		fmt.Fprintf(l.out, "No answer in %s.\n", wait)
 	}
-	if keeps(answer) {
+	return l.decided(keeps(answer))
+}
+
+// decided keeps the run going, writing the keep marker and the command that
+// attaches again, or kills it. It returns whether the run goes on.
+func (l leaving) decided(keep bool) bool {
+	if keep {
 		err := rundir.Keep(l.dir)
 		if err == nil {
 			fmt.Fprintln(l.out, l.attachAgain())

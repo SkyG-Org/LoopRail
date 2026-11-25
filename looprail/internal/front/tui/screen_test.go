@@ -47,9 +47,13 @@ func TestAReplayedRunShowsItsStepsStatesAndCounts(t *testing.T) {
 			t.Errorf("the status shows no %q:\n%s", want, status)
 		}
 	}
-	screen := r.screenText()
-	if !strings.Contains(screen, "j/k move") || !strings.Contains(screen, "q leave, the run goes on") {
-		t.Errorf("the help line names no keys:\n%s", screen)
+	screen := strings.Split(r.screenText(), "\n")
+	if i := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, " Steps ") }); i < 0 ||
+		!strings.Contains(screen[i], " Trail ") || !strings.Contains(screen[i], " Setup ") || !strings.Contains(screen[i], "● 1 needs you") {
+		t.Errorf("no tab line names the views and counts what waits:\n%s", strings.Join(screen, "\n"))
+	}
+	if foot := screen[len(screen)-1]; !strings.HasSuffix(strings.TrimRight(foot, " "), "? keys · ctrl+p actions") {
+		t.Errorf("the footer %q does not end with how to see every key", foot)
 	}
 }
 
@@ -78,12 +82,33 @@ func TestARunNoProcessRunsIsNotFollowed(t *testing.T) {
 }
 
 func TestJAndKMoveTheSelectionAndEnterOpensTheStep(t *testing.T) {
-	r := replay(t, panes, liveEvents, press("j"), press("j"), press("k"), press("j"), press("enter"))
+	r := replay(t, panes, liveEvents, presses("esc", "j", "j", "k", "j", "o")...)
 	if got := r.a.st.Opened; got != "lint" {
 		t.Errorf("Enter opened %q, want lint", got)
 	}
-	if r.a.st.Focus != "steps" {
-		t.Errorf("the focus is on %q", r.a.st.Focus)
+	if r.a.st.Focus != "detail" {
+		t.Errorf("the focus is on %q, want the detail of the step opened", r.a.st.Focus)
+	}
+	back := replay(t, panes, liveEvents, presses("esc", "j", "o", "esc")...)
+	if back.a.st.Opened != "" || back.a.st.Focus != "steps" {
+		t.Errorf("Esc left %q open, the focus on %q", back.a.st.Opened, back.a.st.Focus)
+	}
+}
+
+func TestTabCyclesTheViewsAndLeavesOutThoseWithNothingToShow(t *testing.T) {
+	plainRun := writeEvents(t, `{"event":"design","looprail":"w","path":"/w/w.toml","steps":[{"step":"a","kind":"shell"}]}`, `{"event":"run","state":"running"}`)
+	r := replay(t, panes, plainRun, press("tab"))
+	if got := r.a.views(); !slices.Equal(got, []string{"Steps", "Trail"}) {
+		t.Errorf("the views of a run with no operator nor setup are %q", got)
+	}
+	if r.a.view != "Trail" || !strings.Contains(r.screenText(), "Trail · the run") {
+		t.Errorf("tab shows %q:\n%s", r.a.view, r.screenText())
+	}
+	if again := replay(t, panes, plainRun, press("tab"), press("tab")); again.a.view != "Steps" {
+		t.Errorf("tab twice shows %q, want Steps", again.a.view)
+	}
+	if setup := replay(t, panes, liveEvents, presses("esc", "shift+tab")...); setup.a.view != "Setup" {
+		t.Errorf("shift+tab on a run with limits shows %q, want Setup", setup.a.view)
 	}
 }
 
@@ -207,7 +232,7 @@ func TestMarkdownWithoutColourKeepsItsMarks(t *testing.T) {
 	}
 }
 
-func TestAPaneRegisteredFromItsOwnFileIsDrawnAndTakesItsKeys(t *testing.T) {
+func TestAPaneRegisteredFromItsOwnFileIsDrawn(t *testing.T) {
 	reg := NewRegistry(PaneNames...)
 	for _, d := range panes.Defs() {
 		if !slices.ContainsFunc(probes.Defs(), func(p PaneDef) bool { return p.Name == d.Name }) {
@@ -221,13 +246,17 @@ func TestAPaneRegisteredFromItsOwnFileIsDrawnAndTakesItsKeys(t *testing.T) {
 	if strings.Contains(closed.screenText(), "probe of") {
 		t.Errorf("the probe is drawn before it opens for a step:\n%s", closed.screenText())
 	}
-	r := replay(t, reg, liveEvents, press("j"), press("enter"), press("tab"), press("x"), press("x"))
+	r := replay(t, reg, liveEvents, presses("esc", "j", "o")...)
 	screen := r.screenText()
-	if !strings.Contains(screen, "probe of build pressed 2") || !strings.Contains(screen, "plan") {
+	if !strings.Contains(screen, "probe of build") || !strings.Contains(screen, "plan") {
 		t.Errorf("the screen does not draw the probe beside the steps:\n%s", screen)
 	}
-	if r.a.st.Focus != "detail" || !strings.Contains(screen, "x count") {
-		t.Errorf("tab put the focus on %q; the help line:\n%s", r.a.st.Focus, screen)
+	if !strings.Contains(screen, " Probe ") {
+		t.Errorf("the tab line does not name the probe's view:\n%s", screen)
+	}
+	view := replay(t, reg, liveEvents, presses("esc", "shift+tab")...)
+	if view.a.view != "Probe" || !strings.Contains(view.screenText(), "the probe's own view") {
+		t.Errorf("shift+tab shows %q:\n%s", view.a.view, view.screenText())
 	}
 }
 

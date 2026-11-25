@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
@@ -167,8 +166,6 @@ func TestTheItemRowsHoldTheModelsLabelsAndStates(t *testing.T) {
 // selections is a pane that keeps each SelectedMsg it is handed.
 type selections struct{ got []SelectedMsg }
 
-var selectionsKey = key.NewBinding(key.WithKeys("x"))
-
 func (p *selections) Update(msg tea.Msg, _ *State) tea.Cmd {
 	if m, ok := msg.(SelectedMsg); ok {
 		p.got = append(p.got, m)
@@ -186,11 +183,11 @@ func TestSelectingARowTellsTheOtherPanes(t *testing.T) {
 			reg.Register(d)
 		}
 	}
-	reg.Register(PaneDef{Name: "detail", Place: PlaceSide, Keys: []key.Binding{selectionsKey}, New: func() Pane { return &selections{} }})
+	reg.Register(PaneDef{Name: "detail", Place: PlaceDetail, New: func() Pane { return &selections{} }})
 	// The program runs each command in a goroutine of its own; here each
 	// runs in turn, its message handed back before the next, so none is
 	// lost to the end of the program.
-	a := newApp(reg, "test")
+	a := testApp(reg)
 	var do func(tea.Cmd)
 	do = func(cmd tea.Cmd) {
 		if cmd == nil {
