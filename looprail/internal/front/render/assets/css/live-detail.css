@@ -73,9 +73,5 @@
 .lv-ask .lv-answer { margin-left: auto }
 
 /* What the run was given, under each input of an inputs card. */
-.lv-given { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; margin: .35rem 0 0; font-size: .84rem; color: var(--muted) }
-.lv-given .lv-sub { margin: 0; text-transform: uppercase; letter-spacing: .05em; font-size: .68rem }
-.lv-given .lv-run { font: .78rem var(--mono) }
-.lv-given code { color: var(--fg); overflow-wrap: anywhere; min-width: 0 }
 
 @media (prefers-reduced-motion: reduce) { .lv-st.st-running::before { animation: none } }

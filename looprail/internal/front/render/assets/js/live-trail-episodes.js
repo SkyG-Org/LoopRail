@@ -7,7 +7,7 @@
 // group, a send-back is a divider after the run that sent it, and a failed
 // output shows open, at most twelve lines. It draws only what the trail
 // chose; the trail handles every data-act.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var T = window.looprailTrail, L = window.looprailLive;
   if (!T || !L) return;

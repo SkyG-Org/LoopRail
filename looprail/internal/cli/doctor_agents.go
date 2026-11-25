@@ -12,6 +12,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/httpagent"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -75,7 +76,7 @@ type rowResult struct {
 func namedUses(f *spec.File, prefix string) []*namedUse {
 	var out []*namedUse
 	for _, s := range f.Steps {
-		if isAgentStep(s) && s.Agent.Name != "" {
+		if runner.IsAgentStep(s) && s.Agent.Name != "" {
 			if a := f.NamedAgent(s.Agent.Name); a != nil {
 				out = append(out, &namedUse{step: prefix + s.Name, kind: s.Kind, description: s.Description, file: f, agent: a, env: s.Env})
 			}
@@ -94,7 +95,7 @@ func namedUses(f *spec.File, prefix string) []*namedUse {
 			}
 			var envs []map[string]string
 			for _, cs := range s.Child.Steps {
-				if isAgentStep(cs) && !slices.ContainsFunc(envs, func(e map[string]string) bool { return maps.Equal(e, cs.Env) }) {
+				if runner.IsAgentStep(cs) && !slices.ContainsFunc(envs, func(e map[string]string) bool { return maps.Equal(e, cs.Env) }) {
 					envs = append(envs, cs.Env)
 					out = append(out, &namedUse{step: fmt.Sprintf("%s%s.override[%d]", prefix, s.Field, i), kind: "override", file: s.Child, agent: a, env: cs.Env})
 				}

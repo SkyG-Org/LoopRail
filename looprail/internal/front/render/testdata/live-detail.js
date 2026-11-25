@@ -1,8 +1,8 @@
 // live-detail.js feeds the live page a faked run and checks what
 // live-detail.js shows of each step: on ship.toml its state, time and
 // lines in its own view and under its open stop of the Line view, its
-// Files, attempts, outputs, tokens, verdict, question and the inputs the
-// run was given, with a repaint keeping what was open and scrolled, and
+// Files, attempts, outputs, tokens, verdict, question and a shell step's
+// whole output, with a repaint keeping what was open and scrolled, and
 // the contrast of the text in both themes; on fanout.toml each item of a
 // for_each step.
 document.addEventListener('DOMContentLoaded', async function () {
@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', async function () {
    { kind: 'message', text: 'Building the button' }, { kind: 'command', text: 'go test ./...' }, { kind: 'decision', text: 'the change is ready' }] };
  const lint = { name: 'lint', path: 'lint', kind: 'shell', status: 'passed', started: ago(40), finished: ago(30),
   outputs: { summary: 'clean', report: { warnings: 0, files: ['a.go', 'b.go'] } }, tokens: { in: 1200, out: 300 },
-  changes: { added: 3, removed: 1, files_edited: 1, files_read: 2 } };
+  changes: { added: 3, removed: 1, files_edited: 1, files_read: 2 }, output_log: 'steps/lint/1/output.log', recent: [{ kind: 'log', text: 'no findings' }] };
  const many = Array.from({ length: 250 }, (_, i) => 'src/file' + i + '.go');
  const vet = { name: 'vet', path: 'vet', kind: 'shell', status: 'passed', started: ago(40), finished: ago(35),
   files: { read: ['go.mod', 'main.go'], edited: many, commands: ['go vet ./...'], commands_dropped: 3 } };
@@ -92,22 +92,20 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(text($('.lv-vals code', lv('lint'))) === 'clean' && $('.lv-vals pre.lv-block', lv('lint')), 'lint does not show its outputs');
  has(lv('lint'), '1.2k in / 300 out', 'lint');
  has(lv('lint'), '+3 -1, 1 file edited, 2 files read', 'lint');
+
+ // A passed shell step shows its output's lines, and reads its whole
+ // output.log from content.
+ has($('.lv-output', lv('lint')), 'no findings', 'the output of lint');
+ window.testOutputs.lint = 'lint ok\nno findings\n';
+ click($('.lv-readall', lv('lint')));
+ await until(() => $('.lv-whole pre', lv('lint')), 'the whole output of lint');
+ check(text($('.lv-whole pre', lv('lint'))) === 'lint ok\nno findings\n', 'the whole output of lint reads ' + text($('.lv-whole', lv('lint'))));
  check(text($('.lv-verdict', lv('join'))) === 'accepted', 'the gate does not say it accepted');
 
  // Several executions at one path each open their own section.
  const execs = $$(':scope > .lv-exec', lv('docs/stale'));
  check(execs.length === 2 && !execs[0].open && execs[1].open, 'docs/stale does not list its executions');
  has(execs[0], 'docs[0]/stale', 'the first execution');
-
- // The inputs the run was given, cut when long, on both inputs cards and
- // on the copy in a panel.
- const given = c => $$('.lv-given', c).map(text);
- check(given($('#step-inputs'))[0] === 'givenAdd a button', 'the inputs card shows ' + given($('#step-inputs')));
- const cut = $$('#step-inputs .lv-given code')[1];
- check(cut && text(cut).length === 200 && text(cut).endsWith('…'), 'a long input is not cut: ' + text(cut).length);
- check(given(document.getElementById('step-docs.inputs'))[0] === 'givendocs[0]the readmedocs[1]the guide', 'the docs inputs card shows ' + given(document.getElementById('step-docs.inputs')));
- location.hash = '#step-inputs';
- await until(() => visible($('.view:not([hidden]) .panel > .card.k-inputs .lv-given')), 'the inputs in the step view');
 
  // Attempts: listed closed, the second opens on its error and feedback,
  // and stays open, with the panel where it was, after the next step.
@@ -176,7 +174,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  for (const theme of ['light', 'dark']) {
   document.documentElement.dataset.theme = theme;
   const checked = [];
-  [rev()].concat($$('.cards > .card .lv, .cards > .card .lv-given')).forEach(root => {
+  [rev()].concat($$('.cards > .card .lv')).forEach(root => {
    [root].concat($$('*', root)).filter(ownText).forEach(e => {
     const st = getComputedStyle(e);
     if (st.display === 'none' || st.visibility === 'hidden') return;

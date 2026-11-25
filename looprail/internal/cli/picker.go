@@ -11,17 +11,17 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 )
 
 // terminals returns stdin and stdout as files when both are terminals.
 func terminals(stdin io.Reader, stdout io.Writer) (*os.File, *os.File, bool) {
 	in, ok := stdin.(*os.File)
-	if !ok || !tui.IsTerminal(in) {
+	if !ok || !term.IsTerminal(in) {
 		return nil, nil, false
 	}
 	out, ok := stdout.(*os.File)
-	if !ok || !tui.IsTerminal(out) {
+	if !ok || !term.IsTerminal(out) {
 		return nil, nil, false
 	}
 	return in, out, true

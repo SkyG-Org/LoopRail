@@ -41,10 +41,12 @@ window.looprailIO = (function () {
   // it: rollout[0]/ for rollout[0]/zones, empty for a step of the run.
   function prefixOf(name) { var i = name.lastIndexOf('/'); return i < 0 ? '' : name.slice(0, i + 1); }
 
-  // given is the values of the inputs of its run that a step reads.
+  // given is the values of the inputs of its run that a step reads, all of
+  // them when the looprail does not say what it reads, as the run's design.
   function given(s, name) {
     var all = (L.run().inputs || {})[prefixOf(name)] || {}, out = {};
-    (s.reads || []).forEach(function (r) {
+    if (!s.reads) return Object.assign(out, all);
+    s.reads.forEach(function (r) {
       var m = /^inputs\.([\w-]+)/.exec(r);
       if (m && Object.prototype.hasOwnProperty.call(all, m[1])) out[m[1]] = all[m[1]];
     });
@@ -313,7 +315,7 @@ window.looprailIO = (function () {
 
   // The stops: an In and out button among the actions of every stop, the
   // looprail's inputs too.
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     var root = document.querySelector('.railhost .line'), line = window.looprailLine;
     if (!root || !line) return;
     function paint() {

@@ -1,20 +1,20 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -81,14 +81,11 @@ func groupEnds(t *testing.T, step string, pgid int) {
 	waitfor.WaitFor(t, "the processes of "+step+" to end", func() bool { return gone(-pgid) })
 }
 
-// control posts action to page's control route, from the page's origin.
+// control posts action to page's reply as a control, from the page's
+// origin.
 func control(t *testing.T, page, action string) (int, map[string]any) {
 	t.Helper()
-	b, _ := json.Marshal(map[string]string{"action": action})
-	req, _ := http.NewRequest(http.MethodPost, page+"control", bytes.NewReader(b))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://"+req.URL.Host)
-	return do(t, req)
+	return reply(t, page, "control", map[string]any{"action": action})
 }
 
 func runIs(what func(map[string]any) bool) func(map[string]any) bool {
@@ -109,7 +106,7 @@ func pauseResumeKill(t *testing.T, page, dir, work string) *pageEvents {
 	ev := follow(t, page)
 	ev.find(t, "the controls offered", runIs(func(r map[string]any) bool { return r["controls"] == true }))
 	hold := group(t, work, "hold")
-	if code, body := control(t, page, rundir.ActionPause); code != http.StatusOK {
+	if code, body := control(t, page, events.ControlPause); code != http.StatusOK {
 		t.Fatalf("pause: %d %v", code, body)
 	}
 	ev.find(t, "the run pausing", pauseIs(engine.Pausing))
@@ -122,17 +119,17 @@ func pauseResumeKill(t *testing.T, page, dir, work string) *pageEvents {
 	if exists(filepath.Join(work, "next-ran")) {
 		t.Error("next ran while the run was paused")
 	}
-	if code, _ := control(t, page, rundir.ActionPause); code != http.StatusConflict {
+	if code, _ := control(t, page, events.ControlPause); code != http.StatusConflict {
 		t.Errorf("a pause of a paused run: %d", code)
 	}
-	if code, body := control(t, page, rundir.ActionResume); code != http.StatusOK {
+	if code, body := control(t, page, events.ControlResume); code != http.StatusOK {
 		t.Fatalf("resume: %d %v", code, body)
 	}
 	hang := group(t, work, "hang")
 	if !exists(filepath.Join(work, "next-ran")) {
 		t.Error("next did not run after the resume")
 	}
-	if code, body := control(t, page, rundir.ActionKill); code != http.StatusOK {
+	if code, body := control(t, page, events.ControlKill); code != http.StatusOK {
 		t.Fatalf("kill: %d %v", code, body)
 	}
 	groupEnds(t, "hold", hold)
@@ -166,17 +163,19 @@ func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 	}
 }
 
-func TestStatusWebControlsARunOfAnotherProcess(t *testing.T) {
+// A run another looprail process runs in its own, as an older looprail's
+// TUI did, writes no events.jsonl: status --web shows it read-only, with
+// no controls, and takes no answer, and looprail answer says to answer it
+// where it started.
+func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	wf, work := controlled(t)
 	dir := filepath.Join(t.TempDir(), "run")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stderr lockedBuffer
-	cmd := exec.Command(self, "run", "--dir", dir, wf)
-	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
-	cmd.Stderr = &stderr
+	cmd := exec.Command(self, wf, dir)
+	cmd.Env = append(os.Environ(), inProcessRunEnv+"=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -190,30 +189,65 @@ func TestStatusWebControlsARunOfAnotherProcess(t *testing.T) {
 		_, err := rundir.Owner(dir)
 		return err == nil && exists(filepath.Join(dir, "state.json"))
 	})
+	group(t, work, "hold")
 	r := startStatusWeb(t, nil, dir)
-	pauseResumeKill(t, r.url, dir, work)
-	select {
-	case err := <-ended:
-		ended <- err
-		if err == nil {
-			t.Error("the killed run exited 0")
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("the killed run did not exit")
+	ev := follow(t, r.url)
+	ev.find(t, "hold running", stepIs("hold", engine.Running))
+	snap := snapshotOf(t, r.url)
+	if run, _ := snap["run"].(map[string]any); run["controls"] != nil {
+		t.Errorf("the page of a run with no events.jsonl offers its controls: %v", run)
 	}
-	if !strings.Contains(stderr.String(), "another process asked the run to kill") {
-		t.Errorf("stderr of the run: %s", stderr.String())
+	if code, body := control(t, r.url, events.ControlPause); code != http.StatusConflict {
+		t.Errorf("a pause of a run with no events.jsonl: %d %v", code, body)
 	}
+	if code, _, errOut := cli("answer", dir, "retry"); code != 1 || !strings.Contains(errOut, "answered where it was started") {
+		t.Errorf("an answer to a run with no events.jsonl: exit %d, %s", code, errOut)
+	}
+	if exists(filepath.Join(dir, rundir.RepliesFile)) {
+		t.Error("status --web wrote to a run folder with no events.jsonl")
+	}
+	writeFile(t, filepath.Join(work, "go"), "")
+	cmd.Process.Signal(os.Interrupt)
 	if code := r.exit(t); code == 0 {
-		t.Error("status --web of a killed run exited 0")
+		t.Error("status --web of an interrupted run exited 0")
 	}
 }
 
-// A run no process holds takes no control.
-func TestControlOwnerNeedsTheRunHeld(t *testing.T) {
-	dir := t.TempDir()
-	writeJSON(t, filepath.Join(dir, "state.json"), rundir.State{Looprail: "wf", Started: time.Now().UTC()})
-	if err := controlOwner(dir, rundir.ActionPause); err == nil || !strings.Contains(err.Error(), "no looprail process") {
-		t.Errorf("a pause of a run nobody holds: %v", err)
+// TestStatusWebControlsARunner pauses, resumes and kills a run --std,
+// which a runner runs, from status --web, and checks each went to the
+// run's replies.jsonl as a control reply.
+func TestStatusWebControlsARunner(t *testing.T) {
+	wf, work := controlled(t)
+	dir := filepath.Join(t.TempDir(), "run")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "run", "--std", "--dir", dir, wf)
+	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
+	stdout, wait := startAnother(t, cmd)
+	waitfor.WaitFor(t, "the runner to hold the run folder", func() bool {
+		return rundir.RunnerRuns(dir) && exists(filepath.Join(dir, "state.json"))
+	})
+	r := startStatusWeb(t, nil, dir)
+	pauseResumeKill(t, r.url, dir, work)
+	if err := wait(); err == nil {
+		t.Error("the killed run exited 0")
+	}
+	var got []any
+	for _, reply := range repliesOf(t, dir, web.Mode) {
+		if reply["id"] == nil {
+			t.Errorf("a control reply with no id: %v", reply)
+		}
+		got = append(got, reply["control"])
+	}
+	if want := []any{"pause", "resume", "kill"}; !slices.Equal(got, want) {
+		t.Errorf("the control replies %v, want %v", got, want)
+	}
+	if strings.Contains(stdout.String(), `"event":"error"`) {
+		t.Errorf("the run reported an error: %s", stdout.String())
+	}
+	if code := r.exit(t); code == 0 {
+		t.Error("status --web of a killed run exited 0")
 	}
 }

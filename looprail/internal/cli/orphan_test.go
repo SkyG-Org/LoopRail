@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -44,7 +45,8 @@ agent = { command = %s }
 `, bg, vector))
 	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
 
-	argv := append(selfCommand(t), "run", "--dir", filepath.Join(t.TempDir(), "run"), path)
+	dir := filepath.Join(t.TempDir(), "run")
+	argv := append(selfCommand(t), "run", "--dir", dir, path)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	var stderr lockedBuffer
 	cmd.Stderr = &stderr
@@ -58,6 +60,8 @@ agent = { command = %s }
 		<-ended
 		if t.Failed() {
 			t.Logf("stderr of the run: %s", stderr.String())
+			events, err := os.ReadFile(filepath.Join(dir, rundir.EventsFile))
+			t.Logf("events of the run: %s %v", events, err)
 		}
 	})
 

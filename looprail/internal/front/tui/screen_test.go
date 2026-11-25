@@ -1,0 +1,284 @@
+package tui
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+)
+
+const liveEvents = "testdata/live/events.jsonl"
+
+func TestAReplayedRunShowsItsStepsStatesAndCounts(t *testing.T) {
+	r := replay(t, panes, liveEvents)
+	steps := r.shows("steps")
+	for _, want := range []string{
+		"ok passed      plan",
+		".. running     build",
+		"?? needs input lint",
+		".. running     review",
+		".. running       check",
+		"   waiting     ship",
+	} {
+		if !strings.Contains(steps, want) {
+			t.Errorf("the steps show no %q:\n%s", want, steps)
+		}
+	}
+	status := r.shows("status")
+	for _, want := range []string{
+		"Fix the login fixture · change",
+		"looprail test",
+		"run folder /w/.looprail/runs/change-ab12cd34 · checkpoint checkpoint.json",
+		"[running] 3 running · 1 passed · 1 failed · 12.8k in / 3.6k out · +10 -2, 1 file edited, 4 files read · agent.claude-agent-acp 2/2, 1 waiting · the run waits for an answer",
+	} {
+		if !strings.Contains(status, want) {
+			t.Errorf("the status shows no %q:\n%s", want, status)
+		}
+	}
+	screen := r.screenText()
+	if !strings.Contains(screen, "j/k move") || !strings.Contains(screen, "q leave, the run goes on") {
+		t.Errorf("the help line names no keys:\n%s", screen)
+	}
+}
+
+func TestTheStatusBarSaysHowTheRunEnded(t *testing.T) {
+	b, err := os.ReadFile(liveEvents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := filepath.Join(t.TempDir(), "events.jsonl")
+	b = append(b, `{"event":"run","state":"done","resume":"looprail run --continue change-ab12cd34"}`+"\n"+`{"event":"done","exit":1,"end":"failed","changes":{"added":10,"removed":2,"files_read":4}}`+"\n"...)
+	if err := os.WriteFile(events, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status := replay(t, panes, events).shows("status")
+	want := "[run over] The run is over: exit 1, failed. Changes: +10 -2, 1 file edited, 4 files read. To continue it, run looprail run --continue change-ab12cd34"
+	if !strings.Contains(status, want) {
+		t.Errorf("the status shows no %q:\n%s", want, status)
+	}
+}
+
+func TestARunNoProcessRunsIsNotFollowed(t *testing.T) {
+	status := replay(t, panes, liveEvents, overMsg{}).shows("status")
+	if !strings.Contains(status, "[not followed]") {
+		t.Errorf("the status of a run whose runner is gone:\n%s", status)
+	}
+}
+
+func TestJAndKMoveTheSelectionAndEnterOpensTheStep(t *testing.T) {
+	r := replay(t, panes, liveEvents, press("j"), press("j"), press("k"), press("j"), press("enter"))
+	if got := r.a.st.Opened; got != "lint" {
+		t.Errorf("Enter opened %q, want lint", got)
+	}
+	if r.a.st.Focus != "steps" {
+		t.Errorf("the focus is on %q", r.a.st.Focus)
+	}
+}
+
+func TestStepRowsNestAStepUnderTheLooprailStepThatRunsIt(t *testing.T) {
+	run := runmodel.New()
+	run.Apply(&events.Design{Steps: []events.DesignStep{{Step: "a"}, {Step: "b"}, {Step: "b/x"}, {Step: "c"}}})
+	run.Apply(&events.Step{Step: "b[0]/y", Status: runmodel.Running})
+	var got []string
+	for _, r := range stepRows(run) {
+		got = append(got, strings.Repeat(" ", r.depth)+r.path)
+	}
+	want := []string{"a", "b", " b/x", " b/y", "c"}
+	if !slices.Equal(got, want) {
+		t.Errorf("rows %q, want %q", got, want)
+	}
+}
+
+func TestFollowShowsALiveRunAndLeavingLeavesItRunning(t *testing.T) {
+	dir := t.TempDir()
+	claim, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claim.Release() })
+	w, err := rundir.OpenEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Close() })
+	b, err := os.ReadFile(liveEvents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range bytes.Split(bytes.TrimSpace(b), []byte("\n"))[:9] {
+		if err := w.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in, typed := io.Pipe()
+	t.Cleanup(func() { typed.Close() })
+	out := &syncBuffer{}
+	type result struct {
+		f   Followed
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		f, err := follow(t.Context(), dir, panes, "test", attach.Attach, teaIO(in, out)...)
+		done <- result{f, err}
+	}()
+	waitfor.WaitFor(t, "the running plan step", func() bool { return out.shows("running     plan") })
+	if err := w.Write([]byte(`{"event":"step","step":"plan","status":"passed","loops":1,"started_at":"2026-11-24T10:00:00Z","finished_at":"2026-11-24T10:01:05Z"}`)); err != nil {
+		t.Fatal(err)
+	}
+	waitfor.WaitFor(t, "the passed plan step", func() bool { return out.shows("passed      plan") })
+	if _, err := typed.Write([]byte("q")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-done:
+		if r.err != nil || !r.f.Left || r.f.Exit != nil {
+			t.Errorf("follow gave %+v, %v; want a person who left a run that goes on", r.f, r.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("q did not leave the screen")
+	}
+	if !rundir.Running(dir) {
+		t.Error("leaving the screen ended the run")
+	}
+}
+
+func TestThePrinterWritesALinePerChange(t *testing.T) {
+	var out bytes.Buffer
+	p := newPrinter(&out, func() time.Time { return time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC) })
+	run := runmodel.New()
+	b, err := os.ReadFile(liveEvents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := append(bytes.Split(bytes.TrimSpace(b), []byte("\n")), []byte(`{"event":"done","exit":1,"end":"failed"}`))
+	for _, raw := range lines {
+		line, err := events.Decode(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := run.Apply(line.Value); !c.Empty() {
+			p.Changed(run, c)
+		}
+	}
+	want := `10:00:00  run  starting
+10:00:00  run  title: Fix the login fixture
+10:00:00  run  running
+10:00:00  plan  running
+10:00:00  plan  passed  1m 5s
+10:00:00  build  running
+10:00:00  lint  running
+10:00:00  lint  failed  4s
+10:00:00  review  running
+10:00:00  review[0]/check  running
+10:00:00  lint asks: lint failed. What now?
+10:00:00  run over: exit 1, failed
+`
+	if got := out.String(); got != want {
+		t.Errorf("printed:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestMarkdownDrawsWithoutItsMarks(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	got := plain(Markdown("# Plan\n\nSome **bold** words, and more words than one line of twenty holds.", 20))
+	if !strings.Contains(got, "bold") || strings.Contains(got, "**") || !strings.Contains(got, "\n") {
+		t.Errorf("Markdown drew %q", got)
+	}
+}
+
+func TestMarkdownWithoutColourKeepsItsMarks(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	got := Markdown("Some **bold** words.", 40)
+	if strings.Contains(got, "\x1b") || !strings.Contains(got, "Some **bold** words.") {
+		t.Errorf("Markdown drew %q", got)
+	}
+}
+
+func TestAPaneRegisteredFromItsOwnFileIsDrawnAndTakesItsKeys(t *testing.T) {
+	reg := NewRegistry(PaneNames...)
+	for _, d := range panes.Defs() {
+		if !slices.ContainsFunc(probes.Defs(), func(p PaneDef) bool { return p.Name == d.Name }) {
+			reg.Register(d)
+		}
+	}
+	for _, d := range probes.Defs() {
+		reg.Register(d)
+	}
+	closed := replay(t, reg, liveEvents)
+	if strings.Contains(closed.screenText(), "probe of") {
+		t.Errorf("the probe is drawn before it opens for a step:\n%s", closed.screenText())
+	}
+	r := replay(t, reg, liveEvents, press("j"), press("enter"), press("tab"), press("x"), press("x"))
+	screen := r.screenText()
+	if !strings.Contains(screen, "probe of build pressed 2") || !strings.Contains(screen, "plan") {
+		t.Errorf("the screen does not draw the probe beside the steps:\n%s", screen)
+	}
+	if r.a.st.Focus != "detail" || !strings.Contains(screen, "x count") {
+		t.Errorf("tab put the focus on %q; the help line:\n%s", r.a.st.Focus, screen)
+	}
+}
+
+func TestRegisteringAnUnnamedOrTwicePanics(t *testing.T) {
+	for name, register := range map[string]func(*Registry){
+		"an unnamed pane": func(r *Registry) { r.Register(PaneDef{Name: "graph", New: func() Pane { return statusPane{} }}) },
+		"twice": func(r *Registry) {
+			r.Register(PaneDef{Name: "status", New: func() Pane { return statusPane{} }})
+			r.Register(PaneDef{Name: "status", New: func() Pane { return statusPane{} }})
+		},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("registering %s did not panic", name)
+				}
+			}()
+			register(NewRegistry(PaneNames...))
+		}()
+	}
+}
+
+func TestATailFollowsAnOutputLogIntoItsViewport(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "output.log"), []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tail, cmd := TailOutput(t.Context(), content.Open(dir), "output.log", 2)
+	t.Cleanup(tail.Stop)
+	for !slices.Equal(tail.Lines(), []string{"one", "two"}) {
+		cmd = tail.Update(cmd())
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "output.log"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString("three\n"); err != nil {
+		t.Fatal(err)
+	}
+	for !slices.Equal(tail.Lines(), []string{"two", "three"}) {
+		cmd = tail.Update(cmd())
+	}
+	if got := strings.TrimRight(tail.View(10, 1), " "); got != "three" {
+		t.Errorf("a viewport one line high shows %q, want the last line", got)
+	}
+}
+
+func TestATailOfALogThatIsGoneSaysSo(t *testing.T) {
+	tail, cmd := TailOutput(t.Context(), content.Open(t.TempDir()), "logs/1/a~1/output.log", 10)
+	if cmd != nil || !errors.Is(tail.Err, content.ErrGone) || !strings.Contains(tail.View(80, 2), "no longer kept") {
+		t.Errorf("a tail of nothing: %v, %q", tail.Err, tail.View(80, 2))
+	}
+}
