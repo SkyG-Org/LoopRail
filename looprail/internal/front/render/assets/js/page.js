@@ -25,7 +25,10 @@ window.LooprailKit.ready(function () {
   var titles = $$('.top .title, .top .modes');
   var narrow = window.matchMedia('(max-width: 899px)');
   var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var pageTitle = document.title;
+  // pageTitle is the base of the tab's text, what comes after the step or
+  // mode: the page's own title, or what the live page set through
+  // looprailTabTitle, as the run's title once it has one.
+  var baseTitle = document.title, pageTitle = baseTitle;
   // Every lookup by an id from the page or the address is a Map, so an id
   // such as constructor or __proto__ finds nothing rather than a built-in.
   var views = new Map(), owner = new Map();
@@ -156,7 +159,7 @@ window.LooprailKit.ready(function () {
     if (!v) {
       document.body.dataset.mode = 'index';
       if (line) line.sync(null, 'index');
-      document.title = pageTitle;
+      tab();
       return;
     }
     var id = cur.id, i = id ? v.order.get(id) : -1;
@@ -169,12 +172,30 @@ window.LooprailKit.ready(function () {
     if (line) line.sync(mode === 'line' ? v.id : null, v.id);
     if (user && narrow.matches && mode === 'detail') window.scrollTo(0, v.detail.getBoundingClientRect().top + window.scrollY);
     if (user && mode === 'detail') { var h = $('h2', v.panel); if (h) { h.tabIndex = -1; h.focus({preventScroll:true}); } }
-    var wf = only ? pageTitle : v.name + ' - ' + pageTitle;
-    document.title = id ? $('.name', v.cards[i]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
+    tab();
     $$('.modes a').forEach(function (a) { if (a.dataset.to === mode) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     mark(v);
     if (id) reveal(v, id, user ? motion() : 'auto');
   }
+
+  // tab sets the tab's text: the step, Setup or Ask Operator, then the
+  // view's name when the page has several, before pageTitle.
+  function tab() {
+    var v = cur.view;
+    if (!v) { document.title = pageTitle; return; }
+    var wf = only ? pageTitle : v.name + ' - ' + pageTitle;
+    document.title = cur.id ? $('.name', v.cards[v.order.get(cur.id)]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
+  }
+
+  // looprailTabTitle(base) replaces the base of the tab's text, as the live
+  // page does with the run's title, and an empty base brings back the
+  // page's own title. The text before it is kept.
+  window.looprailTabTitle = function (base) {
+    var want = base || baseTitle;
+    if (want === pageTitle) return;
+    pageTitle = want;
+    tab();
+  };
 
   function motion() { return calm.matches ? 'auto' : 'smooth'; }
 
