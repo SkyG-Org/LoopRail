@@ -89,6 +89,34 @@ type InputsObserver interface {
 	RunInputs(prefix string, inputs map[string]any)
 }
 
+// StateObserver is a Front that hears each run's state, as
+// engine.StateObserver does: the run's own, with prefix and loopPath empty,
+// and that of each looprail step's run, with prefix as RunInputs has it, as
+// checks[1]/, and loopPath as the prefix of its step events' LoopPath, as
+// ticket@1[1]/checks@2/. by is the change that made the state, its Step
+// prefixed as a step event's is, and nil as the run starts. It hears them
+// in the order each run applies them. RunState must not block.
+type StateObserver interface {
+	RunState(prefix, loopPath string, state map[string]any, by *engine.StateChange)
+}
+
+var (
+	_ engine.StateObserver = runState{}
+	_ engine.StateObserver = (*last)(nil)
+	_ engine.StateObserver = observers{}
+	_ StateObserver        = prefixed{}
+)
+
+// runState hands a run's state to the front's StateObserver as the run's
+// own.
+type runState struct{ f StateObserver }
+
+func (s runState) Changed(engine.Event, []engine.StepState) {}
+
+func (s runState) StateChanged(st map[string]any, by *engine.StateChange) {
+	s.f.RunState("", "", st, by)
+}
+
 // RecordObserver is a Front that hears every record of the run's log as it
 // is written, and those of its looprail steps' runs with their steps
 // prefixed, as the logs readers prefix them. Record must not block.
@@ -212,7 +240,7 @@ type last struct {
 	state map[string]any
 }
 
-func (l *last) StateChanged(st map[string]any) {
+func (l *last) StateChanged(st map[string]any, _ *engine.StateChange) {
 	l.mu.Lock()
 	l.state = st
 	l.mu.Unlock()
@@ -358,6 +386,9 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	ended := &last{}
 	obs := observers{rec, cfg.Front, ended}
+	if so, ok := cfg.Front.(StateObserver); ok {
+		obs = append(obs, runState{f: so})
+	}
 	if op != nil {
 		obs = append(obs, op)
 	}
@@ -511,10 +542,10 @@ func (o observers) Changed(ev engine.Event, steps []engine.StepState) {
 	}
 }
 
-func (o observers) StateChanged(st map[string]any) {
+func (o observers) StateChanged(st map[string]any, by *engine.StateChange) {
 	for _, obs := range o {
 		if so, ok := obs.(engine.StateObserver); ok {
-			so.StateChanged(st)
+			so.StateChanged(st, by)
 		}
 	}
 }
