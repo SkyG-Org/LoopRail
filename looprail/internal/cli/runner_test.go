@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -53,8 +52,7 @@ func questionID(out string) string {
 
 // TestStdRunGoesInARunner checks run --std runs the looprail in a second
 // process, which holds run.lock, and prints the lines that process appends
-// to events.jsonl, byte for byte, but for the events only a front end
-// that attaches gets.
+// to events.jsonl, every one, byte for byte.
 func TestStdRunGoesInARunner(t *testing.T) {
 	wf := writeLooprail(t, askingLooprail)
 	dir := filepath.Join(t.TempDir(), "run")
@@ -89,18 +87,11 @@ func TestStdRunGoesInARunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var printed []byte
-	for line := range bytes.Lines(events) {
-		if (stdLines{}).attachedOnly(line) {
-			continue
-		}
-		printed = append(printed, line...)
-	}
 	if !strings.Contains(string(events), `{"event":"run",`) {
 		t.Errorf("events.jsonl holds no run event: %s", events)
 	}
-	if string(printed) != stdout.String() {
-		t.Errorf("stdout is not events.jsonl less the run, operator_work and operator_turn events:\nstdout %s\nevents %s", stdout.String(), events)
+	if string(events) != stdout.String() {
+		t.Errorf("stdout is not events.jsonl byte for byte:\nstdout %s\nevents %s", stdout.String(), events)
 	}
 	if rundir.Running(dir) {
 		t.Error("run.lock is still held after the run")

@@ -99,7 +99,7 @@ Explanation: <what the agent found>
 looprail run --std docs/examples/tidy/tidy.toml '{"target": "hello"}'
 ```
 
-These lines come from a real run, with timestamps, paths and token counts trimmed, and the repeats of a running step left out:
+These lines come from a real run, with timestamps, paths and token counts trimmed, and the `run`, `design` and `limits` lines and the repeats of a running step left out:
 
 ```json
 {"event":"step","step":"format","status":"running","loops":1,"input":"Runs the formatter over the folder.","log":"logs/0001/format~1","output_log":"steps/format/1/output.log"}

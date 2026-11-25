@@ -2,7 +2,7 @@
 
 <img src="../assets/looprails.svg" alt="Looprail" width="160" align="right">
 
-`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else. It is the run folder's `events.jsonl`, byte for byte, less the three events below that only a front end reading the run folder gets, as [the runner](../docs/run-folder.md#the-runner) says. Command output, harness stderr and looprail's own messages go to stderr.
+`looprail run --std` writes events to stdout and reads replies from stdin, one JSON object per line each way. Stdout carries nothing else. It is the run folder's `events.jsonl`, byte for byte, as [the runner](../docs/run-folder.md#the-runner) says. Command output, harness stderr and looprail's own messages go to stderr.
 
 A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 
@@ -10,7 +10,7 @@ Answer a question by its id, or by the step's name when no question with that id
 
 Any reply may carry an `id`, which the `error` event the reply causes repeats as `reply`, so the process that wrote the reply knows its own. A reply appended to a run folder's `replies.jsonl` also carries `from`, which its writer adds and the run ignores.
 
-The `run`, `operator_work` and `operator_turn` events are for a front end that follows a run from its folder: the run appends them to `events.jsonl`, and `looprail run --std` leaves them out of stdout, so its lines stay as they were. It takes the `control` and `operator` replies all the same.
+The `run`, `operator_work` and `operator_turn` events carry the run's state, its pause state and controls, its resume command and its operator. Stdout carries them as `events.jsonl` does, and a client that ignores events it does not know needs no change for them. The `control` and `operator` replies act on what they show.
 
 A run with an operator adds lines and nothing else: an `operator` event for each thing the operator does, and a failure's `question` sent again, under the id that waits, once the operator responded. A client that reads neither sees what it always has, and a run with no operator writes the same lines as before.
 

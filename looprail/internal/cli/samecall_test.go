@@ -72,8 +72,7 @@ func (r *received) recorder(other map[string]func(attach.Front) attach.Front) fr
 func newReceived() *received { return &received{got: map[string]*bytes.Buffer{}} }
 
 // dropping is a front function that hands the front end every event but
-// those named, as run --std's lines leave out what only an attached front
-// end follows.
+// those named.
 func dropping(names ...string) func(attach.Front) attach.Front {
 	return func(f attach.Front) attach.Front { return &dropped{Front: f, names: names} }
 }
@@ -193,7 +192,7 @@ func TestRunAndStatusReachTheirFrontEndsThroughTheSameCall(t *testing.T) {
 	}
 
 	other := newReceived()
-	again := startStatusWebWith(t, nil, other.recorder(map[string]func(attach.Front) attach.Front{followStatusWeb: dropping(attachedOnly...)}), "--project", project, id)
+	again := startStatusWebWith(t, nil, other.recorder(map[string]func(attach.Front) attach.Front{followStatusWeb: dropping("run", "operator_work", "operator_turn")}), "--project", project, id)
 	if code := again.exit(t); code != 0 {
 		t.Fatalf("status --web on the ended run: exit %d, %s", code, again.stderr.String())
 	}
