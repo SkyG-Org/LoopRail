@@ -30,13 +30,17 @@ type = "int"
 description = "How many times the check ran."
 `
 
+var _ engine.StateObserver = (*stateStates)(nil)
+
 type stateStates struct {
 	states
 	smu   sync.Mutex
 	state map[string]any
+	// dir is the run folder.
+	dir string
 }
 
-func (s *stateStates) StateChanged(st map[string]any) {
+func (s *stateStates) StateChanged(st map[string]any, _ *engine.StateChange) {
 	s.smu.Lock()
 	defer s.smu.Unlock()
 	s.state = st
@@ -60,10 +64,70 @@ func runState(t *testing.T, text string, over map[string]engine.Runner) (int, *s
 	for k, r := range over {
 		runners[k] = r
 	}
-	st := &stateStates{}
+	st := &stateStates{dir: t.TempDir()}
 	var out bytes.Buffer
-	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: runners, Observer: st, RunDir: t.TempDir(), Output: &out}
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: runners, Observer: st, RunDir: st.dir, Output: &out}
 	return e.Run(context.Background()), st, out.String()
+}
+
+func TestEveryKindKeepsTheStateItStartedWith(t *testing.T) {
+	r := &toolRunner{calls: func(c *mcp.ClientSession) []toolResult {
+		return []toolResult{call(c, StateSetTool, map[string]any{"name": "passes", "value": 4})}
+	}}
+	code, st, out := runState(t, stateDecls+`
+[[step.check]]
+kind = "shell"
+description = "Checks."
+run = ["echo passes=1 >> $LOOPRAIL_STATE_UPDATES", "grep -q '\"passes\":1' $LOOPRAIL_STATE"]
+
+[[step.gate]]
+kind = "shell-gate"
+description = "Gates."
+needs = ["check"]
+run = ["true"]
+accept_exit = [0]
+
+[[step.fix]]
+kind = "agent"
+description = "Fixes."
+needs = ["gate"]
+agent = { command = ["claude-agent-acp"] }
+brief = "brief.md"
+`, map[string]engine.Runner{spec.KindAgent: r})
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	if got := st.last()["passes"]; got != int64(4) {
+		t.Fatalf("passes %v, want 4", got)
+	}
+	for _, tt := range []struct {
+		step   string
+		passes float64
+	}{{"check", 0}, {"gate", 1}, {"fix", 1}} {
+		rel := "steps/" + tt.step + "/1/" + engine.StartStateFile
+		b, err := os.ReadFile(filepath.Join(st.dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Errorf("%s: %v", tt.step, err)
+			continue
+		}
+		var got map[string]any
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatalf("%s: %s: %v", tt.step, b, err)
+		}
+		if want := map[string]any{"errors": []any{}, "passes": tt.passes}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s's start state %v, want %v", tt.step, got, want)
+		}
+		st.mu.Lock()
+		named := slices.ContainsFunc(st.events, func(ev engine.Event) bool { return ev.Step == tt.step && ev.StartState == rel })
+		st.mu.Unlock()
+		if !named {
+			t.Errorf("no event of %s names its start state %s", tt.step, rel)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(st.dir, "steps", "check", "1", "state.json"))
+	if err != nil || !bytes.Contains(b, []byte(`"passes":1`)) {
+		t.Errorf("check's state.json holds %s (%v), want the state after its change", b, err)
+	}
 }
 
 func TestShellChangesTheState(t *testing.T) {
@@ -164,6 +228,9 @@ run = ["test -f \"$LOOPRAIL_STATE\" && test ! -s \"$LOOPRAIL_STATE\" && test -f 
 `, nil)
 	if r.code != 0 {
 		t.Fatalf("exit %d:\n%s\n%s", r.code, r.output, r.st.get("a").Error)
+	}
+	if _, err := os.Stat(filepath.Join(r.runDir, "steps", "a", "1", engine.StartStateFile)); !os.IsNotExist(err) {
+		t.Errorf("a file with no [state] wrote %s: %v", engine.StartStateFile, err)
 	}
 }
 
