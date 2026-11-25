@@ -161,7 +161,8 @@ export def "main wave start" [
 # Prints {"wave": <n, 0 when every wave is merged>, "items": [{"tasks",
 # "branch", "worktrees_root", "push_remote"}]}: one item, holding the wave's
 # tasks as the JSON list parallel-implement takes, each with its id, its title
-# and body as the task, and its category, or none when every wave is merged.
+# and body as the task, its category and its files, or none when every wave
+# is merged.
 export def "main wave next" [
   worktree: string # the worktree of the branch the waves merge into
   root: string = ".worktrees" # the folder the worktrees live in
@@ -171,10 +172,31 @@ export def "main wave next" [
   let left = $state.plan.waves | where {|w| $w.number not-in $state.done }
   if ($left | is-empty) { return ({ wave: 0, items: [] } | to json --raw) }
   let wave = $left.0
-  let tasks = $wave.tasks | each {|t| { id: $t.id, task: $"# ($t.title)\n\n($t.body)", category: $t.category } }
+  let tasks = $wave.tasks | each {|t| { id: $t.id, task: $"# ($t.title)\n\n($t.body)", category: $t.category, files: $t.files } }
   let branch = ^git -C $worktree branch --show-current | str trim
   print --stderr $"Wave ($wave.number) of ($state.plan.waves | length): ($wave.title), ($tasks | length) tasks."
   { wave: $wave.number, items: [{ tasks: ($tasks | to json --raw), branch: $branch, worktrees_root: $root, push_remote: $push_remote }] } | to json --raw
+}
+
+# Append what parallel-implement recorded for WAVE to the run state's strays
+# and conflicts, each entry tagged {"wave": WAVE}.
+#
+# ENTRIES are the w step's entries, each a JSON object holding parallel-
+# implement's strays and conflicts outputs, lists of {"task", "files"}. An
+# entry that is not JSON fails. Prints how many it appended.
+export def "main wave overlaps" [
+  wave: int # the wave that just ran
+  ...entries: string # the w step's entries, each as JSON
+] {
+  let parsed = $entries | each {|e|
+    try { $e | from json } catch {|err| error make --unspanned { msg: $"An entry is not valid JSON: ($err.msg)" } }
+  }
+  let tag = {|name| $parsed | each {|e| $e | get --optional $name | default [] } | flatten | each {|x| { wave: $wave } | merge $x } }
+  let strays = do $tag strays
+  let conflicts = do $tag conflicts
+  state-append strays $strays
+  state-append conflicts $conflicts
+  $"Wave ($wave): ($strays | length) tasks changed files outside their files, ($conflicts | length) merges conflicted."
 }
 
 # Record WAVE as merged, and exit 1 while a later wave is left to run.
