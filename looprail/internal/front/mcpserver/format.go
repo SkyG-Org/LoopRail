@@ -55,8 +55,12 @@ func writeStepStatus(w io.Writer, st supervisor.Status, step string) {
 		name = st.File
 	}
 	head := fmt.Sprintf("Run %s (%s)", st.ID, name)
-	if op := st.Operator; op != nil && op.Title != "" {
-		head += ": " + strings.Join(strings.Fields(op.Title), " ")
+	title := st.Title
+	if op := st.Operator; title == "" && op != nil {
+		title = op.Title
+	}
+	if title != "" {
+		head += ": " + strings.Join(strings.Fields(title), " ")
 	}
 	fmt.Fprintln(w, "## Show the user")
 	fmt.Fprintf(w, "%s is %s.\n", head, st.State)

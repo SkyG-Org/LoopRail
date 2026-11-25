@@ -53,7 +53,19 @@ func isGitRepo(dir string) bool {
 	}
 }
 
-func runStartedPrompt() string {
+// runStartedPrompt is the prompt of the run's first turn. With personTitled
+// a person's title stands, which the operator may not replace, so the turn
+// sets none.
+func runStartedPrompt(personTitled bool) string {
+	if personTitled {
+		return headRunStarted + `
+
+The run just started. Read the file and the briefs with run.file and
+run.brief, and the run's inputs with run.inputs. A person set the run's
+title, so leave it alone. Write a "run started" note on the run, naming no
+step, with notes.write. End the turn.
+`
+	}
 	return headRunStarted + `
 
 The run just started. Read the file and the briefs with run.file and

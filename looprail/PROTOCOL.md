@@ -24,7 +24,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | Name | When |
 | --- | --- |
 | `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
-| `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none. |
+| `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
 | `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
@@ -36,7 +36,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
-| `done` | Always the last line. |
+| `done` | Always the last line of a session, but for a run event that carries a title a person set once the run ended. |
 
 ### `design`
 
@@ -145,7 +145,7 @@ Once, before anything else the run sends and before its first step: the looprail
 
 ### `run`
 
-The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none.
+The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none.
 
 ```json
 {
@@ -165,7 +165,8 @@ The run's own state, whole, each time a part of it changes: starting once the lo
   "operator": true,
   "pause": "paused",
   "state": "running",
-  "title": "Fix the login fixture"
+  "title": "Fix the login fixture",
+  "title_by": "person"
 }
 ```
 
@@ -181,7 +182,8 @@ The run's own state, whole, each time a part of it changes: starting once the lo
 | `pause` | string | pausing while the units that started before a pause finish, paused once they did. Absent while the run goes. |
 | `resume` | string | On the last run event, the command that continues the run, when it stopped with its checkpoint kept. Absent otherwise. |
 | `state` | string | starting, running or done. |
-| `title` | string | The run's title, once its operator set one. Absent before. |
+| `title` | string | The run's title, once a person or its operator set one: a person's, set with the title reply, wins over the operator's. Absent before. |
+| `title_by` | string | Who set title: operator or person. Absent with title. |
 
 ### `inputs`
 
@@ -643,7 +645,7 @@ How many units hold a slot of each limit key, and how many wait for one. At most
 
 ### `done`
 
-Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.
+Always the last line of a session, but for a run event that carries a title a person set once the run ended. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.
 
 ```json
 {
@@ -682,6 +684,7 @@ Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 
 | `answer` | Answers a question, with action, text or both. |
 | `control` | Pauses, resumes or kills the run, once it takes controls, as the run event's controls says. |
 | `operator` | Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. |
+| `title` | Sets the run's title a person gives, while the run goes: on one line of at most 80 characters, with control characters dropped and the values of the variables the file's steps take as {{ env.<NAME> }} hidden. The run keeps it in its folder, sends the run event with it, and its operator sets no title while it stands. An empty title clears it, and the operator's last title is the run's again. Anything but a string gets bad input with field title, and one while the run takes none, before its folder is known or once it ended, gets not waiting. |
 
 ### `inputs`
 
@@ -783,6 +786,25 @@ Puts a person's question to the run's operator, has it reflect on a run that end
 | `operator` | string | ask, reflect or stop. |
 | `question` | string | For ask, the question. |
 | `turn` | string | For stop, the id of the turn, as operator_work or operator_turn showed it. |
+
+### `title`
+
+Sets the run's title a person gives, while the run goes: on one line of at most 80 characters, with control characters dropped and the values of the variables the file's steps take as {{ env.<NAME> }} hidden. The run keeps it in its folder, sends the run event with it, and its operator sets no title while it stands. An empty title clears it, and the operator's last title is the run's again. Anything but a string gets bad input with field title, and one while the run takes none, before its folder is known or once it ended, gets not waiting.
+
+```json
+{
+  "id": "r4",
+  "title": "Fix the login fixture"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
+| `title` | string | The run's title, or empty to clear a person's title and give the title back to the operator. |
 
 <!-- END generated replies -->
 

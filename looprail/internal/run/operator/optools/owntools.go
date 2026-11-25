@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
 )
 
@@ -42,7 +43,7 @@ func (s *Server) ownTools() []tool {
 		{"notes.write", typed(s.notesWrite),
 			"Append a note to operator/notes.md: one short paragraph on a step, or on the run when no step is named, and the issues seen. Status shows it on the step's line."},
 		{"notes.title", typed(s.notesTitle),
-			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it."},
+			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it. While a title a person set stands, it writes nothing and answers with theirs."},
 		{"script.write", typed(s.scriptWrite),
 			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name. A script that is not valid is not saved: its problems come back with line and column."},
 		{"script.run", s.addScriptRun,
@@ -99,15 +100,27 @@ func (s *Server) notesWrite(_ context.Context, in notesWriteIn) (any, error) {
 
 type titleOut struct {
 	Title string `json:"title"`
-	Path  string `json:"path"`
+	Path  string `json:"path,omitempty"`
+	// Done says why no title was written: a person set the run's title,
+	// which Title holds.
+	Done string `json:"done,omitempty"`
 }
 
+// notesTitle sets the run's title, unless a person's stands, which it
+// leaves alone and answers with.
 func (s *Server) notesTitle(_ context.Context, in notesTitleIn) (any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, j, err := s.turn()
 	if err != nil {
 		return nil, err
+	}
+	person, err := rundir.PersonTitle(s.runDir)
+	if err != nil {
+		return nil, err
+	}
+	if person != "" {
+		return titleOut{Title: person, Done: "a person set the run's title, so nothing was written: leave the title alone while theirs stands"}, nil
 	}
 	title, err := s.folder.WriteTitle(in.Title)
 	if err != nil {

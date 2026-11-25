@@ -135,12 +135,17 @@ type Status struct {
 	// Resumable says resume_looprail can continue the run from its
 	// checkpoint.
 	Resumable bool `json:"resumable"`
+	// Title is the run's title, as its run events last said, and TitleBy
+	// who set it: operator or person, whose title wins.
+	Title   string `json:"title,omitempty"`
+	TitleBy string `json:"title_by,omitempty"`
 	// Operator is the run's operator, absent for a run with none.
 	Operator *Operator `json:"operator,omitempty"`
 }
 
 // Operator is a run's operator as its events tell it: its state, why it
-// failed, the run's title it set, and its latest note on the run.
+// failed, the run's title it set last, which Status.Title shows unless a
+// person's stands, and its latest note on the run.
 type Operator struct {
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
@@ -254,6 +259,9 @@ type run struct {
 	// sent again after its answer went out is not waited on again.
 	asked    map[string]bool
 	operator *Operator
+	// title is the run's title, and titleBy who set it, as the run event
+	// last said.
+	title, titleBy string
 }
 
 func newRun(id, dir, file string) *run {
@@ -347,6 +355,7 @@ func (r *run) status() Status {
 		Started: r.started, Finished: r.finished, LastEvent: r.lastEvent, Exit: r.exit,
 		Steps: make([]Step, len(r.steps)), Pending: slices.Clone(r.pending), Limited: slices.Clone(r.limited),
 		Errors: slices.Clone(r.errors), Output: slices.Clone(r.output), Events: r.nEvents, Changes: r.changes,
+		Title: r.title, TitleBy: r.titleBy,
 	}
 	if st.Pending == nil {
 		st.Pending = []Request{}
@@ -472,10 +481,11 @@ func (r *run) dropInputs() {
 	r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
 }
 
-// handleRun takes the run's own state: once it has its folder its inputs
-// are in, and once it runs it asks no more whether to continue from its
+// handleRun takes the run's own state: its title, and once it has its
+// folder its inputs are in, and once it runs it asks no more whether to continue from its
 // checkpoint.
 func (r *run) handleRun(ev *events.Run) {
+	r.title, r.titleBy = ev.Title, ev.TitleBy
 	if ev.Dir != "" || ev.State != events.RunStarting {
 		r.dropInputs()
 	}
