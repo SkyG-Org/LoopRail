@@ -7,6 +7,7 @@ This page covers the looprails in `.agents/looprails/`, which do the work on thi
 - Run them from the main checkout, inside `nix develop`.
 - Their shell steps call only `looprail-dev`. [Development](development.md#environment) says when to re-enter the shell.
 - Nothing commits or pushes unless the table says so. Only `ci-fix.toml` waits on GitHub CI.
+- Only `release.toml`, or a person through `looprail-dev branch update-main`, moves the local main or the main checkout. The others branch from origin/main and push to origin, so after a looprail merges, the local main stays behind origin/main until the person updates it.
 - The coder agents keep one session per ticket or task, with `lifetime = "item"`. The other agents get one per step.
 - Each turns on an [operator](operator.md) that runs on Haiku, or on Grok 4.5 when Haiku does not start. A run gets only the operator of the file it was started from.
 
