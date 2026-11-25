@@ -1321,6 +1321,13 @@ def "test waves keep a ticket in one wave, with files, and no shared file in a w
   assert str contains ($bad | str join "\n") "#1 is in more than one wave."
 }
 
+def "test waves report files that are not a list of paths as a problem" [] {
+  let text = wave-problems { waves: [{ tickets: [{ issue: 1, files: "a.go" }] }] } [1]
+  assert equal $text ["#1 must name its files as a list of paths."]
+  let mixed = wave-problems { waves: [{ tickets: [{ issue: 1, files: ["a.go" 3] } { issue: 2, files: ["a.go"] }] }] } [1 2]
+  assert equal $mixed ["#1 must name its files as a list of paths."]
+}
+
 def "test parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given" [] {
   let plain = parse-tasks '[{"task": "# Add a\n\nBody.", "category": "easy"}, {"task": "Add b", "category": "hard", "id": "x"}]' feat .worktrees
   assert equal ($plain | get task) ["# Add a\n\nBody." "Add b"]
@@ -1492,6 +1499,7 @@ def main [] {
     { name: "verdicts must cover every ticket once and give a reason to move one", run: { test verdicts must cover every ticket once and give a reason to move one } }
     { name: "verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones", run: { test verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones } }
     { name: "waves keep a ticket in one wave, with files, and no shared file in a wave", run: { test waves keep a ticket in one wave, with files, and no shared file in a wave } }
+    { name: "waves report files that are not a list of paths as a problem", run: { test waves report files that are not a list of paths as a problem } }
     { name: "parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given", run: { test parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given } }
     { name: "a plan or waves that name a generated file are sent back to name the source", run: { test a plan or waves that name a generated file are sent back to name the source } }
     { name: "scope print warns of a task far bigger than the others of its wave", run: { test scope print warns of a task far bigger than the others of its wave } }

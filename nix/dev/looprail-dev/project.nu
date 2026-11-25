@@ -3,7 +3,7 @@
 # planned-next.toml triages and plans into waves.
 use shared.nu *
 use ticket.nu [issue-text]
-use scope.nu [paths-overlap generated-problems]
+use scope.nu [paths-overlap generated-problems is-list text-of]
 
 # Commands for the Looprails: Roadmap project.
 export def "main project" [] { help main project }
@@ -222,16 +222,21 @@ export def "main project verdicts" [
 }
 
 # What is wrong with PLAN, the planner's waves.json, for the READY tickets:
-# every ticket is in exactly one wave, names its files, none of them
-# generated, and no two tickets of a wave have files in common.
+# every ticket is in exactly one wave, names its files as a list of paths,
+# none of them generated, and no two tickets of a wave have files in common.
 export def wave-problems [plan: any, ready: list<int>] {
   let waves = $plan | get --optional waves | default []
   if ($waves | describe) !~ '^(list|table)' or (($waves | is-empty) and ($ready | is-not-empty)) { return ["`waves` must be a non-empty list."] }
   let entries = $waves | enumerate | each {|w|
-    $w.item | get --optional tickets | default [] | each {|t| { wave: ($w.index + 1), issue: ($t | get --optional issue), files: ($t | get --optional files | default []) } }
+    $w.item | get --optional tickets | default [] | each {|t|
+      let raw = $t | get --optional files | default []
+      let ok = (is-list $raw) and ($raw | all {|f| text-of $f | is-not-empty })
+      { wave: ($w.index + 1), issue: ($t | get --optional issue), raw: $raw, ok: $ok, files: (if $ok { $raw } else { [] }) }
+    }
   } | flatten
   let unknown = $entries | where {|e| $e.issue == null or $e.issue not-in $ready } | each {|e| $"Wave ($e.wave) holds #($e.issue | default '?'), which is not a ready ticket." }
-  let nofiles = $entries | where {|e| $e.files | is-empty } | each {|e| $"#($e.issue | default '?') names no files." }
+  let nofiles = $entries | where {|e| $e.ok and ($e.files | is-empty) } | each {|e| $"#($e.issue | default '?') names no files." }
+  let badfiles = $entries | where {|e| not $e.ok } | each {|e| $"#($e.issue | default '?') must name its files as a list of paths." }
   let generated = $entries | each {|e| generated-problems $e.files $"#($e.issue | default '?')" } | flatten
   let missing = $ready | where {|n| $n not-in ($entries | get issue) } | each {|n| $"#($n) is in no wave." }
   let twice = $entries | get issue | uniq --repeated | each {|n| $"#($n) is in more than one wave." }
@@ -244,7 +249,7 @@ export def wave-problems [plan: any, ready: list<int>] {
       } | flatten
     } | flatten
   } | flatten
-  [...$unknown ...$nofiles ...$generated ...$missing ...$twice ...$empty ...$clash]
+  [...$unknown ...$nofiles ...$badfiles ...$generated ...$missing ...$twice ...$empty ...$clash]
 }
 
 # Check the planner's waves.json and print it as the waves string
