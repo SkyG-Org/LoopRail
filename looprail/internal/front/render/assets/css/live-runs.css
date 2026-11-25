@@ -18,7 +18,8 @@
 }
 .line .rl-was { margin: 2px 0 10px 46px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 3px; font-size: .86rem }
 .line .rl-was .rl-fe-was { margin: 0 0 4px }
-.line .rl-lane .rl-was { margin-left: 30px }
+.line .rl-lane .rl-was { margin: 0 10px 8px }
+.line .rl-lane .rl-runbox { margin-top: 0 }
 
 .line .rl-svg .e.fail.taken { stroke-dasharray: none; stroke-width: 2.6; animation: none }
 .line .rl-svg .e.fail.unused { opacity: .4; animation: none }
