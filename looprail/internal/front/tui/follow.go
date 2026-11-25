@@ -28,36 +28,42 @@ type Followed struct {
 	Exit *int
 }
 
+// Attacher hands front every event of the run in dir, as attach.Attach
+// does: the call the screen gets the run's events through.
+type Attacher func(ctx context.Context, dir string, front attach.Front) error
+
 // Follow shows the run in dir on the terminal in and out, from its first
-// event, and follows it until a person leaves with q or Ctrl-C, or ctx
-// ends. Leaving stops only the screen: the run goes on.
-func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, version string) (Followed, error) {
-	return follow(ctx, dir, panes, version, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
+// event, as through hands them on, and follows it until a person leaves
+// with q or Ctrl-C, or ctx ends. Leaving stops only the screen: the run
+// goes on.
+func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, version string, through Attacher) (Followed, error) {
+	return follow(ctx, dir, panes, version, through, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
 }
 
 // Run shows the run a runner started in dir on the terminal in and out,
 // as Follow does, for looprail run: the screen ends by itself once the run
 // is over and its runner gone, or when a person leaves with q or Ctrl-C.
 // It takes no signal: the caller hands them to the runner.
-func Run(ctx context.Context, dir string, in io.Reader, out io.Writer, version string) (Followed, error) {
+func Run(ctx context.Context, dir string, in io.Reader, out io.Writer, version string, through Attacher) (Followed, error) {
 	a := newApp(panes, version)
 	a.untilOver = true
-	return followIn(ctx, dir, a, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen(), tea.WithoutSignalHandler())
+	return followIn(ctx, dir, a, through, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen(), tea.WithoutSignalHandler())
 }
 
-func follow(ctx context.Context, dir string, reg *Registry, version string, opts ...tea.ProgramOption) (Followed, error) {
-	return followIn(ctx, dir, newApp(reg, version), opts...)
+func follow(ctx context.Context, dir string, reg *Registry, version string, through Attacher, opts ...tea.ProgramOption) (Followed, error) {
+	return followIn(ctx, dir, newApp(reg, version), through, opts...)
 }
 
-// followIn follows the run in dir with the program a.
-func followIn(ctx context.Context, dir string, a *app, opts ...tea.ProgramOption) (Followed, error) {
+// followIn follows the run in dir with the program a, as through hands it
+// the run's events.
+func followIn(ctx context.Context, dir string, a *app, through Attacher, opts ...tea.ProgramOption) (Followed, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	p := tea.NewProgram(a, append(opts, tea.WithContext(ctx))...)
 	attached := make(chan struct{})
 	go func() {
 		defer close(attached)
-		err := attach.Attach(ctx, dir, attach.Adapt(viewer{send: p.Send}))
+		err := through(ctx, dir, attach.Adapt(viewer{send: p.Send}))
 		if ctx.Err() == nil {
 			p.Send(overMsg{err: err})
 		}

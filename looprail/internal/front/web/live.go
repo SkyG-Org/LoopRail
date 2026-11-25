@@ -305,7 +305,8 @@ func (w *Web) dropRecorded(step string, item *int) {
 	gone := func(l timedLine) bool { return l.recorded && sameItem(l.Item, item) }
 	if ls := w.live[step]; ls != nil {
 		ls.lines = slices.DeleteFunc(ls.lines, gone)
-		if item != nil {
+		// A step whose items wrote no line yet has no byItem.
+		if item != nil && ls.byItem != nil {
 			ls.byItem[*item] = slices.DeleteFunc(ls.byItem[*item], gone)
 		}
 	}
