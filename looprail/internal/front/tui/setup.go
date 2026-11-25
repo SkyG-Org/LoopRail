@@ -11,13 +11,13 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
-// The setup pane is the page's Setup: the looprail's named agents, each
-// llm row with its harness and model, and its limits with their caps and
-// the units that use and wait for each key. A row shows its harness by the
+// The setup pane is the page's Setup, the Setup view: the looprail's
+// named agents, each llm row with its harness and model, and its limits
+// with their caps and the units that use and wait for each key. A row shows its harness by the
 // name of its command and never its arguments, and no key or secret: the
 // design event holds none.
 func init() {
-	panes.Register(PaneDef{Name: "setup", Place: PlaceSide, Order: 100, Opens: setupOpens,
+	panes.Register(PaneDef{Name: "setup", Place: PlaceView, Order: 100, Title: "Setup", Opens: setupOpens,
 		New: func() Pane { return setupPane{} }})
 }
 

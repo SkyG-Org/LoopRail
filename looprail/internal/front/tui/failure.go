@@ -11,9 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -26,27 +23,12 @@ import (
 
 // The failure pane is the page's failure view and the operator's status on
 // it: the failed step, tabs of what went wrong, the operator's work on the
-// failure, and the decision bar. It opens while a question that carries a
-// failure waits. R, S, F, B and A press retry, skip, fix, feedback and ask,
-// as the page binds them, each only when the question offers it; feedback
-// and ask open a text box whose line Enter sends. x stops the operator's
-// investigation. Esc leaves the pane and the question keeps waiting;
-// opening the failed step from the steps brings it back.
-var failureKeys = struct {
-	Retry, Skip, Fix, Feedback, Ask, Stop, Tabs, Scroll, Next, Leave key.Binding
-}{
-	Retry:    key.NewBinding(key.WithKeys("r", "R"), key.WithHelp("r", "retry")),
-	Skip:     key.NewBinding(key.WithKeys("s", "S"), key.WithHelp("s", "skip")),
-	Fix:      key.NewBinding(key.WithKeys("f", "F"), key.WithHelp("f", "run fix")),
-	Feedback: key.NewBinding(key.WithKeys("b", "B"), key.WithHelp("b", "feedback")),
-	Ask:      key.NewBinding(key.WithKeys("a", "A"), key.WithHelp("a", "ask")),
-	Stop:     key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "stop the operator")),
-	Tabs:     key.NewBinding(key.WithKeys("left", "right", "h", "l"), key.WithHelp("←/→", "evidence")),
-	Scroll:   key.NewBinding(key.WithKeys("up", "down", "pgup", "pgdown"), key.WithHelp("↑/↓", "scroll")),
-	Next:     key.NewBinding(key.WithKeys("]", "["), key.WithHelp("]", "next failure")),
-	Leave:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "answer later")),
-}
-
+// failure, and the decision bar, drawn in the box while the box shows a
+// question that carries a failure. The bar is the choice list, the
+// operator's recommendation first: retry, skip, fix, feedback and ask,
+// each only when the question offers it; feedback and ask open a line that
+// Enter sends. In the box ←/→ change the evidence tab, PgUp and PgDn scroll
+// it, and x stops the operator's investigation.
 // The actions a failure's question offers, as the answer reply names them.
 const (
 	actionRetry    = "retry"
@@ -57,23 +39,15 @@ const (
 	actionFix      = "fix"
 )
 
-// choiceKeys are the choices a key presses, as the page's decision bar
-// binds them.
-var choiceKeys = map[string]string{
-	actionRetry: "r", actionSkip: "s", actionFix: "f", actionFeedback: "b", actionAsk: "a",
-}
-
 func init() {
-	k := failureKeys
-	panes.Register(PaneDef{Name: "failure", Place: PlaceSide,
-		Keys:  []key.Binding{k.Retry, k.Skip, k.Fix, k.Feedback, k.Ask, k.Stop, k.Tabs, k.Scroll, k.Next, k.Leave},
+	panes.Register(PaneDef{Name: "failure", Place: PlaceDock,
 		Opens: func(st *State) bool { p := failureFor(st); return p != nil && p.shown(st) },
 		New:   func() Pane { return newFailurePane() }})
 }
 
 // failures holds each failure pane by the State it was handed: the
 // frame's Opens sees only the State, and whether the pane is open is also
-// the pane's own, as when Esc left it or it says a failure closed.
+// the pane's own, as when it says a failure closed.
 var failures sync.Map
 
 func failureFor(st *State) *failurePane {
@@ -126,25 +100,18 @@ type sentMsg struct {
 	err      error
 }
 
-// failureClosedMsg says the pane closed.
-type failureClosedMsg struct{}
-
 type failurePane struct {
 	st *State
 	// at is the id of the failure shown, and seen the failures the last
 	// change held, each with its step's name.
 	at   string
 	seen map[string]string
-	// dismissed are the failures Esc left, sent the reply id of each
-	// answer sent and not yet taken, and tab each failure's evidence tab.
-	dismissed map[string]bool
-	sent      map[string]string
-	tab       map[string]string
-	had       map[string]bool
-	// compose is feedback or ask while the text box takes the action's
-	// text.
-	compose string
-	input   textinput.Model
+	// sent is the reply id of each answer sent and not yet taken, tab each
+	// failure's evidence tab, and lists each failure's choices.
+	sent  map[string]string
+	tab   map[string]string
+	had   map[string]bool
+	lists map[string]*choiceList
 	// msg is what the decision bar says, as a refusal; notice says a
 	// failure closed, for ticks more seconds.
 	msg    string
@@ -164,11 +131,8 @@ type failurePane struct {
 }
 
 func newFailurePane() *failurePane {
-	in := textinput.New()
-	in.Prompt = "> "
-	in.Cursor.SetMode(cursor.CursorStatic)
-	return &failurePane{seen: map[string]string{}, dismissed: map[string]bool{}, sent: map[string]string{},
-		tab: map[string]string{}, had: map[string]bool{}, input: in, body: viewport.New(0, 0)}
+	return &failurePane{seen: map[string]string{}, sent: map[string]string{}, tab: map[string]string{},
+		had: map[string]bool{}, lists: map[string]*choiceList{}, body: viewport.New(0, 0)}
 }
 
 // failuresOf are the questions of run that carry a failure, in the order
@@ -183,18 +147,13 @@ func failuresOf(run *runmodel.Run) []*runmodel.Request {
 	return out
 }
 
-// waiting are the failures Esc did not leave.
-func (p *failurePane) waiting(st *State) []*runmodel.Request {
-	return slices.DeleteFunc(failuresOf(st.Run), func(r *runmodel.Request) bool { return p.dismissed[r.ID] })
-}
+func (p *failurePane) shown(st *State) bool { return p.notice != "" || len(failuresOf(st.Run)) > 0 }
 
-func (p *failurePane) shown(st *State) bool { return p.notice != "" || len(p.waiting(st)) > 0 }
-
-// current is the failure the pane shows: the one at, else the first that
-// waits.
+// current is the failure the pane shows: the one the box asks, else the
+// first that waits.
 func (p *failurePane) current(st *State) *runmodel.Request {
-	w := p.waiting(st)
-	if i := slices.IndexFunc(w, func(r *runmodel.Request) bool { return r.ID == p.at }); i >= 0 {
+	w := failuresOf(st.Run)
+	if i := slices.IndexFunc(w, func(r *runmodel.Request) bool { return r.ID == st.Asking }); i >= 0 {
 		return w[i]
 	}
 	if len(w) == 0 {
@@ -203,12 +162,36 @@ func (p *failurePane) current(st *State) *runmodel.Request {
 	return w[0]
 }
 
+// list is the choice list of r, revised when its choices change.
+func (p *failurePane) list(r *runmodel.Request) *choiceList {
+	var choices []choice
+	best := recommended(r)
+	for _, c := range barChoices(r) {
+		ch := choice{label: choiceLabel(c, r), star: c == best}
+		switch c {
+		case actionFeedback:
+			ch.label, ch.text = ch.label+"…", true
+			ch.prompt = "Feedback to the agent that did the work: it runs " + nameOf(r) + " again with it."
+		case actionAsk:
+			ch.label, ch.text = ch.label+"…", true
+			ch.prompt = "Ask the agent that did the work: its reply shows here."
+		}
+		choices = append(choices, ch)
+	}
+	l := p.lists[r.ID]
+	if l == nil {
+		l = newChoiceList(choices)
+		p.lists[r.ID] = l
+	}
+	l.revise(choices)
+	return l
+}
+
 func (p *failurePane) Update(msg tea.Msg, st *State) tea.Cmd {
 	if p.st != st {
 		p.st = st
 		failures.Store(st, p)
 	}
-	was := p.shown(st)
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case changedMsg:
@@ -223,29 +206,13 @@ func (p *failurePane) Update(msg tea.Msg, st *State) tea.Cmd {
 		p.readTurn(st)
 	case sentMsg:
 		p.sentReply(msg)
-	case OpenMsg:
-		for _, r := range failuresOf(st.Run) {
-			if r.Path == msg.Step && p.dismissed[r.ID] {
-				delete(p.dismissed, r.ID)
-				p.at = r.ID
-			}
-		}
 	case tailMsg:
 		if p.tail != nil {
 			cmd = p.tail.Update(msg)
 		}
-	case tea.KeyMsg:
-		cmd = p.key(msg, st)
 	}
 	if r := p.current(st); r != nil {
 		p.at = r.ID
-	} else {
-		p.compose = ""
-	}
-	if was && !p.shown(st) {
-		// The frame moves the focus off a pane that closed on the next
-		// message that is neither a key nor its clock.
-		cmd = tea.Batch(cmd, func() tea.Msg { return failureClosedMsg{} })
 	}
 	return tea.Batch(cmd, p.follow(st))
 }
@@ -270,11 +237,11 @@ func (p *failurePane) settle(st *State) {
 			p.say(name + " was answered elsewhere.")
 		}
 		delete(p.sent, id)
-		delete(p.dismissed, id)
 		delete(p.tab, id)
 		delete(p.had, id)
+		delete(p.lists, id)
 		if id == p.at {
-			p.msg, p.compose = "", ""
+			p.msg = ""
 		}
 	}
 	p.seen = now
@@ -292,9 +259,6 @@ func (p *failurePane) settle(st *State) {
 			p.stopping = ""
 			p.msg = "The operator did not stop: " + refusal(e)
 		}
-	}
-	if r := p.current(st); r != nil && p.compose != "" && !slices.Contains(r.Choices, p.compose) {
-		p.compose = ""
 	}
 }
 
@@ -326,91 +290,57 @@ func (p *failurePane) sentReply(msg sentMsg) {
 	p.msg = "Sent. The run takes it next."
 }
 
-func (p *failurePane) key(msg tea.KeyMsg, st *State) tea.Cmd {
+// boxTyping says the box takes text: the line of feedback or ask.
+func (p *failurePane) boxTyping(st *State) bool {
 	r := p.current(st)
-	if r == nil {
-		if msg.Type == tea.KeyEsc || msg.Type == tea.KeyEnter {
-			p.notice, p.ticks = "", 0
-		}
-		return nil
-	}
-	if p.compose != "" {
-		return p.typing(msg, st, r)
-	}
-	k := failureKeys
-	switch {
-	case key.Matches(msg, k.Leave):
-		p.dismissed[r.ID] = true
-		p.msg = ""
-		return nil
-	case key.Matches(msg, k.Tabs):
-		tabs := evidenceTabs(st, r)
-		i := slices.Index(tabs, p.tabOf(st, r))
-		if msg.String() == "left" || msg.String() == "h" {
-			i--
-		} else {
-			i++
-		}
-		p.tab[r.ID] = tabs[(i+len(tabs))%len(tabs)]
-		return nil
-	case key.Matches(msg, k.Next):
-		w := p.waiting(st)
-		i := slices.IndexFunc(w, func(o *runmodel.Request) bool { return o.ID == r.ID })
-		by := 1
-		if msg.String() == "[" {
-			by = -1
-		}
-		p.at, p.msg = w[(i+by+len(w))%len(w)].ID, ""
-		return nil
-	case key.Matches(msg, k.Scroll):
-		if p.tail != nil {
-			return p.tail.Update(msg)
-		}
-		var cmd tea.Cmd
-		p.body, cmd = p.body.Update(msg)
-		return cmd
-	case key.Matches(msg, k.Stop):
-		return p.stop(st, r)
-	}
-	choice := ""
-	for c, name := range choiceKeys {
-		if strings.EqualFold(msg.String(), name) {
-			choice = c
-		}
-	}
-	if choice == "" || !slices.Contains(r.Choices, choice) || !p.answers(st, r) {
-		return nil
-	}
-	if choice == actionFeedback || choice == actionAsk {
-		p.compose, p.msg = choice, ""
-		p.input.Reset()
-		return p.input.Focus()
-	}
-	return p.answer(st, r, choice, "")
+	return r != nil && p.list(r).typing
 }
 
-// typing takes a key while the text box is open: Enter sends its line
-// with the action, Esc closes it.
-func (p *failurePane) typing(msg tea.KeyMsg, st *State, r *runmodel.Request) tea.Cmd {
-	switch msg.Type {
-	case tea.KeyEsc:
-		p.compose, p.msg = "", ""
-		p.input.Blur()
-		return nil
-	case tea.KeyEnter:
-		text := strings.TrimSpace(p.input.Value())
-		if text == "" {
-			p.msg = "Write something first: the agent gets exactly this text."
-			return nil
-		}
-		action := p.compose
-		p.compose = ""
-		p.input.Blur()
-		return p.answer(st, r, action, text)
+// boxKey takes a key while the box shows the failure: ←/→ change the
+// evidence tab, PgUp and PgDn scroll it, x stops the operator, and the
+// rest go to the choice list. back says Esc left the list.
+func (p *failurePane) boxKey(msg tea.KeyMsg, st *State) (cmd tea.Cmd, back bool) {
+	r := p.current(st)
+	if r == nil {
+		p.notice, p.ticks = "", 0
+		return nil, msg.Type == tea.KeyEsc
 	}
-	var cmd tea.Cmd
-	p.input, cmd = p.input.Update(msg)
-	return cmd
+	l := p.list(r)
+	if !l.typing {
+		switch msg.String() {
+		case "left", "right":
+			tabs := evidenceTabs(st, r)
+			i := slices.Index(tabs, p.tabOf(st, r))
+			if msg.String() == "left" {
+				i--
+			} else {
+				i++
+			}
+			p.tab[r.ID] = tabs[(i+len(tabs))%len(tabs)]
+			return nil, false
+		case "pgup", "pgdown":
+			if p.tail != nil {
+				return p.tail.Update(msg), false
+			}
+			p.body, cmd = p.body.Update(msg)
+			return cmd, false
+		case "x":
+			return p.stop(st, r), false
+		}
+	}
+	move, cmd := l.key(msg)
+	if move.back {
+		p.msg = ""
+		return nil, true
+	}
+	if move.pick < 0 {
+		return cmd, false
+	}
+	if !p.answers(st, r) {
+		return nil, false
+	}
+	p.msg = ""
+	return p.answer(st, r, barChoices(r)[move.pick], move.text), false
 }
 
 // answers says a person can answer r from here: a runner runs the run,
@@ -710,16 +640,21 @@ func (p *failurePane) View(st *State, width, height int) string {
 	bar := p.bar(st, r, width)
 	op := p.operator(st, r, width)
 	room := height - len(head) - len(bar) - 2
-	if over := len(op) - max(room/2, 4); over > 0 && len(op) > 4 {
-		op = append(op[:len(op)-over-1], faint.Render("…"))
+	switch most := room / 2; {
+	case len(op) <= most:
+	case most < 2:
+		op = nil
+	default:
+		op = append(op[:most-1], faint.Render("…"))
 	}
-	body := p.evidence(st, r, width, max(room-len(op), 3))
+	body := p.evidence(st, r, width, max(room-len(op), 1))
 	lines := append(head, body)
 	if len(op) > 0 {
 		lines = append(append(lines, ""), op...)
 	}
 	lines = append(append(lines, ""), bar...)
-	return strings.Join(lines, "\n")
+	// Short of room, the title goes before the evidence and the choices.
+	return strings.Join(lines[min(max(len(lines)-height, 0), len(head)):], "\n")
 }
 
 // title is the failed step, its kind and how long it ran, and whether the
@@ -745,9 +680,9 @@ func (p *failurePane) title(st *State, r *runmodel.Request, width int) []string 
 	}
 	line += " " + faint.Render(strings.Join(sub, " · "))
 	out := strings.Split(wrap(line, width), "\n")
-	if w := p.waiting(st); len(w) > 1 {
+	if w := failuresOf(st.Run); len(w) > 1 {
 		i := slices.IndexFunc(w, func(o *runmodel.Request) bool { return o.ID == r.ID })
-		out = append(out, faint.Render(fmt.Sprintf("failure %d of %d · ] next", i+1, len(w))))
+		out = append(out, faint.Render(fmt.Sprintf("failure %d of %d", i+1, len(w))))
 	}
 	return out
 }
@@ -1008,43 +943,17 @@ func checkedText(o *events.OperatorResponse) string {
 	return strings.Join(parts, " · ")
 }
 
-// bar is the decision bar: the text box when an action takes text, each
-// choice with its key, the recommended one first, and what the bar says.
+// bar is the decision bar: the choice list, the recommended choice
+// first, and what the bar says.
 func (p *failurePane) bar(st *State, r *runmodel.Request, width int) []string {
 	if st.Reader == nil || st.Over || st.Run.Exit != nil {
 		return []string{faint.Render(wrap("Answer it where the run was started: this screen only follows the run.", width))}
 	}
-	var out []string
-	if p.compose != "" {
-		label := "Feedback to the agent that did the work: it runs " + nameOf(r) + " again with it."
-		if p.compose == actionAsk {
-			label = "Ask the agent that did the work: its reply shows here."
-		}
-		in := p.input
-		in.Width = max(width-len([]rune(in.Prompt))-1, 10)
-		out = append(out, strings.Split(wrap(label, width), "\n")...)
-		out = append(out, in.View(), faint.Render("Enter sends · Esc closes the box"))
+	out := p.list(r).view(width, st.Focus == "failure")
+	if len(r.Choices) == 0 {
+		out = append(out, faint.Render("The question offers no choice: answer it with looprail answer."))
 	}
-	best := recommended(r)
-	var buttons []string
-	for _, c := range barChoices(r) {
-		w := choiceLabel(c, r)
-		if c == actionFeedback || c == actionAsk {
-			w += "…"
-		}
-		if k := choiceKeys[c]; k != "" {
-			w = sectionHead.Render("["+strings.ToUpper(k)+"]") + " " + w
-		}
-		if c == best {
-			w = starStyle.Render("★") + " " + w
-		}
-		buttons = append(buttons, w)
-	}
-	if len(buttons) == 0 {
-		buttons = append(buttons, faint.Render("The question offers no choice: answer it with looprail answer."))
-	}
-	out = append(out, flowWords(buttons, "   ", width)...)
-	if best != "" && slices.Contains(r.Choices, best) {
+	if best := recommended(r); best != "" && slices.Contains(r.Choices, best) {
 		out = append(out, starStyle.Render("★")+faint.Render(" the operator's recommendation"))
 	}
 	msg := p.msg
@@ -1063,26 +972,4 @@ func wrap(text string, width int) string {
 		return text
 	}
 	return lipgloss.NewStyle().Width(width).Render(text)
-}
-
-// flowWords lays out words, each kept whole, in lines of width, sep between
-// two on a line.
-func flowWords(words []string, sep string, width int) []string {
-	var out []string
-	line := ""
-	for _, w := range words {
-		switch {
-		case line == "":
-			line = w
-		case width > 0 && lipgloss.Width(line+sep+w) > width:
-			out = append(out, line)
-			line = w
-		default:
-			line += sep + w
-		}
-	}
-	if line != "" {
-		out = append(out, line)
-	}
-	return out
 }
