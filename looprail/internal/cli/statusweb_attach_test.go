@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,7 +25,10 @@ func TestStatusWebAnswersARunStdRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(self, "run", "--std", "--dir", dir, writeLooprail(t, failingLooprail))
+	// The step after the failure waits for gate, so the run, and both
+	// status --web with it, stay up until the other page has been answered.
+	gate := filepath.Join(t.TempDir(), "go")
+	cmd := exec.Command(self, "run", "--std", "--dir", dir, writeLooprail(t, fmt.Sprintf(gatedFailingLooprail, gate)))
 	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
 	stdout, wait := startAnother(t, cmd)
 	waitfor.WaitFor(t, "the failure question", func() bool { return strings.Contains(stdout.String(), `"event":"question"`) })
@@ -42,6 +46,7 @@ func TestStatusWebAnswersARunStdRun(t *testing.T) {
 	if code, _ := (&webRun{t: t, url: other.url}).post(map[string]any{"id": q["id"], "action": "retry"}); code != http.StatusConflict {
 		t.Errorf("an answer to the question the other page answered: %d", code)
 	}
+	writeFile(t, gate, "")
 	otherPage.find(t, "the step after the failure to pass", stepIs("after", "passed"))
 	if err := wait(); err != nil {
 		t.Fatalf("the run went on and failed: %v\nstdout %s", err, stdout.String())
@@ -56,6 +61,25 @@ func TestStatusWebAnswersARunStdRun(t *testing.T) {
 		t.Errorf("the page's replies %v", replies)
 	}
 }
+
+// gatedFailingLooprail is failingLooprail whose step after waits for the
+// file %[1]s before it passes.
+const gatedFailingLooprail = `
+[metadata]
+spec_version = "0.1.0"
+name = "fails"
+
+[[step.ci]]
+kind = "shell"
+description = "Runs ci."
+run = ["echo FAIL TestLogin; exit 1"]
+
+[[step.after]]
+kind = "shell"
+description = "Runs after."
+needs = ["ci"]
+run = ["while [ ! -f %[1]s ]; do sleep 0.02; done"]
+`
 
 // run --web serves the page from a process that holds no engine: the
 // runner holds run.lock, and the page takes its answer through the run's
