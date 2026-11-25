@@ -121,7 +121,7 @@ Every run is run by a second looprail process, the [runner](glossary.md#runner).
 
 ## The operator folder
 
-A run with an operator gives it `operator/`, the only place it writes, as [the spec](spec/operator.md#on-the-record) records it. [The operator](operator.md) says what each file is for.
+A run with an operator gives it `operator/`, the only place it writes, as [The operator](operator.md#what-it-records) records it. [The operator](operator.md) says what each file is for.
 
 ```text
 operator/
@@ -152,6 +152,8 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - the [static inputs](glossary.md#static-input),
 - what finished in each step,
 - the run's [state](glossary.md#run-state), as its last change left it.
+
+A brief is hashed by its absolute path. A changed hash refuses `--continue`, naming each: `the brief <path> changed since the checkpoint`. A checkpoint from before briefs were hashed is refused: `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
 
 | Flag of `run` | What it does |
 | ------------- | ------------ |

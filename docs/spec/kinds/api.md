@@ -34,7 +34,7 @@ A secret, such as a token, is never written in the file. Reference an environmen
 
 The value is hidden from everything the step writes:
 
-- Its log records, live lines, error and outputs, and so the checkpoint, the `--std` events and `looprail status`.
+- Its error and outputs, and everything the run records or shows of it.
 - Each copy becomes `[env.<NAME>]`, whether plain, JSON-escaped or URL-escaped.
 - An answer that echoes the token holds `[env.<NAME>]` in its place.
 

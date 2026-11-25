@@ -17,10 +17,9 @@ A shell step runs commands.
 
 - **Running.** Each entry of `run` goes through `sh -c` in the step's `cwd`, in order, with stdin closed.
 - **References** follow the [shell quoting rules](../shell-quoting.md).
-- **Log.** Each command's line and exit go to the step run's log folder in the run folder, and the whole output of a command that fails goes there too.
 - **Outputs.** Written to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object: see [Outputs](../outputs.md).
 - **Timeout and retries.** `timeout` caps how long the commands take, and `retries` runs them again when one fails: see [Timeouts and retries](../failure.md#timeouts-and-retries).
-- **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds its path.
+- **Run folder.** `$LOOPRAIL_CURRENT_RUN_DIR` holds the path of a folder of the run's own, for files a later step reads.
 - **State.** `$LOOPRAIL_STATE` names a file holding the run's state as one JSON object, and the commands change it by writing `KEY=value` and `KEY+=value` lines to the file `$LOOPRAIL_STATE_UPDATES` names: see [State](../state.md).
 
 <a id="example-env-shell"></a>**Only agent and agent-gate steps have `env`.** (`env-shell`) Fails to load, breaking [`kind-has-no`](../rules/steps.md#kind-has-no):

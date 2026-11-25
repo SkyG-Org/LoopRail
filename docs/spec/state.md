@@ -109,17 +109,16 @@ run = ["review {{ each.path }}"]
 
 Only agent and shell steps change the state. A change either sets a value or appends entries to a list. Each is checked against its declaration first, and a change that fails changes nothing.
 
-- **Agent.** The session gets a tool server of looprail's own, besides the ones `$LOOPRAIL_MCP_SERVERS` names, with three tools: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt lists the state with each description. A session over HTTP or on a local model takes no tool server, so it reads the state only through its brief.
+- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt lists the state with each description. A session over HTTP or on a local model gets no tools, so it reads the state only through its brief.
 - **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON. After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again, so the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change. A line that fails the check fails the step at that entry, naming the line, the state and the rule.
 - **Gates** read the state and do not change it: an agent-gate gets no state tools, and a shell-gate gets `$LOOPRAIL_STATE` but no `$LOOPRAIL_STATE_UPDATES`. Other kinds read it through references only.
 - Changes apply in the order they reach the run. Two steps that set the same value at once leave the last one's, and two that append to the same list leave both their entries.
-- Each change is written to the log of the step run that made it, as a `state` record.
 
-A file with no `[state]` runs as it always has: its agent sessions get no tool server, and both variables of a shell step name an empty file.
+A file with no `[state]` runs as it always has: its agent sessions get no state tools, and both variables of a shell step name an empty file.
 
 ## State across runs and looprails
 
-- The state is kept in the run folder's `state.json` and in its checkpoint. `--continue` picks it up as it was, with or without `--redo`, and a step that runs again does not undo what it changed. `on_fail` sending the run back to a step does not reset it either. Only `--fresh` starts from the defaults.
+- The state lasts for the whole run, and a run that is resumed picks it up as it was, whichever steps it runs again. A step that runs again does not undo what it changed, and `on_fail` sending the run back to a step does not reset it either. Only a run started over starts from the defaults.
 - State belongs to the file that declares it. A looprail a looprail step runs has its own, from its own `[state]` and defaults, and so does each run of a for_each looprail step. A child reads none of its parent's.
 - An entry of [`[outputs]`](looprail-outputs.md) may take its `from` from the state, `{{ state.<name> }}`. That output has the state's type, holds the value the run ended with, and always has a value. That is how a parent reads a child's state.
 
