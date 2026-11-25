@@ -29,7 +29,7 @@ type followed struct {
 func follows(t *testing.T, lines ...string) *followed {
 	t.Helper()
 	f := &followed{t: t, run: runmodel.New()}
-	f.tm = teatest.NewTestModel(t, newApp(panes, "test"), teatest.WithInitialTermSize(120, 40))
+	f.tm = teatest.NewTestModel(t, testApp(panes), teatest.WithInitialTermSize(120, 40))
 	f.tm.Send(attachedMsg{reply: func(reply []byte) error {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -100,43 +100,57 @@ func TestPAppendsAPauseAndOnceThePausedStateIsKnownAResume(t *testing.T) {
 	f.press("p")
 	r, got := f.end()
 	wantReplies(t, got, `{"control":"pause"}`, `{"control":"resume"}`)
-	if c := r.shows("controls"); !strings.Contains(c, "p resume") {
-		t.Errorf("the controls of a paused run:\n%s", c)
+	if screen := r.screenText(); !strings.Contains(screen, "p resume") || strings.Contains(screen, "p pause") {
+		t.Errorf("the footer of a paused run:\n%s", screen)
 	}
 }
 
-func TestKThenTheConfirmAppendsAKill(t *testing.T) {
-	f := follows(t, running)
-	f.press("K")
-	f.press("y")
-	r, got := f.end()
-	wantReplies(t, got, `{"control":"kill"}`)
-	if r.a.st.Grabbed != "" {
-		t.Errorf("the confirm still takes the keys: %q", r.a.st.Grabbed)
+func TestKThenKillInTheChoicesAppendsAKill(t *testing.T) {
+	for name, keys := range map[string][]string{"by its number": {"K", "2"}, "moved to and confirmed": {"K", "down", "enter"}} {
+		t.Run(name, func(t *testing.T) {
+			f := follows(t, running)
+			f.press(keys...)
+			r, got := f.end()
+			wantReplies(t, got, `{"control":"kill"}`)
+			if r.a.dialog != nil {
+				t.Errorf("the confirm is still open: %q", r.a.dialog.title)
+			}
+		})
 	}
 }
 
-func TestTheConfirmSaysTheRunKeepsItsCheckpoint(t *testing.T) {
+func TestTheConfirmSaysTheRunKeepsItsCheckpointAndSelectsCancel(t *testing.T) {
 	f := follows(t, running)
 	f.press("K")
 	r, got := f.end()
 	wantReplies(t, got)
-	if c := r.shows("controls"); !strings.Contains(c, "The run keeps its checkpoint") {
-		t.Errorf("the confirm:\n%s", c)
+	screen := r.screenText()
+	if !strings.Contains(screen, "Kill the run?") || !strings.Contains(screen, "The run keeps its checkpoint") {
+		t.Errorf("the confirm:\n%s", screen)
+	}
+	if !strings.Contains(screen, "▸ 1  Cancel") || !strings.Contains(screen, "  2  Kill the run now") {
+		t.Errorf("the confirm does not select Cancel first:\n%s", screen)
 	}
 }
 
-func TestKThenAnythingElseAppendsNothing(t *testing.T) {
-	for _, other := range []string{"n", "p", "K", "j", "enter"} {
+func TestKThenCancellingAppendsNothing(t *testing.T) {
+	for _, other := range []string{"esc", "enter", "1"} {
 		t.Run(other, func(t *testing.T) {
 			f := follows(t, running)
 			f.press("K", other)
 			r, got := f.end()
 			wantReplies(t, got)
-			if r.a.st.Grabbed != "" {
-				t.Errorf("the confirm still takes the keys: %q", r.a.st.Grabbed)
+			if r.a.dialog != nil {
+				t.Errorf("the confirm is still open: %q", r.a.dialog.title)
 			}
 		})
+	}
+	f := follows(t, running)
+	f.press("K", "p", "j", "q")
+	r, got := f.end()
+	wantReplies(t, got)
+	if r.a.dialog == nil {
+		t.Error("a key the confirm does not take closed it")
 	}
 }
 
@@ -168,11 +182,11 @@ func TestTheControlKeysDoNothingOnARunNoRunnerRuns(t *testing.T) {
 	wantReplies(t, got)
 }
 
-func TestTheHelpListsTheControlKeysWhileTheRunTakesThem(t *testing.T) {
+func TestTheFooterListsTheControlKeysWhileTheRunTakesThem(t *testing.T) {
 	f := follows(t, running)
 	r, _ := f.end()
-	if screen := r.screenText(); !strings.Contains(screen, "p pause or resume the run") || !strings.Contains(screen, "K kill the run") {
-		t.Errorf("the help line:\n%s", screen)
+	if screen := r.screenText(); !strings.Contains(screen, "p pause") || !strings.Contains(screen, "K kill") {
+		t.Errorf("the footer:\n%s", screen)
 	}
 }
 

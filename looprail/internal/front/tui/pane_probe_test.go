@@ -1,33 +1,28 @@
 package tui
 
-import (
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-)
+import tea "github.com/charmbracelet/bubbletea"
 
-// probes holds a pane that registers from this file alone, as a pane of
-// its own does: the program draws it, focuses it and routes its keys with
-// no edit of its own. It stands in for the detail pane, side by side with
-// the steps it opens for.
+// probes holds panes that register from this file alone, as a pane of its
+// own does: the program draws each with no edit of its own. One stands in
+// for the detail pane, beside the steps it opens for, and one is a view of
+// its own on the tab line.
 var probes = NewRegistry(PaneNames...)
 
-var probeKey = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "count"))
-
 func init() {
-	probes.Register(PaneDef{Name: "detail", Place: PlaceSide, Keys: []key.Binding{probeKey},
+	probes.Register(PaneDef{Name: "detail", Place: PlaceDetail,
 		Opens: func(st *State) bool { return st.Opened != "" },
-		New:   func() Pane { return &probePane{} }})
+		New:   func() Pane { return probePane{} }})
+	probes.Register(PaneDef{Name: "setup", Place: PlaceView, Order: 100, Title: "Probe",
+		New: func() Pane { return probePane{view: true} }})
 }
 
-type probePane struct{ pressed int }
+type probePane struct{ view bool }
 
-func (p *probePane) Update(msg tea.Msg, _ *State) tea.Cmd {
-	if k, ok := msg.(tea.KeyMsg); ok && key.Matches(k, probeKey) {
-		p.pressed++
+func (probePane) Update(tea.Msg, *State) tea.Cmd { return nil }
+
+func (p probePane) View(st *State, _, _ int) string {
+	if p.view {
+		return "the probe's own view"
 	}
-	return nil
-}
-
-func (p *probePane) View(st *State, _, _ int) string {
-	return "probe of " + st.Opened + " pressed " + string(rune('0'+p.pressed))
+	return "probe of " + st.Opened
 }

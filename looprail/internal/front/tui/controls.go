@@ -5,35 +5,25 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
-// The controls pane is the page's pause, resume and kill: p pauses a
-// running run and resumes a paused one, and K kills it after a confirm. It
-// is open only while the run takes controls, so the keys do nothing, and
-// the help does not list them, on a run that ended or one replayed
-// read-only. A refusal shows on its line.
-var controlKeys = struct {
-	Toggle, Kill, Confirm key.Binding
-}{
-	Toggle:  key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pause or resume the run")),
-	Kill:    key.NewBinding(key.WithKeys("K"), key.WithHelp("K", "kill the run")),
-	Confirm: key.NewBinding(key.WithKeys("y")),
-}
-
-// killConfirm is what the confirm says, as the page's does.
-const killConfirm = "Kill the run? Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later. Press y to kill, any other key to cancel."
-
+// The controls pane is the page's pause, resume and kill: the action
+// table's p pauses a running run and resumes a paused one, and K kills it
+// after a confirm in the box. It is open only while the run takes
+// controls, so the keys do nothing, and the footer does not list them, on
+// a run that ended or one replayed read-only. Its line says what came of
+// the latest control: a refusal, or why it could not be appended.
 func init() {
 	panes.Register(PaneDef{Name: "controls", Place: PlaceHeader, Order: 10,
-		Always: []key.Binding{controlKeys.Toggle, controlKeys.Kill},
-		Opens:  controlsAvailable,
-		New:    func() Pane { return &controlsPane{} }})
+		Opens: controlsAvailable,
+		New:   func() Pane { return &controlsPane{} }})
 }
+
+const controlKill = events.ControlKill
 
 // controlsAvailable says the model offers the controls: the run takes them,
 // it has not ended, a runner still runs it and a reply can be appended.
@@ -42,8 +32,6 @@ func controlsAvailable(st *State) bool {
 }
 
 type controlsPane struct {
-	// confirming is set while the kill waits for its confirm.
-	confirming bool
 	// sent counts the replies this pane appended, and last is the id of the
 	// latest. failed is why appending it failed.
 	sent   int
@@ -51,36 +39,23 @@ type controlsPane struct {
 	failed string
 }
 
-func (p *controlsPane) Update(msg tea.Msg, st *State) tea.Cmd {
-	k, ok := msg.(tea.KeyMsg)
-	if !ok {
-		return nil
+func (p *controlsPane) Update(tea.Msg, *State) tea.Cmd { return nil }
+
+// toggle pauses a running run and resumes a paused one.
+func (p *controlsPane) toggle(st *State) {
+	action := events.ControlPause
+	if st.Run.Pause != "" {
+		action = events.ControlResume
 	}
-	if p.confirming {
-		p.confirming = false
-		st.Release()
-		if key.Matches(k, controlKeys.Confirm) {
-			p.send(st, events.ControlKill)
-		}
-		return nil
-	}
-	switch {
-	case key.Matches(k, controlKeys.Toggle):
-		action := events.ControlPause
-		if st.Run.Pause != "" {
-			action = events.ControlResume
-		}
-		p.send(st, action)
-	case key.Matches(k, controlKeys.Kill):
-		p.confirming = true
-		st.Grab("controls")
-	}
-	return nil
+	p.send(st, action)
 }
 
 // send appends the control reply for action. The run answers a refusal with
 // an error event that names the reply.
 func (p *controlsPane) send(st *State, action string) {
+	if !controlsAvailable(st) {
+		return
+	}
 	p.sent++
 	p.last = fmt.Sprintf("tui%d-%d", os.Getpid(), p.sent)
 	p.failed = ""
@@ -93,26 +68,16 @@ func (p *controlsPane) send(st *State, action string) {
 	}
 }
 
-var (
-	refusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	confirmStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("3"))
-)
+var refusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 
 func (p *controlsPane) View(st *State, _, _ int) string {
-	if p.confirming {
-		return confirmStyle.Render(killConfirm)
-	}
 	if p.failed != "" {
 		return refusedStyle.Render(p.failed)
 	}
 	if why := p.refusal(st); why != "" {
 		return refusedStyle.Render(why)
 	}
-	toggle := "p pause"
-	if st.Run.Pause != "" {
-		toggle = "p resume"
-	}
-	return faint.Render("run controls: " + toggle + " · K kill")
+	return ""
 }
 
 // refusal is why the run refused the latest reply, empty when it did not.
