@@ -33,6 +33,9 @@ interface Window {
   testBriefs: any;
   testDesign: any;
   testOutputs: any;
+  testSnapshot: any;
+  testRecords: any;
+  testElements: any;
   searchRecords: any;
   searchCap: number;
   statusFed: any;

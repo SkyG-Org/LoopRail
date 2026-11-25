@@ -71,7 +71,7 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	attached := make(chan struct{})
 	go func() {
 		defer close(attached)
-		if err := attach.Attach(context.Background(), p.Dir, front); err != nil {
+		if err := attachFront(context.Background(), followRunStd, p.Dir, front, nil); err != nil {
 			fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 		}
 	}()

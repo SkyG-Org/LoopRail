@@ -86,6 +86,12 @@ type webRun struct {
 // and returns once the page is up.
 func startWeb(t *testing.T, ctx context.Context, args ...string) *webRun {
 	t.Helper()
+	return startWebWith(t, ctx, nil, args...)
+}
+
+// startWebWith is startWeb with front wrapping the page's front end.
+func startWebWith(t *testing.T, ctx context.Context, front frontWrap, args ...string) *webRun {
+	t.Helper()
 	urls := make(chan string, 1)
 	r := &webRun{t: t, done: make(chan webResult, 1)}
 	opts, err := parseRunArgs(append([]string{"--web"}, args...), io.Discard)
@@ -97,6 +103,7 @@ func startWeb(t *testing.T, ctx context.Context, args ...string) *webRun {
 		code := runWeb(ctx, opts, strings.NewReader(""), &stderr, webHooks{
 			open:    func(string) error { return errors.New("no browser here") },
 			serving: func(u string) { urls <- u },
+			front:   front,
 		})
 		r.done <- webResult{code, stderr.String()}
 	}()
