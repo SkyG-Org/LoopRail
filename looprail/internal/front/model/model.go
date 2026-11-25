@@ -11,6 +11,7 @@
 package model
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -73,8 +74,11 @@ type Run struct {
 	// Design is the looprail the run runs, nil until its event.
 	Design *events.Design
 	// Steps are the steps in the order the events first named them, the
-	// file's steps first.
-	Steps []*Step
+	// file's steps first: of each looprail step, the steps of its latest
+	// loop. Earlier are the steps of its loops before, named by their loop
+	// paths, in the order they left Steps or were first named.
+	Steps   []*Step
+	Earlier []*Step
 	// Requests are what the run waits for a person to answer, in the order
 	// they were asked.
 	Requests []*Request
@@ -88,6 +92,16 @@ type Run struct {
 	Errors []events.Error
 
 	index map[string]int
+	// earlier indexes Earlier by name, and loops holds the loop of each
+	// looprail step whose run's steps Steps holds, by its name.
+	earlier map[string]int
+	loops   map[string]int
+}
+
+// Move is a step that left Steps for Earlier: its name before, and its
+// name now, its loop path.
+type Move struct {
+	From, To string
 }
 
 // Session is how one session of the run ended.
@@ -105,8 +119,12 @@ type Change struct {
 	Run     bool
 	Session bool
 	Design  bool
-	// Steps names the steps that changed, each once.
+	// Steps names the steps that changed, each once. Earlier names the
+	// steps of Earlier that changed or came, and Moved the steps that left
+	// Steps for Earlier as their looprail step ran again.
 	Steps    []string
+	Earlier  []string
+	Moved    []Move
 	Requests bool
 	Limits   bool
 	Operator bool
@@ -115,12 +133,19 @@ type Change struct {
 
 // Empty says the event changed nothing.
 func (c Change) Empty() bool {
-	return !c.Run && !c.Session && !c.Design && len(c.Steps) == 0 && !c.Requests && !c.Limits && !c.Operator && !c.Errors
+	return !c.Run && !c.Session && !c.Design && len(c.Steps) == 0 && len(c.Earlier) == 0 && len(c.Moved) == 0 &&
+		!c.Requests && !c.Limits && !c.Operator && !c.Errors
 }
 
 func (c *Change) step(name string) {
 	if !slices.Contains(c.Steps, name) {
 		c.Steps = append(c.Steps, name)
+	}
+}
+
+func (c *Change) earlier(name string) {
+	if !slices.Contains(c.Earlier, name) {
+		c.Earlier = append(c.Earlier, name)
 	}
 }
 
@@ -289,13 +314,18 @@ func (m *Run) changes(next *events.Changes, c *Change) {
 	c.Run = true
 }
 
-// Step is the step an event named, nil when none did.
+// Step is the step an event named, nil when none did: of a looprail
+// step's run, the step of its latest loop, or by its loop path, as
+// w@1[0]/probe, the step of an earlier one.
 func (m *Run) Step(name string) *Step {
 	if m.index == nil {
 		m.reindex()
 	}
 	if i, ok := m.index[name]; ok {
 		return m.Steps[i]
+	}
+	if i, ok := m.earlier[name]; ok {
+		return m.Earlier[i]
 	}
 	return nil
 }
@@ -304,6 +334,10 @@ func (m *Run) reindex() {
 	m.index = make(map[string]int, len(m.Steps))
 	for i, s := range m.Steps {
 		m.index[s.Name] = i
+	}
+	m.earlier = make(map[string]int, len(m.Earlier))
+	for i, s := range m.Earlier {
+		m.earlier[s.Name] = i
 	}
 }
 
@@ -330,6 +364,11 @@ func (m *Run) Clone() *Run {
 	for i, s := range m.Steps {
 		out.Steps[i] = s.clone()
 	}
+	out.Earlier = make([]*Step, len(m.Earlier))
+	for i, s := range m.Earlier {
+		out.Earlier[i] = s.clone()
+	}
+	out.loops = maps.Clone(m.loops)
 	out.Requests = make([]*Request, len(m.Requests))
 	for i, r := range m.Requests {
 		cp := *r

@@ -120,6 +120,7 @@ func (w *Web) serveSearch(rw http.ResponseWriter, q url.Values) {
 	}
 	w.mu.Lock()
 	reader := w.reader
+	sq.Filter.Step = w.loopStep(sq.Filter.Step)
 	w.mu.Unlock()
 	var page logs.Page
 	if reader != nil {
@@ -129,6 +130,11 @@ func (w *Web) serveSearch(rw http.ResponseWriter, q url.Values) {
 		}
 	}
 	answer := searchPage{Records: withIDs(page.Records), Before: page.Before, After: page.After}
+	w.mu.Lock()
+	for i := range answer.Records {
+		answer.Records[i].Step = w.recordStep(answer.Records[i].Record)
+	}
+	w.mu.Unlock()
 	if sq.Count {
 		answer.Count, answer.Capped = &page.Count, &page.Capped
 	}

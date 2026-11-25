@@ -56,11 +56,11 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 	call := fmt.Sprintf("%s on %s", t.Step.Tool, server)
 	line := sec.Hide(call)
 	called := logs.Entry{Source: logs.SourceMCP, Kind: logs.KindCall, Text: line}
-	t.Log.Write(called)
+	block := t.Log.Start(called)
 	t.Hear(called)
 	// fail ends the call with an error result, and keeps text as its output.
 	fail := func(text string, err error) engine.Result {
-		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Text: "error", Data: logs.MCPResultData{IsError: true}})
+		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Block: block, Text: "error", Data: logs.MCPResultData{IsError: true}})
 		logOutput(t, logs.SourceMCP, text)
 		return engine.Result{Err: failed(t, err)}
 	}
@@ -85,7 +85,7 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 		fmt.Fprintf(t.Output, "looprail: %s %s: error\n", t.Step.Name, line)
 		return fail(text, fmt.Errorf("%s answered with an error: %s", t.Step.Tool, clip(text, 300)))
 	}
-	t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Text: "ok", Data: logs.MCPResultData{}})
+	t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindResult, Block: block, Text: "ok", Data: logs.MCPResultData{}})
 	fmt.Fprintf(t.Output, "looprail: %s %s: ok\n", t.Step.Name, line)
 	outputs, err := responseOutputs(t, map[string]any{"text": text}, func() (map[string]any, error) {
 		if res.StructuredContent == nil {
