@@ -1,4 +1,4 @@
-// Package optools is the operator's tools, as the spec's operator page lists them, which the hidden
+// Package optools is the operator's tools, as docs/operator.md lists them, which the hidden
 // command looprail operator-tools serves over MCP for one run folder. The
 // server runs in a process of its own and knows the run only through its
 // folder: read tools read the run folder and the run's working folder, own
@@ -73,7 +73,7 @@ func New(ctx context.Context, runDir string) (*Server, error) {
 // Git says the git tools are served.
 func (s *Server) Git() bool { return s.git }
 
-// The names of the tools, as the spec's operator page gives them, with notes.title, which
+// The names of the tools, as docs/operator.md gives them, with notes.title, which
 // sets the run's title the fronts show. A harness refuses a dot in a tool
 // name, so the server writes each with an underscore in its place: see
 // Name.
@@ -107,7 +107,7 @@ func Names(git bool) []string {
 // harnesses refuse in a tool name, is written as an underscore.
 func Name(lrpName string) string { return strings.ReplaceAll(lrpName, ".", "_") }
 
-// describe ends a tool's description with the name the spec gives it, when
+// describe ends a tool's description with the name docs/operator.md gives it, when
 // the server writes it differently.
 func describe(lrpName, desc string) string {
 	if Name(lrpName) == lrpName {
@@ -116,7 +116,7 @@ func describe(lrpName, desc string) string {
 	return fmt.Sprintf("%s This is the tool %s; a harness refuses a dot in a tool name, so every dot in an operator tool's name is written _.", desc, lrpName)
 }
 
-// tool is one tool: its name in the spec and how it is added to a server.
+// tool is one tool: its name in docs/operator.md and how it is added to a server.
 type tool struct {
 	name string
 	add  func(m *mcp.Server, name, desc string)

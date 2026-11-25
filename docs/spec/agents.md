@@ -17,7 +17,6 @@ Set `agent.provider`, `agent.command` or both.
 - **Running.** The command starts in the step's `cwd` and speaks ACP over stdin and stdout.
 - **Model.** A name the harness offers, not an API model id. claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`.
 - **Wrong model.** One the harness does not offer or apply fails the step, naming it.
-- **Check.** `looprail doctor <looprail>` tries each harness and model a file names.
 
 See [Providers](providers.md) for `[harnesses.<name>]` and the backends looprail calls itself.
 
@@ -30,7 +29,7 @@ Written as `agent = { ... }`, on a step, an override or `[operator]`. An agent s
 | `name` | string |  | [0.1.0](proposals/0016.md) | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both. Must not be empty. |
 | `provider` | string |  | [0.1.0](proposals/0016.md) | An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
 | `command` | list of strings |  | [0.1.0](proposals/0016.md) | An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set. Must not be empty. Each entry: must not be empty. |
-| `model` | string |  | [0.1.0](proposals/0016.md) | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`. |
+| `model` | string |  | [0.1.0](proposals/0016.md) | The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`. |
 | `lifetime` | - | not allowed | [0.1.0](proposals/0016.md) | A step's agent has no lifetime: it belongs to the named agent. Setting it fails with `lifetime belongs on [agents.<name>], not on a step's agent`. |
 
 ## Named agents
@@ -62,24 +61,18 @@ A row sets `provider`, `command` or both.
 - A claude-agent-acp row may pin a model version: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
   - The session selects the family's alias, `opus`, and that row's harness alone starts with `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
   - The other rows of the agent get no Claude variable, and a step's `env` that sets it wins.
-  - A family with no alias fails the load. Step events and `looprail doctor` show the pinned version.
+  - A family with no alias fails the load.
 
 ### Sessions
 
 - **Start.** The first llm row that starts, in order.
-- **Config.** Right after `session/new`, the row's `config` options are set through `session/set_config_option`.
+- **Config.** The row's `config` options are set on the session as soon as it starts.
 - **Next row.** A model or option the harness does not offer moves on to the next row.
 - **Usage limit.** A usage-limit failure closes the session, marks that row exhausted for the rest of the run, and starts the next row that `LOOPRAIL_MODELS` allows, with the original brief plus the failure. Files on disk remain. Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row. Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again. After the last row, the step fails as `limited` and failover applies.
 - **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
 - **Failover.** `failover = "agent"` closes the session and starts a new one, which stays. Once every row is exhausted, it starts no session and fails as `limited`.
 - **Inline.** An inline agent's session closes when its step ends. A usage-limit failure on it goes to failover.
 - **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](failure.md). An inline session is gone by then.
-
-### Pinning an agent for a run
-
-- `--set @<name> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` pins a named agent.
-- `llm=<index>` starts only that row. A usage-limit failure on it goes to failover.
-- `--set <step> model=...` fails on a step that names an agent.
 
 ### Named agent fields
 
@@ -88,7 +81,7 @@ Written as `[agents.<name>]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. A session that outlives its step keeps its conversation, so an agent that `on_fail` sends back, or a later step that names it, already knows what it did and why. Must be one of `step`, `item` or `run`. |
-| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. `--set @<name> llm=<index>` pins one for a run, with no switch. Must not be empty. |
+| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. A row pinned for a run never switches. Must not be empty. |
 
 ### LLM fields
 
