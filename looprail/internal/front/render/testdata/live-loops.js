@@ -18,7 +18,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const head = g => $('.rl-loop-head', g).textContent;
  const rowsOf = g => $$(':scope > .rl-loop-body > .rl-fe > .rl-fe-rows > .rl-r', g);
  const track = (row, name) => $$('.rl-ms', row).filter(b => $('.rl-ms-n', b).textContent === name)[0];
- const tap = async e => { const n = updates; click(e); await until(() => updates > n || true, 'a repaint'); await new Promise(r => setTimeout(r, 40)); };
+ const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+ // tap clicks and waits until ok holds, which says what it waits for.
+ const tap = async (e, ok, what) => { click(e); await frame(); await until(ok, what); };
 
  await until(() => document.body.dataset.rail === 'on' && stop('region'), 'the Line view');
 
@@ -64,13 +66,13 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // Loop 1 opens to its own rows, and an item's own line to its steps as
  // loop 1 left them.
- await tap($('.rl-loop-lab', groups()[0]));
+ await tap($('.rl-loop-lab', groups()[0]), () => groups()[0].classList.contains('is-open'), 'loop 1 open');
  g = groups();
  check(g[0].classList.contains('is-open'), 'loop 1 did not open');
  rows = rowsOf(g[0]);
  check(rows.length === 1 && $('.rl-r-name', rows[0]).textContent === 'eu' && rows[0].classList.contains('st-passed'), 'loop 1\'s rows are ' + rows.map(r => r.textContent).join('|'));
  check(track(rows[0], 'zones').classList.contains('st-passed') && track(rows[0], 'zone').classList.contains('st-passed'), 'loop 1\'s track is ' + $$('.rl-ms', rows[0]).map(b => b.className).join('|'));
- await tap($('.rl-r-lab', rows[0]));
+ await tap($('.rl-r-lab', rows[0]), () => $('.rl-nest', groups()[0]), 'loop 1\'s item line');
  const nest = $('.rl-nest', groups()[0]);
  check(nest && $$('.rl-ns', nest).map(e => e.className).every(c => c.includes('st-passed')), 'loop 1\'s item line is ' + (nest && nest.innerHTML));
 
