@@ -157,9 +157,7 @@ func (r *replayer) poll(st rundir.State) bool {
 	for _, c := range runs {
 		run.Inputs[c.prefix] = maps.Clone(c.st.Inputs)
 	}
-	if st.Operator != nil {
-		run.Title = st.Operator.Title
-	}
+	run.Title, run.TitleBy = st.ShownTitle()
 	r.once("run", run)
 	r.once("design", design(st, runs[1:]))
 	for _, c := range runs {

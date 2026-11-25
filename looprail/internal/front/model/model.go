@@ -47,7 +47,10 @@ type Run struct {
 	// first.
 	Session  int
 	Sessions []Session
-	Title    string
+	// Title is the run's title, and TitleBy who set it: operator or
+	// person, whose title an operator event's never replaces.
+	Title   string
+	TitleBy string
 	// Dir is the run folder; Logs and Checkpoint are relative to it.
 	Dir        string
 	Logs       string
@@ -267,7 +270,7 @@ func (m *Run) run(ev *events.Run, c *Change) {
 			c.Operator = true
 		}
 	}
-	m.State, m.Title, m.Dir, m.Logs, m.Checkpoint = ev.State, ev.Title, ev.Dir, ev.Logs, ev.Checkpoint
+	m.State, m.Title, m.TitleBy, m.Dir, m.Logs, m.Checkpoint = ev.State, ev.Title, ev.TitleBy, ev.Dir, ev.Logs, ev.Checkpoint
 	m.Inputs, m.Pause, m.Controls, m.Resume = ev.Inputs, ev.Pause, ev.Controls, ev.Resume
 	if m.Ask != ev.Operator {
 		m.Ask = ev.Operator

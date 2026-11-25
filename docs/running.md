@@ -67,7 +67,7 @@ The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web`
 | --- | --- |
 | `GET <address>` | The page. |
 | `GET <address>events` | The run's state, then each change, as server-sent events. |
-| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control` or `operator`. |
+| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `operator` or `title`. |
 | `GET <address>content?of=<what>` | What the events point to: `search`, a page of the log records; `note`, the operator's note; `transcript` and `lines`, a turn's; `output`, a shell step's `output.log`; `brief`, a brief the design names. |
 
 - A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
@@ -127,6 +127,7 @@ The operator's replies and content, each reply refused from elsewhere as an answ
 - Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. A page's events end with the run, so the page shows a question or reflection asked after the end from the reply.
 - `GET <address>content?of=note&step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
 - `{"reply": "operator", "operator": "stop", "id": "..."}`, the id the page has for a turn running or queued, stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when no runner runs the run.
+- `{"reply": "title", "title": "..."}` sets the run's [title](operator.md#the-runs-title), or clears a person's with an empty title, and answers `{"ok": true}`. It goes through the runner while the run goes. Once the run ended, `status --web` writes it to the run folder itself. It is status 400 with no `title` field, and 409 when it is refused or when no runner runs the run and the page cannot write the folder (503 when the request is cancelled).
 - `GET <address>content?of=transcript&n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`, and `content?of=lines&n=<n>` its lines as `{"lines": [...]}`. Each is status 404 when there is none.
 - Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail ask`](cli.md#ask) and `looprail reflect` do.
 - Once a run with an operator ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.

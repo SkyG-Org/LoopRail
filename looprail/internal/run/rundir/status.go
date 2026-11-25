@@ -14,10 +14,10 @@ import (
 )
 
 // Format writes a record as the step list looprail status prints, under
-// the run's title when its operator set one.
+// the run's title when a person or its operator set one.
 func Format(w io.Writer, st State) {
-	if op := st.Operator; op != nil && op.Title != "" {
-		fmt.Fprintf(w, "%s\n", op.Title)
+	if title, _ := st.ShownTitle(); title != "" {
+		fmt.Fprintf(w, "%s\n", title)
 	}
 	switch {
 	case st.Exit != nil:

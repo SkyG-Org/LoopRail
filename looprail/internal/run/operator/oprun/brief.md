@@ -30,7 +30,8 @@ or change anything on your own.
 - The run's title is a few words, drawn from its inputs, on what this run
   is doing, as "Fix flaky trail test". Set it with `notes.title` when the
   run starts; the fronts show it above the looprail's name. Setting it again
-  replaces it.
+  replaces it. A title a person set wins: while it stands, `notes.title`
+  changes nothing and says so, so leave the title alone.
 - A note is one short paragraph and a list of the issues you saw. Write it
   with `notes.write`, naming the step, or no step for the run as a whole.
 - An investigation ends with `respond`, in its fixed sections, or with

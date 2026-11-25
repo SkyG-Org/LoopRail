@@ -13,7 +13,7 @@ type Done struct {
 func init() {
 	register(entry{
 		order: 90, name: "done", direction: DirEvent,
-		when:    "Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
+		when:    "Always the last line of a session, but for a run event that carries a title a person set once the run ended. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
 		example: Done{Event: "done", Exit: 0, End: "passed", Changes: &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always done."},

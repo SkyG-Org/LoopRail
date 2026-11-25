@@ -65,9 +65,10 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 	case operatorReflect:
 		op.State = OperatorReflected
 	case operatorTitle:
-		// A run that sends run events sends the title on one first.
-		if m.Title != ev.Text {
-			m.Title = ev.Text
+		// A run that sends run events sends the title on one first, and
+		// a person's title stands over the operator's.
+		if m.Title != ev.Text && m.TitleBy != events.TitleByPerson {
+			m.Title, m.TitleBy = ev.Text, events.TitleByOperator
 			c.Run = true
 		}
 	case operatorNote:

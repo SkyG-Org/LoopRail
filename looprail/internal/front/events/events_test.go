@@ -22,7 +22,7 @@ func TestProtocolCoversEveryWireField(t *testing.T) {
 			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
 		}
 	}
-	for _, name := range []string{"event run", "event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"} {
+	for _, name := range []string{"event run", "event inputs", "event error", "event checkpoint", "event step", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title"} {
 		if seen[name] != 1 {
 			t.Errorf("%s appears %d times", name, seen[name])
 		}
@@ -38,7 +38,7 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	for _, m := range msgs {
 		got = append(got, m.Direction+" "+m.Name)
 	}
-	want := []string{"event design", "event run", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event question", "event closed", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator"}
+	want := []string{"event design", "event run", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event question", "event closed", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title"}
 	if !slices.Equal(got, want) {
 		t.Errorf("order %q, want %q", got, want)
 	}
@@ -76,6 +76,18 @@ func TestDecodeReadsEveryExample(t *testing.T) {
 	}
 }
 
+// A title reply decodes with an empty title too, which clears a person's
+// title.
+func TestDecodeReadsAnEmptyTitle(t *testing.T) {
+	line, err := Decode([]byte(`{"title":"","id":"r9"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := line.Value.(*TitleReply); !ok || r.Title != "" || r.ID != "r9" {
+		t.Errorf("title %#v", line.Value)
+	}
+}
+
 func TestDecodeRefusesWhatIsNoLine(t *testing.T) {
 	for _, in := range []string{`[1]`, `null`, `{"event":"nope"}`, `{"event":3}`, `{"nope":1}`, `{"event":"step","loops":"x"}`} {
 		if _, err := Decode([]byte(in)); err == nil {
@@ -88,7 +100,7 @@ func TestDecodeRefusesWhatIsNoLine(t *testing.T) {
 }
 
 func TestReplyKeysAreTheReplies(t *testing.T) {
-	if got := ReplyKeys(); !slices.Equal(got, []string{"inputs", "continue", "answer", "control", "operator"}) {
+	if got := ReplyKeys(); !slices.Equal(got, []string{"inputs", "continue", "answer", "control", "operator", "title"}) {
 		t.Errorf("reply keys %q", got)
 	}
 }

@@ -36,13 +36,24 @@ func CleanTitle(s string) string {
 	return s
 }
 
+// HideTitle is s as a title with hide applied: its control characters
+// dropped first, so none can split a secret from being hidden, and the
+// secrets hidden before the cut, so it never leaves part of one. A nil
+// hide hides nothing. A person's title goes through it as the operator's
+// does.
+func HideTitle(s string, hide func(string) string) string {
+	s = oneLine(printable(s))
+	if hide != nil {
+		s = hide(s)
+	}
+	return CleanTitle(s)
+}
+
 // WriteTitle writes title.txt, replacing an earlier one, and returns the
 // title as written: with no control characters, its secrets hidden, on
-// one line and cut to TitleLimit characters. The control characters go
-// first, so none can split a secret from being hidden, and the secrets are
-// hidden before the cut, so it never leaves part of one.
+// one line and cut to TitleLimit characters, as HideTitle makes it.
 func (f *Folder) WriteTitle(title string) (string, error) {
-	title = CleanTitle(f.hidden(oneLine(printable(title))))
+	title = HideTitle(title, f.hide)
 	if title == "" {
 		return "", errors.New("a title needs text")
 	}

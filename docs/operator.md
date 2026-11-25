@@ -32,7 +32,7 @@ agent = { command = ["claude-agent-acp"], model = "sonnet" }
 
 | Event | What the operator does |
 | ----- | ---------------------- |
-| The run starts | Reads the file, the briefs and the run's inputs, sets the [run's title](#the-runs-title), and writes a "run started" note. |
+| The run starts | Reads the file, the briefs and the run's inputs, sets the [run's title](#the-runs-title) unless a person's stands, and writes a "run started" note. |
 | A step ends | Writes one short paragraph and the issues it saw, from the step's status, failure summaries and the end of its log, which its turn is given; it reads the log only when that is not enough. Steps that end together share one turn, up to ten. A step that passed on its first loop, with no retry and no error, gets a plain note looprail writes with no turn. No note when a step starts. |
 | A failure's question is posted | Investigates, then attaches its response to the question. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
@@ -44,12 +44,16 @@ The spec's [event table](spec/operator.md#what-it-does-on-each-event) is the sou
 
 ## The run's title
 
-On the run's start the operator gives the run a title of a few words, drawn from its inputs, that says what this run is doing, such as "Fix flaky trail test" or "Issue #123: named agents".
+A run's title is a few words that say what this run is doing, such as "Fix flaky trail test" or "Issue #123: named agents". The operator gives it one on the run's start, and a person can give it one at any time, which wins.
 
-- It sets the title with the tool `notes.title`, which writes `operator/title.txt` and records an `operator` event of kind `title`. Setting it again replaces it.
-- A title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
-- A [resumed](glossary.md#resume) run shows the title its folder holds until the operator sets a new one.
-- With no operator, or before it sets a title, or when it failed, every front shows the run as it does without one.
+- The operator sets the title, drawn from the run's inputs, with the tool `notes.title`, which writes `operator/title.txt` and records an `operator` event of kind `title`. Setting it again replaces it.
+- A person sets it on the page of `run --web` or `status --web`: a click on the title, or on the pencil beside the looprail's name while the run has none, opens a one-line field, where Enter saves it, Escape cancels, and a refusal shows beside the field. A front end sets it with the `--std` reply [`title`](../looprail/PROTOCOL.md), which the runner takes while the run goes. A run whose file has no `[operator]` takes one too.
+- A person's title is kept in the run folder's `title.txt`, beside `state.json`, and wins wherever a title is shown. While it stands, `notes.title` writes nothing and answers that a person set the title, with it, the "run started" turn sets none, and the digest says who set it.
+- An empty title clears a person's: the operator's last title shows again, and `notes.title` sets one again.
+- Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
+- A [resumed](glossary.md#resume) run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.
+- A run that ended has no runner, so `status --web` writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a `run` event with it to `events.jsonl`, so a front that attaches later shows it too.
+- With no title, every front shows the run as it does without one.
 
 ## A failure, from question to fix to retry
 
@@ -108,7 +112,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 
 | What | Terminal | Browser (`--web`) | `--std` and MCP |
 | ---- | -------- | ------------------ | --------------- |
-| The run's title | In the title line, before the file. | Above the looprail's name, in large text, with the name kept under it, and in the browser tab in place of the looprail's name. | Above the run's name in `looprail status`, and in `get_looprail_status`'s first line, as `Run <id> (<looprail>): <title> is running`. |
+| The run's title, a person's over the operator's | In the title line, before the file. | Above the looprail's name, in large text, with the name kept under it, and in the browser tab in place of the looprail's name. A click on it, or on the pencil beside the name, sets it. | Above the run's name in `looprail status`, and in `get_looprail_status`'s first line, as `Run <id> (<looprail>): <title> is running`. |
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
 | Its work while it investigates a failure | In the failure's box: queued, investigating with its latest lines, or no answer found. `x` stops it. | A chip on the failure's row of the failure bar: what it does now and its time, or queued, or starting. In the failure modal, its column: what it does now, its steps so far, live, its time, Watch it work and Stop investigating. | Nothing until the response. |
 | The response to a failure | Under the question, above the choices. | The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
@@ -120,7 +124,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status` and the status call. On `--std`, `failure.operator.verdict` is `stopped`. |
 
 - Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others.
-- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers the ask, the Self-reflect and Stop as `run --web` does. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
+- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as `run --web` does. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
 - A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn.
 - Once the run ended, the page hears no more events and never learns the id of an ask or a Self-reflect it posts, so its `✕ stop` aborts the page's own request, which ends the turn.
@@ -152,7 +156,7 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - A lane starts its sessions with its first turn, so a run with no failure never starts an investigation's session.
 - The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`.
 - An investigation and a person's question each get a new session. A notes session takes up to 8 turns, and is replaced sooner once its context passes half of the model's window, for a harness that reports the window.
-- The "run started" turn, which sets the title, goes first in the notes lane; other lanes may start before it ends.
+- The "run started" turn, which sets the title unless a person's stands, goes first in the notes lane; other lanes may start before it ends.
 - A turn that ends on a harness or permission error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
 - The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
 - Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
@@ -171,7 +175,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is cap
 | `repo.list`, `repo.read` | read | Files under a path; a file's lines by range. |
 | `repo.git_status`, `repo.git_log`, `repo.git_diff` | read | Only when the working folder is a git repo; absent otherwise, and the brief says so. Nothing that changes the repo. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
-| `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title). |
+| `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
 | `propose.fix_step` | propose | Writes `operator/proposals/<n>.toml` and adds the `fix` choice. |
