@@ -788,9 +788,13 @@ func stepNotes(execs []*runmodel.Step, st *State) string {
 	s := execs[len(execs)-1]
 	// A retry a person asked for says so, as the page's Line does, over
 	// the run the step is on.
+	// A looprail step that runs again shows its latest loop's steps only,
+	// and says which loop that is.
 	switch {
 	case s.Retry > 0:
 		parts = append(parts, fmt.Sprintf("retry %d", s.Retry))
+	case len(s.Rounds) > 1:
+		parts = append(parts, runmodel.LoopName(s.Rounds[len(s.Rounds)-1].N))
 	case s.Loops > 1:
 		parts = append(parts, fmt.Sprintf("run %d", s.Loops))
 	}

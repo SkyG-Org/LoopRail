@@ -7,7 +7,10 @@ import "time"
 type Step struct {
 	Event string `json:"event"`
 	Step  string `json:"step"`
-	Item  *int   `json:"item,omitempty"`
+	// LoopPath is set on a step of a looprail step's run: Step with the
+	// loop of each looprail step above it, as w@3[0]/ci for w[0]/ci.
+	LoopPath string `json:"loop_path,omitempty"`
+	Item     *int   `json:"item,omitempty"`
 	// Status is pending, running, passed, failed or skipped.
 	Status string `json:"status"`
 	Loops  int    `json:"loops"`
@@ -64,7 +67,7 @@ func init() {
 	accepted := true
 	register(entry{
 		order: 40, name: "step", direction: DirEvent,
-		when: "A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.",
+		when: "A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>, and carry loop_path, which tells the loops of a looprail step that runs more than once apart. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.",
 		example: Step{
 			Event: "step", Step: "check", Status: "passed", Loops: 1, Accepted: &accepted,
 			Item: &item, Started: &exampleSaved, Finished: &exampleLater, Model: "claude-agent-acp opus",
@@ -80,7 +83,7 @@ func init() {
 		// as PROTOCOL.md always has, so the descriptions of
 		// changes.files_edited and run_changes.files_edited are not shown.
 		full: Step{
-			Event: "step", Step: "check", Status: "failed", Loops: 2, Accepted: &accepted,
+			Event: "step", Step: "check", LoopPath: "l", Status: "failed", Loops: 2, Accepted: &accepted,
 			Error: "boom", Outcome: "limited", Item: &item, Started: &exampleSaved, Finished: &exampleLater,
 			Model: "m", Brief: "b", Input: "i", Output: "o", Tokens: &Tokens{In: 1, Out: 2, Context: 3}, Waiting: "w", Retry: 1,
 			Feedback: "Run the tests with -count=1.", Session: "a new coder session: the step's cwd differs from the live session's",
@@ -91,6 +94,7 @@ func init() {
 		fields: map[string]Doc{
 			"event":                    {Type: "string", What: "Always step."},
 			"step":                     {Type: "string", What: "The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step."},
+			"loop_path":                {Type: "string", What: "On a step of a looprail step's run: step with the loop of each looprail step above it after its name, from 1, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's third loop. The steps of two loops of a looprail step share their step and differ in loop_path. Absent on the run's own steps."},
 			"item":                     {Type: "integer", What: "The for_each item, from 0. Absent for a step that does not run per item."},
 			"status":                   {Type: "string", What: "The step's status: pending, running, passed, failed or skipped."},
 			"loops":                    {Type: "integer", What: "How many times the step has run, counting the one in flight."},

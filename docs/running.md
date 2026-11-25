@@ -49,6 +49,7 @@ The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web`
 - The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.
 - Commands' output goes to stderr, as with `--std`.
 - A step keeps its first attempt and its latest four.
+- A looprail step that runs more than once, as one a gate sends the run back to, shows one group per loop, `loop 1` on, each with how it ended, how many `for_each` items it ran, and when it started and ended. The latest is open and the ones before are folded, and each opens to its steps, their logs and outputs. Once the step runs again, the steps of its new loop wait until they start, and never show the loop before's state. A looprail step that ran once shows no groups.
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
 - The server answers four routes under the address, and any other is status 404:
@@ -62,12 +63,13 @@ The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web`
 
 - A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
 - Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
+- A record of a looprail step's run also has `loop_path`, its step with the loop of each looprail step above it, as the [step event](../looprail/PROTOCOL.md#events)'s `loop_path`. A record of a loop before the latest one has that loop path as its `step`, which names the step of that loop on the page.
 - `GET <address>content?of=search` gives a page of the run's log records, read from the run folder's `logs/`. It takes:
 
 | Parameter | Meaning |
 | --- | --- |
 | `q` | Text found in the record's `text`, whatever its case. |
-| `step` | The step, or anything inside it. |
+| `step` | The step, or anything inside it. A step with its loops, as `w@2[0]/probe`, picks that loop's records only, and a step of a looprail step's latest loop picks that loop's. |
 | `item`, `loop` | A number: the records whose `item` or `loop` is it. |
 | `source`, `kind` | One value or several split by commas. A leading `!` makes it every record but these, as `kind=!step,stderr`. |
 | `limit` | 1 to 1000, 100 by default. |
