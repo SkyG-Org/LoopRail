@@ -2,7 +2,7 @@ def "nu-complete looprail-dev auto-fix" [] { [list all go nix go-format tidy gen
 def "nu-complete looprail-dev lint" [] { [go nix all] }
 def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
-def "nu-complete looprail-dev demo" [] { [home parallel foreach] }
+def "nu-complete looprail-dev demo" [] { [home parallel foreach wave] }
 def "nu-complete looprail-dev issue area" [] { [engine spec cli web mcp agents install telemetry docs repo-quality] }
 def "nu-complete looprail-dev issue type" [] { [bug feature chore follow-up needs-scoping] }
 def "nu-complete looprail-dev issue priority" [] { [Urgent High Medium Low] }
@@ -270,4 +270,13 @@ export extern "looprail-dev project move" [
   number: int
   status: string@"nu-complete looprail-dev project status"
   comment: string
+]
+export extern "looprail-dev atlas" []
+export extern "looprail-dev atlas scan" [
+  languages?: string
+  --outputs: path
+]
+export extern "looprail-dev atlas report" [
+  state: path
+  --out: path
 ]
