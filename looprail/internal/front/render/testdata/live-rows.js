@@ -19,7 +19,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rows = path => $$(':scope > .rl-fes .rl-fe:not(.is-nested) > .rl-fe-rows > .rl-r', stop(path));
  const sum = path => { const p = $(':scope > .rl-fes .rl-fe-sum', stop(path)); return p ? p.textContent : ''; };
  const note = path => { const p = $(':scope > .rl-row .rl-live', stop(path)); return p && !p.hidden ? p.textContent : ''; };
- const tap = async e => { const n = updates; click(e); await until(() => updates > n || true, 'a repaint'); await new Promise(r => setTimeout(r, 40)); };
+ const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+ // tap clicks and waits until ok holds, which says what it waits for.
+ const tap = async (e, ok, what) => { click(e); await frame(); await until(ok, what); };
 
  await until(() => document.body.dataset.rail === 'on' && stop('check'), 'the Line view');
  check(stop('check').hasAttribute('data-foreach') && !stop('plan').hasAttribute('data-foreach'), 'the for_each stops are not marked');
@@ -48,14 +50,14 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // Pressing a row opens nothing; its In and out opens its stream, and its
  // inputs and outputs, in the modal.
- await tap($('.rl-r-main', rows('check')[0]));
+ await tap($('.rl-r-main', rows('check')[0]), () => !$('.rl-r-more', stop('check')) && !$('.lio-ov:not([hidden])'), 'nothing opened');
  check(!$('.rl-r-more', stop('check')) && !$('.lio-ov:not([hidden])'), 'pressing a row opened something');
- await tap($('.rl-iob', rows('check')[0]));
+ await tap($('.rl-iob', rows('check')[0]), () => $('.lio-ov:not([hidden]) .rl-io'), 'the row\'s modal');
  const io = $('.lio-ov:not([hidden]) .rl-io');
  check(io && !$('.rl-io', stop('check')) && io.textContent.includes('Ran with each') && io.textContent.includes('"dns"') && io.textContent.includes('ok'), 'the row\'s inputs and outputs are ' + (io && io.textContent));
  check($$('.lio-live .lv-l').map(e => e.textContent).join('|').includes('dns is fine'), 'the modal of the row has no stream');
  check($('.lio-name').textContent === 'check · dns', 'the modal of the row is named ' + $('.lio-name').textContent);
- await tap($('.lio-x'));
+ await tap($('.lio-x'), () => $('.lio-ov').hidden, 'the modal closed');
  check($('.lio-ov').hidden, 'the modal of the row did not close');
 
  // A reset that cut the loop short leaves the next loop none of its lines:
@@ -94,9 +96,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const runs = path => $$(':scope > .rl-row .rl-run', stop(path)).map(b => b.textContent + (b.classList.contains('is-on') ? '*' : ''));
  check(runs('check').join() === 'run 1 ✗,run 2 …*' && runs('plan').join() === 'run 1 ✓,run 2 ✓*', 'the switches are ' + runs('check') + ' and ' + runs('plan'));
  check(note('check') === '', 'the gate says its run twice: ' + JSON.stringify(note('check')));
- await tap($(':scope > .rl-row .rl-run', stop('check')));
+ await tap($(':scope > .rl-row .rl-run', stop('check')), () => $(':scope > .rl-fes .rl-fe-was', stop('check')), 'the earlier run');
  check($(':scope > .rl-fes .rl-fe-was', stop('check')) && sum('check') === '1 of 2 passed · 1 failed', 'the earlier run shows ' + sum('check'));
- await tap($$(':scope > .rl-row .rl-run', stop('check'))[1]);
+ await tap($$(':scope > .rl-row .rl-run', stop('check'))[1], () => !$(':scope > .rl-fes .rl-fe-was', stop('check')), 'the latest run');
  check(!$(':scope > .rl-fes .rl-fe-was', stop('check')), 'the switch did not go back to the latest run');
 
  // A done stop with nothing amiss folds its rows.
@@ -122,20 +124,20 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(loop && loop.textContent.startsWith('↺ 1 item looped back inside: eu'), 'the stop says ' + (loop && loop.textContent));
 
  // The item's own line, in place, to the third level, with the arc back.
- await tap($('.rl-r-lab', r[0]));
+ await tap($('.rl-r-lab', r[0]), () => $(':scope > .rl-fes .rl-nest', stop('region')), 'the item\'s line');
  const nest = $(':scope > .rl-fes .rl-nest', stop('region'));
  check(nest && $$(':scope > .rl-nl > .rl-ns', nest).length === 2, 'the item\'s line did not open');
  const zoneRows = $$('.rl-fe.is-nested .rl-r.is-rail', nest);
  check(zoneRows.length === 2 && $('.rl-r-name', zoneRows[1]).textContent === 'eu/b' && $('.rl-tarc', zoneRows[1]) && $('.rl-tarc-n', zoneRows[1]).textContent === '×1', 'the zone rows do not show the way back');
- await tap($('.rl-r-lab', zoneRows[1]));
+ await tap($('.rl-r-lab', zoneRows[1]), () => $$('.rl-nest .rl-nest .rl-ns', stop('region')).length === 2, 'the third level');
  const deep = $$('.rl-nest .rl-nest .rl-ns', stop('region'));
  check(deep.length === 2 && deep[0].classList.contains('st-running') && $('.rl-ns-note', deep[0]).textContent === 'run 2' && $('.rl-ns-note', deep[1]).textContent === 'sent back ×1', 'the third level says ' + deep.map(e => e.textContent).join('|'));
 
  // A stop on the track opens that step's detail in the modal.
- await tap($$('.rl-ms', rows('region')[0])[0]);
+ await tap($$('.rl-ms', rows('region')[0])[0], () => $('.lio-ov:not([hidden]) .lio-live .lv'), 'the track stop\'s modal');
  const det = $('.lio-ov:not([hidden]) .lio-live .lv');
  check(det && det.textContent.includes('passed') && !$(':scope > .rl-fes .rl-r-more .lv', stop('region')), 'the track stop did not open its detail');
- await tap($('.lio-x'));
+ await tap($('.lio-x'), () => $('.lio-ov').hidden, 'the modal closed');
 
  // Every run is the engine's number for it. A run cut short while it ran is
  // said, with its number, and the kept run after it is not run 1.
@@ -149,10 +151,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  const why2 = $('.rl-why', stop('check'));
  check(why2 && why2.textContent.startsWith('Run 2 sent the run back to plan: 1 item failed: tls'), 'the gate says ' + (why2 && why2.textContent));
  check(runs('check').join() === 'run 2 ✗,run 3 …*', 'the gate runs are ' + runs('check'));
- await tap($(':scope > .rl-row .rl-run', stop('check')));
+ await tap($(':scope > .rl-row .rl-run', stop('check')), () => $(':scope > .rl-fes .rl-fe-was', stop('check')), 'the earlier run');
  const was = $(':scope > .rl-fes .rl-fe-was', stop('check'));
  check(was && was.textContent.startsWith('Run 2, an earlier run'), 'the earlier run is said as ' + (was && was.textContent));
- await tap($$(':scope > .rl-row .rl-run', stop('check'))[1]);
+ await tap($$(':scope > .rl-row .rl-run', stop('check'))[1], () => !$(':scope > .rl-fes .rl-fe-was', stop('check')), 'the latest run');
  // A step sent back before it started, which the engine counted as run 1
  // as it waited for a slot, claims no earlier run: no switch, no note and
  // no run mark.
