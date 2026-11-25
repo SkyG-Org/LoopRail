@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -69,15 +70,19 @@ func stepLog(t *testing.T, r runResult, step string) map[string][]logs.Record {
 }
 
 // oneCall checks the step wrote one call record with the text want, from
-// source, and one result record, and returns the result's data.
+// source, and one result record in the call's block, and returns the
+// result's data.
 func oneCall(t *testing.T, recs map[string][]logs.Record, source, want string, data any) {
 	t.Helper()
 	calls, results := recs[logs.KindCall], recs[logs.KindResult]
 	if len(calls) != 1 || calls[0].Source != source || calls[0].Text != want {
-		t.Errorf("calls %+v, want one %q", calls, want)
+		t.Fatalf("calls %+v, want one %q", calls, want)
 	}
 	if len(results) != 1 || results[0].Source != source {
 		t.Fatalf("results %+v", results)
+	}
+	if b := calls[0].Block; b != strconv.FormatUint(calls[0].Seq, 10) || results[0].Block != b {
+		t.Errorf("call block %q, result block %q, want both the call's seq %d", b, results[0].Block, calls[0].Seq)
 	}
 	if err := json.Unmarshal(results[0].Data, data); err != nil {
 		t.Errorf("result data %s: %v", results[0].Data, err)

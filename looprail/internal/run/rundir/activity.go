@@ -60,7 +60,7 @@ func ReadActivity(dir string) (Activity, error) {
 			if _, ok := open[d.ID]; !ok {
 				order = append(order, d.ID)
 			}
-			open[d.ID] = Question{ID: d.ID, Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Failure: failureOf(d)}
+			open[d.ID] = Question{ID: d.ID, Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Failure: failureOf(dir, d)}
 		case logs.KindAnswer:
 			var d logs.AnswerData
 			if json.Unmarshal(r.Data, &d) == nil {
@@ -78,9 +78,13 @@ func ReadActivity(dir string) (Activity, error) {
 }
 
 // failureOf is the failure a question's data holds, nil for a question
-// about none.
-func failureOf(d logs.QuestionData) *engine.Failure {
+// about none. Its log folder, relative to the run folder dir in the data,
+// is a path again.
+func failureOf(dir string, d logs.QuestionData) *engine.Failure {
 	f := engine.Failure{Error: d.Failure, Output: d.Output, Log: d.Log, Summary: d.Summary, Reply: d.Reply, SessionError: d.SessionError}
+	if f.Log != "" && !filepath.IsAbs(f.Log) {
+		f.Log = filepath.Join(dir, filepath.FromSlash(f.Log))
+	}
 	if len(d.Operator) > 0 {
 		var op engine.OperatorResponse
 		if json.Unmarshal(d.Operator, &op) == nil {

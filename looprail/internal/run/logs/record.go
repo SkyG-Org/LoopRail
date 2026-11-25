@@ -178,7 +178,8 @@ type QuestionData struct {
 	Failure string   `json:"failure,omitempty"`
 	// Output is the end of the failed command's output.
 	Output string `json:"output,omitempty"`
-	// Log is the failed step run's log folder.
+	// Log is the failed step run's log folder, relative to the run folder,
+	// as logs/0001/ci~1.
 	Log string `json:"log,omitempty"`
 	// Summary is what the agent's live session said failed.
 	Summary string `json:"summary,omitempty"`

@@ -96,10 +96,11 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `task` | An agent's background task update. |
 | `stderr` | A line of the harness's own output or, from `looprail`, of the [runner](#the-runner)'s stderr. |
 
-- A shell step writes a `call` record before each command and a `result` record after it. The output of a call is kept in `logs/` only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records there, and its output stays in the step's `output.log`.
+- A shell step writes a `call` record before each command and a `result` record after it, and an api or mcp step one of each for its call. A call's `block` is its own `seq`, and its `result` has the same `block`. The output of a call is kept in `logs/` only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records there, and its output stays in the step's `output.log`.
 - On a shell, shell-gate or api step with `retries`, every [attempt](glossary.md#attempt) writes its own records, in order, and their `data.attempt` is the attempt's number, from 1. A step with no retries writes no `attempt`. An attempt that ran past its `timeout` has the result `timed out after <timeout>`, which also says when SIGKILL was needed.
 - A secret is hidden in every record, as in every other output: the value of a variable a step or session is given shows as `[env.<NAME>]`.
-- A failed step's error ends with the path of the step run's log folder, such as `logs/0001/code~0` in the run folder.
+- A `question` record's `text` is the question as it was asked. For a failed step it is `Step <step> failed: <error>. Continue, or stop?`, where the error of a failed command ends with the end of its output. Its `data` holds the question's `id` and `choices`, `revised`, and for a failure the `failure` (the error without the output), `output` (the end of the output), `log`, `summary`, `reply`, `session_error` and `operator`.
+- A failed step's error, in its `step` record, in `state.json`, in the checkpoint and in the question, names no log folder. The failure gives it as a field of its own: a question record's `data.log` holds the step run's log folder relative to the run folder, such as `logs/0001/code~1`, so a moved or copied run folder still finds it.
 
 ## The runner
 
@@ -195,7 +196,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 | ---- | ---- |
 | `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, under the run's [title](operator.md#the-runs-title) once its operator set one. |
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
-| `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. It prints the log records too. |
+| `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
 
 Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of [`run`](running.md#leaving-a-run). The commands that still read `state.json` are those that find or list runs, and `status` and `answer` for what the record alone holds: `runs`, `runs resume`, `status --json` and its plain print, `answer`, `statusline`, `hook post-tool-use` and `looprail mcp`'s list. A front end reads `state.json` only to replay a run folder with no `events.jsonl`.
@@ -211,7 +212,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - In the terminal UI, a Setup pane shows the looprail's agents, with the harness and model of each llm row, and its limits, with each cap and the units that use and wait for it. It never shows a key's value or a command's arguments. While the run takes controls, `p` pauses it, or resumes it once it is paused, and `K` kills it after a confirm that says the run keeps its checkpoint: `y` kills, any other key cancels. A refusal, such as a pause of a paused run, shows on the controls line. An ended run, one no runner holds and one replayed from its record offer no controls, and the keys do nothing.
 - `looprail run` at a terminal shows the same terminal UI on the run it starts, which closes once the run is over, as [In a terminal](running.md#in-a-terminal) says.
 - `--watch` attaches to the run as `run --std` does: it follows the run's `events.jsonl`, never `state.json`, and shows each change as its event comes. A run folder with no `events.jsonl` is followed from its record, as [the runner](#the-runner) says.
-- At a terminal `--watch` redraws the steps on each change, and shows the run's last 10 log records under them, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change.
+- At a terminal `--watch` redraws the steps on each change, and shows the run's last 10 log records under them, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, and no log records.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` exits the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
 - `--watch`, `status` and `runs` show a paused run as `pausing` or `paused`.

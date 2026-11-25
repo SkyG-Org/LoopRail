@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -99,8 +100,17 @@ run = ["echo one > f", "echo two >> f", "cat f", "echo to-stderr >&2"]
 		t.Errorf("output %q", r.output)
 	}
 	var got []string
+	var block string
 	for _, rec := range shellRecords(t, r.runDir, "a~1") {
 		got = append(got, rec.Kind+" "+rec.Text+" "+string(rec.Data))
+		if rec.Kind == logs.KindCall {
+			block = rec.Block
+			if block != strconv.FormatUint(rec.Seq, 10) {
+				t.Errorf("call %+v, want its seq as its block", rec)
+			}
+		} else if rec.Block != block {
+			t.Errorf("result %+v, want the block %q of its call", rec, block)
+		}
 	}
 	want := []string{
 		`call echo one > f {"index":0}`, `result exit 0 {"index":0,"exit":0}`,
@@ -132,8 +142,7 @@ run = ["true", "exit 3", "touch ran"]
 	if _, err := os.Stat(filepath.Join(work, "ran")); err == nil {
 		t.Error("the third command ran")
 	}
-	log := filepath.Join(r.runDir, "logs", "0001", "a~1")
-	if got := r.st.get("a").Error; got != "run[1] (exit 3) exited 3\nlog: "+log {
+	if got := r.st.get("a").Error; got != "run[1] (exit 3) exited 3" {
 		t.Errorf("error %q", got)
 	}
 	noShellFiles(t, r.runDir)
@@ -151,16 +160,16 @@ run = ["seq 1 200; echo boom >&2; exit 1"]
 	}
 	got := r.st.get("a").Error
 	lines := strings.Split(got, "\n")
-	if len(lines) != 82 || lines[0] != "run[0] (seq 1 200; echo boom >&2; exit 1) exited 1" || lines[1] != "122" || lines[80] != "boom" {
+	if len(lines) != 81 || lines[0] != "run[0] (seq 1 200; echo boom >&2; exit 1) exited 1" || lines[1] != "122" || lines[80] != "boom" {
 		t.Errorf("error %q", got)
 	}
-	if want := "log: " + filepath.Join(r.runDir, "logs", "0001", "a~1"); lines[81] != want {
-		t.Errorf("last line %q, want %q", lines[81], want)
+	if strings.Contains(got, r.runDir) {
+		t.Errorf("the error names the log folder: %q", got)
 	}
 
 	r = runLooprail(t, "[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"head -c 20000 /dev/zero | tr '\\\\0' x; echo; echo end; exit 1\"]\n", nil)
 	got = r.st.get("a").Error
-	if len(got) > 8<<10+200 || !strings.Contains(got, "\nend\nlog: ") || strings.Contains(got, "\nxxx") {
+	if len(got) > 8<<10+200 || !strings.HasSuffix(got, "\nend") || strings.Contains(got, "\nxxx") {
 		t.Errorf("a long line cut short at the start stays in: %d bytes, %q", len(got), got[:min(len(got), 200)])
 	}
 }
@@ -244,7 +253,7 @@ run = ["echo fine", "seq 1 5000; exit 2"]
 	if res := recs[3]; res.Text != "exit 2" || string(res.Data) != `{"index":1,"exit":2}` {
 		t.Errorf("result %+v", res)
 	}
-	if got := r.st.get("a").Error; !strings.HasSuffix(got, "\n5000\nlog: "+filepath.Join(r.runDir, "logs", "0001", "a~1")) {
+	if got := r.st.get("a").Error; !strings.HasSuffix(got, "\n5000") {
 		t.Errorf("error %q", got[max(0, len(got)-200):])
 	}
 	noShellFiles(t, r.runDir)
@@ -294,7 +303,8 @@ run = ["echo accepted; exit 1", "echo rejected; exit 3"]
 }
 
 func TestShellLogOfAFailedForEachItemIsTheItemsFolder(t *testing.T) {
-	r := runLooprail(t, `
+	att := &asked{}
+	r := runLooprailAsking(t, `
 [[step.list]]
 kind = "shell"
 description = "Lists."
@@ -309,13 +319,16 @@ description = "Runs each."
 needs = ["list"]
 for_each = "{{ steps.list.outputs.items }}"
 run = ["echo item {{ each.name }}; test {{ each.name }} = a"]
-`, nil)
+`, nil, att)
 	if r.code != 1 {
 		t.Fatalf("exit %d: %+v", r.code, r.st.get("each"))
 	}
 	dir := filepath.Join(r.runDir, "logs", "0001", "each~1~1")
-	if got := r.st.get("each").Error; !strings.HasSuffix(got, "log: "+dir) {
-		t.Errorf("error %q", got)
+	if len(att.qs) != 1 || att.qs[0].Failure == nil || att.qs[0].Failure.Log != dir {
+		t.Errorf("questions %+v, want the log %s", att.qs, dir)
+	}
+	if got := r.st.get("each").Error; strings.Contains(got, dir) {
+		t.Errorf("the error names the log folder: %q", got)
 	}
 	var out []string
 	for _, rec := range shellRecords(t, r.runDir, "each~1~1") {
@@ -620,7 +633,7 @@ run = ["echo fine", "seq 1 5000; exit 2"]
 	if out.String() != seq.String()+seq.String() {
 		t.Errorf("the output records hold %d bytes, want %d", out.Len(), 2*seq.Len())
 	}
-	if got := r.st.get("a").Error; !strings.Contains(got, "\n5000\nlog: ") {
+	if got := r.st.get("a").Error; !strings.HasSuffix(got, "\n5000") {
 		t.Errorf("error %q", got[max(0, len(got)-200):])
 	}
 }
