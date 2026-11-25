@@ -17,6 +17,7 @@ interface Window {
   looprailFailure: any;
   looprailGraph: any;
   looprailHash: any;
+  looprailIcons: Record<string, string>;
   looprailIO: any;
   looprailItems: any;
   looprailLine: any;
