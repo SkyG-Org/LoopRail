@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -331,13 +331,7 @@ setInterval(function () {
 // testdata/site.js checks. The checks wait for the hero's tour, a whole loop
 // of the mock and a ride to each chip, so they get a longer budget.
 func TestSiteInTheBrowser(t *testing.T) {
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browser := browsertest.Chromium(t)
 	script, err := os.ReadFile("testdata/site.js")
 	if err != nil {
 		t.Fatal(err)
