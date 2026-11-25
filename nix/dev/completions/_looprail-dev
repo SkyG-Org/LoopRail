@@ -93,6 +93,10 @@ _looprail_dev_use() {
       'build:build one static release binary'
       'publish:publish the GitHub release with the binaries'
     ) ;;
+    atlas) subcommands=(
+      'scan:list the languages of the tracked files for code-atlas'
+      'report:write the code atlas page from the state of a code-atlas run'
+    ) ;;
   esac
   _arguments -C '1: :->subcommand' '*:: :->args' && return
   case $state in
@@ -185,6 +189,10 @@ _looprail_dev_use() {
           _arguments '1:os:(linux darwin)' '2:arch:(amd64 arm64)' '3:version:' ;;
         'release publish')
           _arguments '1:version:' '2:notes:' ;;
+        'atlas scan')
+          _arguments '--outputs=[a file to append the language count to]:outputs:_files' '1:languages:' ;;
+        'atlas report')
+          _arguments '--out=[where to write the page]:out:_files' '1:state:_files' ;;
       esac ;;
   esac
 }
@@ -215,6 +223,7 @@ _looprail_dev() {
     'parallel:tasks worked on at once and merged into one branch'
     'scope:a task scoped into waves of parallel tasks'
     'release:releasing looprail from main'
+    'atlas:the code atlas code-atlas builds'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
   case $state in
@@ -246,7 +255,7 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel foreach)' ;;
-        hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release)
+        hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release | atlas)
           _looprail_dev_use $words[1] ;;
       esac ;;
   esac
