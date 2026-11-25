@@ -8,7 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -269,5 +271,213 @@ run = ["cp $LOOPRAIL_STATE seen.json", "test -f may-pass"]
 	}
 	if code, st := run(Continue); code != 0 || st["passes"] != int64(1) {
 		t.Fatalf("last continue: exit %d, state %v", code, st)
+	}
+}
+
+var _ StateObserver = (*stateFront)(nil)
+
+// stateFront is a childFront that hears each run's state.
+type stateFront struct {
+	childFront
+	states []runStateCall
+}
+
+type runStateCall struct {
+	prefix, loopPath string
+	state            map[string]any
+	by               *engine.StateChange
+}
+
+func (f *stateFront) RunState(prefix, loopPath string, state map[string]any, by *engine.StateChange) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.states = append(f.states, runStateCall{prefix: prefix, loopPath: loopPath, state: state, by: by})
+}
+
+// of are the states heard for the run at loopPath, in order.
+func (f *stateFront) of(loopPath string) []runStateCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []runStateCall
+	for _, c := range f.states {
+		if c.loopPath == loopPath {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func newStateFront() *stateFront {
+	return &stateFront{childFront: childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}}
+}
+
+func TestAFrontHearsEachRunsState(t *testing.T) {
+	dir := writeLooprails(t, map[string]string{"inner.toml": `[metadata]
+spec_version = "0.5.0"
+name = "inner"
+
+[state.count]
+type = "int"
+description = "How many times bump ran."
+
+[[step.bump]]
+kind = "shell"
+description = "Counts."
+run = ["echo count=1 >> $LOOPRAIL_STATE_UPDATES"]
+`, "mid.toml": `[metadata]
+spec_version = "0.5.0"
+name = "mid"
+
+[state.tries]
+type = "int"
+description = "Never changed."
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs the checks."
+looprail = "inner.toml"
+
+[[step.again]]
+kind = "shell-gate"
+description = "Sends the run back to the checks once."
+needs = ["checks"]
+run = ["test -f sent-back || { touch sent-back; exit 1; }"]
+accept_exit = [0]
+on_fail = "checks"
+max_loops = 3
+`, "top.toml": `[metadata]
+spec_version = "0.5.0"
+name = "top"
+
+[state.rounds]
+type = "int"
+description = "How many rounds ran."
+
+[[step.list]]
+kind = "shell"
+description = "Lists the tickets."
+run = ["echo rounds=1 >> $LOOPRAIL_STATE_UPDATES; printf '{\"items\":[{\"n\":7}]}' > \"$LOOPRAIL_OUTPUTS\""]
+[step.list.outputs]
+items = { type = "list", description = "The tickets.", items = { n = { type = "int" } } }
+
+[[step.ticket]]
+kind = "looprail"
+description = "Runs mid on each ticket."
+looprail = "mid.toml"
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+`})
+	inDir(t, dir)
+	f := loadIn(t, dir, "top.toml")
+	front := newStateFront()
+	runDir := filepath.Join(dir, "run")
+	code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: runDir, Mode: Fresh, Front: front, Output: io.Discard})
+	if err != nil || code != 0 {
+		t.Fatalf("exit %d, %v", code, err)
+	}
+
+	check := func(loopPath, prefix string, want []map[string]any, by *engine.StateChange) {
+		t.Helper()
+		got := front.of(loopPath)
+		if len(got) != len(want) {
+			t.Fatalf("run %q: heard %d states %+v, want %d", loopPath, len(got), got, len(want))
+		}
+		for i, c := range got {
+			if c.prefix != prefix || !reflect.DeepEqual(c.state, want[i]) {
+				t.Errorf("run %q state %d: prefix %q, %v; want %q, %v", loopPath, i, c.prefix, c.state, prefix, want[i])
+			}
+		}
+		if got[0].by != nil {
+			t.Errorf("run %q: its first state came with %+v, want nil", loopPath, got[0].by)
+		}
+		if by == nil {
+			return
+		}
+		last := got[len(got)-1].by
+		if last == nil {
+			t.Fatalf("run %q: its change came with none", loopPath)
+		}
+		c := *last
+		if c.At.IsZero() {
+			t.Errorf("run %q: the change has no time", loopPath)
+		}
+		c.At = time.Time{}
+		if !reflect.DeepEqual(c, *by) {
+			t.Errorf("run %q: changed by %+v, want %+v", loopPath, c, *by)
+		}
+	}
+	check("", "", []map[string]any{{"rounds": int64(0)}, {"rounds": int64(1)}},
+		&engine.StateChange{Step: "list", Loop: 1, Op: spec.StateSet, Name: "rounds"})
+	check("ticket@1[0]/", "ticket[0]/", []map[string]any{{"tries": int64(0)}}, nil)
+	for _, loop := range []string{"1", "2"} {
+		check("ticket@1[0]/checks@"+loop+"/", "ticket[0]/checks/", []map[string]any{{"count": int64(0)}, {"count": int64(1)}},
+			&engine.StateChange{Step: "ticket[0]/checks/bump", Loop: 1, Op: spec.StateSet, Name: "count"})
+	}
+
+	// A child's step names its start state relative to the parent's run
+	// folder.
+	named := map[string]bool{}
+	front.mu.Lock()
+	for _, ev := range front.events {
+		if ev.Step == "ticket[0]/checks/bump" && ev.StartState != "" {
+			named[ev.StartState] = true
+		}
+	}
+	front.mu.Unlock()
+	for _, loop := range []string{"1", "2"} {
+		rel := "steps/ticket/1/items/0/run/steps/checks/" + loop + "/run/steps/bump/1/" + engine.StartStateFile
+		if !named[rel] {
+			t.Errorf("no event of ticket[0]/checks/bump names %s; they name %v", rel, named)
+		}
+		if b, err := os.ReadFile(filepath.Join(runDir, filepath.FromSlash(rel))); err != nil || strings.TrimSpace(string(b)) != `{"count":0}` {
+			t.Errorf("%s holds %s, %v; want the start state", rel, b, err)
+		}
+	}
+}
+
+func TestAContinuedRunsFirstStateIsTheKeptOne(t *testing.T) {
+	dir := writeLooprails(t, map[string]string{"count.toml": `[metadata]
+spec_version = "0.5.0"
+name = "count"
+
+[state.passes]
+type = "int"
+description = "How many times a ran."
+
+[[step.a]]
+kind = "shell"
+description = "Counts."
+run = ["echo passes=1 >> $LOOPRAIL_STATE_UPDATES"]
+
+[[step.b]]
+kind = "shell"
+description = "Fails until it may pass."
+needs = ["a"]
+run = ["test -f may-pass"]
+`})
+	inDir(t, dir)
+	f := loadIn(t, dir, "count.toml")
+	run := func(mode Mode) (int, *stateFront) {
+		t.Helper()
+		front := newStateFront()
+		code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: filepath.Join(dir, "run"), Mode: mode, Front: front, Output: io.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code, front
+	}
+	if code, _ := run(Fresh); code == 0 {
+		t.Fatal("the first run passed; b fails")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "may-pass"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, front := run(Continue)
+	if code != 0 {
+		t.Fatalf("continue: exit %d", code)
+	}
+	got := front.of("")
+	if len(got) != 1 || got[0].by != nil || !reflect.DeepEqual(got[0].state, map[string]any{"passes": int64(1)}) {
+		t.Errorf("the continued run heard %+v, want only the kept passes 1", got)
 	}
 }
