@@ -1,17 +1,16 @@
 package supervisor
 
 import (
-	"os/exec"
 	"syscall"
 	"unsafe"
 )
 
-// childAttr puts the child in its own process group, so a signal to the
+// childAttr puts the runner in its own process group, so a signal to the
 // group reaches whatever it started there, and has the kernel send it
-// SIGTERM when this process dies, which the child handles like an
-// interrupt.
-func childAttr(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
+// SIGTERM when this process dies, which the runner takes as its server
+// gone.
+func childAttr() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
 }
 
 // waitExited blocks until the process pid has exited, and leaves it

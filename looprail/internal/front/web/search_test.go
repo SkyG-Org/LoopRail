@@ -1,13 +1,11 @@
 package web
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"maps"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -29,14 +27,12 @@ func recordText(i int) string {
 	return fmt.Sprintf("line %d", i)
 }
 
-// loggedRun is a Web whose run folder holds n records, each of which the
-// log handed to Record as it wrote it, as the run does.
+// loggedRun is a Web attached to a run folder that holds n records, which
+// it read from the folder's logs.
 func loggedRun(t *testing.T, n int) *Web {
 	t.Helper()
 	dir := t.TempDir()
-	w := New("127.0.0.1:1", "test", nil)
-	w.Located(dir)
-	l, err := logs.Open(dir, w.Record)
+	l, err := logs.Open(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +47,9 @@ func loggedRun(t *testing.T, n int) *Web {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return w
+	a := attachTo(t, dir)
+	a.w.Sync()
+	return a.w
 }
 
 // get is the answer to GET path, under the token, on w.
@@ -65,7 +63,7 @@ func get(w *Web, path, host string) *httptest.ResponseRecorder {
 
 func search(t *testing.T, w *Web, query url.Values) searchPage {
 	t.Helper()
-	rec := get(w, "search?"+query.Encode(), "127.0.0.1:1")
+	rec := get(w, "content?of=search&"+query.Encode(), "127.0.0.1:1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("search %v: %d %s", query, rec.Code, rec.Body)
 	}
@@ -158,86 +156,91 @@ func TestSearchRefusesABadParameter(t *testing.T) {
 		"limit=0", "limit=x", "limit=100000", "before=nonsense!", "after=nonsense!", "around=nonsense!",
 		"item=x", "loop=1.5", "count=yes", "before=" + newest + "&after=" + oldest, "around=" + newest + "&before=" + oldest,
 	} {
-		if rec := get(w, "search?"+q, "127.0.0.1:1"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"error"`) {
+		if rec := get(w, "content?of=search&"+q, "127.0.0.1:1"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"error"`) {
 			t.Errorf("%s: %d %s", q, rec.Code, rec.Body)
-		}
-	}
-	for _, q := range []string{"item=x", "loop=y"} {
-		if rec := get(w, "search/events?"+q, "127.0.0.1:1"); rec.Code != http.StatusBadRequest {
-			t.Errorf("search/events?%s: %d %s", q, rec.Code, rec.Body)
 		}
 	}
 }
 
-func TestSearchBeforeTheRunFolderIsKnownIsEmpty(t *testing.T) {
+func TestSearchBeforeThePageAttachedIsEmpty(t *testing.T) {
 	w := New("127.0.0.1:1", "test", nil)
-	rec := get(w, "search", "127.0.0.1:1")
+	rec := get(w, "content?of=search", "127.0.0.1:1")
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"records":[],"before":"","after":""}` {
 		t.Fatalf("search: %d %s", rec.Code, rec.Body)
 	}
 }
 
-func TestSearchRefusesAWrongTokenAndAForeignHost(t *testing.T) {
+func TestContentRefusesAWrongTokenAndAForeignHost(t *testing.T) {
 	w := loggedRun(t, 3)
-	for _, path := range []string{"search", "search/events"} {
-		if rec := get(w, path, "evil.example:1"); rec.Code != http.StatusMisdirectedRequest {
-			t.Errorf("%s from a foreign host: %d", path, rec.Code)
+	path := "content?of=search"
+	if rec := get(w, path, "evil.example:1"); rec.Code != http.StatusMisdirectedRequest {
+		t.Errorf("%s from a foreign host: %d", path, rec.Code)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/0123456789abcdef/"+path, nil)
+	req.Host = "127.0.0.1:1"
+	w.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("%s with a wrong token: %d", path, rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/test/"+path, nil)
+	req.Host = "127.0.0.1:1"
+	rec = httptest.NewRecorder()
+	w.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST %s: %d", path, rec.Code)
+	}
+	if rec := get(w, "content?of=nothing", "127.0.0.1:1"); rec.Code != http.StatusBadRequest {
+		t.Errorf("content of nothing: %d", rec.Code)
+	}
+}
+
+// The server answers the page, its events, reply and content, and no
+// other route: those of an older page give 404.
+func TestTheServerAnswersOnlyItsFourRoutes(t *testing.T) {
+	w := loggedRun(t, 1)
+	for _, gone := range []string{"answer", "control", "search", "search/events", "ask", "reflect", "note", "stop", "turn"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(method, "/test/"+gone, strings.NewReader("{}"))
+			req.Host = "127.0.0.1:1"
+			req.Header.Set("Content-Type", "application/json")
+			w.Handler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("%s %s: %d, want 404", method, gone, rec.Code)
+			}
 		}
+	}
+	for path, method := range map[string]string{"reply": http.MethodGet, "content": http.MethodPost, "events": http.MethodPost, "": http.MethodPost} {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/0123456789abcdef/"+path, nil)
+		req := httptest.NewRequest(method, "/test/"+path, nil)
 		req.Host = "127.0.0.1:1"
-		w.Handler().ServeHTTP(rec, req)
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("%s with a wrong token: %d", path, rec.Code)
-		}
-		req = httptest.NewRequest(http.MethodPost, "/test/"+path, nil)
-		req.Host = "127.0.0.1:1"
-		rec = httptest.NewRecorder()
 		w.Handler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusMethodNotAllowed {
-			t.Errorf("POST %s: %d", path, rec.Code)
+			t.Errorf("%s %q: %d, want 405", method, path, rec.Code)
 		}
 	}
 }
 
-func TestAFollowedSearchGetsTheNewRecordsItMatches(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := New(ln.Addr().String(), "test", nil)
-	srv := httptest.NewUnstartedServer(w.Handler())
-	srv.Listener.Close()
-	srv.Listener = ln
-	srv.Start()
-	defer srv.Close()
-	resp, err := http.Get(srv.URL + "/test/search/events?" + url.Values{"step": {"code"}, "q": {"fail"}}.Encode())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
-		t.Fatalf("follow: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
-	}
-	w.Record(logs.Record{V: 1, Seq: 1, Source: logs.SourceShell, Kind: logs.KindCall, Step: "plan", Text: "it failed"})
-	w.Record(logs.Record{V: 1, Seq: 2, Source: logs.SourceShell, Kind: logs.KindCall, Step: "code", Text: "all good"})
-	w.Record(logs.Record{V: 1, Seq: 3, Source: logs.SourceShell, Kind: logs.KindResult, Step: "code", Text: "FAILED: exit 1"})
-	sc := bufio.NewScanner(resp.Body)
-	for sc.Scan() {
-		data, ok := strings.CutPrefix(sc.Text(), "data: ")
-		if !ok {
-			continue
+// Every record the logs gain reaches the pages, which follow a search by
+// the records they hear.
+func TestEveryNewRecordReachesThePages(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	page := a.page()
+	w := a.w
+	w.mu.Lock()
+	w.hearRecord(logs.Record{V: 1, Seq: 1, Source: logs.SourceShell, Kind: logs.KindCall, Step: "plan", Text: "it failed"})
+	w.hearRecord(logs.Record{V: 1, Seq: 2, Source: logs.SourceShell, Kind: logs.KindResult, Step: "code", Text: "FAILED: exit 1"})
+	w.mu.Unlock()
+	var seqs []uint64
+	for _, m := range heard(t, page) {
+		if m.Type == "record" && m.Record != nil && m.Record.ID != "" {
+			seqs = append(seqs, m.Record.Seq)
 		}
-		var m message
-		if err := json.Unmarshal([]byte(data), &m); err != nil {
-			t.Fatal(err)
-		}
-		if m.Type != "record" || m.Record == nil || m.Record.Seq != 3 || m.Record.ID == "" {
-			t.Fatalf("the first event the search got: %s", data)
-		}
-		return
 	}
-	t.Fatalf("the stream ended: %v", sc.Err())
+	if !slices.Equal(seqs, []uint64{1, 2}) {
+		t.Errorf("the page heard the records %v", seqs)
+	}
 }
 
 func TestSearchPagesBothWaysAroundARecordAndCounts(t *testing.T) {
@@ -275,31 +278,12 @@ func TestSearchPagesBothWaysAroundARecordAndCounts(t *testing.T) {
 }
 
 // TestARecordHasOneIDOnEveryRoute writes a run with two loops of a looprail
-// step and a for_each item, and hands each record to one Web as the run
-// does, through the looprail step's prefix, and to another as status --web
-// does, from a Follower.
+// step and a for_each item, and checks that the page's events, its
+// snapshot, a search and a Follower of the folder name each record alike.
 func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 	dir := t.TempDir()
-	w := New("127.0.0.1:1", "test", nil)
-	w.Located(dir)
-	events := &client{ch: make(chan []byte, 100)}
-	w.clients[events] = true
-	prefixed := func(prefix string) func(logs.Record) {
-		return func(r logs.Record) {
-			if r.Step == "" {
-				r.Step = strings.TrimSuffix(prefix, "/")
-			} else {
-				r.Step = prefix + r.Step
-			}
-			w.Record(r)
-		}
-	}
-	write := func(sub, prefix, step string, item *int) {
-		observe := w.Record
-		if prefix != "" {
-			observe = prefixed(prefix)
-		}
-		l, err := logs.Open(filepath.Join(dir, filepath.FromSlash(sub)), observe)
+	write := func(sub, step string, item *int) {
+		l, err := logs.Open(filepath.Join(dir, filepath.FromSlash(sub)), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -310,21 +294,27 @@ func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 		}
 	}
 	three := 3
-	write("", "", "code", nil)
-	write("steps/sub/0/run", "sub/", "inner", nil)
-	write("steps/sub/1/run", "sub/", "inner", nil)
-	write("steps/each/0/items/2/run", "each[2]/", "probe", &three)
+	write("", "code", nil)
+	write("steps/sub/0/run", "inner", nil)
+	write("steps/sub/1/run", "inner", nil)
+	write("steps/each/0/items/2/run", "probe", &three)
 
+	a := attachTo(t, dir)
+	w := a.w
+	events := a.page()
+	w.Sync()
 	routes := map[string]map[string]string{"snapshot": {}, "event": {}, "search": {}, "follower": {}}
-	for _, r := range w.snapshot().Records {
+	w.mu.Lock()
+	snap := w.snapshot()
+	w.mu.Unlock()
+	for _, r := range snap.Records {
 		routes["snapshot"][r.Text] = r.ID
 	}
-	for len(events.ch) > 0 {
-		var m message
-		if err := json.Unmarshal(<-events.ch, &m); err != nil {
-			t.Fatal(err)
+	// The snapshot holds the last ten; these are fewer.
+	for _, m := range heard(t, events) {
+		if m.Type == "record" {
+			routes["event"][m.Record.Text] = m.Record.ID
 		}
-		routes["event"][m.Record.Text] = m.Record.ID
 	}
 	page := search(t, w, url.Values{"limit": {"1000"}})
 	for _, r := range page.Records {
@@ -334,12 +324,8 @@ func TestARecordHasOneIDOnEveryRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fw := New("127.0.0.1:1", "test", nil)
 	for _, r := range recs {
-		fw.Record(r)
-	}
-	for _, r := range fw.snapshot().Records {
-		routes["follower"][r.Text] = r.ID
+		routes["follower"][r.Text] = logs.ID(r)
 	}
 	if len(page.Records) != 8 {
 		t.Fatalf("search found %v", texts(page.Records))

@@ -3,12 +3,16 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
 )
@@ -22,13 +26,56 @@ const asCLIEnv = "LR_TEST_AS_CLI"
 // it would catch an exit that waits.
 const waitExitEnv = "LR_TEST_TELEMETRY_WAIT_EXIT"
 
-// TestMain keeps the runs of tests that do not pick their own folder out of
+// deafRunnerEnv makes the test binary a runner that holds run.lock in the
+// folder it names and takes no reply and no SIGINT or SIGTERM, so only a
+// SIGKILL ends it.
+const deafRunnerEnv = "LR_TEST_DEAF_RUNNER"
+
+func deafRunner(dir string) {
+	signal.Ignore(os.Interrupt, syscall.SIGTERM)
+	if _, err := rundir.ClaimRun(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	fmt.Println("ready")
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+// inProcessRunEnv makes the test binary run the looprail at its first
+// argument in the run folder of its second in its own process, with no
+// runner, as an older looprail's terminal UI ran it: it writes no
+// events.jsonl. Stdin is a pipe that never ends, and SIGINT stops the run.
+const inProcessRunEnv = "LR_TEST_IN_PROCESS_RUN"
+
+func inProcessRun(path, dir string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	never, keep, err := os.Pipe()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	defer keep.Close()
+	code, _ := runner.Run(ctx, runner.Options{Path: path, Dir: dir, Inputs: "{}"}, never, std.New(never, io.Discard), os.Stderr, os.Stderr, nil)
+	return code
+}
+
+// TestMain is the runner when a run --std starts the test binary as it, as
+// it starts looprail. It keeps the runs of tests that do not pick their own folder out of
 // the source tree. A test binary that an MCP test starts again inherits the
 // folder its parent made, so only the process that made it removes it.
 // Telemetry stays off unless a test turns it on with telemetrytest, and so
 // does it in a test binary that test starts again.
 func TestMain(m *testing.M) {
-	if os.Getenv(asCLIEnv) != "" {
+	if os.Getenv(inProcessRunEnv) != "" {
+		os.Exit(inProcessRun(os.Args[1], os.Args[2]))
+	}
+	if dir := os.Getenv(deafRunnerEnv); dir != "" {
+		deafRunner(dir)
+	}
+	if os.Getenv(asCLIEnv) != "" || len(os.Args) > 1 && os.Args[1] == runner.Command {
 		telemetrytest.ApplyEnv()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		code := Run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)

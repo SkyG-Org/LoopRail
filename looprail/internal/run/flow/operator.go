@@ -2,10 +2,7 @@ package flow
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
-	"sync"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -116,66 +113,4 @@ func (c childOperator) Live(step string, item *int, kind engine.LiveKind, text s
 	if l, ok := c.op.(engine.LiveObserver); ok {
 		l.Live(c.prefix+step, item, kind, text)
 	}
-}
-
-// Answers is a mailbox for answers to a run's open questions that come from
-// outside its front end, such as from looprail answer. A question is open in
-// it, by the id its record gave it, from being asked until it is answered
-// either way. A looprail step's run takes none: its questions are answered
-// through the front end. The zero value is ready to use.
-type Answers struct {
-	mu   sync.Mutex
-	open map[string]*mailbox
-}
-
-type mailbox struct {
-	q      engine.Question
-	answer chan engine.Answer
-}
-
-// Put answers the open question id with a. It fails when that question is
-// not open, when a names no action and has no text, or when it names an
-// action the question does not offer.
-func (m *Answers) Put(id string, a engine.Answer) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	box, ok := m.open[id]
-	switch {
-	case !ok:
-		return fmt.Errorf("question %s is not open", id)
-	case a.Action == "" && a.Text == "":
-		return errors.New("an answer needs an action or text")
-	case a.Action != "" && !slices.Contains(box.q.Choices, a.Action):
-		return fmt.Errorf("question %s does not offer %q: choose %v", id, a.Action, box.q.Choices)
-	}
-	delete(m.open, id)
-	box.answer <- a
-	return nil
-}
-
-// wait opens the question id and returns where its answer arrives.
-func (m *Answers) wait(id string, q engine.Question) <-chan engine.Answer {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.open == nil {
-		m.open = map[string]*mailbox{}
-	}
-	box := &mailbox{q: q, answer: make(chan engine.Answer, 1)}
-	m.open[id] = box
-	return box.answer
-}
-
-// revise replaces the open question id with q, so Put checks q's choices.
-func (m *Answers) revise(id string, q engine.Question) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if box, ok := m.open[id]; ok {
-		box.q = q
-	}
-}
-
-func (m *Answers) withdraw(id string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.open, id)
 }

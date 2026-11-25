@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   const real = window.fetch;
   window.fetch = /** @type {any} */ ((url, /** @type {{ body: string }} */ init) => {
    window.fetch = real;
-   answers.push(JSON.parse(init.body));
+   answers.push(route(url, init).body);
    return Promise.resolve({ ok: false, status, json: () => Promise.resolve(body) });
   });
  };

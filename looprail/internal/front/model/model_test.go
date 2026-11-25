@@ -1,0 +1,446 @@
+package model
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+)
+
+// replay applies each line, as events.jsonl holds it, to a new model, and
+// returns it with what the last line changed.
+func replay(t *testing.T, lines ...string) (*Run, Change) {
+	t.Helper()
+	m := New()
+	var c Change
+	for _, l := range lines {
+		line, err := events.Decode([]byte(l))
+		if err != nil {
+			t.Fatalf("%s: %v", l, err)
+		}
+		c = m.Apply(line)
+	}
+	return m, c
+}
+
+// at is a time of the replays, s seconds in.
+func at(s int) string { return fmt.Sprintf(`"2026-11-20T01:00:%02dZ"`, s) }
+
+// summary is a step's runs as a test states them: each attempt as
+// kind:loop:status, then the step's own loop:status.
+func summary(s *Step) string {
+	var parts []string
+	for _, a := range s.Attempts {
+		parts = append(parts, fmt.Sprintf("%s:%d:%s", a.Kind, a.Loop, a.Status))
+	}
+	return strings.Join(append(parts, fmt.Sprintf("%d:%s", s.Loops, s.Status)), " ")
+}
+
+func ids(rs []*Request) []string {
+	out := []string{}
+	for _, r := range rs {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+const design = `{"event":"design","looprail":"change","path":"/w/change.toml","steps":[` +
+	`{"step":"code","kind":"agent"},{"step":"check","kind":"shell-gate","needs":["code"],"on_fail":"code"},` +
+	`{"step":"test","kind":"shell","for_each":"{{ inputs.pkgs }}"},{"step":"review","kind":"looprail","for_each":"{{ inputs.parts }}","runs":{"looprail":"review","path":"/w/review.toml"}},` +
+	`{"step":"review/check","kind":"agent-gate"}]}`
+
+// A step that fails, is asked about and is retried by a person keeps the
+// failed run as an attempt, with its output and log, and the retry runs
+// on with the person's feedback.
+func TestARetryKeepsTheFailedRun(t *testing.T) {
+	m, _ := replay(t, design,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"run","state":"running","dir":"/w/runs/x","logs":"logs","checkpoint":"checkpoint.json"}`,
+		`{"event":"step","step":"code","status":"running","loops":1,"started_at":`+at(0)+`,"log":"logs/0001/code~1","model":"claude opus"}`,
+		`{"event":"step","step":"code","status":"failed","loops":1,"started_at":`+at(0)+`,"finished_at":`+at(1)+`,"error":"exit 1\nmore","output":"FAIL","log":"logs/0001/code~1"}`,
+		`{"event":"question","id":"q1","step":"code","ask":"Step code failed. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1","log":"logs/0001/code~1"}}`,
+		`{"event":"closed","id":"q1","reply":"r1"}`,
+		`{"event":"step","step":"code","status":"pending","loops":1,"retry":1,"feedback":"use the fixture"}`,
+		`{"event":"step","step":"code","status":"running","loops":1,"retry":1,"feedback":"use the fixture","started_at":`+at(2)+`,"log":"logs/0002/code~1"}`,
+	)
+	s := m.Step("code")
+	if got := summary(s); got != "retry:1:failed 1:running" {
+		t.Fatalf("code's runs %s", got)
+	}
+	a := s.Attempts[0]
+	if a.Output != "FAIL" || a.Error != "exit 1\nmore" || a.Log != "logs/0001/code~1" || a.Decision != "failed: exit 1" || a.Retry != 0 || a.Session != 1 {
+		t.Errorf("the failed run %+v", a)
+	}
+	if s.Output != "" || s.Error != "" || s.Log != "logs/0002/code~1" || s.Retry != 1 || s.Decision != `retried by a person: retry 1, saying "use the fixture"` {
+		t.Errorf("the retry %+v", s)
+	}
+	if s.Kind != "agent" || s.Path != "code" || s.Model != "" {
+		t.Errorf("code is %q at %q with model %q", s.Kind, s.Path, s.Model)
+	}
+	if len(m.Requests) != 0 {
+		t.Errorf("open %v", ids(m.Requests))
+	}
+	if r := s.Runs(); len(r) != 2 || r[0].N != 1 || r[1].N != 1 || r[1].Retry != 1 || r[1].Attempt != -1 {
+		t.Errorf("runs %+v", r)
+	}
+	if n, _ := s.Backs(); n != 0 {
+		t.Errorf("a person's retry counted as %d send-backs", n)
+	}
+}
+
+// A gate that rejects sends its run back: the step it returns to keeps the
+// run that passed as an iteration, the gate its failed run, and a run a
+// send-back cut short while it ran is named in Cut, with none of its
+// items kept.
+func TestASendBackKeepsEachRun(t *testing.T) {
+	m, _ := replay(t, design,
+		`{"event":"step","step":"code","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"step","step":"code","status":"passed","loops":1,"started_at":`+at(0)+`,"finished_at":`+at(1)+`,"output":"one"}`,
+		`{"event":"step","step":"check","status":"running","loops":1,"started_at":`+at(1)+`}`,
+		`{"event":"step","step":"check","status":"failed","loops":1,"accepted":false,"outcome":"rejected","error":"tests fail","started_at":`+at(1)+`,"finished_at":`+at(2)+`}`,
+		`{"event":"step","step":"code","status":"pending","loops":1}`,
+		`{"event":"step","step":"check","status":"pending","loops":1}`,
+		`{"event":"step","step":"code","status":"running","loops":2,"started_at":`+at(3)+`}`,
+		`{"event":"step","step":"code","status":"passed","loops":2,"started_at":`+at(3)+`,"finished_at":`+at(4)+`,"output":"two"}`,
+		`{"event":"step","step":"check","status":"running","loops":2,"started_at":`+at(4)+`}`,
+		`{"event":"step","step":"check","status":"passed","loops":2,"accepted":true,"started_at":`+at(4)+`,"finished_at":`+at(5)+`}`,
+		`{"event":"step","step":"test","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"step","step":"test","item":0,"status":"running","loops":1,"label":"\"api\"","started_at":`+at(0)+`}`,
+		`{"event":"step","step":"test","status":"pending","loops":1}`,
+		`{"event":"step","step":"test","status":"running","loops":2,"started_at":`+at(6)+`}`,
+	)
+	code, check, test := m.Step("code"), m.Step("check"), m.Step("test")
+	if got := summary(code); got != "iteration:1:passed 2:passed" || code.Attempts[0].Output != "one" || code.Output != "two" {
+		t.Errorf("code's runs %s, output %q", got, code.Output)
+	}
+	if code.Decision != "runs again: run 2" || code.Attempts[0].Decision != "" {
+		t.Errorf("code decided %q", code.Decision)
+	}
+	if got := summary(check); got != "retry:1:failed 2:passed" || check.Decision != "accepted" || check.Attempts[0].Decision != "failed: tests fail" {
+		t.Errorf("check's runs %s, decided %q", got, check.Decision)
+	}
+	if n, more := check.Backs(); n != 1 || more {
+		t.Errorf("check sent its run back %d times", n)
+	}
+	if !slices.Equal(test.Cut, []int{1}) || test.Attempts != nil || test.Items != nil || !test.Again() {
+		t.Errorf("the cut run of test left cut %v, attempts %+v, items %+v", test.Cut, test.Attempts, test.Items)
+	}
+}
+
+// A for_each step's items each keep their label, status, outputs and log;
+// an item that fails and is retried keeps its failed try, and one the
+// engine cancelled when another failed is stopped.
+func TestAForEachStepKeepsItsFailedItems(t *testing.T) {
+	m, _ := replay(t, design,
+		`{"event":"step","step":"test","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"step","step":"test","item":0,"status":"running","loops":1,"label":"\"api\"","started_at":`+at(0)+`,"log":"logs/0001/test~1~0","output_log":"logs/0001/test~1~0/output.log"}`,
+		`{"event":"step","step":"test","item":1,"status":"running","loops":1,"label":"{\"name\":\"web\",\"zone\":\"eu-west\"}","started_at":`+at(0)+`}`,
+		`{"event":"step","step":"test","item":2,"status":"running","loops":1,"label":"\"db\"","started_at":`+at(0)+`}`,
+		`{"event":"step","step":"test","item":0,"status":"passed","loops":1,"started_at":`+at(0)+`,"finished_at":`+at(1)+`,"outputs":{"ok":true},"tools":3}`,
+		`{"event":"step","step":"test","item":1,"status":"failed","loops":1,"error":"exit 2","output":"FAIL web","started_at":`+at(0)+`,"finished_at":`+at(2)+`}`,
+		`{"event":"step","step":"test","item":2,"status":"failed","loops":1,"error":"context canceled","started_at":`+at(0)+`,"finished_at":`+at(2)+`}`,
+		`{"event":"question","id":"q1","step":"test","item":1,"ask":"Item 1 failed.","choices":["retry","skip","stop"],"failure":{"error":"exit 2"}}`,
+		`{"event":"step","step":"test","item":1,"status":"running","loops":1,"started_at":`+at(3)+`}`,
+	)
+	s := m.Step("test")
+	if len(s.Items) != 3 {
+		t.Fatalf("items %+v", s.Items)
+	}
+	api, web, db := s.Items[0], s.Items[1], s.Items[2]
+	if api.Status != Passed || api.Outputs["ok"] != true || api.Log != "logs/0001/test~1~0" || api.OutputLog == "" || api.Tools != 3 || Label(api.Label, 0) != "api" {
+		t.Errorf("api %+v", api)
+	}
+	if web.Status != Running || len(web.Attempts) != 1 || web.Attempts[0].Output != "FAIL web" || web.Attempts[0].Kind != KindRetry || web.Output != "" {
+		t.Errorf("web %+v", web)
+	}
+	if Label(web.Label, 1) != "web/eu-west" || Label("", 4) != "item 4" {
+		t.Errorf("web is labelled %q", Label(web.Label, 1))
+	}
+	if !db.Stopped() || web.Stopped() {
+		t.Errorf("db stopped %v, web stopped %v", db.Stopped(), web.Stopped())
+	}
+	if len(m.Requests) != 0 {
+		t.Errorf("the retried item's question is still open: %v", ids(m.Requests))
+	}
+	if s.Status != Running || s.Attempts != nil {
+		t.Errorf("the step %s", summary(s))
+	}
+}
+
+// The steps of a looprail step's run are named by its item and drawn at
+// one path, with the design's kind; a question of one of them makes its
+// path, and its parent's item, ask.
+func TestAChildRunIsDrawnAtItsPath(t *testing.T) {
+	m, _ := replay(t, design,
+		`{"event":"step","step":"review","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"step","step":"review","item":0,"status":"running","loops":1,"label":"\"a\"","started_at":`+at(0)+`}`,
+		`{"event":"step","step":"review","item":1,"status":"running","loops":1,"label":"\"b\"","started_at":`+at(0)+`}`,
+		`{"event":"step","step":"review[0]/check","status":"passed","loops":1,"accepted":true,"started_at":`+at(0)+`,"finished_at":`+at(1)+`,"outputs":{"verdict":"pass"}}`,
+		`{"event":"step","step":"review[1]/check","status":"failed","loops":1,"accepted":false,"error":"nope","started_at":`+at(0)+`,"finished_at":`+at(1)+`}`,
+		`{"event":"question","id":"q1","step":"review[1]/check","ask":"Step review[1]/check failed.","choices":["retry","skip","stop"],"failure":{"error":"nope"}}`,
+	)
+	a, b := m.Step("review[0]/check"), m.Step("review[1]/check")
+	if a.Path != "review/check" || a.Kind != "agent-gate" || a.Decision != "accepted" || a.Outputs["verdict"] != "pass" {
+		t.Errorf("review[0]/check %+v", a)
+	}
+	if got := m.Executions("review/check"); len(got) != 2 || got[1] != b {
+		t.Errorf("executions %+v", got)
+	}
+	if got := m.Status("review/check"); got != Asking {
+		t.Errorf("review/check is %s", got)
+	}
+	one, zero := 1, 0
+	if !m.Asks("review", &one) || m.Asks("review", &zero) || !m.Asks("review", nil) {
+		t.Errorf("which items ask: 1 %v, 0 %v, any %v", m.Asks("review", &one), m.Asks("review", &zero), m.Asks("review", nil))
+	}
+	if r := m.Request("q1"); r == nil || r.Path != "review/check" {
+		t.Errorf("q1 %+v", r)
+	}
+	m.Apply(&events.Closed{Event: "closed", ID: "q1"})
+	if got := m.Status("review/check"); got != Failed {
+		t.Errorf("review/check is %s once answered", got)
+	}
+}
+
+// The operator revises a question by sending it again under its id: the
+// request keeps its place and id and holds the latest revision.
+func TestARevisedQuestionKeepsItsID(t *testing.T) {
+	m, c := replay(t, design,
+		`{"event":"run","state":"running","operator":true}`,
+		`{"event":"step","step":"code","status":"failed","loops":1,"error":"exit 1","started_at":`+at(0)+`,"finished_at":`+at(1)+`}`,
+		`{"event":"question","id":"q1","step":"code","ask":"Step code failed.","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}`,
+		`{"event":"question","id":"q2","step":"check","ask":"Ship it?","choices":["yes","no"]}`,
+		`{"event":"operator","kind":"investigation","step":"code","text":"a fixture is missing","verdict":"answer"}`,
+		`{"event":"question","id":"q1","step":"code","ask":"Step code failed.","choices":["retry","skip","stop","fix"],"failure":{"error":"exit 1","operator":{"verdict":"answer","what_happened":"a fixture is missing","fix":{"number":1,"kind":"shell","description":"copy it","commands":["cp a b"]}}}}`,
+	)
+	if !c.Requests || c.Operator || len(c.Steps) != 0 {
+		t.Errorf("the revision changed %+v", c)
+	}
+	if got := ids(m.Requests); !slices.Equal(got, []string{"q1", "q2"}) {
+		t.Fatalf("open %v", got)
+	}
+	r := m.Requests[0]
+	if r.Revision != 1 || !slices.Contains(r.Choices, "fix") || r.Failure.Operator == nil || r.Failure.Operator.Fix.Commands[0] != "cp a b" {
+		t.Errorf("q1 is %+v", r)
+	}
+	if op := m.Operator; op == nil || !m.Ask || len(op.Events) != 1 || op.Events[0].Verdict != "answer" {
+		t.Errorf("the operator %+v", op)
+	}
+}
+
+// A question answered where the run was started closes with a closed
+// event; one answered by a reply with no id closes once its step leaves
+// the status it was asked in, or the step asks again.
+func TestAQuestionClosedElsewhere(t *testing.T) {
+	m, c := replay(t, design,
+		`{"event":"step","step":"code","status":"failed","loops":1,"error":"exit 1","started_at":`+at(0)+`,"finished_at":`+at(1)+`}`,
+		`{"event":"question","id":"q1","step":"code","ask":"Step code failed.","choices":["retry","skip","stop"]}`,
+		`{"event":"step","step":"check","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"question","id":"q2","step":"check","ask":"Ship it?"}`,
+		`{"event":"question","id":"q3","step":"test","ask":"Which?"}`,
+		`{"event":"closed","id":"q1","reply":"r4"}`,
+	)
+	if !c.Requests || !slices.Equal(ids(m.Requests), []string{"q2", "q3"}) {
+		t.Fatalf("open %v after %+v", ids(m.Requests), c)
+	}
+	if c := m.Apply(&events.Closed{Event: "closed", ID: "q9"}); c.Requests {
+		t.Errorf("closing no open question changed %+v", c)
+	}
+	m.Apply(&events.Step{Event: "step", Step: "check", Status: Running, Loops: 1, Tokens: &events.Tokens{In: 5}})
+	if !slices.Equal(ids(m.Requests), []string{"q2", "q3"}) {
+		t.Errorf("a step event that left the status alone closed %v", ids(m.Requests))
+	}
+	m.Apply(&events.Step{Event: "step", Step: "check", Status: Passed, Loops: 1})
+	m.Apply(&events.Question{Event: "question", ID: "q4", Step: "test", Ask: "Which, again?"})
+	if !slices.Equal(ids(m.Requests), []string{"q4"}) {
+		t.Errorf("open %v", ids(m.Requests))
+	}
+}
+
+// A continued run sends a second run event in state starting: it begins a
+// session, and every step keeps what it did in the first. A step the
+// checkpoint marks finished keeps its run; one that failed keeps it as an
+// attempt of the first session.
+func TestAContinuedRunStartsASession(t *testing.T) {
+	m, c := replay(t, design,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"run","state":"running","dir":"/w/runs/x"}`,
+		`{"event":"step","step":"code","status":"running","loops":1,"started_at":`+at(0)+`,"log":"logs/0001/code~1"}`,
+		`{"event":"step","step":"code","status":"passed","loops":1,"started_at":`+at(0)+`,"finished_at":`+at(1)+`,"output":"made it","log":"logs/0001/code~1","run_changes":{"added":5,"removed":1,"files_read":2}}`,
+		`{"event":"step","step":"check","status":"running","loops":1,"started_at":`+at(1)+`}`,
+		`{"event":"step","step":"check","status":"failed","loops":1,"error":"boom","started_at":`+at(1)+`,"finished_at":`+at(2)+`}`,
+		`{"event":"step","step":"test","status":"running","loops":1,"started_at":`+at(1)+`}`,
+		`{"event":"run","state":"done","dir":"/w/runs/x","resume":"looprail run --continue"}`,
+		`{"event":"done","exit":1,"end":"interrupted","changes":{"added":5,"removed":1,"files_read":2}}`,
+		design,
+		`{"event":"run","state":"starting"}`,
+	)
+	if !c.Session || !c.Run || m.Session != 2 || len(m.Sessions) != 1 || *m.Sessions[0].Exit != 1 || m.Sessions[0].End != "interrupted" {
+		t.Fatalf("sessions %d %+v after %+v", m.Session, m.Sessions, c)
+	}
+	if m.Exit != nil || m.State != events.RunStarting || m.Changes != nil {
+		t.Errorf("the new session kept the last one's end: %v %s %v", m.Exit, m.State, m.Changes)
+	}
+	for _, l := range []string{
+		`{"event":"run","state":"running","dir":"/w/runs/x"}`,
+		`{"event":"step","step":"code","status":"passed","loops":1}`,
+		`{"event":"step","step":"check","status":"pending","loops":1}`,
+		`{"event":"step","step":"test","status":"pending","loops":1}`,
+		`{"event":"step","step":"check","status":"running","loops":2,"started_at":` + at(9) + `}`,
+		`{"event":"step","step":"check","status":"passed","loops":2,"started_at":` + at(9) + `,"finished_at":` + at(10) + `,"run_changes":{"added":1,"removed":0,"files_read":1}}`,
+		`{"event":"run","state":"done","dir":"/w/runs/x"}`,
+		`{"event":"done","exit":0,"end":"passed"}`,
+	} {
+		line, err := events.Decode([]byte(l))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Apply(line)
+	}
+	code, check, test := m.Step("code"), m.Step("check"), m.Step("test")
+	if got := summary(code); got != "1:passed" || code.Output != "made it" || code.Log != "logs/0001/code~1" || code.Started == nil || code.Session != 2 {
+		t.Errorf("code, which the checkpoint marks finished, is %s: %+v", got, code)
+	}
+	if got := summary(check); got != "retry:1:failed 2:passed" || check.Attempts[0].Session != 1 || check.Session != 2 {
+		t.Errorf("check's runs %s, %+v", got, check.Attempts)
+	}
+	if got := summary(test); got != "interrupted:1:running 1:pending" || test.Cut != nil || test.Attempts[0].Session != 1 {
+		t.Errorf("test's runs %s, cut %v", got, test.Cut)
+	}
+	if *m.Exit != 0 || m.End != "passed" || m.Changes.Added != 1 || len(m.Sessions) != 1 {
+		t.Errorf("the second session ended %v %s with %+v", *m.Exit, m.End, m.Changes)
+	}
+	if got := []string{m.Steps[0].Name, m.Steps[1].Name, m.Steps[2].Name}; !slices.Equal(got, []string{"code", "check", "test"}) {
+		t.Errorf("steps %v", got)
+	}
+}
+
+// A run of an earlier session that never settled is kept as interrupted
+// once the step runs again.
+func TestARunInterruptedInAnEarlierSessionIsKept(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"step","step":"code","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"done","exit":1,"end":"interrupted"}`,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"step","step":"code","status":"running","loops":1,"started_at":`+at(5)+`}`,
+	)
+	if got := summary(m.Step("code")); got != "interrupted:1:running 1:running" {
+		t.Errorf("code's runs %s", got)
+	}
+}
+
+// The inputs form holds what was wrong with the latest inputs it got, and
+// the checkpoint and proceed questions close once the run's steps start.
+func TestTheRunsOwnRequests(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"inputs","fields":[{"name":"slug","type":"string"},{"name":"count","type":"int","default":2}]}`,
+		`{"event":"error","error":"bad input","field":"slug","message":"missing"}`,
+		`{"event":"error","error":"bad input","field":"count","message":"not a number","reply":"r1"}`,
+		`{"event":"error","error":"bad input","field":"control","message":"control is pause, resume or kill","reply":"r2"}`,
+	)
+	r := m.Request(KindInputs)
+	if r == nil || len(r.Fields) != 2 || len(r.Errors) != 1 || r.Errors[0].Field != "count" {
+		t.Fatalf("the inputs form %+v", r)
+	}
+	if len(m.Errors) != 1 || m.Errors[0].Field != "control" {
+		t.Errorf("errors %+v", m.Errors)
+	}
+	for _, l := range []string{
+		`{"event":"checkpoint","dir":"/w/runs/x","saved":` + at(0) + `,"finished":["code"]}`,
+		`{"event":"proceed","dir":"/w/runs/x","why":"the looprail file changed"}`,
+	} {
+		line, _ := events.Decode([]byte(l))
+		m.Apply(line)
+	}
+	if got := ids(m.Requests); !slices.Equal(got, []string{KindInputs, KindProceed}) || m.Request(KindProceed).Why == "" {
+		t.Errorf("open %v", got)
+	}
+	m.Apply(&events.Run{Event: "run", State: events.RunRunning})
+	if len(m.Requests) != 0 {
+		t.Errorf("open once running %v", ids(m.Requests))
+	}
+}
+
+// The operator's notes go on their step, or the run; its work and the
+// turns that ended are kept, one per turn folder.
+func TestTheOperator(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"operator","kind":"started"}`,
+		`{"event":"operator","kind":"note","step":"code","text":"code passed"}`,
+		`{"event":"operator","kind":"note","text":"the run goes well"}`,
+		`{"event":"operator_work","current":{"id":"t1","kind":"note","queued":`+at(0)+`,"started":`+at(1)+`,"dir":"operator/turns/1"},"queue":[{"id":"t2","kind":"answer","ask":"why?","queued":`+at(1)+`,"reply":"r3"}]}`,
+		`{"event":"operator_turn","turn":{"id":"t1","kind":"note","queued":`+at(0)+`,"started":`+at(1)+`,"ended":`+at(2)+`,"outcome":"done","dir":"operator/turns/1"}}`,
+		`{"event":"operator_turn","turn":{"id":"t1","kind":"note","queued":`+at(0)+`,"ended":`+at(2)+`,"outcome":"done","dir":"operator/turns/1"}}`,
+		`{"event":"operator","kind":"failed","text":"the harness died"}`,
+	)
+	op := m.Operator
+	if op.State != OperatorFailed || op.Error != "the harness died" || op.Note != "the run goes well" || m.Step("code").Note != "code passed" {
+		t.Errorf("the operator %+v", op)
+	}
+	if op.Current == nil || op.Current.Dir != "operator/turns/1" || len(op.Queue) != 1 || len(op.Turns) != 1 || len(op.Events) != 4 {
+		t.Errorf("its work %+v %+v, turns %+v", op.Current, op.Queue, op.Turns)
+	}
+}
+
+// Attempts keep the first and the latest; what the model keeps of an
+// event stream that loops for long is bounded.
+func TestALongLoopIsBounded(t *testing.T) {
+	m := New()
+	for i := range 200 {
+		start := fmt.Sprintf(`"2026-11-20T01:%02d:%02dZ"`, i/30, 2*(i%30))
+		for _, l := range []string{
+			`{"event":"step","step":"loop","status":"running","loops":` + fmt.Sprint(i+1) + `,"started_at":` + start + `}`,
+			`{"event":"step","step":"loop","status":"passed","loops":` + fmt.Sprint(i+1) + `,"started_at":` + start + `,"output":"iteration ` + fmt.Sprint(i+1) + `"}`,
+			`{"event":"step","step":"loop","status":"pending","loops":` + fmt.Sprint(i+1) + `}`,
+			`{"event":"error","error":"not waiting","id":"q1"}`,
+			`{"event":"operator","kind":"note","text":"again"}`,
+		} {
+			line, err := events.Decode([]byte(l))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Apply(line)
+		}
+	}
+	s := m.Step("loop")
+	if len(s.Attempts) != KeptAttempts || s.Dropped != 200-KeptAttempts || s.Attempts[0].Output != "iteration 1" || s.Attempts[KeptAttempts-1].Output != "iteration 200" {
+		t.Errorf("kept %d attempts, dropped %d", len(s.Attempts), s.Dropped)
+	}
+	if len(m.Errors) != KeptErrors || len(m.Operator.Events) != KeptOperatorEvents {
+		t.Errorf("kept %d errors and %d operator events", len(m.Errors), len(m.Operator.Events))
+	}
+	if n, more := s.Backs(); n != 0 || !more {
+		t.Errorf("backs %d %v", n, more)
+	}
+}
+
+// A clone stays as it was while the model goes on.
+func TestACloneIsLeftAlone(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"step","step":"test","item":0,"status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"question","id":"q1","step":"code","ask":"?"}`,
+	)
+	cp := m.Clone()
+	m.Apply(&events.Step{Event: "step", Step: "test", Item: new(0), Status: Passed, Loops: 1})
+	m.Apply(&events.Step{Event: "step", Step: "other", Status: Running})
+	m.Apply(&events.Closed{Event: "closed", ID: "q1"})
+	if cp.Step("test").Items[0].Status != Running || cp.Step("other") != nil || len(cp.Steps) != 1 || len(cp.Requests) != 1 {
+		t.Errorf("the clone moved: %+v", cp.Steps)
+	}
+}
+
+// A reply, or a value of no event, changes nothing; a value works as its
+// pointer does.
+func TestApplyTakesEventsAlone(t *testing.T) {
+	m := New()
+	if c := m.Apply(&events.AnswerReply{Answer: "q1"}); !c.Empty() {
+		t.Errorf("a reply changed %+v", c)
+	}
+	if c := m.Apply(events.Limits{Event: "limits", Limits: map[string]events.Limit{"shell": {InUse: 1}}}); !c.Limits || m.Limits["shell"].InUse != 1 {
+		t.Errorf("limits %+v after %+v", m.Limits, c)
+	}
+}

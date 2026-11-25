@@ -1,0 +1,179 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+)
+
+// robot is what the banner draws, and message what the box beside it says, a
+// letter apart so it reads large.
+var (
+	robot = []string{
+		"    _[_]_    ",
+		"   |     |   ",
+		"   | o o |   ",
+		"  =|  _  |=  ",
+		"   |_____|   ",
+		"    |###|    ",
+		"    |___|    ",
+		"    /   \\    ",
+	}
+	message = []string{"S U C C E S S F U L L Y", "F I N I S H E D"}
+)
+
+// Ended reads every event of the run in dir, whose runner is gone, into a
+// model of the run, which End writes the end of.
+func Ended(ctx context.Context, dir string) (*runmodel.Run, error) {
+	var run *runmodel.Run
+	err := attach.Attach(ctx, dir, attach.Adapt(ender{keep: func(r *runmodel.Run) { run = r }}))
+	if run == nil {
+		run = runmodel.New()
+	}
+	return run, err
+}
+
+// ender is the attach.Viewer that keeps the model.
+type ender struct{ keep func(*runmodel.Run) }
+
+func (ender) Mode() string { return Mode }
+
+func (ender) Attached(func([]byte) error, *content.Reader) {}
+
+func (e ender) Changed(run *runmodel.Run, _ runmodel.Change) { e.keep(run.Clone()) }
+
+// End writes to out what looprail run ends with once the screen is gone:
+// each step and how it ended, the error of each that failed and of the
+// run, the exit code, and for a run that passed its outputs and the
+// banner. exit is the runner's exit code. With color the words are
+// painted.
+func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
+	paint := term.Painter(color)
+	var b strings.Builder
+	if lines := endSteps(run, paint); len(lines) > 0 {
+		b.WriteString("\n" + strings.Join(lines, "\n") + "\n")
+	}
+	for _, e := range run.Errors {
+		b.WriteString(paint(term.Red, "looprail: "+runError(e)) + "\n")
+	}
+	verdict := "every step passed or was skipped"
+	switch exit {
+	case 1:
+		verdict = "a step failed"
+	case 2:
+		verdict = "the run could not start"
+	}
+	fmt.Fprintf(&b, "\nlooprail: exit %d, %s\n", exit, verdict)
+	if exit == 0 {
+		if rows := outputRows(run); len(rows) > 0 {
+			lines, _ := term.Grid(rows, color)
+			b.WriteString("\n" + paint(term.Bold, "  Outputs") + "\n" + strings.Join(lines, "\n") + "\n")
+		}
+		b.WriteString("\n" + strings.Join(banner(paint), "\n") + "\n")
+	}
+	io.WriteString(out, b.String())
+}
+
+// endSteps is a line per step, as the steps pane lists them, and under
+// each that failed the errors its runs ended with.
+func endSteps(run *runmodel.Run, paint func(code, text string) string) []string {
+	codes := map[string]string{runmodel.Passed: term.Green, runmodel.Failed: term.Red, runmodel.Skipped: term.Dim, runmodel.Running: term.Yellow, runmodel.Asking: term.Yellow}
+	var out []string
+	for _, r := range stepRows(run) {
+		status := run.Status(r.path)
+		name := r.path[strings.LastIndex(r.path, "/")+1:]
+		out = append(out, fmt.Sprintf("  %s %s%s", paint(codes[status], fmt.Sprintf("%-11s", stepWords[status])), strings.Repeat("  ", r.depth), name))
+		if status != runmodel.Failed {
+			continue
+		}
+		for _, s := range run.Executions(r.path) {
+			if s.Status == runmodel.Failed && s.Error != "" {
+				out = append(out, fmt.Sprintf("  %-11s %s  %s", "", strings.Repeat("  ", r.depth), paint(term.Red, term.Cut(s.Error))))
+			}
+		}
+	}
+	return out
+}
+
+// runError says what an error event of the run says.
+func runError(e events.Error) string {
+	text := e.Error
+	if e.Field != "" {
+		text += " (" + e.Field + ")"
+	}
+	if e.Message != "" {
+		text += ": " + e.Message
+	}
+	return text
+}
+
+// banner is the robot with the message boxed beside it, the message in bold
+// and all of it green.
+func banner(paint func(code, text string) string) []string {
+	wide := 0
+	for _, m := range message {
+		wide = max(wide, len([]rune(m)))
+	}
+	bar := paint(term.Green, "+"+strings.Repeat("-", wide+4)+"+")
+	box := []string{bar}
+	for _, m := range message {
+		box = append(box, paint(term.Green, "|  ")+paint(term.Green+term.Bold, m)+paint(term.Green, strings.Repeat(" ", wide-len([]rune(m)))+"  |"))
+	}
+	box = append(box, bar)
+	out := make([]string, 0, len(robot))
+	for i, l := range robot {
+		if i >= len(box) {
+			out = append(out, paint(term.Green, strings.TrimRight(l, " ")))
+			continue
+		}
+		out = append(out, paint(term.Green, l)+" "+box[i])
+	}
+	return out
+}
+
+// outputRows is the outputs table: a row per output, and per item of a
+// for_each step, with the step's own rows first.
+func outputRows(run *runmodel.Run) [][]term.Cell {
+	var rows [][]term.Cell
+	for _, s := range run.Steps {
+		for _, name := range slices.Sorted(maps.Keys(s.Outputs)) {
+			rows = append(rows, outputRow(s.Name, name, s.Outputs[name]))
+		}
+		for _, it := range s.Items {
+			for _, name := range slices.Sorted(maps.Keys(it.Outputs)) {
+				rows = append(rows, outputRow(fmt.Sprintf("%s[%d]", s.Name, it.Index), name, it.Outputs[name]))
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return append([][]term.Cell{{{Text: "STEP", Code: term.Bold}, {Text: "OUTPUT", Code: term.Bold}, {Text: "VALUE", Code: term.Bold}}}, rows...)
+}
+
+func outputRow(step, name string, value any) []term.Cell {
+	return []term.Cell{{Text: step}, {Text: name, Code: term.Cyan}, {Text: valueText(value), Code: term.Green}}
+}
+
+// valueText writes an output on one line: a string as it is, anything else
+// as the JSON it came from.
+func valueText(v any) string {
+	if s, ok := v.(string); ok {
+		return term.Cut(s)
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return term.Cut(fmt.Sprint(v))
+	}
+	return term.Cut(string(data))
+}

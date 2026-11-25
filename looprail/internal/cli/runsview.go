@@ -35,9 +35,9 @@ func followRun(ctx context.Context, v runsView, project string, stdin io.Reader,
 		return resumeCmd(ctx, []string{"--dir", project, d.info.Run}, stdin, stdout, stderr)
 	case runsWatch:
 		if d.live {
-			return statusCmd(ctx, []string{"--watch", d.info.Dir}, stdout, stderr)
+			return statusCmd(ctx, []string{"--watch", d.info.Dir}, stdin, stdout, stderr)
 		}
-		return statusCmd(ctx, []string{d.info.Dir}, stdout, stderr)
+		return statusCmd(ctx, []string{d.info.Dir}, stdin, stdout, stderr)
 	}
 	return 0
 }

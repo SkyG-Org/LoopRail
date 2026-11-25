@@ -1,0 +1,2 @@
+{"v":1,"seq":29,"at":"2026-11-24T23:41:17.009244368Z","session":1,"source":"shell","kind":"call","step":"deploy","loop":1,"item":null,"block":"","text":"echo deployed","data":{"index":0}}
+{"v":1,"seq":32,"at":"2026-11-24T23:41:17.012220324Z","session":1,"source":"shell","kind":"result","step":"deploy","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":0,"exit":0}}

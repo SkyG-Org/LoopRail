@@ -89,7 +89,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(step('check', 'running', { loops: 2, started: at(8), labels: ['"dns"', '"tls"'], attempts: [first] }));
  check(stop('check').dataset.taken === '1' && $('.rl-svg path.e.fail.taken') && $('.rl-svg .rl-taken').textContent === 'taken ×1', 'the taken path is not marked');
  const why = $('.rl-why', stop('check'));
- check(why && why.textContent.startsWith('Run 1 sent the run back to plan: 1 item failed: tls (exited 1)') && why.textContent.includes('max_loops 1'), 'the gate says ' + (why && why.textContent));
+ check(why && why.textContent.startsWith('Run 1 sent the run back to plan: 1 item failed: tls (exited 1)') && why.textContent.endsWith('Sent back 1 time.'), 'the gate says ' + (why && why.textContent));
  check($$('.rl-why').length === 1, 'the reason is said more than once');
  const runs = path => $$(':scope > .rl-row .rl-run', stop(path)).map(b => b.textContent + (b.classList.contains('is-on') ? '*' : ''));
  check(runs('check').join() === 'run 1 ✗,run 2 …*' && runs('plan').join() === 'run 1 ✓,run 2 ✓*', 'the switches are ' + runs('check') + ' and ' + runs('plan'));

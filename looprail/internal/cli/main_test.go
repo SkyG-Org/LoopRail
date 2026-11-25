@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -119,7 +120,14 @@ type session struct {
 	stderr *lockedBuffer
 	seen   []map[string]any
 	limits []map[string]any
+	design []map[string]any
+	// followed are the run, operator_work and operator_turn events, by
+	// which a front end follows the run's state, controls and operator.
+	followed []map[string]any
 }
+
+// followedEvents are the events next keeps in s.followed.
+var followedEvents = []string{"run", "operator_work", "operator_turn"}
 
 func start(t *testing.T, stdin io.Reader, args ...string) *session {
 	t.Helper()
@@ -157,16 +165,24 @@ func startCtx(t *testing.T, ctx context.Context, stdin io.Reader, args ...string
 	return s
 }
 
-// next returns the next event that is not a limits event. Limits events
-// are kept in s.limits.
+// next returns the next event that is not a limits, design or followed
+// event. Limits events are kept in s.limits, the design event in s.design,
+// and those of followedEvents in s.followed.
 func (s *session) next() map[string]any {
 	s.t.Helper()
 	for {
 		ev := s.raw()
-		if ev["event"] != "limits" {
+		name, _ := ev["event"].(string)
+		switch {
+		case name == "limits":
+			s.limits = append(s.limits, ev)
+		case name == "design":
+			s.design = append(s.design, ev)
+		case slices.Contains(followedEvents, name):
+			s.followed = append(s.followed, ev)
+		default:
 			return ev
 		}
-		s.limits = append(s.limits, ev)
 	}
 }
 
@@ -180,7 +196,7 @@ func (s *session) raw() map[string]any {
 		if ev["event"] == "NOT AN EVENT" {
 			s.t.Fatalf("stdout carried %q", ev["line"])
 		}
-		if ev["event"] != "limits" {
+		if name, _ := ev["event"].(string); name != "limits" && name != "design" && !slices.Contains(followedEvents, name) {
 			s.seen = append(s.seen, ev)
 		}
 		return ev
@@ -190,12 +206,12 @@ func (s *session) raw() map[string]any {
 	return nil
 }
 
-// until reads events up to and including the first that is not a step or live
+// until reads events up to and including the first that is not a step
 // event, and returns it.
 func (s *session) until() map[string]any {
 	s.t.Helper()
 	for {
-		if ev := s.next(); ev["event"] != "step" && ev["event"] != "live" {
+		if ev := s.next(); ev["event"] != "step" {
 			return ev
 		}
 	}

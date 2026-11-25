@@ -9,7 +9,7 @@ def "nu-complete looprail-dev issue priority" [] { [Urgent High Medium Low] }
 def "nu-complete looprail-dev issue effort" [] { [High Medium Low] }
 def "nu-complete looprail-dev project status" [] { ["Follow Up" "Needs Scoping" "Ready for Work" "Planned Next (Simple)" "Planned Next (Complex)" Done] }
 
-def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format vet staticcheck tidy generated format std mcp acp shell web tooling nix-build security] }
+def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev check" [

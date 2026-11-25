@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -59,8 +61,13 @@ func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	if stray, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(stray) > 0 {
-		t.Errorf("the run wrote %v beside its state", stray)
+	jsonl, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	stray := slices.DeleteFunc(jsonl, func(path string) bool {
+		name := filepath.Base(path)
+		return name == rundir.EventsFile || name == rundir.RepliesFile
+	})
+	if len(stray) > 0 {
+		t.Errorf("the run wrote %v beside its state, its events and its replies", stray)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "logs", "0001", logs.RunProducer, "000001.jsonl"))
 	if err != nil {
