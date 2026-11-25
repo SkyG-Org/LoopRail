@@ -266,3 +266,12 @@ export extern "looprail-dev project move" [
   status: string@"nu-complete looprail-dev project status"
   comment: string
 ]
+export extern "looprail-dev atlas" []
+export extern "looprail-dev atlas scan" [
+  languages?: string
+  --outputs: path
+]
+export extern "looprail-dev atlas report" [
+  state: path
+  --out: path
+]

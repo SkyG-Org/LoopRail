@@ -23,6 +23,7 @@ looprail run .agents/looprails/merge-main.toml '{"worktree": ".worktrees/feature
 looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
 looprail run .agents/looprails/release.toml
 looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", "area": "cli", "type": "bug"}'
+looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
 ```
 
 ## What each does
@@ -47,6 +48,7 @@ looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", 
 | `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews (`implement.toml` fixes the must_fix findings), then merges into main and pushes main. |
 | `single-ticket-wave.toml` | Takes one issue to a merged pull request through `wave-implement.toml`, pushing the branch as each wave lands. |
 | `ci-fix.toml`        | When main's latest `main-checks` run is red, fixes it on a branch and merges the fix once CI passes on it.       |
+| `code-atlas.toml`    | Agents map the code per language, its structure, features, components, tests and config, and where the languages meet, into `.tmp/reports/code-atlas.html`. Changes no other file. |
 | `file-issue.toml`    | Files one issue: checks for open duplicates, rates effort and priority on Haiku, labels it and sets its issue fields. Every looprail that files an issue runs it. |
 
 
@@ -141,3 +143,15 @@ The looprail's gate accepts exit 1, so one failure does not stop the others. Any
 A fixer that fails prints its error and exits 0, so it never stops the run: the check that verifies it fails next, and reaches the fixing agent. Any other failure asks a person.
 
 `verify.toml` runs it after an agent whose change no implement loop checked, then every check and the tests. `looprail-dev task broken` turns what failed into one item of `task`, `feedback` and `worktree`, and `implement.toml` runs on it.
+
+## The code atlas looprail
+
+`code-atlas.toml` maps the codebase into one self-contained HTML page. Its optional inputs are `languages`, comma-separated language names (empty maps every language found), and `out`, the page's path, `.tmp/reports/code-atlas.html` by default. It starts many agents, so run it on purpose.
+
+Every result lives in the run's `[state]`: no agent writes a file, and only the last step writes the page. It is one flat file because a child looprail has its own state, whose results would reach the report only inlined into a shell command, past the 128 KiB argv limit on a real repo.
+
+1. `looprail-dev atlas scan` classifies `git ls-files` by extension, and files with none by their shebang, and sets the state's `found_languages`: each with its file count, the git pathspecs that list its files and its folders. Prose and data, such as Markdown, TOML, JSON, YAML and lock files, are no language. It fails when no language is left.
+2. Five Sonnet analysts per language run at once, with `for_each` over `found_languages`: `structure` (what calls what), `features` (systems that span folders), `components` (isolated parts), `tests` (each kind, explained in plain language) and `config` (flags, environment variables, config files). Each appends `nodes`, `links` and a summary to the state. `max_parallel` caps the Claude sessions at 8.
+3. An Opus 5.5 aggregator per language links the aspects together, appends `aliases` for duplicates and for link ends that name no node, and writes the language's overview.
+4. A Fable linker finds where the languages meet, such as Nix wrapping nushell or a looprail's shell steps calling `looprail-dev`, and records each boundary as a node of the language `cross`.
+5. `looprail-dev atlas report` reads `$LOOPRAIL_STATE`, merges each alias's node into its target, drops the links with a missing end and writes the page. The page holds the data and makes no network request: filters by language and aspect, a search, an overview, a tree per language, a graph, lists of features, components, tests and config, and the selected node's links. The URL keeps the selection.
