@@ -509,3 +509,10 @@ func TestOnlyAGateWithALiveAgentOffersFeedbackAndAsk(t *testing.T) {
 		})
 	}
 }
+
+// The wording of a failed step's question is part of what --std clients see.
+func TestFailedAskWording(t *testing.T) {
+	if got, want := FailedAsk("ci", errors.New("exit 1")), "Step ci failed: exit 1. Continue, or stop?"; got != want {
+		t.Errorf("FailedAsk = %q, want %q", got, want)
+	}
+}
