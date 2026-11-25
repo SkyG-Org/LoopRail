@@ -24,7 +24,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | Name | When |
 | --- | --- |
 | `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
-| `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none. |
+| `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
 | `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
@@ -36,7 +36,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
-| `done` | Always the last line. |
+| `done` | Always the last line of a session, but for a run event that carries a title a person set once the run ended. |
 
 ### `design`
 
@@ -145,7 +145,7 @@ Once, before anything else the run sends and before its first step: the looprail
 
 ### `run`
 
-The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A file that does not load sends none.
+The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none.
 
 ```json
 {
@@ -645,7 +645,7 @@ How many units hold a slot of each limit key, and how many wait for one. At most
 
 ### `done`
 
-Always the last line. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.
+Always the last line of a session, but for a run event that carries a title a person set once the run ended. exit is the run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. end says how the run ended, which the exit code alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.
 
 ```json
 {

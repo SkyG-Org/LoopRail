@@ -30,7 +30,7 @@ Set it to an absolute path and every project shares the folder.
 | `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `answer`, `ask` and `reflect` append to it, and the runner reads it. It is never rotated. |
 | `run.lock`             | Held, with its PID in it, by the runner, from its start to its last event. A reader that finds it free has every line of `events.jsonl`, and a reply appended while it is free has no process to take it. [The runner](#the-runner) says more. |
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
-| `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. |
+| `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. One set once the run ended also appends the run's last `run` event to `events.jsonl` again with it, so every front shows it. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
