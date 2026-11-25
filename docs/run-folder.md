@@ -55,7 +55,7 @@ Everything a run says while it works is a record in `logs/`: a line of JSON in a
 logs/
   0001/                        a session: a start of the run
     looprail/000001.jsonl      the run itself: step events, questions, answers
-    code~0/000001.jsonl        a step run: <step>~<loop>
+    code~1/000001.jsonl        a step run: <step>~<loop>
     review~1~3/000001.jsonl    a for_each item: <step>~<loop>~<item>
     operator/000001.jsonl      the operator's records once the run ended
   0002/                        the next session, from --continue
