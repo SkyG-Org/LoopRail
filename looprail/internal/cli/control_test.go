@@ -162,9 +162,9 @@ func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 	}
 }
 
-// A run another looprail process runs in its own, as the TUI does, writes
-// no events.jsonl: status --web shows it read-only, with no controls, and
-// takes no answer.
+// A run another looprail process runs in its own, as an older looprail's
+// TUI did, writes no events.jsonl: status --web shows it read-only, with
+// no controls, and takes no answer.
 func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	wf, work := controlled(t)
 	dir := filepath.Join(t.TempDir(), "run")
@@ -172,8 +172,8 @@ func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(self, "run", "--dir", dir, wf)
-	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
+	cmd := exec.Command(self, wf, dir)
+	cmd.Env = append(os.Environ(), inProcessRunEnv+"=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

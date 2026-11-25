@@ -1,3 +1,8 @@
+// Package tui is the terminal front end. It follows a run through its
+// events, as front/attach hands them to a front/model of the run, draws
+// the panes of the run on the screen, and answers the run with replies to
+// its runner. looprail run shows the run it starts with it, and looprail
+// status a run that exists.
 package tui
 
 import (
@@ -30,10 +35,24 @@ func Follow(ctx context.Context, dir string, in io.Reader, out io.Writer, versio
 	return follow(ctx, dir, panes, version, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
 }
 
+// Run shows the run a runner started in dir on the terminal in and out,
+// as Follow does, for looprail run: the screen ends by itself once the run
+// is over and its runner gone, or when a person leaves with q or Ctrl-C.
+// It takes no signal: the caller hands them to the runner.
+func Run(ctx context.Context, dir string, in io.Reader, out io.Writer, version string) (Followed, error) {
+	a := newApp(panes, version)
+	a.untilOver = true
+	return followIn(ctx, dir, a, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen(), tea.WithoutSignalHandler())
+}
+
 func follow(ctx context.Context, dir string, reg *Registry, version string, opts ...tea.ProgramOption) (Followed, error) {
+	return followIn(ctx, dir, newApp(reg, version), opts...)
+}
+
+// followIn follows the run in dir with the program a.
+func followIn(ctx context.Context, dir string, a *app, opts ...tea.ProgramOption) (Followed, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	a := newApp(reg, version)
 	p := tea.NewProgram(a, append(opts, tea.WithContext(ctx))...)
 	attached := make(chan struct{})
 	go func() {
