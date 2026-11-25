@@ -5,11 +5,13 @@ import (
 	"time"
 )
 
-// OperatorWork is the operator_work event: the turn the run's operator
-// takes now, and the turns that wait for it.
+// OperatorWork is the operator_work event: the turns the run's operator
+// takes now, and the turns that wait for it. Current is the oldest of
+// Running, for a reader that shows one turn.
 type OperatorWork struct {
 	Event   string `json:"event"`
 	Current *Turn  `json:"current,omitempty"`
+	Running []Turn `json:"running,omitempty"`
 	Queue   []Turn `json:"queue,omitempty"`
 }
 
@@ -20,6 +22,7 @@ type Turn struct {
 	Kind    string     `json:"kind"`
 	Step    string     `json:"step,omitempty"`
 	Item    *int       `json:"item,omitempty"`
+	Steps   []string   `json:"steps,omitempty"`
 	Ask     string     `json:"ask,omitempty"`
 	Queued  time.Time  `json:"queued"`
 	Started *time.Time `json:"started,omitempty"`
@@ -41,6 +44,7 @@ func turnDocs(prefix string) map[string]Doc {
 		"kind":    {Type: "string", What: "What the turn is for: note, stuck_check, investigation, answer or reflection."},
 		"step":    {Type: "string", What: "The step the turn is about, named as in step events. Absent when it is about the run."},
 		"item":    {Type: "integer", What: "The for_each item the turn is about. Absent for any other step."},
+		"steps":   {Type: "array", What: "The steps a note turn writes a note on, one each, when it takes several at once; step is then the first of them. Absent for a turn about one step or the run."},
 		"ask":     {Type: "string", What: "The question a person put to the operator, for an answer."},
 		"queued":  {Type: "string", What: "When the turn was queued, RFC 3339."},
 		"started": {Type: "string", What: "When the turn started, RFC 3339. Absent while it waits for the operator's slot."},
@@ -63,20 +67,26 @@ func init() {
 	started := exampleSaved.Add(time.Second)
 	fields := map[string]Doc{
 		"event":   {Type: "string", What: "Always operator_work."},
-		"current": {Type: "object", What: "The turn the operator takes now, or the one taken from the queue that waits for the operator's slot. Absent when it takes none."},
+		"current": {Type: "object", What: "The oldest turn of running, for a reader that shows one turn. Absent when the operator takes none."},
+		"running": {Type: "array", What: "Every turn the operator takes now, oldest first, each with the fields of current. The operator takes a person's questions, investigations and notes in lanes of their own, so several turns run at once. A turn taken from a queue that waits for the operator's slot is here with no started. Absent when it takes none."},
 		"queue":   {Type: "array", What: "The turns waiting for the operator, oldest first, each with the fields of current but started and dir. Absent when none waits."},
 	}
 	maps.Copy(fields, turnDocs("current"))
 	register(entry{
 		order: 62, name: "operator_work", direction: DirEvent,
-		when: "Only a run with an operator: each time the operator's current turn or its queue changes. No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn is current.",
+		when: "Only a run with an operator: each time one of the operator's running turns or its queue changes. No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn runs.",
 		example: OperatorWork{Event: "operator_work",
 			Current: &Turn{ID: "t3", Kind: "investigation", Step: "test", Item: &item, Queued: exampleSaved, Started: &started, Dir: "operator/turns/3"},
-			Queue:   []Turn{{ID: "t4", Kind: "answer", Ask: "Why does the login test need a fixture?", Queued: exampleLater, Reply: "r3"}}},
+			Running: []Turn{
+				{ID: "t3", Kind: "investigation", Step: "test", Item: &item, Queued: exampleSaved, Started: &started, Dir: "operator/turns/3"},
+				{ID: "t5", Kind: "note", Step: "lint", Steps: []string{"lint", "build"}, Queued: exampleSaved, Started: &started, Dir: "operator/turns/4"},
+			},
+			Queue: []Turn{{ID: "t4", Kind: "answer", Ask: "Why does the login test need a fixture?", Queued: exampleLater, Reply: "r3"}}},
 		// full lists the fields: a turn that has not ended carries none of
 		// how it ended.
 		full: OperatorWork{Event: "operator_work",
-			Current: &Turn{ID: "t3", Kind: "answer", Step: "test", Item: &item, Ask: "a", Queued: exampleSaved, Started: &started, Dir: "d", Reply: "r"},
+			Current: &Turn{ID: "t3", Kind: "answer", Step: "test", Item: &item, Steps: []string{"test"}, Ask: "a", Queued: exampleSaved, Started: &started, Dir: "d", Reply: "r"},
+			Running: []Turn{{ID: "t3", Kind: "answer", Queued: exampleSaved}},
 			Queue:   []Turn{{ID: "t4", Kind: "answer", Queued: exampleLater}}},
 		fields: fields,
 	})

@@ -150,7 +150,10 @@ func TestTUIRun(t *testing.T) {
 	var stderr lockedBuffer
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: `{"work":"` + work + `"}`}, term, &stderr)
 	term.press("word", shiftTab+"hello"+ctrlS)
-	term.press("FIRST TRY", "\t"+"r")
+	term.wait("FIRST TRY")
+	// The keys go once the failure question is open: the step's output
+	// shows as it runs, before the run asks.
+	term.press("the run waits for an answer", "\t"+"r")
 	term.wait("looprail: exit 0, every step passed or was skipped")
 	if c := exitOf(t, code, term, &stderr); c != 0 {
 		t.Fatalf("exit %d\nterminal: %s\nstderr: %s", c, term.shown(), stderr.String())

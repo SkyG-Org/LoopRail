@@ -32,8 +32,8 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `step` | A step, or one item of a for_each step, changed state. |
 | `question` | A human step, or a failover, asks a person. |
 | `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
-| `operator` | The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
-| `operator_work` | Only a run with an operator: each time the operator's current turn or its queue changes. |
+| `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
+| `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
 | `done` | Always the last line. |
@@ -472,7 +472,7 @@ A question no longer waits: an answer that carries an id answered it, or the run
 
 ### `operator`
 
-The run's operator did something: it started, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
+The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
 
 ```json
 {
@@ -494,7 +494,7 @@ The run's operator did something: it started, wrote a note on a step or on the r
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
 | `event` | string | Always operator. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
+| `kind` | string | What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
 | `text` | string | The note for note, the title for title, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
@@ -506,7 +506,7 @@ The run's operator did something: it started, wrote a note on a step or on the r
 
 ### `operator_work`
 
-Only a run with an operator: each time the operator's current turn or its queue changes. No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn is current.
+Only a run with an operator: each time one of the operator's running turns or its queue changes. No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn runs.
 
 ```json
 {
@@ -528,13 +528,36 @@ Only a run with an operator: each time the operator's current turn or its queue 
       "queued": "2026-11-09T10:03:07Z",
       "reply": "r3"
     }
+  ],
+  "running": [
+    {
+      "dir": "operator/turns/3",
+      "id": "t3",
+      "item": 1,
+      "kind": "investigation",
+      "queued": "2026-11-09T10:00:00Z",
+      "started": "2026-11-09T10:00:01Z",
+      "step": "test"
+    },
+    {
+      "dir": "operator/turns/4",
+      "id": "t5",
+      "kind": "note",
+      "queued": "2026-11-09T10:00:00Z",
+      "started": "2026-11-09T10:00:01Z",
+      "step": "lint",
+      "steps": [
+        "lint",
+        "build"
+      ]
+    }
   ]
 }
 ```
 
 | Field | Type | What |
 | --- | --- | --- |
-| `current` | object | The turn the operator takes now, or the one taken from the queue that waits for the operator's slot. Absent when it takes none. |
+| `current` | object | The oldest turn of running, for a reader that shows one turn. Absent when the operator takes none. |
 | `current.ask` | string | The question a person put to the operator, for an answer. |
 | `current.dir` | string | The turn's folder, operator/turns/<n>, relative to the run folder, once it started: lines.jsonl holds its lines as they come, one JSON object of n, kind and text each, a line written again with the same n replacing the one before; transcript.md the whole of each block once it ended; and turn.json what the turn was for and, once it ended, how, with the result it gave, such as the answer. |
 | `current.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
@@ -544,8 +567,10 @@ Only a run with an operator: each time the operator's current turn or its queue 
 | `current.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |
 | `current.started` | string | When the turn started, RFC 3339. Absent while it waits for the operator's slot. |
 | `current.step` | string | The step the turn is about, named as in step events. Absent when it is about the run. |
+| `current.steps` | array | The steps a note turn writes a note on, one each, when it takes several at once; step is then the first of them. Absent for a turn about one step or the run. |
 | `event` | string | Always operator_work. |
 | `queue` | array | The turns waiting for the operator, oldest first, each with the fields of current but started and dir. Absent when none waits. |
+| `running` | array | Every turn the operator takes now, oldest first, each with the fields of current. The operator takes a person's questions, investigations and notes in lanes of their own, so several turns run at once. A turn taken from a queue that waits for the operator's slot is here with no started. Absent when it takes none. |
 
 ### `operator_turn`
 
@@ -584,6 +609,7 @@ Only a run with an operator: a turn ended, or a person stopped it while it waite
 | `turn.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |
 | `turn.started` | string | When the turn started, RFC 3339. Absent while it waits for the operator's slot. |
 | `turn.step` | string | The step the turn is about, named as in step events. Absent when it is about the run. |
+| `turn.steps` | array | The steps a note turn writes a note on, one each, when it takes several at once; step is then the first of them. Absent for a turn about one step or the run. |
 | `turn.verdict` | string | How an investigation ended: answer, give_up, or stopped. Absent for any other turn. |
 
 ### `limits`
