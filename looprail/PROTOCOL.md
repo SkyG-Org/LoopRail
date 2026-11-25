@@ -288,7 +288,7 @@ Before any step, when a continued run's checkpoint no longer matches the looprai
 
 ### `step`
 
-A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.
+A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>, and carry loop_path, which tells the loops of a looprail step that runs more than once apart. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.
 
 ```json
 {
@@ -364,6 +364,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
 | `label` | string | On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters. |
 | `log` | string | The folder, relative to the run folder, that holds the log records of the step's latest run, or of the item's: its agent's thinking, messages and tool calls, its commands and the output of those that failed, as JSONL files. A reader follows it to show what a running step does. Absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on the events of a for_each step itself, whose items carry their own. |
+| `loop_path` | string | On a step of a looprail step's run: step with the loop of each looprail step above it after its name, from 1, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's third loop. The steps of two loops of a looprail step share their step and differ in loop_path. Absent on the run's own steps. |
 | `loops` | integer | How many times the step has run, counting the one in flight. |
 | `model` | string | The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
 | `note` | string | The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one. |
@@ -394,7 +395,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 
 ```json
 {
-  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/logs/0001/ci~1. Continue, or stop?",
+  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
   "choices": [
     "retry",
     "skip",

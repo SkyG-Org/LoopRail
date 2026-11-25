@@ -293,7 +293,7 @@ func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
 	data := logs.QuestionData{ID: id, Choices: q.Choices, Revised: revised}
 	if f := q.Failure; f != nil {
 		data.Failure, data.Output, data.Log, data.Summary, data.Reply, data.SessionError =
-			f.Error, f.Output, f.Log, f.Summary, f.Reply, f.SessionError
+			f.Error, f.Output, inFolder(r.dir, f.Log), f.Summary, f.Reply, f.SessionError
 		if f.Operator != nil {
 			b, err := json.Marshal(f.Operator)
 			r.keep(err)
@@ -301,6 +301,24 @@ func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
 		}
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: q.Step, Item: q.Item, Text: q.Ask, Data: data})
+}
+
+// inFolder is path relative to the run folder dir, with slashes, when it
+// is inside it, so a moved or copied run folder still names its own log
+// folder. Any other path stays as it is.
+func inFolder(dir, path string) string {
+	if path == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return path
+	}
+	rel, err := filepath.Rel(abs, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return path
+	}
+	return filepath.ToSlash(rel)
 }
 
 // questionKey names the step and item a question is about.

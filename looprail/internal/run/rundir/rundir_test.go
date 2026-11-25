@@ -260,6 +260,35 @@ func TestQuestionsAndAnswersAreRecords(t *testing.T) {
 	}
 }
 
+func TestAQuestionRecordsItsLogFolderInsideTheRunFolder(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logDir := filepath.Join(dir, "logs", "0001", "ci~1")
+	rec.Question(engine.Question{Step: "ci", Ask: "Step ci failed. Continue, or stop?", Choices: engine.FailureChoices,
+		Failure: &engine.Failure{Error: "exit 1", Log: logDir}})
+	recs, err := logs.Tail(dir, 10)
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("records %+v %v", recs, err)
+	}
+	var q logs.QuestionData
+	if json.Unmarshal(recs[0].Data, &q) != nil || q.Log != "logs/0001/ci~1" {
+		t.Errorf("question %s, want the log folder relative to the run folder", recs[0].Data)
+	}
+	act, err := ReadActivity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(act.Open) != 1 || act.Open[0].Failure == nil || act.Open[0].Failure.Log != logDir {
+		t.Errorf("activity %+v, want the log %s", act.Open, logDir)
+	}
+	if err := rec.Finish(1, EndFailed); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReadActivityWithoutALog(t *testing.T) {
 	act, err := ReadActivity(t.TempDir())
 	if err != nil || !act.Last.IsZero() || act.Open != nil {

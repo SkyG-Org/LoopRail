@@ -114,6 +114,9 @@ func UpstreamSummaryPrompt(agent, failed string, failure error) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Step %s of this looprail failed after you, as step %s, did your work. A person needs to know why.\n\n", failed, agent)
 	fmt.Fprintf(&b, "## How step %s failed\n\n%s\n\n", failed, strings.TrimRight(failure.Error(), "\n"))
+	if f := engine.FailureOf(failure); f.Log != "" {
+		fmt.Fprintf(&b, "The folder of its full log, whose output records hold its whole output: %s\n\n", f.Log)
+	}
 	b.WriteString(summaryAsk)
 	return b.String()
 }
