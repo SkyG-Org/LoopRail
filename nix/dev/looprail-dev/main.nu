@@ -24,6 +24,7 @@ use wave.nu *
 use parallel.nu *
 use scope.nu *
 use release.nu *
+use atlas.nu *
 use shared.nu [use-scratch-dir]
 
 # In a checkout `task init` set up, every command and what it runs keep their

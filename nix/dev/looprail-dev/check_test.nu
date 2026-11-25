@@ -18,6 +18,7 @@ use parallel.nu *
 use issue.nu *
 use project.nu *
 use autofix.nu *
+use atlas.nu *
 
 const looprail_dev = path self | path dirname
 
@@ -369,7 +370,7 @@ def "test every package in the packages file is in the checkout" [] {
 
 def "test every demo has its file and is completed" [] {
   let top = ^git rev-parse --show-toplevel | str trim
-  let demos = { home: demo.toml, parallel: parallel.toml, foreach: foreach.toml }
+  let demos = { home: demo.toml, parallel: parallel.toml, foreach: foreach.toml, wave: wave.toml }
   let dir = $top | path join looprail (go-packages $top demo)
   for demo in ($demos | transpose name file) {
     assert ($dir | path join $demo.file | path exists) $"the ($demo.name) demo's ($demo.file) is not in ($dir)"
@@ -380,7 +381,7 @@ def "test every demo has its file and is completed" [] {
   }
   let unknown = ^nu --no-config-file ($looprail_dev | path join main.nu) demo nosuch | complete
   assert not ($unknown.exit_code == 0) "looprail-dev demo nosuch runs"
-  assert str contains $unknown.stderr "use home, parallel or foreach"
+  assert str contains $unknown.stderr "use home, parallel, foreach or wave"
 }
 
 def "test a snapshot holds untracked files and leaves the index alone" [] {
@@ -1001,6 +1002,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave overlaps" "wave finish"
     "parallel plan" "parallel strays" "parallel merge" "parallel merged" "parallel cleanup"
     "release check" "release docs" "release version" "release build" "release publish"
+    "atlas scan" "atlas report"
   ]
   for name in $nested { assert ($"main ($name)" in $names) $"looprail-dev ($name) is not defined" }
   let nu_completions = open --raw ($looprail_dev | path join .. completions looprail-dev-completions.nu)
@@ -1444,6 +1446,123 @@ def "test wave overlaps tags the strays and conflicts of a wave with its number"
   rm --recursive --force $dir
 }
 
+# A repo of code in several languages, scripts with no extension, and prose
+# and data the atlas skips.
+def atlas-repo [] {
+  let top = repo
+  let files = {
+    "main.go": "package main\n"
+    "cmd/tool/tool.go": "package main\n"
+    "nix/dev/run.nu": "def main [] {}\n"
+    "hooks/pre-push": "#!/usr/bin/env bash\necho hi\n"
+    "bin/build": "#!/bin/sh\n"
+    "bin/tool": "#!/usr/bin/env -S nu --stdin\n"
+    "bin/gen": "#!/usr/bin/python3.12\n"
+    "web/app.js": "1\n"
+    "web/page.html": "<p>\n"
+    "web/style.css": "p {}\n"
+    "web/types.ts": "let a = 1\n"
+    "scripts/x.sh": "echo\n"
+    "README.md": "# x\n"
+    "conf.toml": "a = 1\n"
+    "data.json": "{}\n"
+    "conf.yaml": "a: 1\n"
+    "flake.lock": "{}\n"
+    "LICENSE": "MIT\n"
+  }
+  $files | transpose path text | each {|f|
+    let file = $top | path join $f.path
+    mkdir ($file | path dirname)
+    $f.text | save $file
+  }
+  ^git -C $top add --all
+  ^git -C $top commit -q -m files
+  $top
+}
+
+def "test atlas scan classifies tracked files by extension and shebang and skips prose and data" [] {
+  let top = atlas-repo
+  let found = scan-languages $top
+  let by = {|name| $found | where name == $name | get 0 }
+  assert equal ($found | get name | sort) [css go html javascript nushell python shell typescript]
+  assert equal ($found | get 0.name) shell "the language with the most files comes first"
+  assert equal (do $by shell) { name: shell, files: 3, pathspecs: "'*.sh' 'bin/build' 'hooks/pre-push'", dirs: "bin (1), hooks (1), scripts (1)" }
+  assert equal (do $by go) { name: go, files: 2, pathspecs: "'*.go'", dirs: ". (1), cmd/tool (1)" }
+  assert equal (do $by nushell | get files pathspecs) [2 "'*.nu' 'bin/tool'"]
+  assert equal (do $by python | get pathspecs) "'bin/gen'"
+  assert equal (shebang-language "#compdef looprail-dev") shell
+  assert equal (shebang-language "#!/usr/bin/env node") javascript
+  assert equal (shebang-language "# not a shebang") null
+  let listed = ^git -C $top ls-files -- ...((do $by shell).pathspecs | split row " " | str trim --char "'") | lines
+  assert equal ($listed | sort) [bin/build hooks/pre-push scripts/x.sh] "the pathspecs list exactly the language's files"
+  rm --recursive --force $top
+}
+
+def "test atlas scan keeps only the languages asked for and fails when none is left" [] {
+  let top = atlas-repo
+  assert equal (scan-languages $top " Go, bash ,rust" | get name) [shell go]
+  let outputs = $top | path join outputs
+  let line = do { cd $top; main atlas scan "go,css" --outputs $outputs }
+  assert str contains $line "found_languages="
+  assert equal ($line | str replace "found_languages=" "" | from json | get name) [go css]
+  assert equal (open --raw $outputs) "count=2\n"
+  assert str contains (error-of { scan-languages $top "rust,cobol" }) "No language is left"
+  let empty = repo
+  assert str contains (error-of { scan-languages $empty }) "tracks no file in a language"
+  rm --recursive --force $top $empty
+}
+
+def "test atlas report merges aliases, drops dangling links and embeds the data in one page" [] {
+  let dir = ^mktemp -d -t looprail-atlas.XXXXXX | str trim
+  let node = {|id, parent = ""| { id: $id, language: (if ($id | str starts-with cross) { "cross" } else { "go" }), aspect: ($id | split row "/" | get 1), kind: k, name: $id, path: "", parent: $parent, summary: "s </script><b>", details: "" } }
+  let state = {
+    found_languages: [{ name: go, files: 2, pathspecs: "'*.go'", dirs: ". (2)" }]
+    nodes: [
+      (do $node go/structure/pkg) (do $node go/structure/engine go/structure/pkg) (do $node go/component/engine go/structure/pkg)
+      (do $node go/structure/run go/component/engine) (do $node go/test/engine) (do $node cross/interop/wrap)
+    ]
+    links: [
+      { from: go/test/engine, to: go/component/engine, relation: tests, note: "" }
+      { from: go/test/engine, to: go/structure/engine, relation: tests, note: "" }
+      { from: go/component/engine, to: go/structure/engine, relation: calls, note: "" }
+      { from: go/structure/run, to: go/structure/run, relation: calls, note: "recursion" }
+      { from: go/structure/pkg, to: go/structure/missing-path, relation: contains, note: "" }
+      { from: go/structure/pkg, to: go/structure/nowhere, relation: imports, note: "" }
+      { from: cross/interop/wrap, to: go/structure/pkg, relation: interop, note: "" }
+    ]
+    aliases: [
+      { from: go/component/engine, to: go/structure/engine }
+      { from: go/structure/missing-path, to: go/structure/run }
+    ]
+    summaries: [{ language: go, aspect: overview, summary: "the go code" }]
+  }
+  let file = $dir | path join state.json
+  $state | to json | save $file
+  let out = $dir | path join reports deep atlas.html
+  let printed = main atlas report $file --out $out | lines
+  assert equal $printed [$"file=($out)" "nodes=5" "links=4"]
+  let page = open --raw $out
+  assert str contains $page "<script type=\"application/json\" id=\"atlas-data\">"
+  assert not ($page | str contains "__ATLAS_DATA__")
+  assert not ($page =~ '(?i)<script[^>]+src=|<link[^>]+href=|https?://(?!www\.w3\.org/2000/svg)') "the page loads nothing from the network"
+  let json = $page | parse --regex '(?s)id="atlas-data">(?P<data>.*?)</script>' | get 0.data
+  assert not ($json | str contains "<") "no < in the data can close its script element"
+  let data = $json | from json
+  assert equal ($data.nodes | get id) [go/structure/pkg go/structure/engine go/structure/run go/test/engine cross/interop/wrap]
+  assert equal ($data.nodes | where id == go/structure/run | get 0.parent) go/structure/engine "a parent that was merged names the node it went into"
+  assert equal ($data.nodes | where id == go/structure/engine | get 0.merged.id) [go/component/engine]
+  assert equal ($data.nodes | get 0.summary) "s </script><b>"
+  assert equal ($data.links | select from to relation) [
+    { from: go/test/engine, to: go/structure/engine, relation: tests }
+    { from: go/structure/run, to: go/structure/run, relation: calls }
+    { from: go/structure/pkg, to: go/structure/run, relation: contains }
+    { from: cross/interop/wrap, to: go/structure/pkg, relation: interop }
+  ]
+  assert equal [$data.merged $data.dropped] [1 1]
+  assert equal ($data.summaries | get 0.summary) "the go code"
+  rm --recursive --force $dir
+}
+
 def main [] {
   let tests = [
     { name: "check list names every registered check", run: { test check list names every registered check } }
@@ -1506,6 +1625,9 @@ def main [] {
     { name: "state-append writes each new entry once and nothing outside a run", run: { test state-append writes each new entry once and nothing outside a run } }
     { name: "parallel strays records the files a task changed outside its own and merge records a conflict", run: { test parallel strays records the files a task changed outside its own and merge records a conflict } }
     { name: "wave overlaps tags the strays and conflicts of a wave with its number", run: { test wave overlaps tags the strays and conflicts of a wave with its number } }
+    { name: "atlas scan classifies tracked files by extension and shebang and skips prose and data", run: { test atlas scan classifies tracked files by extension and shebang and skips prose and data } }
+    { name: "atlas scan keeps only the languages asked for and fails when none is left", run: { test atlas scan keeps only the languages asked for and fails when none is left } }
+    { name: "atlas report merges aliases, drops dangling links and embeds the data in one page", run: { test atlas report merges aliases, drops dangling links and embeds the data in one page } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

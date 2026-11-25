@@ -57,12 +57,14 @@ looprail-dev release docs
 looprail-dev release version
 looprail-dev release build <os> <arch> <version>
 looprail-dev release publish <version> <notes>
+looprail-dev atlas scan [languages] [--outputs <file>]
+looprail-dev atlas report <state-file> [--out <path>]
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all
 looprail-dev gen spec|pages|all [--check]
 looprail-dev gen pages --watch
 looprail-dev run <looprail args>
-looprail-dev demo [home|parallel|foreach]
+looprail-dev demo [home|parallel|foreach|wave]
 looprail-dev <use> --help
 ```
 
@@ -98,11 +100,12 @@ looprail-dev <use> --help
   - `scope filed` records the issue filed for a key in `filed/` in the scope folder.
   - `scope link` makes each wave a sub-issue of the parent and each task one of its wave, names them by number in the bodies, and prints `{"url", "waves"}`, where `waves` is the string wave-tickets takes, such as `16,17;19,20,21`.
 - `release check`, `release docs`, `release version`, `release build` and `release publish` run the release looprail. `release check` fails unless the checkout is a clean main, fetches main and the tags, fast-forwards main, and prints `{"previous", "base", "changed", "paths", "docs"}`: the last published `looprail-` release on GitHub, the base (`since`, else that release, else the first commit), whether `looprail/`, `docs/looprail-install.md`, `flake.nix`, `flake.lock` or `nix/` changed since it, and one docs-sync item against the base when they did. `release docs` commits what docs-sync changed on main and pushes main. `release version` builds `.#looprail` with Nix and prints `{"version", "targets"}`, the version its binary reports (refusing a dirty one) and the systems to build. `release build` writes the static binary `.tmp/release/dist/looprail-<os>-<arch>` with that version. `release publish` checks HEAD is the version's commit, writes `SHA256SUMS`, creates the GitHub release `looprail-<version>` marked latest with the notes and the binaries, and prints `{"url"}`.
+- `atlas scan` and `atlas report` run code-atlas.toml. `atlas scan` classifies the tracked files by extension, and files with none by shebang, skipping prose and data, and prints `found_languages=<JSON list of {name, files, pathspecs, dirs}>` for `$LOOPRAIL_STATE_UPDATES`, kept to the comma-separated `languages` when given; it fails when none is left, and `--outputs` appends `count=<n>` to that file. `atlas report` reads the run's state file, merges each alias's `from` node into its `to`, drops links with a missing end (saying how many on stderr), and writes one self-contained page from `atlas.html` to `--out` (`.tmp/reports/code-atlas.html` by default), printing `file=`, `nodes=` and `links=` lines.
 - The git commands that change refs retry while another git process holds a lock, since parallel tickets share one repository.
 - Where its code lives, and the packages file it reads, are in "Where code goes" in `docs/development.md`.
 - `auto-fix` runs the auto-fix registry in `autofix.nu`: commands that only rewrite files so a check passes, each with its group and the check that verifies it. `go-format` (`gofmt -w`), `tidy` (`go mod tidy`) and `generated` (`looprail-dev gen`) make the `go` group, run in that order; `nix-format` (`nixpkgs-fmt`) the `nix` group. `list` prints `{"groups":[{"name":...}]}` for `auto-fixes.toml`'s `for_each`; a group or a fixer's name runs it; `all` (the default) runs every group in turn. A fixer that fails prints its error and the others still run, and the command exits 0: the check it names reports it. A new fixer is one registry entry plus its completion, and the `tooling` check fails when a fixer names a check that does not exist.
 - `lint` is for people: it runs the registry's formatters (`go-format`, `nix-format`), then `go vet` and `staticcheck`, which only report. Every step runs even when one fails, and the exit code is non-zero if any failed. Fix what the report names by hand and run it again. `--watch` reruns on every change. The looprails run `auto-fix` and the checks instead.
-- `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/internal/cli/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns. `foreach` runs a dummy rollout of shell and shell-gate steps that shows for_each in every shape, with looprail steps three levels deep and a probe that loops back once, and costs no agent turns.
+- `run` builds looprail from the checkout into `.direnv/bin` and runs it with the arguments. `demo` runs a dummy looprail from `looprail/internal/cli/testdata/demo` in web mode, for trying the live page: `home` (the default) is a smart-home pipeline with a haiku agent gate and two shell steps, `parallel` splits a request into six sub-asks that run at once, with one shell gate failing on purpose so a person has to answer. They need `claude-agent-acp` and cost a few small haiku turns. `foreach` runs a dummy rollout of shell and shell-gate steps that shows for_each in every shape, with looprail steps three levels deep and a probe that loops back once, and costs no agent turns. `wave` runs a dummy single-ticket-wave of shell, shell-gate and looprail steps nested four deep, three waves of 3, 4 and 2 tasks with a merge conflict, two ci failures and a review that loop back once, and costs no agent turns either.
 - `test` and `gen` are in the `looprail-testing` and `looprail-codegen` skills.
 
 After a change to `nix/dev/looprail-dev/*.nu`, re-enter `nix develop`: "Environment" in `docs/development.md` says why.
