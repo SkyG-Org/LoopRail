@@ -71,15 +71,42 @@ body[data-rail="on"] > .build-version { flex: none }
 .line .rl-card { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: var(--accent); font-weight: 600; text-decoration: none }
 .line .rl-card:hover { text-decoration: underline }
 
-/* A clean split: lanes side by side, forked above and joined again below,
-   but for a split that starts or ends its level. */
-.line .rl-split { display: flex; padding: 30px 0 }
-.line .rl-split.is-first { padding-top: 4px }
+/* A clean split: its lanes stacked top to bottom, 6 px apart, each a card
+   the full width of the list right of the rail, where a stop's text
+   starts. line.js hangs each lane off the rail on a spur level with its
+   first shape, and gives the card the state of the stop it is at, st-*,
+   for its left edge. A caption above the lanes says how many run at once,
+   and one under them that the next step joins them. A stop in a lane is
+   one line: its shape, name, kind or state, tags and note, then its
+   actions at the right end, wrapping under the name when the line is too
+   narrow. Its details open under it, inside the card. */
+.line .rl-split { padding: 4px 0 8px }
 .line .rl-split.is-last { padding-bottom: 4px }
-.line .rl-lane { flex: 1; min-width: 0 }
-.line .rl-lane .rl-row { gap: 8px; padding-right: 4px }
-.line .rl-lane .rl-l1 { flex-direction: column; align-items: flex-start }
-.line .rl-lane .rl-det { margin-left: 30px; padding: 10px }
+.line .rl-cap { margin: 2px 0 4px 46px; font: 700 .7rem/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.line .rl-cap.rl-joins { margin: 6px 0 0 46px }
+.line .rl-lane {
+  position: relative; isolation: isolate; margin-left: 46px; min-width: 0; background: var(--card);
+  border: 1px solid var(--line); border-left: 3px solid var(--edge); border-radius: 3px;
+}
+.line .rl-lane[class*="st-"] { border-left-color: var(--st) }
+.line .rl-lane + .rl-lane { margin-top: 6px }
+.line .rl-lane .rl-row { gap: 8px; min-height: 44px; padding: 7px 10px 7px 8px; border-radius: 0 }
+.line .rl-lane .rl-tx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 30px }
+.line .rl-lane .rl-l1 { display: contents }
+.line .rl-lane .rl-tags, .line .rl-lane .rl-acts { margin: 0 }
+.line .rl-lane .rl-acts { justify-content: flex-end; align-items: center; margin-left: auto; gap: 4px 6px; min-width: 0 }
+.line .rl-lane .rl-act { padding: .15rem .6rem; min-height: 28px; font-size: .76rem }
+.line .rl-lane .rl-det { margin: 0 10px 10px; padding: 10px }
+/* The track between the stops of a lane of several steps, from the shape
+   of one to the shape of the next, under what opens beneath a stop, and
+   travelled past each stop that is done. */
+.line .rl-lane > .rl-item:not(:last-child)::after, .line .rl-lane > .rl-item + .rl-item::before {
+  content: ""; position: absolute; z-index: -1; left: 22px; width: 2px; background: var(--edge);
+}
+.line .rl-lane > .rl-item:not(:last-child)::after { top: 37px; bottom: 0 }
+.line .rl-lane > .rl-item + .rl-item::before { top: 0; height: 7px }
+.line .rl-lane > .rl-item:is(.st-passed, .st-failed, .st-skipped):not(:last-child)::after,
+.line .rl-lane > .rl-item:is(.st-passed, .st-failed, .st-skipped) + .rl-item::before { background: var(--st-passed) }
 
 /* A looprail step opened in place. */
 .line .rl-sub { margin: 2px 0 10px 4px; padding: 8px 6px 8px 8px; position: relative }
