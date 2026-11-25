@@ -47,3 +47,41 @@ func TestEveryPageHasTheFavicon(t *testing.T) {
 		t.Error("the page has no favicon link")
 	}
 }
+
+// The live page's tab shows the bot while it connects, then the run
+// icon of what the run does, as testdata/live-favicon.js checks.
+func TestLiveFaviconFollowsTheRun(t *testing.T) {
+	liveScenario(t, "ship.toml", "live-favicon.js")
+}
+
+// TestRunIconsAreTheBot checks each run icon is a small SVG of its own,
+// with the bot's grey cap and its eye, no text, no animation and nothing
+// outside it, and that the live page carries them, as data URLs, and no
+// other page does.
+func TestRunIconsAreTheBot(t *testing.T) {
+	outside := regexp.MustCompile(`href|<text|<animate|<set|<script|<image|@import|url\((?:[^#]|#[^c])`)
+	for _, name := range []string{"running", "waiting", "passed", "failed"} {
+		b, err := runIconFiles.ReadFile("assets/" + name + ".svg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		svg := string(b)
+		if len(b) >= 500 || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 28 28">`) {
+			t.Errorf("%s.svg is not a small SVG of the bot's view box", name)
+		}
+		for _, part := range []string{`<path d="M1 1h30v9.2L1 6.75z" fill="#a9a7ab" clip-path="url(#c)"/>`, `r="4.7" fill="#fffdf7"`, `r="2.05" fill="#14100c"`} {
+			if !strings.Contains(svg, part) {
+				t.Errorf("%s.svg has not the bot's %s", name, part)
+			}
+		}
+		if m := outside.FindString(svg); m != "" {
+			t.Errorf("%s.svg has %s", name, m)
+		}
+		if runIcons[name] != dataURL(b) || runIcons[name] == Favicon {
+			t.Errorf("the %s icon is not its file as a data URL", name)
+		}
+		if !strings.Contains(pageAssets.LiveJS, runIcons[name]) || strings.Contains(pageAssets.JS, runIcons[name]) {
+			t.Errorf("the %s icon is not on the live page alone", name)
+		}
+	}
+}
