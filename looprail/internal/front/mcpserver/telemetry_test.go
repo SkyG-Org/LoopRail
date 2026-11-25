@@ -322,9 +322,11 @@ func TestMCPBytesAreTheSameWithTelemetryOnAndOff(t *testing.T) {
 	if off != on {
 		t.Errorf("the server wrote other bytes with telemetry on:\noff:\n%s\non:\n%s", off, on)
 	}
-	if len(queuedOf(t, "mcp"))+len(c.Batches()) == 0 {
-		t.Error("telemetry recorded nothing, so the test proves nothing")
-	}
+	// A batch the flush took from the queue may not have reached the
+	// collector yet, so neither holds it for that moment.
+	waitfor.WaitFor(t, "telemetry to record something, without which the test proves nothing", func() bool {
+		return len(queuedOf(t, "mcp"))+len(c.Batches()) > 0
+	})
 	if !strings.Contains(off, `"isError":true`) {
 		t.Errorf("the session had no failing call: %s", off)
 	}

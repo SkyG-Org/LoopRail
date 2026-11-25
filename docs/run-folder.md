@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, and the run folder of a looprail step.                                           |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -30,6 +30,7 @@ Set it to an absolute path and every project shares the folder.
 | `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `answer`, `ask` and `reflect` append to it, and the runner reads it. It is never rotated. |
 | `run.lock`             | Held, with its PID in it, by the runner, from its start to its last event. A reader that finds it free has every line of `events.jsonl`, and a reply appended while it is free has no process to take it. [The runner](#the-runner) says more. |
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
+| `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. One set once the run ended also appends the run's last `run` event to `events.jsonl` again with it, so every front shows it. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
@@ -127,7 +128,7 @@ A run with an operator gives it `operator/`, the only place it writes, as [The o
 ```text
 operator/
   notes.md               a short note after each step, with the issues it saw
-  title.txt              the run's title, one line, replaced each time it is set
+  title.txt              the run's title it set, one line, replaced each time it is set
   reflection.md          the reflection on the run, once asked for
   answers/<n>.md         its answer to a person's question
   proposals/<n>.toml     a fix step it proposed
@@ -140,7 +141,7 @@ operator/
 ```
 
 - Every thing it does is also an `operator` record in the run's own log. Once the run ended, an answer or a reflection goes to the `operator` producer of the latest session, so the checkpoint, `runs resume` and the open questions stay as they were.
-- `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, the run's `title`, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
+- `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, the run's `title` it set last, which `state.json`'s own `title` holds unless a person's stands, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
 - `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `steps` of a note turn that took several, the `session` that took it, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died. Several turns run at once, each in a session of its own.
 - `current-<id>.json` marks the turn in progress of the operator's session `<id>`, the process id of looprail and a count, as `{"n": <n>, "kind": <kind>}`: the session's tool server, given `<id>` in `LOOPRAIL_OPERATOR_SESSION`, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.
@@ -194,7 +195,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 
 | Call | Does |
 | ---- | ---- |
-| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, under the run's [title](operator.md#the-runs-title) once its operator set one. |
+| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |

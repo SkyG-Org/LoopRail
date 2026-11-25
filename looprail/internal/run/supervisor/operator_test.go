@@ -54,3 +54,13 @@ func TestTheStatusHoldsTheOperator(t *testing.T) {
 		t.Error("a run with no operator shows one")
 	}
 }
+
+// The status holds the run's title as the run event last said it, a
+// person's for a run with no operator too.
+func TestTheStatusHoldsTheRunsTitle(t *testing.T) {
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	feed(t, r, `{"event":"run","state":"running","title":"Ship the release","title_by":"person"}`)
+	if st := r.status(); st.Title != "Ship the release" || st.TitleBy != "person" || st.Operator != nil {
+		t.Errorf("status %q by %q, operator %+v", st.Title, st.TitleBy, st.Operator)
+	}
+}

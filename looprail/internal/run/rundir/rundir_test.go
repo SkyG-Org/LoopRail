@@ -340,6 +340,98 @@ func TestFormatPutsTheRunsTitleAboveItsName(t *testing.T) {
 	}
 }
 
+// A person's title wins over the operator's in state.json and in Format,
+// stays while the operator sets another, gives way to the operator's last
+// one once cleared, and moves into previous/ with the record a new run
+// replaces.
+func TestAPersonsTitleWinsOverTheOperators(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (string, string) {
+		t.Helper()
+		st, err := Read(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.ShownTitle()
+	}
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
+	if title, by := read(); title != "Fix flaky trail test" || by != TitleByOperator {
+		t.Errorf("the operator's title = %q by %q", title, by)
+	}
+	if err := rec.PersonTitle("Ship the release"); err != nil {
+		t.Fatal(err)
+	}
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Another title"})
+	if title, by := read(); title != "Ship the release" || by != TitleByPerson {
+		t.Errorf("the person's title = %q by %q", title, by)
+	}
+	if title, err := PersonTitle(dir); err != nil || title != "Ship the release" {
+		t.Errorf("title.txt = %q, %v", title, err)
+	}
+	st, _ := Read(dir)
+	var b bytes.Buffer
+	Format(&b, st)
+	if !strings.HasPrefix(b.String(), "Ship the release\nw:") {
+		t.Errorf("no person's title above the name in:\n%s", b.String())
+	}
+	if err := rec.PersonTitle(""); err != nil {
+		t.Fatal(err)
+	}
+	if title, by := read(); title != "Another title" || by != TitleByOperator {
+		t.Errorf("once cleared, the title = %q by %q", title, by)
+	}
+	if title, err := PersonTitle(dir); err != nil || title != "" {
+		t.Errorf("a cleared title.txt = %q, %v", title, err)
+	}
+	rec.PersonTitle("Ship the release")
+	if err := rec.Finish(0, EndPassed); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.PersonTitle("Too late"); err == nil {
+		t.Error("a finished record took a title")
+	}
+	rec, err = Open(dir, State{Looprail: "w"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rec.Finish(0, EndPassed)
+	if title, err := PersonTitle(dir); err != nil || title != "" {
+		t.Errorf("a new run kept the person's title: %q, %v", title, err)
+	}
+}
+
+// SetPersonTitle sets and clears the title of a run that ended, and is
+// refused while the run goes.
+func TestSetPersonTitleTitlesARunThatEnded(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
+	if _, err := SetPersonTitle(dir, "Ship the release"); err == nil {
+		t.Error("a run that goes took a title from outside it")
+	}
+	if err := rec.Finish(0, EndPassed); err != nil {
+		t.Fatal(err)
+	}
+	st, err := SetPersonTitle(dir, "Ship the release")
+	if title, by := st.ShownTitle(); err != nil || title != "Ship the release" || by != TitleByPerson {
+		t.Errorf("an ended run's title = %q by %q, %v", title, by, err)
+	}
+	if again, _ := Read(dir); again.Title != "Ship the release" || again.Exit == nil {
+		t.Errorf("state.json = %+v", again)
+	}
+	st, err = SetPersonTitle(dir, "")
+	if title, by := st.ShownTitle(); err != nil || title != "Fix flaky trail test" || by != TitleByOperator {
+		t.Errorf("an ended run's cleared title = %q by %q, %v", title, by, err)
+	}
+}
+
 func TestWaitingListsEachOpenQuestion(t *testing.T) {
 	var none bytes.Buffer
 	Waiting(&none, "run", nil)
