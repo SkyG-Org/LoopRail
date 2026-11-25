@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "wave-implement"
 description = "Has a Fable planner split a task into waves of tasks, implements each wave's tasks at once onto one branch, reviews the branch and has the implement loop fix what the review finds, merges main into it, and merges it into main and pushes."
 
@@ -16,10 +16,12 @@ enable_nix = true
 # branch or feature/<the plan's title as a slug>, and its worktree from base,
 # the branch on origin to start from, or keeps the worktree the branch has.
 # next picks the first wave not yet merged, and w runs parallel-implement.toml
-# on its tasks, which merges them into the branch; more sends the run back to
-# next while a wave is left, so each wave starts from the branch the one
-# before it left. Then review.toml reviews the branch against main, and its
-# must_fix findings go to implement.toml, whose rounds run the auto-fixes,
+# on its tasks, which merges them into the branch; overlaps keeps the files
+# its tasks changed outside their plan and its merge conflicts in this run's
+# state, tagged with the wave; more sends the run back to next while a wave
+# is left, so each wave starts from the branch the one before it left. Then
+# review.toml reviews the branch against main, and its must_fix findings go
+# to implement.toml, whose rounds run the auto-fixes,
 # every check and the tests on the fix, then to review again, at most twice;
 # findings left after that ask a person. The fixes are committed and
 # merge-main.toml merges origin/main into the branch. With land (the
@@ -64,6 +66,19 @@ worktrees_root = {
   min_length = 1,
   default = ".worktrees"
 }
+
+# Each wave's strays and conflicts, which parallel-implement hands back, kept
+# across the waves of this run. Which waves are merged stays in the
+# worktree's done.json, since it must outlive a fresh run on the branch.
+[state.strays]
+type = "list"
+description = "The files each task changed that its files did not cover, as {wave, task, files}."
+items = { wave = { type = "int" }, task = { type = "string" }, files = { type = "list" } }
+
+[state.conflicts]
+type = "list"
+description = "Each merge conflict a wave hit, in order, as {wave, task, files}."
+items = { wave = { type = "int" }, task = { type = "string" }, files = { type = "list" } }
 
 # One coder per task of a wave, each holding its slot while its checks run.
 # Each harness the agents' llm rows name gets the same cap; these win over
@@ -195,12 +210,19 @@ needs = ["next"]
 for_each = "{{ steps.next.outputs.items }}"
 looprail = ".agents/looprails/parallel-implement.toml"
 
+[[step.overlaps]]
+kind = "shell"
+description = "Appends the wave's strays and conflicts, tagged with its number, to this run's state."
+needs = ["next", "w"]
+when = "{{ steps.next.outputs.wave != 0 }}"
+run = ["looprail-dev wave overlaps {{ steps.next.outputs.wave }} {{ steps.w.outputs }}"]
+
 # The cap is above the most waves a plan has, so a past-the-cap ask can only
 # mean a loop that is not making progress.
 [[step.more]]
 kind = "shell-gate"
 description = "Records the wave as merged, and sends the run back to next while a later wave is left."
-needs = ["w"]
+needs = ["overlaps"]
 run = ["looprail-dev wave finish {{ steps.start.outputs.worktree }} {{ steps.next.outputs.wave }}"]
 accept_exit = [0]
 on_fail = "next"
@@ -296,3 +318,11 @@ description = "Brings the local main up to the merge, and removes the worktree a
 needs = ["land"]
 when = "{{ inputs.land }}"
 run = ["looprail-dev worktree remove {{ steps.start.outputs.worktree }}"]
+
+[outputs.strays]
+description = "The files each task changed that its files did not cover, over every wave, as {wave, task, files}."
+from = "{{ state.strays }}"
+
+[outputs.conflicts]
+description = "Each merge conflict the waves hit, in order, as {wave, task, files}."
+from = "{{ state.conflicts }}"
