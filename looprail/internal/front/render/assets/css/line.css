@@ -71,9 +71,11 @@ body[data-rail="on"] > .build-version { flex: none }
 .line .rl-card { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: var(--accent); font-weight: 600; text-decoration: none }
 .line .rl-card:hover { text-decoration: underline }
 
-/* A clean split: lanes side by side, joined again below. */
+/* A clean split: lanes side by side, forked above and joined again below,
+   but for a split that starts or ends its level. */
 .line .rl-split { display: flex; padding: 30px 0 }
 .line .rl-split.is-first { padding-top: 4px }
+.line .rl-split.is-last { padding-bottom: 4px }
 .line .rl-lane { flex: 1; min-width: 0 }
 .line .rl-lane .rl-row { gap: 8px; padding-right: 4px }
 .line .rl-lane .rl-l1 { flex-direction: column; align-items: flex-start }
