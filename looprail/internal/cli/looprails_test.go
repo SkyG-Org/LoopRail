@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -243,6 +244,124 @@ func TestForeachDemoLooprail(t *testing.T) {
 		t.Parallel()
 		if got, _, err := stage("probe", "us-east", "a"); err != nil || !strings.Contains(got, "healthy on try 1") {
 			t.Errorf("probe: %q, %v", got, err)
+		}
+	})
+}
+
+// TestWaveDemoLooprail loads the wave demo with the three looprails it nests,
+// checks the loops it is there to show, and runs the planner, next and more
+// over every wave, and the ci that fails once, so it keeps working without the
+// page. WAVE_DEMO_FAST skips the stages' waits.
+func TestWaveDemoLooprail(t *testing.T) {
+	dir := filepath.Join("testdata", "demo")
+	top, err := spec.Load(filepath.Join(dir, "wave.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := top.LoadRuns(dir); err != nil {
+		t.Fatal(err)
+	}
+	if top.Limits["shell"] != 8 {
+		t.Errorf("the shell cap is %d, want 8 so a wave's fan-outs run together", top.Limits["shell"])
+	}
+	child := func(f *spec.File, name, list string) *spec.File {
+		t.Helper()
+		s := f.Step(name)
+		if s == nil || s.Kind != spec.KindLooprail || s.ForEach != list || s.Child == nil {
+			t.Fatalf("%s step %s is %+v, want a loaded looprail step over %s", f.Name, name, s, list)
+		}
+		return s.Child
+	}
+	loops := func(f *spec.File, name, to string) {
+		t.Helper()
+		if s := f.Step(name); s == nil || s.Kind != spec.KindShellGate || s.OnFail != to {
+			t.Errorf("%s step %s is %+v, want a shell gate that loops back to %s", f.Name, name, s, to)
+		}
+	}
+	implement := child(top, "wave", "{{ steps.ticket.outputs.items }}")
+	tasks := child(implement, "w", "{{ steps.next.outputs.items }}")
+	task := child(tasks, "implement", "{{ steps.plan.outputs.items }}")
+	loops(implement, "more", "next")
+	loops(implement, "reviewed", "pending")
+	loops(tasks, "merged", "merge")
+	loops(task, "ci", "auto-fixes")
+	if s := tasks.Step("resolve"); s == nil || s.When != "{{ steps.merge.outputs.conflicted }}" {
+		t.Errorf("resolve is %+v, want it to run only after a conflict", s)
+	}
+
+	stage := func(runDir string, args ...string) (string, map[string]any, error) {
+		out := filepath.Join(t.TempDir(), "outputs.json")
+		cmd := exec.Command("sh", append([]string{filepath.Join(dir, "wave.sh")}, args...)...)
+		cmd.Env = append(os.Environ(), "LOOPRAIL_OUTPUTS="+out, "LOOPRAIL_CURRENT_RUN_DIR="+runDir, "WAVE_DEMO_FAST=1")
+		stdout, err := cmd.CombinedOutput()
+		var outputs map[string]any
+		if data, _ := os.ReadFile(out); len(data) > 0 {
+			if jerr := json.Unmarshal(data, &outputs); jerr != nil {
+				t.Errorf("wave.sh %v wrote outputs that are not JSON: %s", args, data)
+			}
+		}
+		return string(stdout), outputs, err
+	}
+	t.Run("next walks the planner's 3 waves, and more loops until the last", func(t *testing.T) {
+		t.Parallel()
+		runDir := t.TempDir()
+		if got, _, err := stage(runDir, "scope"); err != nil {
+			t.Fatalf("scope: %q, %v", got, err)
+		}
+		for i, want := range []int{3, 4, 2} {
+			wave := i + 1
+			_, got, err := stage(runDir, "next")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, _ := got["wave"].(float64); int(n) != wave {
+				t.Fatalf("next picks wave %v, want %d", got["wave"], wave)
+			}
+			items, _ := got["items"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("next has %d items for wave %d, want 1", len(items), wave)
+			}
+			item, _ := items[0].(map[string]any)
+			list, _ := item["tasks"].(string)
+			_, plan, err := stage(t.TempDir(), "plan", strconv.Itoa(wave), list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if planned, _ := plan["items"].([]any); len(planned) != want {
+				t.Errorf("wave %d plans %d tasks from %s, want %d", wave, len(planned), list, want)
+			}
+			_, _, err = stage(runDir, "more", strconv.Itoa(wave))
+			if last := wave == 3; (err == nil) != last {
+				t.Errorf("more after wave %d: %v, want it to fail while a wave is left", wave, err)
+			}
+		}
+		if _, got, err := stage(runDir, "next"); err != nil || got["wave"] != 0.0 || len(got["items"].([]any)) != 0 {
+			t.Errorf("next after every wave: %v, %v, want wave 0 and no items", got, err)
+		}
+	})
+	t.Run("wave 2's first merge conflicts, and merged sends it back once", func(t *testing.T) {
+		t.Parallel()
+		runDir := t.TempDir()
+		for try, conflicted := range []bool{true, false} {
+			if _, got, err := stage(runDir, "merge", "2"); err != nil || got["conflicted"] != conflicted {
+				t.Errorf("merge try %d: %v, %v, want conflicted %v", try+1, got, err, conflicted)
+			}
+			if _, _, err := stage(runDir, "merged", "2"); (err == nil) == conflicted {
+				t.Errorf("merged after try %d: %v", try+1, err)
+			}
+		}
+	})
+	t.Run("the ci of task 1.2 fails once, then passes", func(t *testing.T) {
+		t.Parallel()
+		runDir := t.TempDir()
+		if got, _, err := stage(runDir, "ci", "1.2"); err == nil || !strings.Contains(got, "on try 1") {
+			t.Errorf("first ci: %q, %v", got, err)
+		}
+		if got, _, err := stage(runDir, "ci", "1.2"); err != nil || !strings.Contains(got, "passes on try 2") {
+			t.Errorf("second ci: %q, %v", got, err)
+		}
+		if got, _, err := stage(t.TempDir(), "ci", "1.1"); err != nil || !strings.Contains(got, "passes on try 1") {
+			t.Errorf("the ci of task 1.1: %q, %v", got, err)
 		}
 	})
 }
