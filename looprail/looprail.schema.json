@@ -48,7 +48,7 @@
           "type": "array"
         },
         "model": {
-          "description": "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. `looprail doctor` shows what a harness offers. Only with `provider` or `command`: a named agent's model is in its `llm`.",
+          "description": "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`.",
           "type": "string"
         },
         "name": {
@@ -233,7 +233,7 @@
           ]
         },
         "description": {
-          "description": "One sentence on what the input means. `looprail list`, the terminal UI's input form, the `--web` page's form and the `inputs` event of `--std` show it.",
+          "description": "One sentence on what the input means. It is shown to whoever passes the input.",
           "pattern": "\\S",
           "type": "string"
         },
@@ -471,7 +471,7 @@
       "additionalProperties": false,
       "properties": {
         "max_parallel": {
-          "description": "How many such steps, or for_each items, of this run run at once. Every step also counts against its kind's limit, which every run in the home shares and `looprail run --kind-limit` sets: agent, shell, mcp and api.",
+          "description": "How many such steps, or for_each items, of this run run at once. Every step may also count against a limit of its kind that runs share, set outside the file.",
           "minimum": 1,
           "type": "integer"
         }
@@ -570,7 +570,7 @@
           "type": "string"
         },
         "llm": {
-          "description": "The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. `--set @<name> llm=<index>` pins one for a run, with no switch.",
+          "description": "The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. A row pinned for a run never switches.",
           "items": {
             "$ref": "#/$defs/llm"
           },
@@ -1666,7 +1666,7 @@
           "description": "The decision model that answers the questions: a `[decision-models.<name>]` of this file or of a looprail that runs it."
         },
         "description": {
-          "description": "One sentence on what the step does. `looprail list` and `looprail doctor --json` show it.",
+          "description": "One sentence on what the step does.",
           "pattern": "\\S",
           "type": "string"
         },
@@ -1729,7 +1729,7 @@
               "pattern": "^(unlimited|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
             }
           ],
-          "description": "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does. `--set <step> idle_limit=10m` changes it for a run.",
+          "description": "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does.",
           "type": "string"
         },
         "kind": {
@@ -1853,7 +1853,7 @@
               "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
             }
           ],
-          "description": "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands' process group gets SIGTERM, then SIGKILL 5 seconds later if any of it is still running. See [Timeouts and retries](#timeouts-and-retries).",
+          "description": "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands are asked to exit, then killed after a short grace period. See [Timeouts and retries](#timeouts-and-retries).",
           "type": "string"
         },
         "tool": {
@@ -1938,7 +1938,7 @@
       "description": "Settings for the whole file. See [Config](#config).",
       "properties": {
         "enable_nix": {
-          "description": "Runs the whole of `looprail run` inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin.",
+          "description": "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin.",
           "type": "boolean"
         }
       },
@@ -2020,11 +2020,11 @@
       "description": "What the file is: the spec version it is written to, its name and its description.",
       "properties": {
         "description": {
-          "description": "One sentence on what the looprail does. `looprail list` shows it.",
+          "description": "One sentence on what the looprail does.",
           "type": "string"
         },
         "name": {
-          "description": "The looprail's name. A looprail read from stdin names its run folder with it.",
+          "description": "The looprail's name.",
           "pattern": "\\S",
           "type": "string"
         },
@@ -2046,7 +2046,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn. `--set '[operator]' model=<model>,command=<command>` changes an inline one for a run."
+          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn."
         },
         "brief": {
           "description": "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
