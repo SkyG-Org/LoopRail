@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -25,10 +24,11 @@ import (
 const webStatusFlag = "--web"
 
 // webHooks lets tests open the page without a browser and learn its
-// address.
+// address, and see what the front end of status and run gets.
 type webHooks struct {
 	open    func(url string) error
 	serving func(url string)
+	front   frontWrap
 }
 
 // webAddr is the address --addr names: a port alone, or :port, is on
@@ -104,7 +104,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		attached := make(chan struct{})
 		go func() {
 			defer close(attached)
-			if err := attach.Attach(context.Background(), p.Dir, w); err != nil {
+			if err := attachFront(context.Background(), followRunWeb, p.Dir, w, h.front); err != nil {
 				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 			}
 		}()

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/tui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -15,8 +16,10 @@ import (
 
 // statusTUI shows the run in dir on the terminal until a person leaves,
 // and says the run goes on when they leave it running.
-func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writer) int {
-	followed, err := tui.Follow(ctx, dir, in, out, version)
+func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writer, wrap frontWrap) int {
+	followed, err := tui.Follow(ctx, dir, in, out, version, func(ctx context.Context, dir string, front attach.Front) error {
+		return attachFront(ctx, followStatus, dir, front, wrap)
+	})
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -59,7 +62,9 @@ func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io
 	stopForwarding := forwardSignals(ctx, p, nil, nil)
 	// The screen ends with the run, not with ctx: a signal reaches the
 	// runner, which stops the run, and the screen shows it stop.
-	followed, err := tui.Run(context.WithoutCancel(ctx), p.Dir, in, out, version)
+	followed, err := tui.Run(context.WithoutCancel(ctx), p.Dir, in, out, version, func(ctx context.Context, dir string, front attach.Front) error {
+		return attachFront(ctx, followRunTUI, dir, front, nil)
+	})
 	if err != nil {
 		// A screen that cannot be drawn, as on a device that only looks
 		// like a terminal, leaves the run going: it is followed a line per

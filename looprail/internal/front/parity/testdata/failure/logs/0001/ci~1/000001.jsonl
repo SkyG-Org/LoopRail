@@ -1,0 +1,5 @@
+{"v":1,"seq":9,"at":"2026-11-24T23:41:16.940697124Z","session":1,"source":"shell","kind":"call","step":"ci","loop":1,"item":null,"block":"","text":"if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi","data":{"index":0}}
+{"v":1,"seq":13,"at":"2026-11-24T23:41:16.94628314Z","session":1,"source":"shell","kind":"result","step":"ci","loop":1,"item":null,"block":"","text":"exit 1","data":{"index":0,"exit":1}}
+{"v":1,"seq":14,"at":"2026-11-24T23:41:16.946346018Z","session":1,"source":"shell","kind":"output","step":"ci","loop":1,"item":null,"block":"14","text":"FAIL TestLogin\n","data":{"index":0}}
+{"v":1,"seq":23,"at":"2026-11-24T23:41:16.991522536Z","session":1,"source":"shell","kind":"call","step":"ci","loop":1,"item":null,"block":"","text":"if [ -f /w/003/tried ]; then echo PASS TestLogin; else touch /w/003/tried; echo FAIL TestLogin; exit 1; fi","data":{"index":0}}
+{"v":1,"seq":26,"at":"2026-11-24T23:41:16.994956638Z","session":1,"source":"shell","kind":"result","step":"ci","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":0,"exit":0}}
