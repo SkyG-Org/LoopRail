@@ -28,13 +28,22 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](telemetry.md) notice, and the refusal away from a terminal.
 
-- What the run waits for shows in the requests pane at the bottom, and is listed when several wait: the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, or, when the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, whether to continue from it. Tab moves to it. Ctrl-Enter sends the form or a typed answer, a number picks one of a question's choices, and `c` or `s` continues from a checkpoint or not. A failed step's question is only listed there, and Enter opens its step.
+- What the run waits for opens in a box above the footer and takes the keys by itself: the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, a failed step's question, or, when the run folder holds a [checkpoint](glossary.md#checkpoint) and you passed neither `--continue` nor `--fresh`, whether to continue from it. Its border is bright while it has the keys. The tab line counts what waits, as `● 2 need you`, and Ctrl-N shows the next.
+- For 800 ms after the box opens by itself it drops every key but `q` and Ctrl-C, so a key meant for the screen never answers it. It never takes the keys while you type on a line of a view or have `?` or Ctrl-P open: it takes them once you are done.
+- Esc answers later: the box shrinks to one dim line and the keys go back to the screen. `a` or Enter brings it back. While it waits dim, `o` opens what is selected in a view, as Enter does when nothing waits.
+- A revised request, such as a failure the operator has answered, keeps the choice you moved to and the line you are typing.
+- Enter confirms, everywhere. In the form, Enter goes to the next field and from the last to the button Start the run now?, and only Enter on the button sends the form. Tab or ↓ and Shift-Tab or ↑ also move between the fields and the button. Alt-Enter or Ctrl-J adds a line to a string field, and pasted text keeps its lines. An input with `values`, or a `bool`, is picked with ← and →. A value that does not convert, or one the run refuses, keeps the form, with the error under its field and the keys on the first such field.
+- Every other answer is a list of choices: ↑ and ↓ move, Enter confirms, and a number picks. A question lists its choices, then Type another answer…, which opens a line that Enter sends and Esc leaves. A checkpoint offers Continue from the checkpoint or Start over, and one that does not match Proceed or Stop. A failure lists [its choices](#answering-a-failure). The kill confirm and the leave prompt of `run` are the same list, with the choice that changes nothing selected first.
 - The run bar shows the tokens and what the agents changed and read, as in `+12 -3, 4 files read`. The counts come from their tool calls, not git.
 - Once the run is over, the screen closes by itself and `run` prints how it ended: each step and its state, the error of each step that failed, the run's errors, and `looprail: exit <code>`. A run that passed adds its outputs. A run that stopped with its checkpoint kept prints the command that continues it on stderr. The exit codes are the same as with `--std`.
-- In `run`, `q` or Ctrl-C leaves the screen while the run goes on, and asks whether the run keeps going, as [leaving a run](#leaving-a-run) says. In `status`, `q` or Ctrl-C only stops watching, and the run goes on.
+- In `run`, `q` or Ctrl-C asks on the screen whether the run keeps going, as [leaving a run](#leaving-a-run) says. In `status`, `q` or Ctrl-C only stops watching, and the run goes on.
 - A signal sent to `run` stops the run, which keeps its checkpoint.
 
-The panes beside the steps are those of [the page](#in-a-browser), and each is [described under Watching a run](run-folder.md#watching-a-run): the steps and a step's detail, the failure, the trail, the operator and Setup. Tab moves between the panes, `j` and `k` move in one, and Enter opens what is selected. `p` pauses the run and resumes it, and `K` kills it after a confirm, while the run takes controls.
+The screen shows one view at a time, named on the tab line under the header: Steps, the steps with the selected step's detail beside them, then Trail, Operator and Setup. They are those of [the page](#in-a-browser), each [described under Watching a run](run-folder.md#watching-a-run). A view with nothing to show, as Operator for a looprail with no operator, is left off the tab line. Tab and Shift-Tab cycle them.
+
+- In a view, ↑ and ↓, or `j` and `k`, move, Enter opens what is selected, and Esc goes back one level. Esc never leaves the screen.
+- The footer names the few keys that matter where you are, and ends with `? keys · ctrl+p actions`. On a narrow terminal it drops the keys of the view first, so Tab, `p`, `K` and `q` stay. `?` lists every key. Ctrl-P lists every action that applies, those with no key such as Show Trail among them: type to filter the list, and Enter does the one selected. On a line you type on, `?` is typed and the footer ends with Ctrl-P.
+- `p` pauses the run and resumes it, and `K` kills it after a confirm, while the run takes controls.
 
 ## In a browser
 
@@ -127,14 +136,15 @@ The operator's replies and content, each reply refused from elsewhere as an answ
 
 The runner is in a session of its own, so leaving a front end does not signal it. What happens to the run depends on how you leave, and a run started by hand still ends with its terminal unless you say otherwise.
 
-- At a terminal, Ctrl-C in `run --std` or `run --web`, and `q` or Ctrl-C in the terminal UI of `run`, says the run is still going and asks `Should the run keep going? [y/N]`. The terminal UI asks once its screen is gone.
-- Only `y` or `yes` keeps it. looprail then prints the command that follows it again, such as `looprail status a-028aac4ddb2f` after the terminal UI, `--watch` after `run --std` or `--web` after `run --web`, and exits 0 while the run goes on.
-- Anything else kills the run, a bare Enter and 30 seconds with no answer included. looprail asks the runner to kill the run, waits for it to end, and kills the runner itself 10 seconds later if it has not. The run keeps its checkpoint, as with Kill.
-- A second Ctrl-C while it asks stops the run, as Ctrl-C did before.
+- At a terminal, Ctrl-C in `run --std` or `run --web` says the run is still going and asks `Should the run keep going? [y/N]`. Only `y` or `yes` keeps it.
+- In the terminal UI of `run`, `q` or Ctrl-C asks on the screen, with three choices: Stay here, selected first, Leave with the run going in the background, which keeps it, or Leave and kill the run. Esc stays.
+- A run kept prints the command that follows it again, such as `looprail status a-028aac4ddb2f` after the terminal UI, `--watch` after `run --std` or `--web` after `run --web`, and exits 0 while the run goes on.
+- At the `[y/N]` prompt anything else kills the run, a bare Enter and 30 seconds with no answer included, as Leave and kill the run does. looprail asks the runner to kill the run, waits for it to end, and kills the runner itself 10 seconds later if it has not. The run keeps its checkpoint, as with Kill.
+- A second Ctrl-C while the prompt asks stops the run, as Ctrl-C did before. In the terminal UI it leaves the question open.
 - A terminal that closes, or a `run` process killed with SIGKILL, cannot ask. That counts as no answer: the runner sees the process that started it gone and stops the run itself, unless the run was kept.
 - Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run. `run --web` asks nothing either, and a signal stops the run.
 - Leaving `status`, with `q` or Ctrl-C, `status --watch` or `status --web` never ends the run: it stops following it, and says the run goes on.
-- A run goes on after its terminal only when you answer `y` or started it with `run --detach`. Any other way of leaving the terminal that started it ends the run.
+- A run goes on after its terminal only when you keep it, or started it with `run --detach`. Any other way of leaving the terminal that started it ends the run.
 
 `run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
 
@@ -156,24 +166,24 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
 
-- The question appears as `question` on `--std`, as the page's request, in the terminal UI's failure pane, and in `get_looprail_status`.
+- The question appears as `question` on `--std`, as the page's request, in the terminal UI's box, and in `get_looprail_status`.
 - Every answer, from any front end, is a reply the runner takes. A failure one front end answers closes on every other that is attached.
 - It holds the error, the end of a failed command's output, the path of the failed step run's log folder (see [the logs](run-folder.md#the-logs)), a `summary` and your choices.
 
 | Answer     | Send                                                    | In the terminal or on the page |
 | ---------- | ------------------------------------------------------- | ------------------------------ |
-| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | `r` in the terminal, Retry `<step>`, or R, on the page. They send no text. |
-| `skip`     | `{"action": "skip"}`                                    | `s`, Skip, or S.               |
-| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Kill, as the controls do, or Ctrl-C. |
-| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | `b`, then the text, in the terminal. Feedback…, or B, on the page. |
-| `ask`      | `{"action": "ask", "text": "<question>"}`               | `a`, then the text, in the terminal. Ask the agent…, or A, on the page. |
+| `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry `<step>`, or R on the page. It sends no text. |
+| `skip`     | `{"action": "skip"}`                                    | Skip, or S on the page.        |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run. Kill, as the controls do, and Ctrl-C stop it too. |
+| `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | Feedback…, then the text, or B on the page. |
+| `ask`      | `{"action": "ask", "text": "<question>"}`               | Ask the agent…, then the text, or A on the page. |
 | `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |
 
 - On the page (`--web`), each open failure is a row of the failure bar at the top: its step, its error on one line, the operator's state and Open. A failure the page has not seen opens the failure modal on its own, unless another modal is open. Answer later closes it, and the failure stays in the bar.
 - The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
 - Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
 - The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal. With several failures open, the modal has a tab for each, and answering one shows the next.
-- The terminal UI's failure pane shows the same tabs, the operator's work and the same choices, each on its key, and Feedback and Ask open a text box that Enter sends. Esc leaves the failure and the run keeps waiting.
+- The terminal UI's box shows the same tabs, which ← and → switch and PgUp and PgDn scroll, the operator's work, which `x` stops, and the same choices as a list, the recommended one first, marked ★. Feedback… and Ask the agent… open a line that Enter sends. Esc answers later, and the run keeps waiting.
 - The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.

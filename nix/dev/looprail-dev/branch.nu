@@ -37,9 +37,9 @@ export def "main branch push" [] {
 # nothing uncommitted. The merge commit is made without touching any checkout,
 # with origin/main and the branch as its parents and the branch's tree, and
 # pushed to main, which fails rather than overwrite main when it moved. The
-# local main is left alone: `worktree remove` brings it up. A copy of the
-# branch on origin is then deleted. A branch with nothing beyond origin/main
-# lands nothing.
+# local main is left alone: only `branch update-main` and `release check`
+# bring it up. A copy of the branch on origin is then deleted. A branch with
+# nothing beyond origin/main lands nothing.
 export def "main branch land" [] {
   let top = root
   let branch = work-branch $top

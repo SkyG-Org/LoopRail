@@ -70,7 +70,7 @@ func newLiveFailure(t *testing.T, lines ...string) *liveFailure {
 	for _, line := range lines {
 		l.write(line)
 	}
-	l.tm = teatest.NewTestModel(t, newApp(panes, "test"), teatest.WithInitialTermSize(120, 40))
+	l.tm = teatest.NewTestModel(t, testApp(panes), teatest.WithInitialTermSize(120, 40))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -88,6 +88,12 @@ func (l *liveFailure) write(line string) {
 	}
 }
 
+// toFailure waits until the box draws the failure's choices.
+func (l *liveFailure) toFailure() {
+	l.t.Helper()
+	l.waitShows("1  Retry lint")
+}
+
 // waitShows waits until the screen draws want.
 func (l *liveFailure) waitShows(want string) {
 	l.t.Helper()
@@ -97,12 +103,7 @@ func (l *liveFailure) waitShows(want string) {
 
 func (l *liveFailure) press(keys ...string) {
 	for _, k := range keys {
-		switch k {
-		case "esc":
-			l.tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
-		default:
-			l.tm.Send(press(k))
-		}
+		l.tm.Send(press(k))
 	}
 }
 
@@ -126,9 +127,9 @@ func (l *liveFailure) replies(n int) []any {
 	return out
 }
 
-// final leaves with q and is the program after it.
+// final leaves with Ctrl-C and is the program after it.
 func (l *liveFailure) final() replayed {
-	l.tm.Send(press("q"))
+	l.tm.Send(ctrlC)
 	return replayed{a: l.tm.FinalModel(l.t, teatest.WithFinalTimeout(10*time.Second)).(*app)}
 }
 
@@ -154,12 +155,12 @@ func answerOf(t *testing.T, v any) *events.AnswerReply {
 	return a
 }
 
-func TestTheFailurePaneShowsTheErrorAndTheChoicesAndRRetries(t *testing.T) {
+func TestTheFailurePaneShowsTheErrorAndTheChoicesAndOneRetries(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
-	l.press("tab", "R")
+	l.toFailure()
+	l.press("1")
 	if a := answerOf(t, l.replies(1)[0]); a.Action != "retry" || a.Text != "" {
-		t.Errorf("R answered %+v, want retry", a)
+		t.Errorf("1 answered %+v, want retry", a)
 	}
 	r := l.final()
 	shows := r.shows("failure")
@@ -167,25 +168,37 @@ func TestTheFailurePaneShowsTheErrorAndTheChoicesAndRRetries(t *testing.T) {
 		"lint failed shell step · ran 4s · the run waits for your answer",
 		"What went wrong", "run[0] (golangci-lint run) exited 1",
 		"2 login.go:12: error: unused variable", " Error   Output   Log   Summary   Last reply ",
-		"[R] Retry lint", "[S] Skip", "Stop the run", "[B] Feedback…", "[A] Ask the agent…",
+		"1  Retry lint", "2  Skip", "3  Stop the run", "4  Feedback…", "5  Ask the agent…",
 	} {
 		if !strings.Contains(shows, want) {
 			t.Errorf("the failure pane shows no %q:\n%s", want, shows)
 		}
 	}
-	if strings.Contains(shows, "[F]") {
+	if strings.Contains(shows, "Run fix") {
 		t.Errorf("the pane offers a fix the question does not:\n%s", shows)
 	}
-	if !strings.Contains(r.screenText(), "r retry") {
-		t.Errorf("the help line names not the pane's keys:\n%s", r.screenText())
+	if screen := r.screenText(); !strings.Contains(screen, "←/→ evidence") {
+		t.Errorf("the footer names not the failure's keys:\n%s", screen)
 	}
 }
 
-func TestAKeyForAChoiceTheQuestionDoesNotOfferDoesNothing(t *testing.T) {
+func TestTheArrowsChangeTheEvidenceTab(t *testing.T) {
+	l := newLiveFailure(t, lintFailed, lintAsks)
+	l.toFailure()
+	l.press("right", "right", "right")
+	l.waitShows("The linter found an unused variable")
+	r := l.final()
+	q := r.a.st.Run.Request("q2")
+	if got := r.failure().tabOf(&r.a.st, q); got != tabSummary {
+		t.Errorf("three → show the %s tab, want the summary", got)
+	}
+}
+
+func TestANumberForAChoiceTheQuestionDoesNotOfferDoesNothing(t *testing.T) {
 	asks := strings.Replace(lintAsks, `["retry","skip","stop","feedback","ask"]`, `["retry","stop"]`, 1)
 	l := newLiveFailure(t, lintFailed, asks)
-	l.waitShows("lint failed")
-	l.press("tab", "s", "S", "f", "b", "a", "r")
+	l.toFailure()
+	l.press("3", "4", "5", "1")
 	got := l.replies(1)
 	if len(got) != 1 {
 		t.Fatalf("%d replies, want the retry alone: %+v", len(got), got)
@@ -193,15 +206,16 @@ func TestAKeyForAChoiceTheQuestionDoesNotOfferDoesNothing(t *testing.T) {
 	if a := answerOf(t, got[0]); a.Action != "retry" {
 		t.Errorf("the one reply is %+v, want retry", a)
 	}
-	if shows := l.final().shows("failure"); strings.Contains(shows, "[S]") || strings.Contains(shows, "text box") {
+	if shows := l.final().shows("failure"); strings.Contains(shows, "Skip") || strings.Contains(shows, "Feedback") {
 		t.Errorf("the pane offers what the question does not:\n%s", shows)
 	}
 }
 
-func TestFeedbackTakesItsTextFromTheBox(t *testing.T) {
+func TestFeedbackTakesItsTextFromTheLine(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
-	l.press("tab", "b")
+	l.toFailure()
+	l.press("4")
+	l.waitShows("Feedback to the agent that did the work")
 	l.tm.Type("drop the unused x")
 	l.tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
 	if a := answerOf(t, l.replies(1)[0]); a.Action != "feedback" || a.Text != "drop the unused x" {
@@ -212,12 +226,12 @@ func TestFeedbackTakesItsTextFromTheBox(t *testing.T) {
 
 func TestARevisedQuestionShowsFixAndTheOperatorsSections(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
+	l.toFailure()
 	l.write(lintRevised)
 	l.waitShows("Run fix-1")
-	l.press("tab", "F")
+	l.press("enter")
 	if a := answerOf(t, l.replies(1)[0]); a.Action != "fix" {
-		t.Errorf("F answered %+v, want fix", a)
+		t.Errorf("Enter on the recommended choice answered %+v, want fix", a)
 	}
 	r := l.final()
 	shows := r.shows("failure")
@@ -226,7 +240,7 @@ func TestARevisedQuestionShowsFixAndTheOperatorsSections(t *testing.T) {
 		"Likely cause high confidence", "The plan step left a debug variable behind.",
 		"★ Recommends Run fix-1", "Evidence: login.go:12: error: unused variable",
 		"Proposed fix: fix-1 shell step", "Delete the unused variable.", "sed -i '12d' login.go",
-		"What it checked: 1 looked at", "★ [F] Run fix-1",
+		"What it checked: 1 looked at", "▸ 1  ★ Run fix-1",
 	} {
 		if !strings.Contains(shows, want) {
 			t.Errorf("the failure pane shows no %q:\n%s", want, shows)
@@ -251,10 +265,32 @@ func TestARevisedQuestionShowsFixAndTheOperatorsSections(t *testing.T) {
 	}
 }
 
+func TestARevisedQuestionKeepsTheChoiceAndTheLineAPersonIsOn(t *testing.T) {
+	d := drive(t, 120, designed, controlled, ciFailed, ciAsks)
+	d.after(time.Second)
+	d.press("down")
+	revised := strings.Replace(ciAsks, `"choices":["retry","skip","stop","feedback","ask"]`, `"choices":["retry","skip","stop","feedback","ask","fix"]`, 1)
+	revised = strings.Replace(revised, `"failure":{`, `"failure":{"operator":{"verdict":"answer","recommended":{"choice":"fix"},"fix":{"number":1,"commands":["true"]}},`, 1)
+	d.feed(revised)
+	f := d.a.failure()
+	l := f.list(d.run.Request("q9"))
+	if got := l.choices[l.at].label; got != "Skip" || l.choices[0].label != "Run fix-1" {
+		t.Fatalf("after the operator's answer the cursor is on %q of %q, want Skip", got, l.choices[0].label)
+	}
+	d.press("down", "down", "enter", "f", "i", "x")
+	d.feed(strings.Replace(revised, `"commands":["true"]`, `"commands":["true","true"]`, 1))
+	if l := f.list(d.run.Request("q9")); !l.typing || l.input.Value() != "fix" || l.choices[l.at].label != "Feedback…" {
+		t.Errorf("a revision lost the feedback being typed: typing %v, %q on %q", l.typing, l.input.Value(), l.choices[l.at].label)
+	}
+	if f.sent["q9"] != "" {
+		t.Error("a revision answered the question")
+	}
+}
+
 func TestTheOperatorBlockShowsItsWorkAndXStopsIt(t *testing.T) {
 	l := newLiveFailure(t, withOperator, lintFailed, lintAsks, lintWork)
 	l.waitShows("Operator · investigating")
-	l.press("tab", "x")
+	l.press("x")
 	stop, ok := l.replies(1)[0].(*events.OperatorReply)
 	if !ok || stop.Operator != events.OperatorStop || stop.Turn != "t1" || stop.ID == "" {
 		t.Errorf("x sent %+v, want the stop of t1", l.replies(1)[0])
@@ -269,7 +305,7 @@ func TestTheOperatorBlockShowsItsWorkAndXStopsIt(t *testing.T) {
 
 func TestAQuestionAnsweredElsewhereClosesThePaneAndSaysSo(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
+	l.toFailure()
 	l.write(`{"event":"closed","id":"q2","reply":"r-other"}`)
 	l.waitShows("lint was answered elsewhere.")
 	for range noticeTicks {
@@ -284,27 +320,19 @@ func TestAQuestionAnsweredElsewhereClosesThePaneAndSaysSo(t *testing.T) {
 	}
 }
 
-func TestEscLeavesThePaneAndOpeningTheStepBringsItBack(t *testing.T) {
+func TestEscAnswersTheFailureLaterAndABringsItBack(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
-	l.press("tab", "esc")
-	l.waitShows("j/k move")
-	left := l.final()
-	if left.shows("failure") != "" || left.a.st.Run.Request("q2") == nil {
-		t.Errorf("Esc left the pane open, or the question closed:\n%s", left.screenText())
-	}
-
-	l = newLiveFailure(t, lintFailed, lintAsks)
-	l.waitShows("lint failed")
-	l.press("tab", "esc")
-	l.waitShows("j/k move")
-	l.press("j", "j", "enter")
+	l.toFailure()
+	l.press("esc")
+	l.waitShows("● Step lint failed")
+	l.press("a")
+	l.waitShows("▸ 1  Retry lint")
 	back := l.final()
-	if !strings.Contains(back.shows("failure"), "lint failed") {
-		t.Errorf("opening lint did not bring its failure back:\n%s", back.screenText())
+	if !back.a.boxed || back.a.st.Asking != "q2" || back.a.st.Focus != "failure" {
+		t.Errorf("a brought back %q, boxed %v, the focus on %q", back.a.st.Asking, back.a.boxed, back.a.st.Focus)
 	}
 	if _, err := os.Stat(filepath.Join(l.dir, rundir.RepliesFile)); err == nil {
-		t.Error("leaving the pane answered the question")
+		t.Error("leaving the box answered the question")
 	}
 }
 

@@ -1,5 +1,5 @@
 # Worktrees for changes, made from an up-to-date origin/main.
-use shared.nu [git-locked sanitize-branch update-main]
+use shared.nu [git-locked sanitize-branch]
 
 # Commands for the worktrees of changes.
 export def "main worktree" [] { help main worktree }
@@ -63,10 +63,12 @@ export def "main worktree add" [
   { worktree: (add-worktree $branch $root $base) } | to json --raw
 }
 
-# Remove the worktree PATH and its branch, once the branch is merged.
+# Remove the worktree PATH and its branch, once the branch is merged into origin/main.
 #
-# Brings the local main up to origin/main first, and refuses, touching
-# nothing, while the branch is not merged into it. Nothing is forced.
+# Fetches main, and refuses, touching nothing, while the branch's commit is not
+# an ancestor of origin/main. The branch is then deleted only while it is still
+# at that commit, so nothing unmerged is lost, and nothing is forced. The local
+# main and the main checkout are never read or moved.
 export def "main worktree remove" [
   path: string # the worktree's folder
 ] {
@@ -74,11 +76,14 @@ export def "main worktree remove" [
   if ($found | is-empty) {
     error make --unspanned { msg: $"($path) is not a worktree of this repo" }
   }
-  update-main
+  git-locked fetch --quiet origin main | ignore
   let branch = $found.0.branch
-  if ($branch | is-not-empty) and (^git merge-base --is-ancestor $branch main | complete).exit_code != 0 {
-    error make --unspanned { msg: $"($branch) is not merged into main; ($path) is kept." }
+  let head = if ($branch | is-empty) { "" } else {
+    ^git rev-parse --verify --quiet $"refs/heads/($branch)^{commit}" | str trim
+  }
+  if ($branch | is-not-empty) and (^git merge-base --is-ancestor $head origin/main | complete).exit_code != 0 {
+    error make --unspanned { msg: $"($branch) is not merged into origin/main; ($path) is kept." }
   }
   git-locked worktree remove $path | ignore
-  if ($branch | is-not-empty) { git-locked branch -d $branch | ignore }
+  if ($branch | is-not-empty) { git-locked update-ref -d $"refs/heads/($branch)" $head | ignore }
 }

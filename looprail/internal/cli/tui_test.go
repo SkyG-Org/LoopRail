@@ -96,12 +96,6 @@ func (s *terminal) press(show, keys string) {
 	}
 }
 
-// The keys as a terminal sends them.
-const (
-	shiftTab = "\x1b[Z"
-	ctrlS    = "\x13"
-)
-
 // runAtTerminal runs the looprail at wf as run at a terminal does, on
 // term, and returns its exit code on the channel.
 func runAtTerminal(t *testing.T, ctx context.Context, opts runOptions, term *terminal, stderr io.Writer) chan int {
@@ -149,14 +143,21 @@ func TestTUIRun(t *testing.T) {
 	term := newTerminal(t)
 	var stderr lockedBuffer
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: `{"work":"` + work + `"}`}, term, &stderr)
-	term.press("word", shiftTab+"hello"+ctrlS)
+	// The form has the keys once its footer names them: in the first
+	// moments after a box opens by itself it drops them. Enter goes from
+	// word to work, which the command line gave and stays empty, then to
+	// the button, and from the button sends the form.
+	term.press("enter next field", "hello\r\r\r")
 	term.wait("FIRST TRY")
 	// The keys go once the failure question is open: the step's output
 	// shows as it runs, before the run asks.
-	term.press("the run waits for an answer", "\t"+"r")
+	term.press("←/→ evidence", "1")
 	term.wait("looprail: exit 0, every step passed or was skipped")
 	if c := exitOf(t, code, term, &stderr); c != 0 {
 		t.Fatalf("exit %d\nterminal: %s\nstderr: %s", c, term.shown(), stderr.String())
+	}
+	if got := stderr.String(); strings.Contains(got, "FIRST TRY") {
+		t.Errorf("the step's output reached stderr under the screen, where it scrolls it:\n%s", got)
 	}
 	shown := term.shown()
 	for _, want := range []string{"passed      flaky", "said", "hello", "S U C C E S S F U L L Y"} {
@@ -173,7 +174,7 @@ func TestTUIRunThatFailsShowsItsErrorAndExitsOne(t *testing.T) {
 	term := newTerminal(t)
 	var stderr lockedBuffer
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: "{}"}, term, &stderr)
-	term.press("Ship it?", shiftTab+"\r"+"stop"+ctrlS)
+	term.press("enter confirms", "\r"+"stop"+"\r")
 	if c := exitOf(t, code, term, &stderr); c != 1 {
 		t.Fatalf("exit %d, want 1\nterminal: %s\nstderr: %s", c, term.shown(), stderr.String())
 	}
@@ -186,16 +187,16 @@ func TestTUIRunThatFailsShowsItsErrorAndExitsOne(t *testing.T) {
 	}
 }
 
-// TestLeavingTheTUIWithYesKeepsTheRun leaves the screen with q while a
-// step runs, answers y, and the run goes on in its runner, named by the
-// command that follows it again.
-func TestLeavingTheTUIWithYesKeepsTheRun(t *testing.T) {
+// TestLeavingTheTUIAndKeepingTheRunKeepsIt leaves the screen with q while
+// a step runs, picks the choice that keeps the run going, and the run goes
+// on in its runner, named by the command that follows it again.
+func TestLeavingTheTUIAndKeepingTheRunKeepsIt(t *testing.T) {
 	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"w\"\n\n[[step.wait]]\nkind = \"shell\"\ndescription = \"Waits.\"\nrun = [\"sleep 30\"]\n")
 	term := newTerminal(t)
 	var stderr lockedBuffer
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: "{}"}, term, &stderr)
 	term.press("running     wait", "q")
-	term.press(keepQuestion, "y\n")
+	term.press("Leave; the run keeps going in the background", "2")
 	term.wait("Attach to it again with: looprail status ")
 	if c := exitOf(t, code, term, &stderr); c != 0 {
 		t.Fatalf("exit %d\nstderr: %s", c, stderr.String())
