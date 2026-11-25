@@ -2,12 +2,17 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
@@ -37,17 +42,40 @@ func loadState(t *testing.T, text string) *spec.File {
 	return f
 }
 
+var _ StateObserver = (*stateSeen)(nil)
+
 type stateSeen struct {
-	mu   sync.Mutex
-	list []map[string]any
+	mu     sync.Mutex
+	list   []map[string]any
+	by     []*StateChange
+	events []Event
 }
 
-func (s *stateSeen) Changed(Event, []StepState) {}
+func (s *stateSeen) Changed(ev Event, _ []StepState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, ev)
+}
 
-func (s *stateSeen) StateChanged(st map[string]any) {
+func (s *stateSeen) StateChanged(st map[string]any, by *StateChange) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.list = append(s.list, st)
+	s.by = append(s.by, by)
+}
+
+// startStates are the StartState of every event of step, item nil for the
+// step's own, in order, the empty ones left out.
+func (s *stateSeen) startStates(step string, item *int) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, ev := range s.events {
+		if ev.Step == step && (ev.Item == nil) == (item == nil) && (item == nil || *ev.Item == *item) && ev.StartState != "" {
+			out = append(out, ev.StartState)
+		}
+	}
+	return out
 }
 
 func (s *stateSeen) last() map[string]any {
@@ -285,5 +313,102 @@ func TestAFileWithNoStateRunsAsBefore(t *testing.T) {
 	}
 	if len(seen.list) != 0 || len(sv.last.State) != 0 {
 		t.Errorf("a file with no [state]: observer heard %v, checkpoint state %v", seen.list, sv.last.State)
+	}
+	if _, err := os.Stat(filepath.Join(e.RunDir, "steps", "a", "1", StartStateFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a file with no [state] wrote %s: %v", StartStateFile, err)
+	}
+	if got := seen.startStates("a", nil); len(got) != 0 {
+		t.Errorf("a file with no [state]: events name start states %v", got)
+	}
+}
+
+// readStartState is the StartStateFile at rel in the run folder dir.
+func readStartState(t *testing.T, dir, rel string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("%s: %v", b, err)
+	}
+	return got
+}
+
+func TestEachUnitKeepsTheStateItStartedWith(t *testing.T) {
+	f := loadState(t, shell("a", "[step.a.outputs]\nlist = { type = \"list\", description = \"The list.\" }")+
+		shell("e", "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.list }}\""))
+	fk := newFake()
+	fk.fn["a"] = func(_ context.Context, tk *Task, _ int) Result {
+		if err := tk.State.Append("errors", []any{map[string]any{"file": "a.go"}}); err != nil {
+			return Result{Err: err}
+		}
+		if err := tk.State.Set("passes", int64(1)); err != nil {
+			return Result{Err: err}
+		}
+		return Result{Outputs: map[string]any{"list": []any{"x", "y"}}}
+	}
+	fk.fn["e"] = func(_ context.Context, tk *Task, _ int) Result {
+		if tk.Index == 1 {
+			return Result{Err: tk.State.Set("ready", true)}
+		}
+		return Result{}
+	}
+	seen := &stateSeen{}
+	dir := t.TempDir()
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk}, Observer: seen, RunDir: dir}
+	before := time.Now()
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+
+	aStart := "steps/a/1/" + StartStateFile
+	if got := seen.startStates("a", nil); len(got) == 0 || slices.ContainsFunc(got, func(p string) bool { return p != aStart }) {
+		t.Errorf("a's events name start states %v, want %s", got, aStart)
+	}
+	if got, want := readStartState(t, dir, aStart), map[string]any{"errors": []any{}, "passes": float64(0), "ready": false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a's start state %v, want the defaults %v: a changed the state after it started", got, want)
+	}
+	if got := seen.startStates("e", nil); len(got) != 0 {
+		t.Errorf("the for_each step's own events name start states %v; its items each have their own", got)
+	}
+	for i := range 2 {
+		at := fmt.Sprintf("steps/e/1/items/%d/%s", i, StartStateFile)
+		if got := seen.startStates("e", &i); len(got) == 0 || got[len(got)-1] != at {
+			t.Errorf("item %d's events name start states %v, want %s", i, got, at)
+		}
+		want := map[string]any{"errors": []any{map[string]any{"file": "a.go"}}, "passes": float64(1), "ready": false}
+		if got := readStartState(t, dir, at); !reflect.DeepEqual(got, want) {
+			t.Errorf("item %d's start state %v, want %v", i, got, want)
+		}
+	}
+
+	one := 1
+	want := []*StateChange{nil,
+		{Step: "a", Loop: 1, Op: spec.StateAppend, Name: "errors"},
+		{Step: "a", Loop: 1, Op: spec.StateSet, Name: "passes"},
+		{Step: "e", Loop: 1, Item: &one, Op: spec.StateSet, Name: "ready"},
+	}
+	if len(seen.by) != len(want) {
+		t.Fatalf("heard %d states, want %d", len(seen.by), len(want))
+	}
+	if seen.by[0] != nil {
+		t.Errorf("the first state came with %+v, want nil as the run starts", seen.by[0])
+	}
+	for i, w := range want[1:] {
+		got := seen.by[i+1]
+		if got == nil {
+			t.Errorf("change %d came with no change", i+1)
+			continue
+		}
+		if got.At.Before(before) || got.At.Location() != time.UTC {
+			t.Errorf("change %d at %v, want a UTC time after the run started", i+1, got.At)
+		}
+		c := *got
+		c.At = time.Time{}
+		if !reflect.DeepEqual(&c, w) {
+			t.Errorf("change %d: %+v, want %+v", i+1, c, *w)
+		}
 	}
 }
