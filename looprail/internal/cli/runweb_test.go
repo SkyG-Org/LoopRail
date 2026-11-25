@@ -86,6 +86,12 @@ type webRun struct {
 // and returns once the page is up.
 func startWeb(t *testing.T, ctx context.Context, args ...string) *webRun {
 	t.Helper()
+	return startWebWith(t, ctx, nil, args...)
+}
+
+// startWebWith is startWeb with front wrapping the page's front end.
+func startWebWith(t *testing.T, ctx context.Context, front frontWrap, args ...string) *webRun {
+	t.Helper()
 	urls := make(chan string, 1)
 	r := &webRun{t: t, done: make(chan webResult, 1)}
 	opts, err := parseRunArgs(append([]string{"--web"}, args...), io.Discard)
@@ -97,6 +103,7 @@ func startWeb(t *testing.T, ctx context.Context, args ...string) *webRun {
 		code := runWeb(ctx, opts, strings.NewReader(""), &stderr, webHooks{
 			open:    func(string) error { return errors.New("no browser here") },
 			serving: func(u string) { urls <- u },
+			front:   front,
 		})
 		r.done <- webResult{code, stderr.String()}
 	}()
@@ -121,14 +128,26 @@ func (r *webRun) exit() webResult {
 	return webResult{}
 }
 
-// post answers on behalf of the page, from its own origin.
-func (r *webRun) post(body any) (int, map[string]any) {
+// post answers on behalf of the page, from its own origin: body, with
+// the reply named answer, to reply.
+func (r *webRun) post(body map[string]any) (int, map[string]any) {
 	r.t.Helper()
-	b, _ := json.Marshal(body)
-	req, _ := http.NewRequest(http.MethodPost, r.url+"answer", bytes.NewReader(b))
+	return reply(r.t, r.url, "answer", body)
+}
+
+// reply posts body, with the reply named kind, to page's reply, from the
+// page's origin.
+func reply(t *testing.T, page, kind string, body map[string]any) (int, map[string]any) {
+	t.Helper()
+	all := map[string]any{"reply": kind}
+	for k, v := range body {
+		all[k] = v
+	}
+	b, _ := json.Marshal(all)
+	req, _ := http.NewRequest(http.MethodPost, page+"reply", bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://"+req.URL.Host)
-	return do(r.t, req)
+	return do(t, req)
 }
 
 func do(t *testing.T, req *http.Request) (int, map[string]any) {
@@ -339,6 +358,12 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 // whose second asks, and returns once the question is open.
 func waitingRun(t *testing.T, ctx context.Context) (*webRun, map[string]any) {
 	t.Helper()
+	return waitingRunIn(t, ctx, filepath.Join(t.TempDir(), "run"))
+}
+
+// waitingRunIn is waitingRun in the run folder dir.
+func waitingRunIn(t *testing.T, ctx context.Context, dir string) (*webRun, map[string]any) {
+	t.Helper()
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"
@@ -355,14 +380,14 @@ description = "Asks."
 needs = ["first"]
 ask = "Go on?"
 `)
-	r := startWeb(t, ctx, "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWeb(t, ctx, "--dir", dir, wf)
 	q := follow(t, r.url).findRequest(t, "question")
 	return r, q
 }
 
 func TestWebRefusesPostsFromElsewhere(t *testing.T) {
 	r, q := waitingRun(t, context.Background())
-	body := `{"id":"` + q["id"].(string) + `","text":"yes"}`
+	body := `{"reply":"answer","id":"` + q["id"].(string) + `","text":"yes"}`
 	post := func(to string, header map[string]string) *http.Request {
 		req, _ := http.NewRequest(http.MethodPost, to, strings.NewReader(body))
 		for k, v := range header {
@@ -385,12 +410,12 @@ func TestWebRefusesPostsFromElsewhere(t *testing.T) {
 		req  *http.Request
 		want int
 	}{
-		{"another site's origin", post(r.url+"answer", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.example"}), http.StatusForbidden},
-		{"a cross-site fetch", post(r.url+"answer", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}), http.StatusForbidden},
-		{"a plain form", post(r.url+"answer", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}), http.StatusForbidden},
-		{"another host name", post(r.url+"answer", map[string]string{"Content-Type": "application/json", "Host": "evil.example:" + u.Port()}), http.StatusMisdirectedRequest},
-		{"no token", post("http://"+host+"/answer", asJSON), http.StatusNotFound},
-		{"a wrong token", post("http://"+host+"/0123456789abcdef0123456789abcdef/answer", asJSON), http.StatusNotFound},
+		{"another site's origin", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.example"}), http.StatusForbidden},
+		{"a cross-site fetch", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}), http.StatusForbidden},
+		{"a plain form", post(r.url+"reply", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}), http.StatusForbidden},
+		{"another host name", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Host": "evil.example:" + u.Port()}), http.StatusMisdirectedRequest},
+		{"no token", post("http://"+host+"/reply", asJSON), http.StatusNotFound},
+		{"a wrong token", post("http://"+host+"/0123456789abcdef0123456789abcdef/reply", asJSON), http.StatusNotFound},
 	} {
 		if code, _ := do(t, c.req); code != c.want {
 			t.Errorf("%s: %d, want %d", c.name, code, c.want)
@@ -509,8 +534,9 @@ func TestWebShowsWhereTheRunIs(t *testing.T) {
 	}
 }
 
-// run --web's Setup view shows the limits the run resolved, --limit
-// first, and the home's kind limits, and the page hears each key's slots.
+// run --web's page gets what its Setup view shows: the limits the design
+// resolved from the files, the home's kind limits, and each key's slots,
+// --limit's cap first.
 func TestWebSetupShowsTheLimitsTheRunUses(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
@@ -534,20 +560,13 @@ ask = "Go on?"
 	r := startWeb(t, context.Background(), "--limit", "shell=2", "--kind-limit", "agent=7", "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	ev := follow(t, r.url)
 	q := ev.findRequest(t, "question")
-	resp, err := http.Get(r.url)
-	if err != nil {
-		t.Fatal(err)
+	snap := snapshotOf(t, r.url)
+	design, _ := snap["design"].(map[string]any)
+	if limits, _ := design["limits"].(map[string]any); limits["shell"] != float64(4) {
+		t.Errorf("the design's limits %v", design["limits"])
 	}
-	page, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	for _, want := range []string{
-		`<tr data-limit="shell" data-max="2"><td><code>shell</code></td><td class="lmax">2</td><td class="lsrc">from --limit</td>`,
-		`<td class="luse">0</td><td class="lwait">0</td>`,
-		`<h3>Kind limits of the home</h3>`, `<tr><td><code>agent</code></td><td>7</td></tr>`,
-	} {
-		if !bytes.Contains(page, []byte(want)) {
-			t.Errorf("the Setup view has no %s", want)
-		}
+	if kinds, _ := snap["kinds"].(map[string]any); kinds["agent"] != float64(7) {
+		t.Errorf("the home's kind limits %v", snap["kinds"])
 	}
 	ev.find(t, "the shell slot's usage", func(m map[string]any) bool {
 		l, _ := m["limits"].(map[string]any)

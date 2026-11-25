@@ -171,14 +171,23 @@ func (o *Operator) take(ctx context.Context, j *job) turnResult {
 	if err := o.folder.WriteTurn(rec); err != nil {
 		return turnResult{err: err}
 	}
+	lines, err := o.folder.OpenLines(turn.N)
+	if err != nil {
+		return turnResult{err: err, turn: &rec}
+	}
+	defer lines.Close()
 	tr, err := newTranscript(filepath.Join(dir, "transcript.md"), o.sess.Hide, o.sess.HideSpan())
 	if err != nil {
 		return turnResult{err: err, turn: &rec}
 	}
-	if w := o.cfg.Watch; w != nil {
-		tr.live = func(n int, kind, text string) { w.OperatorLine(rec.ID, n, kind, text) }
-	}
 	defer tr.close()
+	w := o.cfg.Watch
+	tr.live = func(n int, kind, text string) {
+		lines.Append(operator.TurnLine{N: n, Kind: kind, Text: text})
+		if w != nil {
+			w.OperatorLine(rec.ID, n, kind, text)
+		}
+	}
 	if err := o.folder.SetCurrent(turn); err != nil {
 		return turnResult{err: err, turn: &rec}
 	}

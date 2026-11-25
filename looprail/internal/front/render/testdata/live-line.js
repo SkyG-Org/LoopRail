@@ -149,7 +149,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const modal = $('.lio-ov');
  check(modal && !modal.hidden && !$('.rl-iop'), 'In and out of code did not open a modal');
  const heads = $$('.lio-sec > h3').map(h => h.textContent);
- check($('.lio-name').textContent === 'code' && $('.lio-live .lv') && ['Reads', 'Writes', 'Brief', 'Agent'].every(t => heads.includes(t)), 'the modal of code holds ' + heads.join());
+ check($('.lio-name').textContent === 'code' && $('.lio-live .lv') && ['Flow', 'Brief'].every(t => heads.includes(t)), 'the modal of code holds ' + heads.join());
  check(!$('.lio-body a[href^="#"]'), 'the modal links to a step\'s own page');
  check($('.lio-brief') && $('.lio-brief').textContent.trim() !== '', 'the modal of code has no brief text');
  await send(step('vet', 'passed'));
@@ -158,10 +158,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(scroller.scrollTop === 0, 'the line scrolled while the modal was open');
  click($('.lio-x'));
  check(modal.hidden, 'the modal did not close');
- // A stop that has not run has one too, with its script.
+ // A stop that has not run has one too, with its flow.
  click($('.rl-iob', stop('lint')));
- const script = $$('.lio-sec').filter(s => $('h3', s).textContent === 'Script')[0];
- check(!modal.hidden && script && script.textContent.includes('echo lint'), 'the modal of lint shows no script: ' + $('.lio-body').textContent);
+ const flow = $$('.lio-sec').filter(s => $('h3', s).textContent === 'Flow')[0];
+ check(!modal.hidden && flow && flow.textContent.includes('code'), 'the modal of lint shows no flow: ' + $('.lio-body').textContent);
  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
  check(modal.hidden, 'Esc did not close the modal');
  await send(step('review', 'passed'));

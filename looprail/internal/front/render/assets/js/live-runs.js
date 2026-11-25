@@ -12,7 +12,7 @@
 // step it stands for and the loop of the run it shows (data-node,
 // data-loop), or, standing for several executions, every one of their
 // keys (data-nodes), for live-nodes.js.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems, Kit = window.LooprailKit;
   var root = document.querySelector('.railhost .line');
@@ -41,7 +41,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function why(it, x, s) {
     if (!s || !s.onFail || !x.length) return '';
-    var to = line.step(s.onFail.to), where = to ? to.name : s.onFail.to, max = s.onFail.loops === null ? 'no cap' : 'max_loops ' + s.onFail.loops;
+    // A looprail drawn from the run's design does not say its max_loops.
+    var to = line.step(s.onFail.to), where = to ? to.name : s.onFail.to, loops = s.onFail.loops;
+    var max = loops === undefined ? '' : ' (' + (loops === null ? 'no cap' : 'max_loops ' + loops) + ')';
     if (x.length > 1) {
       var sent = x.filter(function (v) { return M.backs(v).n; });
       return sent.length ? count(sent.length, 'execution') + ' of ' + x.length + ' sent their run back to ' + where + '.' : '';
@@ -49,7 +51,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var b = M.backs(x[0]);
     if (!b.n) return '';
     var r = M.runs(x[0]).filter(function (r) { return r.sel === b.last.sel; })[0];
-    return cap(M.said(r)) + ' sent the run back to ' + where + ': ' + reason(b.last.run) + '. Sent back ' + (b.more ? 'at least ' : '') + count(b.n, 'time') + ' (' + max + ').';
+    return cap(M.said(r)) + ' sent the run back to ' + where + ': ' + reason(b.last.run) + '. Sent back ' + (b.more ? 'at least ' : '') + count(b.n, 'time') + max + '.';
   }
 
   // switcher is the switch of the runs of v, and a note of the runs the
@@ -115,7 +117,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var html = (v ? switcher(v, chosen === undefined ? null : chosen) : '') + (function (w) { return w ? '<p class="rl-why">' + E(w) + '</p>' : ''; })(why(it, x, s));
       var box = /** @type {HTMLElement} */ (tx.querySelector(':scope > .rl-runbox'));
       if (!html) { if (box) { box.remove(); redraw = true; } } else {
-        if (!box) { box = document.createElement('div'); box.className = 'rl-runbox'; tx.querySelector('.rl-l1').after(box); }
+        if (!box) { box = document.createElement('div'); box.className = 'rl-runbox'; box.dataset.el = 'run-switcher'; tx.querySelector('.rl-l1').after(box); }
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; redraw = true; }
       }
       if (v && s) was(it, v, chosen === undefined ? null : chosen, s);

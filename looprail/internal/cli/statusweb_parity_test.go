@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -103,40 +104,94 @@ func snapshotOf(t *testing.T, page string) map[string]any {
 	return follow(t, page).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 }
 
+// snapshotNow is the snapshot a page that connects now gets, read and let
+// go of.
+func snapshotNow(t *testing.T, page string) map[string]any {
+	t.Helper()
+	resp, err := http.Get(page + "events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for sc.Scan() {
+		if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+			var m map[string]any
+			if err := json.Unmarshal([]byte(data), &m); err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}
+	}
+	t.Fatalf("no snapshot from %s: %v", page, sc.Err())
+	return nil
+}
+
+// agreed are the snapshots of the run page and the status page once they
+// hold the same run, steps, requests and limits, and their trails end the
+// same way: each reads the run's events and logs at its own pace. It fails
+// with how they differ when they never agree.
+func agreed(t *testing.T, when, runPage, statusPage string, kept map[string]bool) (run, status map[string]any) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		run, status = snapshotNow(t, runPage), snapshotNow(t, statusPage)
+		var diffs []string
+		differ("", jsonOf(pageOf(run, kept)), jsonOf(pageOf(status, kept)), &diffs)
+		_, shared := trailDiffs(trailOf(run, kept), trailOf(status, kept))
+		if len(diffs) == 0 && shared > 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	comparePages(t, when, pageOf(run, kept), pageOf(status, kept))
+	compareTrails(t, when, trailOf(run, kept), trailOf(status, kept))
+	return run, status
+}
+
+// jsonOf is v as it reads back from JSON.
+func jsonOf(v any) any {
+	var out any
+	b, _ := json.Marshal(v)
+	json.Unmarshal(b, &out)
+	return out
+}
+
 // TestStatusWebShowsWhatRunWebShows follows one run on both pages and
 // compares what each holds: the run, every step with its outputs, tokens,
 // files, item labels and live lines, the question, the limits and the
-// records the trail and the notes are drawn from. The pages differ only in
-// what logs/ does not keep: the output of a command that passed, the text
-// of a file an agent read or wrote, and when the page heard an item start.
-// Their trails, the lines the episodes and the notes are drawn from, must
-// end the same way.
-// The question is answered only where the run was started.
+// records the trail and the notes are drawn from. Both read the run's
+// events and logs, so they differ only in what logs/ does not keep, the
+// text of a file an agent read or wrote, and when the page heard an item
+// start. The status page answers the question, which closes on the run
+// page, and the run goes on to its end.
 func TestStatusWebShowsWhatRunWebShows(t *testing.T) {
 	p := startParity(t)
-	runSnap, statusSnap := snapshotOf(t, p.run.url), snapshotOf(t, p.status.url)
 	records := searchRecords(t, p.run.url)
 	if got := searchRecords(t, p.status.url); !jsonEqual(got, records) {
 		t.Errorf("the status page's search found %d records, the run page's %d", len(got), len(records))
 	}
+	kept := keptLines(records)
+	_, statusSnap := agreed(t, "while the run asks", p.run.url, p.status.url, kept)
 	if labels := snapshotSteps(statusSnap)["each"]["labels"]; fmt.Sprint(labels) != `["a" "b"]` {
 		t.Errorf("the for_each step's labels on the status page %v", labels)
 	}
 	reqs, _ := statusSnap["requests"].([]any)
-	if len(reqs) != 1 || reqs[0].(map[string]any)["elsewhere"] != true {
-		t.Errorf("the status page's requests %v, want the question marked elsewhere", reqs)
+	if len(reqs) != 1 {
+		t.Fatalf("the status page's requests %v, want the question", reqs)
 	}
-	if code, body := (&webRun{t: t, url: p.status.url}).post(map[string]any{"id": reqs[0].(map[string]any)["id"], "text": "yes"}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(body["error"]), "where the run was started") {
-		t.Errorf("an answer posted to the status page: %d %v", code, body)
+	if _, marked := reqs[0].(map[string]any)["elsewhere"]; marked {
+		t.Errorf("the status page marks the question as answered elsewhere: %v", reqs[0])
 	}
-	if run, _ := statusSnap["run"].(map[string]any); run["controls"] != true || run["control_note"] == nil {
-		t.Errorf("the status page offers controls %v, note %v", run["controls"], run["control_note"])
+	if run, _ := statusSnap["run"].(map[string]any); run["controls"] != true {
+		t.Errorf("the status page offers no controls: %v", run)
 	}
-	kept := keptLines(records)
-	comparePages(t, "while the run asks", pageOf(runSnap, kept), pageOf(statusSnap, kept))
-	compareTrails(t, "while the run asks", trailOf(runSnap, kept), trailOf(statusSnap, kept))
 
-	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
+	if code, body := (&webRun{t: t, url: p.status.url}).post(map[string]any{"id": reqs[0].(map[string]any)["id"], "text": "yes"}); code != http.StatusOK {
+		t.Fatalf("an answer posted to the status page: %d %v", code, body)
+	}
+	p.runPage.find(t, "the question closed on the run page", func(m map[string]any) bool { return m["type"] == "closed" && m["id"] == p.question["id"] })
 	if res := p.run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
 	}
@@ -145,8 +200,10 @@ func TestStatusWebShowsWhatRunWebShows(t *testing.T) {
 	}
 	waitfor.WaitFor(t, "the run page's events to end", p.runPage.ended)
 	waitfor.WaitFor(t, "the status page's events to end", p.statusPage.ended)
+	// A step's last message came before the lines each page heard after
+	// it, which the trails hold.
 	runEnd, statusEnd := folded(p.runPage.all()), folded(p.statusPage.all())
-	comparePages(t, "at the run's end", pageOf(runEnd, kept), pageOf(statusEnd, kept))
+	comparePages(t, "at the run's end", withoutLines(pageOf(runEnd, kept)), withoutLines(pageOf(statusEnd, kept)))
 	compareTrails(t, "at the run's end", trailOf(runEnd, kept), trailOf(statusEnd, kept))
 }
 
@@ -241,6 +298,21 @@ func pageOf(snap map[string]any, kept map[string]bool) any {
 	return trim(map[string]any{"run": run, "steps": steps, "requests": reqs, "limits": snap["limits"]}, kept)
 }
 
+// withoutLines is page, as pageOf gives it, less its steps' lines.
+func withoutLines(page any) any {
+	p, _ := page.(map[string]any)
+	steps, _ := p["steps"].(map[string]any)
+	for name, s := range steps {
+		if s, ok := s.(map[string]any); ok {
+			s = maps.Clone(s)
+			delete(s, "recent")
+			delete(s, "lines")
+			steps[name] = s
+		}
+	}
+	return p
+}
+
 // heard adds the live line l of step to trail, joining a chunk of thought
 // or message to the line it goes on, as the page's trail does.
 func heard(trail []any, step string, l map[string]any) []any {
@@ -273,8 +345,20 @@ func trailOf(snap map[string]any, kept map[string]bool) []any {
 // trailOf dropped, can leave its snapshot's trail the shorter.
 func compareTrails(t *testing.T, when string, run, status []any) {
 	t.Helper()
+	diffs, shared := trailDiffs(run, status)
+	slices.Sort(diffs)
+	for _, d := range diffs {
+		t.Errorf("%s, the pages differ at %s", when, d)
+	}
+	if shared == 0 {
+		t.Errorf("%s, the trails share no step: the run page's %d lines, the status page's %d", when, len(run), len(status))
+	}
+}
+
+// trailDiffs are the paths at which the trails differ, as compareTrails
+// compares them, and how many steps they share.
+func trailDiffs(run, status []any) (diffs []string, shared int) {
 	runBy, statusBy := byStep(run), byStep(status)
-	shared := 0
 	for _, key := range slices.Sorted(maps.Keys(runBy)) {
 		r, s := runBy[key], statusBy[key]
 		if len(s) == 0 {
@@ -282,11 +366,13 @@ func compareTrails(t *testing.T, when string, run, status []any) {
 		}
 		shared++
 		n := min(len(r), len(s))
-		comparePages(t, when+", in the trail of "+key, r[len(r)-n:], s[len(s)-n:])
+		var d []string
+		differ("", jsonOf(r[len(r)-n:]), jsonOf(s[len(s)-n:]), &d)
+		for _, x := range d {
+			diffs = append(diffs, "the trail of "+key+" "+x)
+		}
 	}
-	if shared == 0 {
-		t.Errorf("%s, the trails share no step: the run page's %d lines, the status page's %d", when, len(run), len(status))
-	}
+	return diffs, shared
 }
 
 // byStep is the lines of trail by their step and item, each in its order.
@@ -401,22 +487,23 @@ func differ(path string, a, b any, diffs *[]string) {
 
 // TestStatusWebShowsAFailureAsRunWebDoes follows a run that stops on a
 // failed step on both pages: the status page's failure question carries all
-// the run page's does, its error, the end of its output and its log folder,
-// marked to be answered where the run was started.
+// the run page's does, its error, the end of its output and its log
+// folder, and the status page answers it.
 func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
 	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
-	asked := follow(t, run.url).findRequest(t, "question")
+	follow(t, run.url).findRequest(t, "question")
 	status := startStatusWeb(t, nil, dir)
 	got := follow(t, status.url).findRequest(t, "question")
 	f, _ := got["failure"].(map[string]any)
-	if got["elsewhere"] != true || f["output"] != "FAIL TestLogin" || f["log"] != filepath.Join(dir, "logs", "0001", "ci~1") ||
+	if f["output"] != "FAIL TestLogin" || f["log"] != filepath.Join(dir, "logs", "0001", "ci~1") ||
 		!strings.Contains(fmt.Sprint(f["error"]), "exited 1") || len(got["choices"].([]any)) != 3 {
 		t.Errorf("the status page's failure question %v", got)
 	}
-	kept := keptLines(searchRecords(t, run.url))
-	comparePages(t, "while the run asks", pageOf(snapshotOf(t, run.url), kept), pageOf(snapshotOf(t, status.url), kept))
-	run.post(map[string]any{"id": asked["id"], "action": "skip"})
+	agreed(t, "while the run asks", run.url, status.url, keptLines(searchRecords(t, run.url)))
+	if code, body := (&webRun{t: t, url: status.url}).post(map[string]any{"id": got["id"], "action": "skip"}); code != http.StatusOK {
+		t.Fatalf("the status page's skip: %d %v", code, body)
+	}
 	if res := run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
 	}
@@ -428,11 +515,12 @@ func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 // TestStatusWebPageDrawsTheRun loads the page status --web serves in a
 // headless browser, fed the snapshot and the records it gives for a run
 // that asks, and checks with testdata/status.js that it draws the
-// episodes, the notes, the for_each items by name and the question marked
-// to be answered where the run was started.
+// episodes, the notes, the for_each items by name and the question to
+// answer on the page.
 func TestStatusWebPageDrawsTheRun(t *testing.T) {
 	browser := chromium(t)
 	p := startParity(t)
+	agreed(t, "while the run asks", p.run.url, p.status.url, keptLines(searchRecords(t, p.run.url)))
 	drawStatus(t, browser, p.status.url, "testdata/status.js")
 	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
 	if res := p.run.exit(); res.code != 0 {
@@ -443,8 +531,8 @@ func TestStatusWebPageDrawsTheRun(t *testing.T) {
 // TestStatusWebPageDrawsAFailure loads the page status --web serves
 // for a run that stops on a failed step, and checks with
 // testdata/status-failure.js that the failure shows in the failure bar
-// and, from its row and from the step's button, in the failure modal
-// whole and read-only, with no way to answer it.
+// and in the failure modal, whole and with the choices that answer it,
+// which the step's button opens too.
 func TestStatusWebPageDrawsAFailure(t *testing.T) {
 	browser := chromium(t)
 	dir := filepath.Join(t.TempDir(), "run")
@@ -452,6 +540,7 @@ func TestStatusWebPageDrawsAFailure(t *testing.T) {
 	asked := follow(t, run.url).findRequest(t, "question")
 	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
+	agreed(t, "while the run asks", run.url, status.url, keptLines(searchRecords(t, run.url)))
 	drawStatus(t, browser, status.url, "testdata/status-failure.js")
 	run.post(map[string]any{"id": asked["id"], "action": "skip"})
 	if res := run.exit(); res.code != 0 {
@@ -489,7 +578,7 @@ func drawStatus(t *testing.T, browser, url, script string) {
 		t.Fatalf("GET the page: %s, %v", resp.Status, err)
 	}
 	fed, _ := json.Marshal(map[string]any{"snapshot": snap, "records": records})
-	scripts := "<script>window.statusFed = " + string(fed) + ";</script>"
+	scripts := "<script>window.statusFed = " + string(fed) + "; window.testDesign = window.statusFed.snapshot.design;</script>"
 	for _, path := range []string{"../front/render/testdata/live-prelude.js", script} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -537,4 +626,48 @@ func browsePage(t *testing.T, browser, profile, url string) {
 		t.Fatalf("%s: %s", url, html.UnescapeString(m[1]))
 	}
 	t.Fatalf("%s: the browser did not finish the checks: %.2000s", url, out)
+}
+
+// TestStatusWebPageDrawsARunWhoseFileIsGone deletes a run's looprail file once
+// the run started, and checks with testdata/status-gone.js that the page
+// status --web serves still draws the Line and the Setup, from the run's
+// design event.
+func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
+	browser := chromium(t)
+	wf := writeLooprail(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "gone"
+description = "Its file is deleted while it runs."
+
+[limits.shell]
+max_parallel = 3
+
+[[step.first]]
+kind = "shell"
+description = "Passes."
+run = ["true"]
+
+[[step.ask]]
+kind = "human"
+description = "Asks."
+needs = ["first"]
+ask = "Go on?"
+`)
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startWeb(t, context.Background(), "--dir", dir, wf)
+	asked := follow(t, run.url).findRequest(t, "question")
+	if err := os.Remove(wf); err != nil {
+		t.Fatal(err)
+	}
+	status := startStatusWeb(t, nil, dir)
+	follow(t, status.url).findRequest(t, "question")
+	drawStatus(t, browser, status.url, "testdata/status-gone.js")
+	run.post(map[string]any{"id": asked["id"], "text": "yes"})
+	if res := run.exit(); res.code != 0 {
+		t.Fatalf("run exit %d: %s", res.code, res.stderr)
+	}
+	if code := status.exit(t); code != 0 {
+		t.Fatalf("status exit %d; stderr:\n%s", code, status.stderr.String())
+	}
 }

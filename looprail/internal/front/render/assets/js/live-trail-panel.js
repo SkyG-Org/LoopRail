@@ -146,10 +146,10 @@ window.looprailPanel = (function () {
     var fold = '<button type="button" class="lp-fold" aria-label="Collapse the trail" title="Collapse the trail">' + chevron +
       '<svg class="lp-min" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5h9"/></svg></button>';
     host.insertAdjacentHTML('beforeend',
-      '<aside class="lp" aria-label="The trail of the run" hidden>' +
-      '<div class="lp-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the trail" aria-valuemin="' + MIN + '"' +
+      '<aside class="lp" data-el="trail" aria-label="The trail of the run" hidden>' +
+      '<div class="lp-grip" data-el="trail-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the trail" aria-valuemin="' + MIN + '"' +
       ' title="Drag to resize · double-click resets · arrows, Enter, Home and End when focused"><span class="lp-wd" hidden></span></div>' +
-      '<div class="lp-peek" role="button" tabindex="0"><span class="lp-peek-t"></span><span class="lp-peek-a">' + chevron + '</span>' + fold + '</div>' +
+      '<div class="lp-peek" data-el="trail-sheet" role="button" tabindex="0"><span class="lp-peek-t"></span><span class="lp-peek-a">' + chevron + '</span>' + fold + '</div>' +
       '<div class="lp-top"><div class="lp-head"></div>' + fold + '</div>' +
       '<div class="lp-body"></div>' +
       '<button type="button" class="lp-open" aria-label="Open the trail" title="Open the trail">Trail</button>' +
@@ -187,7 +187,7 @@ window.looprailPanel = (function () {
     return true;
   }
 
-  document.addEventListener('DOMContentLoaded', build);
+  window.LooprailKit.ready(build);
 
   return {
     mount: function () {

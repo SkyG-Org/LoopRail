@@ -9,7 +9,7 @@
 // rows of their own once "hide step events" is off. It keeps the reader's
 // view in localStorage. It draws only what the trail chose; the trail
 // handles every data-act.
-document.addEventListener('DOMContentLoaded', function () {
+window.LooprailKit.ready(function () {
   'use strict';
   var T = window.looprailTrail, L = window.looprailLive, R = window.looprailRecords;
   if (!T || !L || !R) return;

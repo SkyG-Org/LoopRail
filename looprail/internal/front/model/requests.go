@@ -1,0 +1,178 @@
+package model
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+)
+
+// The kinds of request.
+const (
+	KindInputs     = "inputs"
+	KindQuestion   = "question"
+	KindCheckpoint = "checkpoint"
+	KindProceed    = "proceed"
+)
+
+// Request is something the run waits for a person to answer: the inputs
+// form, a question, whether to continue from a checkpoint, or whether to
+// proceed although what it was saved from changed.
+type Request struct {
+	// ID is a question's id, as q3, and the kind of any other request,
+	// of which at most one waits at a time.
+	ID   string
+	Kind string
+	// Step, Path and Item are those of the step a question is about.
+	Step string
+	Path string
+	Item *int
+	// Ask, Choices and Failure are a question's latest revision, and
+	// Revision counts the times the run asked it again.
+	Ask      string
+	Choices  []string
+	Failure  *events.Failure
+	Revision int
+	// Fields are the inputs form's, and Errors what was wrong with the
+	// latest inputs it got, one per field.
+	Fields []events.Field
+	Errors []events.Error
+	// Dir is the run folder of a checkpoint or proceed; Saved and Finished
+	// a checkpoint's, Why a proceed's.
+	Dir      string
+	Saved    *time.Time
+	Finished []string
+	Why      string
+
+	// at is the status the question's step, or item, had when it was
+	// asked, and reply the id of the reply the inputs' Errors answer.
+	at    string
+	reply string
+}
+
+// Request is the open request id, nil when none is.
+func (m *Run) Request(id string) *Request {
+	for _, r := range m.Requests {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
+}
+
+// Asks says an open question names the step name, or its item when item
+// is not nil, or a step of the looprail that step, or that item, runs.
+func (m *Run) Asks(name string, item *int) bool {
+	return slices.ContainsFunc(m.Requests, func(r *Request) bool {
+		if r.Step == "" {
+			return false
+		}
+		if item == nil {
+			return r.Step == name || strings.HasPrefix(r.Step, name+"[") || strings.HasPrefix(r.Step, name+"/")
+		}
+		return r.Step == name && sameItem(r.Item, item) || strings.HasPrefix(r.Step, name+"["+strconv.Itoa(*item)+"]/")
+	})
+}
+
+func (m *Run) open(r *Request, c *Change) {
+	if i := slices.IndexFunc(m.Requests, func(o *Request) bool { return o.ID == r.ID }); i >= 0 {
+		m.Requests[i] = r
+	} else {
+		m.Requests = append(m.Requests, r)
+	}
+	c.Requests = true
+}
+
+func (m *Run) drop(c *Change, gone func(*Request) bool) {
+	n := len(m.Requests)
+	m.Requests = slices.DeleteFunc(m.Requests, gone)
+	if len(m.Requests) != n {
+		c.Requests = true
+	}
+}
+
+func (m *Run) inputs(ev *events.Inputs, c *Change) {
+	m.open(&Request{ID: KindInputs, Kind: KindInputs, Fields: ev.Fields}, c)
+}
+
+func (m *Run) checkpoint(ev *events.Checkpoint, c *Change) {
+	saved := ev.Saved
+	finished := ev.Finished
+	if finished == nil {
+		finished = []string{}
+	}
+	m.open(&Request{ID: KindCheckpoint, Kind: KindCheckpoint, Dir: ev.Dir, Saved: &saved, Finished: finished}, c)
+}
+
+// proceed asks after the checkpoint question was answered.
+func (m *Run) proceed(ev *events.Proceed, c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind == KindCheckpoint })
+	m.open(&Request{ID: KindProceed, Kind: KindProceed, Dir: ev.Dir, Why: ev.Why}, c)
+}
+
+// closeAsked closes the inputs form, the checkpoint question and the
+// proceed question, which are answered once the run's steps start.
+func (m *Run) closeAsked(c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind != KindQuestion })
+}
+
+// question opens a question, or revises the open one of its id. A step
+// asks one question at a time, so a new question of a step, or item,
+// replaces one of another id the step left open: a question answered with
+// no id is followed by no closed event.
+func (m *Run) question(ev *events.Question, c *Change) {
+	if r := m.Request(ev.ID); r != nil && r.Kind == KindQuestion {
+		r.Ask, r.Choices, r.Failure = ev.Ask, ev.Choices, ev.Failure
+		r.Revision++
+		c.Requests = true
+		return
+	}
+	m.drop(c, func(r *Request) bool { return r.Kind == KindQuestion && r.Step == ev.Step && sameItem(r.Item, ev.Item) })
+	at := Pending
+	if s := m.Step(ev.Step); s != nil {
+		at = s.Status
+		if ev.Item != nil {
+			at = Pending
+			if it := s.Item(*ev.Item); it != nil {
+				at = it.Status
+			}
+		}
+	}
+	m.open(&Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Path: PathOf(ev.Step), Item: ev.Item, Ask: ev.Ask,
+		Choices: ev.Choices, Failure: ev.Failure, at: at}, c)
+}
+
+// settleQuestions closes each question of ev's step, or item, that the
+// step left the status it was asked in: it was answered, though by a
+// reply with no id, which gets no closed event.
+func (m *Run) settleQuestions(ev *events.Step, c *Change) {
+	m.drop(c, func(r *Request) bool {
+		return r.Kind == KindQuestion && r.Step == ev.Step && sameItem(r.Item, ev.Item) && r.at != ev.Status
+	})
+}
+
+func (m *Run) closed(ev *events.Closed, c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind == KindQuestion && r.ID == ev.ID })
+}
+
+// error keeps an error event. One about an input while the inputs form is
+// open goes on the form: the errors of one reply replace those of the one
+// before.
+func (m *Run) error(ev *events.Error, c *Change) {
+	if r := m.Request(KindInputs); r != nil && ev.Error == events.BadInput && slices.ContainsFunc(r.Fields, func(f events.Field) bool { return f.Name == ev.Field }) {
+		if ev.Reply != r.reply {
+			r.Errors, r.reply = nil, ev.Reply
+		}
+		r.Errors = slices.DeleteFunc(r.Errors, func(e events.Error) bool { return e.Field == ev.Field })
+		r.Errors = append(r.Errors, *ev)
+		c.Requests = true
+		return
+	}
+	m.Errors = append(m.Errors, *ev)
+	if len(m.Errors) > KeptErrors {
+		m.Errors = slices.Delete(m.Errors, 0, len(m.Errors)-KeptErrors)
+	}
+	c.Errors = true
+}

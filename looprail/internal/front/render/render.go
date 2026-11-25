@@ -4,7 +4,6 @@ package render
 
 import (
 	"bytes"
-
 	"fmt"
 	"html/template"
 
@@ -19,20 +18,13 @@ func HTML(f *spec.File) ([]byte, error) {
 	return execute(newDoc(f))
 }
 
-// Live renders f as HTML does, for a run's page: each step is marked with
-// its path, and the page carries a second script that follows the run's
-// events from the address events beside the page, shows what the run asks
-// and posts the answers to answer. Every path on the page is absolute: a
-// looprail step's path is taken from base, as it was when the files loaded.
-func Live(f *spec.File, base string) ([]byte, error) {
-	return LiveRun(f, base, RunLimits{})
-}
-
-// LiveRun renders f as Live does, and shows on the page's Setup view
-// the limits the run uses: run's overrides over the files', and the
-// home's kind limits.
-func LiveRun(f *spec.File, base string, run RunLimits) ([]byte, error) {
-	return execute(newLiveDoc(f, base, run))
+// Live renders the page of a live run: the run bar and the requests, and
+// no looprail. Its scripts draw the looprail from the run's design event,
+// follow the run's events from the address events beside the page, and
+// hand what a person does to reply and read what the events point to from
+// content.
+func Live() ([]byte, error) {
+	return execute(newLiveDoc())
 }
 
 // Folder renders the files of the folder at path as one page. A looprail

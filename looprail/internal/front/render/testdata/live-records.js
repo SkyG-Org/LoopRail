@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const deep = R.join('region[0]/zone[1]/canary', 1);
  check(deep.kind === 'shell' && deep.title === 'canary' && deep.view && deep.view.name === 'region[0]/zone[1]/canary', 'the canary joins as ' + JSON.stringify(deep));
  check(deep.crumbs === '…/zone eu/b/canary' && deep.path === 'region eu/zone eu/b/canary', 'the canary\'s crumbs are ' + deep.crumbs + ' and ' + deep.path);
- check(deep.inputs.zone === 'b' && !('region' in deep.inputs) && deep.input === 'zone="b"', 'the canary\'s inputs are ' + JSON.stringify(deep.inputs) + ' ' + deep.input);
+ check(deep.inputs.zone === 'b' && deep.inputs.region === 'eu' && deep.input === 'region="eu", zone="b"', 'the canary\'s inputs are ' + JSON.stringify(deep.inputs) + ' ' + deep.input);
  const zone = R.join('region[0]/zone[1]', 1);
  check(zone.kind === 'looprail' && zone.label === 'eu/b' && zone.inputs.zone === 'b' && zone.inputs.region === 'eu' && zone.inputs.each.zone === 'b', 'the zone item joins as ' + JSON.stringify(zone));
 

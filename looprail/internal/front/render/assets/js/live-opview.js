@@ -134,6 +134,7 @@
     var requests = document.getElementById('requests');
     if (!requests) return;
     view = el('section', 'opview');
+    view.dataset.el = 'operator';
     view.setAttribute('aria-label', 'The run\'s operator');
     view.hidden = true;
     var head = el('h2', 'lop-head');
@@ -332,7 +333,7 @@
     paintFolds(histList, rest, function (t) { return 'h' + (t.n || t.id); }, title);
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  window.LooprailKit.ready(function () {
     build();
     live.onOperator(paint);
     live.onPaint(function (paths, all) { if (all) paint(); });

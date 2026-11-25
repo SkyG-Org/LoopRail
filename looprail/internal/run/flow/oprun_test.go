@@ -254,10 +254,9 @@ run = ["true"]
 `)
 	step := investigating{op: make(chan *oprun.Operator, 1), results: make(chan investigated, 1)}
 	front := newOperatorFront()
-	answers := &Answers{}
 	done := make(chan error, 1)
 	go func() {
-		_, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard, Answers: answers,
+		_, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard,
 			runners: map[string]engine.Runner{spec.KindShell: step}, operator: seatOperator(oprun.Config{}, step.op)})
 		done <- err
 	}()
@@ -288,9 +287,7 @@ run = ["true"]
 	if got.reflectLive == nil {
 		t.Error("a live run was reflected on")
 	}
-	if err := answers.Put(open.ID, engine.Answer{Action: engine.ActionSkip}); err != nil {
-		t.Fatal(err)
-	}
+	front.answers <- engine.Answer{Action: engine.ActionSkip}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -845,13 +842,13 @@ url = "https://example.com/notes"
 headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
 `)
 	w := &watcher{}
-	got := make(chan operator.Handle, 1)
+	front := newOperatorFront()
 	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
-	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{newOperatorFront(), w}, Output: io.Discard,
-		runners: map[string]engine.Runner{spec.KindAPI: ok}, HoldOperator: func(h operator.Handle) { got <- h }}); err != nil {
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{front, w}, Output: io.Discard,
+		runners: map[string]engine.Runner{spec.KindAPI: ok}}); err != nil {
 		t.Fatal(err)
 	}
-	op := (<-got).(*oprun.Operator)
+	op := front.handle.(*oprun.Operator)
 	if w.turn(operator.TurnNote, "") == nil {
 		t.Fatal("the front end heard none of the operator's turns while the run went")
 	}
@@ -920,14 +917,14 @@ description = "Posts."
 run = ["true"]
 `)
 	w := &watcher{}
-	got := make(chan operator.Handle, 1)
+	front := newOperatorFront()
 	slots := engine.NewSlots(map[string]int{oprun.LimitKey: 1})
 	ok := runnerFunc(func(context.Context, *engine.Task) engine.Result { return engine.Result{} })
-	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{newOperatorFront(), w}, Output: io.Discard,
-		Slots: slots, runners: map[string]engine.Runner{spec.KindShell: ok}, HoldOperator: func(h operator.Handle) { got <- h }}); err != nil {
+	if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: watchingFront{front, w}, Output: io.Discard,
+		Slots: slots, runners: map[string]engine.Runner{spec.KindShell: ok}}); err != nil {
 		t.Fatal(err)
 	}
-	op := (<-got).(*oprun.Operator)
+	op := front.handle.(*oprun.Operator)
 	release, err := slots.Acquire(context.Background(), oprun.LimitKey)
 	if err != nil {
 		t.Fatal(err)

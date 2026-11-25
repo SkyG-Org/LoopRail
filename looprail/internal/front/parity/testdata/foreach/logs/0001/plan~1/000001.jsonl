@@ -1,0 +1,4 @@
+{"v":1,"seq":3,"at":"2026-11-24T23:42:26.19264625Z","session":1,"source":"shell","kind":"call","step":"plan","loop":1,"item":null,"block":"","text":"echo planning","data":{"index":0}}
+{"v":1,"seq":6,"at":"2026-11-24T23:42:26.196168418Z","session":1,"source":"shell","kind":"result","step":"plan","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":7,"at":"2026-11-24T23:42:26.202918022Z","session":1,"source":"shell","kind":"call","step":"plan","loop":1,"item":null,"block":"","text":"echo '{\"regions\":[\"eu\",\"us\",\"ap\"]}' \u003e $LOOPRAIL_OUTPUTS","data":{"index":1}}
+{"v":1,"seq":9,"at":"2026-11-24T23:42:26.207370098Z","session":1,"source":"shell","kind":"result","step":"plan","loop":1,"item":null,"block":"","text":"exit 0","data":{"index":1,"exit":0}}

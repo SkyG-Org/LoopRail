@@ -15,7 +15,7 @@ page_sources = [
   "looprail/cmd/looprail-gen", "looprail/internal/docgen", "looprail/internal/spec",
   "looprail/internal/agent/harness/recipes.go", "looprail/internal/run/kinds/shell.go",
   "looprail/internal/run/engine/engine.go", "looprail/internal/run/supervisor/supervisor.go",
-  "looprail/internal/front/std", "looprail/internal/front/mcpserver", "looprail/internal/telemetry",
+  "looprail/internal/front/std", "looprail/internal/front/events", "looprail/internal/front/mcpserver", "looprail/internal/telemetry",
   "looprail/internal/front/render/favicon.go", "looprail/internal/front/render/assets/favicon.svg",
   "looprail/lrinfo",
 ]
@@ -43,7 +43,11 @@ format = [
   },
 ]
 std = [{
-  packages = ["./internal/front/std"]
+  packages = ["./internal/front/std", "./internal/front/events"]
+}]
+parity = [{
+  skip = "^TestTheSameRunShowsTheSameFacts$",
+  packages = ["./internal/front/parity"]
 }]
 mcp = [{
   packages = ["./internal/front/mcpserver"]
@@ -70,7 +74,10 @@ web = [
 # for looprail-dev test affected. A key ending in / covers everything below it.
 [read_by_tests]
 ".agents/looprails/" = ["looprail/internal/cli", "looprail/internal/docgen/specdoc", "looprail/internal/run/engine"]
-"looprail/internal/front/render/testdata/live-prelude.js" = ["looprail/internal/cli"]
+"looprail/internal/front/render/testdata/live-prelude.js" = ["looprail/internal/cli", "looprail/internal/front/parity"]
+"looprail/internal/front/render/testdata/live-parity.js" = ["looprail/internal/front/parity"]
+"looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
+"looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "docs/looprail-install.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/running.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/cli.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
