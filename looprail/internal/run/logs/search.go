@@ -35,12 +35,18 @@ type Filter struct {
 	// Text is found in the record's text, whatever its case.
 	Text string
 	// Step is the record's step, or a step it lies within, as checks
-	// within checks[1]/probe.
+	// within checks[1]/probe. A step with its loops, as checks@2[1]/probe,
+	// picks by the record's LoopPath, so only that loop's records.
 	Step   string
 	Item   *int
 	Loop   *int
 	Source OneOf
 	Kind   OneOf
+}
+
+// within says the step name lies within step, or is it.
+func within(name, step string) bool {
+	return name != "" && (name == step || strings.HasPrefix(name, step+"/") || strings.HasPrefix(name, step+"["))
 }
 
 // Match reports whether the filter picks r.
@@ -51,7 +57,7 @@ func (f Filter) Match(r Record) bool {
 	if f.Loop != nil && r.Loop != *f.Loop || f.Item != nil && (r.Item == nil || *r.Item != *f.Item) {
 		return false
 	}
-	if f.Step != "" && r.Step != f.Step && !strings.HasPrefix(r.Step, f.Step+"/") && !strings.HasPrefix(r.Step, f.Step+"[") {
+	if f.Step != "" && !within(r.Step, f.Step) && !within(r.LoopPath, f.Step) {
 		return false
 	}
 	return f.Text == "" || strings.Contains(strings.ToLower(r.Text), strings.ToLower(f.Text))
