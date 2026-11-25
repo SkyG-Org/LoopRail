@@ -52,11 +52,6 @@ func (o runOptions) run() runner.Options {
 	}
 }
 
-// runLooprail runs the looprail in this process, in the front end front.
-func runLooprail(ctx context.Context, opts runOptions, stdin io.Reader, front runner.Front, stderr, output io.Writer, ran *runner.Folder) (int, string) {
-	return runner.Run(ctx, opts.run(), stdin, front, stderr, output, ran)
-}
-
 func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	opts := runOptions{limits: map[string]int{}, kinds: map[string]int{}, sets: spec.Sets{}}
 	fs := newFlags("run", stderr)

@@ -23,9 +23,9 @@ func TestStepsOfLeavesOutTheStepsOfALooprailStep(t *testing.T) {
 	steps := StepsOf(run)
 	var lines []string
 	for _, s := range steps {
-		lines = append(lines, StepLine(s))
+		lines = append(lines, s.Status+"  "+stepLabel(s))
 	}
-	want := []string{"  ok passed   review  loop 2  accepted", "  .. running  checks  1/1 items"}
+	want := []string{"passed  review  loop 2  accepted", "running  checks  1/1 items"}
 	if !slices.Equal(lines, want) {
 		t.Errorf("lines %q, want %q", lines, want)
 	}

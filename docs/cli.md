@@ -73,7 +73,7 @@ Any other command exits 0 when done, and 2 when the invocation was wrong or a fo
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
 - A run a [runner](glossary.md#runner) runs, as `run --std`'s and `run --web`'s do, takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id.
-- A run in its own process, the terminal UI's, takes it through `control.json`, as the [controls](run-folder.md#watching-a-run) do.
+- A run in its own process, as an older looprail's terminal UI ran, takes it through `control.json`, as the [controls](run-folder.md#watching-a-run) do.
 - Either way `answer` waits up to 30 seconds until the run records it.
 
 | Exit | `answer` |

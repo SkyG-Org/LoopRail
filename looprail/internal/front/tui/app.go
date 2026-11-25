@@ -61,6 +61,9 @@ type app struct {
 	help          help.Model
 	err           error
 	left          bool
+	// untilOver ends the program once the run is over, as looprail run
+	// does, where status stays until a person leaves.
+	untilOver bool
 }
 
 func newApp(reg *Registry, version string) *app {
@@ -91,6 +94,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.st.Reader, a.st.Reply = msg.reader, msg.reply
 	case overMsg:
 		a.st.Over, a.err = true, msg.err
+		if a.untilOver {
+			return a, tea.Quit
+		}
 	case clockMsg:
 		a.st.Now = time.Time(msg)
 		return a, tea.Batch(a.all(msg), clock())
