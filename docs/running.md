@@ -55,6 +55,7 @@ The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web`
 - `--addr` picks another port or address, for this machine only: `8080`, `:8080`, `localhost:8080` or `[::1]:8080`.
 - An address other machines could reach, such as `0.0.0.0:8080` or a LAN address, is exit 2.
 - It opens the page as [`render`](cli.md#render) does. If nothing opens it, it says so and keeps serving.
+- The page's icon in the browser tab shows how the run is doing, so a tab in the background still tells you. The first that holds picks it: a sage disc once the run ended with exit 0, a red octagon with any other exit, and the orange bot while the page connects or reconnects, or once looprail stopped following the run and its exit is not known. An orange shield shows while the run waits for a person, even with other steps running: a question, a failed step, the inputs form or a checkpoint is open, also one you can answer where the run started, or a person has the run pausing or paused. Otherwise a green arrow shows that the run goes. The icon changes without a reload, [`status --web`](run-folder.md#watching-a-run) shows the same for a run that already ended, and every other page, as `render`'s, keeps the bot.
 - The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.
 - Commands' output goes to stderr, as with `--std`.
 - A step keeps its first attempt and its latest four.
