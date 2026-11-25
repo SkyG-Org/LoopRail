@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -18,29 +17,16 @@ import (
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
-// The detail pane is the page's detail and run switcher: the step a person
-// opened, or one of its items, with what it did, its earlier attempts, the
-// stream of the attempt shown and its brief. [ and ] move between the
-// attempts, < and > between the step's executions and items.
-var detailKeys = struct {
-	Earlier, Later, Prev, Next, Down, Up, StreamUp, StreamDown, Close key.Binding
-}{
-	Earlier:    key.NewBinding(key.WithKeys("["), key.WithHelp("[/]", "attempt")),
-	Later:      key.NewBinding(key.WithKeys("]")),
-	Prev:       key.NewBinding(key.WithKeys("<"), key.WithHelp("</>", "item")),
-	Next:       key.NewBinding(key.WithKeys(">")),
-	Down:       key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/k", "scroll")),
-	Up:         key.NewBinding(key.WithKeys("k", "up")),
-	StreamUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup/pgdn", "scroll the output")),
-	StreamDown: key.NewBinding(key.WithKeys("pgdown")),
-	Close:      key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close")),
-}
-
+// The detail pane is the page's detail and run switcher: the step the
+// steps select, or the one a person opened, or one of its items, with what
+// it did, its earlier attempts, the stream of the attempt shown and its
+// brief. It is the right column of the Steps view. Once a step is opened
+// it has the keys: the action table scrolls it, [ and ] move between the
+// attempts, < and > between the step's executions and items, PgUp and
+// PgDn scroll the output, and Esc closes it.
 func init() {
-	k := detailKeys
-	panes.Register(PaneDef{Name: "detail", Place: PlaceSide,
-		Keys:  []key.Binding{k.Earlier, k.Later, k.Prev, k.Next, k.Down, k.Up, k.StreamUp, k.StreamDown, k.Close},
-		Opens: func(st *State) bool { return st.Opened != "" },
+	panes.Register(PaneDef{Name: "detail", Place: PlaceDetail,
+		Opens: func(st *State) bool { return st.Opened != "" || st.Selected != "" },
 		New:   func() Pane { return &detailPane{attempt: -1} }})
 }
 
@@ -61,6 +47,8 @@ type detailPane struct {
 	// output says the stream is a shell step's output.log, not records.
 	output bool
 	brief  brief
+	// sel is the latest row the steps selected.
+	sel SelectedMsg
 }
 
 // target is one execution of the opened step, by its name, or one of its
@@ -184,8 +172,13 @@ func (p *detailPane) selected(n int) int {
 func (p *detailPane) Update(msg tea.Msg, st *State) tea.Cmd {
 	var cmds []tea.Cmd
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		cmds = append(cmds, p.key(msg, st))
+	case SelectedMsg:
+		if msg.Seq > p.sel.Seq {
+			p.sel = msg
+			if st.Opened == "" && msg.Step == p.path {
+				p.at, p.attempt, p.top = target{name: msg.Name, item: msg.Item}, -1, 0
+			}
+		}
 	case tailMsg:
 		if p.tail != nil {
 			cmds = append(cmds, p.tail.Update(msg))
@@ -194,47 +187,68 @@ func (p *detailPane) Update(msg tea.Msg, st *State) tea.Cmd {
 	return tea.Batch(append(cmds, p.sync(st))...)
 }
 
-func (p *detailPane) key(msg tea.KeyMsg, st *State) tea.Cmd {
-	sh, ok := p.shown(st.Run)
-	n := len(sh.attempts)
-	switch {
-	case key.Matches(msg, detailKeys.Close):
-		st.Open("")
-	case !ok:
-	case key.Matches(msg, detailKeys.Earlier):
-		p.attempt, p.top = max(p.selected(n)-1, 0), 0
-	case key.Matches(msg, detailKeys.Later):
-		if i := p.selected(n) + 1; i < n-1 {
-			p.attempt = i
-		} else {
-			p.attempt = -1
-		}
-		p.top = 0
-	case key.Matches(msg, detailKeys.Prev), key.Matches(msg, detailKeys.Next):
-		ts := p.targets(st.Run)
-		i := slices.IndexFunc(ts, p.at.is)
-		by := 1
-		if key.Matches(msg, detailKeys.Prev) {
-			by = -1
-		}
-		p.at, p.attempt, p.top = ts[(i+by+len(ts))%len(ts)], -1, 0
-	case key.Matches(msg, detailKeys.Down):
-		p.top++
-	case key.Matches(msg, detailKeys.Up):
-		p.top = max(p.top-1, 0)
-	case key.Matches(msg, detailKeys.StreamUp), key.Matches(msg, detailKeys.StreamDown):
-		if p.tail != nil {
-			return p.tail.Update(msg)
-		}
+func (p *detailPane) move(_ *State, by int) { p.top = max(p.top+by, 0) }
+
+// page scrolls the stream of the attempt shown.
+func (p *detailPane) page(_ *State, by int) tea.Cmd {
+	if p.tail != nil {
+		p.tail.scroll(by)
 	}
 	return nil
+}
+
+func (p *detailPane) opens(*State) bool { return false }
+
+func (p *detailPane) open(*State) tea.Cmd { return nil }
+
+func (p *detailPane) backs(st *State) bool { return st.Opened != "" }
+
+func (p *detailPane) back(st *State) { st.Open("") }
+
+// attempts moves to the earlier attempt, by -1, or the later, by 1.
+func (p *detailPane) attempts(st *State, by int) {
+	sh, ok := p.shown(st.Run)
+	if !ok {
+		return
+	}
+	n := len(sh.attempts)
+	if by < 0 {
+		p.attempt = max(p.selected(n)-1, 0)
+	} else if i := p.selected(n) + 1; i < n-1 {
+		p.attempt = i
+	} else {
+		p.attempt = -1
+	}
+	p.top = 0
+}
+
+// step moves to the previous execution or item of the step, by -1, or its
+// next, by 1.
+func (p *detailPane) step(st *State, by int) {
+	if _, ok := p.shown(st.Run); !ok {
+		return
+	}
+	ts := p.targets(st.Run)
+	i := slices.IndexFunc(ts, p.at.is)
+	p.at, p.attempt, p.top = ts[(i+by+len(ts))%len(ts)], -1, 0
+}
+
+// want is the step the pane shows: the one opened, else the one selected.
+func (p *detailPane) want(st *State) string {
+	if st.Opened != "" {
+		return st.Opened
+	}
+	return st.Selected
 }
 
 // sync follows the opened step: it picks its latest execution when it
 // opens, follows the stream of the attempt shown, and reads its brief.
 func (p *detailPane) sync(st *State) tea.Cmd {
-	if st.Opened != p.path {
-		p.path, p.at, p.attempt, p.top, p.brief = st.Opened, target{}, -1, 0, brief{}
+	if want := p.want(st); want != p.path {
+		p.path, p.at, p.attempt, p.top, p.brief = want, target{}, -1, 0, brief{}
+		if p.sel.Step == want && p.sel.Name != "" {
+			p.at = target{name: p.sel.Name, item: p.sel.Item}
+		}
 	}
 	if p.path == "" {
 		p.follow(st, "", "")
@@ -311,7 +325,7 @@ func (p *detailPane) View(st *State, width, height int) string {
 	f := sh.attempts[i]
 	lines := []string{p.head(st, sh, f)}
 	if t := p.targets(st.Run); len(t) > 1 {
-		lines = append(lines, faint.Render(fmt.Sprintf("%d of %d: the executions and items of %s, < and > move", slices.IndexFunc(t, p.at.is)+1, len(t), p.path)))
+		lines = append(lines, faint.Render(fmt.Sprintf("%d of %d: the executions and items of %s, < and > move once it is open", slices.IndexFunc(t, p.at.is)+1, len(t), p.path)))
 	}
 	lines = append(lines, attemptLines(sh, i)...)
 	lines = append(lines, p.facts(st, sh, f, width)...)
@@ -394,7 +408,7 @@ func attemptLines(sh shown, at int) []string {
 	if len(sh.attempts) < 2 && sh.dropped == 0 {
 		return nil
 	}
-	out := []string{"", titleStyle.Render(fmt.Sprintf("Attempts · %d", len(sh.attempts)+sh.dropped)) + faint.Render("  [ and ] move")}
+	out := []string{"", titleStyle.Render(fmt.Sprintf("Attempts · %d", len(sh.attempts)+sh.dropped)) + faint.Render("  [ and ] move once it is open")}
 	for i, a := range sh.attempts {
 		if i == 1 && sh.dropped > 0 {
 			out = append(out, faint.Render("  "+plural(sh.dropped, "earlier attempt is not kept", "earlier attempts are not kept")))
