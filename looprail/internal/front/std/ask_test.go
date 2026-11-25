@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -145,7 +146,7 @@ func TestAnIDWinsOverAStepOfThatName(t *testing.T) {
 }
 
 func failureQuestion() engine.Question {
-	return engine.Question{Step: "test", Ask: "Step test failed. Continue, or stop?", Choices: slices.Clone(engine.FailureChoices),
+	return engine.Question{Step: "test", Ask: engine.FailedAsk("test", errors.New("exit 1")), Choices: slices.Clone(engine.FailureChoices),
 		Failure: &engine.Failure{Error: "exit 1"}}
 }
 
@@ -195,7 +196,11 @@ func TestAQuestionWithNoOperatorIsUnchanged(t *testing.T) {
 	var buf bytes.Buffer
 	s := New(strings.NewReader(""), &buf)
 	s.Ask(context.Background(), failureQuestion())
-	want := `{"event":"question","id":"q1","step":"test","ask":"Step test failed. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
+	ask, err := json.Marshal(engine.FailedAsk("test", errors.New("exit 1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"event":"question","id":"q1","step":"test","ask":` + string(ask) + `,"choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
 	if buf.String() != want {
 		t.Errorf("got  %s\nwant %s", buf.String(), want)
 	}
