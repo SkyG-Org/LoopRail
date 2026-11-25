@@ -491,8 +491,10 @@
   }
 
   // paintWhere shows the run folder and checkpoint in the header, and the
-  // run's title, once its operator set one, above the looprail's name.
+  // run's title, once its operator set one, above the looprail's name and
+  // in the tab in place of it.
   function paintWhere() {
+    if (window.looprailTabTitle) window.looprailTabTitle(run.title ? run.title + ' - looprail' : '');
     document.querySelectorAll('.runtitle').forEach(function (e) {
       e.textContent = run.title || '';
       e.toggleAttribute('hidden', !run.title);
