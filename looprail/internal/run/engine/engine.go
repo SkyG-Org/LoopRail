@@ -405,7 +405,9 @@ type Attention interface {
 
 // CommandError is a shell command that failed: its error, the end of its
 // output, and the step run's log folder, whose output records hold all of
-// it.
+// it. Its message is the error and the output's end. The log folder is an
+// absolute path, so it stays out of the message, which a step's error, the
+// checkpoint and the question show, and only Failure.Log carries it.
 type CommandError struct {
 	Msg    string
 	Output string
@@ -413,15 +415,10 @@ type CommandError struct {
 }
 
 func (e *CommandError) Error() string {
-	var b strings.Builder
-	b.WriteString(e.Msg)
-	if e.Output != "" {
-		b.WriteString("\n" + strings.TrimRight(e.Output, "\n"))
+	if e.Output == "" {
+		return e.Msg
 	}
-	if e.Log != "" {
-		b.WriteString("\nlog: " + e.Log)
-	}
-	return b.String()
+	return e.Msg + "\n" + strings.TrimRight(e.Output, "\n")
 }
 
 // loggedError is the error of a failed unit, such as an agent step's, that

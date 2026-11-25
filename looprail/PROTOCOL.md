@@ -395,7 +395,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 
 ```json
 {
-  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin\nlog: /w/.looprail/runs/x/logs/0001/ci~1. Continue, or stop?",
+  "ask": "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
   "choices": [
     "retry",
     "skip",

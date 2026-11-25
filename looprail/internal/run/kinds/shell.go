@@ -274,7 +274,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 		return ran{err: err}
 	}
 	call := logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: line, Data: logs.ShellCallData{Index: i, Attempt: a.logged()}}
-	t.Log.Write(call)
+	block := t.Log.Start(call)
 	t.Hear(call)
 	if t.Changed != nil {
 		t.Changed(engine.Change{Commands: []string{line}})
@@ -335,7 +335,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	case err != nil:
 		res.code, res.err, text = -1, err, "failed: "+err.Error()
 	}
-	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindResult, Text: text, Data: logs.ShellResultData{Index: i, Exit: res.code, Attempt: a.logged()}})
+	t.Log.Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindResult, Block: block, Text: text, Data: logs.ShellResultData{Index: i, Exit: res.code, Attempt: a.logged()}})
 	if res.err == nil && res.timedOut == "" && r.accept(res.code) {
 		return res
 	}
