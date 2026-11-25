@@ -1,0 +1,56 @@
+[metadata]
+spec_version = "0.1.0"
+name = "atlas"
+description = "Scans the languages, maps each five ways at once, and puts the maps together."
+
+[[step.scan]]
+kind = "shell"
+description = "Lists the languages."
+run = ["true"]
+
+[step.scan.outputs]
+languages = {
+  type = "list",
+  description = "The languages."
+}
+
+[[step.structure]]
+kind = "shell"
+description = "Maps the structure of one language."
+needs = ["scan"]
+for_each = "{{ steps.scan.outputs.languages }}"
+run = ["echo {{ each }}"]
+
+[[step.features]]
+kind = "shell"
+description = "Maps the features of one language."
+needs = ["scan"]
+for_each = "{{ steps.scan.outputs.languages }}"
+run = ["echo {{ each }}"]
+
+[[step.components]]
+kind = "shell"
+description = "Maps the components of one language."
+needs = ["scan"]
+for_each = "{{ steps.scan.outputs.languages }}"
+run = ["echo {{ each }}"]
+
+[[step.tests]]
+kind = "shell"
+description = "Maps the tests of one language."
+needs = ["scan"]
+for_each = "{{ steps.scan.outputs.languages }}"
+run = ["echo {{ each }}"]
+
+[[step.config]]
+kind = "shell"
+description = "Maps the config of one language."
+needs = ["scan"]
+for_each = "{{ steps.scan.outputs.languages }}"
+run = ["echo {{ each }}"]
+
+[[step.aggregate]]
+kind = "shell"
+description = "Puts the maps together."
+needs = ["structure", "features", "components", "tests", "config"]
+run = ["true"]
