@@ -87,7 +87,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]'), 'the Line view');
  await send({ type: 'snapshot', run: { state: 'running', loop: 'rows', inputs }, requests: [], steps, records: seeds });
  await until(() => $('.lp .tr-h') && $('.lp .tk-q'), 'the episodes and the search box');
- if (phone) P.sheet('full');
+ // The sheet grows on compositor frames, which a busy machine lets fall
+ // behind until's virtual clock. This tests the keys, not that animation,
+ // so the sheet opens at once. The panel keeps its .lp, so this holds
+ // after t closes and opens it below.
+ if (phone) { $('.lp').style.transition = 'none'; P.sheet('full'); }
  await until(() => $('.lp-body').clientHeight > 300, 'the trail\'s body open');
  await frame();
 
