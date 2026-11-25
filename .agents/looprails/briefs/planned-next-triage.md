@@ -8,7 +8,7 @@ If `{{ steps.read.outputs.dir }}/verdicts.failure` exists, your last verdicts we
 
 1. **Enough detail.** Could an agent that has only this ticket do the work? It needs the problem or goal, where in the code it lives, what the change is, and acceptance criteria someone can check without reading the diff. A ticket that is a one-line idea, that leaves a design choice open, or that depends on a decision nobody has made, does not have enough.
 2. **Size.** The ticket should be one pull request's worth: one coder can do it, and a reviewer can read the diff. A ticket that spans several packages with design judgement, that is several tickets in one, or that would need its own breakdown into waves, is too big.
-3. **LRP.** Any change to the looprail file format (a field, a kind, a type, a load rule, a default, an output) needs an LRP that specifies it before anything is implemented, as AGENTS.md and LRP-0000 say. Look in `docs/spec/proposals/` for it. A ticket that needs one and has none cannot be worked.
+3. **LRP.** Any change to the looprail file format (a field, a kind, a type, a load rule, a default, an output, or what a run of the file means to its author) needs an LRP that specifies it before anything is implemented, as AGENTS.md and LRP-0000 say. Look in `docs/spec/proposals/` for it. A ticket that needs one and has none cannot be worked. A change only to how looprail implements the format needs none: the CLI, the front ends, `--std`, MCP, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals.
 
 ## Verdicts
 

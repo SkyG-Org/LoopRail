@@ -16,7 +16,7 @@ Much of a loop is plain commands: making a branch, building, running the tests, 
 ## Specification
 
 - `kind = "shell"` needs `run`, a non-empty list of shell commands. It declares outputs ([LRP-0017](#lrp-0017-outputs)).
-- Each entry of `run` runs through `sh -c` in the step's `cwd`, in order, with stdin closed, and the step fails at the first that exits non-zero. Each is a template under the shell quoting rules ([LRP-0021](#lrp-0021-shell-quoting)). Its line and exit go to the step run's log folder in the run folder, with its whole output when it fails.
+- Each entry of `run` runs through `sh -c` in the step's `cwd`, in order, with stdin closed, and the step fails at the first that exits non-zero. Each is a template under the shell quoting rules ([LRP-0021](#lrp-0021-shell-quoting)).
 - The commands write the step's outputs to the file named by `$LOOPRAIL_OUTPUTS`, as `KEY=value` lines or one JSON object, and `$LOOPRAIL_CURRENT_RUN_DIR` holds the run folder's path.
 
 The full text is [`shell` steps](#shell-steps).

@@ -138,15 +138,36 @@ The spec's pages:
 
 A new load check adds a rule, in `internal/spec/rules.go` or `internal/spec/tmpl/rules.go`, and an example in `internal/docgen/specdoc` that breaks only that rule. The generator fails, naming the field or rule, when a description or example is missing.
 
+### Proposals in the code
+
+[LRP-0000](spec/proposals/0000.md) sets out what an LRP covers and its life. In the code:
+
+- An LRP is `internal/spec/lrp/proposals/<NNNN>-<slug>.md`, and a migration guide `internal/spec/lrp/migrations/<version>.md`. The binary embeds both, so `looprail spec` and the MCP tools serve them.
+- The spec version is `spec.Version`.
+- A new or changed field or kind needs an entry in `spec.SinceTable`, keyed by its place (`KindPlace(kind)` for a kind). The entry names the LRP and the spec version, which must match the LRP's `since` once it is implemented. The implementing pull request adds these entries along with the `spec.Version` bump.
+
+The generator writes each LRP and guide into the spec's pages, with an index of the LRPs and a changelog of the implemented ones by version. It adds the LRP's number to each heading of its body, and a guide's version to each of its headings, so their anchors stay unique across the spec. It fails on two LRPs with one number, an unknown status or type, an implemented LRP with no `since`, a breaking LRP with no migration guide, and a guide that names an LRP that does not exist. It also fails on:
+
+- a field or kind with no `since` entry;
+- a `since` that names an LRP that is missing, or is neither implemented nor accepted;
+- a `since` whose version differs from the LRP's `since`;
+- a `spec.Version` lower than the highest `since`;
+- an LRP that supersedes itself, or names in `supersedes` an LRP whose status is not `superseded`;
+- a `superseded` LRP that no LRP names in `supersedes`;
+- a breaking LRP whose guide does not list it;
+- a guide that lists an LRP that is not breaking, or whose `migration` is another version;
+- a guide whose `from` is not below its `to`.
+
 ## Which doc to update
 
 Update the matching doc in the same change.
 
 | A change to | Updates |
 | ----------- | ------- |
-| The looprail file format | Its sources under [Generated files](#generated-files), and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
+| The looprail file format, as [LRP-0000](spec/proposals/0000.md#what-an-lrp-covers-lrp-0000) bounds it | Its sources under [Generated files](#generated-files), and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
 | The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`. The generator fails on a breaking LRP with no guide. |
-| The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). |
+| How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
+| The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). No LRP. |
 | A command, its flags or its exit codes | [Command line](cli.md) |
 | What a run shows or how it is answered | [Running a looprail](running.md) |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](run-folder.md) |

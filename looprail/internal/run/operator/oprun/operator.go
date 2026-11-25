@@ -1,4 +1,4 @@
-// Package oprun runs a run's operator, as LRP-0025 specifies: one agent
+// Package oprun runs a run's operator, as LRP-0025 and docs/operator.md describe it: one agent
 // session beside the run that starts with it, hears every event, takes one
 // turn at a time, and records what its tools journal as the run's operator
 // events. It investigates failures for the engine, hears the run as an
