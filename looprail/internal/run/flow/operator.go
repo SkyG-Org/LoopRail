@@ -36,16 +36,20 @@ type OperatorFront interface {
 // the looprail, the run's slots, and Emit, which records each OperatorEvent
 // in the run record, or in the run folder once the record finished, and
 // hands it to the front end. Watch is the front end when it follows the
-// operator at work, nil otherwise.
+// operator at work, nil otherwise. Ask is the front end, which the operator
+// asks once the run's result is recorded whether to finish the turns it
+// still has queued.
 type OperatorSeat struct {
 	Dir   string
 	File  *spec.File
 	Slots *engine.Slots
 	Emit  func(engine.OperatorEvent)
 	Watch operator.Watcher
+	Ask   engine.Attention
 }
 
-// ender is an Operator that stops as its run ends, after its final note.
+// ender is an Operator that stops as its run ends, after its final note:
+// End returns once it stopped, and runs after the run's result is recorded.
 type ender interface {
 	End(ctx context.Context, code int)
 }
@@ -66,7 +70,7 @@ func operatorSink(dir string, rec *rundir.Record, front Front) func(engine.Opera
 // newOperator makes the operator of a top run whose file enables one. One
 // that cannot be made is recorded as failed, and the run goes on without.
 func newOperator(s OperatorSeat) Operator {
-	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots, Watch: s.Watch})
+	op, err := oprun.New(oprun.Config{Dir: s.Dir, File: s.File, Emit: s.Emit, Slots: s.Slots, Watch: s.Watch, Ask: s.Ask})
 	if err != nil {
 		s.Emit(engine.OperatorEvent{Kind: engine.OperatorFailed, Text: err.Error()})
 		return nil
