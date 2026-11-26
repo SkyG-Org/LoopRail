@@ -1,7 +1,6 @@
 package procgroup
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,10 +12,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
-
-func gone(pid int) bool {
-	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
-}
 
 // started starts a sh in g that leaves a sleep running in the background
 // and exits, and answers the sleep's pid.
@@ -58,17 +53,17 @@ func TestTheGroupDiesWhenLooprailDies(t *testing.T) {
 	pid := started(t, g)
 	// Closing the write end with no line is what looprail's death does.
 	g.w.Close()
-	waitfor.WaitFor(t, "the guard to kill the sleep", func() bool { return gone(pid) })
+	waitfor.WaitFor(t, "the guard to kill the sleep", func() bool { return waitfor.Gone(pid) })
 }
 
 func TestReleaseLeavesTheGroupBe(t *testing.T) {
 	g := newGroup(t)
 	pid := started(t, g)
 	g.Release()
-	if gone(pid) {
+	if waitfor.Gone(pid) {
 		t.Fatal("Release killed the group")
 	}
-	if g.Kill() != nil || gone(pid) {
+	if g.Kill() != nil || waitfor.Gone(pid) {
 		t.Fatal("Kill after Release signalled the group")
 	}
 }
@@ -79,7 +74,7 @@ func TestKillKillsTheGroup(t *testing.T) {
 	if err := g.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	waitfor.WaitFor(t, "the sleep to die", func() bool { return gone(pid) })
+	waitfor.WaitFor(t, "the sleep to die", func() bool { return waitfor.Gone(pid) })
 }
 
 func TestTermReachesTheGroupButNotItsGuard(t *testing.T) {
@@ -88,18 +83,18 @@ func TestTermReachesTheGroupButNotItsGuard(t *testing.T) {
 	if err := g.Term(); err != nil {
 		t.Fatal(err)
 	}
-	waitfor.WaitFor(t, "the sleep to die of SIGTERM", func() bool { return gone(pid) })
+	waitfor.WaitFor(t, "the sleep to die of SIGTERM", func() bool { return waitfor.Gone(pid) })
 	// The guard still stands: looprail's death still kills the group.
 	other := started(t, g)
 	g.w.Close()
-	waitfor.WaitFor(t, "the guard to kill the group", func() bool { return gone(other) })
+	waitfor.WaitFor(t, "the guard to kill the group", func() bool { return waitfor.Gone(other) })
 }
 
 func TestTermAfterReleaseLeavesTheGroupBe(t *testing.T) {
 	g := newGroup(t)
 	pid := started(t, g)
 	g.Release()
-	if g.Term() != nil || gone(pid) {
+	if g.Term() != nil || waitfor.Gone(pid) {
 		t.Fatal("Term after Release signalled the group")
 	}
 }
