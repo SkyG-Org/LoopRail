@@ -55,7 +55,7 @@ func (s *Server) proposeTools() []tool {
 		{"propose.answer", typed(s.proposeAnswer),
 			"In an investigation: mark one of the failure question's answers as recommended, with the text to send and the evidence. A person decides; nothing is answered."},
 		{"propose.fix_step", typed(s.proposeFix),
-			"In an investigation, once: propose a fix step, a shell step with its commands or an agent step with its brief, written to operator/proposals/<n>.toml. The open question gains the choice fix, and a person decides whether to run it."},
+			"In an investigation, once: propose a fix step, a shell step with its commands or an agent step with its brief, written to operator/proposals/<n>.toml. The open question gains the choice fix, and a person decides whether to run it. Its text runs as written, with the run's environment: reference a secret as ${NAME}, not {{ env.NAME }} or its value; a value or an [env.NAME] is saved as ${NAME}."},
 		{"propose.loop_change", typed(s.proposeLoopChange),
 			"In a reflection only: propose a change to the looprail file or its briefs, as a diff and its reason. Nothing is changed; a loop change means a new run."},
 		{"request_access", typed(s.requestAccess),

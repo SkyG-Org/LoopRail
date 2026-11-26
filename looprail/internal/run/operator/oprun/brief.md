@@ -45,3 +45,9 @@ or change anything on your own.
   what you journalled so far is all it leaves.
 - Secrets are hidden from what the run wrote as `[env.<NAME>]`. Never try to
   recover them.
+- A fix step runs with the run's environment, so it reads a secret from its
+  variable: write `${NAME}` in its commands and its brief, never the value.
+  Its text is run as written: `{{ env.NAME }}` is not filled in. A secret
+  you write anyway, or an `[env.NAME]` you copy, is saved as `${NAME}`, which
+  a shell only expands outside single quotes. Your scripts and their runs
+  are saved with secrets hidden too.

@@ -40,8 +40,9 @@ func (f *Folder) ScriptRunPath(name string, n int) (string, error) {
 
 func runsOf(name string) numbered { return numbered{prefix: name + ".", suffix: ".json"} }
 
-// WriteScript saves a script's source to scripts/<name>.star, replacing an
-// earlier one of that name, and returns its path.
+// WriteScript saves a script's source, its secrets hidden, to
+// scripts/<name>.star, replacing an earlier one of that name, and returns
+// its path.
 func (f *Folder) WriteScript(name, source string) (string, error) {
 	p, err := f.ScriptPath(name)
 	if err != nil {
@@ -50,7 +51,7 @@ func (f *Folder) WriteScript(name, source string) (string, error) {
 	if _, err := f.mkdir(scriptsDir); err != nil {
 		return "", err
 	}
-	return p, writeAtomic(p, []byte(source))
+	return p, writeAtomic(p, []byte(f.hidden(source)))
 }
 
 // ReadScript reads scripts/<name>.star.
@@ -71,12 +72,13 @@ type ScriptRun struct {
 	Error  string          `json:"error,omitempty"`
 }
 
-// RecordScriptRun writes a run of the script name to the next
-// scripts/<name>.<n>.json, and returns n.
+// RecordScriptRun writes a run of the script name, its secrets hidden, to
+// the next scripts/<name>.<n>.json, and returns n.
 func (f *Folder) RecordScriptRun(name string, run ScriptRun) (int, error) {
 	if err := checkScriptName(name); err != nil {
 		return 0, err
 	}
+	run.Input, run.Result, run.Error = f.hiddenJSON(run.Input), f.hiddenJSON(run.Result), f.hidden(run.Error)
 	b, err := json.Marshal(run)
 	if err != nil {
 		return 0, err
@@ -86,6 +88,21 @@ func (f *Folder) RecordScriptRun(name string, run ScriptRun) (int, error) {
 		return 0, err
 	}
 	return createNumbered(dir, runsOf(name), append(b, '\n'))
+}
+
+// hiddenJSON is v with the folder's secrets hidden. A secret hidden from
+// a bare JSON token, such as a number, leaves text that is not JSON: that
+// text is kept as a JSON string. Empty stays empty.
+func (f *Folder) hiddenJSON(v json.RawMessage) json.RawMessage {
+	if len(v) == 0 {
+		return v
+	}
+	text := f.hidden(string(v))
+	if json.Valid([]byte(text)) {
+		return json.RawMessage(text)
+	}
+	b, _ := json.Marshal(text)
+	return b
 }
 
 // ReadScriptRun reads scripts/<name>.<n>.json.
