@@ -163,6 +163,15 @@ type caseRun struct {
 // The commands each case runs, with the exit each must have.
 var probeExits = map[string]int{"validate": 0, "pass": 0, "fail": 1, "invalid": 2, "badflag": 2, "mcp": 0}
 
+// hangSendTimeout is the send timeout against a collector that hangs, so
+// a command that waits for its send takes at least this long. A command
+// that does not wait has commandBound: half the timeout, room enough for
+// a loaded machine and still well under a send.
+const (
+	hangSendTimeout = 10 * time.Second
+	commandBound    = hangSendTimeout / 2
+)
+
 // TestTelemetryHardRulesAcrossCollectors runs the same commands with
 // telemetry off and against each kind of collector, and checks the
 // commands did the same.
@@ -181,7 +190,7 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 	eachTelemetryCase(t, func(t *testing.T, tc telemetryCase, c *telemetrytest.Collector) {
 		if tc.reply == telemetrytest.Hang {
 			// A send that outlives every command proves none waited for it.
-			telemetrytest.SetSendTimeout(t, 2*time.Second)
+			telemetrytest.SetSendTimeout(t, hangSendTimeout)
 		}
 		if tc.on {
 			telemetry.SetTerminalForTest(func(io.Writer) bool { return true })
@@ -233,8 +242,15 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 				if got := on.probes[name].code; got != want || off.probes[name].code != want {
 					t.Errorf("%s: exit %d with telemetry on and %d off, want %d", name, got, off.probes[name].code, want)
 				}
-				if a, b := normalise(off.probes[name].stdout, off.dirs...), normalise(on.probes[name].stdout, on.dirs...); a != b {
+				offOut, offLimits := splitLimits(off.probes[name].stdout)
+				onOut, onLimits := splitLimits(on.probes[name].stdout)
+				if a, b := normalise(offOut, off.dirs...), normalise(onOut, on.dirs...); a != b {
 					t.Errorf("%s: telemetry changed stdout:\noff:\n%s\non:\n%s", name, a, b)
+				}
+				limitsWithin(t, name+" with telemetry off", offOut, offLimits)
+				limitsWithin(t, name+" with telemetry on", onOut, onLimits)
+				if a, b := lastLine(offLimits), lastLine(onLimits); a != b {
+					t.Errorf("%s: telemetry changed the last limits event:\noff %s\non  %s", name, a, b)
 				}
 				if a, b := normalise(off.probes[name].stderr, off.dirs...), normalise(on.probes[name].stderr, on.dirs...); a != b {
 					t.Errorf("%s: telemetry changed stderr:\noff:\n%s\non:\n%s", name, a, b)
@@ -242,14 +258,17 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 				if strings.Contains(on.probes[name].stderr, telemetry.NoticeText()) {
 					t.Errorf("%s printed the notice on a terminal", name)
 				}
-				if took := on.probes[name].took; took >= 2*time.Second {
-					t.Errorf("%s took %v, as long as a send may", name, took)
+				if took := on.probes[name].took; took >= commandBound {
+					t.Errorf("%s took %v, near the %v a send may take", name, took, hangSendTimeout)
 				}
 			}
 			if !slices.Equal(on.envNames, off.envNames) {
 				t.Errorf("telemetry changed the step's env:\noff %v\non  %v", off.envNames, on.envNames)
 			}
-			if tc.reply == telemetrytest.Hang && on.sendTook > 4*time.Second+500*time.Millisecond {
+			// The send still out from the last command and the closing flush
+			// may each take the whole timeout; a sender that retried or never
+			// gave up would take longer.
+			if tc.reply == telemetrytest.Hang && on.sendTook > 2*hangSendTimeout+commandBound {
 				t.Errorf("the sends against a hanging collector ran %v past the last command", on.sendTook)
 			}
 		})
@@ -288,10 +307,7 @@ var (
 
 // normalise makes the output of two runs of the same commands comparable:
 // their folders, times, run IDs and durations differ, and steps that run at
-// once may report in either order, so the lines are sorted. The limits
-// event goes out at most once per a span of time, with the usage of then,
-// so how many times the same usage is sent hangs on how fast the run went:
-// each limits event counts once.
+// once may report in either order, so the lines are sorted.
 func normalise(s string, dirs ...string) string {
 	for i, dir := range dirs {
 		s = strings.ReplaceAll(s, dir, fmt.Sprintf("<dir-%d>", i))
@@ -301,10 +317,54 @@ func normalise(s string, dirs ...string) string {
 	s = millis.ReplaceAllString(s, `"$1":0`)
 	lines := strings.Split(s, "\n")
 	slices.Sort(lines)
-	lines = slices.CompactFunc(lines, func(a, b string) bool {
-		return a == b && strings.HasPrefix(a, `{"event":"limits",`)
-	})
 	return strings.Join(lines, "\n")
+}
+
+const (
+	limitsPrefix = `{"event":"limits",`
+	stepPrefix   = `{"event":"step",`
+)
+
+// splitLimits takes the limits events out of a --std stdout, in order. The
+// limits event goes out at most once per a span of time, with the usage of
+// then, so how many a run sends hangs on how fast it went, and two runs of
+// the same commands are compared on the rest; limitsWithin bounds the count.
+func splitLimits(s string) (rest string, limits []string) {
+	var kept []string
+	for line := range strings.SplitSeq(s, "\n") {
+		if strings.HasPrefix(line, limitsPrefix) {
+			limits = append(limits, line)
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n"), limits
+}
+
+// limitsWithin checks a run sent as many limits events as its steps allow.
+// The usage changes only when a step takes or frees its slot, and each
+// such change has a step event of its own, and a limits event goes out
+// only when the usage changed: a run sends at least one limits event when
+// a step ran, and no more than its step events.
+func limitsWithin(t *testing.T, name, rest string, limits []string) {
+	t.Helper()
+	steps := 0
+	for line := range strings.SplitSeq(rest, "\n") {
+		if strings.HasPrefix(line, stepPrefix) {
+			steps++
+		}
+	}
+	if steps > 0 && len(limits) == 0 || len(limits) > steps {
+		t.Errorf("%s: %d limits events for %d step events, want 1 to %d:\n%s", name, len(limits), steps, steps, strings.Join(limits, "\n"))
+	}
+}
+
+// lastLine is the last of lines, or "" when there is none.
+func lastLine(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return lines[len(lines)-1]
 }
 
 // cliProcess runs the test binary as looprail itself, with the test's env
@@ -355,14 +415,14 @@ func TestValidateExitsWithoutWaitingForTheSender(t *testing.T) {
 	ok := cliProcess(t, nil, "validate", wf)
 	c.Reply(telemetrytest.Hang)
 	queueOne()
-	hang := cliProcess(t, map[string]string{telemetrytest.SendTimeoutEnv: "2s"}, "validate", wf)
+	hang := cliProcess(t, map[string]string{telemetrytest.SendTimeoutEnv: hangSendTimeout.String()}, "validate", wf)
 	for name, p := range map[string]cliProbe{"ok": ok, "hang": hang} {
 		if p.code != off.code || p.stdout != off.stdout || p.stderr != off.stderr {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q, unlike telemetry off", name, p.code, p.stdout, p.stderr)
 		}
 	}
-	if hang.took >= time.Second {
-		t.Errorf("validate took %v against a collector that hangs for 2 s", hang.took)
+	if hang.took >= commandBound {
+		t.Errorf("validate took %v against a collector that hangs for %v", hang.took, hangSendTimeout)
 	}
 
 	const timeout = time.Second
@@ -481,10 +541,11 @@ func TestMCPCancelledRunQueuesOneRunEndViaMCP(t *testing.T) {
 	}
 }
 
-// TestMCPServerProcessQueuesNoRunEnd runs looprail mcp as its own process,
-// as a harness does, and a run through it: the queue holds the run's one
-// run_end, via mcp, and the server's own command, which exited 0.
-func TestMCPServerProcessQueuesNoRunEnd(t *testing.T) {
+// TestMCPServerProcessQueuesOneRunEndViaMCP runs looprail mcp as its own
+// process, as a harness does, and a run through it: the queue holds the
+// run's one run_end, via mcp, and the commands of the server and the run,
+// which both exited 0. The server queues no run_end of its own.
+func TestMCPServerProcessQueuesOneRunEndViaMCP(t *testing.T) {
 	telemetryOn(t)
 	project := t.TempDir()
 	writeProjectLooprail(t, project, "zebra.toml", tinyLooprail)
@@ -501,6 +562,9 @@ func TestMCPServerProcessQueuesNoRunEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A failure below returns before the close the exit check needs; this
+	// one stops the server, and the run with it, on every path.
+	t.Cleanup(func() { _ = sess.Close() })
 	call := func(name string, args map[string]any) supervisor.Status {
 		t.Helper()
 		res, err := sess.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -650,8 +714,9 @@ func TestASessionQueuesNoContent(t *testing.T) {
 }
 
 // TestEveryOffSwitchLeavesNoTrace runs the session under each switch that
-// turns telemetry off, and checks it left telemetry's folder as it was and
-// opened no connection. The first case, on, shows the session would.
+// turns telemetry off, and checks it left every folder it could write
+// telemetry to as it was and opened no connection. The first case, on,
+// shows the session would.
 func TestEveryOffSwitchLeavesNoTrace(t *testing.T) {
 	setenv := func(k, v string) func(t *testing.T) {
 		return func(t *testing.T) { t.Setenv(k, v) }
@@ -686,19 +751,35 @@ func TestEveryOffSwitchLeavesNoTrace(t *testing.T) {
 			home := os.Getenv("HOME")
 			dir := filepath.Join(home, ".looprail", "telemetry")
 			project := filepath.Join(home, "zebraproject")
+			// The places a session could write telemetry to: the home's
+			// folder, and, for a process with no home to resolve, the
+			// .looprail of the project and of the working folder, where a
+			// home of "" or a fallback would put it.
+			places := []string{dir}
+			if !tc.home {
+				cwd, err := os.Getwd()
+				if err != nil {
+					t.Fatal(err)
+				}
+				places = append(places, filepath.Join(project, ".looprail"), filepath.Join(cwd, ".looprail"))
+			}
 			tc.setup(t)
-			before := telemetryFiles(t, dir)
+			before := map[string][]string{}
+			for _, p := range places {
+				before[p] = telemetryFiles(t, p)
+			}
 			telemetrySession(t, project, tc.home)
 			telemetry.WaitForTest()
-			after := telemetryFiles(t, dir)
 			if tc.name == "on" {
-				if slices.Equal(before, after) || c.Conns() == 0 {
+				if after := telemetryFiles(t, dir); slices.Equal(before[dir], after) || c.Conns() == 0 {
 					t.Fatalf("telemetry on left files %v and opened %d connections, so the off cases prove nothing", after, c.Conns())
 				}
 				return
 			}
-			if !slices.Equal(before, after) {
-				t.Errorf("telemetry off changed its folder: %v, then %v", before, after)
+			for _, p := range places {
+				if after := telemetryFiles(t, p); !slices.Equal(before[p], after) {
+					t.Errorf("telemetry off changed %s: %v, then %v", p, before[p], after)
+				}
 			}
 			if c.Conns() != 0 {
 				t.Errorf("telemetry off opened %d connections", c.Conns())
@@ -707,23 +788,38 @@ func TestEveryOffSwitchLeavesNoTrace(t *testing.T) {
 	}
 }
 
-// telemetryFiles is the names of the files in dir, with their sizes.
+// telemetryFiles is the paths under dir, relative to it, with the sizes
+// of the files.
 func telemetryFiles(t *testing.T, dir string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, e os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == dir {
+			return nil
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			out = append(out, rel+"/")
+			return nil
+		}
+		out = append(out, fmt.Sprint(rel, " ", info.Size()))
+		return nil
+	})
+	if errors.Is(err, os.ErrNotExist) && out == nil {
 		return nil
 	}
 	if err != nil {
 		t.Fatal(err)
-	}
-	var out []string
-	for _, e := range entries {
-		info, err := e.Info()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, fmt.Sprint(e.Name(), " ", info.Size()))
 	}
 	return out
 }
