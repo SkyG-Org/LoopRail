@@ -170,7 +170,9 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 
 - The contract jobs run weekly or by hand with `gh workflow run contract-tests`, and never on a push or pull request.
 - `-f tool=<job>` takes `all` (the default) or a tool name: `claude`, `codex`, `grok`, `goose`, `pi`, `ollama` or `goinfer`.
+- Its `setup` job, on a GitHub-hosted runner, builds the matrix from that choice, so a single-tool dispatch starts only that tool's job on the self-hosted runner.
 - Its `attributes` job, on a GitHub-hosted runner, evaluates each nixpkgs-unstable attribute the jobs install. It runs only for `all` or on a pull request that changes the workflow, the one pull-request exception. A single-tool dispatch skips it.
+- Scheduled and dispatched runs wait for each other, so two never run at once. A pull request's run waits on neither, and a newer push to the pull request cancels it.
 - Each job installs a tool's latest release, deliberately unpinned. The `goinfer` job installs nothing: goinfer is a module of looprail.
 - It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
 
