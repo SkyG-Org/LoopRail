@@ -10,11 +10,11 @@
 //   record(v, sel)      The run of step view v shown: the current one, or
 //                       the earlier one kept at v.attempts[sel].
 //   rounds(v)           The loops of a looprail step v that ran more than
-//                       once, oldest first, each { n, status, started,
-//                       finished, items, latest }; none for one that ran
-//                       once, which shows no loops.
+//                       once, oldest first, each { n, name, status,
+//                       started, finished, items, latest }, name what the
+//                       server calls the loop; none for one that ran once,
+//                       which shows no loops.
 //   round(v, n)         The run of loop n of v, as record gives one.
-//   loopName(v, n)      What the page calls loop n of v.
 //   kid(rec, i)         The prefix of the steps of the run rec of a
 //                       looprail step: of its item i, or its own run
 //                       without i. A loop of it before its latest has its
@@ -85,7 +85,7 @@ window.looprailItems = (function () {
     var r = (v && v.rounds) || [];
     if (r.length < 2) return [];
     var last = latest(v);
-    return r.map(function (x) { return { n: x.n, status: x.n === last ? v.status : x.status, started: x.started, finished: x.finished, items: x.items || 0, latest: x.n === last }; });
+    return r.map(function (x) { return { n: x.n, name: x.name || '', status: x.n === last ? v.status : x.status, started: x.started, finished: x.finished, items: x.items || 0, latest: x.n === last }; });
   }
 
   // round is the run of loop n of v: the latest try of it v kept, else
@@ -101,8 +101,6 @@ window.looprailItems = (function () {
       started: x.started, finished: x.finished, retry: 0, src: src, base: base(v, n), count: x.items || 0
     };
   }
-
-  function loopName(v, n) { return 'loop ' + n; }
 
   function kid(rec, i) { var b = rec.base || rec.v.name; return given(i) ? b + '[' + i + ']/' : b + '/'; }
 
@@ -281,7 +279,7 @@ window.looprailItems = (function () {
   function flip(key, now) { toggles.set(key, !now); }
 
   return {
-    record: record, rounds: rounds, round: round, loopName: loopName, kid: kid, runs: runs, said: said, pick: pick, indices: indices, item: item, state: state, backs: backs, loops: loops,
+    record: record, rounds: rounds, round: round, kid: kid, runs: runs, said: said, pick: pick, indices: indices, item: item, state: state, backs: backs, loops: loops,
     human: human, label: label, loop: loop, settled: function (st) { return !!SETTLED[st]; }, on: on, flip: flip, sel: sel, filters: filters,
     group: group, tally: tally, layout: layout, filtered: filtered, matches: matches, quiet: quiet
   };
