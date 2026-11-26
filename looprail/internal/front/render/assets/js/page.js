@@ -9,7 +9,8 @@ window.looprailHash = function () {
   return { id: decode(i < 0 ? h : h.slice(0, i)), mode: i < 0 ? '' : h.slice(i + 1, j < 0 ? undefined : j), target: j < 0 ? '' : decode(h.slice(j + 1)) };
 };
 // page.js routes between the views of a looprail: its Line, the detail of
-// one step beside the list of its steps, and its Setup.
+// one step beside the list of its steps, its Setup and, on a live page, its
+// State and Ask Operator.
 window.LooprailKit.ready(function () {
   'use strict';
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -105,9 +106,14 @@ window.LooprailKit.ready(function () {
   // The modes an address can name. Graph, and Steps before it folded into
   // Graph, were views of their own, and Overview came before the Line view:
   // an address that names one of them opens the Line. Setup opens the
-  // agents, decision models and limits the looprail runs with, and
-  // Operator, on a live page that offers it, the Ask Operator view.
-  var modes = ['line', 'setup', 'operator', 'graph', 'steps', 'overview'];
+  // agents, decision models and limits the looprail runs with, and, on a
+  // live page that offers them, State the state the run keeps and Operator
+  // the Ask Operator view.
+  var modes = ['line', 'setup', 'state', 'operator', 'graph', 'steps', 'overview'];
+
+  // offers is whether the header has a link to the live page's view of
+  // mode, shown or not yet.
+  function offers(mode) { return !!$('.modes [data-to="' + mode + '"]'); }
 
   function route(user) {
     var parts = window.looprailHash(), id = parts.id, whole = parts.id + '~' + parts.mode;
@@ -116,7 +122,7 @@ window.LooprailKit.ready(function () {
     if (parts.mode && modes.indexOf(parts.mode) < 0 && owner.has(whole)) id = whole;
     var v = owner.get(id) || only;
     var prevMode = mode, prevView = cur.view, prevDepth = depth;
-    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : v && parts.mode === 'operator' && $('.modes [data-to="operator"]') ? 'operator' : 'line';
+    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : v && (parts.mode === 'state' || parts.mode === 'operator') && offers(parts.mode) ? parts.mode : 'line';
     depth = 0;
     if (mode === 'detail') {
       var st = history.state;
@@ -178,13 +184,13 @@ window.LooprailKit.ready(function () {
     if (id) reveal(v, id, user ? motion() : 'auto');
   }
 
-  // tab sets the tab's text: the step, Setup or Ask Operator, then the
+  // tab sets the tab's text: the step, Setup, State or Ask Operator, then the
   // view's name when the page has several, before pageTitle.
   function tab() {
     var v = cur.view;
     if (!v) { document.title = pageTitle; return; }
     var wf = only ? pageTitle : v.name + ' - ' + pageTitle;
-    document.title = cur.id ? $('.name', v.cards[v.order.get(cur.id)]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
+    document.title = cur.id ? $('.name', v.cards[v.order.get(cur.id)]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'state' ? 'State - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
   }
 
   // looprailTabTitle(base) replaces the base of the tab's text, as the live
@@ -372,7 +378,7 @@ window.LooprailKit.ready(function () {
     // The Line view has keys of its own.
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || keeps(e.target) || mode === 'line') return;
     var v = cur.view;
-    if ((mode === 'setup' || mode === 'operator') && e.key !== 'Escape') return;
+    if ((mode === 'setup' || mode === 'state' || mode === 'operator') && e.key !== 'Escape') return;
     if (!e.shiftKey && (e.key === 'ArrowRight' || e.key === 'j')) step(1);
     else if (!e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'k')) step(-1);
     else if (e.key === 'Escape' && narrow.matches && panelOpen()) setPanel(false, false);
