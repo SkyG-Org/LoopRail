@@ -53,6 +53,10 @@ type message struct {
 	// the home's kind limits: the snapshot's, and a design message's.
 	Design *events.Design `json:"design,omitempty"`
 	Kinds  map[string]int `json:"kinds,omitempty"`
+	// States are every run's state, the snapshot's, and State one that
+	// started or changed.
+	States []*stateView `json:"states,omitempty"`
+	State  *stateView   `json:"state,omitempty"`
 }
 
 // client is one page following the events. ch is closed when the client
@@ -279,6 +283,9 @@ func (w *Web) snapshot() message {
 	}
 	for _, name := range w.order {
 		m.Steps = append(m.Steps, w.stepNow(name))
+	}
+	for _, key := range w.stateOrder {
+		m.States = append(m.States, w.states[key])
 	}
 	if m.Requests == nil {
 		m.Requests = []*request{}

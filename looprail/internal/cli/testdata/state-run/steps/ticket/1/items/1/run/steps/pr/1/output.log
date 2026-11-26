@@ -1,0 +1,3 @@
+$ sh state.sh pr '415' '3'
+gh pr create for #415 after 3 passes of the checks
+Waiting for CI
