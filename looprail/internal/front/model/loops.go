@@ -35,7 +35,7 @@ type Round struct {
 }
 
 // LoopName is what a front end calls loop n of a looprail step that ran
-// more than once. The page's looprailItems.loopName says the same.
+// more than once. The page gets it with each round of a looprail step.
 func LoopName(n int) string {
 	return "loop " + strconv.Itoa(n)
 }
@@ -101,15 +101,41 @@ func (m *Run) Loops() map[string]int {
 
 // Behind says whether the step, whose loop path loopPath is, as a log
 // record names them, ran in an earlier loop of a looprail step above it
-// than loops, as Loops gives them, holds: its steps are in Earlier.
+// than loops, as Loops gives them, holds: its steps are in Earlier. A
+// record of a looprail step's own run, as w[0] at w@1[0], is behind once
+// that looprail step went on to a later loop.
 func Behind(loops map[string]int, step, loopPath string) bool {
-	for _, e := range within(step, loopPath) {
+	path := within(step, loopPath)
+	if e, ok := own(step, loopPath); ok && path != nil {
+		path = append(path, e)
+	}
+	for _, e := range path {
 		cur := loops[e.name]
 		if e.loop != cur {
 			return e.loop < cur
 		}
 	}
 	return false
+}
+
+// own is the looprail step a step whose loop path ends in a loop, as
+// w[0] at w@1[0], is itself or an item of: its name in Steps, as w, and
+// the loop.
+func own(step, loopPath string) (enclosing, bool) {
+	steps, loops := strings.Split(step, "/"), strings.Split(loopPath, "/")
+	if len(steps) != len(loops) {
+		return enclosing{}, false
+	}
+	m := loopSeg.FindStringSubmatch(loops[len(loops)-1])
+	if m == nil {
+		return enclosing{}, false
+	}
+	n, _ := strconv.Atoi(m[2])
+	at := strings.Join(steps[:len(steps)-1], "/")
+	if at != "" {
+		at += "/"
+	}
+	return enclosing{name: at + m[1], loop: n}, true
 }
 
 // routed says whether ev is about an earlier loop than the one Steps
