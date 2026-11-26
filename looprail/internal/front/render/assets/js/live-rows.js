@@ -15,9 +15,9 @@
 // carries the node key live-nodes.js finds it by: data-node and data-loop
 // on what stands for a node, data-in-node and data-in-loop on what opens
 // under it, and data-hides on a fold, the keys it folds away. A looprail
-// step that ran more than once shows one group per loop, named by
-// looprailItems.loopName, with how it ended, its items and when it ran:
-// the latest open, the ones before folded, each openable to its steps.
+// step that ran more than once shows one group per loop, under the name
+// the server gives it, with how it ended, its items and when it ran: the
+// latest open, the ones before folded, each openable to its steps.
 // A for_each stop in a lane of a split sums its items up on its own line
 // instead, .rl-fe-line: a strip of one cell per item in its state, while
 // the run reported a list of at most STRIP items, a count and the toggle
@@ -152,7 +152,7 @@ window.LooprailKit.ready(function () {
     rs.forEach(function (r) {
       var k = 'l|' + name + '|' + r.n, open = M.on(k, r.latest), when = r.started ? clock(r.started) + (r.finished ? '–' + clock(r.finished) : '') : '';
       h += '<div class="rl-loop st-' + r.status + (open ? ' is-open' : '') + '" data-loop-of="' + E(name) + '" data-n="' + r.n + '"><div class="rl-loop-head">' +
-        tog(k, open, 'rl-loop-lab', '<span class="rl-caret" aria-hidden="true"></span><span class="rl-r-name">' + E(M.loopName(v, r.n)) + '</span>', ' title="' + (open ? 'Fold' : 'Open') + ' its steps"') +
+        tog(k, open, 'rl-loop-lab', '<span class="rl-caret" aria-hidden="true"></span><span class="rl-r-name">' + E(r.name) + '</span>', ' title="' + (open ? 'Fold' : 'Open') + ' its steps"') +
         chip(r.status, r.started, r.finished) + (r.items ? '<span class="rl-loop-n">' + E(count(r.items, 'item')) + '</span>' : '') +
         (when ? '<span class="rl-loop-when">' + E(when) + '</span>' : '') + '</div>';
       if (open) { var rec = M.round(v, r.n); rec.grouped = true; h += '<div class="rl-loop-body">' + draw(rec) + '</div>'; }
