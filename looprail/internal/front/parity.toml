@@ -123,3 +123,16 @@ reason = "The terminal's own colours are the TUI's theme."
 web = "chooser"
 what = "the chooser of looprails"
 reason = "It picks a looprail on the page of a folder of looprail files, which shows no run; the TUI shows one run."
+
+[[exempt]]
+web = "state-view"
+what = "the State view"
+reason = "The TUI shows no state yet: the runs that keep a state, their entries, values and histories are the page's alone for now."
+
+[[exempt]]
+what = "the state chips, pips and trace on the Line"
+reason = "The TUI shows no state yet, so its steps carry no chips of the entries they write and read, and nothing traces an entry across them."
+
+[[exempt]]
+what = "the State part of In and out"
+reason = "The TUI shows no state yet, so its detail of a step says nothing of the state the step saw at its start or changed."
