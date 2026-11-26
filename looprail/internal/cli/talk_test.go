@@ -147,15 +147,46 @@ func TestStdAskAndFeedbackTalkToTheAgent(t *testing.T) {
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	if !strings.Contains(s.stderr.String(), "feedback needs text for the agent; asking again") {
+	if !strings.Contains(s.stderr.String(), emptyFeedbackRefused) {
 		t.Errorf("stderr says nothing of the empty feedback:\n%s", s.stderr)
 	}
 	heardOne(t, prompts, "A person reviewed the failure and says: fix it")
-	for _, p := range heardPrompts(t, prompts) {
+	heardNoEmptyFeedback(t, prompts)
+}
+
+// emptyFeedbackRefused is what the run writes when a person sends feedback
+// with no text.
+const emptyFeedbackRefused = "feedback needs text for the agent; asking again"
+
+// heardNoEmptyFeedback fails the test when the coder heard feedback with
+// no text.
+func heardNoEmptyFeedback(t *testing.T, path string) {
+	t.Helper()
+	for _, p := range heardPrompts(t, path) {
 		if strings.Contains(p, "A person reviewed the failure and says: \n") {
 			t.Errorf("the empty feedback reached the coder: %q", p)
 		}
 	}
+}
+
+// Once the gate spent its retries on feedback that did not fix it, a
+// failure offers neither retry nor feedback, but the live session still
+// takes an ask.
+func TestStdAFailureAfterTheRetriesOffersOnlyAnAsk(t *testing.T) {
+	text, prompts := talkLooprail(t)
+	// The pattern matches no prompt, the failure the feedback quotes included.
+	text = strings.Replace(text, "grep -q 'A person reviewed the failure'", "grep -q 'no[t]hing says this'", 1)
+	wf := filepath.Join(t.TempDir(), "wf.toml")
+	writeTalk(t, wf, text)
+	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q1", "choices": talkChoices})
+	s.send(`{"answer":"q1","action":"feedback","text":"fix it"}`)
+	s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q2", "choices": []any{"skip", "stop", "ask"}})
+	s.send(`{"answer":"q2","action":"stop"}`)
+	if code := s.exit(); code != 1 {
+		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
+	}
+	heardOne(t, prompts, "A person reviewed the failure and says: fix it")
 }
 
 func TestStdAnAskTheSessionDoesNotAnswer(t *testing.T) {
@@ -219,9 +250,13 @@ func TestMCPAskAndFeedback(t *testing.T) {
 	heardOne(t, prompts, "asks: why?")
 	h.provide(map[string]any{"run_id": st.ID, "action": "feedback"})
 	h.waitQuestion(st.ID, "q3")
+	if out := h.status(st.ID).Output; !slices.ContainsFunc(out, func(l string) bool { return strings.Contains(l, emptyFeedbackRefused) }) {
+		t.Errorf("the run's output says nothing of the empty feedback:\n%s", strings.Join(out, "\n"))
+	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "feedback", "text": "fix it"})
 	h.waitState(st.ID, supervisor.Passed)
 	heardOne(t, prompts, "A person reviewed the failure and says: fix it")
+	heardNoEmptyFeedback(t, prompts)
 }
 
 // waitQuestion long-polls the run until question id is pending, and returns
@@ -276,8 +311,13 @@ func TestWebAskAndFeedback(t *testing.T) {
 		s, _ := m["step"].(map[string]any)
 		return s != nil && s["name"] == "ci" && s["retry"] == 1.0 && s["feedback"] == "fix it"
 	})
-	if res := r.exit(); res.code != 0 {
+	res := r.exit()
+	if res.code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
 	}
+	if !strings.Contains(res.stderr, emptyFeedbackRefused) {
+		t.Errorf("stderr says nothing of the empty feedback:\n%s", res.stderr)
+	}
 	heardOne(t, prompts, "A person reviewed the failure and says: fix it")
+	heardNoEmptyFeedback(t, prompts)
 }
