@@ -93,7 +93,7 @@ func questionID(n int) string {
 }
 
 func questionEvent(id string, q engine.Question) events.Question {
-	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure)}
+	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About}
 }
 
 func failure(f *engine.Failure) *events.Failure {

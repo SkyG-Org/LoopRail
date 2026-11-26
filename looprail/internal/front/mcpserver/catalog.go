@@ -81,7 +81,7 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},
-		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.",
+		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended), text or both for a question (id names the question), or continue for a checkpoint. A question the operator responded to carries its recommended answer, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.",
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)
