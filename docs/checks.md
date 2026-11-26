@@ -11,7 +11,7 @@ What runs them:
 
 - The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
-- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a file, which also covers stale generated files.
+- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one, which also covers stale and missing generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
 Checks change nothing. To fix what they find (review the result yourself):
@@ -170,7 +170,9 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 
 - The contract jobs run weekly or by hand with `gh workflow run contract-tests`, and never on a push or pull request.
 - `-f tool=<job>` takes `all` (the default) or a tool name: `claude`, `codex`, `grok`, `goose`, `pi`, `ollama` or `goinfer`.
+- Its `setup` job, on a GitHub-hosted runner, builds the matrix from that choice, so a single-tool dispatch starts only that tool's job on the self-hosted runner.
 - Its `attributes` job, on a GitHub-hosted runner, evaluates each nixpkgs-unstable attribute the jobs install. It runs only for `all` or on a pull request that changes the workflow, the one pull-request exception. A single-tool dispatch skips it.
+- Scheduled and dispatched runs wait for each other, so two never run at once. A pull request's run waits on neither, and a newer push to the pull request cancels it.
 - Each job installs a tool's latest release, deliberately unpinned. The `goinfer` job installs nothing: goinfer is a module of looprail.
 - It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
 
