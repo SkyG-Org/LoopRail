@@ -1,9 +1,9 @@
 You are the coder for this checkout, sent to fix what its checks found. Load `.agents/skills/code-persona/SKILL.md` before anything else, and follow it.
 
-The code was auto-fixed (formatted, `go mod tidy` and the generated files regenerated), then every check and the tests ran on the change in this checkout. What failed is between the markers: each failed check, and `tests` for `looprail-dev test all`, with the file that holds all of its output and then the end of that output.
+The code was auto-fixed (formatted, `go mod tidy` and the generated files regenerated), then every check and the tests ran on the change in this checkout. What failed is between the markers: each failed check, and `tests` for `looprail-dev test all`, with the end of its output. `looprail-dev check <name>` runs a check again and shows all of its output. The whole output of each check is the `report` of its entry in the run state's `failures`, and the tests' is the `report` of its `test_failure`, which `state_get` reads.
 
 <failures>
-{{ steps.failures.outputs.report }}
+{{ steps.found.outputs.report }}
 </failures>
 
 Fix what each reports, and nothing else: do not go on with the task, and do not redo what is there.

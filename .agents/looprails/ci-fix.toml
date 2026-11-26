@@ -1,30 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "ci-fix"
 description = "Fixes main's CI when its latest run is red: the code loop fixes it on a branch, a draft pull request opens, the workflow runs on the branch, a red run sends the fix back to the code loop, and the pull request merges with a merge commit once it is green."
 
 [config]
 enable_nix = true
-
-# Run inside nix develop, from the main checkout, with gh logged in:
-#   looprail run .agents/looprails/ci-fix.toml
-# CI is .github/workflows/main-checks.yml. Its latest run on main that was not
-# cancelled is checked, waiting for one still going. When it is green, every
-# step after check is skipped and the run passes at once. Otherwise the branch
-# is fix/ci/<short sha of main's broken commit>, and the worktree
-# <worktrees_root>/<that branch as one folder name>. diagnose reads the latest
-# failing run on the branch, falling back to main's while the branch has no
-# run of its own yet, and writes the coder's task from its failing jobs and
-# logs. watch dispatches the workflow on the branch, or takes a run of the
-# same commit still going or green, and waits for it; the commit must be the
-# one the branch is at both here and on origin. green passes only when every
-# job of that run ran and passed. A red run sends the run back to diagnose,
-# which reads that run the next time, at most 20 times. Only a red run loops:
-# when watch cannot tell, as when gh fails, the wait times out or the run's
-# jobs were skipped, it fails the run, which can be resumed once the cause is
-# fixed. No person is asked: once the workflow is green,
-# the pull request is marked ready and merged with a merge commit, which
-# deletes the branch on origin, and the worktree is then removed.
 
 [inputs.static]
 worktrees_root = {
@@ -34,9 +14,6 @@ worktrees_root = {
   default = ".worktrees"
 }
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

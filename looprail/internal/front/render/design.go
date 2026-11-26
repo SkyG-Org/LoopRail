@@ -14,11 +14,22 @@ var assetFiles embed.FS
 // the step kinds the other scripts use and starts them, design.js holds the
 // steps the Line view draws, and page.js comes last, so the views it routes
 // to are ready when it routes the first time. A file whose
-// name starts with live is a live asset instead, carried by the live page
-// only: live.css and live.js first, then the rest by name.
+// name starts with live is a live asset instead, carried by the live page,
+// live.css and live.js first, then the rest by name, and by no other but
+// the ones stateStyles and stateScripts name.
 var (
 	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
 	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "design.js", "line.js", "chooser.js", "page.js"}
+)
+
+// stateStyles and stateScripts are what a page looprail render wrote
+// carries after its own, when a looprail it shows keeps state: the live
+// assets that draw a run's [state], in the order the live page carries
+// them, after state-file.js, which answers them for the file in place of
+// a run.
+var (
+	stateStyles  = []string{"live-state.css", "live-state-line.css", "live-state-view.css"}
+	stateScripts = []string{"state-file.js", "live-state-line.js", "live-state-view.js", "live-state.js"}
 )
 
 type assets struct {
@@ -31,6 +42,10 @@ type assets struct {
 	LiveCSS string
 	// LiveJS starts with the run icons, as runIconsJS hands them on.
 	LiveJS string
+	// StateCSS and StateJS draw the [state] on a page looprail render
+	// wrote.
+	StateCSS string
+	StateJS  string
 }
 
 var pageAssets = loadAssets()
@@ -57,6 +72,8 @@ func loadAssets() assets {
 		ThemeJS:  read("js/theme-head.js"),
 		LiveCSS:  join("css", liveNames("css", "live.css")),
 		LiveJS:   runIconsJS + join("js", liveNames("js", "live.js")),
+		StateCSS: join("css", stateStyles),
+		StateJS:  join("js", stateScripts),
 	}
 }
 

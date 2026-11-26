@@ -17,6 +17,7 @@ A skill is the file `.agents/skills/<name>/SKILL.md`. Read that file when your h
 
 - Work inside `nix develop`, and use its tools rather than system tools.
 - Use `looprail-dev` for checks, lint, tests and generating.
+- Write no comments in the looprail files in `.agents/looprails/`. Say what a file or a step does in its `description`, and how to run it in [docs/repo-looprails.md](docs/repo-looprails.md).
 
 ## Skills
 
