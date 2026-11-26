@@ -35,9 +35,12 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0026](0026.md) | Step timeouts and retries | implemented | feature | 0.4.0 | `proposals/0026` |
 | [LRP-0029](0029.md) | Run state | implemented | feature | 0.5.0 | `proposals/0029` |
 | [LRP-0030](0030.md) | Deprecate inline agents | draft | change |  | `proposals/0030` |
+| [LRP-0031](0031.md) | Declarations in JSON Schema | draft | breaking |  | `proposals/0031` |
 
 ## Migration guides
 
 A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.
 
-No version has a guide yet.
+| Guide | From | To | LRPs | `page` |
+|---|---|---|---|---|
+| [Migrating to 1.0.0](../migrations/1.0.0.md) | 0.5.0 | 1.0.0 | [LRP-0031](0031.md) | `migrations/1.0.0` |

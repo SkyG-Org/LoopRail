@@ -269,4 +269,6 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026` | `looprail://spec/proposals/0026` | An implemented feature proposal, since 0.4.0. |
 | [LRP-0029: Run state](proposals/0029.md) | `proposals/0029` | `looprail://spec/proposals/0029` | An implemented feature proposal, since 0.5.0. |
 | [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | A draft change proposal. |
+| [LRP-0031: Declarations in JSON Schema](proposals/0031.md) | `proposals/0031` | `looprail://spec/proposals/0031` | A draft breaking proposal. |
+| [Migrating to 1.0.0](migrations/1.0.0.md) | `migrations/1.0.0` | `looprail://spec/migrations/1.0.0` | How to move a file from 0.5.0 to 1.0.0, by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
