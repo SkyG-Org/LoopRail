@@ -94,3 +94,25 @@ headers = { Authorization = "Bearer {{ env.OUTSIDE_TOKEN }} {{ env.OUTSIDE_UNSET
 		t.Errorf("nothing to hide hid %q", got)
 	}
 }
+
+// TestHidingWriterHidesASecretSplitAcrossWrites writes a secret in two
+// pieces and a last line with no line end, and finds both hidden once the
+// writer is closed.
+func TestHidingWriterHidesASecretSplitAcrossWrites(t *testing.T) {
+	var b strings.Builder
+	w := HidingWriter(&b, func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.T]") })
+	for _, p := range []string{"token s3", "cret\nand s3cret"} {
+		if _, err := w.Write([]byte(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := b.String(); got != "token [env.T]\n" {
+		t.Errorf("before Close %q", got)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.String(); got != "token [env.T]\nand [env.T]" {
+		t.Errorf("after Close %q", got)
+	}
+}
