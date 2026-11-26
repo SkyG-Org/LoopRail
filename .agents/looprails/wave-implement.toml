@@ -214,8 +214,9 @@ looprail = ".agents/looprails/parallel-implement.toml"
 kind = "shell"
 description = "Appends the wave's strays and conflicts, tagged with its number, to this run's state."
 needs = ["next", "w"]
+for_each = "{{ steps.w.outputs }}"
 when = "{{ steps.next.outputs.wave != 0 }}"
-run = ["looprail-dev wave overlaps {{ steps.next.outputs.wave }} {{ steps.w.outputs }}"]
+run = ["looprail-dev wave overlaps {{ steps.next.outputs.wave }} {{ each.overlaps }}"]
 
 # The cap is above the most waves a plan has, so a past-the-cap ask can only
 # mean a loop that is not making progress.
