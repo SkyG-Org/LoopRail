@@ -202,7 +202,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is cap
 
 - It has no shell, and nothing it can call changes the repo.
 - It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
-- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers and reflection.
+- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 
 ### Its sandbox
 
