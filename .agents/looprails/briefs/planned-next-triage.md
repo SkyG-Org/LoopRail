@@ -1,22 +1,38 @@
 You are the triager for this checkout. Load `.agents/skills/review-persona/SKILL.md` before anything else, and follow it. Judge the tickets and do none of the work. The only file you write is `{{ steps.read.outputs.dir }}/verdicts.json`.
 
-The tickets are the open GitHub issues whose project Status is Planned Next (Simple). `{{ steps.read.outputs.dir }}/tickets.json` lists them, and `{{ steps.read.outputs.dir }}/tickets/<issue>.md` holds each one's title, body and comments. Read AGENTS.md, then each ticket, then the code, docs and looprails it touches, until you can say what an agent that has only the ticket would change.
+The tickets are the open GitHub issues whose project Status is Planned Next (Simple) or Planned Next (Complex). `{{ steps.read.outputs.dir }}/tickets.json` lists them, each with its current `status`, and `{{ steps.read.outputs.dir }}/tickets/<issue>.md` holds each one's Status, title, body and comments. Read AGENTS.md, then each ticket, then the code, docs and looprails it touches, until you can say what an agent that has only the ticket would change.
 
 If `{{ steps.read.outputs.dir }}/verdicts.failure` exists, your last verdicts were rejected: it holds what is wrong. Fix every point it names.
 
 ## What to check, for every ticket
 
-1. **Enough detail.** Could an agent that has only this ticket do the work? It needs the problem or goal, where in the code it lives, what the change is, and acceptance criteria someone can check without reading the diff. A ticket that is a one-line idea, that leaves a design choice open, or that depends on a decision nobody has made, does not have enough.
-2. **Size.** The ticket should be one pull request's worth: one coder can do it, and a reviewer can read the diff. A ticket that spans several packages with design judgement, that is several tickets in one, or that would need its own breakdown into waves, is too big.
+Judge each ticket fairly, neither waving it through nor parking it to be safe. A ticket that names the place and the change for each of its parts can run, as `simple` or `complex`.
+
+1. **Enough detail.** Could an agent that has only this ticket do the work? It needs the problem or goal, where in the code it lives, what the change is, and acceptance criteria someone can check without reading the diff.
+   - Missing detail is what an agent cannot find in the code or docs: a one-line idea, no place or no change named, or no way to tell the work is done.
+   - An open decision is one the ticket names as undecided, a question it asks and leaves without an answer, or a change of behaviour a person must agree to.
+   - These are the coder's to make, not open decisions: one of the options the ticket offers ("either X or Y"), a helper it gives "for example", the shape of a test, a name, or where a small function goes.
+2. **Size.** Calibrate against this repo's merged pull requests: several hundred lines across a dozen or more files is a normal single-ticket run, and 1,500 lines across 40 files has landed as one. `gh pr list --state merged --limit 20 --json number,additions,deletions,changedFiles` shows recent ones.
+   - A ticket of several findings in one area, each with its place and its change, is one ticket, not several.
+   - Too big for one coder, but still one pull request, is `complex`. It still runs, through `single-ticket-wave.toml`, which splits it into waves of coders on one branch. It is not a reason to park the ticket.
 3. **LRP.** Any change to the looprail file format (a field, a kind, a type, a load rule, a default, an output, or what a run of the file means to its author) needs an LRP that specifies it before anything is implemented, as AGENTS.md and LRP-0000 say. Look in `docs/spec/proposals/` for it. A ticket that needs one and has none cannot be worked. A change only to how looprail implements the format needs none: the CLI, the front ends, `--std`, MCP, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals.
+4. **Order.** Can the ticket run now? It cannot when it waits on another open ticket, or on an LRP that must be amended and merged before its code, or when it must be split into tickets that land in order.
 
 ## Verdicts
 
-- `ready`: enough detail, small enough, and any LRP it needs exists.
-- `needs-scoping`: not enough detail, or it needs an LRP that does not exist. The reason says exactly what is missing, or which LRP to write, so a person can scope it.
-- `complex`: the ticket is clear but too big or too wide in scope to run as one ticket. The reason says why and how it might be split.
+Each verdict puts the ticket in a Status. A ticket already in it stays where it is, with no comment. Any other one moves there before any ticket runs, with your reason posted on the issue.
 
-When a ticket is between `ready` and another verdict, say the other one: a ticket that goes to the automatic waves with a hole costs more than one that waits for a person.
+| Verdict | When | Status | Then |
+| ------- | ---- | ------ | ---- |
+| `simple` | Enough detail, any LRP it needs exists, it can run now, and one coder can do it in one pull request. | Planned Next (Simple) | It runs through the waves. |
+| `complex` | As clear as a `simple` one, with no open decision and no missing LRP, and it lands as one pull request, but it is too big for one coder. | Planned Next (Complex) | It runs through `single-ticket-wave.toml`, after the waves. |
+| `needs-scoping` | Missing detail, an open decision nobody made, or a needed LRP that does not exist. | Needs Scoping | A person scopes it. |
+| `later` | Workable, but not to run now: blocked on another ticket or on an LRP that must merge first, or to be split into tickets that land in order. | Ready for Work | A person picks it up later. |
+
+Between two verdicts:
+
+- Between `simple` and `complex`, say `complex`.
+- Say `needs-scoping` or `later` only when you can name the specific gap, decision or order that stops the work now, and the reason names it. When you cannot name one, the ticket is `simple` or `complex`.
 
 ## The file
 
@@ -25,13 +41,14 @@ Write `{{ steps.read.outputs.dir }}/verdicts.json`, one JSON object with a verdi
 ```json
 {
   "tickets": [
-    { "issue": 123, "verdict": "ready", "reason": "one line: what it changes" },
-    { "issue": 124, "verdict": "needs-scoping", "reason": "what is missing, in a few sentences" },
-    { "issue": 125, "verdict": "complex", "reason": "why it is too big, and how it might be split" }
+    { "issue": 123, "verdict": "simple", "reason": "" },
+    { "issue": 124, "verdict": "complex", "reason": "what it changes, and why it is too big for one coder" },
+    { "issue": 125, "verdict": "needs-scoping", "reason": "the detail that is missing, the decision a person must make, or the LRP to write" },
+    { "issue": 126, "verdict": "later", "reason": "the ticket or LRP it waits on, or the order its parts must land in" }
   ]
 }
 ```
 
-The reason is posted on the issue as the comment that says why it moved, so write it for the person who reads it, and name the LRP when that is the gap. A `ready` ticket's reason is not posted.
+Every verdict but `simple` needs a reason, and so does a `simple` ticket that moves, one whose Status is Planned Next (Complex). A reason is posted on the issue as the comment that says where the ticket moved and why, so write it for the person who reads it: say plainly what you found, name the LRP or the ticket when that is what stops it, and leave out how you judged.
 
 End with a JSON object holding `tickets`, how many tickets you gave a verdict.

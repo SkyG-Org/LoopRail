@@ -6,22 +6,6 @@ description = "Takes one GitHub issue too big for one coder to a merged pull req
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout, with gh logged in:
-#   looprail run .agents/looprails/single-ticket-wave.toml '{"issue": 123}'
-# The branch is <type>/<issue>/<slug> and the worktree <worktrees_root>/<the
-# branch as one folder name>, as for single-ticket. The branch starts with an
-# empty commit, so the draft pull request, which closes the issue, opens
-# before any work. wave-implement.toml then works on that branch, with the
-# issue and its comments as the task, pushing it after each wave, after the
-# review's fixes and after the merge with main, so the pull request shows the
-# work as it lands; it leaves the branch to this looprail rather than landing
-# it. The pull request merges with a merge commit once merge-main passes,
-# closing it and the issue, and the branch is deleted on origin. A merge
-# GitHub refuses, such as one main moved under, goes back to merge-main at
-# most twice. What the review left goes into one follow-up issue, filed
-# through file-issue.toml without asking a person, before the worktree is
-# removed. GitHub CI is not waited on.
-
 [inputs.static]
 issue = {
   type = "int",
@@ -35,9 +19,6 @@ worktrees_root = {
   default = ".worktrees"
 }
 
-# One coder per task of a wave, each holding its slot while its checks run.
-# Each harness the agents' llm rows name gets the same cap; these win over
-# the looprails this one runs.
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 
@@ -50,9 +31,6 @@ max_parallel = 8
 [limits.shell]
 max_parallel = 4
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

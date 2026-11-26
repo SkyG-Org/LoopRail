@@ -6,23 +6,6 @@ description = "Implements a task, merges origin/main in when asked, reviews the 
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
-# implement and review get this run's inputs of the same names. With
-# merge_main, the commit message single-ticket gives, sync commits the work
-# and merges origin/main in once implement passes, when the branch does not
-# hold it yet, so the review sees the merged code. auto-fixes and then checks
-# run on a clean merge, so a merge that leaves generated files stale fixes
-# itself, and merged commits it, or sends its conflicts or the checks it broke
-# back to implement as feedback, at most twice; implement's checks and tests
-# then run on the resolution, and sync commits it. Without merge_main, as
-# for a quick ask and for merge-main's own code runs, sync and merged do
-# nothing, so nothing is merged or committed and merge-main never runs
-# itself again. A review that leaves .tmp/review/findings.md sends the run
-# back to implement, whose task init takes the findings over as feedback, so
-# the coder only fixes them. That happens once: findings the second review
-# leaves ask a person. Nothing is pushed.
-
 [inputs.static]
 task = {
   type = "string",
@@ -46,9 +29,6 @@ merge_main = {
   default = ""
 }
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

@@ -6,15 +6,6 @@ description = "Auto-fixes a checkout, runs every check and the tests at once, an
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/verify.toml '{"task": "Add a --json flag to every command", "worktree": ".worktrees/json-flags"}'
-# The looprail that runs this one after an agent changed code, such as
-# parallel-implement once its merges are done, gets its auto-fixes, every
-# check and the tests as steps instead of the agent's word that they pass.
-# When anything fails, implement.toml runs with task, the task the branch
-# implements, and the failures as feedback, so a coder fixes them and its own
-# rounds run everything again until it passes. Nothing is committed or pushed.
-
 [inputs.static]
 task = {
   type = "string",
@@ -28,9 +19,6 @@ worktree = {
   default = "."
 }
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -58,8 +46,6 @@ description = "Runs every check on the checkout at once, alongside the tests."
 needs = ["auto-fixes"]
 looprail = ".agents/looprails/checks.toml"
 
-# A test failure exits 1 and leaves .tmp/tests.failure, which broken lists.
-# Any other exit means the test run itself broke, and asks a person.
 [[step.tests]]
 kind = "shell-gate"
 description = "Runs the Go tests, without -race, alongside the checks, and leaves .tmp/tests.failure when they fail."

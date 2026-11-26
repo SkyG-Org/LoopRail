@@ -6,24 +6,6 @@ description = "Files one GitHub issue: looks for open duplicates, rates its effo
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout, with gh logged in:
-#   looprail run .agents/looprails/file-issue.toml '{"title": "...", "body": "...", "area": "cli", "type": "bug"}'
-# The body is written in the layout the github-issues skill gives. Three
-# agents start at once, each on Claude Haiku. One searches the open issues
-# for ones that overlap; when it finds any, a person is asked whether to file
-# anyway, with them under "## Related issues" in the body, or to stop and
-# file nothing. A follow-up never waits on a person: what the search found
-# goes under "## Related issues" and the issue is filed. The other two read
-# only the title and body, one rating the effort and one the priority,
-# never Urgent, which is a person's call. The issue gets its type's labels
-# and GitHub issue type and the label "area: <area>", made when the
-# repository lacks it, and then its Priority and Effort issue fields, which
-# are read back. A follow-up is then put on the Looprails: Roadmap project
-# (https://github.com/orgs/SkyG-Org/projects/15) with the Status Follow Up, and
-# a needs-scoping issue with the Status Needs Scoping; the other types are not
-# put on it. The issue's url and number, and the priority and effort
-# set, are its outputs, for a looprail that runs this one.
-
 [inputs.static]
 title = {
   type = "string",
@@ -73,9 +55,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
