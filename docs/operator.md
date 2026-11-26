@@ -120,6 +120,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | Asking it | Enter on Ask the operator about the run… in the Operator view, or that action in Ctrl-P, then the question. | The box in the Ask Operator view, with a status line and `✕ stop` until the answer, then the answer under Past questions. | `looprail ask`, MCP `ask_operator`. |
 | Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. | `looprail reflect`, MCP `reflect`. |
 | What it does now | The Operator view: Now, each turn it takes with its live lines, Queued, Past questions and History. | The Ask Operator view: each turn it takes now with its live trail and its own `✕ stop`, its queue, and its past turns. A note turn on several steps names them. | Nothing: the live trail is not on `--std` or MCP. |
+| The question of the turns queued at the end | In the box, titled "The run ended: finish the operator's queued turns?", with `finish` and `close` as a list. | A card under "The run asks", with Finish the turns and Close the run. | `question` with `about` `operator_queue` and no step on `--std`, answered `finish` or `close` by `looprail answer` or `provide_looprail_input`; `get_looprail_status` says it is the run's operator's. |
 | Stopping a turn | `x` on the selected turn, or in a failure's box. | `✕ stop` on the turn, running, starting or queued, and Stop investigating in the failure modal. | Nothing. |
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status` and the status call. On `--std`, `failure.operator.verdict` is `stopped`. |
 
@@ -160,9 +161,23 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - A turn that ends on a harness or permission error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
 - The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
 - Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
-- When the run ends, the final note goes first in the notes lane, beside one turn of the notes still waiting, and the operator stops once they are written or one note turn later. The notes beyond that turn are dropped, and the final note's prompt names their steps.
+- When the run ends, its stuck checks are dropped. With no other turn queued, the final note is written and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
 - Two notes sessions may write notes out of step order. Each note names its step, and the status shows it on its step's line.
 - No session forks, loads or resumes an ACP session, so every harness behaves the same.
+
+### When the run ends with turns queued
+
+A run that ends on its own while the operator still has turns queued asks a person once whether to finish them. The run's exit code, outputs, checkpoint and `state.json` are written first, so only the runner's exit waits for the answer.
+
+| Answer | What happens |
+| ------ | ------------ |
+| `finish` | Every queued turn runs and is recorded, then the final note, which names no dropped step, and the operator stops. A turn can still be stopped, and a kill closes the run at once. |
+| `close` | The final note goes first in the notes lane, beside one turn of the notes still waiting, and the operator stops once they are written or one note turn later. The notes beyond that turn are dropped, and the final note's prompt names their steps. An investigation or a question still queued once they are written is dropped. |
+
+- The question says how many turns wait and of which kind, such as "15 turns queued: 14 notes and 1 investigation". While it is open, no queued turn starts, and the turns running finish.
+- No answer in 30 seconds, an answer that is not `finish`, and no front end to ask, as `run --std` with its stdin closed, all close.
+- A run with an empty queue, and a run killed or cancelled, asks nothing. A killed or cancelled run gets no final note.
+- The question and its answer are `operator` events of kinds `queued` and `queue_answer`. The answer's text says `finish` or `close` and who gave it: a person, the timeout, or no front end.
 
 ## What it can read and write
 

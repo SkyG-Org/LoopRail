@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
@@ -86,12 +87,16 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 
 // waitingOn is the questions the run in dir waits on: those its log has
 // open while a looprail process runs it, and none once nothing can take an
-// answer.
+// answer. A run whose exit code is recorded asks only its operator's
+// question, about no step, until its runner exits.
 func waitingOn(dir string, st rundir.State) ([]rundir.Question, error) {
-	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil {
+	if _, err := rundir.Owner(dir); err != nil {
 		return nil, nil
 	}
 	act, err := rundir.ReadActivity(dir)
+	if st.Exit != nil {
+		act.Open = slices.DeleteFunc(act.Open, func(q rundir.Question) bool { return q.Step != "" })
+	}
 	return act.Open, err
 }
 

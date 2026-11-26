@@ -110,6 +110,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
 - With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
+- Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs.
 
 | Exit | `answer` |
 | ---- | -------- |

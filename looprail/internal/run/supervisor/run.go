@@ -44,9 +44,11 @@ type Request struct {
 	Ask    string          `json:"ask,omitempty"`
 	Schema json.RawMessage `json:"schema,omitempty"`
 	Errors []InputError    `json:"errors,omitempty"`
-	// Choices and Failure are a question's, as its event carries them.
+	// Choices, Failure and About are a question's, as its event carries
+	// them.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *engine.Failure `json:"failure,omitempty"`
+	About   string          `json:"about,omitempty"`
 }
 
 type InputError struct {
@@ -498,7 +500,7 @@ func (r *run) handleRun(ev *events.Run) {
 // under the id of one still waiting in its place. A question sent again
 // once it was answered waits on nothing.
 func (r *run) handleQuestion(ev *events.Question) {
-	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure)}
+	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure), About: ev.About}
 	if i := slices.IndexFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == ev.ID }); i >= 0 {
 		r.pending[i] = req
 		return

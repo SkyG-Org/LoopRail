@@ -341,7 +341,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	var op Operator
 	if makeOperator != nil {
 		watch, _ := cfg.Front.(operator.Watcher)
-		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch})
+		// The operator's question is in the run's record, as a step's is, so
+		// looprail answer finds it, but not among the run's questions.
+		var ask engine.Attention
+		if cfg.Front != nil {
+			ask = &recorded{a: cfg.Front, rec: rec, track: &tracker{}}
+		}
+		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch, Ask: ask})
 	}
 	if h, ok := op.(operator.Handle); ok {
 		if of, ok := cfg.Front.(OperatorFront); ok {
@@ -390,9 +396,6 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		e.Resume = &resume.Checkpoint
 	}
 	code := e.Run(ctx)
-	if en, ok := op.(ender); ok {
-		en.End(ctx, code)
-	}
 	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps, rp.End, rp.State = true, resume != nil, ended.get(), end, ended.getState()
@@ -411,6 +414,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	rec.SetChanges(tally.Total())
+	// The run's result is recorded before its operator ends, which may ask
+	// a person whether to finish the turns it has queued: only the record's
+	// close waits for it.
+	if en, ok := op.(ender); ok {
+		rec.Ended(code, end)
+		en.End(ctx, code)
+	}
 	if err := rec.Finish(code, end); err != nil {
 		return max(code, 1), fmt.Errorf("writing the run record: %w", err)
 	}

@@ -84,6 +84,8 @@ type Record struct {
 	log   *logs.Log
 	run   *logs.Writer
 	asked int
+	// closed is set once Finish closed the record.
+	closed bool
 	// open holds the id of each step's and item's open question, and ids
 	// the id of its latest question, open or not, by questionKey.
 	open map[string]string
@@ -378,13 +380,32 @@ func (r *Record) SetChanges(c *engine.Changes) {
 	}
 }
 
-// Finish records the exit code and how the run ended, and closes the
-// record. It returns the first error writing the record met.
+// Ended records the exit code and how the run ended, and when, in
+// state.json, so they are read before the record closes: the run's
+// operator still records through it while it finishes its turns. Pause and
+// a person's title are no longer taken.
+func (r *Record) Ended(exit int, end string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ended(exit, end)
+	r.keep(r.write())
+}
+
+func (r *Record) ended(exit int, end string) {
+	if r.st.Finished == nil {
+		now := time.Now().UTC()
+		r.st.Finished = &now
+	}
+	r.st.Exit, r.st.End, r.st.Pause = &exit, end, ""
+}
+
+// Finish records the exit code and how the run ended, as Ended does, and
+// closes the record. It returns the first error writing the record met.
 func (r *Record) Finish(exit int, end string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	now := time.Now().UTC()
-	r.st.Finished, r.st.Exit, r.st.End, r.st.Pause = &now, &exit, end, ""
+	r.ended(exit, end)
+	r.closed = true
 	if op := r.st.Operator; op != nil && op.State == OperatorRunning {
 		op.State = OperatorStopped
 	}
