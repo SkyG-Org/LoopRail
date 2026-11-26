@@ -1,12 +1,35 @@
 /* The rows of a for_each stop on the Line view of the live page, from
    live-rows.js: a box under the stop that sums the items up, then a row
    per item, folded groups, the track of a looprail item's own run and its
-   line opened in place. A row's st-* sets --st, as live.css says; a
+   line opened in place. A for_each stop in a lane of a split sums its
+   items up on its own line instead: a strip of one cell per item, a count
+   and the toggle of its rows, which open under the line at the full width
+   of the lane's card. A row's st-* sets --st, as live.css says; a
    state's colour marks a dot, a ring or an edge, and text keeps to --fg
    and --muted. */
 .line .rl-tdefs { position: absolute; width: 0; height: 0; overflow: hidden }
 .line .rl-fes { margin: 0 0 10px 46px }
-.line .rl-lane .rl-fes, .line .rl-sub .rl-fes { margin-left: 30px }
+.line .rl-sub .rl-fes { margin-left: 30px }
+.line .rl-lane .rl-fes { margin: 0 }
+.line .rl-lane .rl-fe { border-width: 1px 0 0; border-radius: 0 }
+.line .rl-lane .rl-fe-of { margin: 6px 10px 3px }
+/* A row in a lane keeps room for its label and chip: on a narrow card its
+   In and out goes under them. */
+.line .rl-lane .rl-r { flex-wrap: wrap }
+.line .rl-lane .rl-r-main { flex: 1 1 14rem }
+.line .rl-lane .rl-r > .rl-iob { margin-left: auto }
+.line .rl-lane .rl-fe-rows:first-child > .rl-r:first-child { border-top: 0 }
+.line .rl-lane .rl-fe-rows > .rl-fe-filter:first-child,
+.line .rl-lane .rl-fe-loop:first-child, .line .rl-lane .rl-fe-was:first-child, .line .rl-lane .rl-fe.is-empty .rl-fe-sum { margin-top: 6px }
+
+/* The summary on a lane stop's line: a cell per item, hollow while it
+   waits and pulsing while it runs or asks, the count and the toggle. */
+.line .rl-fe-line { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; min-width: 0; max-width: 100% }
+.line .rl-strip { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; max-width: 100% }
+.line .rl-cell { flex: none; width: 10px; height: 16px; border-radius: 2px; background: var(--st) }
+.line .rl-cell.st-pending { background: none; box-shadow: inset 0 0 0 1.5px var(--st) }
+.line .rl-cell.st-running, .line .rl-cell.st-asking { animation: live-pulse 1.6s ease-in-out infinite }
+.line .rl-fe-n { font: 650 .8rem var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap }
 .line .rl-fe { background: var(--card); border: 1px solid var(--line); border-radius: 3px; font-size: .86rem; min-width: 0 }
 .line .rl-fe + .rl-fe-of, .line .rl-fe-of + .rl-fe { margin-top: 6px }
 .line .rl-fe-of { margin: 8px 0 3px; font: 600 .76rem var(--mono); color: var(--muted) }
@@ -102,7 +125,7 @@
   .line .rl-fe.is-nested { margin-left: 14px }
 }
 @media (prefers-reduced-motion: reduce) {
-  .line .rl-r > * > .rl-r-name::before, .line .rl-ms .mini { animation: none !important }
+  .line .rl-r > * > .rl-r-name::before, .line .rl-ms .mini, .line .rl-cell { animation: none !important }
 }
 /* Only an item's own line opens under a row: a plain row and a nested
    stop are not pressed. */
