@@ -13,11 +13,14 @@
 //
 //   design()              The run's design event, as the runner sent it,
 //                         null until it came: looprail, description, path,
-//                         steps (step, kind, description, needs, on_fail,
-//                         for_each, brief, agents, runs: { looprail,
-//                         description, path }), agents (name, lifetime,
-//                         llm: [{ provider, model, command }], files) and
-//                         limits.
+//                         state (the entries of its [state]: name, type,
+//                         description, default, values, items), steps
+//                         (step, kind, description, needs, on_fail,
+//                         for_each, brief, agents, state, state_file,
+//                         takes: [{ step, output }], runs: { looprail,
+//                         description, path, state, state_outputs }),
+//                         agents (name, lifetime, llm: [{ provider, model,
+//                         command }], files) and limits.
 //   kinds()               The home's kind limits, by kind.
 //   onDesign(fn)          Registers fn(design), called once, when the
 //                         design came, before the page's scripts start. A
@@ -128,6 +131,31 @@
 //   content(of, params)   Gets the content of a kind from content, with
 //                         params, and resolves to { status, body }. It
 //                         never throws.
+//   states()              The state view of every run that keeps a state,
+//                         in the order they first came: the snapshot's
+//                         states and each state message's, by key. A view
+//                         is { key, prefix, values, changes, entries,
+//                         units }: key the loop path of the run, '' for
+//                         the run itself, as ticket@1[1]/checks@2/; prefix
+//                         the prefix its steps show under, as
+//                         ticket[1]/checks/; values the whole state now;
+//                         changes how many since the run started; entries
+//                         the entries a step changed, each { changes,
+//                         writers, last: { step, loop, item, op, at } };
+//                         units one row per run of a step, or of an item,
+//                         that changed it: { step, loop, item, changes:
+//                         { <entry>: n } }. A reconnect's snapshot
+//                         replaces them. A step view, its attempts and its
+//                         items name in start_state the state that run saw
+//                         at its start, which content('state', { path })
+//                         reads.
+//   state(key)            The state view of the run key, or null.
+//   onState(fn)           Registers fn(view, fresh), called once per state
+//                         view that came or changed, fresh when the page
+//                         held none of its key, from now on. A snapshot
+//                         calls it for the views it changed. A state view
+//                         also repaints the paths of its looprail step and
+//                         of the steps that wrote it.
 //   since()               When the page began to hold every record the run
 //                         writes: 0 when it saw the run from its start, as
 //                         when the first snapshot held fewer records than
@@ -156,6 +184,9 @@
   // drawn is the design the page drew, started whether the page's scripts
   // started.
   var drawn = null, kinds = {}, drawers = [], started = false;
+  // states are the state views by key, and stateHearers the listeners of
+  // onState.
+  var states = new Map(), stateHearers = [];
 
   var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
@@ -386,6 +417,27 @@
     list.forEach(record);
   }
 
+  // pathOf is the page path of a step or prefix, as ticket/checks for
+  // ticket@1[1]/checks@2/.
+  function pathOf(name) { return String(name || '').replace(/@\d+/g, '').replace(/\[\d+\]/g, '').replace(/\/$/, ''); }
+
+  // stated keeps a run's state view, touches the paths of its looprail
+  // step and of the steps that wrote it, and tells the listeners, unless
+  // held says the page held the same view.
+  function stated(s, held) {
+    if (!s || typeof s.key !== 'string') return;
+    var had = held ? held.get(s.key) : states.get(s.key);
+    states.set(s.key, s);
+    if (had && JSON.stringify(had) === JSON.stringify(s)) return;
+    touch(pathOf(s.prefix));
+    Object.keys(s.entries || {}).forEach(function (e) {
+      (s.entries[e].writers || []).forEach(function (w) { touch(pathOf(w)); });
+    });
+    stateHearers.forEach(function (fn) {
+      try { fn(s, !had); } catch (e) { setTimeout(function () { throw e; }); }
+    });
+  }
+
   // designed draws the run's design, once, and then starts the page's
   // scripts.
   function designed(d) {
@@ -418,6 +470,9 @@
     limits = m.limits || {};
     (m.steps || []).forEach(keep);
     (m.requests || []).forEach(addRequest);
+    var held = new Map(states);
+    states.clear();
+    (m.states || []).forEach(function (s) { stated(s, held); });
     seed(m.records || []);
     turns = m.turns || [];
     work = null;
@@ -448,6 +503,7 @@
       case 'limits': limits = m.limits || {}; repaint(); break;
       case 'run': if (m.run) { run = m.run; ran = true; } ended(); repaint(); break;
       case 'record': record(m.record); break;
+      case 'state': stated(m.state, null); queue(); break;
       case 'op_work': working(m.work); break;
       case 'op_line': opLine(m.id, m.op_line); break;
       case 'op_turn': turned(m.turn); break;
@@ -671,6 +727,9 @@
     design: function () { return drawn; },
     kinds: function () { return kinds; },
     onDesign: function (fn) { drawers.push(fn); },
+    states: function () { return Array.from(states.values()); },
+    state: function (key) { return states.get(key) || null; },
+    onState: function (fn) { stateHearers.push(fn); },
     since: function () { return begun || 0; }
   };
 

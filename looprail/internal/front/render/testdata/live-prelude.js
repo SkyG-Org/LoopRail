@@ -3,8 +3,9 @@
 // send and push, which hands the page the run's design, window.testDesign,
 // as soon as the page follows it, and a fake fetch that keeps the answers
 // and controls the page posts to reply, answers a search of content from
-// the records a scenario sets, a brief from window.testBriefs and an
-// output.log from window.testOutputs. A
+// the records a scenario sets, a brief from window.testBriefs, an
+// output.log from window.testOutputs and the state a step run saw at its
+// start from window.testStates. A
 // scenario that fakes more of the server reads what the page asks with
 // route. A scenario runs on DOMContentLoaded and calls pass() when every
 // check holds; a thrown error marks the body data-failure, as
@@ -34,6 +35,10 @@ Object.assign(window.EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
 window.searchRecords = [];
 window.searchCap = 10000;
 const searches = [];
+// within says a record's step, or its loop path, is step or lies within
+// it, as the server's filter does: a step with its loops, as
+// checks@2[1]/probe, picks by the loop path.
+const within = (name, step) => !!name && (name === step || name.startsWith(step + '/') || name.startsWith(step + '['));
 const search = params => {
  const bad = error => ({ status: 400, body: { error } });
  const list = v => { const not = v.startsWith('!'), set = v.replace(/^!/, '').split(','); return x => set.includes(x) !== not; };
@@ -48,7 +53,7 @@ const search = params => {
  const q = (params.get('q') || '').toLowerCase(), step = params.get('step') || '';
  const src = params.has('source') ? list(params.get('source')) : () => true, kind = params.has('kind') ? list(params.get('kind')) : () => true;
  const hits = all.map((r, i) => ({ r, i })).filter(({ r }) => (!q || r.text.toLowerCase().includes(q)) && src(r.source) && kind(r.kind) &&
-  (!step || r.step === step || r.step.startsWith(step + '/') || r.step.startsWith(step + '[')) &&
+  (!step || within(r.step, step) || within(r.loop_path, step)) &&
   (!params.has('item') || r.item === +params.get('item')) && (!params.has('loop') || r.loop === +params.get('loop')));
  const older = hits.filter(h => h.i < at).reverse(), newer = hits.filter(h => h.i > at);
  let got;
@@ -75,7 +80,7 @@ const search = params => {
 // route names what the page asks of the server with url and init: a reply
 // it posts to reply, as answer, control, ask, reflect or stop, with body,
 // the post without the fields that name the reply; or what it reads from
-// content, as search, note, transcript, lines, output or brief, with its
+// content, as search, note, transcript, lines, output, brief or state, with its
 // params.
 const route = (/** @type {string} */ url, /** @type {{ body: string } | undefined} */ init) => {
  if (url === 'reply') {
@@ -91,6 +96,9 @@ const route = (/** @type {string} */ url, /** @type {{ body: string } | undefine
 const respond = (status, body) => Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
 
 window.testBriefs = window.testBriefs || {};
+// testStates are what each run of a step saw of the state at its start, by
+// the start_state its step view names, that content answers.
+window.testStates = window.testStates || {};
 // testOutputs are the output.log of each step, by its name, that content
 // answers.
 window.testOutputs = {};
@@ -111,6 +119,10 @@ window.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {{ body
  if (r.is === 'brief') {
   const text = window.testBriefs[r.params.get('path')];
   return text === undefined ? respond(404, { error: 'no such brief' }) : respond(200, { brief: text });
+ }
+ if (r.is === 'state') {
+  const state = window.testStates[r.params.get('path')];
+  return state === undefined ? respond(404, { error: 'no step event names ' + r.params.get('path') }) : respond(200, { state });
  }
  return respond(200, { ok: true });
 });
