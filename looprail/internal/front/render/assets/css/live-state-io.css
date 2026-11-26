@@ -1,0 +1,29 @@
+/* The State part of In and out on the live page, from live-state-io.js:
+   for each run of a step what it saw of the state at its start and what it
+   changed, and for a looprail step or its item the state of its own run
+   with Open in State. Every rule names one of its pieces (lio-st), so a
+   page whose run keeps no state shows none. The theme's variables carry
+   light and dark. */
+.lio-st-lead { margin: 0 0 .3rem; color: var(--muted) }
+.lio-st-h { margin: .55rem 0 .2rem; font-size: .78rem; font-weight: 650; color: var(--muted) }
+.lio-st-h code, .lio-st-lead code { font-size: .8rem }
+.lio-st-inst { margin: .9rem 0 0; font: 700 .82rem var(--mono); color: var(--k-looprail); overflow-wrap: anywhere }
+.lio-st-run + .lio-st-run { margin-top: .7rem; padding-top: .5rem; border-top: 1px dashed var(--line) }
+.lio-st-run > .lv-sub:first-child { margin-top: .2rem }
+.lio-st-vals { margin: .2rem 0 }
+.lio-st-items { margin: .2rem 0 0; padding-left: 1.1rem; font: .78rem/1.45 var(--mono); color: var(--muted) }
+.lio-st-gone { font-style: italic }
+.lio-st-chg { margin: .2rem 0 0; padding: 0; list-style: none }
+.lio-st-chg > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; padding: .15rem 0 }
+.lio-st-chg > li + li { border-top: 1px solid var(--line) }
+.lio-st-op { min-width: 3.6rem; font: 700 .74rem var(--mono); color: var(--accent) }
+.lio-st-op-append { color: var(--k-looprail) }
+.lio-st-diff { flex: 1 1 14rem; min-width: 0; font: .78rem var(--mono) }
+.lio-st-diff > span { display: block }
+.lio-st-was { color: var(--muted) }
+.lio-st-now { font-weight: 650 }
+.lio-st-del { color: var(--muted); text-decoration: line-through }
+.lio-st-add { color: var(--fg) }
+.lio-st-acts { margin: .4rem 0 0 }
+.lio-st-open { min-height: 32px; font-size: .8rem; font-weight: 600 }
+.lio-st-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
