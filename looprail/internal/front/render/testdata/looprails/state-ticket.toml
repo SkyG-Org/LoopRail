@@ -1,0 +1,88 @@
+[metadata]
+spec_version = "0.5.0"
+name = "single-ticket"
+description = "Takes one ticket to a pull request: codes it, runs the checks, fixes what they found, and loops until nothing is left open."
+
+[inputs.static]
+id = { type = "string", description = "The ticket's number.", min_length = 1 }
+title = { type = "string", description = "The ticket's title.", min_length = 1 }
+
+[state.mode]
+type = "enum"
+description = "How hard the fix step works on failures."
+values = ["quick", "deep"]
+default = "quick"
+
+[state.passes]
+type = "int"
+description = "How many times the checks have run."
+
+[state.errors]
+type = "list"
+description = "The check failures not yet fixed."
+items = { file = { type = "string" }, message = { type = "string" } }
+
+[state.ci_green]
+type = "bool"
+description = "Whether CI passed on the pull request."
+
+[state.pr_url]
+type = "string"
+description = "The pull request that carries the change."
+
+[[step.code]]
+kind = "shell"
+description = "Implements the ticket on its branch."
+run = ["echo code {{ inputs.id }} {{ state.mode }}"]
+
+[[step.pass]]
+kind = "shell"
+description = "Counts the pass and empties the errors for the checks to fill."
+needs = ["code"]
+run = ["echo pass {{ state.passes }}"]
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs lint and the tests on the change, through state-checks.toml."
+looprail = "state-checks.toml"
+needs = ["pass"]
+
+[[step.collect]]
+kind = "shell"
+description = "Adds each failure the checks handed back to the errors to fix."
+needs = ["checks"]
+for_each = "{{ steps.checks.outputs.failures }}"
+run = ["echo collect {{ each.file }} {{ each.message }}"]
+
+[[step.fix]]
+kind = "shell"
+description = "Fixes the open errors, and keeps the ones it could not fix."
+needs = ["collect"]
+run = ["echo fix {{ inputs.id }} {{ state.passes }} {{ state.mode }}"]
+
+[[step.clean]]
+kind = "shell-gate"
+description = "Passes once no error is left open, and otherwise sends the run back to pass."
+needs = ["fix"]
+run = ["test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
+on_fail = "pass"
+max_loops = 5
+
+[[step.pr]]
+kind = "shell"
+description = "Opens the pull request and waits for CI."
+needs = ["clean"]
+run = ["echo pr {{ inputs.id }} {{ state.passes }}"]
+
+[outputs.errors]
+description = "The errors still open when the run ended."
+from = "{{ state.errors }}"
+
+[outputs.pr_url]
+description = "The pull request."
+from = "{{ state.pr_url }}"
+
+[outputs.passes]
+description = "How many times the checks ran."
+from = "{{ state.passes }}"
