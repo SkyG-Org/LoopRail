@@ -1,0 +1,1 @@
+{"checked":2,"failures":[{"file":"db/schema.sql","message":"invoices.currency has no default"}]}

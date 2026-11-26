@@ -1,0 +1,169 @@
+{
+  "loop": "ship-tickets",
+  "file": "state.toml",
+  "project": "/tmp/state-demo",
+  "hash": "ef37fc0df31c6cb3abc12ea2938a8369754eab3266dbe36f70ee437f3bc25542",
+  "inputs": {},
+  "started": "2026-11-26T00:44:55.653807709Z",
+  "finished": "2026-11-26T00:45:23.133085288Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "plan",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:44:55.654739916Z",
+      "finished": "2026-11-26T00:44:57.675337008Z",
+      "input": "Reads the board and lists the tickets to ship.",
+      "files": {
+        "commands": [
+          "sh state.sh plan"
+        ]
+      }
+    },
+    {
+      "name": "ticket",
+      "kind": "looprail",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "entries": [
+        {
+          "errors": [],
+          "id": "412",
+          "passes": 1,
+          "pr_url": "https://github.com/acme/shop/pull/512",
+          "title": "Round invoice totals to the cent"
+        },
+        {
+          "errors": [],
+          "id": "415",
+          "passes": 3,
+          "pr_url": "https://github.com/acme/shop/pull/515",
+          "title": "Charge tax per line, not per invoice"
+        },
+        {
+          "errors": [],
+          "id": "419",
+          "passes": 2,
+          "pr_url": "https://github.com/acme/shop/pull/519",
+          "title": "Add the currency column to invoices"
+        }
+      ],
+      "items": [
+        {
+          "index": 0,
+          "status": "passed",
+          "outputs": {
+            "errors": [],
+            "passes": 1,
+            "pr_url": "https://github.com/acme/shop/pull/512"
+          }
+        },
+        {
+          "index": 1,
+          "status": "passed",
+          "outputs": {
+            "errors": [],
+            "passes": 3,
+            "pr_url": "https://github.com/acme/shop/pull/515"
+          }
+        },
+        {
+          "index": 2,
+          "status": "passed",
+          "outputs": {
+            "errors": [],
+            "passes": 2,
+            "pr_url": "https://github.com/acme/shop/pull/519"
+          }
+        }
+      ],
+      "started": "2026-11-26T00:44:57.675937402Z",
+      "finished": "2026-11-26T00:45:19.00200419Z",
+      "input": "runs state-ticket.toml [needs plan]",
+      "output": "3 items"
+    },
+    {
+      "name": "merge",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:19.002344347Z",
+      "finished": "2026-11-26T00:45:22.094281636Z",
+      "input": "Merges each pull request and takes its ticket off the list. [needs ticket]",
+      "files": {
+        "commands": [
+          "sh state.sh merge-start",
+          "sh state.sh merge 412",
+          "sh state.sh merge 415",
+          "sh state.sh merge 419"
+        ]
+      }
+    },
+    {
+      "name": "report",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:22.094758349Z",
+      "finished": "2026-11-26T00:45:23.112670065Z",
+      "input": "Writes the one-line summary of the run. [needs merge]",
+      "files": {
+        "commands": [
+          "sh state.sh report '3'"
+        ]
+      }
+    },
+    {
+      "name": "done",
+      "kind": "shell-gate",
+      "status": "passed",
+      "loops": 1,
+      "accepted": true,
+      "started": "2026-11-26T00:45:23.113363334Z",
+      "finished": "2026-11-26T00:45:23.132799643Z",
+      "input": "Passes once every ticket is merged and the run says it is done. [needs report]",
+      "files": {
+        "commands": [
+          "test 'done' = done",
+          "test \"$(jq '.open_tickets | length' $LOOPRAIL_STATE)\" = 0"
+        ]
+      }
+    }
+  ],
+  "limits": {
+    "shell": {
+      "max": 8,
+      "in_use": 0
+    }
+  },
+  "each": {
+    "ticket": [
+      {
+        "id": "412",
+        "title": "Round invoice totals to the cent"
+      },
+      {
+        "id": "415",
+        "title": "Charge tax per line, not per invoice"
+      },
+      {
+        "id": "419",
+        "title": "Add the currency column to invoices"
+      }
+    ]
+  },
+  "state": {
+    "blocked": false,
+    "merged": 3,
+    "open_tickets": [],
+    "phase": "done",
+    "summary": "Merged 3 pull requests; #415 took 3 passes of the checks and a switch to deep mode."
+  }
+}

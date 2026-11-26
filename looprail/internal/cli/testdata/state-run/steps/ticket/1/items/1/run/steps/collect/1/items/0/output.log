@@ -1,0 +1,2 @@
+$ sh state.sh collect 'cmd/billing/main.go' 'imported and not used: fmt'
+The checks handed back: cmd/billing/main.go: imported and not used: fmt
