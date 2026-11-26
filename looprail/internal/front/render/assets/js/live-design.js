@@ -266,7 +266,7 @@
 
   function draw(d, briefs) {
     var m = model(d);
-    document.title = d.looprail + ' - looprail';
+    if (window.looprailTabName) window.looprailTabName(d.looprail);
     var top = document.querySelector('header.top');
     if (top) top.insertAdjacentHTML('afterbegin', head(d));
     var at = document.querySelector('.railhost');
