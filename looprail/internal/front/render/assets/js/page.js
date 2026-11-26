@@ -8,6 +8,39 @@ window.looprailHash = function () {
   var decode = function (t) { try { return decodeURIComponent(t); } catch (e) { return t; } };
   return { id: decode(i < 0 ? h : h.slice(0, i)), mode: i < 0 ? '' : h.slice(i + 1, j < 0 ? undefined : j), target: j < 0 ? '' : decode(h.slice(j + 1)) };
 };
+// looprailTab holds the base of the tab's text, what comes after the step
+// or mode: the run's title once the live page has one, else the page's
+// name, the template's title until the live page names its looprail. text
+// is the tab's text for the base, the one place the page adds - looprail,
+// and paint, which page.js sets once it routes, puts the step or mode
+// before it.
+window.looprailTab = (function () {
+  var SUFFIX = ' - looprail', t = document.title;
+  var tab = {
+    name: t.slice(-SUFFIX.length) === SUFFIX ? t.slice(0, -SUFFIX.length) : t,
+    title: '',
+    text: function (base) { return base + SUFFIX; },
+    base: function () { return tab.title || tab.name; },
+    paint: function () { document.title = tab.text(tab.base()); }
+  };
+  return tab;
+})();
+// looprailTabTitle(title) sets the run's title as the base of the tab's
+// text, and an empty title brings back the page's name. looprailTabName
+// (name) sets that name, as the live page does with its looprail's. Each
+// takes the bare text, keeping what comes before it.
+window.looprailTabTitle = function (title) {
+  var T = window.looprailTab;
+  if ((title || '') === T.title) return;
+  T.title = title || '';
+  T.paint();
+};
+window.looprailTabName = function (name) {
+  var T = window.looprailTab;
+  if (!name || name === T.name) return;
+  T.name = name;
+  T.paint();
+};
 // page.js routes between the views of a looprail: its Line, the detail of
 // one step beside the list of its steps, its Setup and, on a live page, its
 // State and Ask Operator.
@@ -26,10 +59,6 @@ window.LooprailKit.ready(function () {
   var titles = $$('.top .title, .top .modes');
   var narrow = window.matchMedia('(max-width: 899px)');
   var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  // pageTitle is the base of the tab's text, what comes after the step or
-  // mode: the page's own title, or what the live page set through
-  // looprailTabTitle, as the run's title once it has one.
-  var baseTitle = document.title, pageTitle = baseTitle;
   // Every lookup by an id from the page or the address is a Map, so an id
   // such as constructor or __proto__ finds nothing rather than a built-in.
   var views = new Map(), owner = new Map();
@@ -185,23 +214,14 @@ window.LooprailKit.ready(function () {
   }
 
   // tab sets the tab's text: the step, Setup, State or Ask Operator, then the
-  // view's name when the page has several, before pageTitle.
+  // view's name when the page has several, before looprailTab's base.
   function tab() {
-    var v = cur.view;
-    if (!v) { document.title = pageTitle; return; }
-    var wf = only ? pageTitle : v.name + ' - ' + pageTitle;
+    var v = cur.view, T = window.looprailTab, base = T.base();
+    if (!v) { document.title = T.text(base); return; }
+    var wf = T.text(only ? base : v.name + ' - ' + base);
     document.title = cur.id ? $('.name', v.cards[v.order.get(cur.id)]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'state' ? 'State - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
   }
-
-  // looprailTabTitle(base) replaces the base of the tab's text, as the live
-  // page does with the run's title, and an empty base brings back the
-  // page's own title. The text before it is kept.
-  window.looprailTabTitle = function (base) {
-    var want = base || baseTitle;
-    if (want === pageTitle) return;
-    pageTitle = want;
-    tab();
-  };
+  window.looprailTab.paint = tab;
 
   function motion() { return calm.matches ? 'auto' : 'smooth'; }
 

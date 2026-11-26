@@ -137,10 +137,10 @@ func TestPathOfLeavesLoopsOut(t *testing.T) {
 	}
 }
 
-// A record is behind when a looprail step above it has gone on to a
-// later loop.
+// A record is behind when a looprail step above it, or the looprail step
+// whose own run it is of, has gone on to a later loop.
 func TestBehind(t *testing.T) {
-	loops := map[string]int{"wave": 1, "wave[0]/w": 3}
+	loops := map[string]int{"wave": 1, "wave[0]/w": 3, "solo": 2}
 	for _, c := range []struct {
 		step, loopPath string
 		want           bool
@@ -149,6 +149,13 @@ func TestBehind(t *testing.T) {
 		{"wave[0]/w[0]/ci", "wave@1[0]/w@2[0]/ci", true},
 		{"wave[0]/w[0]/ci", "wave@1[0]/w@4[0]/ci", false},
 		{"wave[0]/next", "wave@1[0]/next", false},
+		{"wave[0]", "wave@1[0]", false},
+		{"wave[0]/w[0]", "wave@1[0]/w@2[0]", true},
+		{"wave[0]/w[0]", "wave@1[0]/w@3[0]", false},
+		{"solo", "solo@1", true},
+		{"solo", "solo@2", false},
+		{"solo[1]", "solo@1[1]", true},
+		{"solo[1]", "solo@2[1]", false},
 		{"top", "", false},
 	} {
 		if got := Behind(loops, c.step, c.loopPath); got != c.want {

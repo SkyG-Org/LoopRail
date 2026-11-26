@@ -193,7 +193,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
-- A fix's prompt and reply go in `fix-<n>/`, and an upstream agent's summary prompt and reply in `summary-<n>/`, in the failed step's folder. An ask's or a feedback's go in `ask-<n>/` or `feedback-<n>/`, in the folder of the agent step whose session answers.
+- A fix's prompt and reply go in `fix-<n>/`, and an upstream agent's summary prompt and reply in `summary-<n>/`, in the failed step's folder. An ask's or a feedback's go in `ask-<n>/` or `feedback-<n>/`, in the folder of the agent step whose session answers, or of its item, `items/<i>/`, when the session is the item's.
 
 ## Changing a step for one run
 
@@ -261,7 +261,7 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 
 ### Usage limits
 
-A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. An inline agent, a pinned row (`--set @<name> llm=<index>`), and a step with no remaining row go to failover. A switch sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
+A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. An inline agent, a pinned row (`--set @<name> llm=<index>`), and a step with no remaining row go to failover. A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
 
 - the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`,
 - its message starts with `API Error: 429` or `API Error: 529`,

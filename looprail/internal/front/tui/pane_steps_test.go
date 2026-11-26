@@ -279,3 +279,22 @@ func TestTheLastLineFollowsOnlyTheRunningRowsOnScreen(t *testing.T) {
 		f.stop()
 	}
 }
+
+// A looprail step that ran more than once says which loop it is on, and a
+// retry a person asked for says so over it.
+func TestALooprailStepThatLoopedSaysItsLoopAndARetryWinsOverIt(t *testing.T) {
+	rounds := []runmodel.Round{{N: 1, Status: runmodel.Passed}, {N: 2, Status: runmodel.Passed}, {N: 3, Status: runmodel.Running}}
+	for _, c := range []struct {
+		step      runmodel.Step
+		want, not string
+	}{
+		{runmodel.Step{Name: "w", Loops: 3, Rounds: rounds}, "loop 3", "run 3"},
+		{runmodel.Step{Name: "w", Loops: 3, Rounds: rounds, Retry: 1}, "retry 1", "loop 3"},
+		{runmodel.Step{Name: "w", Loops: 1, Rounds: rounds[:1]}, "", "loop 1"},
+	} {
+		got := stepNotes([]*runmodel.Step{&c.step}, &State{})
+		if c.want != "" && !strings.Contains(got, c.want) || strings.Contains(got, c.not) {
+			t.Errorf("a step with %d rounds and retry %d notes %q", len(c.step.Rounds), c.step.Retry, got)
+		}
+	}
+}
