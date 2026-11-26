@@ -85,7 +85,7 @@ var commandDetails = map[string]commandDetail{
 		output: outputOf[[]runInfo],
 	},
 	"runs resume": {
-		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out."}},
+		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, or the run could not continue, as when its looprail changed without --force."},
@@ -467,24 +467,40 @@ func outputOf[T any]() (*jsonschema.Schema, error) {
 		}
 		s.Defs = map[string]*jsonschema.Schema{"load_error": le}
 	}
-	openProperties(s)
+	walkSchema(s, openProperties)
+	walkSchema(s, arraysNotNull)
 	return s, nil
 }
 
-// openProperties drops every additionalProperties: false in s.
-func openProperties(s *jsonschema.Schema) {
+// walkSchema calls fn on s and then on every schema under it that outputOf
+// builds: its additional properties, items, properties and $defs.
+func walkSchema(s *jsonschema.Schema, fn func(*jsonschema.Schema)) {
 	if s == nil {
 		return
 	}
+	fn(s)
+	walkSchema(s.AdditionalProperties, fn)
+	walkSchema(s.Items, fn)
+	for _, p := range s.Properties {
+		walkSchema(p, fn)
+	}
+	for _, d := range s.Defs {
+		walkSchema(d, fn)
+	}
+}
+
+// openProperties drops an additionalProperties: false.
+func openProperties(s *jsonschema.Schema) {
 	if a := s.AdditionalProperties; a != nil && a.Not != nil && reflect.ValueOf(*a.Not).IsZero() {
 		s.AdditionalProperties = nil
 	}
-	openProperties(s.AdditionalProperties)
-	openProperties(s.Items)
-	for _, p := range s.Properties {
-		openProperties(p)
-	}
-	for _, d := range s.Defs {
-		openProperties(d)
+}
+
+// arraysNotNull turns the ["null", "array"] jsonschema.For gives a slice
+// into "array". Every command's --json prints a list it has nothing in as
+// [], or leaves it out when it is omitempty, and never prints null for it.
+func arraysNotNull(s *jsonschema.Schema) {
+	if slices.Equal(s.Types, []string{"null", "array"}) {
+		s.Type, s.Types = "array", nil
 	}
 }
