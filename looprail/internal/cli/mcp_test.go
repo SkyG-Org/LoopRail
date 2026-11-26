@@ -794,32 +794,29 @@ func TestMCPStatusWaits(t *testing.T) {
 	h := startMCP(t, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}})
 	waitFile(t, filepath.Join(work, "waiting"))
-	// The supervisor reads the run's events on its own: the step event that
-	// lists the command b runs may come after b touched the file. Once the
-	// supervisor shows it, the run sends nothing until b ends.
-	waitfor.WaitFor(t, "the supervisor to show the command b runs", func() bool {
+	// The supervisor reads the run's events on its own, and each ends a wait
+	// early: the step event that lists the command b runs may come after b
+	// touched the file, and so may a limits event, which goes out at most
+	// once per a span of time. When a span ends between a freeing its slot
+	// and b taking one, a limits event with no slot taken goes out, and the
+	// one with b's slot taken follows a span later. Once the supervisor
+	// shows b's command and b's slot
+	// taken, the usage the run last sent is its usage now, and the run
+	// sends nothing until b ends.
+	waitfor.WaitFor(t, "the supervisor to show the command b runs and its slot taken", func() bool {
 		var b supervisor.Status
 		h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "step": "b", "wait_seconds": 0}, &b)
-		return slices.ContainsFunc(b.Steps, func(s supervisor.Step) bool {
+		return b.Limits["shell"].InUse == 1 && slices.ContainsFunc(b.Steps, func(s supervisor.Step) bool {
 			return s.Name == "b" && s.Status == "running" && s.Files != nil && len(s.Files.Commands) > 0
 		})
 	})
-	// The step's last events can still arrive after it touched the file, and
-	// each ends a wait early: a wait with nothing new takes its whole time.
-	var waited time.Duration
-	for range 5 {
-		begin := time.Now()
-		h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}, &st)
-		waited = time.Since(begin)
-		if waited >= 900*time.Millisecond || st.State != supervisor.Running {
-			break
-		}
-	}
-	if waited < 900*time.Millisecond || st.State != supervisor.Running {
+	begin := time.Now()
+	h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}, &st)
+	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != supervisor.Running {
 		t.Errorf("a running run with nothing new answered after %s, %s", waited, st.State)
 	}
 	h.ok("cancel_looprail", map[string]any{"run_id": st.ID}, nil)
-	begin := time.Now()
+	begin = time.Now()
 	h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 30}, &st)
 	if waited := time.Since(begin); waited > 5*time.Second {
 		t.Errorf("an ended run answered after %s", waited)
