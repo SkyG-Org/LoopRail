@@ -411,3 +411,193 @@ func TestTheRunsEndDropsTheNotesItHasNoTimeFor(t *testing.T) {
 		t.Errorf("the final note's prompt:\n%s", final)
 	}
 }
+
+// asker is a person asked the question of the turns queued at a run's end,
+// who answers with answer, or waits for the question to time out when
+// answer is nil.
+type asker struct {
+	mu     sync.Mutex
+	asked  []engine.Question
+	answer func(engine.Question) (engine.Answer, error)
+}
+
+func (a *asker) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
+	a.mu.Lock()
+	a.asked = append(a.asked, q)
+	a.mu.Unlock()
+	if a.answer == nil {
+		<-ctx.Done()
+		return engine.Answer{}, ctx.Err()
+	}
+	return a.answer(q)
+}
+
+func (a *asker) questions() []engine.Question {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.asked)
+}
+
+// endWithFifteenNotes starts a run whose start note waits for the gate,
+// ends fifteen steps that each wait for a note turn behind it, and ends
+// the run with exit code 1, asking a.
+func endWithFifteenNotes(t *testing.T, a *asker, wait time.Duration) (*fakeRun, *Operator) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: "## Run started", Wait: r.gate})
+	o := r.start(Config{Ask: a, EndWait: wait})
+	waitfor.WaitFor(t, "the run's start to run", func() bool { return len(r.turns()) == 1 })
+	now := time.Now()
+	for i := 1; i <= 15; i++ {
+		o.Changed(engine.Event{Step: "s" + strconv.Itoa(i), Status: engine.Failed, Loops: 1, Error: "exit 1", Started: &now, Finished: &now}, nil)
+	}
+	return r, o
+}
+
+// finalAndBatches are the prompt of the run's final note, the steps of each
+// note turn that wrote several, and the kind of the last turn to start.
+func (r *fakeRun) finalAndBatches() (final string, batches [][]string, last string) {
+	r.t.Helper()
+	f, _ := operator.Open(r.dir)
+	var started time.Time
+	for _, turn := range r.turns() {
+		if len(turn.Steps) > 0 {
+			batches = append(batches, turn.Steps)
+		}
+		b, _ := os.ReadFile(filepath.Join(f.TurnDir(turn.N), "prompt.md"))
+		if strings.Contains(string(b), headRunEnded) {
+			final = string(b)
+		}
+		if turn.Started != nil && !turn.Started.Before(started) {
+			started = *turn.Started
+			last = "steps"
+			if strings.Contains(string(b), headRunEnded) {
+				last = "final"
+			}
+		}
+	}
+	return final, batches, last
+}
+
+// TestARunThatEndsWithTurnsQueuedAsksAndFinishesThem ends a run while
+// fifteen notes wait, and finds a person asked once, with the count and the
+// choices, while no queued turn starts and the running one ends; finish
+// then writes every note and the final note last, naming no dropped step.
+func TestARunThatEndsWithTurnsQueuedAsksAndFinishesThem(t *testing.T) {
+	var r *fakeRun
+	var o *Operator
+	a := &asker{}
+	a.answer = func(q engine.Question) (engine.Answer, error) {
+		r.open()
+		waitfor.WaitFor(t, "the running turn to end", func() bool {
+			turns := r.turns()
+			return len(turns) == 1 && turns[0].Ended != nil
+		})
+		o.mu.Lock()
+		queued, running := len(o.queued()), len(o.running)
+		o.mu.Unlock()
+		if queued != 15 || running != 0 {
+			t.Errorf("while the question is open, %d turns queued and %d running", queued, running)
+		}
+		return engine.Answer{Action: engine.OperatorFinish}, nil
+	}
+	r, o = endWithFifteenNotes(t, a, time.Minute)
+	o.End(context.Background(), 1)
+	asked := a.questions()
+	if len(asked) != 1 || asked[0].About != engine.AboutOperatorQueue || !slices.Equal(asked[0].Choices, []string{engine.OperatorFinish, engine.OperatorClose}) ||
+		!strings.Contains(asked[0].Ask, "15 turns queued: 15 notes") {
+		t.Fatalf("asked %+v", asked)
+	}
+	final, batches, last := r.finalAndBatches()
+	// The two notes workers take the batches at once, in either order.
+	sizes := []int{}
+	for _, b := range batches {
+		sizes = append(sizes, len(b))
+	}
+	slices.Sort(sizes)
+	if !slices.Equal(sizes, []int{5, batchSteps}) {
+		t.Errorf("the batches %q", batches)
+	}
+	if final == "" || strings.Contains(final, "will not be written") || last != "final" {
+		t.Errorf("the final note, last %v:\n%s", last == "final", final)
+	}
+	if q, ans := r.kinds(engine.OperatorQueued), r.kinds(engine.OperatorQueueAnswer); len(q) != 1 || q[0].Text != asked[0].Ask || len(ans) != 1 || ans[0].Text != "finish: a person answered" {
+		t.Errorf("recorded the question %+v and the answer %+v", q, ans)
+	}
+}
+
+// TestCloseDropsTheQueuedNotesAsARunDidBefore answers close, and finds one
+// turn of notes beside the final note, whose prompt names the five dropped.
+func TestCloseDropsTheQueuedNotesAsARunDidBefore(t *testing.T) {
+	var r *fakeRun
+	a := &asker{answer: func(engine.Question) (engine.Answer, error) {
+		r.open()
+		return engine.Answer{Action: engine.OperatorClose}, nil
+	}}
+	r, o := endWithFifteenNotes(t, a, time.Minute)
+	o.End(context.Background(), 1)
+	final, batches, _ := r.finalAndBatches()
+	if len(batches) != 1 || len(batches[0]) != batchSteps || batches[0][0] != "s1" {
+		t.Errorf("the batches %q", batches)
+	}
+	if !strings.Contains(final, "will not be written: s11, s12, s13, s14, s15.") {
+		t.Errorf("the final note's prompt:\n%s", final)
+	}
+	if ans := r.kinds(engine.OperatorQueueAnswer); len(ans) != 1 || ans[0].Text != "close: a person answered" {
+		t.Errorf("recorded the answer %+v", ans)
+	}
+}
+
+// TestNoAnswerInTimeCloses leaves the question unanswered, and finds the
+// operator closes once it times out.
+func TestNoAnswerInTimeCloses(t *testing.T) {
+	a := &asker{}
+	r, o := endWithFifteenNotes(t, a, 50*time.Millisecond)
+	r.open()
+	o.End(context.Background(), 1)
+	if len(a.questions()) != 1 {
+		t.Errorf("asked %d times", len(a.questions()))
+	}
+	if ans := r.kinds(engine.OperatorQueueAnswer); len(ans) != 1 || ans[0].Text != "close: no answer in 50ms" {
+		t.Errorf("recorded the answer %+v", ans)
+	}
+	if final, batches, _ := r.finalAndBatches(); len(batches) != 1 || !strings.Contains(final, "will not be written: s11") {
+		t.Errorf("the batches %q, the final note:\n%s", batches, final)
+	}
+}
+
+// TestAnEmptyQueueAsksNothing ends a run once its start note was written,
+// and finds no one asked and the final note written.
+func TestAnEmptyQueueAsksNothing(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: "## Run ended", Calls: []acptest.PlayCall{r.note("", "The run passed.")}})
+	a := &asker{answer: func(engine.Question) (engine.Answer, error) { return engine.Answer{Action: engine.OperatorClose}, nil }}
+	o := r.start(Config{Ask: a})
+	waitfor.WaitFor(t, "the run's start written", func() bool {
+		turns := r.turns()
+		return len(turns) == 1 && turns[0].Ended != nil
+	})
+	o.End(context.Background(), 0)
+	if n := len(a.questions()); n != 0 || len(r.kinds(engine.OperatorQueued)) != 0 {
+		t.Errorf("asked %d times", n)
+	}
+	if final, _, _ := r.finalAndBatches(); final == "" {
+		t.Error("no final note")
+	}
+}
+
+// TestAKilledRunAsksNothing ends a run whose context is cancelled while
+// notes wait, and finds no one asked and no final note.
+func TestAKilledRunAsksNothing(t *testing.T) {
+	a := &asker{answer: func(engine.Question) (engine.Answer, error) { return engine.Answer{Action: engine.OperatorFinish}, nil }}
+	r, o := endWithFifteenNotes(t, a, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.open()
+	o.End(ctx, 1)
+	if n := len(a.questions()); n != 0 || len(r.kinds(engine.OperatorQueued)) != 0 {
+		t.Errorf("asked %d times", n)
+	}
+	if final, _, _ := r.finalAndBatches(); final != "" {
+		t.Errorf("a final note:\n%s", final)
+	}
+}

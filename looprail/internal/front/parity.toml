@@ -11,7 +11,8 @@
 #   counts    the run and retry each step says it is on
 #   items     each for_each item's label and the words of its state, or
 #             how many items a fold holds
-#   requests  the step each open request is about
+#   requests  the step each open request is about, or operator for the
+#             question of the turns the operator has queued at the end
 #   choices   the choices of the open failure
 #   trail     each run of a step the trail has an episode for: its step,
 #             item and run, once each, sorted. How the episodes split and

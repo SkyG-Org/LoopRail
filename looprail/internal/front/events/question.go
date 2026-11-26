@@ -11,7 +11,14 @@ type Question struct {
 	Choices []string `json:"choices,omitempty"`
 	// Failure is set when the question is about a failed step.
 	Failure *Failure `json:"failure,omitempty"`
+	// About is set on a question about no step: operator_queue for the
+	// question of the turns the operator has queued when the run ended.
+	About string `json:"about,omitempty"`
 }
+
+// AboutOperatorQueue is the About of the question the run's operator asks
+// once the run ended while it still had turns queued.
+const AboutOperatorQueue = "operator_queue"
 
 // Failure is what a failed step left, for the person who decides what
 // happens next.
@@ -67,14 +74,15 @@ type AccessRequest struct {
 func init() {
 	register(entry{
 		order: 50, name: "question", direction: DirEvent,
-		when: "A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix.",
+		when: "A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does.",
 		example: Question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
 			Choices: []string{"retry", "skip", "stop", "feedback", "ask"},
 			Failure: &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always question."},
 			"id":    {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks."},
-			"step":  {Type: "string", What: "The step that asks, named as in a step event."},
+			"step":  {Type: "string", What: "The step that asks, named as in a step event. Empty when about is set."},
+			"about": {Type: "string", What: "What a question about no step is about: operator_queue when the run ended while its operator had turns queued, and it asks whether to finish them (finish) or close the run (close). Absent for a step's question."},
 			"item":  {Type: "integer", What: "The for_each item, when the step runs per item."},
 			"ask":   {Type: "string", What: "The question, as the step asked it."},
 

@@ -400,7 +400,7 @@ var (
 	runsShape  = regexp.MustCompile(`^(\d+) runs$`)
 	foldShape  = regexp.MustCompile(`^[+-] (\d+ .+)$`)
 	tryShape   = regexp.MustCompile(`^try \d+$`)
-	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail))$`)
+	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?))$`)
 	// choiceShape is a row of a choice list: its number, then its label,
 	// the operator's recommendation starred.
 	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
@@ -476,6 +476,8 @@ var screenReaders = map[string]func(rows []string) []string{
 				out = append(out, "checkpoint")
 			case m[5] != "":
 				out = append(out, "proceed")
+			case m[6] != "":
+				out = append(out, "operator")
 			}
 		}
 		return out

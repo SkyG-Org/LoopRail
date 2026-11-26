@@ -91,7 +91,7 @@ looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
 5. Removes the task worktrees and branches once all are merged.
 6. Runs `verify.toml` on `branch`, so the merges and the resolver's changes get the auto-fixes, every check and the tests, and a coder fixes what fails. Commits what that changed.
    With `push_remote`, it then pushes the branch.
-7. Hands back `strays` and `conflicts`, from the run state. The state is the run's own: no task's coder reads it, so it records what happened rather than showing the coders each other's work.
+7. Hands back `strays` and `conflicts`, from the run state, and `overlaps`, both as one JSON text, which a shell command can take as one word where a list of objects fails. The state is the run's own: no task's coder reads it, so it records what happened rather than showing the coders each other's work.
 
 `wave-implement.toml`:
 

@@ -65,6 +65,7 @@ _looprail_dev_use() {
     parallel) subcommands=(
       'plan:make the branch worktree and plan a worktree per task'
       'strays:record the files each task changed outside its own'
+      'overlaps:print the run state strays and conflicts as one JSON text'
       'merge:commit and merge each task branch in order'
       'merged:exit 1 while a task is not merged'
       'cleanup:remove the merged task worktrees and branches'

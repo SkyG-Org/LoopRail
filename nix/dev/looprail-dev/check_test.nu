@@ -1005,7 +1005,7 @@ def "test every command is nested under its use and no flat name is left" [] {
     "project set" "project file" "project read" "project verdicts" "project waves" "project move"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
     "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave overlaps" "wave finish"
-    "parallel plan" "parallel strays" "parallel merge" "parallel merged" "parallel cleanup"
+    "parallel plan" "parallel strays" "parallel overlaps" "parallel merge" "parallel merged" "parallel cleanup"
     "release check" "release docs" "release version" "release build" "release publish"
     "atlas scan" "atlas report"
   ]
@@ -1436,6 +1436,21 @@ def "test parallel strays records the files a task changed outside its own and m
   rm --recursive --force $top $origin $run
 }
 
+def "test parallel overlaps hands the strays and conflicts of the state to wave overlaps as one word" [] {
+  let dir = ^mktemp -d -t looprail-state.XXXXXX | str trim
+  let state = $dir | path join state.json
+  { strays: [{ task: "1.1: A", files: ["x"] }], conflicts: [] } | to json --raw | save $state
+  let printed = with-env { LOOPRAIL_STATE: $state } { main parallel overlaps } | from json
+  assert equal ($printed.overlaps | from json) { strays: [{ task: "1.1: A", files: ["x"] }], conflicts: [] }
+  let updates = $dir | path join updates
+  "" | save $updates
+  with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: "" } { main wave overlaps 3 $printed.overlaps }
+  assert equal (open --raw $updates | lines) ["strays+={\"wave\":3,\"task\":\"1.1: A\",\"files\":[\"x\"]}"]
+  let empty = with-env { LOOPRAIL_STATE: "" } { main parallel overlaps } | from json
+  assert equal ($empty.overlaps | from json) { strays: [], conflicts: [] }
+  rm --recursive --force $dir
+}
+
 def "test wave overlaps tags the strays and conflicts of a wave with its number" [] {
   let dir = ^mktemp -d -t looprail-state.XXXXXX | str trim
   let updates = $dir | path join updates
@@ -1629,6 +1644,7 @@ def main [] {
     { name: "scope print warns of a task far bigger than the others of its wave", run: { test scope print warns of a task far bigger than the others of its wave } }
     { name: "state-append writes each new entry once and nothing outside a run", run: { test state-append writes each new entry once and nothing outside a run } }
     { name: "parallel strays records the files a task changed outside its own and merge records a conflict", run: { test parallel strays records the files a task changed outside its own and merge records a conflict } }
+    { name: "parallel overlaps hands the strays and conflicts of the state to wave overlaps as one word", run: { test parallel overlaps hands the strays and conflicts of the state to wave overlaps as one word } }
     { name: "wave overlaps tags the strays and conflicts of a wave with its number", run: { test wave overlaps tags the strays and conflicts of a wave with its number } }
     { name: "atlas scan classifies tracked files by extension and shebang and skips prose and data", run: { test atlas scan classifies tracked files by extension and shebang and skips prose and data } }
     { name: "atlas scan keeps only the languages asked for and fails when none is left", run: { test atlas scan keeps only the languages asked for and fails when none is left } }
