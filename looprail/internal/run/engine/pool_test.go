@@ -18,6 +18,26 @@ import (
 
 func at(i int) *int { return &i }
 
+// A looprail and the child looprail it runs share the exhausted rows, but
+// not the row a same-named agent of the other was last limited on.
+func TestLastLimitedRowIsKeptPerLooprail(t *testing.T) {
+	x := NewExhaustion()
+	row := spec.LLM{Provider: "claude", Model: "opus"}
+	child := AgentScope("coder", []Place{{Step: "child", Item: at(1)}})
+	x.Exhaust(child, 0, row)
+	if !x.Has(row) {
+		t.Error("the row is not exhausted run-wide")
+	}
+	if i, ok := x.Last(child); !ok || i != 0 {
+		t.Errorf("the child's last row: %d, %v", i, ok)
+	}
+	for _, scope := range []string{AgentScope("coder", nil), AgentScope("coder", []Place{{Step: "child", Item: at(2)}}), AgentScope("coder", []Place{{Step: "other"}})} {
+		if i, ok := x.Last(scope); ok {
+			t.Errorf("%s shares the child's last row %d", scope, i)
+		}
+	}
+}
+
 // Loops and retries are not inputs of a session key, so a step finds its
 // session again after either; the engine tests below show both.
 func TestSessionKeysTakeNoLoopOrRetry(t *testing.T) {
