@@ -8,6 +8,7 @@
 package oprun
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -72,7 +73,17 @@ type Config struct {
 	StuckAfter time.Duration
 	TurnLimit  time.Duration
 	TokenCap   int
+	// Ask asks a person whether to finish the turns still queued once the
+	// run ended, or close the run. Nil asks no one, and closes.
+	Ask engine.Attention
+	// EndWait is how long that question waits for an answer before the
+	// operator closes. Zero is endWait.
+	EndWait time.Duration
 }
+
+// endWait is how long the question of the turns queued at a run's end
+// waits for an answer, as long as the question of leaving a run does.
+const endWait = 30 * time.Second
 
 type state int
 
@@ -144,6 +155,9 @@ type Operator struct {
 	mu    sync.Mutex
 	state state
 	lanes [3]*lane
+	// held keeps every lane's queue back while a person is asked whether
+	// to finish the turns queued at the run's end.
+	held bool
 	// running are the jobs taken from a lane, oldest first: each runs its
 	// turn, or waits for the operator's slot or its turn folder.
 	running []*job
@@ -365,7 +379,7 @@ func (o *Operator) next(id laneID) *job {
 // held.
 func (o *Operator) pop(id laneID) *job {
 	l := o.lanes[id]
-	if len(l.queue) == 0 {
+	if len(l.queue) == 0 || o.held {
 		return nil
 	}
 	i := 0
@@ -596,12 +610,17 @@ func (o *Operator) emit(ev engine.OperatorEvent) {
 	}
 }
 
-// End stops the operator as its run ends: once its final note and the
-// notes it was writing are written, or one note turn later, whichever comes
-// first. The final note goes first in the notes lane, beside one turn of
-// the notes still waiting; the notes beyond that one turn are dropped, and
-// the final note's prompt names their steps. A run killed or cancelled
-// gets no final note.
+// End stops the operator as its run ends. Its stuck checks are dropped.
+// When the run ended on its own and turns are still queued, every lane is
+// held, the turns running go on, and a person is asked once whether to
+// finish the queued turns or close the run; no answer in EndWait, or no
+// one to ask, closes it. Finish runs the whole queue, and then the final
+// note. Close, as a run with an empty queue, writes the final note first in
+// the notes lane, beside one turn of the notes still waiting, and stops
+// once they are written, or one note turn later, whichever comes first:
+// the notes beyond that one turn are dropped, and the final note's prompt
+// names their steps. A run killed or cancelled is asked nothing and gets no
+// final note.
 func (o *Operator) End(ctx context.Context, code int) {
 	if o.ctx == nil {
 		return
@@ -609,24 +628,54 @@ func (o *Operator) End(ctx context.Context, code int) {
 	o.mu.Lock()
 	o.stopTimers()
 	notes := o.lanes[laneNotes]
+	var stuck []*job
+	notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
+		if j.kind == operator.TurnStuckCheck {
+			stuck = append(stuck, j)
+			return true
+		}
+		return false
+	})
+	waiting := o.queued()
+	asking := ctx.Err() == nil && o.state == live && len(waiting) > 0
+	o.held = asking
+	o.publish()
+	o.mu.Unlock()
+	for _, j := range stuck {
+		o.dropped(j, operator.OutcomeCancelled)
+	}
+	all := asking && o.askEnd(ctx, code, waiting)
+	if all {
+		o.finishQueue(ctx)
+	}
+	o.close(ctx, code, all)
+}
+
+// close writes the run's final note and stops the operator. Unless all is
+// set, the notes queued beyond one note turn are dropped first, and the
+// final note's prompt names their steps.
+func (o *Operator) close(ctx context.Context, code int, all bool) {
+	o.mu.Lock()
+	o.release()
 	var dropped []*job
 	var names []string
-	kept := 0
-	notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
-		switch {
-		case j.kind == operator.TurnStuckCheck:
-		case j.ended != nil && kept < batchSteps:
-			kept++
-			return false
-		case j.ended != nil:
+	if !all {
+		kept := 0
+		notes := o.lanes[laneNotes]
+		notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
+			switch {
+			case j.ended == nil:
+				return false
+			case kept < batchSteps:
+				kept++
+				return false
+			}
 			names = append(names, j.step)
-		default:
-			return false
-		}
-		dropped = append(dropped, j)
-		return true
-	})
-	o.publish()
+			dropped = append(dropped, j)
+			return true
+		})
+		o.publish()
+	}
 	o.mu.Unlock()
 	for _, j := range dropped {
 		o.dropped(j, operator.OutcomeCancelled)
@@ -653,6 +702,121 @@ func (o *Operator) End(ctx context.Context, code int) {
 	}
 	o.cancel()
 	o.wg.Wait()
+}
+
+// release lets the lanes take their queues again. o.mu must be held.
+func (o *Operator) release() {
+	if !o.held {
+		return
+	}
+	o.held = false
+	for _, l := range o.lanes {
+		l.wake.Broadcast()
+	}
+}
+
+// askEnd asks a person whether to finish the turns waiting, queued as the
+// run ended with code, and records the question and its answer as operator
+// events. It is true for finish. No answer in EndWait, an answer that is
+// not finish, and no one to ask are close.
+func (o *Operator) askEnd(ctx context.Context, code int, waiting []*job) bool {
+	text := endQuestion(code, waiting)
+	o.emit(engine.OperatorEvent{Kind: engine.OperatorQueued, Text: text})
+	wait := cmp.Or(o.cfg.EndWait, endWait)
+	choice, by := engine.OperatorClose, "no front end can ask"
+	if o.cfg.Ask != nil {
+		actx, cancel := context.WithTimeout(ctx, wait)
+		a, err := o.cfg.Ask.Ask(actx, engine.Question{About: engine.AboutOperatorQueue, Ask: text,
+			Choices: []string{engine.OperatorFinish, engine.OperatorClose}})
+		timedOut := errors.Is(actx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+		cancel()
+		switch {
+		case err == nil:
+			by = "a person answered"
+			if strings.EqualFold(strings.TrimSpace(a.Value()), engine.OperatorFinish) {
+				choice = engine.OperatorFinish
+			}
+		case ctx.Err() != nil:
+			by = "the run was killed"
+		case timedOut:
+			by = "no answer in " + wait.String()
+		}
+	}
+	o.emit(engine.OperatorEvent{Kind: engine.OperatorQueueAnswer, Text: choice + ": " + by})
+	return choice == engine.OperatorFinish && ctx.Err() == nil
+}
+
+// endQuestion is the question of the turns waiting as the run ended with
+// code: how many wait, and of which kind.
+func endQuestion(code int, waiting []*job) string {
+	var notes, investigations, questions int
+	for _, j := range waiting {
+		switch j.kind {
+		case operator.TurnInvestigation:
+			investigations++
+		case operator.TurnAnswer, operator.TurnReflection:
+			questions++
+		default:
+			notes++
+		}
+	}
+	var kinds []string
+	for _, k := range []struct {
+		n          int
+		one, other string
+	}{{notes, "note", "notes"}, {investigations, "investigation", "investigations"}, {questions, "question", "questions"}} {
+		switch k.n {
+		case 0:
+		case 1:
+			kinds = append(kinds, "1 "+k.one)
+		default:
+			kinds = append(kinds, strconv.Itoa(k.n)+" "+k.other)
+		}
+	}
+	list := strings.Join(kinds, " and ")
+	if len(kinds) > 2 {
+		list = strings.Join(kinds[:len(kinds)-1], ", ") + " and " + kinds[len(kinds)-1]
+	}
+	turns := "turns"
+	if len(waiting) == 1 {
+		turns = "turn"
+	}
+	return fmt.Sprintf("The run ended with exit code %d. The operator still has %d %s queued: %s. "+
+		"finish runs them all, then writes the final note; close keeps at most one turn of notes and drops the rest.",
+		code, len(waiting), turns, list)
+}
+
+// finishQueue runs every turn the lanes hold to its end, and returns once
+// none is queued or running, the operator stopped, or ctx, the run's, ended,
+// as when a person kills it. The investigations waiting no longer hear
+// their failure's question, which was answered, and run all the same.
+func (o *Operator) finishQueue(ctx context.Context) {
+	o.mu.Lock()
+	for _, l := range o.lanes {
+		for _, j := range l.queue {
+			if j.kind == operator.TurnInvestigation {
+				j.ctx = nil
+			}
+		}
+	}
+	o.release()
+	o.mu.Unlock()
+	for {
+		o.mu.Lock()
+		changed := o.changed
+		idle := len(o.queued()) == 0 && len(o.running) == 0
+		o.mu.Unlock()
+		if idle {
+			return
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return
+		case <-o.ctx.Done():
+			return
+		}
+	}
 }
 
 // awaitNotes waits for final, and then for the notes lane to run and hold

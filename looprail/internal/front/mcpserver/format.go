@@ -331,6 +331,8 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 				fmt.Fprintf(w, "  Log folder: %s\n", f.Log)
 			}
 			writeOperatorResponse(w, runID, req)
+		} else if req.About == engine.AboutOperatorQueue {
+			fmt.Fprintf(w, "Waiting for an answer to question %s, from the run's operator: %s\n", req.ID, req.Ask)
 		} else {
 			fmt.Fprintf(w, "Waiting for an answer to question %s (step %s): %s\n", req.ID, where, req.Ask)
 		}

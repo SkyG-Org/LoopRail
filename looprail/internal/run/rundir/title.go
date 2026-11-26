@@ -90,7 +90,7 @@ func (s *State) operatorTitled() {
 func (r *Record) PersonTitle(title string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.st.Finished != nil {
+	if r.closed {
 		return errors.New("the run ended")
 	}
 	if err := writePersonTitle(r.dir, title); err != nil {

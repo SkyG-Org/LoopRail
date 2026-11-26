@@ -70,7 +70,7 @@ var modelConsumer = Consumer{
 		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log",
 		"step.outputs", "step.outputs.<name>", "step.label", "step.tools", "step.note",
 
-		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices",
+		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices", "question.about",
 		"question.failure", "question.failure.error", "question.failure.output", "question.failure.log",
 		"question.failure.summary", "question.failure.reply", "question.failure.session_error",
 		"question.failure.operator", "question.failure.operator.verdict", "question.failure.operator.what_happened",
