@@ -257,10 +257,11 @@ export extern "looprail-dev project file" [
   type: string@"nu-complete looprail-dev issue type"
 ]
 export extern "looprail-dev project read" [
-  status?: string@"nu-complete looprail-dev project status"
+  ...statuses: string@"nu-complete looprail-dev project status"
   --dir: path
 ]
 export extern "looprail-dev project verdicts" [
+  worktrees_root?: path
   --dir: path
 ]
 export extern "looprail-dev project waves" [

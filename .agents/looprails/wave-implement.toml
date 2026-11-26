@@ -6,33 +6,6 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command"}'
-#   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command", "base": "origin/next"}'
-# prepare names the scope folder, in this run's folder, and plan-waves.toml
-# scopes the task there into waves of tasks, each easy or hard, that touch no
-# file in common within a wave, so runs at the same time never read each
-# other's plan. start makes the work branch,
-# branch or feature/<the plan's title as a slug>, and its worktree from base,
-# the branch on origin to start from, or keeps the worktree the branch has.
-# next picks the first wave not yet merged, and w runs parallel-implement.toml
-# on its tasks, which merges them into the branch; overlaps keeps the files
-# its tasks changed outside their plan and its merge conflicts in this run's
-# state, tagged with the wave; more sends the run back to next while a wave
-# is left, so each wave starts from the branch the one before it left. Then
-# review.toml reviews the branch against main, and its must_fix findings go
-# to implement.toml, whose rounds run the auto-fixes,
-# every check and the tests on the fix, then to review again, at most twice;
-# findings left after that ask a person. The fixes are committed and
-# merge-main.toml merges origin/main into the branch. With land (the
-# default), land merges the branch into main with a merge commit, pushes main
-# and deletes the branch on origin, a push main moved under going back to
-# merge-main at most twice, and cleanup removes the worktree and branch,
-# leaving the local main and the main checkout alone; without it, both are
-# left for the looprail that runs this one, as single-ticket-wave does. With
-# push_remote, the branch is pushed after each wave, after the fixes and after
-# the merge with main. No pull request is opened.
-
 [inputs.static]
 task = {
   type = "string",
@@ -67,9 +40,6 @@ worktrees_root = {
   default = ".worktrees"
 }
 
-# Each wave's strays and conflicts, which parallel-implement hands back, kept
-# across the waves of this run. Which waves are merged stays in the
-# worktree's done.json, since it must outlive a fresh run on the branch.
 [state.strays]
 type = "list"
 description = "The files each task changed that its files did not cover, as {wave, task, files}."
@@ -80,9 +50,6 @@ type = "list"
 description = "Each merge conflict a wave hit, in order, as {wave, task, files}."
 items = { wave = { type = "int" }, task = { type = "string" }, files = { type = "list" } }
 
-# One coder per task of a wave, each holding its slot while its checks run.
-# Each harness the agents' llm rows name gets the same cap; these win over
-# parallel-implement's own.
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 
@@ -95,9 +62,6 @@ max_parallel = 8
 [limits.shell]
 max_parallel = 4
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -218,8 +182,6 @@ for_each = "{{ steps.w.outputs }}"
 when = "{{ steps.next.outputs.wave != 0 }}"
 run = ["looprail-dev wave overlaps {{ steps.next.outputs.wave }} {{ each.overlaps }}"]
 
-# The cap is above the most waves a plan has, so a past-the-cap ask can only
-# mean a loop that is not making progress.
 [[step.more]]
 kind = "shell-gate"
 description = "Records the wave as merged, and sends the run back to next while a later wave is left."
@@ -254,9 +216,6 @@ items = {
   }
 }
 
-# implement's task init takes .tmp/review/findings.md over as the coder's
-# feedback, and its rounds run the auto-fixes, every check and the tests on
-# the fix until they pass.
 [[step.fix]]
 kind = "looprail"
 description = "The implement loop fixes the must_fix findings the last review left, until every check and the tests pass."
