@@ -1,6 +1,7 @@
 /* The run on the Line view of the live page: each stop's state in its
    shape and its chip, the stop the run is at, the track as travelled, the
-   lanes of a split in their stops' states, and the crumbs' states. A stop's
+   lanes of a split and their spurs in their stops' states, and the
+   crumbs' states. A stop's
    st-* sets --st, as live.css says. */
 .line .rl-item[class*="st-"] > .rl-row > .mini { border-radius: 9px; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--st) }
 .line .rl-item.st-pending > .rl-row > .mini { opacity: .6 }
@@ -17,6 +18,9 @@
 .line .rl-time { font-weight: 500; font-variant-numeric: tabular-nums }
 .line .rl-time::before { content: "·"; margin-right: .4rem }
 .line .rl-live { margin: 3px 0 0; font-size: .8rem; line-height: 1.3; font-weight: 600; color: var(--muted) }
+.line .rl-lane .rl-live { margin: 0 }
+/* A stop in a lane shows its state in place of its kind. */
+.line .rl-lane .rl-st ~ .pill { display: none }
 .line .rl-item.is-back > .rl-row .rl-live { color: var(--fail) }
 .line .rl-act.rl-answer { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent) }
 

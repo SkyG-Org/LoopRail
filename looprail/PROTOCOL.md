@@ -33,7 +33,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `state` | A run's [state] started or changed. |
 | `question` | A human step, or a failover, asks a person. |
 | `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
-| `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
+| `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step, or, once the run ended with turns still queued, it asked whether to finish them and heard the answer. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
 | `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
 | `limits` | How many units hold a slot of each limit key, and how many wait for one. |
@@ -519,7 +519,7 @@ A run's [state] started or changed. Only a looprail that declares [state] sends 
 
 ### `question`
 
-A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix.
+A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does.
 
 ```json
 {
@@ -546,6 +546,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 
 | Field | Type | What |
 | --- | --- | --- |
+| `about` | string | What a question about no step is about: operator_queue when the run ended while its operator had turns queued, and it asks whether to finish them (finish) or close the run (close). Absent for a step's question. |
 | `ask` | string | The question, as the step asked it. |
 | `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step's declared choices, and fix once the run's operator proposed a fix step for the failure. Absent when the question offers none. |
 | `event` | string | Always question. |
@@ -579,7 +580,7 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `failure.summary` | string | At most four sentences, written in the live session of an agent that saw the work, on what failed and the likely cause; a fixed sentence for a usage limit; or could not generate summary when that session did not answer in 10 seconds. Absent when no live agent session saw the work. |
 | `id` | string | The question's id, q1, q2, ... in the order the run asks. |
 | `item` | integer | The for_each item, when the step runs per item. |
-| `step` | string | The step that asks, named as in a step event. |
+| `step` | string | The step that asks, named as in a step event. Empty when about is set. |
 
 ### `closed`
 
@@ -601,7 +602,7 @@ A question no longer waits: an answer that carries an id answered it, or the run
 
 ### `operator`
 
-The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
+The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step, or, once the run ended with turns still queued, it asked whether to finish them and heard the answer. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.
 
 ```json
 {
@@ -623,10 +624,10 @@ The run's operator did something: it started, replaced one of its sessions, wrot
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
 | `event` | string | Always operator. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, or fix for a fix step a person ran. |
+| `kind` | string | What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, fix for a fix step a person ran, queued for the question it asks once the run ended with turns queued, with the question in text, or queue_answer for its answer, with text finish or close and who gave it, as finish: a person answered or close: no answer in 30s. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
-| `text` | string | The note for note, the title for title, why it failed for failed, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
+| `text` | string | The note for note, the title for title, why it failed for failed, the question for queued, the answer and who gave it for queue_answer, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
 | `tokens` | object | What the operator's turn spent. Absent for an event that is not a turn's. |
 | `tokens.context` | integer | The context size of the turn. |
 | `tokens.in` | integer | Input tokens of the turn, cached tokens included. |

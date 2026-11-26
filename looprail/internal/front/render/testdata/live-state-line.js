@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const faded = r => $$('.rl-ms[data-node]', r).filter(b => !b.classList.contains('lsl-hit')).map(b => local(b.dataset.node)).join();
  const ours = () => $$('.lsl-chips, .lsl-pip, .lsl-open, .lst-chip, .lsl-hit').concat($$('.lsl-bar').filter(b => !b.hidden));
  const bar = () => $('.railhost .lsl-bar');
- const tick = () => new Promise(r => setTimeout(r, 40));
+ const frame = () => new Promise(r => requestAnimationFrame(r));
  const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
  const cleared = what => {
   check(!S.tracing() && !line().classList.contains('lsl-tracing') && !$('.railhost .lsl-hit') && (!bar() || bar().hidden), what + ' did not end the trace');
@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async function () {
    ]
   });
   await until(() => $('.railhost .rl-r.is-rail .rl-ms'), 'the rows of region');
-  await tick();
+  await frame();
   check(ours().length === 0, 'a run with no state shows ' + ours().map(e => e.className).join());
   pass();
   return;

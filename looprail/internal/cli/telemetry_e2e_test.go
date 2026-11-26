@@ -288,7 +288,10 @@ var (
 
 // normalise makes the output of two runs of the same commands comparable:
 // their folders, times, run IDs and durations differ, and steps that run at
-// once may report in either order, so the lines are sorted.
+// once may report in either order, so the lines are sorted. The limits
+// event goes out at most once per a span of time, with the usage of then,
+// so how many times the same usage is sent hangs on how fast the run went:
+// each limits event counts once.
 func normalise(s string, dirs ...string) string {
 	for i, dir := range dirs {
 		s = strings.ReplaceAll(s, dir, fmt.Sprintf("<dir-%d>", i))
@@ -298,6 +301,9 @@ func normalise(s string, dirs ...string) string {
 	s = millis.ReplaceAllString(s, `"$1":0`)
 	lines := strings.Split(s, "\n")
 	slices.Sort(lines)
+	lines = slices.CompactFunc(lines, func(a, b string) bool {
+		return a == b && strings.HasPrefix(a, `{"event":"limits",`)
+	})
 	return strings.Join(lines, "\n")
 }
 

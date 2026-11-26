@@ -60,11 +60,13 @@ const search = params => {
  if (ways[0] === 'before') got = older.slice(0, limit);
  else if (ways[0] === 'after') got = newer.slice(0, limit);
  else if (ways[0] === 'around') {
-  const from = hits.filter(h => h.i >= at);
-  let n = Math.min(from.length, Math.ceil(limit / 2));
-  const o = Math.min(older.length, limit - n);
-  n = Math.min(from.length, limit - o);
-  got = older.slice(0, o).concat(from.slice(0, n));
+  // The record and the older matches take the larger half, the newer
+  // matches the rest, and each side takes what the other leaves.
+  const upto = hits.filter(h => h.i <= at).reverse();
+  let o = Math.min(upto.length, Math.ceil(limit / 2));
+  const n = Math.min(newer.length, limit - o);
+  o = Math.min(upto.length, limit - n);
+  got = upto.slice(0, o).concat(newer.slice(0, n));
  } else got = hits.slice(-limit);
  got.sort((a, b) => b.i - a.i);
  const oldest = got.length ? got[got.length - 1].i : -1, newest = got.length ? got[0].i : -1;

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,7 +37,9 @@ verdict = { type = "string", description = "What it found." }
 `
 
 // writeWebLooprail writes a looprail with an int input, a shell step that
-// logs a line, a looprail step, and a human step, with the child beside it.
+// logs a line, a looprail step, and two human steps, the second needing the
+// first, with the child beside it. The second keeps the run waiting after
+// the first is answered.
 func writeWebLooprail(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -67,6 +70,12 @@ kind = "human"
 description = "Asks."
 needs = ["checks"]
 ask = "Ship {{ inputs.count }}?"
+
+[[step.again]]
+kind = "human"
+description = "Asks again."
+needs = ["approve"]
+ask = "Really?"
 `, relative(t, child)))
 	return wf
 }
@@ -92,6 +101,13 @@ func startWeb(t *testing.T, ctx context.Context, args ...string) *webRun {
 // startWebWith is startWeb with front wrapping the page's front end.
 func startWebWith(t *testing.T, ctx context.Context, front frontWrap, args ...string) *webRun {
 	t.Helper()
+	return startWebHooks(t, ctx, webHooks{front: front}, args...)
+}
+
+// startWebHooks is startWeb with the hooks h; it sets open and serving
+// itself.
+func startWebHooks(t *testing.T, ctx context.Context, h webHooks, args ...string) *webRun {
+	t.Helper()
 	urls := make(chan string, 1)
 	r := &webRun{t: t, done: make(chan webResult, 1)}
 	opts, err := parseRunArgs(append([]string{"--web"}, args...), io.Discard)
@@ -100,11 +116,9 @@ func startWebWith(t *testing.T, ctx context.Context, front frontWrap, args ...st
 	}
 	go func() {
 		var stderr lockedBuffer
-		code := runWeb(ctx, opts, strings.NewReader(""), &stderr, webHooks{
-			open:    func(string) error { return errors.New("no browser here") },
-			serving: func(u string) { urls <- u },
-			front:   front,
-		})
+		h.open = func(string) error { return errors.New("no browser here") }
+		h.serving = func(u string) { urls <- u }
+		code := runWeb(ctx, opts, strings.NewReader(""), &stderr, h)
 		r.done <- webResult{code, stderr.String()}
 	}()
 	select {
@@ -150,9 +164,14 @@ func reply(t *testing.T, page, kind string, body map[string]any) (int, map[strin
 	return do(t, req)
 }
 
+// pageClient is the client do sends with. It keeps no connection alive, so
+// a post never reuses one the page closed as the run ended: Go does not
+// send a POST again on a connection that was reset.
+var pageClient = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+
 func do(t *testing.T, req *http.Request) (int, map[string]any) {
 	t.Helper()
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := pageClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +297,6 @@ func runIsDone(m map[string]any) bool {
 }
 
 func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
-	t.Skip("flaky: the answer POST is reset by the server; tracked in #637")
 	wf := writeWebLooprail(t)
 	r := startWeb(t, context.Background(), "--dir", filepath.Join(t.TempDir(), "run"), wf)
 	if !strings.HasPrefix(r.url, "http://127.0.0.1:") {
@@ -290,7 +308,7 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	for _, want := range []string{`data-path="write"`, `data-path="checks/probe"`, `id="requests"`, "new EventSource('events')", "Served by looprail run --web"} {
+	for _, want := range []string{`id="requests"`, "new EventSource('events')", "Served by looprail run --web"} {
 		if !bytes.Contains(page, []byte(want)) {
 			t.Errorf("the page has no %s", want)
 		}
@@ -299,6 +317,18 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	snap := ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
 	if run := snap["run"].(map[string]any); run["loop"] != "web" {
 		t.Errorf("snapshot run %v", run)
+	}
+	// The page draws its steps from the run's design, which the snapshot
+	// or a design message holds, the looprail step's own steps among them.
+	design := ev.find(t, "the design", func(m map[string]any) bool { return m["design"] != nil })["design"].(map[string]any)
+	var names []string
+	for _, st := range design["steps"].([]any) {
+		names = append(names, st.(map[string]any)["step"].(string))
+	}
+	for _, want := range []string{"write", "checks/probe"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("the design has no step %s: %v", want, names)
+		}
 	}
 	form := ev.findRequest(t, "inputs")
 	fields := form["fields"].([]any)
@@ -311,6 +341,12 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	code, body := r.post(map[string]any{"id": form["id"], "values": map[string]string{"count": "0"}})
 	if code != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(body["errors"]), "count") {
 		t.Errorf("a count of 0: %d %v", code, body)
+	}
+	// The page refuses a count of 0 itself; one left out reaches the run,
+	// which refuses it, and the form comes again with its error.
+	code, body = r.post(map[string]any{"id": form["id"], "values": map[string]string{"count": ""}})
+	if code != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(body["errors"]), "count") {
+		t.Errorf("no count: %d %v", code, body)
 	}
 	ev.find(t, "the form again, with the error", func(m map[string]any) bool {
 		rq, _ := m["request"].(map[string]any)
@@ -339,6 +375,17 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	}
 	if code, _ := r.post(map[string]any{"id": q["id"], "text": "again"}); code != http.StatusConflict {
 		t.Errorf("a second answer: %d, want 409", code)
+	}
+	again := ev.find(t, "the second question", func(m map[string]any) bool {
+		rq := requestOf(m, "question")
+		return rq != nil && rq["step"] == "again"
+	})
+	q2 := requestOf(again, "question")
+	if q2["ask"] != "Really?" || q2["path"] != "again" {
+		t.Errorf("second question %v", q2)
+	}
+	if code, body := r.post(map[string]any{"id": q2["id"], "text": "yes"}); code != http.StatusOK {
+		t.Fatalf("answer to the second question: %d %v", code, body)
 	}
 	res := r.exit()
 	if res.code != 0 {
@@ -585,7 +632,18 @@ func TestWebServesOnTheAddrGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-	ln.Close()
+	// The run is handed the listener held open, so no other process can
+	// take the port between this listen and the run's.
+	var asked string
+	handed := false
+	listen := func(network, addr string) (net.Listener, error) {
+		if handed {
+			return nil, fmt.Errorf("run --web listened twice, on %s", addr)
+		}
+		handed = true
+		asked = network + " " + addr
+		return ln, nil
+	}
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"
@@ -596,7 +654,10 @@ kind = "shell"
 description = "Passes."
 run = ["true"]
 `)
-	r := startWeb(t, context.Background(), "--addr", port, "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	r := startWebHooks(t, context.Background(), webHooks{listen: listen}, "--addr", port, "--dir", filepath.Join(t.TempDir(), "run"), wf)
+	if want := "tcp 127.0.0.1:" + port; asked != want {
+		t.Errorf("run --web asked to listen on %q, want %q", asked, want)
+	}
 	if want := "http://127.0.0.1:" + port + "/"; !strings.HasPrefix(r.url, want) {
 		t.Errorf("served at %s, want %s...", r.url, want)
 	}

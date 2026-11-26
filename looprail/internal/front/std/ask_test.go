@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -145,7 +147,7 @@ func TestAnIDWinsOverAStepOfThatName(t *testing.T) {
 }
 
 func failureQuestion() engine.Question {
-	return engine.Question{Step: "test", Ask: "Step test failed. Continue, or stop?", Choices: slices.Clone(engine.FailureChoices),
+	return engine.Question{Step: "test", Ask: engine.FailedAsk("test", errors.New("exit 1")), Choices: slices.Clone(engine.FailureChoices),
 		Failure: &engine.Failure{Error: "exit 1"}}
 }
 
@@ -195,7 +197,11 @@ func TestAQuestionWithNoOperatorIsUnchanged(t *testing.T) {
 	var buf bytes.Buffer
 	s := New(strings.NewReader(""), &buf)
 	s.Ask(context.Background(), failureQuestion())
-	want := `{"event":"question","id":"q1","step":"test","ask":"Step test failed. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
+	ask, err := json.Marshal(engine.FailedAsk("test", errors.New("exit 1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"event":"question","id":"q1","step":"test","ask":` + string(ask) + `,"choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
 	if buf.String() != want {
 		t.Errorf("got  %s\nwant %s", buf.String(), want)
 	}
@@ -228,4 +234,38 @@ func TestAFailureIsWrittenAsTheEngineWritesIt(t *testing.T) {
 	if failure(nil) != nil {
 		t.Error("no failure is sent as one")
 	}
+}
+
+// The operator's question of the turns it has queued at the run's end is
+// about no step: its event carries about and an empty step, and its answer
+// names one of its choices by its id.
+func TestTheOperatorsQuestionIsAboutNoStep(t *testing.T) {
+	if engine.AboutOperatorQueue != events.AboutOperatorQueue {
+		t.Fatalf("engine says %q, events %q", engine.AboutOperatorQueue, events.AboutOperatorQueue)
+	}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	s := New(inR, outW)
+	lines := bufio.NewScanner(outR)
+	got := make(chan engine.Answer, 1)
+	go func() {
+		a, _ := s.Ask(context.Background(), engine.Question{About: engine.AboutOperatorQueue, Ask: "3 turns queued",
+			Choices: []string{engine.OperatorFinish, engine.OperatorClose}})
+		got <- a
+	}()
+	if !lines.Scan() {
+		t.Fatal("stdout closed")
+	}
+	var ev map[string]any
+	if err := json.Unmarshal(lines.Bytes(), &ev); err != nil {
+		t.Fatal(err)
+	}
+	if step, ok := ev["step"]; ev["event"] != "question" || ev["about"] != "operator_queue" || !ok || step != "" {
+		t.Fatalf("event %v", ev)
+	}
+	go io.WriteString(inW, `{"answer":"`+ev["id"].(string)+`","action":"finish"}`+"\n")
+	if a := <-got; a.Action != engine.OperatorFinish {
+		t.Errorf("answer %+v", a)
+	}
+	inW.Close()
 }

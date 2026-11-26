@@ -31,7 +31,7 @@ type reading struct {
 }
 
 // OnlyProducer reads one producer folder of each run folder, such as
-// RunProducer or code~0.
+// RunProducer or code~1.
 func OnlyProducer(name string) ReadOption {
 	return func(r *reading) { r.producer = name }
 }

@@ -1,9 +1,13 @@
 // The Line view draws a looprail top to bottom as a rail. A clean split
-// runs as lanes side by side: two or more steps that each need only the
-// same step, or that start a level needing nothing in it, each going on
-// with the steps that need only the one above, and joined again by the
-// very next step, if there is one; none of its stops has an on_fail path.
-// Anything else stays a list. on_fail paths run in a gutter on the left,
+// runs as lanes stacked top to bottom beside the rail, each a card the
+// full width of the list, on a spur off the rail: two or more steps that
+// each need only the same step, or that start a level needing nothing in
+// it, each going on with the steps that need only the one above, and
+// joined again by the very next step, if there is one; none of its stops
+// has an on_fail path. A caption above the lanes says how many run at
+// once, and one under them that the next step joins them. A stop in a
+// lane is one line that wraps when it is narrow. Anything else stays a
+// list. on_fail paths run in a gutter on the left,
 // one lane each, the shortest innermost. A looprail step opens in place or
 // is gone into, and an agent's brief opens in a sheet. The steps come from design.js: on a
 // page looprail render wrote, from its step data and cards, so the line
@@ -96,17 +100,18 @@ window.LooprailKit.ready(function () {
     return ahead ? 'If it is rejected: on to ' + to + ', then back here' + cap : 'If it fails: back to ' + to + cap;
   }
 
-  // item draws one stop. o: { compact, lane, ll (left of the rows), d
-  // (depth opened in place), also, ahead }.
+  // item draws one stop. o: { compact, lane, each (its split's caption
+  // says every lane repeats per item), ll (left of the rows), d (depth
+  // opened in place), also, ahead }.
   function item(s, o) {
     var n = s.kind === 'looprail' ? inner(s).length : 0;
     var h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + (s.forEach ? ' data-foreach' : '') + '>';
     // On the live page a stop opens nothing under it: its In and out
     // button (live-io.js) opens its details in a modal.
-    h += '<div class="rl-row k-' + E(s.kind) + '"' + (window.looprailLive ? '' : ' role="button" tabindex="0" aria-expanded="false"') + '>' + Kit.mini(s.kind, 36);
+    h += '<div class="rl-row k-' + E(s.kind) + '"' + (window.looprailLive ? '' : ' role="button" tabindex="0" aria-expanded="false"') + '>' + Kit.mini(s.kind, o.lane ? 30 : 36);
     h += '<div class="rl-tx"><div class="rl-l1"><span class="rl-name">' + E(s.name) + '</span>' + pill(s.kind) + '</div>';
     if (!o.compact && s.desc) h += '<p class="rl-ds">' + E(first(s.desc)) + '</p>';
-    var tags = (s.when ? '<span class="rl-tag">may be skipped</span>' : '') + (s.forEach ? '<span class="rl-tag">repeats per item</span>' : '');
+    var tags = (s.when ? '<span class="rl-tag">may be skipped</span>' : '') + (s.forEach && !o.each ? '<span class="rl-tag">repeats per item</span>' : '');
     if (tags) h += '<div class="rl-tags">' + tags + '</div>';
     if (o.also && o.also.length) h += '<p class="rl-also">also waits for ' + E(o.also.join(', ')) + '</p>';
     if (n && !o.lane) h += '<p class="rl-inner">runs ' + E(s.runs || s.name) + ', ' + count(n, 'step') + ' inside</p>';
@@ -134,9 +139,13 @@ window.LooprailKit.ready(function () {
     var gp = nf && fits(nf) ? 14 + nf * LANE_W : 0, ll = ll0 + gp;
     var html = m.map(function (x, k) {
       if (x.step) return item(x.step, { compact: d >= 2, ll: ll, d: d, also: x.also, ahead: x.step.onFail && order.indexOf(x.step.onFail.to) > order.indexOf(x.step.id) });
-      return '<div class="rl-split' + (k === 0 ? ' is-first' : '') + (k === m.length - 1 ? ' is-last' : '') + '">' + x.lanes.map(function (l) {
-        return '<div class="rl-lane">' + l.map(function (s) { return item(s, { compact: true, lane: true, ll: ll, d: d }); }).join('') + '</div>';
-      }).join('') + '</div>';
+      // A split that ends its level has no step after it to join it.
+      var last = k === m.length - 1, n = x.lanes.length;
+      var each = x.lanes.every(function (l) { return l.every(function (s) { return s.forEach; }); });
+      return '<div class="rl-split' + (k === 0 ? ' is-first' : '') + (last ? ' is-last' : '') + '">' +
+        '<p class="rl-cap">' + n + ' at once' + (each ? ' · each repeats per item' : '') + '</p>' + x.lanes.map(function (l) {
+          return '<div class="rl-lane">' + l.map(function (s) { return item(s, { compact: true, lane: true, each: each, ll: ll, d: d }); }).join('') + '</div>';
+        }).join('') + (last ? '' : '<p class="rl-cap rl-joins">all ' + n + ' join</p>') + '</div>';
     }).join('');
     return { html: html, gp: gp, n: gp ? nf : 0, ll: ll };
   }
@@ -267,8 +276,9 @@ window.LooprailKit.ready(function () {
 
   // The live page marks each stop with its state, st-*, and a gate that
   // sent the run back with is-back: the track is drawn as travelled to the
-  // last stop that finished, each lane of a split in its own stop's state,
-  // and the return path of a gate that sent the run back hot.
+  // last stop that finished, each lane of a split and its spur in the
+  // state of the stop it is at, and the return path of a gate that sent
+  // the run back hot.
   function stateOf(it) { var m = /(?:^|\s)st-([a-z]+)/.exec(it.className); return m ? m[1] : ''; }
   function done(it) { return ['passed', 'failed', 'skipped'].indexOf(stateOf(it)) >= 0; }
   function laneState(lane) {
@@ -306,44 +316,45 @@ window.LooprailKit.ready(function () {
     });
   }
 
-  // laneStops is the stops of one lane, top to bottom.
+  // laneStops is the stops of one lane, top to bottom, and lanes the
+  // lanes of a split, top to bottom.
   function laneStops(lane) { return Array.prototype.filter.call(lane.children, function (c) { return c.classList.contains('rl-item'); }); }
+  function lanes(sp) { return Array.prototype.filter.call(sp.children, function (c) { return c.classList.contains('rl-lane'); }); }
+  // spurY is the height of a lane's spur: the centre of its first shape.
+  function spurY(lane, br) { return stop(laneStops(lane)[0], br).cy; }
 
-  // drawList draws one level's track, its split lanes and its return
-  // paths, then the levels opened in place inside it. A split that starts
-  // the level has its lanes start at their first stops, and one that ends
-  // it has them end at their last stops, as no step forks or joins them.
+  // drawList draws one level's track, the spurs of its split lanes and its
+  // return paths, then the levels opened in place inside it. The rail runs
+  // straight down past a split, and each lane hangs off it on a spur. A
+  // split that starts the level has no rail above its first spur, and one
+  // that ends it none below its last. The track between the stops of a
+  // lane is drawn inside its card, by line.css.
   function drawList(lst, br, out, depth) {
     var ks = Array.prototype.filter.call(lst.children, function (c) { return c.classList.contains('rl-item') || isSplit(c); });
     if (!ks.length) return;
-    var x0 = box(lst, br).x + (+lst.dataset.gp || 0) + 18, e = 30, n = ks.length;
-    // bottom is where the main line leaves k: below a split, or at the last
-    // stop of its first lane when the split ends the level.
+    var x0 = box(lst, br).x + (+lst.dataset.gp || 0) + 18, n = ks.length;
+    // bottom is where the main line leaves k: below a split, or at its
+    // last spur when the split ends the level.
     var bottom = function (k, ki) {
       if (!isSplit(k)) return stop(k, br).cy;
       if (ki < n - 1) return box(k, br).y + box(k, br).h;
-      var s = laneStops(k.children[0]);
-      return stop(s[s.length - 1], br).cy;
+      var ls = lanes(k);
+      return spurY(ls[ls.length - 1], br);
     };
-    var top = stop(isSplit(ks[0]) ? laneStops(ks[0].children[0])[0] : ks[0], br);
-    out.push('<path class="e" d="M' + x0 + ' ' + top.cy + 'V' + bottom(ks[n - 1], n - 1) + '"/>');
+    var top = isSplit(ks[0]) ? spurY(lanes(ks[0])[0], br) : stop(ks[0], br).cy;
+    out.push('<path class="e" d="M' + x0 + ' ' + top + 'V' + bottom(ks[n - 1], n - 1) + '"/>');
     var far = -1;
     ks.forEach(function (k, i) { if (isSplit(k) ? $$('.rl-item', k).every(done) : done(k)) far = i; });
-    if (far >= 0) out.push('<path class="e rl-gone" d="M' + x0 + ' ' + top.cy + 'V' + bottom(ks[far], far) + '"/>');
-    ks.forEach(function (k, ki) {
+    if (far >= 0) out.push('<path class="e rl-gone" d="M' + x0 + ' ' + top + 'V' + bottom(ks[far], far) + '"/>');
+    ks.forEach(function (k) {
       if (!isSplit(k)) return;
-      var sp = box(k, br), y0 = sp.y, y1 = sp.y + sp.h, first = ki === 0, last = ki === n - 1;
-      Array.prototype.forEach.call(k.children, function (lane, i) {
-        var st = laneState(lane), cls = st ? 'e rl-lane st-' + st : 'e', s = laneStops(lane);
-        var a = stop(s[0], br), z = stop(s[s.length - 1], br);
-        if (!i) {
-          if (st) out.push('<path class="' + cls + '" d="M' + x0 + ' ' + (first ? a.cy : y0) + 'V' + (last ? z.cy : y1) + '"/>');
-          return;
-        }
-        var lx = a.cx;
-        var d = first ? 'M' + lx + ' ' + a.cy : 'M' + x0 + ' ' + y0 + 'C' + x0 + ' ' + (y0 + e * .8) + ' ' + lx + ' ' + (y0 + e * .2) + ' ' + lx + ' ' + (y0 + e);
-        d += last ? 'V' + z.cy : 'V' + (y1 - e) + 'C' + lx + ' ' + (y1 - e * .2) + ' ' + x0 + ' ' + (y1 - e * .8) + ' ' + x0 + ' ' + y1;
-        out.push('<path class="' + cls + '" d="' + d + '"/>');
+      lanes(k).forEach(function (lane) {
+        // The lane's card takes the state of the stop it is at, for the
+        // colour of its left edge.
+        var st = laneState(lane), cls = st ? 'e rl-lane st-' + st : 'e';
+        var lc = 'rl-lane' + (st ? ' st-' + st : '');
+        if (lane.className !== lc) lane.className = lc;
+        out.push('<path class="' + cls + '" d="M' + x0 + ' ' + spurY(lane, br) + 'H' + box(lane, br).x + '"/>');
       });
     });
     if (+lst.dataset.n) returns(ks.filter(function (k) { return !isSplit(k); }), br, out);

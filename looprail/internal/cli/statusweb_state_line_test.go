@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
+)
 
 // TestStatusWebPageShowsTheStateOnTheLine loads the page status --web
 // serves for the recorded state run in a headless browser, and checks
@@ -10,7 +14,7 @@ import "testing"
 // rows, and the trace of errors of single-ticket, which Clear, the same
 // chip and Esc end.
 func TestStatusWebPageShowsTheStateOnTheLine(t *testing.T) {
-	browser := chromium(t)
+	browser := browsertest.Chromium(t)
 	r := serveStateRun(t)
 	drawStatus(t, browser, r.url, "../front/render/testdata/live-state-line.js")
 	r.release()

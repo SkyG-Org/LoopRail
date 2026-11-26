@@ -57,8 +57,13 @@
   }
 
   // A failure is a question that carries its failure or its choices; the
-  // wording of ask never decides it.
-  function isFailure(r) { return r.kind === 'question' && (!!r.failure || Array.isArray(r.choices)); }
+  // wording of ask never decides it. A question about no step, such as the
+  // operator's once the run ended with turns queued, is none.
+  function isFailure(r) { return r.kind === 'question' && !r.about && (!!r.failure || Array.isArray(r.choices)); }
+  function isOperatorQueue(r) { return r.kind === 'question' && r.about === 'operator_queue'; }
+
+  // askedBy names who asks a question: the operator, or the step.
+  function askedBy(r, said) { return isOperatorQueue(r) ? el('p', 'lrq-from', 'The run ended, and its operator ' + said) : stepLink(r, said); }
   function answerable(r) { return !r.elsewhere; }
 
   function textBox(label, holder) {
@@ -138,11 +143,14 @@
     e.replaceChildren();
     e.className = 'lrq lrq-' + r.kind + (answerable(r) ? '' : ' is-elsewhere');
     if (!answerable(r)) {
-      e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
+      e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
       return;
     }
-    if (r.kind === 'question') {
+    if (isOperatorQueue(r)) {
+      e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
+      (r.choices || []).forEach(function (c, i) { acts.append(button(c === 'finish' ? 'Finish the turns' : c === 'close' ? 'Close the run' : c, i === 0 ? 'primary' : '', 'action', c)); });
+    } else if (r.kind === 'question') {
       e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       textBox('Your answer', e);
       acts.append(button('Send the answer', 'primary', 'submit'));
@@ -273,13 +281,14 @@
   }
 
   function build(r) {
-    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question') ? 'form' : 'article';
+    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question') && !isOperatorQueue(r) ? 'form' : 'article';
     var c = { r: r, el: el(tag), busy: false, fields: null };
     c.el.dataset.lrqId = r.id;
     c.el.dataset.kind = r.kind;
+    if (r.about) c.el.dataset.about = r.about;
     if (r.path) c.el.dataset.path = r.path;
     if (tag === 'form') c.el.noValidate = true;
-    c.el.setAttribute('aria-label', r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : 'The checkpoint');
+    c.el.setAttribute('aria-label', isOperatorQueue(r) ? 'The operator asks' : r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : 'The checkpoint');
     fill(c);
     if (r.kind === 'inputs' && r.errors) showErrors(c, r.errors, false);
     return c;
@@ -335,6 +344,7 @@
     if (!c || b.disabled) return;
     e.preventDefault();
     if (b.dataset.lrq === 'continue') post(c, { continue: b.dataset.value === 'true' }, b);
+    else if (b.dataset.lrq === 'action') post(c, { action: b.dataset.value }, b);
   });
 
   document.addEventListener('submit', function (e) {
