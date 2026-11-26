@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -85,7 +87,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	s.SetIdleLimit(t.Step.IdleWait())
 	res := turns(ctx, t, s.conversation, prompt)
 	for switches := 1; res.Limited && s.agent != nil && ctx.Err() == nil; switches++ {
-		u.exhausted.Exhaust(s.agent.Name, s.row, s.agent.Row(s.row))
+		u.exhausted.Exhaust(engine.AgentScope(s.agent.Name, t.Within), s.row, s.agent.Row(s.row))
 		if s.agent.Pinned() {
 			break
 		}
@@ -96,10 +98,11 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 			res.Err = fmt.Errorf("%w; and no other llm row ran: %v", res.Err, err)
 			break
 		}
-		keepReply(t, switches)
+		switched := prompt + limitPrompt(res.Err)
+		keepTurn(u, switches, switched)
 		before := res.Usage
 		s.SetIdleLimit(t.Step.IdleWait())
-		res = turns(ctx, t, s.conversation, Prompt(t.Step, brief, res.Err)+RetryPrompt(t.Retry))
+		res = turns(ctx, t, s.conversation, switched)
 		res.Usage = addUsage(before, res.Usage)
 	}
 	if s != nil && summarisable(ctx, t, res) {
@@ -123,8 +126,7 @@ func (a Agent) switchRow(ctx context.Context, u unit, s *live, own bool) (*live,
 	if err != nil {
 		return nil, own, err
 	}
-	why := fmt.Sprintf("a new %s session: llm[%d] (%s) hit a usage limit, so it runs on llm[%d] (%s)",
-		named.Name, from, t.File.RowModelAt(named.Name, from, t.Step.Env), next.row, t.File.RowModelAt(named.Name, next.row, t.Step.Env))
+	why := switchWhy(t, named, from, next.row, "hit a usage limit")
 	u.log.Write([]byte("looprail: " + why + "\n"))
 	if own {
 		fmt.Fprintf(t.Output, "looprail: step %s: %s\n", t.Step.Name, why)
@@ -135,10 +137,41 @@ func (a Agent) switchRow(ctx context.Context, u unit, s *live, own bool) (*live,
 	return next, false, nil
 }
 
-// keepReply keeps the reply of a turn that hit a usage limit beside the
-// one the next row writes.
-func keepReply(t *engine.Task, n int) {
-	os.Rename(filepath.Join(t.Dir, "reply.md"), filepath.Join(t.Dir, fmt.Sprintf("reply-limited-%d.md", n)))
+// switchWhy says why the step's session of named moved from llm row from to
+// row to.
+func switchWhy(t *engine.Task, named *spec.NamedAgent, from, to int, what string) string {
+	return fmt.Sprintf("a new %s session: llm[%d] (%s) %s, so it runs on llm[%d] (%s)",
+		named.Name, from, t.File.RowModelAt(named.Name, from, t.Step.Env), what, to, t.File.RowModelAt(named.Name, to, t.Step.Env))
+}
+
+// limitPrompt tells the row a step switched to why it takes over.
+func limitPrompt(limit error) string {
+	return fmt.Sprintf("\nThis step ran on another model first, which stopped at a usage limit (%v), so you take it over. It may have left some of the work done: check, then carry on from the brief above.\n", limit)
+}
+
+// keepTurn keeps the prompt and reply of turn n, which hit a usage limit,
+// beside the ones the next row gets, then writes prompt, the next row's.
+// A failure to keep them is logged: the step goes on.
+func keepTurn(u unit, n int, prompt string) {
+	t := u.t
+	for _, name := range []string{"prompt", "reply"} {
+		err := os.Rename(filepath.Join(t.Dir, name+".md"), filepath.Join(t.Dir, fmt.Sprintf("%s-limited-%d.md", name, n)))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			warn(u, fmt.Errorf("keeping the limited turn's %s.md: %w", name, err))
+		}
+	}
+	if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
+		warn(u, fmt.Errorf("writing the next row's prompt.md: %w", err))
+	}
+}
+
+// warn reports a problem that does not fail the step to its log and output.
+func warn(u unit, err error) {
+	line := fmt.Sprintf("looprail: step %s: %v\n", u.t.Step.Name, err)
+	u.log.Write([]byte(line))
+	if u.t.Output != nil {
+		io.WriteString(u.t.Output, line)
+	}
 }
 
 func addUsage(a, b any) any {
@@ -264,7 +297,7 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	}
 	again := -1
 	if r := t.Retry; r != nil && r.Limited && failure == nil {
-		if i, ok := u.exhausted.Last(named.Name); ok {
+		if i, ok := u.exhausted.Last(engine.AgentScope(named.Name, t.Within)); ok {
 			again = i
 		}
 	}
@@ -277,16 +310,26 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 		lease.Drop()
 	}
 	sessSpec := sessionSpec(u)
-	if held, ok := lease.Session(sessSpec).(*live); ok {
+	held, ok := lease.Session(sessSpec).(*live)
+	if ok && (held.agent == nil || held.row == again || !u.exhausted.Has(held.agent.Row(held.row))) {
 		held.b.bind(&u)
 		liveModel(t, held)
 		return held, false, nil
+	}
+	if ok {
+		// Another step hit a usage limit on the row the held session runs on.
+		lease.Drop()
 	}
 	s, err := a.startNamed(ctx, u, named, again)
 	if err != nil {
 		return nil, false, err
 	}
 	lease.Keep(sessSpec, s)
+	if ok {
+		why := switchWhy(t, named, held.row, s.row, "hit a usage limit earlier in this run")
+		u.log.Write([]byte("looprail: " + why + "\n"))
+		lease.Renewed(why)
+	}
 	return s, false, nil
 }
 
