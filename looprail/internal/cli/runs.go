@@ -222,7 +222,7 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("runs resume", stderr)
 	dir := fs.String("dir", ".", "`path` the project, whose .looprail/runs holds the runs")
-	std := fs.Bool("std", false, "use --std events instead of the terminal UI")
+	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
 	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
 	var redo []string
 	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
