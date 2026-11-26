@@ -123,7 +123,7 @@ type Pool struct {
 
 // Exhaustion is the llm rows a usage limit exhausted for the rest of a run,
 // keyed by provider, model and command, and the row each named agent was
-// last limited on.
+// last limited on, keyed by AgentScope.
 type Exhaustion struct {
 	mu   sync.Mutex
 	rows map[string]bool
@@ -138,16 +138,26 @@ func rowKey(row spec.LLM) string {
 	return strings.Join(append([]string{row.Provider, row.Model}, row.Command...), "\x00")
 }
 
-// Exhaust marks row, llm row i of agent, exhausted. A nil Exhaustion
-// holds nothing.
-func (x *Exhaustion) Exhaust(agent string, i int, row spec.LLM) {
+// AgentScope names agent within the looprail steps above its run, so the
+// same-named agents of two looprails sharing a pool stay apart.
+func AgentScope(agent string, within []Place) string {
+	parts := []string{}
+	for _, p := range within {
+		parts = append(parts, placeName(p))
+	}
+	return strings.Join(append(parts, url.PathEscape(agent)), "/")
+}
+
+// Exhaust marks row, llm row i of the agent scope names, exhausted. A nil
+// Exhaustion holds nothing.
+func (x *Exhaustion) Exhaust(scope string, i int, row spec.LLM) {
 	if x == nil {
 		return
 	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	x.rows[rowKey(row)] = true
-	x.last[agent] = i
+	x.last[scope] = i
 }
 
 // Has reports whether a row with row's provider, model and command is
@@ -161,14 +171,15 @@ func (x *Exhaustion) Has(row spec.LLM) bool {
 	return x.rows[rowKey(row)]
 }
 
-// Last is the llm row agent was last limited on, false when it was never.
-func (x *Exhaustion) Last(agent string) (int, bool) {
+// Last is the llm row the agent scope names was last limited on, false
+// when it was never.
+func (x *Exhaustion) Last(scope string) (int, bool) {
 	if x == nil {
 		return 0, false
 	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	i, ok := x.last[agent]
+	i, ok := x.last[scope]
 	return i, ok
 }
 
