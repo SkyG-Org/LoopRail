@@ -50,7 +50,7 @@
   }
 
   function nameOf(r) { return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : ''); }
-  function isFailure(r) { return r.kind === 'question' && (!!r.failure || Array.isArray(r.choices)); }
+  function isFailure(r) { return r.kind === 'question' && !r.about && (!!r.failure || Array.isArray(r.choices)); }
   function failures() { return live.requests().filter(isFailure); }
   function byId(id) { return failures().filter(function (r) { return r.id === id; })[0] || null; }
   function responseOf(r) { var o = r.failure && r.failure.operator; return o && typeof o === 'object' ? o : null; }

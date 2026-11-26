@@ -30,11 +30,13 @@ type Request struct {
 	Path string
 	Item *int
 	// Ask, Choices and Failure are a question's latest revision, and
-	// Revision counts the times the run asked it again.
+	// Revision counts the times the run asked it again. About is set on a
+	// question about no step, as events.AboutOperatorQueue.
 	Ask      string
 	Choices  []string
 	Failure  *events.Failure
 	Revision int
+	About    string
 	// Fields are the inputs form's, and Errors what was wrong with the
 	// latest inputs it got, one per field.
 	Fields []events.Field
@@ -141,7 +143,7 @@ func (m *Run) question(ev *events.Question, c *Change) {
 		}
 	}
 	m.open(&Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Path: PathOf(ev.Step), Item: ev.Item, Ask: ev.Ask,
-		Choices: ev.Choices, Failure: ev.Failure, at: at}, c)
+		Choices: ev.Choices, Failure: ev.Failure, About: ev.About, at: at}, c)
 }
 
 // settleQuestions closes each question of ev's step, or item, that the

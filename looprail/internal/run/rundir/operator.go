@@ -123,7 +123,7 @@ func operatorEntry(ev engine.OperatorEvent) logs.Entry {
 func (r *Record) Operator(ev engine.OperatorEvent) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.st.Finished != nil {
+	if r.closed {
 		return false
 	}
 	r.st.applyOperator(ev)

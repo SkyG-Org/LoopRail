@@ -386,6 +386,9 @@ func responseOf(q *model.Request) *events.OperatorResponse {
 }
 
 func questionLabel(q *model.Request) string {
+	if q.Step == "" {
+		return "the operator"
+	}
 	if q.Item == nil {
 		return q.Step
 	}
