@@ -5,20 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"maps"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -518,7 +516,7 @@ func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 // episodes, the notes, the for_each items by name and the question to
 // answer on the page.
 func TestStatusWebPageDrawsTheRun(t *testing.T) {
-	browser := chromium(t)
+	browser := browsertest.Chromium(t)
 	p := startParity(t)
 	agreed(t, "while the run asks", p.run.url, p.status.url, keptLines(searchRecords(t, p.run.url)))
 	drawStatus(t, browser, p.status.url, "testdata/status.js")
@@ -534,7 +532,7 @@ func TestStatusWebPageDrawsTheRun(t *testing.T) {
 // and in the failure modal, whole and with the choices that answer it,
 // which the step's button opens too.
 func TestStatusWebPageDrawsAFailure(t *testing.T) {
-	browser := chromium(t)
+	browser := browsertest.Chromium(t)
 	dir := filepath.Join(t.TempDir(), "run")
 	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
 	asked := follow(t, run.url).findRequest(t, "question")
@@ -546,18 +544,6 @@ func TestStatusWebPageDrawsAFailure(t *testing.T) {
 	if res := run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
 	}
-}
-
-func chromium(t *testing.T) string {
-	t.Helper()
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
-	return browser
 }
 
 // drawStatus loads the page status --web serves at url in browser, fed its
@@ -596,36 +582,7 @@ func drawStatus(t *testing.T, browser, url, script string) {
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+scripts, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	browsePage(t, browser, filepath.Join(tmp, "profile"), "file://"+file)
-}
-
-// browsePage opens url in a headless browser, as the render package's page
-// tests do, and fails unless the page's checks passed. The deadline only
-// catches a browser that hangs: on a loaded machine the page's virtual time
-// budget can take well over its length in wall time to spend.
-func browsePage(t *testing.T, browser, profile, url string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	// --no-zygote lets Chromium start on the CI runner, nix develop's
-	// LD_LIBRARY_PATH points a system Chromium at the wrong glibc, and
-	// --disable-extensions keeps out extensions a machine's policy forces in.
-	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--disable-extensions",
-		"--user-data-dir=" + profile, "--window-size=1440,1000", "--virtual-time-budget=20000", "--dump-dom", url}
-	cmd := exec.CommandContext(ctx, browser, args...)
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") })
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("browser: %v\n%s", err, out)
-	}
-	tag := regexp.MustCompile(`<body[^>]*>`).FindString(string(out))
-	if strings.Contains(tag, `data-test="passed"`) {
-		return
-	}
-	if m := regexp.MustCompile(`data-failure="([^"]*)"`).FindStringSubmatch(tag); m != nil {
-		t.Fatalf("%s: %s", url, html.UnescapeString(m[1]))
-	}
-	t.Fatalf("%s: the browser did not finish the checks: %.2000s", url, out)
+	browsertest.Browse(t, 20*time.Second, browser, filepath.Join(tmp, "profile"), "1440,1000", "file://"+file)
 }
 
 // TestStatusWebPageDrawsARunWhoseFileIsGone deletes a run's looprail file once
@@ -633,7 +590,7 @@ func browsePage(t *testing.T, browser, profile, url string) {
 // status --web serves still draws the Line and the Setup, from the run's
 // design event.
 func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
-	browser := chromium(t)
+	browser := browsertest.Chromium(t)
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"

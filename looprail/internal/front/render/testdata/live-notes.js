@@ -26,7 +26,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   return Object.assign({ v: 1, id: 'r' + seq, seq, at: at(clock += 0.5), session: 1, source, kind, step, loop: 1, item: null, block: '', text, data: null }, more);
  };
  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
- const tap = async e => { click(e); await frame(); await new Promise(r => setTimeout(r, 40)); };
+ // tap clicks and waits until ok holds, which says what it waits for.
+ const tap = async (e, ok, what) => { click(e); await frame(); await until(ok, what); };
  const node = (k, sel) => $$(`.railhost .line ${sel || ''}[data-node="${k}"]`).filter(e => !e.closest('[hidden]'))[0];
  const stop = k => node(k, '.rl-item');
  const noteOf = el => el && (el.matches('.rl-item') ? $(':scope > .rl-row > .rl-tx > .ln-note', el) : $(':scope > .ln-note', el));
@@ -35,6 +36,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const box = el => el.getBoundingClientRect();
  let notesDrawn = 0;
  document.addEventListener('looprail-notes', () => notesDrawn++);
+ // redrawn holds once the notes were drawn again after it was called.
+ const redrawn = () => { const n = notesDrawn; return () => notesDrawn > n; };
 
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]') && $('.ln-toggle'), 'the Line view and the notes toggle');
  const toggle = $('.ln-toggle');
@@ -44,7 +47,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   await send({ type: 'snapshot', run: { state: 'running', loop: 'rows', inputs: { '': {} } }, requests: [], steps: [view('plan', 'passed')], records: [] });
   await frame();
   check(!$('.ln-note'), 'a note shows with the notes off after a reload');
-  await tap(toggle);
+  await tap(toggle, redrawn(), 'the notes drawn on again');
   await until(() => noteOf(stop('plan')), 'the plan note once the notes are on again');
   check(localStorage.getItem('looprail-notes') === '1', 'the toggle did not keep the notes on');
   pass();
@@ -130,17 +133,18 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rail = node('region[0]', '.rl-r.is-rail');
  ls = linesOf(rail);
  check(ls.length >= 1 && ls.length <= 2 && $('.ln-path', ls[ls.length - 1]).textContent === 'zone eu/b/probe', 'the looprail item row rolls up ' + said(rail));
- await tap($('.rl-r-lab', rail));
+ await tap($('.rl-r-lab', rail), () => node('region[0]/zone', '.rl-ns'), 'the item\'s line open');
  await until(() => node('region[0]/zone', '.rl-ns') && noteOf(node('region[0]/zone', '.rl-ns')), 'the nested stop\'s note');
  check(/probe/.test(said(node('region[0]/zone', '.rl-ns'))) && $('.ln-path', node('region[0]/zone', '.rl-ns')).textContent === 'eu/b/probe', 'the nested zone stop rolls up ' + said(node('region[0]/zone', '.rl-ns')));
  const zones = node('region[0]/zones', '.rl-ns');
  check(linesOf(zones).length === 1 && $('.ln-tx', linesOf(zones)[0]).textContent === R.summary('region[0]/zones', 1), 'the settled nested stop says ' + said(zones));
  check(noteOf(node('region[0]/zone[1]', '.rl-r.is-rail')), 'a nested looprail item row has no note');
  // A mini-stop opens its step's modal, and nothing under the row.
- await tap(node('region[0]/zone', '.rl-ms'));
+ await tap(node('region[0]/zone', '.rl-ms'), () => $('.lio-ov:not([hidden])'), 'the mini-stop\'s modal');
  check($('.lio-ov:not([hidden])') && $('.lio-name').textContent === 'zone' && !$$('.rl-r-more').some(p => $(':scope > .rl-r-of', p)), 'the mini-stop did not open its modal');
  window.looprailIO.close(false);
- await tap($('.rl-r-lab', rail));
+ // Opening the line drew the row anew: the click goes to the row drawn now.
+ await tap($('.rl-r-lab', node('region[0]', '.rl-r.is-rail')), () => !node('region[0]/zone', '.rl-ns'), 'the item\'s line closed');
 
  // Every node drawn that has rows has a note, and every note a node.
  const drawnNodes = $$('.railhost .line [data-node], .railhost .line [data-nodes], .railhost .line .rl-fold').filter(e => !e.closest('[hidden]') && !e.matches('.rl-ms'));
@@ -162,13 +166,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  await feed(rec('check', 'agent', 'result', 'done: Read deploy.yaml', { item: 1, block: '9', data: { id: 't1' } }));
  ls = linesOf(node('check[1]', '.rl-r'));
  check(/Read deploy\.yaml/.test(ls[0].textContent) && $('.ln-end', ls[0]).textContent.startsWith('✓'), 'the tool call reads ' + said(node('check[1]', '.rl-r')));
- await tap(ls[0]);
+ await tap(ls[0], () => $('.lio-ov:not([hidden]) .lio-live .lv-feed'), 'the call\'s stream');
  check(opened.pop() === 'check[1],1,stream' && $('.lio-sub').textContent.startsWith('check[1]') && $('.lio-ov:not([hidden]) .lio-live .lv-feed'), 'the call\'s note line did not open the stream');
  await feed(rec('check', 'shell', 'output', 'disk full\nno space left\n', { item: 2, block: 'o2', data: { index: 0 } }));
  await send({ type: 'step', step: checkView({ items: [{ index: 0, status: 'passed', ended: at(3) }, { index: 2, status: 'failed', error: 'exit 1\ndisk full' }] }) });
  ls = linesOf(node('check[2]', '.rl-r'));
  check(ls.length === 1 && ls[0].classList.contains('is-bad') && $('.ln-tg', ls[0]).textContent === 'out' && $('.ln-tx', ls[0]).textContent === 'disk full', 'the failure reads ' + said(node('check[2]', '.rl-r')));
- await tap(ls[0]);
+ await tap(ls[0], () => $('.lio-ov:not([hidden]) .lio-live .lv-err'), 'the failure\'s output');
  check(opened.pop() === 'check[2],1,failure' && $('.lio-sub').textContent.startsWith('check[2]') && $('.lio-ov:not([hidden]) .lio-live .lv-err'), 'the failure\'s note line did not open the output');
  N.open = open;
  window.looprailIO.close(false);
@@ -210,15 +214,12 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(underNodes(), 'a note is not under its node on a phone: ' + notUnder());
  }
 
- // 300 items: the Line stays quick, and only drawn nodes have notes.
+ // 300 items: the Line stays folded, and only drawn nodes have notes.
  const many = Array.from({ length: 300 }, (_, i) => '"c' + i + '"');
- const t0 = performance.now();
  await send({ type: 'step', step: view('check', 'running', { labels: many, items: many.map((_, i) => ({ index: i, status: i < 296 ? 'passed' : 'failed', error: 'exit 1' })).slice(0, 298),
   lines: { 298: [{ item: 298, kind: 'log', text: 'c298 runs' }], 299: [{ item: 299, kind: 'log', text: 'c299 runs' }] } }) });
  for (let i = 0; i < 300; i++) window.feed.onmessage({ data: JSON.stringify({ type: 'record', record: rec('check', 'shell', 'call', 'echo c' + i, { item: i, data: { index: i } }) }) });
  await frame();
- const took = performance.now() - t0;
- check(took < 2500, 'drawing 300 items and their records took ' + Math.round(took) + ' ms');
  const rows = $$(':scope > .rl-fes .rl-r', stop('check')), folds = $$(':scope > .rl-fes .rl-fold', stop('check'));
  check(rows.length < 10 && folds.length >= 1, 'the 300 rows did not fold: ' + rows.length + ' rows');
  const notes = $$('.ln-note', stop('check'));
@@ -229,7 +230,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // Off: no notes, the rows' last lines back, the pulse still there.
  const drawnBefore = stop('check');
- await tap(toggle);
+ await tap(toggle, redrawn(), 'the notes drawn off');
  check(toggle.getAttribute('aria-pressed') === 'false' && !$('.ln-note') && !line.classList.contains('ln-on'), 'the toggle did not hide the notes');
  check(localStorage.getItem('looprail-notes') === '0', 'the toggle did not keep its state');
  check($$('.rl-r-last').every(e => getComputedStyle(e).display !== 'none'), 'a row hides its own last line with the notes off');

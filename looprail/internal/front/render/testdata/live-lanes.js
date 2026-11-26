@@ -42,7 +42,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rowsOpen = path => !!$(':scope > .rl-fes .rl-fe-rows', stop(path));
  const mid = it => { const r = box($(':scope > .rl-row > .mini', it)), b = box($('.railhost .rl-body')); return r.top - b.top + r.height / 2; };
  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
- const tap = async e => { click(e); await frame(); await new Promise(r => setTimeout(r, 40)); };
+ // flip presses a lane's Rows and waits until its rows open or fold.
+ const flip = async path => { const was = rowsOpen(path); click(toggle(path)); await frame(); await until(() => rowsOpen(path) !== was, 'the rows of ' + path + (was ? ' folded' : ' open')); };
  let seq = 0;
  const rec = (step, text) => { seq++; return { v: 1, id: 'r' + seq, seq, at: at(seq), session: 1, source: 'shell', kind: 'call', step, loop: 1, item: null, block: '', text, data: { index: seq } }; };
 
@@ -131,13 +132,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'step', step: lane('config', 'ppfprpppp') });
  check(rowsOpen('config') && toggle('config').textContent === 'Hide rows', 'the rows of a lane with a failed item are folded');
  check(spelled('config') === 'ppfprpppp' && $('.rl-fe-n', stop('config')).textContent === '7/9', 'the failed lane\'s strip reads ' + spelled('config'));
- await tap(toggle('config'));
- await tap(toggle('structure'));
+ await flip('config');
+ await flip('structure');
  await send({ type: 'step', step: lane('structure', 'ppppppprr') });
  check(!rowsOpen('config') && rowsOpen('structure'), 'a repaint did not keep the rows as the reader left them');
 
  // Every lane's rows open: nothing outside its card, overlapping or cut.
- for (const n of lanes5) if (!rowsOpen(n)) await tap(toggle(n));
+ for (const n of lanes5) if (!rowsOpen(n)) await flip(n);
  check(lanes5.every(rowsOpen), 'not every lane\'s rows are open');
  await frame();
  const scroll = $('.railhost .rl-scroll');
