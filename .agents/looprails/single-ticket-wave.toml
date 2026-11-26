@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "single-ticket-wave"
 description = "Takes one GitHub issue too big for one coder to a merged pull request: opens its branch and draft pull request first, has wave-implement build it in waves on that branch, pushing as it goes, then merges the pull request and removes the worktree."
 

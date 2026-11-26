@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "merge-main"
 description = "Merges origin/main into the checkout's branch, has the code loop resolve conflicts or fix the checks a clean merge broke, and commits the merge without pushing."
 
@@ -18,6 +18,11 @@ task = {
   description = "The task the branch implements, which the review of a resolution or a fix checks the branch against; empty when there is none.",
   default = ""
 }
+
+[state.failures]
+type = "list"
+description = "The checks that failed on a clean merge, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
+items = { name = { type = "string" }, report = { type = "string" } }
 
 [agents.operator]
 lifetime = "run"
@@ -45,6 +50,10 @@ run = ["looprail-dev merge main --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
 conflicted = {
   type = "bool",
   description = "Whether the merge conflicted."
+}
+open = {
+  type = "bool",
+  description = "Whether the merge went through without conflicts and is open."
 }
 conflicts = {
   type = "list",
@@ -88,16 +97,35 @@ needs = ["merge"]
 for_each = "{{ steps.merge.outputs.clean }}"
 looprail = ".agents/looprails/auto-fixes.toml"
 
-[[step.checks]]
-kind = "looprail"
-description = "Runs every check on a clean merge."
+[[step.list]]
+kind = "shell"
+description = "Lists the checks to run on a clean merge, or none when no clean merge is open."
 needs = ["auto-fixes"]
-for_each = "{{ steps.merge.outputs.clean }}"
-looprail = ".agents/looprails/checks.toml"
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev check list {{ steps.merge.outputs.open }} --state > $LOOPRAIL_OUTPUTS"]
+
+[step.list.outputs]
+checks = {
+  type = "list",
+  description = "The checks, by name; empty when no clean merge is open.",
+  items = {
+    name = {
+      type = "string"
+    }
+  }
+}
+
+[[step.checks]]
+kind = "shell"
+description = "Runs each check on a clean merge at once; one that fails, and fails again on its rerun, is appended to the state's failures with its output."
+needs = ["list"]
+cwd = "{{ inputs.worktree }}"
+for_each = "{{ steps.list.outputs.checks }}"
+run = ["looprail-dev check {{ each.name }} --state"]
 
 [[step.broken]]
 kind = "shell"
-description = "Lists the fix for the checks a clean merge broke, if any."
+description = "Lists the fix for the checks a clean merge broke, in the state's failures, if any."
 needs = ["checks", "resolve"]
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge broken {{ steps.merge.outputs.conflicted }} --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]

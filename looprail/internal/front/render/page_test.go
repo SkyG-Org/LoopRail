@@ -150,7 +150,8 @@ func TestPageLinksLand(t *testing.T) {
 }
 
 // Every style and script in assets/ is on the page, in a known place, and a
-// live one on the live page only.
+// live one on the live page only, but those that draw [state], which the
+// page of a looprail that keeps state carries too.
 func TestPageCarriesEveryAsset(t *testing.T) {
 	static, live := filePage(t), livePage(t)
 	err := fs.WalkDir(assetFiles, "assets", func(p string, d fs.DirEntry, err error) error {
@@ -170,11 +171,11 @@ func TestPageCarriesEveryAsset(t *testing.T) {
 		}
 		switch path.Ext(p) {
 		case ".css":
-			if !slices.Contains(pageStyles, name) {
+			if !slices.Contains(pageStyles, name) && !slices.Contains(stateStyles, name) {
 				t.Errorf("pageStyles leaves out %s", p)
 			}
 		case ".js":
-			if !slices.Contains(pageScripts, name) && name != "theme-head.js" {
+			if !slices.Contains(pageScripts, name) && !slices.Contains(stateScripts, name) && name != "theme-head.js" {
 				t.Errorf("pageScripts leaves out %s", p)
 			}
 		}
@@ -186,6 +187,21 @@ func TestPageCarriesEveryAsset(t *testing.T) {
 	for _, page := range []string{static, live} {
 		if !strings.Contains(page, pageAssets.CSS) || !strings.Contains(page, pageAssets.JS) || !strings.Contains(page, pageAssets.ThemeJS) {
 			t.Error("the page does not carry its styles and scripts as they are")
+		}
+	}
+	stated, err := HTML(loadFixture(t, "state.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for dir, names := range map[string][]string{"css": stateStyles, "js": stateScripts} {
+		for _, name := range names {
+			b, err := assetFiles.ReadFile("assets/" + dir + "/" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(stated), string(b)) {
+				t.Errorf("the page of a looprail that keeps state does not carry %s", name)
+			}
 		}
 	}
 }

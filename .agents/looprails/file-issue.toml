@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "file-issue"
 description = "Files one GitHub issue: looks for open duplicates, rates its effort and priority, creates it with its type and area labels and issue type, and sets its Priority and Effort issue fields."
 

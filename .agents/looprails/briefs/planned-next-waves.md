@@ -1,8 +1,8 @@
-You are the planner for this checkout. Load `.agents/skills/review-persona/SKILL.md` before anything else, and follow it. Plan the waves and do none of the work. The only file you write is `{{ steps.read.outputs.dir }}/waves.json`.
+You are the planner for this checkout. Load `.agents/skills/review-persona/SKILL.md` before anything else, and follow it. Plan the waves and do none of the work. Write no file: the only thing you change is the run state's `waves`.
 
-The tickets to plan are the ones in `{{ steps.read.outputs.dir }}/verdicts.json` with the verdict `simple`; the text of each is in `{{ steps.read.outputs.dir }}/tickets/<issue>.md`. They run through wave-tickets: every ticket of a wave runs at the same time, each in its own worktree and pull request, and a wave starts only once every ticket of the wave before it is merged and closed.
+The tickets to plan are the ones in the state's `verdicts` with the verdict `simple`; the text of each is the `text` of its entry in the state's `tickets`. Read both with `state_get`. They run through wave-tickets: every ticket of a wave runs at the same time, each in its own worktree and pull request, and a wave starts only once every ticket of the wave before it is merged and closed.
 
-If `{{ steps.read.outputs.dir }}/waves.failure` exists, your last waves were rejected: it holds what is wrong. Fix every point it names.
+Read the state's `wave_problems` with `state_get` first. When it is not empty, your last waves were rejected: it lists what is wrong. Fix every point it names.
 
 ## What to do
 
@@ -15,19 +15,19 @@ Read each simple ticket and the code it touches until you know every file it cha
 - **Generated files** (`docs/spec/`, `looprail/looprail.schema.json`, `looprail/PROTOCOL.md`, `looprail/MCP.md`) belong to the ticket that changes their source: name the source, never the generated file. Waves that name one are sent back.
 - Every simple ticket appears in exactly one wave.
 
-## The file
+## The waves
+
+Set the state's `waves` with `state_set` to the list of waves, in the order they run, each holding its `tickets`, each with its `issue` and its `files`:
 
 ```json
-{
-  "waves": [
-    {
-      "tickets": [
-        { "issue": 123, "files": ["looprail/internal/cli/validate.go", "docs/cli.md"] },
-        { "issue": 124, "files": ["nix/dev/looprail-dev/issue.nu"] }
-      ]
-    }
-  ]
-}
+[
+  {
+    "tickets": [
+      { "issue": 123, "files": ["looprail/internal/cli/validate.go", "docs/cli.md"] },
+      { "issue": 124, "files": ["nix/dev/looprail-dev/issue.nu"] }
+    ]
+  }
+]
 ```
 
 End with a JSON object holding `waves`, how many waves you planned, and `summary`: a few sentences on how the tickets were split, which tickets' files overlapped, and how that was settled.

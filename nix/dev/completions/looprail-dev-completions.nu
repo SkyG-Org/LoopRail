@@ -15,10 +15,11 @@ export extern "looprail-dev" []
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged
+  --state
 ]
 export extern "looprail-dev check list" [
-  --failed
-  --exit-code
+  run?: bool
+  --state
 ]
 export extern "looprail-dev hook" []
 export extern "looprail-dev hook pre-commit" []
@@ -35,6 +36,7 @@ export extern "looprail-dev test" [
   --run (-r): string
   --count (-n): int
   --verbose (-v)
+  --state
   ...pkgs: string
 ]
 export extern "looprail-dev gen" [
@@ -56,6 +58,16 @@ export extern "looprail-dev diff compute" [
 export extern "looprail-dev task" []
 export extern "looprail-dev task init" [
   --feedback: string
+  --notes: string
+]
+export extern "looprail-dev task round" [
+  --task: string
+  --worktree: string
+  --feedback: string
+  --noted
+]
+export extern "looprail-dev task feedback" [
+  name: string
 ]
 export extern "looprail-dev task failures" [
   --exit-code
@@ -68,9 +80,12 @@ export extern "looprail-dev task blocked" []
 export extern "looprail-dev review" []
 export extern "looprail-dev review findings" [
   --clear
-  --exit-code
-  --json
-  --task: string
+]
+export extern "looprail-dev review must-fix" [
+  ...findings: string
+]
+export extern "looprail-dev review feedback" [
+  ...findings: string
 ]
 export extern "looprail-dev review followup" [
   issue: int
@@ -174,14 +189,13 @@ export extern "looprail-dev wave done" [
 export extern "looprail-dev wave report" [
   waves: string
 ]
-export extern "looprail-dev wave prepare" [
-  task: string
-]
 export extern "looprail-dev wave start" [
   base?: string
   root?: path
+  ...waves: string
+  --title: string
+  --summary: string
   --branch: string
-  --scope: path
   --task: string
 ]
 export extern "looprail-dev wave next" [
@@ -194,9 +208,9 @@ export extern "looprail-dev wave overlaps" [
   ...entries: string
 ]
 export extern "looprail-dev wave finish" [
-  worktree: path
   wave: int
 ]
+export extern "looprail-dev wave more" []
 export extern "looprail-dev parallel" []
 export extern "looprail-dev parallel plan" [
   tasks: string
@@ -212,25 +226,27 @@ export extern "looprail-dev scope" []
 export extern "looprail-dev scope read" [
   task?: string
   --issue: int
-  --dir: path
 ]
 export extern "looprail-dev scope print" [
   source?: string
-  --dir: path
+  --title: string
+  --summary: string
+  --record
 ]
 export extern "looprail-dev scope issues" [
   source?: string
-  --dir: path
+  --title: string
+  --summary: string
 ]
 export extern "looprail-dev scope filed" [
   key: string
   number: int
   url: string
-  --dir: path
 ]
 export extern "looprail-dev scope link" [
   source?: string
-  --dir: path
+  --title: string
+  --summary: string
 ]
 export extern "looprail-dev release" []
 export extern "looprail-dev release check" [
@@ -258,15 +274,14 @@ export extern "looprail-dev project file" [
 ]
 export extern "looprail-dev project read" [
   ...statuses: string@"nu-complete looprail-dev project status"
-  --dir: path
 ]
 export extern "looprail-dev project verdicts" [
   worktrees_root?: path
-  --dir: path
+  --record
 ]
 export extern "looprail-dev project waves" [
   worktrees_root?: path
-  --dir: path
+  --record
 ]
 export extern "looprail-dev project move" [
   number: int
