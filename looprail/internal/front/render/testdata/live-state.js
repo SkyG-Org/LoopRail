@@ -11,12 +11,14 @@
 // default and kept apart for the two runs of checks; what a run of a step
 // saw at its start; a value drawn by its type and a chip, its trace and
 // the address that opens the State view; and a reconnect's snapshot,
-// which replaces what was held.
+// which replaces what was held. The State view the address opens draws
+// values of its own, which live-state-view.js checks, so they are not
+// counted here.
 document.addEventListener('DOMContentLoaded', async function () {
  const L = window.looprailLive, S = window.looprailState, run = window.testStateRun;
  check(L && typeof L.states === 'function' && typeof L.onState === 'function' && S, 'live.js offers no states or onState, or live-state.js is missing');
  await until(() => L.design() && document.body.dataset.rail === 'on', 'the Line view');
- const ours = () => $$('[class*="lst-"]');
+ const ours = () => $$('[class*="lst-"]').filter(e => !e.closest('.stview'));
 
  if (!run) {
   check(!S.any(), 'a looprail with no state says it declares some');
