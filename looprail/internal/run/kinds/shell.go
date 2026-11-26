@@ -81,10 +81,9 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	defer log.Close()
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
-	if updates != "" {
-		r.env = append(r.env, StateUpdatesEnv+"="+updates)
-	}
+	// A gate's updates is empty, which overrides one this process inherits
+	// from a shell step of an outer run.
+	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile, StateUpdatesEnv+"="+updates)
 	return attempts(ctx, t, r.attempt)
 }
 
