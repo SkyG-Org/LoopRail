@@ -1,0 +1,159 @@
+{
+  "loop": "single-ticket",
+  "file": "state-ticket.toml",
+  "project": "/tmp/state-demo",
+  "hash": "2fce5051142e95a56f0c31bad5774035a7b37a4c2288aa543bc4eba0c5413eb3",
+  "inputs": {
+    "id": "419",
+    "title": "Add the currency column to invoices"
+  },
+  "started": "2026-11-26T00:44:57.678074215Z",
+  "finished": "2026-11-26T00:45:14.895624475Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "code",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:44:57.679372918Z",
+      "finished": "2026-11-26T00:45:01.695933942Z",
+      "input": "Implements the ticket on its branch.",
+      "files": {
+        "commands": [
+          "sh state.sh code '419' 'quick'"
+        ]
+      }
+    },
+    {
+      "name": "pass",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 2,
+      "accepted": false,
+      "started": "2026-11-26T00:45:06.788390653Z",
+      "finished": "2026-11-26T00:45:06.796321079Z",
+      "input": "Counts the pass and empties the errors for the checks to fill. [needs code]",
+      "files": {
+        "commands": [
+          "sh state.sh pass '0'",
+          "sh state.sh pass '1'"
+        ]
+      }
+    },
+    {
+      "name": "checks",
+      "kind": "looprail",
+      "status": "passed",
+      "loops": 2,
+      "accepted": false,
+      "outputs": {
+        "failures": [
+          {
+            "file": "db/schema.sql",
+            "message": "invoices.currency has no default"
+          }
+        ]
+      },
+      "started": "2026-11-26T00:45:06.796478764Z",
+      "finished": "2026-11-26T00:45:09.831456015Z",
+      "input": "runs state-checks.toml [needs pass]",
+      "output": "failures=[map[file:db/schema.sql message:invoices.currency has no default]]"
+    },
+    {
+      "name": "collect",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 2,
+      "accepted": false,
+      "entries": [
+        {
+          "file": "db/schema.sql",
+          "message": "invoices.currency has no default"
+        }
+      ],
+      "items": [
+        {
+          "index": 0,
+          "status": "passed"
+        }
+      ],
+      "started": "2026-11-26T00:45:09.831842579Z",
+      "finished": "2026-11-26T00:45:09.843493174Z",
+      "input": "Adds each failure the checks handed back to the errors to fix. [needs checks]",
+      "output": "1 items",
+      "files": {
+        "commands": [
+          "sh state.sh collect 'pkg/billing/migrate_test.go' 'TestMigrate: column currency does not exist'",
+          "sh state.sh collect 'db/schema.sql' 'invoices.currency has no default'",
+          "sh state.sh collect 'db/schema.sql' 'invoices.currency has no default'"
+        ]
+      }
+    },
+    {
+      "name": "fix",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 2,
+      "accepted": false,
+      "started": "2026-11-26T00:45:09.843899896Z",
+      "finished": "2026-11-26T00:45:11.863735848Z",
+      "input": "Fixes the open errors, and keeps the ones it could not fix. [needs collect]",
+      "files": {
+        "commands": [
+          "sh state.sh fix '419' '1' 'quick'",
+          "sh state.sh fix '419' '2' 'quick'"
+        ]
+      }
+    },
+    {
+      "name": "clean",
+      "kind": "shell-gate",
+      "status": "passed",
+      "loops": 2,
+      "accepted": true,
+      "returns": 1,
+      "started": "2026-11-26T00:45:11.864171774Z",
+      "finished": "2026-11-26T00:45:11.876801483Z",
+      "input": "Passes once no error is left open, and otherwise sends the run back to pass. [needs fix]",
+      "files": {
+        "commands": [
+          "test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0",
+          "test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0"
+        ]
+      }
+    },
+    {
+      "name": "pr",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:11.87706155Z",
+      "finished": "2026-11-26T00:45:14.895292613Z",
+      "input": "Opens the pull request and waits for CI. [needs clean]",
+      "files": {
+        "commands": [
+          "sh state.sh pr '419' '2'"
+        ]
+      }
+    }
+  ],
+  "each": {
+    "collect": [
+      {
+        "file": "db/schema.sql",
+        "message": "invoices.currency has no default"
+      }
+    ]
+  },
+  "state": {
+    "ci_green": true,
+    "errors": [],
+    "mode": "quick",
+    "passes": 2,
+    "pr_url": "https://github.com/acme/shop/pull/519"
+  }
+}

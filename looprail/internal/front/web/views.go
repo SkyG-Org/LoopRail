@@ -100,6 +100,9 @@ type attemptView struct {
 	Labels []string           `json:"labels,omitempty"`
 	Lines  map[int][]liveLine `json:"lines,omitempty"`
 	Begun  map[int]time.Time  `json:"begun,omitempty"`
+	// StartState is the start-state.json the attempt's step event named,
+	// which the page reads from content.
+	StartState string `json:"start_state,omitempty"`
 }
 
 type stepView struct {
@@ -154,6 +157,9 @@ type stepView struct {
 	OutputLog string `json:"output_log,omitempty"`
 	// Note is the operator's latest note on the step, cut.
 	Note string `json:"note,omitempty"`
+	// StartState is the start-state.json of the step's run, relative to
+	// the run folder, which the page reads from content.
+	StartState string `json:"start_state,omitempty"`
 }
 
 // roundView is one loop of a looprail step: how it ended, when it ran and
@@ -185,6 +191,8 @@ type itemView struct {
 	// Ended is when the item settled, set only for an item whose first
 	// line the page heard, so the two time the item.
 	Ended *time.Time `json:"ended,omitempty"`
+	// StartState is the start-state.json of the item's run.
+	StartState string `json:"start_state,omitempty"`
 }
 
 type liveLine struct {
@@ -286,6 +294,14 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	if c.Operator && run.Operator != nil {
 		w.changedOperator(run.Operator)
 	}
+	for _, key := range c.States {
+		if s := run.RunState(key); s != nil {
+			w.changedState(s)
+		}
+	}
+	if len(c.States) > 0 {
+		w.keepStates(run)
+	}
 	st := &w.view
 	st.state, st.exit, st.ask, st.controls, st.session = run.State, run.Exit, run.Ask, run.Controls, run.Session
 	st.operated = st.operated || run.Ask || run.Operator != nil
@@ -379,6 +395,7 @@ func (w *Web) changedStep(s *model.Step, run *model.Run) {
 		i := it.Index
 		w.outputLogs[outputKey(s.Name, &i)] = it.OutputLog
 	}
+	w.namedStartStates(s)
 	v := stepOf(s)
 	w.times[s.Name] = timesOf(s)
 	ls.fill(v, w.times[s.Name])
@@ -414,7 +431,7 @@ func stepOf(s *model.Step) *stepView {
 		Loops: s.Loops, Accepted: s.Accepted != nil && *s.Accepted, Error: s.Error, Outcome: s.Outcome, Started: s.Started,
 		Finished: s.Finished, Model: s.Model, Input: s.Input, Output: s.Output, Tokens: s.Tokens, Changes: s.Changes,
 		Files: s.Files, Waiting: s.Waiting, Outputs: s.Outputs, Retry: s.Retry, Feedback: s.Feedback, Tools: s.Tools, Note: s.Note,
-		OutputLog: s.OutputLog}
+		OutputLog: s.OutputLog, StartState: s.StartState}
 	v.LoopPath, v.Earlier = s.LoopPath, s.Earlier
 	for _, r := range s.Rounds {
 		v.Rounds = append(v.Rounds, roundView{N: r.N, Status: r.Status, Started: r.Started, Finished: r.Finished, Items: r.Items})
@@ -424,7 +441,7 @@ func stepOf(s *model.Step) *stepView {
 	for _, a := range s.Attempts {
 		v.Attempts = append(v.Attempts, attemptView{Kind: a.Kind, Loop: a.Loop, Retry: a.Retry, Feedback: a.Feedback, Status: a.Status,
 			Started: a.Started, Finished: a.Finished, Output: a.Output, Error: a.Error, Outputs: a.Outputs, Outcome: a.Outcome,
-			Items: itemsOf(a.Items), Labels: labelsOf(a.Items)})
+			Items: itemsOf(a.Items), Labels: labelsOf(a.Items), StartState: a.StartState})
 	}
 	return v
 }
@@ -447,10 +464,11 @@ func itemsOf(items []*model.Item) []*itemView {
 	out := make([]*itemView, 0, len(items))
 	for _, it := range items {
 		v := &itemView{Dropped: it.Dropped, Index: it.Index, Label: it.Label, Status: it.Status, Error: it.Error, Outcome: it.Outcome,
-			Started: it.Started, Finished: it.Finished, Model: it.Model, Output: it.Output, Tokens: it.Tokens, Outputs: it.Outputs}
+			Started: it.Started, Finished: it.Finished, Model: it.Model, Output: it.Output, Tokens: it.Tokens, Outputs: it.Outputs,
+			StartState: it.StartState}
 		for _, a := range it.Attempts {
 			v.Attempts = append(v.Attempts, attemptView{Kind: a.Kind, Status: a.Status, Started: a.Started, Finished: a.Finished,
-				Output: a.Output, Error: a.Error, Outputs: a.Outputs})
+				Output: a.Output, Error: a.Error, Outputs: a.Outputs, StartState: a.StartState})
 		}
 		out = append(out, v)
 	}

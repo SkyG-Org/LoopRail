@@ -1,0 +1,2 @@
+$ sh state.sh collect 'pkg/billing/handler.go' 'ineffectual assignment to err'
+The checks handed back: pkg/billing/handler.go: ineffectual assignment to err

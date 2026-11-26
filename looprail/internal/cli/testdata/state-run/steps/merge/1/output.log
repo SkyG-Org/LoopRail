@@ -1,0 +1,8 @@
+$ sh state.sh merge-start
+The migration in #402 landed: nothing is blocked
+$ sh state.sh merge 412
+gh pr merge 512 --merge
+$ sh state.sh merge 415
+gh pr merge 515 --merge
+$ sh state.sh merge 419
+gh pr merge 519 --merge

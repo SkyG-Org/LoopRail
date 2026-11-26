@@ -1,0 +1,3 @@
+$ sh state.sh pr '412' '1'
+gh pr create for #412 after 1 passes of the checks
+Waiting for CI

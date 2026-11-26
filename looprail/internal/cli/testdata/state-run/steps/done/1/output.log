@@ -1,0 +1,2 @@
+$ test 'done' = done
+$ test "$(jq '.open_tickets | length' $LOOPRAIL_STATE)" = 0
