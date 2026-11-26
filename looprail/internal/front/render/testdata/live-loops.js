@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({
   type: 'snapshot', run: { state: 'running', loop: 'rows', inputs: { '': {} } }, requests: [],
   steps: [view('plan', 'passed'), view('check', 'passed', { labels: ['"dns"'], items: [{ index: 0, status: 'passed' }] }),
-   view('region', 'running', { labels: ['{"region":"eu"}'], rounds: [{ n: 1, status: 'running', started: at(0) }] })]
+   view('region', 'running', { labels: ['{"region":"eu"}'], rounds: [{ n: 1, name: 'loop 1', status: 'running', started: at(0) }] })]
  });
  await send(step('region[0]/zones', 'passed', { loop_path: 'region@1[0]/zones' }));
  await send(step('region[0]/zone', 'running', { loop_path: 'region@1[0]/zone', labels: ['{"zone":"a"}'] }));
@@ -42,12 +42,12 @@ document.addEventListener('DOMContentLoaded', async function () {
   await send({ type: 'moved', name: from, to });
  }
  await send(step('region@1[0]/zones', 'passed', { loop_path: 'region@1[0]/zones', earlier: true }));
- await send(step('region@1[0]/zone', 'passed', { loop_path: 'region@1[0]/zone', earlier: true, labels: ['{"zone":"a"}'], items: [{ index: 0, status: 'passed' }], rounds: [{ n: 1, status: 'passed', items: 1 }] }));
+ await send(step('region@1[0]/zone', 'passed', { loop_path: 'region@1[0]/zone', earlier: true, labels: ['{"zone":"a"}'], items: [{ index: 0, status: 'passed' }], rounds: [{ n: 1, name: 'loop 1', status: 'passed', items: 1 }] }));
  await send(step('region@1[0]/zone@1[0]/canary', 'passed', { loop_path: 'region@1[0]/zone@1[0]/canary', earlier: true }));
  await send(step('region', 'running', {
   loops: 2, started: at(10), labels: ['{"region":"eu"}', '{"region":"us"}'],
   attempts: [{ kind: 'iteration', loop: 1, status: 'passed', started: at(0), finished: at(5), labels: ['{"region":"eu"}'], items: [{ index: 0, status: 'passed' }] }],
-  rounds: [{ n: 1, status: 'passed', started: at(0), finished: at(5), items: 1 }, { n: 2, status: 'running', started: at(10) }]
+  rounds: [{ n: 1, name: 'loop 1', status: 'passed', started: at(0), finished: at(5), items: 1 }, { n: 2, name: 'loop 2', status: 'running', started: at(10) }]
  }));
  let g = groups();
  check(g.length === 2 && head(g[0]).startsWith('loop 1') && head(g[1]).startsWith('loop 2'), 'the loops of region are ' + g.map(head).join('|'));
@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(step('region@2[0]/zones', 'passed', { loop_path: 'region@2[0]/zones', earlier: true }));
  await send(step('region', 'passed', {
   loops: 3, started: at(20), finished: at(30), labels: ['{"region":"eu"}'],
-  rounds: [{ n: 1, status: 'passed', started: at(0), finished: at(5), items: 1 }, { n: 2, status: 'failed', started: at(10), finished: at(15), items: 2 }, { n: 3, status: 'passed', started: at(20), finished: at(30), items: 1 }]
+  rounds: [{ n: 1, name: 'loop 1', status: 'passed', started: at(0), finished: at(5), items: 1 }, { n: 2, name: 'loop 2', status: 'failed', started: at(10), finished: at(15), items: 2 }, { n: 3, name: 'loop 3', status: 'passed', started: at(20), finished: at(30), items: 1 }]
  }));
  g = groups();
  check(g.length === 3 && g[1].classList.contains('st-failed') && head(g[1]).includes('2 items') && g[2].classList.contains('is-open'), 'the three loops are ' + g.map(e => e.className + ':' + head(e)).join('|'));

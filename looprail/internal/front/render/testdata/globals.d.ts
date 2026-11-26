@@ -10,6 +10,14 @@ interface LooprailKit {
   start(): void;
 }
 
+interface LooprailTab {
+  name: string;
+  title: string;
+  text(base: string): string;
+  base(): string;
+  paint(): void;
+}
+
 interface Window {
   LooprailKit: LooprailKit;
   looprailDesign: any;
@@ -29,7 +37,9 @@ interface Window {
   looprailPanel: any;
   looprailRecords: any;
   looprailState: any;
-  looprailTabTitle: (base: string) => void;
+  looprailTab: LooprailTab;
+  looprailTabName: (name: string) => void;
+  looprailTabTitle: (title: string) => void;
   looprailTrack: any;
   looprailTrail: any;
   feed: any;

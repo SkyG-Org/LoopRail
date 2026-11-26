@@ -70,3 +70,19 @@ func TestALoopBeforeMovesUnderItsLoopPath(t *testing.T) {
 		t.Errorf("loop 1's x says %s", was)
 	}
 }
+
+// A record of a looprail step's own run of a loop before goes under that
+// loop's path, and one of the loop it is on under the step's name.
+func TestARunLevelRecordOfALoopBeforeGoesToItsLoop(t *testing.T) {
+	w := &Web{loops: map[string]int{"w": 2}}
+	for _, c := range []struct{ step, loopPath, want string }{
+		{"w[0]", "w@1[0]", "w@1[0]"},
+		{"w", "w@1", "w@1"},
+		{"w[0]", "w@2[0]", "w[0]"},
+		{"w[0]/x", "w@1[0]/x", "w@1[0]/x"},
+	} {
+		if got := w.recordStep(logs.Record{Step: c.step, LoopPath: c.loopPath}); got != c.want {
+			t.Errorf("the record of %s at %s goes to %s, not %s", c.step, c.loopPath, got, c.want)
+		}
+	}
+}

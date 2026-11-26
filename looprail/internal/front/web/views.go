@@ -162,10 +162,11 @@ type stepView struct {
 	StartState string `json:"start_state,omitempty"`
 }
 
-// roundView is one loop of a looprail step: how it ended, when it ran and
-// how many for_each items it ran.
+// roundView is one loop of a looprail step: what front ends call it, how
+// it ended, when it ran and how many for_each items it ran.
 type roundView struct {
 	N        int        `json:"n"`
+	Name     string     `json:"name"`
 	Status   string     `json:"status"`
 	Started  *time.Time `json:"started,omitempty"`
 	Finished *time.Time `json:"finished,omitempty"`
@@ -436,7 +437,7 @@ func stepOf(s *model.Step) *stepView {
 		OutputLog: s.OutputLog, StartState: s.StartState}
 	v.LoopPath, v.Earlier = s.LoopPath, s.Earlier
 	for _, r := range s.Rounds {
-		v.Rounds = append(v.Rounds, roundView{N: r.N, Status: r.Status, Started: r.Started, Finished: r.Finished, Items: r.Items})
+		v.Rounds = append(v.Rounds, roundView{N: r.N, Name: model.LoopName(r.N), Status: r.Status, Started: r.Started, Finished: r.Finished, Items: r.Items})
 	}
 	v.Items = itemsOf(s.Items)
 	v.Labels = labelsOf(s.Items)
