@@ -43,7 +43,7 @@ looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
 | `single-ticket.toml` | Takes one issue to a merged pull request: it commits, pushes and merges, then removes its worktree and branch.   |
 | `wave-tickets.toml`  | Runs `single-ticket.toml` on each wave's open tickets at once, one wave after another.                           |
 | `plan-waves.toml`    | A Fable planner splits `task` or `issue` into tasks and waves. With `create_issue`, it files them.               |
-| `planned-next.toml`  | On demand: one agent triages every open issue with the Status Planned Next (Simple) for enough detail, size and a needed LRP. Tickets that fail move to Needs Scoping or Planned Next (Complex), with a comment. The rest run through `wave-tickets.toml` in waves planned to avoid merge conflicts. |
+| `planned-next.toml`  | On demand: one agent triages every open issue with the Status Planned Next (Simple) or Planned Next (Complex) for detail, size, a needed LRP and order. Each ticket whose verdict puts it in another Status moves there first, with a comment. The simple ones then run through `wave-tickets.toml` in waves planned to avoid merge conflicts, and after them each complex one through `single-ticket-wave.toml`. |
 | `release.toml`       | On a clean main with gh logged in, builds and publishes the GitHub release `looprail-<version>`.                 |
 | `parallel-implement.toml` | Builds a list of tasks at once, each on its own branch, and merges them into one branch. Then runs `verify.toml` on it (auto-fixes, every check and the tests, with `implement.toml` fixing what fails) and commits what that changed. Pushes it only with `push_remote`. |
 | `wave-implement.toml` | Plans a task into waves, builds each with `parallel-implement.toml`, reviews (`implement.toml` fixes the must_fix findings), then merges into main and pushes main. |
@@ -64,7 +64,7 @@ looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
 | `docs-sync.toml` | `against` is `HEAD` (the default) for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag. |
 | `wave-tickets.toml` | Starts a wave once every earlier ticket is closed. Reports in `report.md` in its run folder. |
 | `plan-waves.toml` | Plans in `scope_dir`, or in `scope/` in its run folder, so runs at the same time never share a plan. Prints its plan to `plan.md` there. A plan that breaks a rule goes back at most 3 times. Tasks in a wave touch no file in common, a folder a task names counting as every file in it. Overlapping tasks go in successive waves or become one task, and the summary says why. With `create_issue`, each issue goes through `file-issue.toml`, a task's with its type and area, `repo-quality` when the plan gives none. The issues are then linked as sub-issues. Gives back the `waves` string `wave-tickets.toml` takes. |
-| `planned-next.toml` | Takes tickets from the Status Planned Next (Simple) of the [Looprails: Roadmap project](https://github.com/orgs/SkyG-Org/projects/15); the project has no plain Planned Next. Needs a gh token with the `project` scope. Takes `status` and `worktrees_root`. Writes the tickets, `verdicts.json` and `waves.json` to `planned-next/` in its run folder. A set of verdicts or waves that breaks a rule goes back to its agent at most 3 times, with what is wrong in `verdicts.failure` or `waves.failure`. Nothing runs when no ticket has the Status. |
+| `planned-next.toml` | Takes tickets from the Statuses Planned Next (Simple) and Planned Next (Complex) of the [Looprails: Roadmap project](https://github.com/orgs/SkyG-Org/projects/15); the project has no plain Planned Next. Needs a gh token with the `project` scope. Takes `statuses`, separated by commas, and `worktrees_root`. Writes the tickets, each with its current Status, `verdicts.json` and `waves.json` to `planned-next/` in its run folder. A set of verdicts or waves that breaks a rule goes back to its agent at most 3 times, with what is wrong in `verdicts.failure` or `waves.failure`. Nothing runs when no ticket has the Statuses. |
 | `file-issue.toml` | Gives back `url`, `number`, `priority` and `effort`. Its `follow-up` and `needs-scoping` issues also get the project Status Follow Up and Needs Scoping. Needs a gh token with the `project` scope. Its type sets the labels and issue type: `bug` is `bug` and `Bug`, `feature` is `feature` and `Feature`, `chore` is `chore` and `Task`, `follow-up` is `chore`, `followup` and `Task`, and `needs-scoping` is `chore`, `needs: scoping` and `Task`. Its area adds `area: <area>`, made when the repository lacks it. |
 | `release.toml` | Fast-forwards main. When looprail changed since the last release, it runs `docs-sync.toml` and commits and pushes the docs to main. |
 
@@ -112,11 +112,20 @@ looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
 
 `planned-next.toml`:
 
-1. `looprail-dev project read` writes each open issue of the repository whose project Status is Planned Next (Simple) to the run folder.
-2. One triager agent goes over every ticket and checks that it has enough detail to do the work, that it is no bigger than one pull request, and that an LRP exists when the change needs one (any change to the looprail file format does, as AGENTS.md says). Each ticket gets a verdict: `ready`, `needs-scoping` or `complex`.
-3. `looprail-dev project move` moves each `needs-scoping` ticket to Needs Scoping and each `complex` one to Planned Next (Complex), and comments on the issue why.
-4. A Fable planner puts the `ready` tickets in waves. Tickets of one wave touch no file in common, and it uses as few waves as the dependencies allow, so work reaches main fast. `looprail-dev project waves` checks the plan and gives the `waves` string.
+1. `looprail-dev project read` writes each open issue of the repository whose project Status is Planned Next (Simple) or Planned Next (Complex) to the run folder, with that Status.
+2. One triager agent goes over every ticket and checks that it has enough detail to do the work, how big it is, that an LRP exists when the change needs one (any change to the looprail file format does, as AGENTS.md says), and that nothing must land before it. Each ticket gets a verdict, and each verdict a Status:
+
+   | Verdict | The ticket | Status |
+   | ------- | ---------- | ------ |
+   | `simple` | One coder's pull request. | Planned Next (Simple) |
+   | `complex` | Clear, with no open decision and no missing LRP, and one pull request, but too big for one coder. | Planned Next (Complex) |
+   | `needs-scoping` | Missing detail, an open decision or a needed LRP that does not exist. | Needs Scoping |
+   | `later` | Workable but not to run now, such as one blocked on another ticket or an LRP that must merge first. | Ready for Work |
+
+3. `looprail-dev project move` moves each ticket whose verdict's Status is not its current one, and comments on the issue where it moved and why. A ticket already in its column is left alone. This ends before any ticket runs.
+4. A Fable planner puts the `simple` tickets in waves. Tickets of one wave touch no file in common, and it uses as few waves as the dependencies allow, so work reaches main fast. `looprail-dev project waves` checks the plan and gives the `waves` string.
 5. Runs `wave-tickets.toml` on it.
+6. Runs `single-ticket-wave.toml` on each `complex` ticket, all at once, after the waves are merged, and also when no ticket was simple.
 
 `file-issue.toml`:
 

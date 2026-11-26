@@ -6,21 +6,6 @@ description = "Maps the codebase per language, its structure, features, componen
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/code-atlas.toml
-#   looprail run .agents/looprails/code-atlas.toml '{"languages": "go,nushell"}'
-#   looprail run .agents/looprails/code-atlas.toml '{"out": ".tmp/reports/atlas-go.html", "languages": "go"}'
-# It starts five analysts per language, one aggregator per language and one
-# linker, so it costs many agent turns.
-# Every result lives in the run's state; no agent or step writes a file, but
-# the last step, which turns the state into the page at out. The file is one
-# flat looprail on purpose: a child looprail has its own state, and handing its
-# results up through outputs inlined into a shell command would break the
-# 128 KiB argv limit on a real repo.
-# The state's list of languages is found_languages, not languages: a state
-# entry may not share its name with an input, and the input languages is what
-# a person or a looprail starting this one passes.
-
 [inputs.static]
 languages = {
   type = "string",
@@ -155,9 +140,6 @@ items = {
   }
 }
 
-# Each language gets five analysts at once, so a repo of nine languages asks
-# for 45 sessions. Eight at a time keeps the machine and the usage limits
-# within reach while the analysis still runs wide; the rest queue.
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 
@@ -227,9 +209,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

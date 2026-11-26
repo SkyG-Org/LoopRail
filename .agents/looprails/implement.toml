@@ -6,15 +6,6 @@ description = "Implements a task in a checkout, auto-fixes it, runs every check 
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/implement.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
-# With feedback, the work is taken as done and the coder only fixes what it names.
-# The coder runs once. Then each round runs auto-fixes.toml (formatting, go
-# mod tidy and looprail-dev gen), every check and the tests, and hands what
-# failed to fix, the coder's own session, in its brief. Checks or tests that still fail after 20 rounds of fixes ask a person,
-# and so does a coder that stops and writes why to .tmp/task/blocked.md.
-# Nothing is committed or pushed.
-
 [inputs.static]
 task = {
   type = "string",
@@ -59,9 +50,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -96,9 +84,6 @@ tmpdir = {
   min_length = 1
 }
 
-# A step's env takes no references, so the scratch folder init makes is not set
-# here: looprail-dev uses it on its own in this checkout, and the brief names it
-# for the commands the coder runs outside looprail-dev.
 [[step.code]]
 kind = "agent"
 description = "The coder implements the task, or fixes the feedback."
@@ -116,9 +101,6 @@ summary = {
   min_length = 1
 }
 
-# A coder whose task needs what it must not do alone, such as a change to the
-# file format that no LRP covers, writes why to .tmp/task/blocked.md and ends.
-# This gate then fails with no on_fail, so the run asks a person with its text.
 [[step.blocked]]
 kind = "shell-gate"
 description = "Fails, so a person is asked, when the coder stopped without implementing anything and wrote what it needs to .tmp/task/blocked.md."
@@ -127,12 +109,6 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev task blocked"]
 accept_exit = [0]
 
-# One round: auto-fixes formats the code, tidies go.mod and regenerates the
-# generated files, then every check and the tests run at once, failures
-# gathers what failed, and fix has the coder's own session correct it. A round
-# that failed sends the run back to auto-fixes, so the next round checks the
-# fix. A fixer that fails does not stop the round: the check that verifies it
-# fails, and reaches the fixer.
 [[step.auto-fixes]]
 kind = "looprail"
 description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
@@ -145,9 +121,6 @@ description = "Runs every check on the checkout at once, alongside the tests."
 needs = ["auto-fixes"]
 looprail = ".agents/looprails/checks.toml"
 
-# A test failure exits 1 and leaves .tmp/tests.failure, so the checks and the
-# tests reach the fixer in one round. Any other exit means the test run itself
-# broke, and asks a person.
 [[step.tests]]
 kind = "shell-gate"
 description = "Runs the Go tests, without -race, alongside the checks, and leaves .tmp/tests.failure when they fail."
@@ -173,7 +146,6 @@ report = {
   description = "Each failed check, and the tests, with its failure file and the end of its output; empty when nothing failed."
 }
 
-# The same agent as code, so the session that wrote the change fixes it.
 [[step.fix]]
 kind = "agent"
 description = "The coder fixes what the checks and the tests of this round found, and nothing else."
@@ -192,8 +164,6 @@ summary = {
   min_length = 1
 }
 
-# The failure files are those of the round before the fix, so a round that
-# failed always goes back, and only a round with nothing to fix passes.
 [[step.ci]]
 kind = "shell-gate"
 description = "Passes when every check and the tests passed in this round, and otherwise sends the run back to auto-fixes to check the fix."
