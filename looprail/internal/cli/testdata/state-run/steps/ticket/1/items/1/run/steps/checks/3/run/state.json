@@ -1,0 +1,54 @@
+{
+  "loop": "checks",
+  "file": "state-checks.toml",
+  "project": "/tmp/state-demo",
+  "hash": "c8d99e3974cffbe404a89504a983ab0415e883061ab87ccffaae67b044507be1",
+  "inputs": {
+    "id": "415"
+  },
+  "started": "2026-11-26T00:45:10.895393635Z",
+  "finished": "2026-11-26T00:45:13.93115996Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "lint",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:10.895633965Z",
+      "finished": "2026-11-26T00:45:11.909371916Z",
+      "input": "Runs the linters.",
+      "files": {
+        "commands": [
+          "sh state.sh lint '415'"
+        ]
+      }
+    },
+    {
+      "name": "test",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:11.90968363Z",
+      "finished": "2026-11-26T00:45:13.930732248Z",
+      "input": "Runs the tests. [needs lint]",
+      "files": {
+        "commands": [
+          "sh state.sh test '415' '1'"
+        ]
+      }
+    }
+  ],
+  "state": {
+    "checked": 2,
+    "failures": [
+      {
+        "file": "pkg/billing/currency.go",
+        "message": "cannot use float64 as int64 value"
+      }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+$ sh state.sh collect 'db/schema.sql' 'invoices.currency has no default'
+The checks handed back: db/schema.sql: invoices.currency has no default

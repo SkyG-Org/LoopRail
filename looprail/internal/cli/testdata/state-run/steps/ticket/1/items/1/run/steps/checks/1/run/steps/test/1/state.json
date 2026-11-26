@@ -1,0 +1,1 @@
+{"checked":2,"failures":[{"file":"cmd/billing/main.go","message":"imported and not used: fmt"},{"file":"pkg/billing/invoice_test.go","message":"TestRounding: expected 10.05, got 10.04"},{"file":"pkg/billing/tax.go","message":"undefined: roundCents"}]}

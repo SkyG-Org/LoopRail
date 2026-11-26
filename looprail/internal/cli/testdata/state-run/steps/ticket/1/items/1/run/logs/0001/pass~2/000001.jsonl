@@ -1,0 +1,4 @@
+{"v":1,"seq":50,"at":"2026-11-26T00:45:05.801488867Z","session":1,"source":"shell","kind":"call","step":"pass","loop":2,"item":null,"block":"50","text":"sh state.sh pass '1'","data":{"index":0}}
+{"v":1,"seq":52,"at":"2026-11-26T00:45:05.806514191Z","session":1,"source":"shell","kind":"result","step":"pass","loop":2,"item":null,"block":"50","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":53,"at":"2026-11-26T00:45:05.80679144Z","session":1,"source":"looprail","kind":"state","step":"pass","loop":2,"item":null,"block":"","text":"set passes 2","data":{"op":"set","name":"passes","value":2}}
+{"v":1,"seq":54,"at":"2026-11-26T00:45:05.806995693Z","session":1,"source":"looprail","kind":"state","step":"pass","loop":2,"item":null,"block":"","text":"set errors []","data":{"op":"set","name":"errors","value":[]}}

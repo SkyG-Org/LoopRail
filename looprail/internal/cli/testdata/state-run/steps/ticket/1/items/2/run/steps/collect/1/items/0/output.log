@@ -1,0 +1,2 @@
+$ sh state.sh collect 'pkg/billing/migrate_test.go' 'TestMigrate: column currency does not exist'
+The checks handed back: pkg/billing/migrate_test.go: TestMigrate: column currency does not exist

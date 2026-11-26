@@ -33,10 +33,12 @@ type Step struct {
 	Retry    int      `json:"retry,omitempty"`
 	Feedback string   `json:"feedback,omitempty"`
 	Session  string   `json:"session,omitempty"`
-	// Log is the folder of the step run's log records, and OutputLog a
-	// shell step's output.log, both relative to the run folder.
-	Log       string `json:"log,omitempty"`
-	OutputLog string `json:"output_log,omitempty"`
+	// Log is the folder of the step run's log records, OutputLog a shell
+	// step's output.log and StartState the state the step run started
+	// with, all relative to the run folder.
+	Log        string `json:"log,omitempty"`
+	OutputLog  string `json:"output_log,omitempty"`
+	StartState string `json:"start_state,omitempty"`
 	// Outputs are what the step, or the item, wrote, once it ended.
 	Outputs map[string]any `json:"outputs,omitempty"`
 	// Label is a for_each item's value, as JSON.
@@ -89,7 +91,7 @@ func init() {
 			Feedback: "Run the tests with -count=1.", Session: "a new coder session: the step's cwd differs from the live session's",
 			Changes: &Changes{Added: 1, Removed: 2, FilesRead: 3}, Run: &Changes{Added: 4, Removed: 5, FilesRead: 6},
 			Files: &Files{Read: []string{"a"}, ReadDropped: 1, Edited: []string{"b"}, EditedDropped: 2, Commands: []string{"c"}, CommandsDropped: 3},
-			Log:   "l", OutputLog: "o", Outputs: map[string]any{"<name>": "v"}, Label: "l", Tools: 1, Note: "n",
+			Log:   "l", OutputLog: "o", StartState: "s", Outputs: map[string]any{"<name>": "v"}, Label: "l", Tools: 1, Note: "n",
 		},
 		fields: map[string]Doc{
 			"event":                    {Type: "string", What: "Always step."},
@@ -133,6 +135,7 @@ func init() {
 			"feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
 			"log":                      {Type: "string", What: "The folder, relative to the run folder, that holds the log records of the step's latest run, or of the item's: its agent's thinking, messages and tool calls, its commands and the output of those that failed, as JSONL files. A reader follows it to show what a running step does. Absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on the events of a for_each step itself, whose items carry their own."},
 			"output_log":               {Type: "string", What: "The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or of the item's: the whole output of its commands, appended as they write. Absent for any other step, and wherever log is absent."},
+			"start_state":              {Type: "string", What: "For a looprail that declares [state]: the start-state.json, relative to the run folder, that holds the run's state as the step's latest run, or the item's, saw it at its start, as a JSON object. Absent wherever log is absent, and for a file that declares no [state]."},
 			"outputs":                  {Type: "object", What: "What the step, or the item, wrote, once it ended: its outputs, or for a for_each step entries, one per item with the item's fields and the outputs the step added for it. A looprail step's steps carry theirs too. Absent while it runs and when it wrote none."},
 			"outputs.<name>":           {Type: "any", What: "One output, by its name, as the step wrote it."},
 			"label":                    {Type: "string", What: "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."},

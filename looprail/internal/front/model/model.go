@@ -1,8 +1,8 @@
 // Package model is the view of a run every front end shows: a reducer of
 // the --std events. Run takes the events in order, through Apply, and holds
 // the run, its design, its steps with their items and attempts, the open
-// requests, the limits and the operator. Apply says what changed, so a
-// front end redraws only that.
+// requests, the limits, the operator and each run's [state]. Apply says
+// what changed, so a front end redraws only that.
 //
 // The model keeps pointers, not content: a step's log folder and output
 // log, a turn's dir. What it keeps of each list is bounded. It imports
@@ -93,8 +93,15 @@ type Run struct {
 	// Errors are the latest error events, oldest first, but those about
 	// the inputs form, which its request holds.
 	Errors []events.Error
+	// States are the runs' states, the run's own and each of its looprail
+	// steps' runs', in the order their first state event came;
+	// DroppedStates counts those no longer kept.
+	States        []*State
+	DroppedStates int
 
 	index map[string]int
+	// stateIndex indexes States by key.
+	stateIndex map[string]int
 	// earlier indexes Earlier by name, and loops holds the loop of each
 	// looprail step whose run's steps Steps holds, by its name.
 	earlier map[string]int
@@ -132,12 +139,14 @@ type Change struct {
 	Limits   bool
 	Operator bool
 	Errors   bool
+	// States names the keys of the states that started or changed.
+	States []string
 }
 
 // Empty says the event changed nothing.
 func (c Change) Empty() bool {
 	return !c.Run && !c.Session && !c.Design && len(c.Steps) == 0 && len(c.Earlier) == 0 && len(c.Moved) == 0 &&
-		!c.Requests && !c.Limits && !c.Operator && !c.Errors
+		!c.Requests && !c.Limits && !c.Operator && !c.Errors && len(c.States) == 0
 }
 
 func (c *Change) step(name string) {
@@ -202,6 +211,8 @@ func (m *Run) Apply(event any) Change {
 		m.operatorWork(ev, &c)
 	case *events.OperatorTurn:
 		m.operatorTurn(ev, &c)
+	case *events.State:
+		m.state(ev, &c)
 	case *events.Done:
 		m.done(ev, &c)
 	default:
@@ -238,6 +249,8 @@ func (m *Run) applyValue(event any) Change {
 	case events.OperatorWork:
 		return m.Apply(&ev)
 	case events.OperatorTurn:
+		return m.Apply(&ev)
+	case events.State:
 		return m.Apply(&ev)
 	case events.Done:
 		return m.Apply(&ev)
@@ -372,6 +385,11 @@ func (m *Run) Clone() *Run {
 		out.Earlier[i] = s.clone()
 	}
 	out.loops = maps.Clone(m.loops)
+	out.States = make([]*State, len(m.States))
+	for i, st := range m.States {
+		out.States[i] = st.clone()
+	}
+	out.reindexStates()
 	out.Requests = make([]*Request, len(m.Requests))
 	for i, r := range m.Requests {
 		cp := *r

@@ -1,0 +1,2 @@
+$ sh state.sh fix '419' '1' 'quick'
+Fixing 2 open errors of #419 in quick mode (pass 1)
