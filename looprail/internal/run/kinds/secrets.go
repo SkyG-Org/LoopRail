@@ -133,11 +133,18 @@ func (e envScope) Resolve(r tmpl.Ref) (any, bool, error) {
 	return v, ok, nil
 }
 
-// hidingWriter writes whole lines to w with the values hidden, so a value
-// split across two writes is still found, and hands each line, without its
-// line end, to line when it is not nil. Close writes what is left.
+// HidingWriter is a writer that writes whole lines to w with hide applied,
+// so a secret split across two writes is still found. Close writes what is
+// left after the last line end, and does not close w.
+func HidingWriter(w io.Writer, hide func(string) string) io.WriteCloser {
+	return &hidingWriter{hide: hide, w: w}
+}
+
+// hidingWriter writes whole lines to w with hide applied, so a value split
+// across two writes is still found, and hands each line, without its line
+// end, to line when it is not nil. Close writes what is left.
 type hidingWriter struct {
-	s       *secrets
+	hide    func(string) string
 	w       io.Writer
 	line    func(string)
 	mu      sync.Mutex
@@ -152,7 +159,7 @@ func (h *hidingWriter) Write(p []byte) (int, error) {
 	if i < 0 {
 		return len(p), nil
 	}
-	text := h.s.Hide(string(h.partial[:i+1]))
+	text := h.hide(string(h.partial[:i+1]))
 	h.partial = h.partial[i+1:]
 	h.lines(text)
 	if _, err := io.WriteString(h.w, text); err != nil {
@@ -176,7 +183,7 @@ func (h *hidingWriter) Close() error {
 	if len(h.partial) == 0 {
 		return nil
 	}
-	text := h.s.Hide(string(h.partial))
+	text := h.hide(string(h.partial))
 	h.partial = nil
 	h.lines(text)
 	_, err := io.WriteString(h.w, text)

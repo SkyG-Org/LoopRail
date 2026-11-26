@@ -123,7 +123,7 @@ func (r *shellRun) logWriter() io.Writer {
 	if r.secrets == nil {
 		return r.log
 	}
-	return &hidingWriter{s: r.secrets, w: r.log}
+	return &hidingWriter{hide: r.secrets.Hide, w: r.log}
 }
 
 func closeLog(w io.Writer) {

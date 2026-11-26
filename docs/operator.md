@@ -79,6 +79,7 @@ A [fix step](glossary.md#fix-step) is a `shell` step with commands, or an `agent
 - If the fix passes, the failure's question is asked again with `retry` recommended, and a person answers it. Nothing retries on its own.
 - If the fix fails, the person gets its log, and the operator does not investigate it.
 - The operator proposes one fix step per failure. A fix is proposed for the file only in a reflection.
+- A fix step's text runs as written, so `{{ env.<NAME> }}` in it is not filled in. It reads a secret from its environment as `${<NAME>}`. A secret the operator wrote in a command or a brief, hidden as `[env.<NAME>]`, is saved as `${<NAME>}`, so the fix still runs; a shell does not expand it inside single quotes.
 
 ## Notes and stuck checks
 

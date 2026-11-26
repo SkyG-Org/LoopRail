@@ -29,6 +29,8 @@ type fakeRun struct {
 	t                         *testing.T
 	dir, work                 string
 	plays, log, prompts, gate string
+	// steps is more of the file's text, after its step a.
+	steps string
 
 	mu     sync.Mutex
 	events []engine.OperatorEvent
@@ -73,7 +75,7 @@ func (r *fakeRun) start(cfg Config) *Operator {
 		quoted[i] = strconv.Quote(a)
 	}
 	path := filepath.Join(r.work, "w.toml")
-	text := "[metadata]\nspec_version = \"0.3.0\"\nname = \"w\"\n\n[operator]\nagent = { command = [" + strings.Join(quoted, ", ") + "] }\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
+	text := "[metadata]\nspec_version = \"0.3.0\"\nname = \"w\"\n\n[operator]\nagent = { command = [" + strings.Join(quoted, ", ") + "] }\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n" + r.steps
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		r.t.Fatal(err)
 	}
@@ -599,5 +601,22 @@ func TestAKilledRunAsksNothing(t *testing.T) {
 	}
 	if final, _, _ := r.finalAndBatches(); final != "" {
 		t.Errorf("a final note:\n%s", final)
+	}
+}
+
+// TestHarnessLogHidesTheRunsSecrets runs an operator whose file
+// references a secret whose value is "started", which its harness writes
+// to stderr as "fake agent: started", and finds it hidden in harness.log
+// once the operator ended.
+func TestHarnessLogHidesTheRunsSecrets(t *testing.T) {
+	t.Setenv("LOOPRAIL_TEST_HARNESS_SECRET", "started")
+	r := newFakeRun(t)
+	r.steps = "\n[[step.call]]\nkind = \"api\"\ndescription = \"Calls.\"\nurl = \"https://example.com/{{ env.LOOPRAIL_TEST_HARNESS_SECRET }}\"\n"
+	r.play(acptest.Play{When: "## Run started", Calls: []acptest.PlayCall{r.note("", "The run started.")}})
+	o := r.start(Config{})
+	o.End(context.Background(), 0)
+	b, err := os.ReadFile(filepath.Join(r.dir, operator.Dir, "harness.log"))
+	if err != nil || strings.Contains(string(b), "started") || !strings.Contains(string(b), "fake agent: [env.LOOPRAIL_TEST_HARNESS_SECRET]") {
+		t.Errorf("harness.log = %q, %v", b, err)
 	}
 }
