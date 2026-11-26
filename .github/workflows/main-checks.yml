@@ -43,12 +43,20 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      # The auto-fixes format, tidy go.mod and regenerate the generated files,
-      # so a clean diff after them also covers gen --check.
+      # The auto-fixes format, tidy go.mod and regenerate the generated files.
+      # git diff sees only the tracked files they rewrote, so git status also
+      # fails on a file they created, such as a new generated file nobody added.
+      # Together they cover gen --check.
       - name: The auto-fixes rewrite nothing
         run: |
           nix develop --command looprail-dev auto-fix all
           git diff --exit-code
+          untracked=$(git status --porcelain --untracked-files=all)
+          if [ -n "$untracked" ]; then
+            echo "The auto-fixes left files git does not track:"
+            echo "$untracked"
+            exit 1
+          fi
 
   test:
     name: tests (-race)
