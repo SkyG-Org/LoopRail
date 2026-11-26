@@ -1,0 +1,1 @@
+$ test "$(jq '.errors | length' $LOOPRAIL_STATE)" = 0

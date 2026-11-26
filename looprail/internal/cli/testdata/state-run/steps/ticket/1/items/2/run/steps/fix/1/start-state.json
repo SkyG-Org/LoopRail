@@ -1,0 +1,1 @@
+{"ci_green":false,"errors":[{"file":"db/schema.sql","message":"invoices.currency has no default"},{"file":"pkg/billing/migrate_test.go","message":"TestMigrate: column currency does not exist"}],"mode":"quick","passes":1,"pr_url":""}

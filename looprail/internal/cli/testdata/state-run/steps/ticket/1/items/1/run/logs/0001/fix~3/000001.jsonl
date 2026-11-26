@@ -1,0 +1,3 @@
+{"v":1,"seq":110,"at":"2026-11-26T00:45:13.949396812Z","session":1,"source":"shell","kind":"call","step":"fix","loop":3,"item":null,"block":"110","text":"sh state.sh fix '415' '3' 'deep'","data":{"index":0}}
+{"v":1,"seq":112,"at":"2026-11-26T00:45:15.966282087Z","session":1,"source":"shell","kind":"result","step":"fix","loop":3,"item":null,"block":"110","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":113,"at":"2026-11-26T00:45:15.966931203Z","session":1,"source":"looprail","kind":"state","step":"fix","loop":3,"item":null,"block":"","text":"set errors []","data":{"op":"set","name":"errors","value":[]}}

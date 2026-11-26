@@ -370,7 +370,7 @@ def "test every package in the packages file is in the checkout" [] {
 
 def "test every demo has its file and is completed" [] {
   let top = ^git rev-parse --show-toplevel | str trim
-  let demos = { home: demo.toml, parallel: parallel.toml, foreach: foreach.toml, wave: wave.toml }
+  let demos = { home: demo.toml, parallel: parallel.toml, foreach: foreach.toml, wave: wave.toml, state: state.toml }
   let dir = $top | path join looprail (go-packages $top demo)
   for demo in ($demos | transpose name file) {
     assert ($dir | path join $demo.file | path exists) $"the ($demo.name) demo's ($demo.file) is not in ($dir)"
@@ -381,7 +381,7 @@ def "test every demo has its file and is completed" [] {
   }
   let unknown = ^nu --no-config-file ($looprail_dev | path join main.nu) demo nosuch | complete
   assert not ($unknown.exit_code == 0) "looprail-dev demo nosuch runs"
-  assert str contains $unknown.stderr "use home, parallel, foreach or wave"
+  assert str contains $unknown.stderr "use home, parallel, foreach, wave or state"
 }
 
 def "test a snapshot holds untracked files and leaves the index alone" [] {
@@ -1625,6 +1625,7 @@ def main [] {
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
+    { name: "every demo has its file and is completed", run: { test every demo has its file and is completed } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
     { name: "issue create labels the type and area, makes a missing area label and lists the related issues", run: { test issue create labels the type and area, makes a missing area label and lists the related issues } }
     { name: "issue fields sets Priority and Effort and fails when the read-back differs", run: { test issue fields sets Priority and Effort and fails when the read-back differs } }

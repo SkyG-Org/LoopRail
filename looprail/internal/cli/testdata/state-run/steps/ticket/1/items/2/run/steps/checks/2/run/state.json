@@ -1,0 +1,54 @@
+{
+  "loop": "checks",
+  "file": "state-checks.toml",
+  "project": "/tmp/state-demo",
+  "hash": "c8d99e3974cffbe404a89504a983ab0415e883061ab87ccffaae67b044507be1",
+  "inputs": {
+    "id": "419"
+  },
+  "started": "2026-11-26T00:45:06.796571097Z",
+  "finished": "2026-11-26T00:45:09.831350167Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "lint",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:06.79681839Z",
+      "finished": "2026-11-26T00:45:07.810483951Z",
+      "input": "Runs the linters.",
+      "files": {
+        "commands": [
+          "sh state.sh lint '419'"
+        ]
+      }
+    },
+    {
+      "name": "test",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:07.810879632Z",
+      "finished": "2026-11-26T00:45:09.831094117Z",
+      "input": "Runs the tests. [needs lint]",
+      "files": {
+        "commands": [
+          "sh state.sh test '419' '1'"
+        ]
+      }
+    }
+  ],
+  "state": {
+    "checked": 2,
+    "failures": [
+      {
+        "file": "db/schema.sql",
+        "message": "invoices.currency has no default"
+      }
+    ]
+  }
+}

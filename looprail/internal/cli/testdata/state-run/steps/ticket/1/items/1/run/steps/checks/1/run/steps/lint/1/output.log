@@ -1,0 +1,2 @@
+$ sh state.sh lint '415'
+golangci-lint run ./pkg/billing/... (pass 1)

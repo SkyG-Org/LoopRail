@@ -206,12 +206,21 @@
     return counts.map(function (c) { return ' <span class="pill k-' + E(c.kind) + '">' + K.icon(c.kind) + E(c.kind) + ' <b>' + c.n + '</b></span>'; }).join('');
   }
 
+  // stateLink is the State link of the header, for a run whose looprail,
+  // or one it runs, declares state: live-state-view.js counts the changes
+  // into it.
+  function stateLink() {
+    var S = window.looprailState;
+    if (!S || !S.any()) return '';
+    return '<a class="stmode" href="#' + VIEW + '~state" data-to="state" title="The values the run keeps across its steps, for the run and each looprail it runs">State<span class="stcount">0</span></a>';
+  }
+
   function head(d) {
     var h = '<div class="title vtitle" data-view="' + VIEW + '">\n<p class="runtitle" hidden></p>\n<h1><a href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a>';
     if (d.path) h += '<span class="path">' + E(d.path) + '</span>';
     h += '<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span><span class="path runwhere" hidden><span class="runlabel">checkpoint</span> <span class="runcheckpoint"></span></span></h1>';
     if (d.description) h += '\n<p class="lead" title="' + E(d.description) + '">' + E(d.description) + '</p>';
-    h += '\n</div>\n<nav class="modes js-only" data-view="' + VIEW + '" aria-label="Views of ' + E(d.looprail) + '"><a href="#' + VIEW + '~line" data-to="line">Line</a><a href="#' + VIEW + '~setup" data-to="setup">Setup</a>';
+    h += '\n</div>\n<nav class="modes js-only" data-view="' + VIEW + '" aria-label="Views of ' + E(d.looprail) + '"><a href="#' + VIEW + '~line" data-to="line">Line</a><a href="#' + VIEW + '~setup" data-to="setup">Setup</a>' + stateLink();
     return h + '<a class="opmode" href="#' + VIEW + '~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a></nav>';
   }
 

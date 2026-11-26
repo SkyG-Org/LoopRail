@@ -34,11 +34,12 @@ type ItemState struct {
 	Outputs map[string]any `json:"outputs,omitempty"`
 	Error   string         `json:"error,omitempty"`
 	Outcome string         `json:"outcome,omitempty"`
-	// Log and OutputLog are where the item's run keeps its records and its
-	// output, as on Event. They are empty for an item that did not run in
-	// this invocation.
-	Log       string `json:"-"`
-	OutputLog string `json:"-"`
+	// Log, OutputLog and StartState are where the item's run keeps its
+	// records, its output and the state it started with, as on Event. They
+	// are empty for an item that did not run in this invocation.
+	Log        string `json:"-"`
+	OutputLog  string `json:"-"`
+	StartState string `json:"-"`
 }
 
 // Limited is the outcome of a step that failed because its harness hit a
@@ -216,6 +217,10 @@ type Event struct {
 	// run, or of the item's, relative to the run folder, and empty for
 	// any other step.
 	OutputLog string
+	// StartState is the StartStateFile of the step's latest run, or of the
+	// item's, relative to the run folder, set where Log is for a file that
+	// declares [state], and empty otherwise.
+	StartState string
 	// LoopPath is set on a step of a looprail step's run: Step with the
 	// loop of each looprail step above it, as w@3[0]/ci for w[0]/ci.
 	LoopPath string
