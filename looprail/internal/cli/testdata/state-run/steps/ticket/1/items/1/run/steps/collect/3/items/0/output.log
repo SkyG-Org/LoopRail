@@ -1,0 +1,2 @@
+$ sh state.sh collect 'pkg/billing/currency.go' 'cannot use float64 as int64 value'
+The checks handed back: pkg/billing/currency.go: cannot use float64 as int64 value

@@ -1,0 +1,1 @@
+{"checked":2,"failures":[{"file":"pkg/billing/currency.go","message":"cannot use float64 as int64 value"}]}

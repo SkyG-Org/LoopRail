@@ -1,0 +1,3 @@
+$ sh state.sh plan
+Reading the board: 3 tickets in Planned Next
+#419 waits on the schema migration in #402
