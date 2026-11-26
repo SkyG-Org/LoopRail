@@ -10,7 +10,10 @@
 // from the step's card and the Setup of its looprail: what it reads and
 // writes, its flow, the looprail it runs, its brief, its scripts, its
 // agent and decision model with their llm rows, and the rest of its
-// configuration. While it is open the run's parts follow the run.
+// configuration. For a looprail that keeps a [state], a State part after
+// what it took and gave, from live-state-io.js, which hangs on
+// window.looprailIO as state. While it is open the run's parts follow the
+// run.
 // live-rows.js and live-track.js draw the buttons of the rows with
 // window.looprailIO, and live-nodes.js opens the modal of a node with it.
 window.looprailIO = (function () {
@@ -69,15 +72,23 @@ window.looprailIO = (function () {
   }
 
   // A view is what the modal shows of a node: { step, title, sub, html,
-  // live }. html is what it took and gave, and live what it does in the
-  // run: { sig, make }, drawn again by make when sig changed.
+  // live, state }. html is what it took and gave, live what it does in the
+  // run and state what it did with the run's state, each of the last two
+  // { sig, make }, drawn again by make when sig changed, or null.
+
+  // stated asks live-state-io.js for the State part of a view, by the name
+  // of the view, or null when the page has none.
+  function stated(what, args) {
+    var st = api.state;
+    return st && st[what] ? st[what].apply(null, args) : null;
+  }
 
   // stop is the view of the stop of the step s at the page path path: every
   // execution of it, with its attempts.
   function stop(s, path) {
     var x = s.path ? L.executions(path) : [], last = x[x.length - 1];
     return {
-      step: s, title: s.name, sub: '', html: took(s, last ? last.name : path),
+      step: s, title: s.name, sub: '', html: took(s, last ? last.name : path), state: s.path ? stated('stop', [s, path]) : null,
       live: !s.path ? null : {
         sig: JSON.stringify(x) + '|' + L.status(path) + '|' + L.requests().length,
         make: function () { return window.looprailDetail.section(path) || el('p', 'lv-more', 'It has not run in this run yet.'); }
@@ -90,7 +101,7 @@ window.looprailIO = (function () {
   function step(s, name, rec) {
     var v = !rec ? null : rec.cur ? rec.v : Object.assign({}, rec.src, { name: rec.v.name, path: rec.v.path, kind: rec.v.kind });
     return {
-      step: s, title: s.name, sub: name === s.name ? '' : name, html: took(s, name),
+      step: s, title: s.name, sub: name === s.name ? '' : name, html: took(s, name), state: stated('step', [s, name, rec]),
       live: {
         sig: JSON.stringify(v) + '|' + (rec ? window.looprailItems.state(rec, name) : ''),
         make: function () { return v ? window.looprailDetail.body(v, rec.v.path) : el('p', 'lv-more', s.name + ' has not run in this run.'); }
@@ -109,6 +120,7 @@ window.looprailIO = (function () {
     var lines = it.lines || [], lastLine = lines[lines.length - 1];
     return {
       step: s, title: s.name + ' · ' + it.label, sub: rec.v.name + '[' + it.index + ']', html: '<div class="rl-io">' + h + '</div>',
+      state: stated('item', [s, rec, it, rail]),
       live: rail ? null : {
         sig: it.status + '|' + (it.error || '') + '|' + (it.retries || 0) + '|' + lines.length + ':' + (lastLine ? lastLine.kind + lastLine.text.length : ''),
         make: function () {
@@ -195,7 +207,7 @@ window.looprailIO = (function () {
 
   // ---- the modal
 
-  var makers = new Map(), ov = null, sheet = null, title = null, sub = null, livePart = null, runPart = null, defPart = null, shown = null;
+  var makers = new Map(), ov = null, sheet = null, title = null, sub = null, livePart = null, runPart = null, statePart = null, defPart = null, shown = null;
 
   // offer names the view of the node key, which make gives each time the
   // modal draws it; button is its In and out button.
@@ -226,8 +238,9 @@ window.looprailIO = (function () {
     var body = el('div', 'lio-body');
     livePart = el('div', 'lio-live');
     runPart = el('div', 'lio-run');
+    statePart = el('div', 'lio-stpart');
     defPart = el('div', 'lio-def');
-    body.append(livePart, runPart, defPart);
+    body.append(livePart, runPart, statePart, defPart);
     sheet.append(head, body);
     ov.append(scrim, sheet);
     ov.addEventListener('click', function (e) {
@@ -249,6 +262,8 @@ window.looprailIO = (function () {
       defPart.replaceChildren(defined(s));
       livePart.replaceChildren();
       delete livePart.dataset.sig;
+      statePart.replaceChildren();
+      delete statePart.dataset.sig;
     }
     sub.textContent = [v.sub, v.step.desc].filter(Boolean).join(' · ');
     if (!v.live) livePart.replaceChildren();
@@ -257,7 +272,22 @@ window.looprailIO = (function () {
       window.looprailDetail.put(livePart, v.live.make());
     }
     if (runPart.dataset.sig !== v.html) { runPart.dataset.sig = v.html; runPart.innerHTML = v.html; }
+    if (!v.state) { statePart.replaceChildren(); delete statePart.dataset.sig; }
+    else if (statePart.dataset.sig !== v.state.sig) {
+      statePart.dataset.sig = v.state.sig;
+      swap(statePart, v.state.make());
+    }
     return true;
+  }
+
+  // swap puts the part p in host, and keeps the focus on the button it
+  // was on.
+  function swap(host, p) {
+    var a = /** @type {HTMLElement} */ (document.activeElement), on = a && host.contains(a) && a.dataset.key ? a.dataset.key : null;
+    host.replaceChildren(p);
+    if (on === null) return;
+    var to = Array.prototype.filter.call(host.querySelectorAll('button[data-key]'), function (b) { return b.dataset.key === on; })[0];
+    if (to) to.focus({ preventScroll: true });
   }
 
   function opener() {
@@ -336,5 +366,6 @@ window.looprailIO = (function () {
     document.addEventListener('looprail-rows', paint);
   });
 
-  return { step: step, item: item, button: button, offer: offer, values: values, open: open, close: close, isOpen: isOpen };
+  var api = { step: step, item: item, button: button, offer: offer, values: values, open: open, close: close, isOpen: isOpen, state: null };
+  return api;
 })();
