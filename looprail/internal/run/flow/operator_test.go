@@ -314,3 +314,76 @@ run = ["true"]
 		t.Errorf("the child's question reached the operator as %+v, %v", op.asked, err)
 	}
 }
+
+// endingOperator is a fakeOperator that ends as its run does: it reads the
+// run's record as it ends, asks the seat's front end the question of the
+// turns it has queued, and records the answer.
+type endingOperator struct {
+	fakeOperator
+	dir   string
+	state rundir.State
+	read  error
+	kept  bool
+}
+
+func (o *endingOperator) make(s OperatorSeat) Operator {
+	o.fakeOperator.make(s)
+	return o
+}
+
+func (o *endingOperator) End(ctx context.Context, _ int) {
+	o.state, o.read = rundir.Read(o.dir)
+	_, err := os.Stat(filepath.Join(o.dir, rundir.CheckpointFile))
+	o.kept = err == nil
+	a, err := o.seat.Ask.Ask(ctx, engine.Question{About: engine.AboutOperatorQueue, Ask: "2 turns queued", Choices: []string{engine.OperatorFinish, engine.OperatorClose}})
+	if err == nil {
+		o.seat.Emit(engine.OperatorEvent{Kind: engine.OperatorQueueAnswer, Text: a.Action + ": a person answered"})
+	}
+}
+
+// TestTheRunsResultIsRecordedBeforeItsOperatorEnds ends a run whose
+// operator asks its front end a question as it ends, and finds the exit
+// code and the end in state.json and the checkpoint gone before the answer,
+// and the answer recorded in the run's log.
+func TestTheRunsResultIsRecordedBeforeItsOperatorEnds(t *testing.T) {
+	f := loadFile(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+`)
+	dir := filepath.Join(t.TempDir(), "run")
+	op := &endingOperator{dir: dir}
+	front := newOperatorFront()
+	done := make(chan int, 1)
+	go func() {
+		code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: dir, Mode: Fresh, Front: front, Output: io.Discard,
+			operator: op.make})
+		if err != nil {
+			t.Error(err)
+		}
+		done <- code
+	}()
+	asked := <-front.asking
+	if asked.About != engine.AboutOperatorQueue || asked.Step != "" {
+		t.Errorf("asked %+v", asked)
+	}
+	front.answers <- engine.Answer{Action: engine.OperatorFinish}
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if op.read != nil || op.state.Finished == nil || op.state.Exit == nil || *op.state.Exit != 0 || op.state.End != rundir.EndPassed || op.kept {
+		t.Errorf("as the operator ended, state %+v %v, checkpoint kept %v", op.state, op.read, op.kept)
+	}
+	recs := runRecords(t, dir, logs.KindOperator)
+	var d logs.OperatorData
+	if len(recs) != 2 || recs[1].Text != "finish: a person answered" || json.Unmarshal(recs[1].Data, &d) != nil || d.Event != engine.OperatorQueueAnswer {
+		t.Errorf("operator records %+v", recs)
+	}
+	if recs := runRecords(t, dir, logs.KindAnswer); len(recs) != 1 || recs[0].Step != "" || recs[0].Text != engine.OperatorFinish {
+		t.Errorf("answer records %+v", recs)
+	}
+	if st, err := rundir.Read(dir); err != nil || st.Finished == nil || !st.Finished.Equal(*op.state.Finished) {
+		t.Errorf("the run finished at %v, recorded first at %v: %v", st.Finished, op.state.Finished, err)
+	}
+}

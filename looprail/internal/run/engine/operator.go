@@ -114,8 +114,12 @@ type AccessRequest struct {
 // OperatorFix is a fix step a person ran, with whether they edited it, and
 // OperatorTitle the run's title the operator set, in Text. OperatorReplaced
 // is a session of the operator it closed to start a new one, with why in
-// Text.
+// Text. OperatorQueued is the question the operator asks once its run
+// ended with turns queued, in Text, and OperatorQueueAnswer its answer,
+// finish or close, and who or what gave it, in Text.
 const (
+	OperatorQueued        = "queued"
+	OperatorQueueAnswer   = "queue_answer"
 	OperatorStarted       = "started"
 	OperatorReplaced      = "replaced"
 	OperatorNote          = "note"

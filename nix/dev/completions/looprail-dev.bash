@@ -23,7 +23,7 @@ _looprail_dev() {
       pr) opts="open merge" ;;
       ci) opts="check diagnose pr-open run verdict" ;;
       wave) opts="plan done report prepare start next overlaps finish" ;;
-      parallel) opts="plan strays merge merged cleanup" ;;
+      parallel) opts="plan strays overlaps merge merged cleanup" ;;
       scope) opts="read print issues filed link" ;;
       release) opts="check docs version build publish" ;;
       atlas) opts="scan report" ;;
