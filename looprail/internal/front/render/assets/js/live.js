@@ -504,7 +504,7 @@
   // run's title, once a person or its operator set one, above the
   // looprail's name and in the tab in place of it.
   function paintWhere() {
-    if (window.looprailTabTitle) window.looprailTabTitle(run.title ? run.title + ' - looprail' : '');
+    if (window.looprailTabTitle) window.looprailTabTitle(run.title || '');
     document.querySelectorAll('.runtitle').forEach(function (e) {
       e.textContent = run.title || '';
       e.toggleAttribute('hidden', !run.title);

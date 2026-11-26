@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({
   type: 'snapshot', run: { state: 'running', loop: 'ship', inputs: { '': {} } }, requests: [],
   steps: [
-   { name: 'docs', path: 'docs', kind: 'looprail', status: 'running', loops: 1, started: at(0), rounds: [{ n: 1, status: 'running', started: at(0) }] },
+   { name: 'docs', path: 'docs', kind: 'looprail', status: 'running', loops: 1, started: at(0), rounds: [{ n: 1, name: 'loop 1', status: 'running', started: at(0) }] },
    { name: 'docs/stale', path: 'docs/stale', kind: 'decision-model', status: 'passed', loops: 1, started: at(1), finished: at(2), loop_path: 'docs@1/stale' }
   ]
  });
@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await send({ type: 'moved', name: 'docs/stale', to: 'docs@1/stale' });
  await send({ type: 'step', step: { name: 'docs@1/stale', path: 'docs/stale', kind: 'decision-model', status: 'passed', loops: 1, started: at(1), finished: at(2), loop_path: 'docs@1/stale', earlier: true } });
- await send({ type: 'step', step: { name: 'docs', path: 'docs', kind: 'looprail', status: 'running', loops: 2, started: at(10), rounds: [{ n: 1, status: 'passed', started: at(0), finished: at(3) }, { n: 2, status: 'running', started: at(10) }] } });
+ await send({ type: 'step', step: { name: 'docs', path: 'docs', kind: 'looprail', status: 'running', loops: 2, started: at(10), rounds: [{ n: 1, name: 'loop 1', status: 'passed', started: at(0), finished: at(3) }, { n: 2, name: 'loop 2', status: 'running', started: at(10) }] } });
  let g = groups();
  check(g.length === 2 && !g[0].classList.contains('is-open') && g[1].classList.contains('is-open'), 'the loops of docs are ' + g.map(e => e.className).join('|'));
  check($('.rl-loop-body', g[1]).textContent.includes('on the line below'), 'the latest loop says ' + $('.rl-loop-body', g[1]).textContent);
