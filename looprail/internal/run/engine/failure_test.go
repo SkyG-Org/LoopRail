@@ -388,9 +388,13 @@ func TestAPerItemGateOffersAskAndFeedback(t *testing.T) {
 			if len(asked) != 2 || !slices.Contains(asked[0].Choices, ActionAsk) || !slices.Contains(asked[0].Choices, ActionFeedback) || asked[1].Failure.Reply != "reply 1" {
 				t.Fatalf("asked %+v", asked)
 			}
+			steps := filepath.Join(p.e.RunDir, "steps", c.talker)
 			if name == "run" {
 				if len(p.runner.sessions) != 1 || len(p.runner.sessions[0].heard) != 1 {
-					t.Errorf("the run's one coder did not hear the question")
+					t.Fatalf("the run's one coder did not hear the question")
+				}
+				if dir := p.runner.sessions[0].tasks[0].Dir; filepath.Base(dir) != "ask-1" || filepath.Dir(filepath.Dir(dir)) != steps {
+					t.Errorf("the run's talk logged in %s, want ask-1 in the folder of a loop of %s", dir, steps)
 				}
 				return
 			}
@@ -401,6 +405,9 @@ func TestAPerItemGateOffersAskAndFeedback(t *testing.T) {
 			}
 			if task := sessions[1].tasks[0]; task.Step.Name != c.talker || !task.HasItem || task.Index != 1 {
 				t.Errorf("the talk was bound to %s item %d, want %s item 1", task.Step.Name, task.Index, c.talker)
+			}
+			if dir := sessions[1].tasks[0].Dir; !strings.HasSuffix(dir, filepath.Join("items", "1", "ask-1")) || !strings.HasPrefix(dir, steps+string(filepath.Separator)) {
+				t.Errorf("item 1's talk logged in %s, want ask-1 in its folder under %s", dir, steps)
 			}
 		})
 	}
@@ -447,6 +454,7 @@ func TestATalkWaitsForAFreeSlot(t *testing.T) {
 	p.e.Slots = NewSlots(map[string]int{key: 1})
 	p.shell.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("tests failed")} }
 	var freed, talkedAfter atomic.Bool
+	waited := make(chan bool, 1)
 	coderSession(p, func() { talkedAfter.Store(freed.Load()) })
 	answers := []Answer{{Action: ActionAsk}, {Action: ActionSkip}}
 	var asks int
@@ -458,7 +466,7 @@ func TestATalkWaitsForAFreeSlot(t *testing.T) {
 				return Answer{}, err
 			}
 			go func() {
-				waitfor.WaitFor(t, "the talk to wait for the slot", func() bool { return p.e.Slots.Usage()[key].Waiting == 1 })
+				waited <- waitfor.Until(func() bool { return p.e.Slots.Usage()[key].Waiting == 1 })
 				freed.Store(true)
 				release()
 			}()
@@ -467,6 +475,9 @@ func TestATalkWaitsForAFreeSlot(t *testing.T) {
 	})
 	if code := p.run(); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+	if !<-waited {
+		t.Error("the talk never waited for the slot")
 	}
 	if !talkedAfter.Load() {
 		t.Error("the talk ran while another held the agent's only slot")
