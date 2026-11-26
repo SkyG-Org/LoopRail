@@ -250,7 +250,13 @@ func TestMCPAskAndFeedback(t *testing.T) {
 	heardOne(t, prompts, "asks: why?")
 	h.provide(map[string]any{"run_id": st.ID, "action": "feedback"})
 	h.waitQuestion(st.ID, "q3")
-	if out := h.status(st.ID).Output; !slices.ContainsFunc(out, func(l string) bool { return strings.Contains(l, emptyFeedbackRefused) }) {
+	// The run writes the refusal to its output, which the supervisor reads
+	// apart from the question's event, so it can land after q3 is pending.
+	var out []string
+	if !waitfor.Until(func() bool {
+		out = h.status(st.ID).Output
+		return slices.ContainsFunc(out, func(l string) bool { return strings.Contains(l, emptyFeedbackRefused) })
+	}) {
 		t.Errorf("the run's output says nothing of the empty feedback:\n%s", strings.Join(out, "\n"))
 	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "feedback", "text": "fix it"})

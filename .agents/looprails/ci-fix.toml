@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "ci-fix"
 description = "Fixes main's CI when its latest run is red: the code loop fixes it on a branch, a draft pull request opens, the workflow runs on the branch, a red run sends the fix back to the code loop, and the pull request merges with a merge commit once it is green."
 

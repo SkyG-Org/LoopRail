@@ -128,68 +128,36 @@ def item-pages [] {
   $pages
 }
 
-# The folder planned-next keeps its tickets and verdicts in: DIR when given,
-# else planned-next in the run's folder, else .tmp/planned-next.
-export def planned-dir [dir: string = ""] {
-  if ($dir | is-not-empty) { return ($dir | path expand) }
-  let run = $env.LOOPRAIL_CURRENT_RUN_DIR? | default ""
-  if ($run | is-not-empty) { return ($run | path join planned-next) }
-  root | path join .tmp planned-next
-}
-
 # Read every open issue whose project Status is one of STATUSES, for the
 # triage agent.
 #
 # Each status argument may name several, separated by commas; with none, it
-# reads Planned Next (Simple) and Planned Next (Complex). Writes each
-# ticket's current Status and text to tickets/<n>.md and the list to
-# tickets.json in the folder (--dir, else the run's own), clearing any
-# earlier verdicts and waves. Prints {"dir", "count", "items": [{"issue",
-# "title", "status"}]}.
+# reads Planned Next (Simple) and Planned Next (Complex). Sets the run
+# state's tickets to [{"issue", "title", "status", "text"}], each ticket's
+# current Status and text. Prints {"count", "items": [{"issue", "title",
+# "status"}]}.
 export def "main project read" [
   ...statuses: string # the Statuses to read; none reads both Planned Next ones
-  --dir: string = "" # the folder to write in; empty uses the run's own
 ] {
   let statuses = read-statuses $statuses
   let repo = ^gh repo view --json nameWithOwner | from json | get nameWithOwner
   let items = status-items (item-pages) $repo $statuses
-  let dir = planned-dir $dir
-  rm --recursive --force $dir
-  mkdir ($dir | path join tickets)
-  for i in $items {
+  let tickets = $items | each {|i|
     let found = ^gh issue view $i.issue --json number,title,body,comments | from json
-    $"Project Status: ($i.status)\n\n(issue-text $found)" | save --force ($dir | path join tickets $"($i.issue).md")
+    $i | insert text $"Project Status: ($i.status)\n\n(issue-text $found)"
   }
-  $items | to json --raw | save --force ($dir | path join tickets.json)
+  state-set tickets $tickets
   print --stderr $"($items | length) open issue\(s\) have the Status ($statuses | str join ' or ')."
-  { dir: $dir, count: ($items | length), items: $items } | to json --raw
+  { count: ($items | length), items: $items } | to json --raw
 }
 
-# Run BODY; when it fails, write what is wrong to NAME in DIR for the agent's next
-# turn and fail the same way, and when it passes remove NAME.
-def with-failure [dir: path, name: string, body: closure] {
-  let file = $dir | path join $name
-  let out = try { do $body } catch {|e|
-    mkdir $dir
-    $e.msg | save --raw --force $file
-    error make --unspanned { msg: $e.msg }
-  }
-  rm --force $file
-  $out
-}
-
-def load-json [file: path, what: string] {
-  if not ($file | path exists) { fail $"($file) is missing: ($what)." }
-  try { open --raw $file | from json } catch {|e| fail $"($file) is not valid JSON: ($e.msg)" }
-}
-
-# What is wrong with VERDICTS, the triage agent's answer, for the TICKETS
-# read, each {"issue", "status"}: each ticket needs exactly one verdict, and
-# every verdict but `simple` needs the reason it gives, as does a `simple`
-# one that moves the ticket.
+# What is wrong with VERDICTS, the triage agent's list of {"issue",
+# "verdict", "reason"}, for the TICKETS read, each {"issue", "status"}: each
+# ticket needs exactly one verdict, and every verdict but `simple` needs the
+# reason it gives, as does a `simple` one that moves the ticket.
 export def verdict-problems [verdicts: any, tickets: list] {
-  let list = $verdicts | get --optional tickets | default []
-  if ($list | describe) !~ '^(list|table)' { return ["`tickets` must be a list."] }
+  if ($verdicts | describe) !~ '^(list|table)' { return ["The verdicts must be a list."] }
+  let list = $verdicts
   let known = $verdict_statuses | columns
   let read = $tickets | get --optional issue | default []
   let per = $list | each {|v|
@@ -211,19 +179,24 @@ export def verdict-problems [verdicts: any, tickets: list] {
   [...$per ...$missing ...$twice]
 }
 
-# The simple tickets, the complex ones and the moves, from the verdicts in
-# DIR. A ticket whose verdict's Status is not its current one moves there,
-# with a comment that says where and why; one already there is not moved.
-# With no ticket read, all three are empty. A ticket with a problem fails.
-export def verdict-plan [dir: path] {
-  let tickets = load-json ($dir | path join tickets.json) "read did not run"
+# What is wrong with the verdicts in STATE, the run state, for its tickets:
+# none when no ticket was read.
+export def state-verdict-problems [state: record] {
+  let tickets = $state | get --optional tickets | default []
+  if ($tickets | is-empty) { return [] }
+  verdict-problems ($state | get --optional verdicts | default []) $tickets
+}
+
+# The simple tickets, the complex ones and the moves, from the tickets and
+# the verdicts in STATE, the run state. A ticket whose verdict's Status is not
+# its current one moves there, with a comment that says where and why; one
+# already there is not moved. With no ticket read, all three are empty. A
+# set of verdicts with a problem fails.
+export def verdict-plan [state: record] {
+  let tickets = $state | get --optional tickets | default []
   if ($tickets | is-empty) { return { simple: [], complex: [], moves: [] } }
-  let verdicts = load-json ($dir | path join verdicts.json) "the triage agent did not write its verdicts"
-  let problems = verdict-problems $verdicts $tickets
-  if ($problems | is-not-empty) {
-    fail ([$"The verdicts are not valid:" ...($problems | each {|p| $"- ($p)" })] | str join "\n")
-  }
-  let list = $verdicts.tickets | sort-by issue
+  fail-on "The verdicts are not valid:" (state-verdict-problems $state)
+  let list = $state.verdicts | sort-by issue
   let moves = $list | each {|v|
     let from = $tickets | where issue == $v.issue | get --optional 0.status
     let to = $verdict_statuses | get $v.verdict
@@ -239,31 +212,39 @@ export def verdict-plan [dir: path] {
   }
 }
 
-# Check the triage agent's verdicts.json against tickets.json and print what
-# to do with each ticket.
+# Check the triage agent's verdicts against the tickets read, both in the
+# run state, and print what to do with each ticket.
 #
 # Prints {"simple_count", "moves": [{"issue", "status", "comment"}],
 # "complex": [{"issue", "worktrees_root"}]}: how many tickets are to be
 # planned into waves, the tickets whose Status changes, with the comment that
 # says where they move and why, and the complex tickets, one item each for
-# single-ticket-wave. A set of verdicts with a problem fails the step, so the
-# agent is sent back with what is wrong.
+# single-ticket-wave. A set of verdicts with a problem fails. With --record
+# it only sets the state's verdict_problems to what is wrong, empty when
+# nothing is, and passes: the step records them so, then fails in its next
+# run entry, so the agent is sent back and reads what is wrong.
 export def "main project verdicts" [
   worktrees_root: string = ".worktrees" # the folder the worktrees live in
-  --dir: string = "" # the folder read wrote in; empty uses the run's own
+  --record # only record what is wrong in the state's verdict_problems
 ] {
-  let dir = planned-dir $dir
-  let plan = with-failure $dir verdicts.failure { verdict-plan $dir }
+  let state = run-state
+  if $record {
+    let problems = state-verdict-problems $state
+    state-set verdict_problems $problems
+    print $"The verdicts have ($problems | length) problem\(s\)."
+    return
+  }
+  let plan = verdict-plan $state
   let complex = $plan.complex | each {|n| { issue: $n, worktrees_root: $worktrees_root } }
   { simple_count: ($plan.simple | length), moves: $plan.moves, complex: $complex } | to json --raw
 }
 
-# What is wrong with PLAN, the planner's waves.json, for the SIMPLE tickets:
-# every ticket is in exactly one wave, names its files as a list of paths,
-# none of them generated, and no two tickets of a wave have files in common.
-export def wave-problems [plan: any, simple: list<int>] {
-  let waves = $plan | get --optional waves | default []
-  if ($waves | describe) !~ '^(list|table)' or (($waves | is-empty) and ($simple | is-not-empty)) { return ["`waves` must be a non-empty list."] }
+# What is wrong with WAVES, the planner's list of {"tickets": [{"issue",
+# "files"}]}, for the SIMPLE tickets: every ticket is in exactly one wave,
+# names its files as a list of paths, none of them generated, and no two
+# tickets of a wave have files in common.
+export def wave-problems [waves: any, simple: list<int>] {
+  if ($waves | describe) !~ '^(list|table)' or (($waves | is-empty) and ($simple | is-not-empty)) { return ["The waves must be a non-empty list."] }
   let entries = $waves | enumerate | each {|w|
     $w.item | get --optional tickets | default [] | each {|t|
       let raw = $t | get --optional files | default []
@@ -275,8 +256,8 @@ export def wave-problems [plan: any, simple: list<int>] {
   let nofiles = $entries | where {|e| $e.ok and ($e.files | is-empty) } | each {|e| $"#($e.issue | default '?') names no files." }
   let badfiles = $entries | where {|e| not $e.ok } | each {|e| $"#($e.issue | default '?') must name its files as a list of paths." }
   let generated = $entries | each {|e| generated-problems $e.files $"#($e.issue | default '?')" } | flatten
-  let missing = $simple | where {|n| $n not-in ($entries | get issue) } | each {|n| $"#($n) is in no wave." }
-  let twice = $entries | get issue | uniq --repeated | each {|n| $"#($n) is in more than one wave." }
+  let missing = $simple | where {|n| $n not-in ($entries | get --optional issue | default []) } | each {|n| $"#($n) is in no wave." }
+  let twice = $entries | get --optional issue | default [] | uniq --repeated | each {|n| $"#($n) is in more than one wave." }
   let empty = $waves | enumerate | where {|w| ($w.item | get --optional tickets | default []) | is-empty } | each {|w| $"Wave ($w.index + 1) has no tickets." }
   let clash = $entries | group-by wave | items {|wave, es|
     $es | enumerate | each {|x|
@@ -289,31 +270,38 @@ export def wave-problems [plan: any, simple: list<int>] {
   [...$unknown ...$nofiles ...$badfiles ...$generated ...$missing ...$twice ...$empty ...$clash]
 }
 
-# Check the planner's waves.json and print it as the waves string
-# wave-tickets takes.
+# What is wrong with the waves in STATE, the run state, for its simple
+# tickets: none when no ticket is simple.
+export def state-wave-problems [state: record] {
+  let simple = (verdict-plan $state).simple
+  if ($simple | is-empty) { return [] }
+  wave-problems ($state | get --optional waves | default []) $simple
+}
+
+# Check the planner's waves, in the run state, and print them as the waves
+# string wave-tickets takes.
 #
 # Prints {"items": [{"waves", "worktrees_root"}]}: one item, or none when no
-# ticket is simple. A plan with a problem fails the step, so the planner is
-# sent back with what is wrong.
+# ticket is simple. A plan with a problem fails. With --record it only sets
+# the state's wave_problems to what is wrong, empty when nothing is, and
+# passes, as `project verdicts --record` does.
 export def "main project waves" [
   worktrees_root: string = ".worktrees" # the folder the worktrees live in
-  --dir: string = "" # the folder read wrote in; empty uses the run's own
+  --record # only record what is wrong in the state's wave_problems
 ] {
-  let dir = planned-dir $dir
-  let simple = (verdict-plan $dir).simple
-  if ($simple | is-empty) {
+  let state = run-state
+  if $record {
+    let problems = state-wave-problems $state
+    state-set wave_problems $problems
+    print $"The waves have ($problems | length) problem\(s\)."
+    return
+  }
+  if ((verdict-plan $state).simple | is-empty) {
     print --stderr "No ticket is simple, so there are no waves."
     return ({ items: [] } | to json --raw)
   }
-  let plan = with-failure $dir waves.failure {
-    let plan = load-json ($dir | path join waves.json) "the planner did not write the waves"
-    let problems = wave-problems $plan $simple
-    if ($problems | is-not-empty) {
-      fail ([$"The waves are not valid:" ...($problems | each {|p| $"- ($p)" })] | str join "\n")
-    }
-    $plan
-  }
-  let waves = $plan.waves | each {|w| $w.tickets | get issue | sort | str join "," } | str join ";"
+  fail-on "The waves are not valid:" (state-wave-problems $state)
+  let waves = $state.waves | each {|w| $w.tickets | get issue | sort | str join "," } | str join ";"
   print --stderr $"Waves: ($waves)"
   { items: [{ waves: $waves, worktrees_root: $worktrees_root }] } | to json --raw
 }

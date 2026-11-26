@@ -934,7 +934,7 @@
           ]
         },
         "description": {
-          "description": "One sentence on what the value holds. An agent step's prompt lists it beside the value's type.",
+          "description": "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value.",
           "pattern": "\\S",
           "type": "string"
         },

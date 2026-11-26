@@ -1,7 +1,7 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "checks"
-description = "Runs every repository check at once and lists the ones that failed."
+description = "Runs every repository check at once and hands back the ones that failed, with their output."
 
 [config]
 enable_nix = true
@@ -13,6 +13,11 @@ worktree = {
   min_length = 1,
   default = "."
 }
+
+[state.failures]
+type = "list"
+description = "The checks that failed, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
+items = { name = { type = "string" }, report = { type = "string" } }
 
 [agents.operator]
 lifetime = "run"
@@ -48,31 +53,13 @@ checks = {
 }
 
 [[step.check]]
-kind = "shell-gate"
-description = "Runs one check, which exits 1 and writes its failure file when it fails."
+kind = "shell"
+description = "Runs one check, which runs once more when it fails, and appends it to the state's failures with its output when it fails both runs."
 needs = ["list"]
 cwd = "{{ inputs.worktree }}"
 for_each = "{{ steps.list.outputs.checks }}"
-run = ["looprail-dev check {{ each.name }}"]
-accept_exit = [0, 1]
+run = ["looprail-dev check {{ each.name }} --state"]
 
-[[step.failures]]
-kind = "shell"
-description = "Lists the checks that failed, with their failure files."
-needs = ["check"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev check list --failed > $LOOPRAIL_OUTPUTS"]
-
-[step.failures.outputs]
-failures = {
-  type = "list",
-  description = "The failed checks, each with the path of its .tmp/checks/<name>.failure file; empty when every check passed.",
-  items = {
-    name = {
-      type = "string"
-    },
-    file = {
-      type = "string"
-    }
-  }
-}
+[outputs.failures]
+description = "The checks that failed, each with its name and its output as its report; empty when every check passed."
+from = "{{ state.failures }}"
