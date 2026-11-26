@@ -102,7 +102,9 @@ window.LooprailKit.ready(function () {
       b = el('button', 'btn rl-act rl-answer', label);
       b.type = 'button';
       b.dataset.act = 'answer';
-      acts.prepend(b);
+      // After a lane stop's summary of its items (live-rows.js), before
+      // the other actions.
+      acts.insertBefore(b, acts.querySelector(':scope > .btn'));
     } else if (can) {
       b.textContent = label;
     } else if (!can && b) {
