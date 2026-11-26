@@ -16,12 +16,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  const step = (name, status, more) => ({ type: 'step', step: view(name, status, more) });
  const stop = path => $(`.rl-item[data-path="${path}"]`);
  const node = (k, sel) => $(`.railhost .line ${sel || ''}[data-node="${k}"]`);
- const tap = async e => { click(e); await new Promise(r => setTimeout(r, 40)); };
+ let drawn = 0;
+ document.addEventListener('looprail-nodes', () => drawn++);
+ // Every click below opens, folds or switches rows, which draws nodes again.
+ const tap = async e => { const n = drawn; click(e); await until(() => drawn > n, 'looprail-nodes after a click'); };
  const runs = path => $$(':scope > .rl-row .rl-run', stop(path)).map(b => b.textContent + (b.classList.contains('is-on') ? '*' : ''));
  const inView = e => { const r = e.getBoundingClientRect(), s = $('.rl-scroll').getBoundingClientRect(); return r.height > 0 && r.top >= s.top - 1 && r.top < s.bottom; };
  const toggles = () => $$('.railhost .line [data-tog]').map(b => b.dataset.tog + '=' + b.dataset.on).join() + '|' + JSON.stringify([...M.sel]) + '|' + $('.rl-scroll').scrollTop;
- let drawn = 0;
- document.addEventListener('looprail-nodes', () => drawn++);
 
  await until(() => document.body.dataset.rail === 'on' && stop('check'), 'the Line view');
 

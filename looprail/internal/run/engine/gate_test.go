@@ -84,7 +84,12 @@ func TestGateHoldsNewUnitsUntilResume(t *testing.T) {
 		t.Errorf("a run with slow still running is %q", g.State())
 	}
 	close(h.release["slow"])
-	waitfor.WaitFor(t, "the run to be paused", func() bool { return g.State() == Paused })
+	// The gate tells its observer after slow counted out: wait for it to say
+	// paused, or the resume can come first and the observer never sees it.
+	waitfor.WaitFor(t, "the gate to say the run is paused", func() bool { return slices.Contains(said.list(), Paused) })
+	if g.State() != Paused {
+		t.Errorf("a run with no unit running is %q", g.State())
+	}
 	fk.mu.Lock()
 	ran := fk.calls["b"] + fk.calls["each"]
 	fk.mu.Unlock()

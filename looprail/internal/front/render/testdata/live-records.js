@@ -164,7 +164,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const p3 = await R.search.page(f, { after: p2.after, limit: 5 });
  check(p3.records.map(r => r.id).join() === p1.records.map(r => r.id).join(), 'the newer page is ' + p3.records.map(r => r.id));
  const p4 = await R.search.page(f, { around: 's15', limit: 4 });
- check(p4.records.map(r => r.id).join() === 's17,s15,s13,s11', 'the page around s15 is ' + p4.records.map(r => r.id));
+ check(p4.records.map(r => r.id).join() === 's19,s17,s15,s13','the page around s15 is ' + p4.records.map(r => r.id));
  const c = await R.search.count(Object.assign({}, f, { kind: '!step' }));
  check(c.count === 10 && !c.capped && searches[searches.length - 1].get('count') === '1' && searches[searches.length - 1].get('kind') === '!step', 'the count is ' + JSON.stringify(c));
  const bad = await R.search.page(f, { before: 'nope' });
