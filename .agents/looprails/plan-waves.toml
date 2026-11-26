@@ -1,7 +1,7 @@
 [metadata]
 spec_version = "0.5.0"
 name = "plan-waves"
-description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan and, when asked, files it as a parent issue with a sub-issue per wave and per task."
+description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, hands it back as one JSON string per wave and, when asked, files it as a parent issue with a sub-issue per wave and per task."
 
 [config]
 enable_nix = true
@@ -138,7 +138,7 @@ tasks = {
 
 [[step.print]]
 kind = "shell"
-description = "Checks the plan, records what is wrong with it in the state's plan_problems, and prints it as Markdown; a plan that breaks a rule goes back to the planner."
+description = "Checks the plan, records what is wrong with it in the state's plan_problems, and prints it as Markdown and each wave as JSON; a plan that breaks a rule goes back to the planner."
 needs = ["planner"]
 run = [
   "looprail-dev scope print --record --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }}",
@@ -162,6 +162,10 @@ plan = {
   type = "string",
   description = "The plan as Markdown: the summary, then each wave with its tasks.",
   min_length = 1
+}
+wave_json = {
+  type = "list",
+  description = "The checked plan's waves, in order, at least one, each a string holding the wave as compact JSON with its number, title, goal and tasks."
 }
 
 [[step.list]]
@@ -230,8 +234,8 @@ waves = {
 }
 
 [outputs.plan]
-description = "The plan's waves as the planner left them in the state, each with its number, title, goal and tasks."
-from = "{{ state.plan }}"
+description = "The checked plan's waves, in order, one string per wave holding it as JSON with its number, title, goal and tasks, so a shell command takes each wave as an argument of its own."
+from = "{{ steps.print.outputs.wave_json }}"
 
 [outputs.title]
 description = "The plan's title, in one line."
