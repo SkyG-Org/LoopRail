@@ -11,7 +11,7 @@ What runs them:
 
 - The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
-- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a file, which also covers stale generated files.
+- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one, which also covers stale and missing generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
 Checks change nothing. To fix what they find (review the result yourself):
