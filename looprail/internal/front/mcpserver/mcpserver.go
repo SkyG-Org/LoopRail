@@ -312,7 +312,7 @@ type provideIn struct {
 	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open"`
 	Inputs   map[string]any `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
 	Text     *string        `json:"text,omitempty" jsonschema:"answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed"`
-	Action   *string        `json:"action,omitempty" jsonschema:"answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step"`
+	Action   *string        `json:"action,omitempty" jsonschema:"answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended"`
 	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: true continues from the checkpoint, false starts from the first step"`
 }
 

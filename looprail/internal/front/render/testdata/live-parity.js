@@ -11,7 +11,7 @@
 document.addEventListener('DOMContentLoaded', async function () {
  const snap = window.testSnapshot;
  const text = e => (e ? e.textContent : '').replace(/\s+/g, ' ').trim();
- const isFailure = r => r.kind === 'question' && !!(r.failure || (r.choices || []).length);
+ const isFailure = r => r.kind === 'question' && !r.about && !!(r.failure || (r.choices || []).length);
  const stops = el => $$('.rl-item[data-path]', el);
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   // requests: what each open request is about: a failure or a question
   // and its step, or the kind of request.
   requests: el => $$('.lrq-row', el).map(r => 'failure ' + text($('.lrq-rowstep', r)))
-   .concat($$('.lrq', el).map(c => c.classList.contains('lrq-question') ? 'question ' + text($('.lrq-step', c))
+   .concat($$('.lrq', el).map(c => c.dataset.about === 'operator_queue' ? 'operator' : c.classList.contains('lrq-question') ? 'question ' + text($('.lrq-step', c))
     : ([...c.classList].find(k => k !== 'lrq' && k.startsWith('lrq-')) || 'lrq-?').slice(4))),
   // choices: the decision bar of the failure shown, each button's words.
   choices: el => $$('.lrq-acts .lrq-btn', el).map(b => text($('span:not([class])', b)).replace(/…$/, '')),
