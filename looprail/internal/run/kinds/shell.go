@@ -81,9 +81,13 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	defer log.Close()
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	// A gate's updates is empty, which overrides one this process inherits
-	// from a shell step of an outer run.
-	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile, StateUpdatesEnv+"="+updates)
+	// A run started by another run's shell step inherits that step's
+	// StateUpdatesEnv, which a gate must not get.
+	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
+	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	if updates != "" {
+		r.env = append(r.env, StateUpdatesEnv+"="+updates)
+	}
 	return attempts(ctx, t, r.attempt)
 }
 
