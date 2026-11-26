@@ -182,6 +182,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(L.states().map(s => s.key).join() === ',ticket@1[0]/,ticket@1[0]/checks@1/' && S.view('ticket@1[1]/') === null, 'after a reconnect live.js holds ' + L.states().map(s => s.key).join());
  check(heard.length === 0, 'a snapshot of the views held told ' + heard.join());
  check(S.tree()[0].children.map(n => n.name).join() === 'ticket · 412', 'after a reconnect the tree is ' + S.tree()[0].children.map(n => n.name).join());
- check(ours().length === 0, 'the page shows ' + ours().length + ' elements of the state it drew itself');
+ // The Line's chips are live-state-line.js's, which testdata/live-state-line.js checks.
+ const drawn = ours().filter(e => !e.closest('.railhost'));
+ check(drawn.length === 0, 'the page shows ' + drawn.length + ' elements of the state it drew itself');
  pass();
 });
