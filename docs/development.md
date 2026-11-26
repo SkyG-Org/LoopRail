@@ -101,7 +101,7 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 
 Tests stay deterministic under `-race`:
 
-- Call `t.Error` and `t.Fatal` only from the test's own goroutine. Cleanups count. A goroutine sends its result over a channel, and the test checks it.
+- Call `t.Error` and `t.Fatal` only from the test's own goroutine. Cleanups count. A goroutine sends its result over a channel, and the test checks it. A goroutine that waits uses `waitfor.Until`, which takes no `t`, and sends what it returns.
 - Don't add a package-level var as a knob for tests. Put the value on the struct, or in an unexported option that defaults to the production constant.
 - Wait for background work with `waitfor.WaitFor`, which fails the test when it times out. Never use a hand-written loop, a fixed sleep, or one read straight after a related event.
 - A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
