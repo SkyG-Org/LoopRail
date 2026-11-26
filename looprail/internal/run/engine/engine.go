@@ -344,7 +344,21 @@ type Question struct {
 	Choices []string
 	// Failure is set when the question is about a failed step.
 	Failure *Failure
+	// About says what a question about no step is about, such as
+	// AboutOperatorQueue, and is empty for a step's question.
+	About string
 }
+
+// AboutOperatorQueue is the About of the question a run's operator asks
+// once the run ended while it still had turns queued: whether to finish
+// them, OperatorFinish, or close the run, OperatorClose.
+const AboutOperatorQueue = "operator_queue"
+
+// The choices of the AboutOperatorQueue question.
+const (
+	OperatorFinish = "finish"
+	OperatorClose  = "close"
+)
 
 // Failure is what a failed step left, for the person who decides what
 // happens next.

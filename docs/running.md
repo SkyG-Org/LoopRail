@@ -151,7 +151,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 `run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
 
 - It takes every other flag of `run`, and shows nothing but the run id.
-- `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions.
+- `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions, the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) included, which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
 

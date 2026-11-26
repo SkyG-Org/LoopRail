@@ -181,7 +181,11 @@ func Waiting(w io.Writer, run string, open []Question) {
 		if q.Item != nil {
 			step += fmt.Sprintf(" (item %d)", *q.Item)
 		}
-		fmt.Fprintf(w, "\n  question %s, step %s\n", q.ID, step)
+		if q.Step == "" {
+			fmt.Fprintf(w, "\n  question %s, from the run's operator\n", q.ID)
+		} else {
+			fmt.Fprintf(w, "\n  question %s, step %s\n", q.ID, step)
+		}
 		indent(w, "    ask: ", q.Ask)
 		if len(q.Choices) > 0 {
 			fmt.Fprintf(w, "    choices: %s\n", strings.Join(q.Choices, ", "))

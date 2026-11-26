@@ -586,6 +586,8 @@ func requestTitle(r *runmodel.Request) string {
 		return "The checkpoint does not match the looprail"
 	case isFailure(r):
 		return "Step " + requestStep(r) + " failed"
+	case r.About == events.AboutOperatorQueue:
+		return "The run ended: finish the operator's queued turns?"
 	}
 	return "Step " + requestStep(r) + " asks"
 }
