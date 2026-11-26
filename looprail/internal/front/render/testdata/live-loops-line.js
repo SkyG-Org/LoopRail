@@ -7,7 +7,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, s)).toISOString();
  const stop = path => $(`.rl-item[data-path="${path}"]`);
  const groups = () => $$(':scope > .rl-lps .rl-loops > .rl-loop', stop('docs'));
- const tap = async e => { const n = updates; click(e); await until(() => updates > n || true, 'a repaint'); await new Promise(r => setTimeout(r, 40)); };
+ const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+ // tap clicks and waits until ok holds, which says what it waits for.
+ const tap = async (e, ok, what) => { click(e); await frame(); await until(ok, what); };
  const live = window.looprailLive;
 
  await until(() => document.body.dataset.rail === 'on' && stop('docs'), 'the Line view');
@@ -28,7 +30,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.rl-loop-body', g[1]).textContent.includes('on the line below'), 'the latest loop says ' + $('.rl-loop-body', g[1]).textContent);
  check(live.status('docs/stale') === null, 'loop 2\'s stale before it started shows ' + live.status('docs/stale'));
 
- await tap($('.rl-loop-lab', groups()[0]));
+ await tap($('.rl-loop-lab', groups()[0]), () => groups()[0].classList.contains('is-open'), 'loop 1 open');
  const ns = $$('.rl-ns', groups()[0]);
  check(ns.length === 2 && ns[0].classList.contains('st-passed') && ns[1].classList.contains('st-pending'), 'loop 1\'s steps are ' + ns.map(e => e.className).join('|'));
  check(!document.body.dataset.failure, document.body.dataset.failure || '');

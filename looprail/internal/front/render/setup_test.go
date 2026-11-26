@@ -2,11 +2,11 @@ package render
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -188,13 +188,7 @@ run = ["true"]
 // and goes back to the Line; without the script the Setup is part of the
 // plain page.
 func TestSetupInTheBrowser(t *testing.T) {
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browser := browsertest.Chromium(t)
 	script, err := os.ReadFile("testdata/setup.js")
 	if err != nil {
 		t.Fatal(err)

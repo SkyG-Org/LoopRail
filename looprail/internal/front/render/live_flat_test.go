@@ -2,9 +2,10 @@ package render
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
 // The flat view of the trail lists the rows of a faked run of rows.toml as
@@ -20,13 +21,7 @@ func TestLiveFlat(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(tmp) })
 	t.Setenv("TMPDIR", tmp)
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browser := browsertest.Chromium(t)
 	file := liveFile(t, "rows.toml", "live-flat.js")
 	dir := filepath.Dir(file)
 	for _, size := range []string{"390,844", "1440,1000"} {

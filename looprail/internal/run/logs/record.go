@@ -5,7 +5,7 @@
 //	  0001/                      a session: one per start or --continue of the run
 //	    looprail/000001.jsonl    the run itself: step events, questions, answers
 //	    operator/000001.jsonl    the operator's records after the run ended
-//	    code~0/000001.jsonl      a step run: <step>~<loop>
+//	    code~1/000001.jsonl      a step run: <step>~<loop>
 //	    review~1~3/000001.jsonl  a for_each item: <step>~<loop>~<item>
 //	  0002/ …
 //

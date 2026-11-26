@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
+)
 
 // TestStatusWebPageDrawsTheStateViewOfTheRecordedRun loads the page status
 // --web serves for the recorded state run in a headless browser, fed its
@@ -10,7 +14,7 @@ import "testing"
 // shows the 13 changes of ticket 415's errors in their History, oldest
 // first, and offers the three runs of its checks.
 func TestStatusWebPageDrawsTheStateViewOfTheRecordedRun(t *testing.T) {
-	browser := chromium(t)
+	browser := browsertest.Chromium(t)
 	r := serveStateRun(t)
 	drawStatus(t, browser, r.url, "../front/render/testdata/live-state-view.js")
 	r.release()

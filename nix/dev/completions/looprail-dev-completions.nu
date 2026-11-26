@@ -204,6 +204,7 @@ export extern "looprail-dev parallel plan" [
   root?: path
 ]
 export extern "looprail-dev parallel strays" []
+export extern "looprail-dev parallel overlaps" []
 export extern "looprail-dev parallel merge" []
 export extern "looprail-dev parallel merged" []
 export extern "looprail-dev parallel cleanup" []

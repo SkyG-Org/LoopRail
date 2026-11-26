@@ -820,6 +820,13 @@ func (r *run) failover(n *node) {
 	}()
 }
 
+// FailedAsk is the text of the question a failed step asks: the step, why it
+// failed, and what to do. It ends in "Continue, or stop?", which a client that
+// reads neither the question's failure nor its choices goes by.
+func FailedAsk(step string, failure error) string {
+	return fmt.Sprintf("Step %s failed: %v. Continue, or stop?", step, failure)
+}
+
 // takeOver handles a failure on_fail did not: an agent takes the step over,
 // or a person skips it, stops the run or, while canRetry, runs it again. A
 // retry with feedback of a step that is not an agent step first has h's
@@ -850,9 +857,7 @@ func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope,
 	for {
 		key := r.pool.liveKey(talk)
 		failed := *f
-		// The ask still ends in "Continue, or stop?", which a client that
-		// reads neither failure nor choices goes by.
-		q := v.ask(Question{Step: n.step.Name, Ask: fmt.Sprintf("Step %s failed: %v. Continue, or stop?", n.step.Name, failure),
+		q := v.ask(Question{Step: n.step.Name, Ask: FailedAsk(n.step.Name, failure),
 			Choices: failureChoices(canRetry, key.key != ""), Failure: &failed})
 		if fc.asked.IsZero() {
 			fc.asked = time.Now()
