@@ -27,7 +27,8 @@ enable_nix = true
 # verify.toml runs the auto-fixes, every check and the tests on the branch,
 # with implement.toml fixing what fails; commit commits what they changed.
 # With push_remote, the branch is then pushed to origin; nothing else is
-# pushed.
+# pushed. overlaps hands both lists back as one JSON text too, for a shell
+# step of the looprail that runs this one.
 
 [inputs.static]
 tasks = {
@@ -354,6 +355,21 @@ when = "{{ inputs.push_remote }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev branch push"]
 
+# A shell command cannot take a list of objects, such as strays or conflicts
+# in a for_each entry, as its words; this text it takes as one word.
+[[step.overlaps]]
+kind = "shell"
+description = "Hands back the run's strays and conflicts as one JSON text."
+needs = ["push"]
+run = ["looprail-dev parallel overlaps > $LOOPRAIL_OUTPUTS"]
+
+[step.overlaps.outputs]
+overlaps = {
+  type = "string",
+  description = "The run's strays and conflicts as one JSON object, {\"strays\", \"conflicts\"}.",
+  min_length = 1
+}
+
 [outputs.strays]
 description = "The files each task changed that its files did not cover, as {task, files}."
 from = "{{ state.strays }}"
@@ -361,3 +377,7 @@ from = "{{ state.strays }}"
 [outputs.conflicts]
 description = "Each merge conflict the run hit, in order, as {task, files}."
 from = "{{ state.conflicts }}"
+
+[outputs.overlaps]
+description = "The run's strays and conflicts as one JSON object, {\"strays\", \"conflicts\"}, for a shell step of the looprail that runs this one."
+from = "{{ steps.overlaps.outputs.overlaps }}"

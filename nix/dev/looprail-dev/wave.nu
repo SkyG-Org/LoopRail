@@ -181,9 +181,9 @@ export def "main wave next" [
 # Append what parallel-implement recorded for WAVE to the run state's strays
 # and conflicts, each entry tagged {"wave": WAVE}.
 #
-# ENTRIES are the w step's entries, each a JSON object holding parallel-
-# implement's strays and conflicts outputs, lists of {"task", "files"}. An
-# entry that is not JSON fails. Prints how many it appended.
+# ENTRIES are parallel-implement's overlaps output, one per entry of the w
+# step, each a JSON object holding its strays and conflicts, lists of
+# {"task", "files"}. An entry that is not JSON fails. Prints how many it appended.
 export def "main wave overlaps" [
   wave: int # the wave that just ran
   ...entries: string # the w step's entries, each as JSON

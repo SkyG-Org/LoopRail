@@ -181,6 +181,21 @@ export def "main parallel strays" [] {
   }
 }
 
+# Print the run state's strays and conflicts as {"overlaps": <text>}, the
+# text being {"strays", "conflicts"} as JSON. A shell command can take that
+# text as one word, as `wave overlaps` does, where a list of objects fails to
+# render. A list the state lacks, or no state at all, is empty.
+export def "main parallel overlaps" [] {
+  let file = $env.LOOPRAIL_STATE? | default ""
+  let text = if ($file | is-not-empty) and ($file | path exists) { open --raw $file | str trim } else { "" }
+  let state = if ($text | is-empty) { {} } else { $text | from json }
+  let overlaps = {
+    strays: ($state | get --optional strays | default [])
+    conflicts: ($state | get --optional conflicts | default [])
+  }
+  { overlaps: ($overlaps | to json --raw) } | to json --raw
+}
+
 # Commit each task's worktree and merge its branch, in order, into this branch.
 #
 # Run in BRANCH's worktree. A merge left open with every conflict resolved is
