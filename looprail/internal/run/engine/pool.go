@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -519,7 +520,7 @@ type talkKey struct {
 	agent *spec.NamedAgent
 	item  *int
 	loop  int
-	dir   string
+	dir   string // the folder of the step's last unit, or of item's in it
 	cwd   string
 }
 
@@ -563,9 +564,16 @@ func (r *run) talkKey(m *node, a *spec.NamedAgent, sc *scope, item *int) talkKey
 	if item != nil && *item < len(m.st.Each) {
 		sc = sc.withEach(m.st.Each[*item], *item)
 	}
-	cwd, _ := m.step.CwdT.Plain(sc)
+	cwd, err := m.step.CwdT.Plain(sc)
+	if err != nil {
+		fmt.Fprintf(r.output, "looprail: step %s: the cwd of a talk to its session: %v; its file changes are not shown\n", m.step.Name, err)
+	}
+	dir := r.lastDir(m)
+	if item != nil {
+		dir = filepath.Join(dir, "items", strconv.Itoa(*item))
+	}
 	return talkKey{key: SessionKey(a.Lifetime, a.Name, r.e.Within, m.step.Name, item), node: m, agent: a, item: item,
-		loop: m.st.Loops, dir: r.lastDir(m), cwd: cwd}
+		loop: m.st.Loops, dir: dir, cwd: cwd}
 }
 
 // liveKey is the first of keys whose session a person can talk to, or none.
