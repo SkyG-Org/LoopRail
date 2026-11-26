@@ -39,6 +39,9 @@ type node struct {
 	// where it keeps its records and its output, as Event says.
 	dir            string
 	log, outputLog string
+	// startState is the StartStateFile of the step's latest run, as Event
+	// says.
+	startState string
 	// filesDirty says st.Files changed since the step's last event.
 	filesDirty bool
 	// fc is the failure a person is asked about, from the step failing
@@ -173,7 +176,7 @@ func (e *Engine) Run(ctx context.Context) int {
 	r.state = initialState(e.File, resume)
 	r.ck = newCheckpoints(resume, e.Checkpoints, func(err error) { fmt.Fprintf(r.output, "looprail: %v\n", err) })
 	r.ck.setState(maps.Clone(r.state))
-	r.stateChanged()
+	r.stateChanged(nil)
 	for _, n := range r.nodes {
 		if n.st.Status != Pending {
 			r.emit(n, nil)
@@ -242,7 +245,7 @@ func (r *run) start(n *node) {
 		}
 		if !ok {
 			n.st.Status = Skipped
-			n.log, n.outputLog = "", ""
+			n.log, n.outputLog, n.startState = "", "", ""
 			r.emit(n, nil)
 			r.loopBack(n)
 			return
@@ -273,9 +276,10 @@ func (r *run) launch(n *node, sc *scope, retry *Retry) {
 		dir = filepath.Join(dir, "retry-"+strconv.Itoa(n.st.Retry))
 	}
 	n.dir = dir
-	n.log, n.outputLog = "", ""
+	n.log, n.outputLog, n.startState = "", "", ""
 	if n.step.ForEachRef == nil {
 		n.log, n.outputLog = r.unitLogs(n.step, n.st.Loops, nil, dir)
+		n.startState = r.startStateOf(dir)
 	}
 	go r.work(ctx, n, sc, n.st.Loops, dir, retry, r.summaryWait(n))
 }
@@ -346,7 +350,11 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	key, name := unitKey(sc.index, sc.hasEach), n.step.Name
 	log := r.log.Step(name, loop, itemOf(sc), nil)
-	state := r.stateFor(n, sc, log)
+	state := r.stateFor(n, sc, loop, itemOf(sc), log)
+	if err := r.writeStartState(dir, state); err != nil {
+		log.Close()
+		return nil, fmt.Errorf("writing %s: %w", StartStateFile, err)
+	}
 	t := &Task{
 		Step: n.step, File: r.e.File, Scope: sc.withState(state), State: state, Dir: dir, RunDir: r.e.RunDir,
 		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop,
@@ -532,6 +540,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 		}
 		t.Session = l
 		ilog, iout := r.unitLogs(n.step, loop, &i, idir)
+		istart := r.startStateOf(idir)
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -541,7 +550,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 				fmt.Fprintf(r.output, "looprail: step %s item %d: closing its sessions: %v\n", n.step.Name, i, err)
 			}
 			results[i] = &res
-			st := ItemState{Index: i, Status: Passed, Outputs: res.Outputs, Log: ilog, OutputLog: iout}
+			st := ItemState{Index: i, Status: Passed, Outputs: res.Outputs, Log: ilog, OutputLog: iout, StartState: istart}
 			if res.Err != nil {
 				failed(i, res.Err, res.Summary)
 				st.Status, st.Error = Failed, res.Err.Error()
@@ -620,7 +629,7 @@ func (r *run) handle(m msg) {
 		r.spend(n, m.unit, m.spend)
 		return
 	case msgState:
-		m.state.reply <- r.changeState(m.state)
+		m.state.reply <- r.changeState(n, m.state)
 		return
 	case msgChanged:
 		r.change(n, m.change, m.cwd)
@@ -1171,14 +1180,14 @@ func (r *run) notify(n *node, item *ItemState) {
 	ev := Event{Step: n.st.Name, Kind: n.st.Kind, Status: n.st.Status, Loops: n.st.Loops, Accepted: n.st.Accepted, Error: n.st.Error, Outcome: n.st.Outcome,
 		Started: n.st.Started, Finished: n.st.Finished, Model: n.st.Model, Brief: n.st.Brief, Input: n.st.Input, Output: n.st.Output, Tokens: n.st.Tokens,
 		Changes: n.st.Changes, Run: r.tally.Total(), Waiting: n.st.Waiting, Retry: n.st.Retry, Feedback: n.st.Feedback, Session: n.st.Session,
-		Log: n.log, OutputLog: n.outputLog}
+		Log: n.log, OutputLog: n.outputLog, StartState: n.startState}
 	if n.filesDirty && item == nil {
 		ev.Files, n.filesDirty = n.st.Files, false
 	}
 	if item != nil {
 		i := item.Index
 		ev.Item, ev.Status, ev.Error, ev.Outcome = &i, item.Status, item.Error, item.Outcome
-		ev.Log, ev.OutputLog = item.Log, item.OutputLog
+		ev.Log, ev.OutputLog, ev.StartState = item.Log, item.OutputLog, item.StartState
 	}
 	r.e.Observer.Changed(ev, r.snapshot())
 }

@@ -5,17 +5,40 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // StateObserver is an Observer that also hears the run's state: once as the
-// run starts, and after each change. StateChanged must not block.
+// run starts, with by nil, and after each change, with by the change that
+// made it. It hears them in the order the run applies them. StateChanged
+// must not block.
 type StateObserver interface {
-	StateChanged(map[string]any)
+	StateChanged(state map[string]any, by *StateChange)
 }
+
+// StateChange is a change a unit made to the run's state: the unit's step,
+// loop and item, nil for a step with no items, the op, spec.StateSet or
+// spec.StateAppend, the entry it changed and when the run applied it, in
+// UTC.
+type StateChange struct {
+	Step string
+	Loop int
+	Item *int
+	Op   string
+	Name string
+	At   time.Time
+}
+
+// StartStateFile is the file in a unit's folder that holds the state as
+// the unit saw it at its start, for a file that declares [state]. It is
+// written once, before the unit starts, and never again.
+const StartStateFile = "start-state.json"
 
 // State is a unit's hold on the run's state, as LRP-0029 has it. The unit
 // reads the state as it was when it started, with its own changes on top:
@@ -109,7 +132,10 @@ func (s *State) apply(op, name string, value any) error {
 type stateChange struct {
 	op, name string
 	value    any
-	reply    chan error
+	// loop and item are those of the unit that asks for the change.
+	loop  int
+	item  *int
+	reply chan error
 }
 
 // initialState is the state a run starts from: the defaults, with what the
@@ -132,15 +158,16 @@ func initialState(f *spec.File, resume *Checkpoint) map[string]any {
 	return st
 }
 
-// stateFor is the hold on the state a unit of n gets, seeing the state sc
-// was taken with.
-func (r *run) stateFor(n *node, sc *scope, log *logs.Writer) *State {
+// stateFor is the hold on the state a unit of n's loop and item gets,
+// seeing the state sc was taken with.
+func (r *run) stateFor(n *node, sc *scope, loop int, item *int, log *logs.Writer) *State {
 	s := &State{file: r.e.File, log: log, view: maps.Clone(sc.state)}
 	if n.step.Kind == spec.KindAgent || n.step.Kind == spec.KindShell {
 		s.change = func(op, name string, value any) error {
 			reply := make(chan error, 1)
+			c := &stateChange{op: op, name: name, value: value, loop: loop, item: item, reply: reply}
 			select {
-			case r.msgs <- msg{kind: msgState, n: n, state: &stateChange{op: op, name: name, value: value, reply: reply}}:
+			case r.msgs <- msg{kind: msgState, n: n, state: c}:
 			case <-r.ctx.Done():
 				return r.ctx.Err()
 			}
@@ -150,21 +177,57 @@ func (r *run) stateFor(n *node, sc *scope, log *logs.Writer) *State {
 	return s
 }
 
-// changeState applies a change a unit made to the run's state, keeps it in
-// the checkpoint and tells the observer.
-func (r *run) changeState(c *stateChange) error {
+// changeState applies a change a unit of n made to the run's state, keeps
+// it in the checkpoint and tells the observer.
+func (r *run) changeState(n *node, c *stateChange) error {
 	v, err := r.e.File.ChangeState(r.state[c.name], c.op, c.name, c.value)
 	if err != nil {
 		return err
 	}
 	r.state[c.name] = v
 	r.ck.setState(maps.Clone(r.state))
-	r.stateChanged()
+	r.stateChanged(&StateChange{Step: n.step.Name, Loop: c.loop, Item: c.item, Op: c.op, Name: c.name, At: time.Now().UTC()})
 	return nil
 }
 
-func (r *run) stateChanged() {
+// stateChanged tells the observer the run's state, and the change by that
+// made it, nil as the run starts.
+func (r *run) stateChanged(by *StateChange) {
 	if so, ok := r.e.Observer.(StateObserver); ok && len(r.e.File.State) > 0 {
-		so.StateChanged(maps.Clone(r.state))
+		so.StateChanged(maps.Clone(r.state), by)
 	}
+}
+
+// writeStartState writes the state st sees into the StartStateFile of the
+// unit's folder dir, for a file that declares [state]. A file already there
+// is the unit's own from an earlier invocation, and is kept.
+func (r *run) writeStartState(dir string, st *State) error {
+	if len(r.e.File.State) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(st.All())
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, StartStateFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// startStateOf is the StartStateFile of the unit's folder dir relative to
+// the run folder, as Event says, empty for a file with no [state].
+func (r *run) startStateOf(dir string) string {
+	if len(r.e.File.State) == 0 {
+		return ""
+	}
+	return InRunDir(r.e.RunDir, filepath.Join(dir, StartStateFile))
 }

@@ -1,0 +1,3 @@
+{"v":1,"seq":2,"at":"2026-11-26T00:45:01.707755457Z","session":1,"source":"shell","kind":"call","step":"lint","loop":1,"item":null,"block":"2","text":"sh state.sh lint '419'","data":{"index":0}}
+{"v":1,"seq":4,"at":"2026-11-26T00:45:02.717449003Z","session":1,"source":"shell","kind":"result","step":"lint","loop":1,"item":null,"block":"2","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":5,"at":"2026-11-26T00:45:02.718219697Z","session":1,"source":"looprail","kind":"state","step":"lint","loop":1,"item":null,"block":"","text":"set checked 1","data":{"op":"set","name":"checked","value":1}}

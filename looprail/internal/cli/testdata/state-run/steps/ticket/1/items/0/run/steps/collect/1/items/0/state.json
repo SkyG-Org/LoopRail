@@ -1,0 +1,1 @@
+{"ci_green":false,"errors":[{"file":"pkg/billing/handler.go","message":"ineffectual assignment to err"}],"mode":"quick","passes":1,"pr_url":""}

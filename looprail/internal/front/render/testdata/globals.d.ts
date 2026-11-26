@@ -36,6 +36,7 @@ interface Window {
   looprailOpStatus: any;
   looprailPanel: any;
   looprailRecords: any;
+  looprailState: any;
   looprailTab: LooprailTab;
   looprailTabName: (name: string) => void;
   looprailTabTitle: (title: string) => void;
@@ -47,6 +48,8 @@ interface Window {
   testOutputs: any;
   testSnapshot: any;
   testRecords: any;
+  testStateRun: any;
+  testStates: any;
   testElements: any;
   searchRecords: any;
   searchCap: number;
@@ -62,6 +65,8 @@ interface LooprailEvents {
   'looprail-note': CustomEvent;
   'looprail-notes': CustomEvent;
   'looprail-panel': CustomEvent;
+  'looprail-state-open': CustomEvent;
+  'looprail-state-trace': CustomEvent;
   'looprail-trail': CustomEvent;
 }
 interface DocumentEventMap extends LooprailEvents {}

@@ -215,9 +215,11 @@ func (r *Record) Changed(ev engine.Event, steps []engine.StepState) {
 		Text: ev.Status, Data: stepData(ev)})
 }
 
+var _ engine.StateObserver = (*Record)(nil)
+
 // StateChanged records the run's state. It makes Record an
 // engine.StateObserver.
-func (r *Record) StateChanged(st map[string]any) {
+func (r *Record) StateChanged(st map[string]any, _ *engine.StateChange) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.st.State = st

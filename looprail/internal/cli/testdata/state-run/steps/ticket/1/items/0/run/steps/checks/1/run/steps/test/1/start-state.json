@@ -1,0 +1,1 @@
+{"checked":1,"failures":[{"file":"pkg/billing/handler.go","message":"ineffectual assignment to err"}]}

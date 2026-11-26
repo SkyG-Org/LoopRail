@@ -1,0 +1,4 @@
+{"v":1,"seq":110,"at":"2026-11-26T00:45:23.117435101Z","session":1,"source":"shell","kind":"call","step":"done","loop":1,"item":null,"block":"110","text":"test 'done' = done","data":{"index":0}}
+{"v":1,"seq":112,"at":"2026-11-26T00:45:23.122082697Z","session":1,"source":"shell","kind":"result","step":"done","loop":1,"item":null,"block":"110","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":113,"at":"2026-11-26T00:45:23.125317787Z","session":1,"source":"shell","kind":"call","step":"done","loop":1,"item":null,"block":"113","text":"test \"$(jq '.open_tickets | length' $LOOPRAIL_STATE)\" = 0","data":{"index":1}}
+{"v":1,"seq":115,"at":"2026-11-26T00:45:23.132586143Z","session":1,"source":"shell","kind":"result","step":"done","loop":1,"item":null,"block":"113","text":"exit 0","data":{"index":1,"exit":0}}

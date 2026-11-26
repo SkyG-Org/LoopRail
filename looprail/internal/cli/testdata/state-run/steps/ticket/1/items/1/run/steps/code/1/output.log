@@ -1,0 +1,3 @@
+$ sh state.sh code '415' 'quick'
+Coding ticket #415 in quick mode
+3 files changed

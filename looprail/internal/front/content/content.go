@@ -1,6 +1,7 @@
 // Package content reads what the events of a run point to and never hold:
 // a step run's log records, the run's trail, a shell step's output.log, the
-// operator's notes and turns, a brief and the files a step read or edited.
+// operator's notes and turns, a brief, the files a step read or edited and
+// the state a step run started with.
 // It reads the run folder and writes nothing. A front end reads them through
 // it, so it imports none of run/logs' writers, run/rundir or run/operator.
 package content

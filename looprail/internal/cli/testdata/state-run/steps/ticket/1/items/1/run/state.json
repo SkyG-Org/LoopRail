@@ -1,0 +1,166 @@
+{
+  "loop": "single-ticket",
+  "file": "state-ticket.toml",
+  "project": "/tmp/state-demo",
+  "hash": "2fce5051142e95a56f0c31bad5774035a7b37a4c2288aa543bc4eba0c5413eb3",
+  "inputs": {
+    "id": "415",
+    "title": "Charge tax per line, not per invoice"
+  },
+  "started": "2026-11-26T00:44:57.677516461Z",
+  "finished": "2026-11-26T00:45:19.001554869Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "code",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:44:57.679343934Z",
+      "finished": "2026-11-26T00:45:00.695618523Z",
+      "input": "Implements the ticket on its branch.",
+      "files": {
+        "commands": [
+          "sh state.sh code '415' 'quick'"
+        ]
+      }
+    },
+    {
+      "name": "pass",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 3,
+      "accepted": false,
+      "started": "2026-11-26T00:45:10.885822325Z",
+      "finished": "2026-11-26T00:45:10.895146482Z",
+      "input": "Counts the pass and empties the errors for the checks to fill. [needs code]",
+      "files": {
+        "commands": [
+          "sh state.sh pass '0'",
+          "sh state.sh pass '1'",
+          "sh state.sh pass '2'"
+        ]
+      }
+    },
+    {
+      "name": "checks",
+      "kind": "looprail",
+      "status": "passed",
+      "loops": 3,
+      "accepted": false,
+      "outputs": {
+        "failures": [
+          {
+            "file": "pkg/billing/currency.go",
+            "message": "cannot use float64 as int64 value"
+          }
+        ]
+      },
+      "started": "2026-11-26T00:45:10.895303326Z",
+      "finished": "2026-11-26T00:45:13.931284703Z",
+      "input": "runs state-checks.toml [needs pass]",
+      "output": "failures=[map[file:pkg/billing/currency.go message:cannot use float64 as int64 value]]"
+    },
+    {
+      "name": "collect",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 3,
+      "accepted": false,
+      "entries": [
+        {
+          "file": "pkg/billing/currency.go",
+          "message": "cannot use float64 as int64 value"
+        }
+      ],
+      "items": [
+        {
+          "index": 0,
+          "status": "passed"
+        }
+      ],
+      "started": "2026-11-26T00:45:13.931871382Z",
+      "finished": "2026-11-26T00:45:13.945827846Z",
+      "input": "Adds each failure the checks handed back to the errors to fix. [needs checks]",
+      "output": "1 items",
+      "files": {
+        "commands": [
+          "sh state.sh collect 'pkg/billing/tax.go' 'undefined: roundCents'",
+          "sh state.sh collect 'pkg/billing/invoice_test.go' 'TestRounding: expected 10.05, got 10.04'",
+          "sh state.sh collect 'cmd/billing/main.go' 'imported and not used: fmt'",
+          "sh state.sh collect 'pkg/billing/tax.go' 'undefined: roundCents'",
+          "sh state.sh collect 'pkg/billing/invoice_test.go' 'TestRounding: expected 10.05, got 10.04'",
+          "sh state.sh collect 'pkg/billing/currency.go' 'cannot use float64 as int64 value'",
+          "sh state.sh collect 'pkg/billing/currency.go' 'cannot use float64 as int64 value'"
+        ]
+      }
+    },
+    {
+      "name": "fix",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 3,
+      "accepted": false,
+      "started": "2026-11-26T00:45:13.946258834Z",
+      "finished": "2026-11-26T00:45:15.967277231Z",
+      "input": "Fixes the open errors, and keeps the ones it could not fix. [needs collect]",
+      "files": {
+        "commands": [
+          "sh state.sh fix '415' '1' 'quick'",
+          "sh state.sh fix '415' '2' 'quick'",
+          "sh state.sh fix '415' '3' 'deep'"
+        ]
+      }
+    },
+    {
+      "name": "clean",
+      "kind": "shell-gate",
+      "status": "passed",
+      "loops": 3,
+      "accepted": true,
+      "returns": 2,
+      "started": "2026-11-26T00:45:15.967697548Z",
+      "finished": "2026-11-26T00:45:15.981233905Z",
+      "input": "Passes once no error is left open, and otherwise sends the run back to pass. [needs fix]",
+      "files": {
+        "commands": [
+          "test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0",
+          "test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0",
+          "test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0"
+        ]
+      }
+    },
+    {
+      "name": "pr",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:15.981603077Z",
+      "finished": "2026-11-26T00:45:19.001257231Z",
+      "input": "Opens the pull request and waits for CI. [needs clean]",
+      "files": {
+        "commands": [
+          "sh state.sh pr '415' '3'"
+        ]
+      }
+    }
+  ],
+  "each": {
+    "collect": [
+      {
+        "file": "pkg/billing/currency.go",
+        "message": "cannot use float64 as int64 value"
+      }
+    ]
+  },
+  "state": {
+    "ci_green": true,
+    "errors": [],
+    "mode": "deep",
+    "passes": 3,
+    "pr_url": "https://github.com/acme/shop/pull/515"
+  }
+}
