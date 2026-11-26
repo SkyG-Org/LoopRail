@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -105,6 +106,20 @@ func (p Proposal) Hidden(hide func(string) string) Proposal {
 	return p
 }
 
+// hiddenSecret is the placeholder a hidden secret leaves, [env.<NAME>].
+var hiddenSecret = regexp.MustCompile(`\[env\.([A-Za-z_][A-Za-z0-9_]*)\]`)
+
+// referenced is p with each [env.<NAME>] in its commands and brief
+// replaced by ${<NAME>}, so a fix step that quoted a secret reads it from
+// the environment it runs in, as it would have used the value. A fix
+// step's text is taken as written, with no {{ }} references.
+func (p Proposal) referenced() Proposal {
+	ref := func(s string) string { return hiddenSecret.ReplaceAllString(s, "$${$1}") }
+	p.Brief = ref(p.Brief)
+	p.Commands = hideAll(ref, p.Commands)
+	return p
+}
+
 // hideAll is lines with hide applied to each, nil for none.
 func hideAll(hide func(string) string, lines []string) []string {
 	if lines == nil {
@@ -118,12 +133,14 @@ func hideAll(hide func(string) string, lines []string) []string {
 }
 
 // WriteProposal writes p, its secrets hidden, to the next
-// proposals/<n>.toml, numbered from 1, and returns n.
+// proposals/<n>.toml, numbered from 1, and returns n. In its commands and
+// brief a hidden secret, and a placeholder for one, become ${<NAME>}, so
+// the fix step reads the secret from its environment and runs as saved.
 func (f *Folder) WriteProposal(p Proposal) (int, error) {
 	if err := p.check(); err != nil {
 		return 0, err
 	}
-	p = p.Hidden(f.hidden)
+	p = p.Hidden(f.hidden).referenced()
 	var b bytes.Buffer
 	if err := toml.NewEncoder(&b).Encode(p); err != nil {
 		return 0, err

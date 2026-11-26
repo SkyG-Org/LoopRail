@@ -3,6 +3,7 @@ package oprun
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -37,8 +38,10 @@ type session struct {
 	o   *Operator
 	id  string
 	out *kinds.Outside
-	// stderr is the session's harness.log.
-	stderr *os.File
+	// log is the session's harness.log, and stderr what writes into it,
+	// with the run's secrets hidden line by line.
+	log    *os.File
+	stderr io.WriteCloser
 	// turns counts the turns it took. briefed says its first prompt went,
 	// which holds the brief and the digest.
 	turns   int
@@ -78,13 +81,13 @@ func (o *Operator) open(ctx context.Context) (*session, error) {
 	if err := os.MkdirAll(o.folder.Root(), 0o755); err != nil {
 		return nil, err
 	}
-	stderr, err := os.OpenFile(filepath.Join(o.folder.Root(), "harness.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	log, err := os.OpenFile(filepath.Join(o.folder.Root(), "harness.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, err
 	}
 	o.mu.Lock()
 	o.sessions++
-	s := &session{o: o, id: strconv.Itoa(os.Getpid()) + "-" + strconv.Itoa(o.sessions), stderr: stderr}
+	s := &session{o: o, id: strconv.Itoa(os.Getpid()) + "-" + strconv.Itoa(o.sessions), log: log, stderr: kinds.HidingWriter(log, o.hide)}
 	o.mu.Unlock()
 	s.out, err = kinds.StartOutside(ctx, kinds.OutsideSpec{
 		File: o.cfg.File, Agent: o.cfg.File.Operator.Agent, Name: "operator", Cwd: o.cwd, RunDir: o.dir,
@@ -108,10 +111,10 @@ func (o *Operator) open(ctx context.Context) (*session, error) {
 				t.cancel(errTurnTokens)
 			}
 		},
-		Stderr: stderr,
+		Stderr: s.stderr,
 	})
 	if err != nil {
-		stderr.Close()
+		s.closeLog()
 		return nil, fmt.Errorf("the operator's agent: %w", err)
 	}
 	return s, nil
@@ -124,8 +127,15 @@ func (s *session) close() {
 		return
 	}
 	s.out.Close()
-	s.stderr.Close()
+	s.closeLog()
 	s.o.folder.ClearCurrent(s.id)
+}
+
+// closeLog writes what is left of the harness's stderr, hidden, into
+// harness.log and closes it.
+func (s *session) closeLog() {
+	s.stderr.Close()
+	s.log.Close()
 }
 
 // spent says why the session is to be replaced once its turn ended, empty
