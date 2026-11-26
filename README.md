@@ -94,6 +94,7 @@ accept = "clean"
 | [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose, ollama, GGUF files and others     |
 | [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
 | [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
+| [The State view](docs/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
 | [The operator](docs/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
 | [The run folder](docs/run-folder.md)            | What a run leaves on disk, checkpoints, and watching or resuming a run                                                |
 | [Telemetry](docs/telemetry.md)                  | The anonymous usage events, how to turn them off, and what is never sent                                              |
