@@ -140,6 +140,7 @@ operator/
   harness.log            what its sessions' harnesses wrote
 ```
 
+- The run's secrets are hidden in every file of `operator/`, as `[env.<NAME>]`: the scripts and their runs too, and `harness.log` line by line. In a proposal's commands and brief a hidden secret is `${<NAME>}` instead, so the fix step reads it from its environment.
 - Every thing it does is also an `operator` record in the run's own log. Once the run ended, an answer or a reflection goes to the `operator` producer of the latest session, so the checkpoint, `runs resume` and the open questions stay as they were.
 - `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, the run's `title` it set last, which `state.json`'s own `title` holds unless a person's stands, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
