@@ -45,8 +45,8 @@ Every issue is tracked on the [Looprails: Roadmap project](https://github.com/or
 | ------ | ---- | ------------- |
 | `Follow Up` | A ticket left follow-up work: single-ticket's review findings, or anything found while working a ticket. | `file-issue.toml` with `type: follow-up`, which every looprail that files a follow-up uses. File every follow-up this way, so none is left without it. |
 | `Needs Scoping` | An idea that is not fleshed out and needs clarifying first. That includes every random idea the person throws out in chat: file it, do not drop it. | `file-issue.toml` with `type: needs-scoping`. |
-| `Ready for Work` | Enough scope to be worked, but the person does not want it worked automatically yet. | `looprail-dev project set <issue> "Ready for Work"`, only when the person asks. |
-| `Planned Next (Simple)` | The tickets `planned-next.toml` takes. | The person sets it. |
-| `Planned Next (Complex)` | Too big or too wide for `planned-next.toml`'s waves. | `planned-next.toml` moves a ticket here, with a comment that says why. |
+| `Ready for Work` | Enough scope to be worked, but not to be worked automatically yet: the person wants it held, or it waits on another ticket or an LRP that must merge first. | `looprail-dev project set <issue> "Ready for Work"` when the person asks, and `planned-next.toml`, which moves a `later` ticket here with a comment that says why. Nothing else sets it. |
+| `Planned Next (Simple)` | Tickets one coder can do in one pull request. `planned-next.toml` takes them and runs them through `wave-tickets.toml`. | The person sets it. `planned-next.toml` moves a `simple` ticket here, with a comment that says why. |
+| `Planned Next (Complex)` | Clear tickets that land as one pull request but are too big for one coder. `planned-next.toml` takes them and runs each through `single-ticket-wave.toml`. | The person sets it. `planned-next.toml` moves a `complex` ticket here, with a comment that says why. |
 
 A `needs-scoping` or `follow-up` issue still takes the body headings above, as far as what is known allows. Say in `## Summary` what is not known yet.

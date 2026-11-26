@@ -37,6 +37,7 @@ interface Window {
   looprailPanel: any;
   looprailRecords: any;
   looprailState: any;
+  looprailStateFile: any;
   looprailTab: LooprailTab;
   looprailTabName: (name: string) => void;
   looprailTabTitle: (title: string) => void;

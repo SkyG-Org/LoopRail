@@ -178,9 +178,12 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 			fake.fn["init"] = func(context.Context, *Task, int) Result {
 				return Result{Outputs: map[string]any{"base": "tree"}}
 			}
-			// failures reports a failure in every round but the one that passes,
+			fake.fn["list"] = func(context.Context, *Task, int) Result {
+				return Result{Outputs: map[string]any{"checks": []any{map[string]any{"name": "vet"}}}}
+			}
+			// found reports a failure in every round but the one that passes,
 			// so fix runs only after a round that failed.
-			fake.fn["failures"] = func(_ context.Context, _ *Task, call int) Result {
+			fake.fn["found"] = func(_ context.Context, _ *Task, call int) Result {
 				failed := call != passes
 				report := ""
 				if failed {
@@ -213,7 +216,7 @@ func TestImplementSendsFailedChecksBackToTheCoder(t *testing.T) {
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			for name, want := range map[string]int{"init": 1, "code": 1, "auto-fixes": runs, "checks": runs, "tests": runs, "failures": runs, "fix": fixes, "ci": runs, "diff": diffs} {
+			for name, want := range map[string]int{"init": 1, "code": 1, "auto-fixes": runs, "list": runs, "checks": runs, "tests": runs, "found": runs, "fix": fixes, "ci": runs, "diff": diffs} {
 				if got := fake.calls[name]; got != want {
 					t.Errorf("%s ran %d times, want %d", name, got, want)
 				}
@@ -250,7 +253,7 @@ func TestCodeSendsReviewFindingsBackToImplementOnce(t *testing.T) {
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			for _, name := range []string{"implement", "sync", "merged", "review", "reviewed"} {
+			for _, name := range []string{"round", "implement", "sync", "settle", "merged", "review", "findings", "reviewed"} {
 				if got := fake.calls[name]; got != runs {
 					t.Errorf("%s ran %d times, want %d", name, got, runs)
 				}
@@ -262,12 +265,20 @@ func TestCodeSendsReviewFindingsBackToImplementOnce(t *testing.T) {
 	}
 }
 
-// newCodeFake fakes code.toml's steps: sync merges nothing and merged
-// accepts, unless the test sets them.
+// newCodeFake fakes code.toml's steps: round hands implement one item, sync
+// merges nothing, list lists no checks and the gates accept, unless the test
+// sets them.
 func newCodeFake() *fake {
 	fake := newFake()
+	fake.fn["round"] = func(context.Context, *Task, int) Result {
+		item := map[string]any{"task": "test", "worktree": ".", "feedback": "", "handed_notes": "[]"}
+		return Result{Outputs: map[string]any{"items": []any{item}}}
+	}
 	fake.fn["sync"] = func(context.Context, *Task, int) Result {
-		return Result{Outputs: map[string]any{"conflicted": false, "clean": []any{}}}
+		return Result{Outputs: map[string]any{"conflicted": false, "open": false, "clean": []any{}}}
+	}
+	fake.fn["list"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"checks": []any{}}}
 	}
 	fake.fn["merged"] = func(context.Context, *Task, int) Result { return Result{Accepted: true} }
 	fake.fn["reviewed"] = func(context.Context, *Task, int) Result { return Result{Accepted: true} }
@@ -313,7 +324,7 @@ func TestCodeSendsTheMergeBackToImplementBeforeTheReview(t *testing.T) {
 			if code := e.Run(ctx); code != wantCode {
 				t.Fatalf("exit %d, want %d; calls %v", code, wantCode, fake.calls)
 			}
-			for name, want := range map[string]int{"implement": runs, "sync": runs, "merged": runs, "review": reviews, "reviewed": reviews} {
+			for name, want := range map[string]int{"round": runs, "implement": runs, "sync": runs, "settle": runs, "merged": runs, "review": reviews, "findings": reviews, "reviewed": reviews} {
 				if got := fake.calls[name]; got != want {
 					t.Errorf("%s ran %d times, want %d", name, got, want)
 				}

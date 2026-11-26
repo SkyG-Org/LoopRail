@@ -7,7 +7,8 @@
 //
 // The live page puts the looprail it drew from the run's design event with
 // put(id, looprail). A page looprail render wrote holds its looprails in
-// its step data and cards, and of reads them from there.
+// its step data and cards, and of reads them from there: a step's path is
+// there only in a looprail that keeps state, whose chips need it.
 window.looprailDesign = (function () {
   'use strict';
   var given = new Map(), read = new Map();
@@ -58,7 +59,7 @@ window.looprailDesign = (function () {
       var s = {
         id: n.dataset.id, name: n.dataset.name, kind: n.dataset.kind, parent: up ? up.dataset.id : null,
         needs: words(n.dataset.needs), note: n.dataset.note || '', forEach: n.hasAttribute('data-foreach'),
-        layer: +n.dataset.layer, at: i, desc: '', path: ''
+        layer: +n.dataset.layer, at: i, desc: '', path: n.dataset.path || ''
       };
       if (n.dataset.fail) {
         var loops = /x(\d+)$/.exec(n.dataset.failLabel || '');

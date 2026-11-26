@@ -412,7 +412,8 @@ window.LooprailKit.ready(function () {
       else if (act.dataset.act === 'here') toggleHere(it, act);
       return;
     }
-    if (row && !t.closest('a') && !window.looprailLive) toggleDetail(row.parentNode);
+    // A chip or button of the stop's state does its own thing.
+    if (row && !t.closest('a, button') && !window.looprailLive) toggleDetail(row.parentNode);
   });
   root.addEventListener('keydown', function (e) {
     var t = /** @type {HTMLElement} */ (e.target);

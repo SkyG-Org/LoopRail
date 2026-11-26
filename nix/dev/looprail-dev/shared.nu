@@ -70,6 +70,45 @@ export def changed-files [top: path, base: string] {
   (git-files $top diff --no-renames --name-only $base) ++ (git-files $top ls-files --others --exclude-standard) | uniq
 }
 
+# The run state, the JSON object $LOOPRAIL_STATE names in a looprail shell
+# step or gate, or {} outside one and for a looprail that declares none.
+export def run-state [] {
+  let file = $env.LOOPRAIL_STATE? | default ""
+  let text = if ($file | is-not-empty) and ($file | path exists) { open --raw $file | str trim } else { "" }
+  if ($text | is-empty) { {} } else { $text | from json }
+}
+
+# The run state's value NAME, or null when the state lacks it.
+export def state-get [name: string] { run-state | get --optional $name }
+
+# The run state's value NAME. Fails, saying WHAT should have set it, when the
+# state lacks it, as it does outside the looprail step that needs it.
+export def state-need [name: string, what: string] {
+  let value = state-get $name
+  if $value == null {
+    error make --unspanned { msg: $"The run state has no ($name): ($what). Run this in the looprail step that needs it." }
+  }
+  $value
+}
+
+# Whether VALUE is a list or a table.
+def list-value [value: any] { ($value | describe) =~ '^(list|table)' }
+
+# Set the run state's value NAME to VALUE, as a NAME=<value> line in
+# $LOOPRAIL_STATE_UPDATES, in a looprail shell step whose looprail declares
+# it: a list as JSON, any other value as its text, which must be one line.
+# The step's next run entry sees it once this one exits 0. Outside such a
+# step it does nothing.
+export def state-set [name: string, value: any] {
+  let updates = $env.LOOPRAIL_STATE_UPDATES? | default ""
+  if ($updates | is-empty) { return }
+  let text = if (list-value $value) { $value | to json --raw } else { $value | into string }
+  if ($text | str contains "\n") {
+    error make --unspanned { msg: $"The state ($name) is set as one line of text; hold text of several lines in a list." }
+  }
+  $"($name)=($text)\n" | save --raw --append $updates
+}
+
 # Append ENTRIES to the run state's list NAME, as KEY+=<json> lines in
 # $LOOPRAIL_STATE_UPDATES, in a looprail shell step whose looprail declares
 # it. An entry the list holds already in $LOOPRAIL_STATE is left out, so a
@@ -77,13 +116,48 @@ export def changed-files [top: path, base: string] {
 export def state-append [name: string, entries: list] {
   let updates = $env.LOOPRAIL_STATE_UPDATES? | default ""
   if ($updates | is-empty) { return }
-  let file = $env.LOOPRAIL_STATE? | default ""
-  let state = if ($file | is-not-empty) and ($file | path exists) { open --raw $file | str trim } else { "" }
-  let held = if ($state | is-empty) { [] } else { $state | from json | get --optional $name | default [] | each {|h| $h | sort } }
+  let held = state-get $name | default [] | each {|h| if ($h | describe) =~ '^record' { $h | sort } else { $h } }
   # A re-run of `parallel merge` on the same open merge reports the same
   # conflict again, which must not be recorded twice.
-  let lines = $entries | where {|e| ($e | sort) not-in $held } | each {|e| $"($name)+=($e | to json --raw)\n" } | str join
+  let lines = $entries | where {|e| (if ($e | describe) =~ '^record' { $e | sort } else { $e }) not-in $held } | each {|e| $"($name)+=($e | to json --raw)\n" } | str join
   $lines | save --raw --append $updates
+}
+
+# Fail with PROBLEMS, a list of what is wrong, under the line WHAT, when it
+# is not empty. A step records the problems in the state with one run entry
+# and fails with them in the next, since a failed entry's state updates are
+# never applied.
+export def fail-on [what: string, problems: list] {
+  if ($problems | is-empty) { return }
+  error make --unspanned { msg: ([$what ...($problems | each {|p| $"- ($p)" })] | str join "\n") }
+}
+
+# Whether VALUE is a record whose FIELDS are all strings.
+export def record-of [value: any, fields: list<string>] {
+  ($value | describe) =~ '^record' and ($fields | all {|f| ($value | get --optional $f | describe) == "string" })
+}
+
+# The text of VALUE as JSON, cut to 200 characters, to name it in an error.
+export def json-cut [value: any] {
+  let text = $value | to json --raw
+  if ($text | str length) > 200 { $"($text | str substring 0..199)…" } else { $text }
+}
+
+# The failed checks of this round, as {name, report} entries: FOUND is the
+# run state's failures, which `check <name> --state` appends to and `check
+# list --state` empties. Null is none. Fails, naming the entry, when FOUND is
+# not a list or an entry is not a record with a string name and report.
+export def check-failures [found: any] {
+  if $found == null { return [] }
+  if not (list-value $found) {
+    error make --unspanned { msg: $"The check failures must be a list, not ($found | describe): (json-cut $found)" }
+  }
+  for e in ($found | enumerate) {
+    if not (record-of $e.item [name report]) {
+      error make --unspanned { msg: $"The check failure ($e.index) is not a record with a string name and report: (json-cut $e.item)" }
+    }
+  }
+  $found
 }
 
 # Runs git, and runs it again when another git process holds one of its locks,
@@ -115,14 +189,12 @@ export def snapshot [top: path] {
   $tree
 }
 
+# Where `looprail-dev check` leaves each failed check's output for a person.
+# No looprail step reads it: the checks looprail keeps its failures in its
+# state.
 export def failure-dir [top: path] { $top | path join .tmp checks }
 
 export def findings-file [top: path] { $top | path join .tmp review findings.md }
-
-export def tests-failure-file [top: path] { $top | path join .tmp tests.failure }
-
-# Where a coder that must not go on writes what it needs and why.
-export def blocked-file [top: path] { $top | path join .tmp task blocked.md }
 
 # The checkout's own temp folder, which `task init` makes: on disk under the
 # user's cache folder rather than in the /tmp tmpfs, and short enough for
@@ -143,10 +215,6 @@ export def --env use-scratch-dir [] {
     $env.GOTMPDIR = $dir
   }
 }
-
-# The task `merge settle` leaves for the coder when the merge of origin/main
-# before the review needs one, which `task init` takes over as feedback.
-export def merge-feedback-file [top: path] { $top | path join .tmp merge feedback.md }
 
 # The branch as one folder name: every run of characters other than letters,
 # digits, dots, dashes and underscores becomes a dash, with no dashes or dots

@@ -1,27 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "code"
-description = "Implements a task, merges origin/main in when asked, reviews the result, and sends the review's must_fix findings back to implement at most once."
+description = "Implements a task, merges origin/main in when asked, reviews the result, and sends the merge's and the review's feedback back to implement through its state, the review's at most once."
 
 [config]
 enable_nix = true
-
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/code.toml '{"task": "Add a --json flag to looprail validate", "worktree": ".worktrees/json-validate"}'
-# implement and review get this run's inputs of the same names. With
-# merge_main, the commit message single-ticket gives, sync commits the work
-# and merges origin/main in once implement passes, when the branch does not
-# hold it yet, so the review sees the merged code. auto-fixes and then checks
-# run on a clean merge, so a merge that leaves generated files stale fixes
-# itself, and merged commits it, or sends its conflicts or the checks it broke
-# back to implement as feedback, at most twice; implement's checks and tests
-# then run on the resolution, and sync commits it. Without merge_main, as
-# for a quick ask and for merge-main's own code runs, sync and merged do
-# nothing, so nothing is merged or committed and merge-main never runs
-# itself again. A review that leaves .tmp/review/findings.md sends the run
-# back to implement, whose task init takes the findings over as feedback, so
-# the coder only fixes them. That happens once: findings the second review
-# leaves ask a person. Nothing is pushed.
 
 [inputs.static]
 task = {
@@ -46,9 +29,21 @@ merge_main = {
   default = ""
 }
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
+[state.merge_feedback]
+type = "list"
+description = "The task the merge of origin/main left for the coder, as one {from, text} entry, when it conflicted or broke a check; empty when it is clean or there is none."
+items = { from = { type = "enum", values = ["merge"] }, text = { type = "string" } }
+
+[state.review_feedback]
+type = "list"
+description = "The review's must_fix findings, each as a {from, text} entry with the finding's title as a heading and then its body; empty when the review left none."
+items = { from = { type = "enum", values = ["review"] }, text = { type = "string" } }
+
+[state.failures]
+type = "list"
+description = "The checks that failed on a clean merge, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
+items = { name = { type = "string" }, report = { type = "string" } }
+
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -65,9 +60,36 @@ llm = [
 [operator]
 agent = { name = "operator" }
 
+[[step.round]]
+kind = "shell"
+description = "Hands implement this round's inputs: the task, the checkout and the feedback, with the state's merge_feedback and review_feedback as its handed_notes, then empties both."
+run = ["looprail-dev task round --task {{ inputs.task }} --worktree {{ inputs.worktree }} --feedback {{ inputs.feedback }} > $LOOPRAIL_OUTPUTS"]
+
+[step.round.outputs]
+items = {
+  type = "list",
+  description = "One item with the task, the checkout, the feedback and the merge's and the review's feedback as JSON, which implement takes as inputs.",
+  items = {
+    task = {
+      type = "string"
+    },
+    worktree = {
+      type = "string"
+    },
+    feedback = {
+      type = "string"
+    },
+    handed_notes = {
+      type = "string"
+    }
+  }
+}
+
 [[step.implement]]
 kind = "looprail"
 description = "Implements the task, or fixes the feedback, until every check passes."
+needs = ["round"]
+for_each = "{{ steps.round.outputs.items }}"
 looprail = ".agents/looprails/implement.toml"
 
 [[step.sync]]
@@ -81,6 +103,10 @@ run = ["looprail-dev merge early {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
 conflicted = {
   type = "bool",
   description = "Whether the merge conflicted."
+}
+open = {
+  type = "bool",
+  description = "Whether the merge went through without conflicts and is open."
 }
 clean = {
   type = "list",
@@ -99,35 +125,68 @@ needs = ["sync"]
 for_each = "{{ steps.sync.outputs.clean }}"
 looprail = ".agents/looprails/auto-fixes.toml"
 
-[[step.checks]]
-kind = "looprail"
-description = "Runs every check on a clean merge."
+[[step.list]]
+kind = "shell"
+description = "Lists the checks to run on a clean merge, or none when no clean merge is open, and empties the state's failures."
 needs = ["auto-fixes"]
-for_each = "{{ steps.sync.outputs.clean }}"
-looprail = ".agents/looprails/checks.toml"
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev check list {{ steps.sync.outputs.open }} --state > $LOOPRAIL_OUTPUTS"]
 
-[[step.merged]]
-kind = "shell-gate"
-description = "Commits a clean merge every check passed on, and sends a conflicted merge or the checks a clean one broke back to implement."
+[step.list.outputs]
+checks = {
+  type = "list",
+  description = "The checks, by name; empty when no clean merge is open.",
+  items = {
+    name = {
+      type = "string"
+    }
+  }
+}
+
+[[step.checks]]
+kind = "shell"
+description = "Runs each check on a clean merge at once; one that fails, and fails again on its rerun, is appended to the state's failures with its output."
+needs = ["list"]
+cwd = "{{ inputs.worktree }}"
+for_each = "{{ steps.list.outputs.checks }}"
+run = ["looprail-dev check {{ each.name }} --state"]
+
+[[step.settle]]
+kind = "shell"
+description = "Commits a clean merge every check passed on, and sets the state's merge_feedback to the task for the coder when the merge conflicted or broke a check in the state's failures, or empties it."
 needs = ["checks"]
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge settle {{ inputs.merge_main }} {{ steps.sync.outputs.conflicted }}"]
+
+[[step.merged]]
+kind = "shell-gate"
+description = "Passes when the state's merge_feedback is empty, and otherwise sends it back to implement through round."
+needs = ["settle"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev task feedback merge_feedback"]
 accept_exit = [0]
-on_fail = "implement"
+on_fail = "round"
 max_loops = 2
 
 [[step.review]]
 kind = "looprail"
-description = "Reviews the change against main and writes its must_fix findings."
+description = "Reviews the change against main and hands back its must_fix findings."
 needs = ["merged"]
 looprail = ".agents/looprails/review.toml"
 
-[[step.reviewed]]
-kind = "shell-gate"
-description = "Passes when the review left no must_fix findings, and otherwise sends them back to implement."
+[[step.findings]]
+kind = "shell"
+description = "Sets the state's review_feedback to the must_fix findings the review handed back."
 needs = ["review"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev review findings --exit-code"]
+run = ["looprail-dev review feedback {{ steps.review.outputs.must_fix }}"]
+
+[[step.reviewed]]
+kind = "shell-gate"
+description = "Passes when the state's review_feedback is empty, and otherwise sends the findings back to implement through round."
+needs = ["findings"]
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev task feedback review_feedback"]
 accept_exit = [0]
-on_fail = "implement"
+on_fail = "round"
 max_loops = 1

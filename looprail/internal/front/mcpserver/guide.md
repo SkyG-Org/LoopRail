@@ -214,6 +214,11 @@ run = ["git tag v{{ inputs.version }}"]
 - `agent = { name = "<name>" }` names a named agent instead, an `[agents.<name>]` with a required `lifetime` (`step`, `item` or `run`) and `llm` list; the spec's `agents` page has its fields, and `rules/agents` its rules.
 - An `api` step sends one HTTP request, and an `mcp` step calls one tool on an MCP server. A token comes from looprail's environment as `{{ env.<NAME> }}`, which only their `url`, `headers`, `body`, `command` and `arguments` may hold, and its value is hidden from everything the run writes.
 
+Two habits make a looprail easier to run and to change:
+
+- Share data between steps through `[state]`, not through files a step writes and a later one reads. An agent reads a value with `state_get` when it needs it; its prompt names each value with its type and description but does not hold it, so long text can live there. A child looprail gets what it needs as inputs and hands back what it found through `[outputs]` taken from its state.
+- Declare each agent once as a named `[agents.<name>]` and name it from every step that uses it, rather than writing a harness and model on each step: its `llm` rows fall back in order, its `lifetime` lets a session span steps, and changing its models is one edit.
+
 The spec has every field, with examples: read the page of each kind you use. After you write or change a file, call `validate_looprail` and fix what it names before you start a run.
 
 ## Update a looprail

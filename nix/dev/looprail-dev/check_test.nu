@@ -3,10 +3,11 @@ use std/assert
 use check.nu *
 use hook.nu *
 use task.nu *
+use test.nu *
 use review.nu *
 use worktree.nu *
 use merge.nu *
-use shared.nu [merge-base merging state-append go-packages packages_file snapshot failure-dir tests-failure-file blocked-file scratch-dir use-scratch-dir sanitize-branch nix-files]
+use shared.nu [merge-base merging state-append state-set run-state check-failures record-of go-packages packages_file snapshot failure-dir scratch-dir use-scratch-dir sanitize-branch nix-files]
 use gen.nu [tree-state]
 use branch.nu *
 use ticket.nu *
@@ -31,6 +32,52 @@ def repo [] {
   ^git -C $dir add file.txt
   ^git -C $dir commit -q -m init
   $dir
+}
+
+# The line of $LOOPRAIL_STATE_UPDATES LINE as {name, append, value}: an
+# appended entry and a list are JSON, any other value its text.
+def state-update [line: string] {
+  let parsed = $line | parse --regex '^(?<name>[^=+]+)(?<op>\+?)=(?<value>.*)$' | first
+  let append = $parsed.op == "+"
+  let json = $append or ($parsed.value | str starts-with "[")
+  { name: $parsed.name, append: $append, value: (if $json { $parsed.value | from json } else { $parsed.value }) }
+}
+
+# Runs BODY as a looprail shell step does: STATE as $LOOPRAIL_STATE and an
+# empty $LOOPRAIL_STATE_UPDATES, or, with --gate, no updates file. Returns
+# {out: <what BODY returned>, updates: [<each line it wrote, as state-update
+# reads it>], state: <STATE with them applied>}.
+def in-state [state: record, body: closure, --gate] {
+  let dir = ^mktemp -d -t looprail-state.XXXXXX | str trim
+  let file = $dir | path join state.json
+  let updates = $dir | path join updates
+  $state | to json --raw | save $file
+  "" | save $updates
+  let out = try {
+    with-env { LOOPRAIL_STATE: $file, LOOPRAIL_STATE_UPDATES: (if $gate { "" } else { $updates }) } { do $body }
+  } catch {|e|
+    rm --recursive --force $dir
+    error make --unspanned { msg: $e.msg }
+  }
+  let lines = open --raw $updates | lines | where {|l| $l | is-not-empty } | each {|l| state-update $l }
+  rm --recursive --force $dir
+  let after = $lines | reduce --fold $state {|u, st|
+    if $u.append { $st | upsert $u.name (($st | get --optional $u.name | default []) | append [$u.value]) } else { $st | upsert $u.name $u.value }
+  }
+  { out: $out, updates: $lines, state: $after }
+}
+
+# Runs COMMAND, a command of the looprail-dev file MODULE, in a nu of its
+# own in TOP, with STATE as $LOOPRAIL_STATE and no updates file, as a
+# shell-gate does, and returns what `complete` gives.
+def gate-in-state [top: path, state: record, module: string, command: string] {
+  let file = ^mktemp -t looprail-state.XXXXXX | str trim
+  $state | to json --raw | save --force $file
+  let result = with-env { LOOPRAIL_STATE: $file, LOOPRAIL_STATE_UPDATES: "" } {
+    do { cd $top; ^nu --no-config-file -c $"use ($looprail_dev)/($module) *; ($command)" } | complete
+  }
+  rm --force $file
+  $result
 }
 
 def "test tree-state sees edited, untracked and removed files" [] {
@@ -70,8 +117,45 @@ def "test a failure writes its file and a pass removes it" [] {
   assert equal $failed [vet]
   assert equal (open --raw ($dir | path join vet.failure)) "diagnostic output\nvet: boom\n"
   assert not ($dir | path join tidy.failure | path exists)
-  assert equal (failures $top | get name) [vet]
+  assert equal (check-runs $top [vet tidy] --registry $fake) [{ name: vet, report: "diagnostic output\nvet: boom\n" }]
   rm --recursive --force $top
+}
+
+def "test the checks looprail appends each failed check to its state and hands the failures on" [] {
+  let top = repo
+  let fake = {
+    vet: { tier: commit, run: {|c| "vet output\n" | save --raw --append $c.log; error make --unspanned { msg: "boom" } } }
+    tidy: { tier: commit, run: {|c| null } }
+    lint: { tier: commit, run: {|c| error make --unspanned { msg: "bad" } } }
+  }
+  let ran = in-state { failures: [] } {
+    for name in [vet tidy lint] { state-append failures (check-runs $top [$name] --registry $fake) }
+  }
+  assert equal ($ran.updates | each {|u| [$u.name $u.append] }) [[failures true] [failures true]]
+  assert equal $ran.state.failures [{ name: vet, report: "vet output\nvet: boom\n" } { name: lint, report: "lint: bad\n" }]
+  assert equal (check-failures $ran.state.failures) $ran.state.failures
+  assert equal (check-failures []) []
+  assert equal (check-failures null) []
+  let passed = in-state { failures: [] } { do { cd $top; main check docs --state } }
+  assert equal $passed.updates []
+  let listed = in-state { failures: $ran.state.failures } { main check list --state | from json }
+  assert equal $listed.state.failures []
+  assert equal $listed.out.checks.name (registry | columns)
+  assert equal (in-state { failures: [] } { main check list false --state | from json }).out { checks: [] }
+  rm --recursive --force $top
+}
+
+def "test check-failures fails on an entry of another shape, naming it" [] {
+  let good = { name: vet, report: "broke\n" }
+  assert str contains (error-of { check-failures [$good { file: ".tmp/checks/lint.failure" }] }) "The check failure 1 is not a record with a string name and report"
+  assert str contains (error-of { check-failures [$good { file: ".tmp/checks/lint.failure" }] }) "lint.failure"
+  assert str contains (error-of { check-failures [{ name: vet }] }) "The check failure 0"
+  assert str contains (error-of { check-failures [{ name: 1, report: "x" }] }) "The check failure 0"
+  assert str contains (error-of { check-failures ["vet"] }) "The check failure 0"
+  assert str contains (error-of { check-failures { name: vet, report: "x" } }) "must be a list"
+  let gate = gate-in-state (pwd) { failures: [$good { name: lint }], test_failure: [] } task.nu "main task failures --exit-code"
+  assert equal $gate.exit_code 1
+  assert str contains $gate.stderr "The check failure 1"
 }
 
 def "test a check that fails once and passes its rerun is flaky, not failed" [] {
@@ -95,7 +179,6 @@ def "test a check that fails once and passes its rerun is flaky, not failed" [] 
   assert equal (run-checks $top [vet] --registry $fake) []
   assert not ($dir | path join vet.failure | path exists)
   assert equal (open --raw ($dir | path join vet.flaky)) "first output\nvet: boom\n"
-  assert equal (failures $top) []
   assert equal (run-checks $top [vet] --registry $fake) []
   assert not ($dir | path join vet.flaky | path exists)
   rm --recursive --force $top
@@ -405,35 +488,61 @@ def "test nix-files finds the files of a worktree and skips the folders inside i
   rm --recursive --force $dir
 }
 
-def "test task init takes over the review findings as feedback" [] {
+def "test task init puts the feedback and the notes handed on in the state" [] {
   let top = repo
-  let dir = $top | path join .tmp task
-  mkdir (failure-dir $top)
-  "old" | save (failure-dir $top | path join vet.failure)
   mkdir ($top | path join .tmp review)
   "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  mkdir $dir
-  "an old task" | save ($dir | path join task.md)
-  do { cd $top; main task init --feedback "fix it" } | ignore
-  assert not ($dir | path join task.md | path exists)
-  assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\n## Bug\nbroken\n"
-  assert not (failure-dir $top | path join vet.failure | path exists)
-  assert not ($top | path join .tmp review findings.md | path exists)
-  do { cd $top; main task init } | ignore
-  assert not ($dir | path join feedback.md | path exists)
-  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task init } | ignore
-  assert equal (open --raw ($dir | path join feedback.md)) "## Bug\nbroken\n"
-  mkdir ($top | path join .tmp merge)
-  "Resolve the merge." | save ($top | path join .tmp merge feedback.md)
-  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
-  do { cd $top; main task init --feedback "fix it" } | ignore
-  assert equal (open --raw ($dir | path join feedback.md)) "fix it\n\nResolve the merge.\n\n## Bug\nbroken\n"
-  assert not ($top | path join .tmp merge feedback.md | path exists)
-  "## Bug\nbroken\n" | save ($top | path join .tmp review findings.md)
+  let init = {|feedback, notes| (in-state { notes: [], blocked: "Needs an LRP.", test_failure: [{ name: tests, report: "old" }] } { do { cd $top; main task init --feedback $feedback --notes $notes } }).state }
+  let first = do $init "fix it" "[]"
+  assert equal $first.notes [{ from: input, text: "fix it" }]
+  assert equal $first.blocked ""
+  assert equal $first.test_failure []
+  assert ($top | path join .tmp review findings.md | path exists)
+  assert equal (do $init "" "").notes []
+  let handed = [{ from: merge, text: "Resolve the merge." } { from: review, text: "## Bug\n\nbroken" } { from: review, text: " " }] | to json --raw
+  assert equal (do $init "fix it" $handed).notes [{ from: input, text: "fix it" } { from: merge, text: "Resolve the merge." } { from: review, text: "## Bug\n\nbroken" }]
+  assert equal (do $init "" ([{ from: review, text: "## Bug\n\nbroken" }] | to json --raw)).notes [{ from: review, text: "## Bug\n\nbroken" }]
+  assert str contains (error-of { do $init "" "not json" }) "--notes is not valid JSON"
+  assert str contains (error-of { do $init "" '{"from": "merge", "text": "x"}' }) "--notes must be a JSON list"
+  assert str contains (error-of { do $init "" '[{"from": "input", "text": "x"}]' }) "The note 0"
+  assert str contains (error-of { do $init "" '[{"from": "merge"}]' }) "The note 0"
+  assert not ($top | path join .tmp task | path exists)
   do { cd $top; main review findings --clear }
   assert not ($top | path join .tmp review findings.md | path exists)
   rm --recursive --force $top (scratch-dir $top)
+}
+
+def "test task round hands implement the feedback in the state and empties it" [] {
+  let merge = [{ from: merge, text: "Resolve file.txt." }]
+  let review = [{ from: review, text: "## Bug\n\nbroken" }]
+  let ran = in-state { merge_feedback: $merge, review_feedback: $review } { main task round --task "Add a" --worktree ".worktrees/a" --feedback "fix it" | from json }
+  assert equal $ran.out.items [{ task: "Add a", worktree: ".worktrees/a", feedback: "fix it", handed_notes: (($merge ++ $review) | to json --raw) }]
+  assert equal [$ran.state.merge_feedback $ran.state.review_feedback] [[] []]
+  let first = in-state { merge_feedback: [], review_feedback: [] } { main task round --task "Add a" | from json }
+  assert equal $first.out.items [{ task: "Add a", worktree: ".", feedback: "", handed_notes: "[]" }]
+  let wave = in-state { review_feedback: $review } { main task round --noted --task "" --worktree "/w" | from json }
+  assert equal ($wave.updates | get name) [review_feedback]
+  assert equal ($wave.out.items | get handed_notes) [($review | to json --raw)]
+  assert str contains $wave.out.items.0.task "No task was given"
+  assert equal (in-state { review_feedback: [] } { main task round --noted --task "Add a" | from json }).out { items: [] }
+  let top = repo
+  assert equal (gate-in-state $top { merge_feedback: [] } task.nu "main task feedback merge_feedback").exit_code 0
+  assert equal (gate-in-state $top {} task.nu "main task feedback merge_feedback").exit_code 0
+  let gate = gate-in-state $top { review_feedback: $review } task.nu "main task feedback review_feedback"
+  assert equal $gate.exit_code 1
+  assert str contains $gate.stderr "## Bug"
+  rm --recursive --force $top
+}
+
+def "test review must-fix and review feedback set the state from the findings" [] {
+  let findings = [{ title: "Bug", body: "broken" } { title: "Leak", body: "it leaks" }] | each {|f| $f | to json --raw }
+  let kept = in-state { must_fix: [] } { main review must-fix ...$findings }
+  assert equal $kept.state.must_fix [{ title: "Bug", body: "broken" } { title: "Leak", body: "it leaks" }]
+  let fed = in-state { review_feedback: [{ from: review, text: "old" }] } { main review feedback ...$findings }
+  assert equal $fed.state.review_feedback [{ from: review, text: "## Bug\n\nbroken" } { from: review, text: "## Leak\n\nit leaks" }]
+  assert equal (in-state { review_feedback: [{ from: review, text: "old" }] } { main review feedback }).state.review_feedback []
+  assert str contains (error-of { in-state { must_fix: [] } { main review must-fix '{"title": "Bug"}' } }) "The finding 0 is not a record"
+  assert str contains (error-of { in-state { review_feedback: [] } { main review feedback ($findings.0) "not json" } }) "The finding 1 is not valid JSON"
 }
 
 def "test task init empties a scratch folder in the cache that looprail-dev then uses" [] {
@@ -459,62 +568,83 @@ def "test task init empties a scratch folder in the cache that looprail-dev then
 
 def "test task failures lists failed checks and tests and fails the gate" [] {
   let top = repo
-  let clean = do { cd $top; main task failures } | from json
-  assert equal $clean.failures []
-  assert equal (do { cd $top; main task failures --report } | from json) { failed: false, report: "" }
-  mkdir (failure-dir $top)
-  "vet broke\n" | save (failure-dir $top | path join vet.failure)
-  1..120 | each {|n| $"line ($n)" } | str join "\n" | save (tests-failure-file $top)
-  let found = do { cd $top; main task failures } | from json
-  assert equal $found.failures.name [vet tests]
-  let reported = do { cd $top; main task failures --report } | from json
+  let none = { failures: [], test_failure: [] }
+  let checks = [{ name: vet, report: "vet broke\n" }]
+  let tests = { failures: $checks, test_failure: [{ name: tests, report: (1..120 | each {|n| $"line ($n)" } | str join "\n") }] }
+  let failures = {|state| (in-state $state { do { cd $top; main task failures } }).out | from json }
+  assert equal (do $failures $none).failures []
+  assert equal (do $failures {}).failures []
+  assert equal ((in-state $none { do { cd $top; main task failures --report } }).out | from json) { failed: false, report: "" }
+  assert equal (do $failures $tests).failures.name [vet tests]
+  assert equal (do $failures { failures: $checks, test_failure: [] }).failures.name [vet]
+  let reported = (in-state $tests { do { cd $top; main task failures --report } }).out | from json
   assert equal $reported.failed true
-  let report = $reported.report
-  assert str contains $report "## vet, in `.tmp/checks/vet.failure`\n\nvet broke\n\n## tests, in `.tmp/tests.failure`, the last 100 of its 120 lines\n\nline 21\n"
-  assert ($report | str ends-with "line 120")
-  "go test broke\n" | save --force (tests-failure-file $top)
-  let gate = do { cd $top; ^nu --no-config-file -c $"use ($looprail_dev)/task.nu *; main task failures --exit-code" } | complete
+  assert str contains $reported.report "## vet\n\nvet broke\n\n## tests, the last 100 of its 120 lines\n\nline 21\n"
+  assert ($reported.report | str ends-with "line 120")
+  let gate = gate-in-state $top { failures: $checks, test_failure: [{ name: tests, report: "go test broke" }] } task.nu "main task failures --exit-code"
   assert equal $gate.exit_code 1
   assert str contains $gate.stderr "vet broke"
   assert str contains $gate.stderr "go test broke"
-  let broken = do { cd $top; main task broken --task "Add a" } | from json | get broken
+  assert equal (gate-in-state $top $none task.nu "main task failures --exit-code").exit_code 0
+  let broken = (in-state $tests { do { cd $top; main task broken --task "Add a" } }).out | from json | get broken
   assert equal ($broken | length) 1
   assert equal $broken.0.task "Add a"
   assert equal $broken.0.worktree $top
   assert str contains $broken.0.feedback "these failed: vet, tests."
-  assert str contains $broken.0.feedback "## vet, in `.tmp/checks/vet.failure`"
-  rm --recursive --force (failure-dir $top) (tests-failure-file $top)
-  assert equal (do { cd $top; main task broken --task "Add a" } | from json) { broken: [] }
+  assert str contains $broken.0.feedback "## vet\n\nvet broke"
+  assert equal ((in-state $none { do { cd $top; main task broken --task "Add a" } }).out | from json) { broken: [] }
   rm --recursive --force $top
 }
 
-def "test review findings lists the fix to run only when the review left findings" [] {
+def "test a check report over 128 KB reaches the gate and the fixer through the state" [] {
   let top = repo
-  assert equal (do { cd $top; main review findings --json --task "Add a" } | from json) { open: false, items: [] }
-  mkdir ($top | path join .tmp review)
-  "## A finding\n" | save ($top | path join .tmp review findings.md)
-  assert equal (do { cd $top; main review findings --json --task "Add a" } | from json) { open: true, items: [{ task: "Add a", worktree: $top }] }
+  let line = "x" | fill --width 999 --character "x"
+  let long = 1..200 | each {|n| $"($n) ($line)" } | str join "\n"
+  assert (($long | str length) > 131072)
+  let state = { failures: [{ name: lint, report: $long } { name: vet, report: "vet broke" }], test_failure: [{ name: tests, report: $long }] }
+  let gate = gate-in-state $top $state task.nu "main task failures --exit-code"
+  assert equal $gate.exit_code 1
+  assert str contains $gate.stderr $"200 ($line)"
+  let report = gate-in-state $top $state task.nu "main task failures --report"
+  assert equal $report.exit_code 0 $report.stderr
+  let reported = $report.stdout | from json
+  assert str contains $reported.report "## lint, the last 21845 characters of its 200 lines"
+  assert str contains $reported.report "## vet\n\nvet broke"
+  assert ($reported.report | str ends-with $"200 ($line)")
+  assert (($reported.report | str length) < 70000)
+  let broken = gate-in-state $top $state task.nu "main task broken --task 'Add a'"
+  assert equal $broken.exit_code 0 $broken.stderr
+  assert (($broken.stdout | from json | get broken.0.feedback | str length) < 70000)
   rm --recursive --force $top
+}
+
+def "test test all records a failure of the tests in the state and passes" [] {
+  let go = ^mktemp -d -t looprail-go.XXXXXX | str trim
+  let fake = $go | path join go
+  "#!/bin/sh\nif [ -n \"$FAIL\" ]; then echo 'FAIL x'; exit 1; fi\necho ok\n" | save $fake
+  ^chmod +x $fake
+  let run = {|fail| with-env { PATH: ($env.PATH | prepend $go), FAIL: $fail } { in-state { test_failure: [{ name: tests, report: "old" }] } { main test all --state } } }
+  let failed = do $run "1"
+  assert equal ($failed.state.test_failure | get name) [tests]
+  assert str contains $failed.state.test_failure.0.report "FAIL x"
+  assert equal (do $run "").state.test_failure []
+  rm --recursive --force $go
 }
 
 def "test task blocked fails the gate with the coder note and task init clears it" [] {
   let top = repo
-  let gate = {|| do { cd $top; ^nu --no-config-file -c $"use ($looprail_dev)/task.nu *; main task blocked" } | complete }
-  let clear = do $gate
+  let clear = gate-in-state $top { blocked: "" } task.nu "main task blocked"
   assert equal $clear.exit_code 0
   assert equal $clear.stderr ""
-  mkdir ($top | path join .tmp task)
-  "Needs an LRP for step timeouts.\n" | save (blocked-file $top)
-  let stopped = do $gate
+  assert equal (gate-in-state $top {} task.nu "main task blocked").exit_code 0
+  let stopped = gate-in-state $top { blocked: "Needs an LRP for step timeouts." } task.nu "main task blocked"
   assert equal $stopped.exit_code 1
   assert str contains $stopped.stderr "Needs an LRP for step timeouts."
-  do { cd $top; main task init } | ignore
-  assert not (blocked-file $top | path exists)
-  assert equal (do $gate).exit_code 0
+  let cleared = in-state { blocked: "Needs an LRP for step timeouts." } { do { cd $top; main task init } }
+  assert equal (gate-in-state $top $cleared.state task.nu "main task blocked").exit_code 0
   rm --recursive --force $top (scratch-dir $top)
 }
 
-# A repo whose origin/main holds the format's files at 0.1.0, on a branch.
 def format-repo [] {
   let top = repo
   let files = {
@@ -641,14 +771,35 @@ def "test wave start hands the task on in its item and leaves no task file" [] {
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   ^git clone -q --bare $top $origin
   ^git -C $top remote add origin $origin
-  let scope = $top | path join scope
-  mkdir $scope
-  let plan = { title: "A plan", summary: "Why.", waves: [{ number: 1, title: "One", goal: "Do it.", tasks: [{ id: "1.1", title: "T", body: "B", type: "feature", category: "easy", files: ["a.go"] }] }] }
-  $plan | to json | save ($scope | path join plan.json)
-  let started = do { cd $top; main wave start main .worktrees --scope $scope --task "the whole task" } | from json
-  assert equal $started { branch: "feature/a-plan", worktree: ".worktrees/feature-a-plan", items: [{ worktree: ".worktrees/feature-a-plan", task: "the whole task" }] }
-  assert not ($top | path join .worktrees feature-a-plan .tmp task | path exists)
+  let waves = [{ number: 1, title: "One", goal: "Do it.", tasks: [{ id: "1.1", title: "T", body: "B", type: "feature", category: "easy", files: ["a.go"] }] }]
+  let started = in-state { plan: [], done: [] } { do { cd $top; main wave start main .worktrees ...($waves | each {|w| $w | to json --raw }) --title "A plan" --summary "Why." --task "the whole task" } | from json }
+  assert equal $started.out { branch: "feature/a-plan", worktree: ".worktrees/feature-a-plan", items: [{ worktree: ".worktrees/feature-a-plan", task: "the whole task" }] }
+  assert equal $started.state.plan $waves
+  assert not ($top | path join .worktrees feature-a-plan .tmp | path exists)
+  assert error { do { cd $top; main wave start main .worktrees --title "A plan" --summary "Why." } }
+  assert str contains (error-of { do { cd $top; main wave start main .worktrees "not json" --title "A plan" --summary "Why." } }) "The wave 0 of the plan is not valid JSON"
   rm --recursive --force $top $origin
+}
+
+def "test wave next picks the first wave not yet done and wave more goes on until every wave is" [] {
+  let top = repo
+  let task = {|id| { id: $id, title: $"T($id)", body: "B", type: "feature", category: "easy", files: [$"($id).go"] } }
+  let plan = [{ number: 1, title: "One", goal: "G", tasks: [(do $task "1.1")] } { number: 2, title: "Two", goal: "G", tasks: [(do $task "2.1") (do $task "2.2")] }]
+  let next = {|done| (in-state { plan: $plan, done: $done } { do { cd $top; main wave next $top wt true } | from json }).out }
+  let first = do $next []
+  assert equal $first.wave 1
+  assert equal ($first.items.0.tasks | from json) [{ id: "1.1", task: "# T1.1\n\nB", category: "easy", files: ["1.1.go"] }]
+  assert equal [$first.items.0.branch $first.items.0.worktrees_root $first.items.0.push_remote] [main wt true]
+  let finished = in-state { plan: $plan, done: [] } { main wave finish 1 }
+  assert equal $finished.state.done [1]
+  assert equal (in-state $finished.state { main wave finish 1 }).updates []
+  assert equal (do $next $finished.state.done).wave 2
+  assert equal (gate-in-state $top $finished.state wave.nu "main wave more").exit_code 1
+  let all = { plan: $plan, done: [1 2] }
+  assert equal (do $next $all.done) { wave: 0, items: [] }
+  assert equal (gate-in-state $top $all wave.nu "main wave more").exit_code 0
+  assert error { do { cd $top; main wave next $top } }
+  rm --recursive --force $top
 }
 
 def "test parallel cleanup removes a merged task worktree reached through a link" [] {
@@ -659,13 +810,11 @@ def "test parallel cleanup removes a merged task worktree reached through a link
   ^git -C $top remote add origin $origin
   let link = $links | path join repo
   ^ln -s $top $link
-  do { cd $link; main parallel plan '[{"task": "Add a", "category": "easy"}]' feat .worktrees } | ignore
-  let tasks = $top | path join .worktrees feat .tmp parallel tasks.json
-  assert equal (open --raw $tasks | from json | get dir) [($top | path join .worktrees feat--1)]
-  let checkout = do { cd $link; main parallel plan '[{"task": "Add a", "category": "easy"}]' feat .worktrees } | from json | get checkout
-  assert equal $checkout.worktree [".worktrees/feat"]
-  assert str contains $checkout.0.task "## Task 1\n\nAdd a"
-  open --raw $tasks | from json | update dir {|t| $link | path join .worktrees $t.branch } | to json | save --raw --force $tasks
+  let planned = in-state { task_worktrees: [] } { do { cd $link; main parallel plan '[{"task": "Add a", "category": "easy"}]' feat .worktrees } | from json }
+  assert equal ($planned.state.task_worktrees | get dir) [($top | path join .worktrees feat--1)]
+  assert equal $planned.out.checkout.worktree [".worktrees/feat"]
+  assert str contains $planned.out.checkout.0.task "## Task 1\n\nAdd a"
+  let tasks = $planned.state.task_worktrees | update dir {|t| $link | path join .worktrees $t.branch }
   do { cd $link; main worktree add feat--1 .worktrees --base feat } | ignore
   let task = $top | path join .worktrees feat--1
   "a\n" | save ($task | path join a.txt)
@@ -673,10 +822,11 @@ def "test parallel cleanup removes a merged task worktree reached through a link
   ^git -C $task commit -q -m "Add a"
   let feat = $link | path join .worktrees feat
   ^git -C $feat merge -q --no-ff --no-edit feat--1
-  do { cd $feat; main parallel cleanup } | ignore
+  assert equal (gate-in-state $feat { task_worktrees: $tasks } parallel.nu "main parallel merged").exit_code 0
+  in-state { task_worktrees: $tasks } { do { cd $feat; main parallel cleanup } } | ignore
   assert not ($task | path exists)
   assert ((^git -C $top branch --list feat--1 | str trim) | is-empty)
-  assert not ($tasks | path exists)
+  assert error { do { cd $feat; main parallel cleanup } }
   rm --recursive --force $top $origin $links
 }
 
@@ -726,15 +876,16 @@ def "test merge main opens a conflicted merge and merge commit closes it" [] {
   ^git -C $other commit -q -m other
   ^git -C $other push -q origin main
   let clean = do { cd $top; main merge main } | from json
-  assert equal [$clean.conflicted $clean.conflicts ($clean.clean | get worktree)] [false [] [$top]]
+  assert equal [$clean.conflicted $clean.open $clean.conflicts ($clean.clean | get worktree)] [false true [] [$top]]
+  assert equal $opened.open false
   assert equal ((do { cd $top; main merge broken false } | from json).broken) []
-  mkdir (failure-dir $top)
-  "broke\n" | save (failure-dir $top | path join vet.failure)
-  let broken = do { cd $top; main merge broken false --task "the branch's task" } | from json
+  let checks = { failures: [{ name: vet, report: "broke\n" }] }
+  assert equal ((in-state { failures: [] } { do { cd $top; main merge broken false } }).out | from json | get broken) []
+  let broken = (in-state $checks { do { cd $top; main merge broken false --task "the branch's task" } }).out | from json
   assert equal ($broken.broken | get worktree) [$top]
   assert equal $broken.broken.0.task "the branch's task"
   assert str contains $broken.broken.0.feedback "vet"
-  assert equal ((do { cd $top; main merge broken true } | from json).broken) []
+  assert equal ((in-state $checks { do { cd $top; main merge broken true } }).out | from json | get broken) []
   do { cd $top; main merge commit } | ignore
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
   rm --recursive --force $top $origin $other $hooks
@@ -753,24 +904,25 @@ def "test merge early merges main before the review only when asked and main mov
   ^git clone -q $origin $other
   ^git -C $other config user.email test@example.com
   ^git -C $other config user.name test
-  let none = { conflicted: false, clean: [] }
-  let feedback = $top | path join .tmp merge feedback.md
+  let none = { conflicted: false, open: false, clean: [] }
+  let settle = {|state, message, conflicted| in-state $state { do { cd $top; main merge settle $message $conflicted } } }
   "work\n" | save --force ($top | path join file.txt)
   assert equal (do { cd $top; main merge early "" } | from json) $none
   assert equal (do { cd $top; main merge early "Work (#1)" } | from json) $none
   assert equal (^git -C $top rev-list --count HEAD | str trim) "2"
-  do { cd $top; main merge settle "Work (#1)" false } | ignore
+  assert equal (do $settle { merge_feedback: [{ from: merge, text: "old" }] } "Work (#1)" false).state.merge_feedback []
   "main side\n" | save --force ($other | path join file.txt)
   ^git -C $other commit -q -am main
   ^git -C $other push -q origin main
   let opened = do { cd $top; main merge early "Work (#1)" } | from json
-  assert equal $opened { conflicted: true, clean: [] }
+  assert equal $opened { conflicted: true, open: false, clean: [] }
   assert equal (^git -C $top log -1 --format=%s HEAD | str trim) "Work (#1)"
   assert (merging $top)
-  do { cd $top; main merge settle "" true } | ignore
-  assert not ($feedback | path exists)
-  assert error { do { cd $top; main merge settle "Work (#1)" true } }
-  assert str contains (open --raw $feedback) "file.txt"
+  assert equal (do $settle { merge_feedback: [] } "" true).state.merge_feedback []
+  let conflicted = (do $settle { merge_feedback: [] } "Work (#1)" true).state.merge_feedback
+  assert equal ($conflicted | get from) [merge]
+  assert str contains $conflicted.0.text "file.txt"
+  assert not ($top | path join .tmp merge | path exists)
   assert (merging $top)
   "resolved\n" | save --force ($top | path join file.txt)
   ^git -C $top add file.txt
@@ -783,14 +935,15 @@ def "test merge early merges main before the review only when asked and main mov
   ^git -C $other push -q origin main
   "more\n" | save ($top | path join more.txt)
   let clean = do { cd $top; main merge early "Fix (#1)" } | from json
-  assert equal [$clean.conflicted ($clean.clean | get worktree)] [false [$top]]
+  assert equal [$clean.conflicted $clean.open ($clean.clean | get worktree)] [false true [$top]]
   assert equal (^git -C $top log -1 --format=%s HEAD | str trim) "Fix (#1)"
-  mkdir (failure-dir $top)
-  "broke\n" | save (failure-dir $top | path join vet.failure)
-  assert error { do { cd $top; main merge settle "Fix (#1)" false } }
-  assert str contains (open --raw $feedback) "vet"
-  rm (failure-dir $top | path join vet.failure)
-  do { cd $top; main merge settle "Fix (#1)" false } | ignore
+  let broke = (do $settle { failures: [{ name: vet, report: "broke\n" }], merge_feedback: [] } "Fix (#1)" false).state.merge_feedback
+  assert str contains $broke.0.text "vet"
+  assert (merging $top)
+  let gate = gate-in-state $top { merge_feedback: $broke } task.nu "main task feedback merge_feedback"
+  assert equal $gate.exit_code 1
+  assert str contains $gate.stderr "vet"
+  assert equal (do $settle { failures: [], merge_feedback: $broke } "Fix (#1)" false).state.merge_feedback []
   assert not (merging $top)
   assert equal (^git -C $top rev-list --parents -n 1 HEAD | split row " " | length) 3
   rm --recursive --force $top $origin $other
@@ -835,26 +988,21 @@ def "test waves plan the first open wave and go on only once it is closed" [] {
   assert error { parse-waves (1..51 | each {|n| $"($n)" } | str join ";") }
 }
 
-def "test each run scopes in its own folder and wave prepare names its run folder" [] {
+def "test scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it" [] {
   let top = repo
-  let plan = { title: "A plan", summary: "Why.", waves: [{ number: 1, title: "One", goal: "Do it.", tasks: [{ id: "1.1", title: "T", body: "B", type: "feature", category: "easy", files: ["a.go"] }] }] }
-  let a = with-env { LOOPRAIL_CURRENT_RUN_DIR: ($top | path join run-a) } { cd $top; main scope read "task a" | from json }
-  let b = with-env { LOOPRAIL_CURRENT_RUN_DIR: ($top | path join run-b) } { cd $top; main scope read "task b" | from json }
-  assert equal $a.dir ($top | path join run-a scope)
-  assert equal $b.dir ($top | path join run-b scope)
-  assert equal (open --raw ($a.dir | path join task.md)) "task a"
-  $plan | to json | save ($a.dir | path join plan.json)
-  do { cd $top; main scope read "task b" --dir $b.dir } | ignore
-  assert equal (open --raw ($b.dir | path join task.md)) "task b"
-  assert ($a.dir | path join plan.json | path exists)
-  assert equal (do { cd $top; main scope print --dir $a.dir } | from json | get tasks) 1
-  assert error { do { cd $top; main scope print --dir $b.dir } }
-  assert ($b.dir | path join plan.failure | path exists)
-  assert not ($a.dir | path join plan.failure | path exists)
-  let run = $top | path join run-c
-  let prepared = with-env { LOOPRAIL_CURRENT_RUN_DIR: $run } { main wave prepare "task c" | from json }
-  assert equal $prepared { dir: ($run | path join scope), items: [{ task: "task c", scope_dir: ($run | path join scope) }] }
-  assert equal (with-env { LOOPRAIL_CURRENT_RUN_DIR: "" } { cd $top; scope-dir }) ($top | path join .tmp scope)
+  let waves = [{ number: 1, title: "One", goal: "Do it.", tasks: [{ id: "1.1", title: "T", body: "B", type: "feature", category: "easy", files: ["a.go"] }] }]
+  let read = in-state {} { do { cd $top; main scope read "# Task a\n\nIn two lines." | from json } }
+  assert equal $read.out { source: "text", title: "Task a" }
+  assert equal $read.state.scoped_task [{ source: "text", title: "Task a", text: "# Task a\n\nIn two lines." }]
+  assert error { do { cd $top; main scope read } }
+  let good = in-state { plan: $waves } { main scope print --record --title "A plan" --summary "Why." }
+  assert equal $good.state.plan_problems []
+  assert equal ((in-state { plan: $waves } { main scope print --title "A plan" --summary "Why." }).out | from json | get tasks) 1
+  let bad = [{ number: 2, title: "One", goal: "Do it.", tasks: [] }]
+  let recorded = in-state { plan: $bad } { main scope print --record --title "A plan" --summary "" }
+  assert equal $recorded.state.plan_problems ["the plan has no summary" "wave 1 is numbered 2; waves are numbered from 1 in order" "wave 1 has no tasks"]
+  assert error { in-state { plan: $bad } { main scope print --title "A plan" --summary "" } }
+  assert error { in-state {} { main scope print --title "A plan" --summary "Why." } }
   rm --recursive --force $top
 }
 
@@ -999,12 +1147,12 @@ def "test every command is nested under its use and no flat name is left" [] {
   let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
   let nested = [
     "check" "check list" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
-    "diff compute" "task init" "task failures" "task broken" "task blocked" "review findings" "review followup"
+    "diff compute" "task init" "task round" "task feedback" "task failures" "task broken" "task blocked" "review findings" "review must-fix" "review feedback" "review followup"
     "worktree add" "worktree remove" "merge main" "merge broken" "merge commit" "merge early" "merge settle"
     "branch update-main" "branch commit" "branch push" "branch land" "ticket read" "pr open" "pr merge" "issue create" "issue fields" "scope filed" "scope link"
     "project set" "project file" "project read" "project verdicts" "project waves" "project move"
     "ci check" "ci diagnose" "ci pr-open" "ci run" "ci verdict"
-    "wave plan" "wave done" "wave report" "wave prepare" "wave start" "wave next" "wave overlaps" "wave finish"
+    "wave plan" "wave done" "wave report" "wave more" "wave start" "wave next" "wave overlaps" "wave finish"
     "parallel plan" "parallel strays" "parallel overlaps" "parallel merge" "parallel merged" "parallel cleanup"
     "release check" "release docs" "release version" "release build" "release publish"
     "atlas scan" "atlas report"
@@ -1093,26 +1241,27 @@ def "test the follow-up is listed for file-issue in the area of its issue, and n
 }
 
 def "test scope issues lists the issues of a plan and scope link links what file-issue filed" [] {
-  let top = repo
-  let scope = $top | path join scope
-  mkdir $scope
   let task = {|id, files, area| { id: $id, title: $"Task ($id)", body: "B", type: "bug", category: "easy", files: $files, area: $area } }
-  let plan = { title: "A plan", summary: "Why.", waves: [{ number: 1, title: "One", goal: "Do it.", tasks: [(do $task "1.1" [a.go] "cli") (do $task "1.2" [b.go] "cli")] }] }
-  $plan | to json | save ($scope | path join plan.json)
-  let items = main scope issues "#3" --dir $scope | from json | get items
+  let waves = [{ number: 1, title: "One", goal: "Do it.", tasks: [(do $task "1.1" [a.go] "cli") (do $task "1.2" [b.go] "cli")] }]
+  let listed = in-state { plan: $waves, filed: [{ key: "parent", number: 1, url: "old" }] } { main scope issues "#3" --title "A plan" --summary "Why." | from json | get items }
+  assert equal $listed.state.filed [] "an earlier run's filed issues are kept"
+  let items = $listed.out
   assert equal ($items | get key) [parent wave-1 task-1.1 task-1.2]
   assert equal ($items | get area | uniq) [cli]
   assert equal ($items | get type) [feature feature bug bug]
   assert str contains $items.2.body "Task 1.1 of wave 1 of the plan \"A plan\"."
-  assert error { main scope link "#3" --dir $scope }
+  assert error { in-state { plan: $waves, filed: [] } { main scope link "#3" --title "A plan" --summary "Why." } }
   let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
   fake-gh $dir
+  mut state = { plan: $waves, filed: [] }
   for i in ($items | enumerate) {
     let n = 10 + $i.index
-    main scope filed $i.item.key $n $"https://github.com/o/r/issues/($n)" --dir $scope
+    $state = (in-state $state { main scope filed $i.item.key $n $"https://github.com/o/r/issues/($n)" }).state
     { id: $"I_($n)", body: $"($i.item.body)\n\n## Related issues\n\n- #1" } | to json | save ($dir | path join $"issue-($n).json")
   }
-  let linked = with-gh $dir { main scope link "#3" --dir $scope } | from json
+  assert equal ($state.filed | get key) ($items | get key)
+  let final = $state
+  let linked = with-gh $dir { (in-state $final { main scope link "#3" --title "A plan" --summary "Why." }).out } | from json
   assert equal $linked { url: "https://github.com/o/r/issues/10", waves: "12,13" }
   let calls = gh-calls $dir
   assert str contains $calls "-F parent=I_10 -F child=I_11"
@@ -1120,19 +1269,9 @@ def "test scope issues lists the issues of a plan and scope link links what file
   assert str contains $calls "Wave 1 of 1 of #10. Its tasks"
   assert str contains $calls "Task 1.2 of wave 1 (#11) of #10.\n\n## Related issues"
   assert str contains $calls "## Waves\n\n- #11 Wave 1: One\n  - #12 1.1 Task 1.1\n  - #13 1.2 Task 1.2\n\n## Related issues"
-  main scope issues "#3" --dir $scope | ignore
-  assert not ($scope | path join filed | path exists) "an earlier run's filed issues are kept"
-  rm --recursive --force $top $dir
+  rm --recursive --force $dir
 }
 
-# A gh on PATH that answers from the files in DIR and records every call in
-# DIR/calls: run list from list-<branch>.json, run view from view-<id>.json or
-# log.txt, and workflow run by copying dispatch-<branch>.json over the list and
-# printing the new run's URL, as gh does. For issues, label list answers from
-# labels.json, issue create prints the URL of the next number from 42 on,
-# issue view answers from issue-<n>.json, else with the node id I_<n>, no
-# labels and an empty body, and api graphql answers the issue fields' read-back
-# from fields.json and anything else with an empty object.
 def fake-gh [dir: path] {
   let script = '#!/bin/sh
 echo "$*" >> "$FAKE_GH/calls"
@@ -1144,6 +1283,7 @@ case "$1 $2" in
   "label list") cat "$FAKE_GH/labels.json" 2>/dev/null || echo "[]" ;;
   "label create" | "issue edit") ;;
   "issue create") n=$(cat "$FAKE_GH/next" 2>/dev/null || echo 42); echo $((n + 1)) > "$FAKE_GH/next"; echo "https://github.com/o/r/issues/$n" ;;
+  "repo view") echo '{"nameWithOwner": "o/r"}' ;;
   "issue view") cat "$FAKE_GH/issue-$3.json" 2>/dev/null || echo "{\"id\": \"I_$3\", \"labels\": [], \"body\": \"\"}" ;;
   "api graphql") case "$*" in *addProjectV2ItemById*) cat "$FAKE_GH/item.json" ;; *mutation*) echo "{}" ;; *) cat "$FAKE_GH/fields.json" ;; esac ;;
   *) echo "unexpected gh $*" >&2; exit 3 ;;
@@ -1275,63 +1415,148 @@ def "test project set puts an issue on the project with its Status and project f
   rm --recursive --force $dir
 }
 
-def "test status-items keeps the open issues of this repository with the Status" [] {
+def "test status-items keeps the open issues of this repository with the Statuses and records each one" [] {
   let node = {|n, status, state, repo|
     { status: (if $status == null { null } else { { name: $status } }), content: { number: $n, title: $"T($n)", state: $state, repository: { nameWithOwner: $repo } } }
   }
   let page = { data: { organization: { projectV2: { items: { nodes: [
     (do $node 9 "Planned Next (Simple)" "OPEN" "o/r")
     (do $node 3 "Planned Next (Simple)" "OPEN" "o/r")
+    (do $node 2 "Planned Next (Complex)" "OPEN" "o/r")
     (do $node 4 "Planned Next (Simple)" "CLOSED" "o/r")
     (do $node 5 "Planned Next (Simple)" "OPEN" "o/other")
     (do $node 6 "Needs Scoping" "OPEN" "o/r")
     (do $node 7 null "OPEN" "o/r")
     { status: null, content: {} }
   ] } } } } }
-  assert equal (status-items [$page] "o/r" "Planned Next (Simple)") [{ issue: 3, title: "T3" } { issue: 9, title: "T9" }]
+  assert equal (status-items [$page] "o/r" ["Planned Next (Simple)"]) [{ issue: 3, title: "T3", status: "Planned Next (Simple)" } { issue: 9, title: "T9", status: "Planned Next (Simple)" }]
+  assert equal (status-items [$page] "o/r" ["Planned Next (Simple)" "Planned Next (Complex)"] | get issue) [2 3 9]
+  assert equal (read-statuses []) ["Planned Next (Simple)" "Planned Next (Complex)"]
+  assert equal (read-statuses ["Needs Scoping, Ready for Work" "Needs Scoping"]) ["Needs Scoping" "Ready for Work"]
+  assert error { read-statuses ["Planned Next"] }
 }
 
-def "test verdicts must cover every ticket once and give a reason to move one" [] {
-  let ok = { tickets: [{ issue: 1, verdict: "ready", reason: "" } { issue: 2, verdict: "needs-scoping", reason: "No LRP." } { issue: 3, verdict: "complex", reason: "Too wide." }] }
-  assert equal (verdict-problems $ok [1 2 3]) []
-  assert equal (verdict-problems $ok [1 2 3 4]) ["#4 has no verdict."]
-  assert equal (verdict-problems { tickets: [{ issue: 1, verdict: "ready" } { issue: 1, verdict: "ready" }] } [1]) ["#1 has more than one verdict."]
-  let bad = verdict-problems { tickets: [{ issue: 2, verdict: "complex", reason: " " } { issue: 8, verdict: "ready" } { issue: 1, verdict: "maybe" }] } [1 2]
-  assert str contains ($bad | str join "\n") "#2 is complex and needs a reason."
-  assert str contains ($bad | str join "\n") "#8 is not one of the tickets read."
-  assert str contains ($bad | str join "\n") "#1 has the verdict \"maybe\""
-}
-
-def "test verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones" [] {
-  let dir = ^mktemp -d -t looprail-planned.XXXXXX | str trim
-  assert equal (do { try { verdict-plan $dir; "no error" } catch {|e| "error" } }) "error"
-  [{ issue: 1 title: "a" } { issue: 2 title: "b" } { issue: 3 title: "c" }] | to json | save ($dir | path join tickets.json)
-  { tickets: [{ issue: 3, verdict: "ready", reason: "" } { issue: 1, verdict: "needs-scoping", reason: "Needs LRP." } { issue: 2, verdict: "complex", reason: "Too wide." }] } | to json | save ($dir | path join verdicts.json)
-  let plan = verdict-plan $dir
-  assert equal $plan.ready [3]
-  assert equal ($plan.moves | select issue status) [{ issue: 1, status: "Needs Scoping" } { issue: 2, status: "Planned Next (Complex)" }]
-  assert str contains ($plan.moves.0.comment) "Needs LRP."
-  "[]" | save --force ($dir | path join tickets.json)
-  assert equal (verdict-plan $dir) { ready: [], moves: [] }
+def "test project read reads both Planned Next columns and records the Status of each ticket" [] {
+  let dir = ^mktemp -d -t looprail-gh.XXXXXX | str trim
+  fake-gh $dir
+  let node = {|n, status| { status: { name: $status }, content: { number: $n, title: $"T($n)", state: "OPEN", repository: { nameWithOwner: "o/r" } } } }
+  { data: { organization: { projectV2: { items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
+    (do $node 5 "Planned Next (Complex)") (do $node 4 "Planned Next (Simple)") (do $node 6 "Ready for Work")
+  ] } } } } } | to json | save ($dir | path join fields.json)
+  for n in [4 5] { { number: $n, title: $"T($n)", body: $"Body ($n).", comments: [] } | to json | save ($dir | path join $"issue-($n).json") }
+  let read = with-gh $dir { in-state {} { main project read | from json } }
+  let out = $read.out
+  assert equal $out.count 2
+  assert equal $out.items [{ issue: 4, title: "T4", status: "Planned Next (Simple)" } { issue: 5, title: "T5", status: "Planned Next (Complex)" }]
+  assert equal ($read.state.tickets | reject text) $out.items
+  let text = $read.state.tickets.1.text
+  assert str contains $text "Project Status: Planned Next (Complex)"
+  assert str contains $text "Body 5."
+  let simple = with-gh $dir { in-state {} { main project read "Planned Next (Simple)" | from json } }
+  assert equal ($simple.out.items | get issue) [4]
+  assert equal ($simple.state.tickets | get issue) [4]
   rm --recursive --force $dir
 }
 
+def "test verdicts must cover every ticket once and give the reasons they need" [] {
+  let simple = "Planned Next (Simple)"
+  let read = [{ issue: 1, status: $simple } { issue: 2, status: $simple } { issue: 3, status: $simple } { issue: 4, status: $simple }]
+  let ok = [{ issue: 1, verdict: "simple", reason: "" } { issue: 2, verdict: "needs-scoping", reason: "No LRP." } { issue: 3, verdict: "complex", reason: "Too big for one coder." } { issue: 4, verdict: "later", reason: "Waits on #9." }]
+  assert equal (verdict-problems $ok $read) []
+  assert equal (verdict-problems $ok [...$read { issue: 5, status: $simple }]) ["#5 has no verdict."]
+  for v in ["complex" "needs-scoping" "later"] {
+    assert equal (verdict-problems [{ issue: 1, verdict: $v, reason: " " }] [{ issue: 1, status: $simple }]) [$"#1 is ($v) and needs a reason."]
+  }
+  let moved = verdict-problems [{ issue: 1, verdict: "simple" }] [{ issue: 1, status: "Planned Next (Complex)" }]
+  assert equal $moved ["#1 is simple and moves from Planned Next (Complex) to Planned Next (Simple), so it needs a reason."]
+  assert equal (verdict-problems [{ issue: 1, verdict: "simple", reason: "One coder's change." }] [{ issue: 1, status: "Planned Next (Complex)" }]) []
+  assert equal (verdict-problems [{ issue: 1, verdict: "simple" } { issue: 1, verdict: "simple" }] [{ issue: 1, status: $simple }]) ["#1 has more than one verdict."]
+  let bad = verdict-problems [{ issue: 8, verdict: "simple" } { issue: 1, verdict: "ready" } { issue: 2, verdict: "large", reason: "x" }] [{ issue: 1, status: $simple } { issue: 2, status: $simple }]
+  assert str contains ($bad | str join "\n") "#8 is not one of the tickets read."
+  assert str contains ($bad | str join "\n") "#1 has the verdict \"ready\""
+  assert str contains ($bad | str join "\n") "#2 has the verdict \"large\""
+  assert equal (verdict-problems { tickets: [] } [{ issue: 1, status: $simple }]) ["The verdicts must be a list."]
+}
+
+def "test verdict-plan moves each ticket to the Status of its verdict, with the reason, unless it is there" [] {
+  let s = "Planned Next (Simple)"
+  let c = "Planned Next (Complex)"
+  let tickets = [
+    { issue: 1, title: "a", status: $s } { issue: 2, title: "b", status: $s } { issue: 3, title: "c", status: $s } { issue: 4, title: "d", status: $s }
+    { issue: 5, title: "e", status: $c } { issue: 6, title: "f", status: $c } { issue: 7, title: "g", status: $c }
+  ]
+  assert error { verdict-plan { tickets: $tickets } }
+  let verdicts = [
+    { issue: 1, verdict: "simple", reason: "" }
+    { issue: 2, verdict: "complex", reason: " Too big for one coder. " }
+    { issue: 3, verdict: "needs-scoping", reason: "Needs an LRP for the new field." }
+    { issue: 4, verdict: "later", reason: "LRP-0023 must merge first." }
+    { issue: 5, verdict: "complex", reason: "Too big for one coder." }
+    { issue: 6, verdict: "simple", reason: "One coder can do it in one pull request." }
+    { issue: 7, verdict: "later", reason: "Waits on #4." }
+  ]
+  let plan = verdict-plan { tickets: $tickets, verdicts: $verdicts }
+  assert equal $plan.simple [1 6]
+  assert equal $plan.complex [2 5]
+  assert equal ($plan.moves | select issue status) [
+    { issue: 2, status: $c } { issue: 3, status: "Needs Scoping" } { issue: 4, status: "Ready for Work" } { issue: 6, status: $s } { issue: 7, status: "Ready for Work" }
+  ]
+  assert equal ($plan.moves | where issue == 2 | get 0.comment) $"The planned-next looprail moved this issue from ($s) to ($c).\n\nToo big for one coder."
+  assert str contains ($plan.moves | where issue == 4 | get 0.comment) "LRP-0023 must merge first."
+  assert str contains ($plan.moves | where issue == 6 | get 0.comment) $"from ($c) to ($s)"
+  assert not ($plan.moves | get comment | str join "\n" | str contains "too complex")
+  assert equal (verdict-plan { tickets: [], verdicts: [] }) { simple: [], complex: [], moves: [] }
+  assert equal (verdict-plan {}) { simple: [], complex: [], moves: [] }
+}
+
+def "test project verdicts plans only the simple tickets and lists the complex ones for single-ticket-wave" [] {
+  let tickets = [{ issue: 5, title: "a", status: "Planned Next (Simple)" } { issue: 6, title: "b", status: "Planned Next (Complex)" } { issue: 7, title: "c", status: "Planned Next (Simple)" }]
+  let state = { tickets: $tickets, verdicts: [{ issue: 6, verdict: "complex", reason: "Too big for one coder." } { issue: 5, verdict: "needs-scoping", reason: "No criteria." } { issue: 7, verdict: "complex", reason: "Too big for one coder." }] }
+  assert equal (in-state $state { main project verdicts --record }).state.verdict_problems []
+  let out = (in-state $state { main project verdicts wt }).out | from json
+  assert equal $out.simple_count 0
+  assert equal $out.complex [{ issue: 6, worktrees_root: "wt" } { issue: 7, worktrees_root: "wt" }]
+  assert equal ($out.moves | select issue status) [{ issue: 5, status: "Needs Scoping" } { issue: 7, status: "Planned Next (Complex)" }]
+  assert equal ((in-state $state { main project waves wt }).out | from json) { items: [] }
+  assert equal (in-state $state { main project waves --record }).state.wave_problems []
+  let state = $state | update verdicts [{ issue: 6, verdict: "complex", reason: "Too big." } { issue: 5, verdict: "simple", reason: "" } { issue: 7, verdict: "simple", reason: "" }]
+  let out = (in-state $state { main project verdicts }).out | from json
+  assert equal [$out.simple_count $out.moves $out.complex] [2 [] [{ issue: 6, worktrees_root: ".worktrees" }]]
+  let planned = $state | insert waves [{ tickets: [{ issue: 5, files: ["a.nu"] } { issue: 7, files: ["b.nu"] }] }]
+  assert equal ((in-state $planned { main project waves wt }).out | from json) { items: [{ waves: "5,7", worktrees_root: "wt" }] }
+  let clashing = $state | insert waves [{ tickets: [{ issue: 5, files: ["a.nu"] } { issue: 6, files: ["b.nu"] } { issue: 7, files: ["c.nu"] }] }]
+  let recorded = in-state $clashing { main project waves --record }
+  assert equal $recorded.state.wave_problems ["Wave 1 holds #6, which is not a simple ticket."]
+  assert error { in-state $recorded.state { main project waves wt } }
+}
+
+def "test project verdicts records what is wrong with the verdicts and then fails on them" [] {
+  let state = { tickets: [{ issue: 1, title: "a", status: "Planned Next (Simple)" } { issue: 2, title: "b", status: "Planned Next (Simple)" }], verdicts: [{ issue: 1, verdict: "later", reason: "" }] }
+  let recorded = in-state $state { main project verdicts --record }
+  assert equal $recorded.updates [{ name: verdict_problems, append: false, value: ["#1 is later and needs a reason." "#2 has no verdict."] }]
+  let failed = try { in-state $recorded.state { main project verdicts }; "passed" } catch {|e| $e.msg }
+  assert str contains $failed "The verdicts are not valid:\n- #1 is later and needs a reason.\n- #2 has no verdict."
+  assert equal (in-state { tickets: [] } { main project verdicts --record }).state.verdict_problems []
+  assert equal ((in-state { tickets: [] } { main project verdicts }).out | from json) { simple_count: 0, moves: [], complex: [] }
+}
+
 def "test waves keep a ticket in one wave, with files, and no shared file in a wave" [] {
-  let ok = { waves: [{ tickets: [{ issue: 1, files: ["a.go" "docs/"] } { issue: 2, files: ["b.go"] }] } { tickets: [{ issue: 3, files: ["docs/x.md"] }] }] }
+  let ok = [{ tickets: [{ issue: 1, files: ["a.go" "docs/"] } { issue: 2, files: ["b.go"] }] } { tickets: [{ issue: 3, files: ["docs/x.md"] }] }]
   assert equal (wave-problems $ok [1 2 3]) []
   assert equal (wave-problems $ok [1 2 3 4]) ["#4 is in no wave."]
-  let clash = { waves: [{ tickets: [{ issue: 1, files: ["docs/"] } { issue: 2, files: ["docs/x.md"] }] }] }
+  let clash = [{ tickets: [{ issue: 1, files: ["docs/"] } { issue: 2, files: ["docs/x.md"] }] }]
   assert equal (wave-problems $clash [1 2]) ["Wave 1: #1 and #2 both touch docs/."]
-  let bad = wave-problems { waves: [{ tickets: [{ issue: 1, files: [] } { issue: 9, files: ["z"] }] } { tickets: [{ issue: 1, files: ["y"] }] }] } [1]
+  let bad = wave-problems [{ tickets: [{ issue: 1, files: [] } { issue: 9, files: ["z"] }] } { tickets: [{ issue: 1, files: ["y"] }] }] [1]
   assert str contains ($bad | str join "\n") "#1 names no files."
-  assert str contains ($bad | str join "\n") "holds #9, which is not a ready ticket"
+  assert str contains ($bad | str join "\n") "holds #9, which is not a simple ticket"
   assert str contains ($bad | str join "\n") "#1 is in more than one wave."
+  assert equal (wave-problems [] [1]) ["The waves must be a non-empty list."]
 }
 
 def "test waves report files that are not a list of paths as a problem" [] {
-  let text = wave-problems { waves: [{ tickets: [{ issue: 1, files: "a.go" }] }] } [1]
+  let text = wave-problems [{ tickets: [{ issue: 1, files: "a.go" }] }] [1]
   assert equal $text ["#1 must name its files as a list of paths."]
-  let mixed = wave-problems { waves: [{ tickets: [{ issue: 1, files: ["a.go" 3] } { issue: 2, files: ["a.go"] }] }] } [1 2]
+  let mixed = wave-problems [{ tickets: [{ issue: 1, files: ["a.go" 3] } { issue: 2, files: ["a.go"] }] }] [1 2]
   assert equal $mixed ["#1 must name its files as a list of paths."]
 }
 
@@ -1364,7 +1589,7 @@ def "test a plan or waves that name a generated file are sent back to name the s
     assert str contains $found.0 $"task 1 of wave 1 names ($f), which looprail-dev gen writes: name the source"
   }
   assert equal (plan-problems (do $plan [(do $task "1.1" [docs/ looprail/internal/spec/ docs/specs.md])])) []
-  let waves = { waves: [{ tickets: [{ issue: 1, files: ["looprail/PROTOCOL.md"] }] }] }
+  let waves = [{ tickets: [{ issue: 1, files: ["looprail/PROTOCOL.md"] }] }]
   assert str contains (wave-problems $waves [1] | str join "\n") "#1 names looprail/PROTOCOL.md, which looprail-dev gen writes"
 }
 
@@ -1378,11 +1603,8 @@ def "test scope print warns of a task far bigger than the others of its wave" []
   let warnings = size-warnings $plan
   assert equal ($warnings | length) 1
   assert str contains $warnings.0 "Task 1.3 names 7 files, more than three times the median of wave 1, 2"
-  let dir = ^mktemp -d -t looprail-scope.XXXXXX | str trim
-  $plan | to json | save ($dir | path join plan.json)
-  let printed = main scope print --dir $dir | from json
+  let printed = (in-state { plan: $plan.waves } { main scope print --title $plan.title --summary $plan.summary }).out | from json
   assert str contains $printed.plan "## Warnings\n\n- Task 1.3 names 7 files"
-  rm --recursive --force $dir
 }
 
 def "test state-append writes each new entry once and nothing outside a run" [] {
@@ -1408,7 +1630,7 @@ def "test parallel strays records the files a task changed outside its own and m
   assert equal (stray-files ["a/x.go" "a/y/z.go" "b.go" "docs/c.md"] ["a/" "docs/c.md"]) ["b.go"]
   assert equal (stray-files ["looprail/PROTOCOL.md" "looprail/MCP.md" "looprail/looprail.schema.json" "docs/spec/index.md" "c.go"] ["a/"]) ["c.go"]
   let tasks = '[{"task": "Edit file", "category": "easy", "files": ["file.txt"]}, {"task": "Add b", "category": "easy", "files": ["b/"]}, {"task": "Free", "category": "easy"}]'
-  do { cd $top; main parallel plan $tasks feat .worktrees } | ignore
+  let planned = (in-state { task_worktrees: [] } { do { cd $top; main parallel plan $tasks feat .worktrees } }).state
   for id in [1 2 3] { do { cd $top; main worktree add $"feat--($id)" .worktrees --base feat } | ignore }
   let wt = {|id| $top | path join .worktrees $"feat--($id)" }
   "one\n" | save --force (do $wt 1 | path join file.txt)
@@ -1421,19 +1643,16 @@ def "test parallel strays records the files a task changed outside its own and m
   "two\n" | save --force (do $wt 2 | path join file.txt)
   "free\n" | save (do $wt 3 | path join free.txt)
   let feat = $top | path join .worktrees feat
-  let run = ^mktemp -d -t looprail-run.XXXXXX | str trim
-  let updates = $run | path join updates
-  "" | save $updates
-  let printed = with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: "" } { do { cd $feat; main parallel strays } }
-  assert str contains $printed "1: Edit file with 1 files; 2: Add b with 1 files"
-  let lines = open --raw $updates | lines | each {|l| $l | str replace "strays+=" "" | from json }
-  assert equal $lines [{ task: "1: Edit file", files: ["stray.txt"] } { task: "2: Add b", files: ["file.txt"] }]
-  "" | save --force $updates
-  let merged = with-env { LOOPRAIL_STATE_UPDATES: $updates, LOOPRAIL_STATE: "" } { do { cd $feat; main parallel merge } } | from json
-  assert equal $merged { conflicted: true, task: "2: Add b", files: ["file.txt"] }
-  assert equal (open --raw $updates) "conflicts+={\"task\":\"2: Add b\",\"files\":[\"file.txt\"]}\n"
+  let strays = in-state $planned { do { cd $feat; main parallel strays } }
+  assert str contains $strays.out "1: Edit file with 1 files; 2: Add b with 1 files"
+  assert equal $strays.updates.value [{ task: "1: Edit file", files: ["stray.txt"] } { task: "2: Add b", files: ["file.txt"] }]
+  assert error { do { cd $feat; main parallel strays } }
+  let merged = in-state $planned { do { cd $feat; main parallel merge } | from json }
+  assert equal $merged.out { conflicted: true, task: "2: Add b", files: ["file.txt"] }
+  assert equal $merged.updates [{ name: conflicts, append: true, value: { task: "2: Add b", files: ["file.txt"] } }]
+  assert equal (gate-in-state $feat $planned parallel.nu "main parallel merged").exit_code 1
   ^git -C $feat merge --abort
-  rm --recursive --force $top $origin $run
+  rm --recursive --force $top $origin
 }
 
 def "test parallel overlaps hands the strays and conflicts of the state to wave overlaps as one word" [] {
@@ -1584,9 +1803,14 @@ def "test atlas report merges aliases, drops dangling links and embeds the data 
 }
 
 def main [] {
+  # The tooling check runs these tests in a step of the checks looprail,
+  # whose state they must neither read nor change.
+  hide-env --ignore-errors LOOPRAIL_STATE LOOPRAIL_STATE_UPDATES
   let tests = [
     { name: "check list names every registered check", run: { test check list names every registered check } }
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
+    { name: "the checks looprail appends each failed check to its state and hands the failures on", run: { test the checks looprail appends each failed check to its state and hands the failures on } }
+    { name: "check-failures fails on an entry of another shape, naming it", run: { test check-failures fails on an entry of another shape, naming it } }
     { name: "a check that fails once and passes its rerun is flaky, not failed", run: { test a check that fails once and passes its rerun is flaky, not failed } }
     { name: "a check that fails twice writes its failure from the rerun", run: { test a check that fails twice writes its failure from the rerun } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
@@ -1602,16 +1826,20 @@ def main [] {
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "a snapshot holds untracked files and leaves the index alone", run: { test a snapshot holds untracked files and leaves the index alone } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
-    { name: "task init takes over the review findings as feedback", run: { test task init takes over the review findings as feedback } }
+    { name: "task init puts the feedback and the notes handed on in the state", run: { test task init puts the feedback and the notes handed on in the state } }
+    { name: "task round hands implement the feedback in the state and empties it", run: { test task round hands implement the feedback in the state and empties it } }
+    { name: "review must-fix and review feedback set the state from the findings", run: { test review must-fix and review feedback set the state from the findings } }
     { name: "task init empties a scratch folder in the cache that looprail-dev then uses", run: { test task init empties a scratch folder in the cache that looprail-dev then uses } }
     { name: "task failures lists failed checks and tests and fails the gate", run: { test task failures lists failed checks and tests and fails the gate } }
+    { name: "test all records a failure of the tests in the state and passes", run: { test test all records a failure of the tests in the state and passes } }
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
     { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
-    { name: "review findings lists the fix to run only when the review left findings", run: { test review findings lists the fix to run only when the review left findings } }
+    { name: "a check report over 128 KB reaches the gate and the fixer through the state", run: { test a check report over 128 KB reaches the gate and the fixer through the state } }
     { name: "task blocked fails the gate with the coder note and task init clears it", run: { test task blocked fails the gate with the coder note and task init clears it } }
     { name: "worktree add makes an untracked branch from origin/main and reuses only its own", run: { test worktree add makes an untracked branch from origin/main and reuses only its own } }
     { name: "wave start hands the task on in its item and leaves no task file", run: { test wave start hands the task on in its item and leaves no task file } }
+    { name: "wave next picks the first wave not yet done and wave more goes on until every wave is", run: { test wave next picks the first wave not yet done and wave more goes on until every wave is } }
     { name: "parallel cleanup removes a merged task worktree reached through a link", run: { test parallel cleanup removes a merged task worktree reached through a link } }
     { name: "sanitize-branch makes one folder name", run: { test sanitize-branch makes one folder name } }
     { name: "merge main opens a conflicted merge and merge commit closes it", run: { test merge main opens a conflicted merge and merge commit closes it } }
@@ -1620,7 +1848,7 @@ def main [] {
     { name: "ticket-of names the branch and worktree and keeps the comments", run: { test ticket-of names the branch and worktree and keeps the comments } }
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
-    { name: "each run scopes in its own folder and wave prepare names its run folder", run: { test each run scopes in its own folder and wave prepare names its run folder } }
+    { name: "scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it", run: { test scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it } }
     { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
@@ -1635,9 +1863,12 @@ def main [] {
     { name: "ci run prints only its JSON on stdout and what gh prints on stderr", run: { test ci run prints only its JSON on stdout and what gh prints on stderr } }
     { name: "ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict", run: { test ci run reports a red run as problems and fails when it cannot tell, and only a green one passes ci verdict } }
     { name: "project set puts an issue on the project with its Status and project file maps the type", run: { test project set puts an issue on the project with its Status and project file maps the type } }
-    { name: "status-items keeps the open issues of this repository with the Status", run: { test status-items keeps the open issues of this repository with the Status } }
-    { name: "verdicts must cover every ticket once and give a reason to move one", run: { test verdicts must cover every ticket once and give a reason to move one } }
-    { name: "verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones", run: { test verdict-plan moves the tickets that are not ready with a comment and keeps the ready ones } }
+    { name: "status-items keeps the open issues of this repository with the Statuses and records each one", run: { test status-items keeps the open issues of this repository with the Statuses and records each one } }
+    { name: "project read reads both Planned Next columns and records the Status of each ticket", run: { test project read reads both Planned Next columns and records the Status of each ticket } }
+    { name: "verdicts must cover every ticket once and give the reasons they need", run: { test verdicts must cover every ticket once and give the reasons they need } }
+    { name: "verdict-plan moves each ticket to the Status of its verdict, with the reason, unless it is there", run: { test verdict-plan moves each ticket to the Status of its verdict, with the reason, unless it is there } }
+    { name: "project verdicts plans only the simple tickets and lists the complex ones for single-ticket-wave", run: { test project verdicts plans only the simple tickets and lists the complex ones for single-ticket-wave } }
+    { name: "project verdicts records what is wrong with the verdicts and then fails on them", run: { test project verdicts records what is wrong with the verdicts and then fails on them } }
     { name: "waves keep a ticket in one wave, with files, and no shared file in a wave", run: { test waves keep a ticket in one wave, with files, and no shared file in a wave } }
     { name: "waves report files that are not a list of paths as a problem", run: { test waves report files that are not a list of paths as a problem } }
     { name: "parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given", run: { test parse-tasks lists the files of a task and of its siblings after its text, and a task without files reads as given } }
