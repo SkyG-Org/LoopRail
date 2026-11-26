@@ -45,7 +45,7 @@ func (s *Server) ownTools() []tool {
 		{"notes.title", typed(s.notesTitle),
 			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it. While a title a person set stands, it writes nothing and answers with theirs."},
 		{"script.write", typed(s.scriptWrite),
-			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name. A script that is not valid is not saved: its problems come back with line and column."},
+			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name, with the run's secrets hidden as [env.NAME]. A script that is not valid is not saved: its problems come back with line and column."},
 		{"script.run", s.addScriptRun,
 			"Run a saved script's main(input) with a JSON input, within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints. It returns the value, the printed lines and the step count, or the error, naming the limit when one ended it, and records the input and result as operator/scripts/<name>.<n>.json."},
 		{"script.list", typed(s.scriptList),

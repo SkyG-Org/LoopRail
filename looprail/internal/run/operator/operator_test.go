@@ -583,6 +583,15 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	script, err := f.WriteScript("find", "def main(input):\n    return \"s3cret\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := f.RecordScriptRun("find", ScriptRun{Input: json.RawMessage(`{"token":"s3cret"}`), Result: json.RawMessage(`"s3cret"`), Error: "s3cret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, _ := f.ScriptRunPath("find", run)
 	turn, err := f.NewTurn(TurnInvestigation)
 	if err != nil {
 		t.Fatal(err)
@@ -604,7 +613,7 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, path := range []string{f.NotesPath(), answer, f.ReflectionPath(), f.ProposalPath(n), j.Path()} {
+	for _, path := range []string{f.NotesPath(), answer, f.ReflectionPath(), f.ProposalPath(n), script, record, j.Path()} {
 		b, err := os.ReadFile(path)
 		if err != nil || strings.Contains(string(b), "s3cret") || !strings.Contains(string(b), "[env.TOKEN]") {
 			t.Errorf("%s: %q %v", filepath.Base(path), b, err)
@@ -612,6 +621,52 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 	}
 	if b, err := os.ReadFile(f.TitlePath()); err != nil || strings.Contains(string(b), "s3c") || !strings.HasSuffix(string(b), " [e\n") {
 		t.Errorf("title.txt: %q %v", b, err)
+	}
+}
+
+// TestAScriptRunStaysJSONWhenASecretIsHidden records a run whose input
+// and result hold a secret in a string and as a bare number, and reads back
+// valid JSON with the secret hidden in each.
+func TestAScriptRunStaysJSONWhenASecretIsHidden(t *testing.T) {
+	f := open(t)
+	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "4242", "[env.PIN]") })
+	n, err := f.RecordScriptRun("pin", ScriptRun{Input: json.RawMessage(`{"pin":"4242"}`), Result: json.RawMessage(`4242`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.ReadScriptRun("pin", n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got.Input) != `{"pin":"[env.PIN]"}` || string(got.Result) != `"[env.PIN]"` {
+		t.Errorf("run %d = input %s, result %s", n, got.Input, got.Result)
+	}
+}
+
+// TestAProposalThatQuotesASecretRunsAsSaved proposes a shell fix and an
+// agent fix that quote a secret's value and its placeholder, and reads
+// back commands and a brief that read it from the environment, with the
+// description still hidden.
+func TestAProposalThatQuotesASecretRunsAsSaved(t *testing.T) {
+	f := open(t)
+	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") })
+	for _, tc := range []struct{ in, want Proposal }{
+		{
+			in:   Proposal{Kind: ProposalShell, Description: "Log in with s3cret.", Commands: []string{"login --token s3cret", `curl -H "X: [env.API_KEY]" x`, "echo [env.]"}},
+			want: Proposal{Kind: ProposalShell, Description: "Log in with [env.TOKEN].", Commands: []string{"login --token ${TOKEN}", `curl -H "X: ${API_KEY}" x`, "echo [env.]"}},
+		},
+		{
+			in:   Proposal{Kind: ProposalAgent, Description: "Use s3cret.", Brief: "Log in with s3cret."},
+			want: Proposal{Kind: ProposalAgent, Description: "Use [env.TOKEN].", Brief: "Log in with ${TOKEN}."},
+		},
+	} {
+		n, err := f.WriteProposal(tc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := f.ReadProposal(n); err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("proposal %d = %+v, %v, want %+v", n, got, err, tc.want)
+		}
 	}
 }
 

@@ -44,7 +44,7 @@ func callTool(ctx context.Context, t *engine.Task, sec *secrets) engine.Result {
 		}
 		args = v
 	}
-	stderr := &hidingWriter{s: sec, w: t.Output, line: func(l string) {
+	stderr := &hidingWriter{hide: sec.Hide, w: t.Output, line: func(l string) {
 		t.Log.Write(logs.Entry{Source: logs.SourceMCP, Kind: logs.KindStderr, Text: l})
 	}}
 	defer stderr.Close()
