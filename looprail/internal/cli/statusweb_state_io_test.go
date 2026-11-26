@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
 // startStates are the start_state of every run a snapshot's step views
@@ -47,7 +50,7 @@ func startStates(snap map[string]any) []string {
 // step of 415 seeing other than its first change's before, and ticket and
 // its items with the outputs and state of their runs and Open in State.
 func TestStatusWebStateIOOfTheRecordedRun(t *testing.T) {
-	browser := chromium(t)
+	browser := browsertest.Chromium(t)
 	r := serveStateRun(t)
 	snap := snapshotOf(t, r.url)
 	states := map[string]any{}
@@ -91,7 +94,7 @@ func TestStatusWebStateIOOfTheRecordedRun(t *testing.T) {
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+scripts, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	browsePage(t, browser, filepath.Join(tmp, "profile"), "file://"+file)
+	browsertest.Browse(t, 20*time.Second, browser, filepath.Join(tmp, "profile"), "1440,1000", "file://"+file)
 	r.release()
 	if code := r.exit(t); code != 0 {
 		t.Errorf("status --web exit %d: %s", code, r.stderr.String())

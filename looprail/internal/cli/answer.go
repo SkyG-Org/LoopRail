@@ -87,7 +87,7 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "answered question %s of step %s with %s\n", q.ID, q.Step, answerText(a))
+	fmt.Fprintf(stdout, "answered question %s of %s with %s\n", q.ID, questionOf(q), answerText(a))
 	return 0
 }
 
@@ -105,29 +105,29 @@ func pickQuestion(dir string, a *answerRequest, stderr io.Writer) (rundir.Questi
 	if err != nil {
 		return rundir.Question{}, err
 	}
-	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil {
+	open, err := waitingOn(dir, st)
+	if err != nil {
+		return rundir.Question{}, err
+	}
+	if _, err := rundir.Owner(dir); err != nil || st.Exit != nil && len(open) == 0 {
 		return refuse("the run in %s is not running: no looprail process holds it, so nothing can take an answer", dir)
 	}
 	if !rundir.RunnerRuns(dir) {
 		return refuse("%v", rundir.StartedHere(dir, "answered"))
 	}
-	act, err := rundir.ReadActivity(dir)
-	if err != nil {
-		return rundir.Question{}, err
-	}
-	if len(act.Open) == 0 {
+	if len(open) == 0 {
 		return refuse("nothing in the run in %s waits for an answer", dir)
 	}
 	var q rundir.Question
-	switch i := slices.IndexFunc(act.Open, func(q rundir.Question) bool { return q.ID == a.ID }); {
+	switch i := slices.IndexFunc(open, func(q rundir.Question) bool { return q.ID == a.ID }); {
 	case a.ID != "" && i < 0:
-		return refuse("question %s is not open in the run in %s. Open: %s", a.ID, dir, openList(act.Open))
+		return refuse("question %s is not open in the run in %s. Open: %s", a.ID, dir, openList(open))
 	case a.ID != "":
-		q = act.Open[i]
-	case len(act.Open) > 1:
-		return refuse("%d questions wait in the run in %s: name one with --id\n%s", len(act.Open), dir, openList(act.Open))
+		q = open[i]
+	case len(open) > 1:
+		return refuse("%d questions wait in the run in %s: name one with --id\n%s", len(open), dir, openList(open))
 	default:
-		q = act.Open[0]
+		q = open[0]
 	}
 	a.ID = q.ID
 	switch {
@@ -142,11 +142,20 @@ func pickQuestion(dir string, a *answerRequest, stderr io.Writer) (rundir.Questi
 	return q, nil
 }
 
+// questionOf names who asks q: its step, or the run's operator for a
+// question about no step.
+func questionOf(q rundir.Question) string {
+	if q.Step == "" {
+		return "the run's operator"
+	}
+	return "step " + q.Step
+}
+
 // openList lists the open questions, one per line.
 func openList(open []rundir.Question) string {
 	var b strings.Builder
 	for _, q := range open {
-		fmt.Fprintf(&b, "\n  %s  step %s", q.ID, q.Step)
+		fmt.Fprintf(&b, "\n  %s  %s", q.ID, questionOf(q))
 		if len(q.Choices) > 0 {
 			fmt.Fprintf(&b, "  choices: %s", strings.Join(q.Choices, ", "))
 		}

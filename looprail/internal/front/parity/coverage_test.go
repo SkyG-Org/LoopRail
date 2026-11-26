@@ -81,7 +81,7 @@ var modelConsumer = Consumer{
 		"state", "state.event", "state.run", "state.loop_path", "state.values", "state.change", "state.change.step",
 		"state.change.loop", "state.change.item", "state.change.op", "state.change.name", "state.change.at",
 
-		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices",
+		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices", "question.about",
 		"question.failure", "question.failure.error", "question.failure.output", "question.failure.log",
 		"question.failure.summary", "question.failure.reply", "question.failure.session_error",
 		"question.failure.operator", "question.failure.operator.verdict", "question.failure.operator.what_happened",

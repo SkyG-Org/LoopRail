@@ -235,6 +235,8 @@ type request struct {
 	// Choices and Failure are a question's.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *events.Failure `json:"failure,omitempty"`
+	// About is a question's about no step, as operator_queue.
+	About string `json:"about,omitempty"`
 
 	// errorsOf are the ids of the replies Errors answer, and inputs the
 	// inputs form's fields as the text a person types is read by.
@@ -514,7 +516,7 @@ func (w *Web) changedRequests(run *model.Run) {
 // requestOf is the page's view of the model's request r. w.mu must be
 // held.
 func (w *Web) requestOf(r *model.Request) *request {
-	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure,
+	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About,
 		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
 	if r.Kind != model.KindInputs {
 		return v

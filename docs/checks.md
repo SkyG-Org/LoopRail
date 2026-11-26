@@ -81,6 +81,7 @@ The web page and the TUI show the same run. Three parts keep them from drifting 
 - The replay stops while each question of the run waits, as its last revision has it, and at the end, with the logs as they stood then. For each element with `facts` in `parity.toml` it compares what the page and the TUI's pane show: the run's state, step names and states, the run and retry each step is on, the for_each items, the open requests and the failure's choices, and the step runs the trail lists. A difference names the `data-el`, the pane, the fact and the row.
 - A recorded run is the folder of any run: copy its `events.jsonl` and its `logs/` into a folder of its own under `internal/front/parity/testdata/`, and the replay picks it up. Replace the paths of the machine it ran on, such as `/home/<you>/...`, with `/w`.
 - The same-call test fails when a command reaches its front end with another function than `attachFront`, in `internal/cli/follow.go`, or is given another front function.
+- The live prelude fakes the server's search of a run's records for every live page scenario, and `TestTheLivePreludeSearchesAsTheServerDoes` in `internal/front/web/fakesearch_test.go` runs that fake under node and asks it and the server's search the same queries over the same records, so the page tests cannot pass against a search the server does not have.
 
 ## Harness contract tests
 
