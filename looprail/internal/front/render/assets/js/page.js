@@ -42,8 +42,8 @@ window.looprailTabName = function (name) {
   T.paint();
 };
 // page.js routes between the views of a looprail: its Line, the detail of
-// one step beside the list of its steps, its Setup and, on a live page, its
-// State and Ask Operator.
+// one step beside the list of its steps, its Setup, its State when it
+// keeps state and, on a live page, its Ask Operator.
 window.LooprailKit.ready(function () {
   'use strict';
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -135,14 +135,17 @@ window.LooprailKit.ready(function () {
   // The modes an address can name. Graph, and Steps before it folded into
   // Graph, were views of their own, and Overview came before the Line view:
   // an address that names one of them opens the Line. Setup opens the
-  // agents, decision models and limits the looprail runs with, and, on a
-  // live page that offers them, State the state the run keeps and Operator
-  // the Ask Operator view.
+  // agents, decision models and limits the looprail runs with, State, where
+  // the view offers it, the state the run keeps or the looprail declares,
+  // and, on a live page that offers it, Operator the Ask Operator view.
   var modes = ['line', 'setup', 'state', 'operator', 'graph', 'steps', 'overview'];
 
-  // offers is whether the header has a link to the live page's view of
-  // mode, shown or not yet.
-  function offers(mode) { return !!$('.modes [data-to="' + mode + '"]'); }
+  // offers is whether the header of the view v has a link to its view of
+  // mode, shown or not yet: on a live page, or on a page looprail render
+  // wrote, State for a looprail that keeps state.
+  function offers(v, mode) {
+    return $$('.modes[data-view]').some(function (n) { return n.dataset.view === v.id && !!$('[data-to="' + mode + '"]', n); });
+  }
 
   function route(user) {
     var parts = window.looprailHash(), id = parts.id, whole = parts.id + '~' + parts.mode;
@@ -151,7 +154,7 @@ window.LooprailKit.ready(function () {
     if (parts.mode && modes.indexOf(parts.mode) < 0 && owner.has(whole)) id = whole;
     var v = owner.get(id) || only;
     var prevMode = mode, prevView = cur.view, prevDepth = depth;
-    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : v && (parts.mode === 'state' || parts.mode === 'operator') && offers(parts.mode) ? parts.mode : 'line';
+    mode = v && v.order.has(id) ? 'detail' : v && parts.mode === 'setup' ? 'setup' : v && (parts.mode === 'state' || parts.mode === 'operator') && offers(v, parts.mode) ? parts.mode : 'line';
     depth = 0;
     if (mode === 'detail') {
       var st = history.state;

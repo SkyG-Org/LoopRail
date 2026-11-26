@@ -1,31 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "single-ticket"
 description = "Takes one GitHub issue from a worktree through the code loop, a draft pull request, a docs sync and a merge with main to its merge, then removes the worktree."
 
 [config]
 enable_nix = true
-
-# Run inside nix develop, from the main checkout, with gh logged in:
-#   looprail run .agents/looprails/single-ticket.toml '{"issue": 123}'
-# The branch is <type>/<issue>/<slug> (bug or chore from the labels, feature
-# otherwise; the slug from the title) and the worktree <worktrees_root>/<the
-# branch as one folder name>. The code loop merges origin/main into the
-# branch once implement passes and before its review, when main moved, so
-# conflicts with tickets merged meanwhile go back to the coder in the same
-# loop and the one review sees the merged code. The code loop's change is
-# committed and pushed, and the draft pull request opens on it (a run that
-# goes again keeps the one it opened). Then docs-sync updates the docs for
-# everything the branch changed since its merge-base with origin/main, in a
-# commit of its own. merge-main then catches a move of main during the review
-# or the docs sync, and normally finds nothing to do. The pull request merges
-# with a merge commit once merge-main passes, closing it and, through "Closes #<issue>", the issue, and
-# the branch is then deleted on origin. Every finding the reviews left
-# (must_fix left unfixed, optional_fix and ignore) goes into one follow-up issue,
-# by category, filed through file-issue.toml without asking a person, before
-# the worktree is removed. GitHub CI is not waited on. A merge
-# GitHub refuses, such as one main moved under, goes back to merge-main at most
-# twice, without syncing the docs again.
 
 [inputs.static]
 issue = {
@@ -40,11 +19,6 @@ worktrees_root = {
   default = ".worktrees"
 }
 
-# Up to two agents work at once. The coder session stays live while the
-# reviewer runs but holds no slot while idle. Unset, a key would take
-# docs-sync's cap of 1. Each
-# harness the agents' llm rows name gets the same cap. wave-tickets sets its
-# own, which wins.
 [limits.agent.claude-agent-acp]
 max_parallel = 2
 
@@ -54,9 +28,6 @@ max_parallel = 2
 [limits.agent.grok]
 max_parallel = 2
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

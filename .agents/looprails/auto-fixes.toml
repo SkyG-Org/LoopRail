@@ -1,20 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "auto-fixes"
 description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files, with no agent."
 
 [config]
 enable_nix = true
-
-# Run inside nix develop, on the checkout looprail starts in or on worktree:
-#   looprail run .agents/looprails/auto-fixes.toml
-#   looprail run .agents/looprails/auto-fixes.toml '{"worktree": ".worktrees/named-agents"}'
-# The groups of the auto-fix registry, in nix/dev/looprail-dev/autofix.nu, run
-# at the same time, and the fixers of one group one after another. A fixer
-# only rewrites files. One that fails, such as gofmt on Go that does not parse,
-# prints its error and the others still run: the check that verifies it fails
-# next, and its failure reaches the fixing agent. Any other failure means the
-# auto-fix itself broke, and asks a person.
 
 [inputs.static]
 worktree = {
@@ -24,9 +14,6 @@ worktree = {
   default = "."
 }
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

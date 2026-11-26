@@ -352,8 +352,9 @@ def run-one [top: path, name: string, check: closure, staged: bool] {
 # own, and passes if that run passes. It writes .tmp/checks/<name>.failure
 # for each that fails both runs, .tmp/checks/<name>.flaky with the first
 # failure for each that passed only on the rerun, and removes the file it did
-# not write. Returns the failed names.
-export def run-checks [top: path, names: list<string>, --staged, --registry: record] {
+# not write. Returns the failed ones, each {"name", "report"}: the report is
+# what the failure file holds.
+export def check-runs [top: path, names: list<string>, --staged, --registry: record] {
   let checks = $registry | default (registry)
   let dir = failure-dir $top
   mkdir $dir
@@ -378,49 +379,48 @@ export def run-checks [top: path, names: list<string>, --staged, --registry: rec
     } else {
       rm --force $flaky
       print --stderr --no-newline $"($name): ($second.msg)\n"
-      do $report $second | save --raw --force $failure
-      $name
+      let text = do $report $second
+      $text | save --raw --force $failure
+      { name: $name, report: $text }
     }
   } | compact
 }
 
-# The registered checks whose failure file exists.
-export def failures [top: path] {
-  let dir = failure-dir $top
-  registry | columns | each {|name| { name: $name, file: ($dir | path join $"($name).failure") } } | where {|f| $f.file | path exists }
+# The names of the checks check-runs finds failed.
+export def run-checks [top: path, names: list<string>, --staged, --registry: record] {
+  let failed = if $registry == null { check-runs $top $names --staged=$staged } else { check-runs $top $names --staged=$staged --registry $registry }
+  $failed | get --optional name | default []
 }
 
 # List the checks as JSON for a looprail's list output.
 #
-# Prints {"checks": [{"name": ...}]}. With --failed it prints
-# {"failures": [{"name": ..., "file": ...}]}: the checks whose
-# .tmp/checks/<name>.failure exists, with the file's absolute path. With
-# --exit-code as well, it prints each failure file on stderr and exits 1 when
-# any check failed, for a gate.
+# Prints {"checks": [{"name": ...}]}, or no checks with RUN false, so a step
+# that runs once per check is skipped, as on a merge that is not open. With
+# --state, in the step of a looprail that runs each check with `check <name>
+# --state` next, it also empties the run state's failures, so a round of
+# checks starts with none.
 export def "main check list" [
-  --failed # list only the checks whose last run failed
-  --exit-code # with --failed, exit 1 when any check failed
+  run: bool = true # whether to list the checks; false lists none
+  --state # empty the run state's failures for a new round of checks
 ] {
-  if $failed {
-    let found = failures (root)
-    print ({ failures: $found } | to json --raw)
-    if $exit_code and ($found | is-not-empty) {
-      $found | each {|f| print --stderr (open --raw $f.file) }
-      exit 1
-    }
-  } else {
-    { checks: (registry | columns | each {|name| { name: $name } }) } | to json --raw
-  }
+  if $state { state-set failures [] }
+  let names = if $run { registry | columns } else { [] }
+  { checks: ($names | each {|name| { name: $name } }) } | to json --raw
 }
 
 # Run a read-only named check, or all checks. See docs/checks.md for coverage.
 #
 # A failed check runs once more; failing again, it writes
-# .tmp/checks/<name>.failure with its output and exits 1. Passing only on the
-# rerun, it writes .tmp/checks/<name>.flaky with the first failure instead.
+# .tmp/checks/<name>.failure with its output, for a person, and exits 1.
+# Passing only on the rerun, it writes .tmp/checks/<name>.flaky with the
+# first failure instead, and passes. With --state, in a step of the checks
+# looprail, it appends each failed check to the run state's failures as
+# {"name", "report"}, the report being its output, and exits 0, since a step
+# that fails applies no change to the state.
 export def "main check" [
   name: string = "all"
   --staged # check an isolated export of the Git index
+  --state # record the failures in the run state's failures and pass
 ] {
   let names = if $name == "all" { registry | columns } else { [$name] }
   let unknown = $names | where {|n| $n not-in (registry | columns) }
@@ -428,9 +428,13 @@ export def "main check" [
     print --stderr $"Unknown check: ($unknown | str join ', '). Use looprail-dev check list."
     exit 1
   }
-  let failed = run-checks (root) $names --staged=$staged
+  let failed = check-runs (root) $names --staged=$staged
+  if $state {
+    state-append failures $failed
+    return
+  }
   if ($failed | is-not-empty) {
-    print --stderr $"Failed: ($failed | str join ', ')"
+    print --stderr $"Failed: ($failed | get name | str join ', ')"
     exit 1
   }
 }

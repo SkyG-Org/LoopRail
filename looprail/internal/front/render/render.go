@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"slices"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -35,6 +36,9 @@ func Folder(path, base string, entries []Entry) ([]byte, error) {
 
 func execute(d *doc) ([]byte, error) {
 	d.Version = Version
+	if !d.Live && slices.ContainsFunc(d.Views, func(v *view) bool { return v.State != nil }) {
+		d.StateCSS, d.StateJS = template.CSS(pageAssets.StateCSS), template.JS(pageAssets.StateJS)
+	}
 	t, err := template.New("page.html.tmpl").Parse(pageAssets.Template)
 	if err != nil {
 		return nil, fmt.Errorf("render: page.html.tmpl: %w", err)

@@ -513,7 +513,7 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's type.",
+		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value.",
 	},
 	"state-value.default": {
 		Desc:   "The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one.",

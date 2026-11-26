@@ -8,8 +8,6 @@ export def "main parallel" [] { help main parallel }
 
 const categories = [easy hard]
 
-def tasks-file [top: path] { $top | path join .tmp parallel tasks.json }
-
 def first-line [text: string] {
   $text | lines | where {|l| $l | str trim | is-not-empty } | first | str replace --regex '^#+\s*' '' | str trim | str substring 0..71
 }
@@ -88,8 +86,9 @@ def branch-task [items: list] {
 # Make BRANCH's worktree, and plan a worktree and branch from it for each task.
 #
 # The worktree is ROOT/<sanitized BRANCH>, made from origin/main, or kept when
-# an earlier run made it. The tasks are saved, with their worktrees' real
-# absolute paths, to its .tmp/parallel/tasks.json for `parallel merge`. Prints
+# an earlier run made it. The tasks, each with its worktree's real absolute
+# path as `dir`, go to the run state's task_worktrees, for `parallel strays`, `merge`,
+# `merged` and `cleanup`. Prints
 # {"worktree": <BRANCH's worktree>, "items": [{"id", "title", "task",
 # "category", "files", "branch", "base", "worktrees_root", "worktree"}], "checkout":
 # [{"worktree", "task"}]}: the tasks in the order they merge, and one item
@@ -102,21 +101,14 @@ export def "main parallel plan" [
 ] {
   let items = parse-tasks $tasks $branch $root
   let worktree = add-worktree $branch $root "origin/main"
-  let file = tasks-file ($worktree | path expand)
-  mkdir ($file | path dirname)
   # ROOT exists now, so expanding it resolves its links to the real path git reports.
   let real_root = $root | path expand
-  $items | insert dir {|t| $real_root | path join ($t.worktree | path basename) } | to json | save --raw --force $file
+  state-set task_worktrees ($items | insert dir {|t| $real_root | path join ($t.worktree | path basename) })
   { worktree: $worktree, items: $items, checkout: [{ worktree: $worktree, task: (branch-task $items) }] } | to json --raw
 }
 
-def load-tasks [top: path] {
-  let file = tasks-file $top
-  if not ($file | path exists) {
-    error make --unspanned { msg: $"($file) is missing: run looprail-dev parallel plan first." }
-  }
-  open --raw $file | from json
-}
+# The tasks `parallel plan` set in the run state's task_worktrees.
+def load-tasks [] { state-need task_worktrees "parallel plan sets it" }
 
 def rev [top: path, ref: string] {
   let result = ^git -C $top rev-parse -q --verify $"($ref)^{commit}" | complete
@@ -168,7 +160,7 @@ def task-changes [task: record] {
 # where its branch left BRANCH, is appended as {"task", "files"} to the run state's strays, in a run. Prints a
 # line saying which tasks strayed. Strays never fail it.
 export def "main parallel strays" [] {
-  let strays = load-tasks (root) | where {|t| ($t | get --optional files | default []) | is-not-empty } | each {|t|
+  let strays = load-tasks | where {|t| ($t | get --optional files | default []) | is-not-empty } | each {|t|
     let files = stray-files (task-changes $t) $t.files
     if ($files | is-not-empty) { { task: (task-name $t), files: $files } }
   } | compact
@@ -186,9 +178,7 @@ export def "main parallel strays" [] {
 # text as one word, as `wave overlaps` does, where a list of objects fails to
 # render. A list the state lacks, or no state at all, is empty.
 export def "main parallel overlaps" [] {
-  let file = $env.LOOPRAIL_STATE? | default ""
-  let text = if ($file | is-not-empty) and ($file | path exists) { open --raw $file | str trim } else { "" }
-  let state = if ($text | is-empty) { {} } else { $text | from json }
+  let state = run-state
   let overlaps = {
     strays: ($state | get --optional strays | default [])
     conflicts: ($state | get --optional conflicts | default [])
@@ -207,7 +197,7 @@ export def "main parallel overlaps" [] {
 # empty>, "files": [<its conflicted files>]}.
 export def "main parallel merge" [] {
   let top = root
-  let tasks = load-tasks $top
+  let tasks = load-tasks
   if (merging $top) {
     let files = git-files $top diff --name-only --diff-filter=U
     let head = rev $top MERGE_HEAD
@@ -241,7 +231,7 @@ export def "main parallel merged" [] {
     print "A merge is still open."
     exit 1
   }
-  let left = load-tasks $top | where {|t| not (merged-into-head $top $t.branch) }
+  let left = load-tasks | where {|t| not (merged-into-head $top $t.branch) }
   if ($left | is-not-empty) {
     print $"Not merged yet: ($left | get branch | str join ', ')."
     exit 1
@@ -255,7 +245,7 @@ export def "main parallel merged" [] {
 # branch is deleted with git branch -d from this worktree, so nothing is forced.
 export def "main parallel cleanup" [] {
   let top = root
-  for task in (load-tasks $top) {
+  for task in (load-tasks) {
     if (rev $top $task.branch) == null { continue }
     if not (merged-into-head $top $task.branch) {
       print --stderr $"($task.branch) is not merged; ($task.worktree) is kept."
@@ -265,5 +255,4 @@ export def "main parallel cleanup" [] {
     if ($found | is-not-empty) { git-locked -C $top worktree remove $found.0.path | ignore }
     git-locked -C $top branch -d $task.branch | ignore
   }
-  rm --force (tasks-file $top)
 }
