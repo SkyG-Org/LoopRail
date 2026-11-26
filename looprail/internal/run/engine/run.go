@@ -389,7 +389,6 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	return t, nil
 }
 
-// itemOf is the index of sc's for_each item, nil outside one.
 // liveHooks send what t's session writes, thinks and does to the live feed
 // of step name, when the observer keeps one.
 func (r *run) liveHooks(t *Task, name string, item *int) {
@@ -405,6 +404,7 @@ func (r *run) liveHooks(t *Task, name string, item *int) {
 	t.FileText = func(c string) { live.Live(name, item, LiveFile, c) }
 }
 
+// itemOf is the index of sc's for_each item, nil outside one.
 func itemOf(sc *scope) *int {
 	if !sc.hasEach {
 		return nil
@@ -937,7 +937,7 @@ func (r *run) refuse(n *node, answer Answer, choices []string) {
 
 // talk prompts the live session of k, waiting no longer than a fix session
 // may take, slot waits included. The turn is a unit of k's agent step, in a
-// <kind>-<i> folder of its last unit: it takes the step's slots and its
+// <kind>-<i> folder of its last unit, or of k's item in it: it takes the step's slots and its
 // tokens, changes and live feed are the step's.
 func (r *run) talk(ctx context.Context, k talkKey, kind, text string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(r.e.FixWait, DefaultFixWait))
