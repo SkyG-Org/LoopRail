@@ -1006,6 +1006,23 @@ def "test scope read sets the task in the state and scope print records what is 
   rm --recursive --force $top
 }
 
+def "test scope print gives each wave of the plan as JSON, which wave start takes" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  let task = {|id| { id: $id, title: $"T($id)", body: "B", type: "feature", category: "easy", files: [$"($id).go"] } }
+  let waves = [{ number: 1, title: "One", goal: "G", tasks: [(do $task "1.1")] } { number: 2, title: "Two", goal: "G", tasks: [(do $task "2.1") (do $task "2.2")] }]
+  let printed = (in-state { plan: $waves } { main scope print --title "A plan" --summary "Why." }).out | from json
+  assert equal ($printed.wave_json | length) 2
+  assert equal ($printed.wave_json | each {|w| $w | describe }) ["string" "string"]
+  assert equal ($printed.wave_json | each {|w| $w | from json }) $waves
+  assert not ($printed.wave_json | any {|w| $w | str contains "\n" })
+  let started = in-state { plan: [], done: [] } { do { cd $top; main wave start main .worktrees ...$printed.wave_json --title "A plan" --summary "Why." } | from json }
+  assert equal $started.state.plan $waves
+  rm --recursive --force $top $origin
+}
+
 def "test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
@@ -1849,6 +1866,7 @@ def main [] {
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
     { name: "scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it", run: { test scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it } }
+    { name: "scope print gives each wave of the plan as JSON, which wave start takes", run: { test scope print gives each wave of the plan as JSON, which wave start takes } }
     { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
