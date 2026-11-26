@@ -1,0 +1,153 @@
+{
+  "loop": "single-ticket",
+  "file": "state-ticket.toml",
+  "project": "/tmp/state-demo",
+  "hash": "2fce5051142e95a56f0c31bad5774035a7b37a4c2288aa543bc4eba0c5413eb3",
+  "inputs": {
+    "id": "412",
+    "title": "Round invoice totals to the cent"
+  },
+  "started": "2026-11-26T00:44:57.677043525Z",
+  "finished": "2026-11-26T00:45:07.783511273Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "code",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:44:57.678600611Z",
+      "finished": "2026-11-26T00:44:59.696504684Z",
+      "input": "Implements the ticket on its branch.",
+      "files": {
+        "commands": [
+          "sh state.sh code '412' 'quick'"
+        ]
+      }
+    },
+    {
+      "name": "pass",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:44:59.697054043Z",
+      "finished": "2026-11-26T00:44:59.706077326Z",
+      "input": "Counts the pass and empties the errors for the checks to fill. [needs code]",
+      "files": {
+        "commands": [
+          "sh state.sh pass '0'"
+        ]
+      }
+    },
+    {
+      "name": "checks",
+      "kind": "looprail",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "outputs": {
+        "failures": [
+          {
+            "file": "pkg/billing/handler.go",
+            "message": "ineffectual assignment to err"
+          }
+        ]
+      },
+      "started": "2026-11-26T00:44:59.70621842Z",
+      "finished": "2026-11-26T00:45:02.733145517Z",
+      "input": "runs state-checks.toml [needs pass]",
+      "output": "failures=[map[file:pkg/billing/handler.go message:ineffectual assignment to err]]"
+    },
+    {
+      "name": "collect",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "entries": [
+        {
+          "file": "pkg/billing/handler.go",
+          "message": "ineffectual assignment to err"
+        }
+      ],
+      "items": [
+        {
+          "index": 0,
+          "status": "passed"
+        }
+      ],
+      "started": "2026-11-26T00:45:02.733455307Z",
+      "finished": "2026-11-26T00:45:02.741147487Z",
+      "input": "Adds each failure the checks handed back to the errors to fix. [needs checks]",
+      "output": "1 items",
+      "files": {
+        "commands": [
+          "sh state.sh collect 'pkg/billing/handler.go' 'ineffectual assignment to err'"
+        ]
+      }
+    },
+    {
+      "name": "fix",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:02.741301505Z",
+      "finished": "2026-11-26T00:45:04.757333999Z",
+      "input": "Fixes the open errors, and keeps the ones it could not fix. [needs collect]",
+      "files": {
+        "commands": [
+          "sh state.sh fix '412' '1' 'quick'"
+        ]
+      }
+    },
+    {
+      "name": "clean",
+      "kind": "shell-gate",
+      "status": "passed",
+      "loops": 1,
+      "accepted": true,
+      "started": "2026-11-26T00:45:04.75770292Z",
+      "finished": "2026-11-26T00:45:04.767782783Z",
+      "input": "Passes once no error is left open, and otherwise sends the run back to pass. [needs fix]",
+      "files": {
+        "commands": [
+          "test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0"
+        ]
+      }
+    },
+    {
+      "name": "pr",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:04.767974652Z",
+      "finished": "2026-11-26T00:45:07.783215179Z",
+      "input": "Opens the pull request and waits for CI. [needs clean]",
+      "files": {
+        "commands": [
+          "sh state.sh pr '412' '1'"
+        ]
+      }
+    }
+  ],
+  "each": {
+    "collect": [
+      {
+        "file": "pkg/billing/handler.go",
+        "message": "ineffectual assignment to err"
+      }
+    ]
+  },
+  "state": {
+    "ci_green": true,
+    "errors": [],
+    "mode": "quick",
+    "passes": 1,
+    "pr_url": "https://github.com/acme/shop/pull/512"
+  }
+}

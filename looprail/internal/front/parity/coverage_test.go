@@ -75,8 +75,11 @@ var modelConsumer = Consumer{
 		"step.run_changes", "step.run_changes.added", "step.run_changes.removed", "step.run_changes.files_read",
 		"step.files", "step.files.read", "step.files.read_dropped", "step.files.edited", "step.files.edited_dropped",
 		"step.files.commands", "step.files.commands_dropped",
-		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log",
+		"step.waiting", "step.retry", "step.feedback", "step.session", "step.log", "step.output_log", "step.start_state",
 		"step.outputs", "step.outputs.<name>", "step.label", "step.tools", "step.note",
+
+		"state", "state.event", "state.run", "state.loop_path", "state.values", "state.change", "state.change.step",
+		"state.change.loop", "state.change.item", "state.change.op", "state.change.name", "state.change.at",
 
 		"question", "question.event", "question.id", "question.step", "question.item", "question.ask", "question.choices",
 		"question.failure", "question.failure.error", "question.failure.output", "question.failure.log",

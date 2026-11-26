@@ -28,6 +28,7 @@ const (
 	contentLines      = "lines"
 	contentOutput     = "output"
 	contentBrief      = "brief"
+	contentState      = "state"
 )
 
 // replyPost is what every post names: the reply it is, and for an operator
@@ -84,8 +85,9 @@ func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 // serveContent answers what the events point to, which the page cannot
 // read from the run folder itself, named by of: search (a page of the
 // run's log records, the trail's and a step's), note, transcript and lines
-// (an operator's turn n), output (a shell step's output.log) and brief (a
-// brief the design names).
+// (an operator's turn n), output (a shell step's output.log), brief (a
+// brief the design names) and state (what a step run saw of the state at
+// its start).
 func (w *Web) serveContent(rw http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	switch q.Get("of") {
@@ -101,8 +103,10 @@ func (w *Web) serveContent(rw http.ResponseWriter, r *http.Request) {
 		w.serveOutput(rw, q)
 	case contentBrief:
 		w.serveBrief(rw, q)
+	case contentState:
+		w.serveState(rw, q)
 	default:
-		respond(rw, http.StatusBadRequest, reply{Error: "content is read with of: search, note, transcript, lines, output or brief"})
+		respond(rw, http.StatusBadRequest, reply{Error: "content is read with of: search, note, transcript, lines, output, brief or state"})
 	}
 }
 

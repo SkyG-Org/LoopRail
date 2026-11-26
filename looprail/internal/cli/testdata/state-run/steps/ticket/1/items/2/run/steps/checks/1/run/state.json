@@ -1,0 +1,58 @@
+{
+  "loop": "checks",
+  "file": "state-checks.toml",
+  "project": "/tmp/state-demo",
+  "hash": "c8d99e3974cffbe404a89504a983ab0415e883061ab87ccffaae67b044507be1",
+  "inputs": {
+    "id": "419"
+  },
+  "started": "2026-11-26T00:45:01.705305598Z",
+  "finished": "2026-11-26T00:45:04.732827632Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "lint",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:01.705524658Z",
+      "finished": "2026-11-26T00:45:02.718392881Z",
+      "input": "Runs the linters.",
+      "files": {
+        "commands": [
+          "sh state.sh lint '419'"
+        ]
+      }
+    },
+    {
+      "name": "test",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:02.718717289Z",
+      "finished": "2026-11-26T00:45:04.732511149Z",
+      "input": "Runs the tests. [needs lint]",
+      "files": {
+        "commands": [
+          "sh state.sh test '419' '1'"
+        ]
+      }
+    }
+  ],
+  "state": {
+    "checked": 2,
+    "failures": [
+      {
+        "file": "pkg/billing/migrate_test.go",
+        "message": "TestMigrate: column currency does not exist"
+      },
+      {
+        "file": "db/schema.sql",
+        "message": "invoices.currency has no default"
+      }
+    ]
+  }
+}

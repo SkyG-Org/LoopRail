@@ -1,0 +1,2 @@
+$ sh state.sh collect 'pkg/billing/tax.go' 'undefined: roundCents'
+The checks handed back: pkg/billing/tax.go: undefined: roundCents
