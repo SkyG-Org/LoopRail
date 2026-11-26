@@ -18,12 +18,17 @@
 // step that ran more than once shows one group per loop, named by
 // looprailItems.loopName, with how it ended, its items and when it ran:
 // the latest open, the ones before folded, each openable to its steps.
+// A for_each stop in a lane of a split sums its items up on its own line
+// instead, .rl-fe-line: a strip of one cell per item in its state, while
+// the run reported a list of at most STRIP items, a count and the toggle
+// of its rows, which open under the line, inside the lane's card. Its rows
+// start folded unless an item asks or failed.
 window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems;
   var T = window.looprailTrack, IO = window.looprailIO, Kit = window.LooprailKit, root = document.querySelector('.railhost .line');
   if (!L || !line || !D || !M || !T || !IO || !Kit || !root) return;
-  var E = Kit.esc;
+  var E = Kit.esc, STRIP = 40;
   root.insertAdjacentHTML('afterbegin', '<svg class="rl-tdefs" width="0" height="0" aria-hidden="true">' + Kit.defs('rl-t') + '</svg>');
 
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
@@ -159,18 +164,27 @@ window.LooprailKit.ready(function () {
   // block is the rows of the for_each step s, run as name, within the run
   // of its parent prec: a line that sums them up and says the loops back
   // inside, then the rows, or nothing while the run has not reported its
-  // list. A looprail step that ran more than once has them per loop.
-  function block(s, name, depth, prec) {
+  // list. A looprail step that ran more than once has them per loop. lane,
+  // for a stop in a lane, gets the summary for the stop's own line.
+  function block(s, name, depth, prec, lane) {
     var v = L.step(name);
     if (!v) return '';
     var rail = s.kind === 'looprail', chosen = depth ? null : M.sel.get(name);
     var rec = prec && !prec.cur && !prec.base ? M.pick(v, prec) : M.record(v, chosen);
     var rs = rail && rec && (chosen === null || chosen === undefined) ? M.rounds(v) : [];
     if (rs.length) return loops(v, name, rs, function (r) { return rows(s, v, name, depth, r) || '<p class="lv-more rl-fe-none">No items.</p>'; });
-    return rows(s, v, name, depth, rec);
+    return rows(s, v, name, depth, rec, lane);
   }
 
-  function rows(s, v, name, depth, rec) {
+  // strip is one cell per item, in list order, each in its item's state.
+  function strip(items, said) {
+    return '<span class="rl-strip" role="img" aria-label="' + E(said) + '">' + items.map(function (it) {
+      var st = it.notRun ? 'pending' : it.status, word = it.notRun ? 'not run' : it.stopped ? 'stopped' : L.says(it.status);
+      return '<span class="rl-cell st-' + st + '" title="' + E(it.label + ' · ' + word) + '"></span>';
+    }).join('') + '</span>';
+  }
+
+  function rows(s, v, name, depth, rec, lane) {
     var rail = s.kind === 'looprail';
     // A step sent back to wait runs its list again, so it shows none.
     if (!rec || rec.cur && !rec.base && rec.status === 'pending') return '';
@@ -181,22 +195,30 @@ window.LooprailKit.ready(function () {
     }
     var items = idx.map(function (i) { return M.item(rec, i, rail); }), n = M.tally(items), total = rec.labels ? rec.labels.length : null;
     var l = rail ? M.loops((rec.base || name) + '[', rec) : [];
-    var sum = '<b>' + (n.passed || 0) + (total !== null ? ' of ' + total : '') + ' passed</b>';
-    [['running', 'running'], ['asking', 'need input'], ['failed', 'failed'], ['stopped', 'stopped'], ['skipped', 'skipped'], ['notrun', 'did not run']].forEach(function (g) { if (n[g[0]]) sum += ' · ' + n[g[0]] + ' ' + g[1]; });
-    if (n.pending && total !== null) sum += ' · ' + n.pending + ' waiting';
-    var rk = 'r|' + key, open = M.on(rk, rec.grouped && !rec.cur || !M.quiet(rec, items, l));
-    var h = '<div class="rl-fe' + (depth ? ' is-nested' : '') + '" data-name="' + E(name) + '"' + inside(name, rec) + '>';
-    if (!rec.cur && !rec.grouped) h += '<p class="rl-fe-was">' + E(M.runs(v).filter(function (r) { return r.sel === rec.sel; }).map(function (r) { var t = M.said(r); return t.charAt(0).toUpperCase() + t.slice(1); })[0]) + ', an earlier run: its items as they ended.</p>';
-    h += '<div class="rl-fe-head"><p class="rl-fe-sum">' + sum + '</p>' + tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Show ' + count(items.length, 'row')) + '</div>';
+    var head = (n.passed || 0) + (total !== null ? ' of ' + total : '') + ' passed', more = '';
+    [['running', 'running'], ['asking', 'need input'], ['failed', 'failed'], ['stopped', 'stopped'], ['skipped', 'skipped'], ['notrun', 'did not run']].forEach(function (g) { if (n[g[0]]) more += ' · ' + n[g[0]] + ' ' + g[1]; });
+    if (n.pending && total !== null) more += ' · ' + n.pending + ' waiting';
+    // A lane's rows start folded, as its strip shows how its items stand,
+    // unless an item asks or failed.
+    var rk = 'r|' + key, open = M.on(rk, lane ? !!(n.asking || n.failed) : rec.grouped && !rec.cur || !M.quiet(rec, items, l));
+    var h = '<div class="rl-fe' + (depth ? ' is-nested' : '') + '" data-name="' + E(name) + '"' + inside(name, rec) + '>', body = '';
+    if (!rec.cur && !rec.grouped) body += '<p class="rl-fe-was">' + E(M.runs(v).filter(function (r) { return r.sel === rec.sel; }).map(function (r) { var t = M.said(r); return t.charAt(0).toUpperCase() + t.slice(1); })[0]) + ', an earlier run: its items as they ended.</p>';
+    if (lane) {
+      var words = head + more, cnt = total !== null ? (n.passed || 0) + '/' + total : (n.passed || 0) + ' passed';
+      lane.line = (rec.labels && rec.labels.length <= STRIP ? strip(items, words) : '') + '<span class="rl-fe-n" title="' + E(words) + '">' + E(cnt) + '</span>' +
+        tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Rows');
+    } else body += '<div class="rl-fe-head"><p class="rl-fe-sum"><b>' + head + '</b>' + more + '</p>' + tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Show ' + count(items.length, 'row')) + '</div>';
     if (l.length) {
       var by = {};
       var b = rec.base || name;
       l.forEach(function (x) { var m = /^(\d+)\]\//.exec(x.v.name.slice(b.length + 1)); if (m) (by[m[1]] = by[m[1]] || []).push(x); });
       var said = Object.keys(by).map(function (i) { return '<b>' + E(M.item(rec, +i, rail).label) + '</b> (' + E(loopsSaid(by[i], b + '[' + i + ']/')) + ')'; });
-      h += '<p class="rl-fe-loop">↺ ' + count(said.length, 'item') + ' looped back inside: ' + said.join(', ') + '</p>';
+      body += '<p class="rl-fe-loop">↺ ' + count(said.length, 'item') + ' looped back inside: ' + said.join(', ') + '</p>';
     }
-    if (open) h += '<div class="rl-fe-rows">' + (rail ? railRows(rec, items, key, s, depth) : plainRows(rec, items, key, s)) + '</div>';
-    return h + '</div>';
+    if (open) body += '<div class="rl-fe-rows">' + (rail ? railRows(rec, items, key, s, depth) : plainRows(rec, items, key, s)) + '</div>';
+    // A lane's stop with its rows folded and nothing to say has nothing
+    // under its line.
+    return body ? h + body + '</div>' : '';
   }
 
   function swap(host, html) {
@@ -213,14 +235,32 @@ window.LooprailKit.ready(function () {
     return true;
   }
 
+  // summary puts the summary of a lane's for_each stop on its line, first
+  // among its actions, so the two wrap together, or takes it away when
+  // html is empty.
+  function summary(it, html) {
+    var tx = it.querySelector(':scope > .rl-row > .rl-tx'), acts = tx.querySelector(':scope > .rl-acts'), host = acts && acts.querySelector(':scope > .rl-fe-line');
+    if (!html) { if (!host) return false; host.remove(); return true; }
+    if (!acts) { acts = document.createElement('div'); acts.className = 'rl-acts'; tx.append(acts); }
+    if (!host) {
+      host = document.createElement('span');
+      host.className = 'rl-fe-line';
+      acts.insertBefore(host, acts.querySelector(':scope > .btn'));
+    }
+    return swap(host, html);
+  }
+
   function paint() {
     var changed = false;
     root.querySelectorAll('.rl-item[data-foreach][data-path]').forEach(function (/** @type {HTMLElement} */ it) {
       var s = line.step(it.dataset.id), x = L.executions(it.dataset.path), host = it.querySelector(':scope > .rl-fes');
-      var html = !s ? '' : x.length === 1 ? block(s, x[0].name, 0) : x.map(function (v) {
+      // A stop in a lane that ran once sums its items up on its line.
+      var lane = x.length === 1 && it.parentElement.classList.contains('rl-lane') ? { line: '' } : null;
+      var html = !s ? '' : x.length === 1 ? block(s, x[0].name, 0, null, lane) : x.map(function (v) {
         var b = block(s, v.name, 0);
         return b && '<p class="rl-fe-of"><code>' + E(v.name) + '</code></p>' + b;
       }).join('');
+      if (summary(it, lane ? lane.line : '')) changed = true;
       if (!html) { if (host) { host.remove(); changed = true; } return; }
       if (!host) {
         host = document.createElement('div');
