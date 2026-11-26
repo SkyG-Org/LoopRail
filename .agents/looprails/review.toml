@@ -1,7 +1,7 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "review"
-description = "Reviews the worktree's change once against main and sorts the findings into must_fix, optional_fix and ignore, all locally."
+description = "Reviews the worktree's change once against main, sorts the findings into must_fix, optional_fix and ignore, all locally, and hands back the must_fix ones."
 
 [config]
 enable_nix = true
@@ -18,6 +18,11 @@ task = {
   description = "The task the change implements, which the review checks it against; empty skips that check.",
   default = ""
 }
+
+[state.must_fix]
+type = "list"
+description = "The findings the audit sorted into must_fix, each with a title and a body; empty when the review found nothing or the audit kept none."
+items = { title = { type = "string" }, body = { type = "string" } }
 
 [agents.reviewer]
 lifetime = "step"
@@ -188,3 +193,15 @@ ignore = {
     }
   }
 }
+
+[[step.kept]]
+kind = "shell"
+description = "Sets the state's must_fix to the audit's must_fix findings."
+needs = ["audit"]
+when = "{{ steps.review.outputs.clean == false }}"
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev review must-fix {{ steps.audit.outputs.must_fix }}"]
+
+[outputs.must_fix]
+description = "The findings the audit sorted into must_fix, each with a title and a body; empty when there are none."
+from = "{{ state.must_fix }}"

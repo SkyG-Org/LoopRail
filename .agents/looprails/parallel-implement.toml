@@ -29,6 +29,11 @@ push_remote = {
   default = false
 }
 
+[state.task_worktrees]
+type = "list"
+description = "The tasks in the order they merge, each with its id, title, files, branch, the branch it merges into as base, its worktree and that worktree's absolute path as dir."
+items = { id = { type = "string" }, title = { type = "string" }, files = { type = "list" }, branch = { type = "string" }, base = { type = "string" }, worktree = { type = "string" }, dir = { type = "string" } }
+
 [state.strays]
 type = "list"
 description = "The files each task changed that its files did not cover, as {task, files}."
@@ -147,7 +152,7 @@ agent = { name = "operator" }
 
 [[step.plan]]
 kind = "shell"
-description = "Checks the tasks, makes the branch's worktree, and names a branch and worktree from it for each task."
+description = "Checks the tasks, makes the branch's worktree, names a branch and worktree from it for each task, and sets the state's task_worktrees to them."
 run = ["looprail-dev parallel plan {{ inputs.tasks }} {{ inputs.branch }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
@@ -231,14 +236,14 @@ agent = {
 
 [[step.find-strays]]
 kind = "shell"
-description = "Records in the state the files each task changed that its files do not cover."
+description = "Records in the state's strays the files each task of the state's task_worktrees changed that its files do not cover."
 needs = ["implement"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel strays"]
 
 [[step.merge]]
 kind = "shell"
-description = "Commits each task's worktree and merges its branch into the branch in order, stopping at a conflict and recording it in the state."
+description = "Commits each task's worktree and merges its branch into the branch in the order of the state's task_worktrees, stopping at a conflict and recording it in the state's conflicts."
 needs = ["find-strays"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel merge > $LOOPRAIL_OUTPUTS"]
@@ -277,7 +282,7 @@ summary = {
 
 [[step.merged]]
 kind = "shell-gate"
-description = "Passes once every task is merged, and otherwise sends the run back to merge."
+description = "Passes once every task of the state's task_worktrees is merged, and otherwise sends the run back to merge."
 needs = ["resolve"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel merged"]
@@ -287,7 +292,7 @@ max_loops = 60
 
 [[step.cleanup]]
 kind = "shell"
-description = "Removes each merged task's worktree and branch."
+description = "Removes the worktree and branch of each task of the state's task_worktrees that is merged."
 needs = ["merged"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel cleanup"]

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/design"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 )
 
 func livePage(t *testing.T) string {
@@ -61,9 +61,9 @@ func liveFile(t *testing.T, fixture string, scripts ...string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	design := std.Design(loadFixture(t, fixture), fixtures)
+	ds := design.Of(loadFixture(t, fixture), fixtures)
 	briefs := map[string]string{}
-	for _, s := range design.Steps {
+	for _, s := range ds.Steps {
 		if s.Brief == "" {
 			continue
 		}
@@ -73,7 +73,7 @@ func liveFile(t *testing.T, fixture string, scripts ...string) string {
 		}
 		briefs[s.Brief] = string(b)
 	}
-	d, err := json.Marshal(design)
+	d, err := json.Marshal(ds)
 	if err != nil {
 		t.Fatal(err)
 	}

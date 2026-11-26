@@ -2,7 +2,9 @@
 // answers the State view, the state chips of the Line and the State part
 // of In and out the same way, as window.looprailState. It reads the
 // design event and the state views live.js keeps, and draws nothing on
-// the page itself: it hands the others the pieces they draw.
+// the page itself: it hands the others the pieces they draw. On a page
+// looprail render wrote, state-file.js answers in place of live.js, with
+// the looprail's design and a run that changed none of its state.
 //
 // A run that keeps a state is named by its key, the loop path of the run
 // as the state views name it: '' for the run itself, ticket@1[1]/ for the
@@ -109,9 +111,12 @@
 //   tracing()             The trace asked for, or null.
 //   onChange(fn)          Registers fn(view, fresh), called once per state
 //                         view that came or changed, as live.js's onState.
+//   here()                The id of the view the page shows: the live
+//                         page's one, or the looprail of a folder's page
+//                         looprail render wrote.
 window.looprailState = (function () {
   'use strict';
-  var L = window.looprailLive;
+  var L = window.looprailLive || window.looprailStateFile;
   // PAGE is how many records one page of the search reads, and PAGES the
   // most pages a history reads.
   var PAGE = 1000, PAGES = 50;
@@ -499,7 +504,8 @@ window.looprailState = (function () {
   // ---- what it asks of the other scripts ----
 
   function viewId() {
-    var v = document.querySelector('.view[data-view]');
+    var lr = document.body.dataset.lr, v = document.querySelector('.view[data-view]');
+    if (lr && lr !== 'index') return lr;
     return v ? /** @type {HTMLElement} */ (v).dataset.view : 'overview';
   }
 
@@ -541,6 +547,6 @@ window.looprailState = (function () {
     tree: tree, node: node, step: step, wrote: wrote, touches: touches, made: made, keyOf: keyOf,
     history: history, saw: saw, words: words, value: value, chip: chip,
     open: open, target: target, trace: trace, tracing: function () { return trail; },
-    onChange: function (fn) { hearers.push(fn); }
+    onChange: function (fn) { hearers.push(fn); }, here: viewId
   };
 })();

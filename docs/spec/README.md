@@ -179,6 +179,12 @@ Fix this finding: {{ each.title }}
 Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 ```
 
+## Writing a looprail well
+
+- **Share data through `[state]`.** What one step finds and a later one needs goes in the file's [state](state.md), not in a file a step writes and another reads. It is typed, checked when it is set, read by agents through their tools, kept when a run resumes, and shown on the run's page. A child looprail gets what it needs as inputs and hands back what it found as outputs taken from its state.
+- **Name your agents.** Declare each agent once as an [`[agents.<name>]`](agents.md#named-agents) table and name it from its steps, rather than writing a harness and model on every step. Its models fall back in order, its session can span steps, and the looprails this one runs can name it too.
+- **Describe in `description`.** Every file, input, step and output has one. Say there what it does, so a person reading the run and an agent reading the file both see it.
+
 ## Proposals and migrations
 
 - **Proposals.** Every format change is a numbered proposal, an LRP. [Proposals](proposals/README.md) lists them with their status.

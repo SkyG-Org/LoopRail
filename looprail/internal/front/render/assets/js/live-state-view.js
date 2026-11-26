@@ -13,12 +13,14 @@
 // under the row, and Show on the line, which asks for its trace. A value
 // updates as its change arrives and its row flashes once. Everything it
 // shows comes from window.looprailState, read only once the page started,
-// for live-state.js is carried after this file.
+// for live-state.js is carried after this file. A page looprail render
+// wrote carries it too, under its header, for a looprail that keeps state:
+// every run there is one that changed none of it.
 (function () {
   'use strict';
-  var L = window.looprailLive, K = window.LooprailKit;
+  var L = window.looprailLive || window.looprailStateFile, K = window.LooprailKit;
   if (!L || !K) return;
-  var VIEW = 'overview', NS = 'http://www.w3.org/2000/svg';
+  var NS = 'http://www.w3.org/2000/svg';
   // FLASH is how long a changed row stays lit, in milliseconds.
   var FLASH = 1600;
   var view = null, side = null, list = null, main = null, head = null, body = null;
@@ -368,8 +370,8 @@
   // ---- the parts of the view ----
 
   function build() {
-    var requests = document.getElementById('requests');
-    if (!requests) return;
+    var at = document.getElementById('requests') || document.querySelector('body > header.top');
+    if (!at) return;
     view = el('section', 'stview');
     view.dataset.el = 'state-view';
     view.setAttribute('aria-label', 'The state of the run and of each looprail it runs');
@@ -388,7 +390,7 @@
     t.append(th, body);
     main.append(head, t);
     view.append(side, main);
-    requests.after(view);
+    at.after(view);
     view.addEventListener('click', clicked);
   }
 
@@ -405,7 +407,7 @@
       paint();
     } else if (b.dataset.act === 'trace') {
       s.trace(at, name);
-      location.hash = '#' + VIEW + '~line';
+      location.hash = '#' + s.here() + '~line';
     }
   }
 
@@ -520,7 +522,10 @@
 
   function paintRows(node) {
     var s = S(), dc = s.declared(node.key);
-    if (rowsOf !== node.key) { rows.clear(); rowsOf = node.key; }
+    // A folder's page looprail render wrote shows the state of each of its
+    // looprails, so a run is its key in the file that declares it.
+    var of = node.file + '\n' + node.key;
+    if (rowsOf !== of) { rows.clear(); rowsOf = of; }
     var values = s.values(node.key), from = began(), out = [];
     (dc ? dc.state : []).forEach(function (decl) { out = out.concat(entryRows(node, decl, values, from)); });
     var same = out.length === body.children.length && out.every(function (e, i) { return body.children[i] === e; });

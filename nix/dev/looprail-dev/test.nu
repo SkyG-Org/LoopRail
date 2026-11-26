@@ -35,14 +35,17 @@ def affected-packages [] {
 #   affected  go test of the packages the branch's changes reach
 #   race      go test -race of the affected packages
 #   all       go test ./... with -count=1, so nothing comes from the cache
-#             (--failure-file also saves a failure's output to .tmp/tests.failure,
-#             which stays until go test passes, so a run that dies keeps it)
+#             (--state, in a step of the implement or verify looprail, sets
+#             the run state's test_failure to [{"name": "tests", "report":
+#             <the output>}] when go test fails, and to [] when it passes,
+#             and exits 0, since a step that fails applies no change to the
+#             state)
 export def "main test" [
   mode: string = "unit"
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)
-  --failure-file # all mode: write the output to .tmp/tests.failure, which only a pass removes
+  --state # all mode: record a failure in the run state's test_failure and exit 0
   ...pkgs: string # go packages instead of the mode's own selection
 ] {
   let extra = [
@@ -65,23 +68,17 @@ export def "main test" [
     }
     "all" => {
       let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }
-      if not $failure_file {
+      if not $state {
         ^go test -count=1 ...$extra ...$sel
         return
       }
-      let file = tests-failure-file (root)
-      mkdir ($file | path dirname)
-      # Written first, so a run that dies before go test ends still fails the gate.
-      $"tests: go test -count=1 ($sel | str join ' ') did not finish\n" | save --raw --force $file
       let result = ^go test -count=1 ...$extra ...$sel | complete
       print --no-newline $result.stdout
       print --stderr --no-newline $result.stderr
-      if $result.exit_code == 0 {
-        rm --force $file
-      } else {
-        $"tests: go test -count=1 ($sel | str join ' ') failed\n($result.stdout)($result.stderr)" | save --raw --force $file
-        exit 1
+      let failure = if $result.exit_code == 0 { [] } else {
+        [{ name: tests, report: $"tests: go test -count=1 ($sel | str join ' ') failed\n($result.stdout)($result.stderr)" }]
       }
+      state-set test_failure $failure
     }
     _ => { error make --unspanned { msg: $"unknown test mode '($mode)': use unit, affected, race or all" } }
   }
