@@ -1,0 +1,4 @@
+{"v":1,"seq":72,"at":"2026-11-26T00:45:11.880003632Z","session":1,"source":"shell","kind":"call","step":"pr","loop":1,"item":null,"block":"72","text":"sh state.sh pr '419' '2'","data":{"index":0}}
+{"v":1,"seq":74,"at":"2026-11-26T00:45:14.894254098Z","session":1,"source":"shell","kind":"result","step":"pr","loop":1,"item":null,"block":"72","text":"exit 0","data":{"index":0,"exit":0}}
+{"v":1,"seq":75,"at":"2026-11-26T00:45:14.894803858Z","session":1,"source":"looprail","kind":"state","step":"pr","loop":1,"item":null,"block":"","text":"set pr_url \"https://github.com/acme/shop/pull/519\"","data":{"op":"set","name":"pr_url","value":"https://github.com/acme/shop/pull/519"}}
+{"v":1,"seq":76,"at":"2026-11-26T00:45:14.895097548Z","session":1,"source":"looprail","kind":"state","step":"pr","loop":1,"item":null,"block":"","text":"set ci_green true","data":{"op":"set","name":"ci_green","value":true}}

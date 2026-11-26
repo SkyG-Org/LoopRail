@@ -1,0 +1,54 @@
+{
+  "loop": "checks",
+  "file": "state-checks.toml",
+  "project": "/tmp/state-demo",
+  "hash": "c8d99e3974cffbe404a89504a983ab0415e883061ab87ccffaae67b044507be1",
+  "inputs": {
+    "id": "412"
+  },
+  "started": "2026-11-26T00:44:59.706320822Z",
+  "finished": "2026-11-26T00:45:02.733064385Z",
+  "exit": 0,
+  "end": "passed",
+  "steps": [
+    {
+      "name": "lint",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:44:59.706541255Z",
+      "finished": "2026-11-26T00:45:00.719007437Z",
+      "input": "Runs the linters.",
+      "files": {
+        "commands": [
+          "sh state.sh lint '412'"
+        ]
+      }
+    },
+    {
+      "name": "test",
+      "kind": "shell",
+      "status": "passed",
+      "loops": 1,
+      "accepted": false,
+      "started": "2026-11-26T00:45:00.719189328Z",
+      "finished": "2026-11-26T00:45:02.732911158Z",
+      "input": "Runs the tests. [needs lint]",
+      "files": {
+        "commands": [
+          "sh state.sh test '412' '1'"
+        ]
+      }
+    }
+  ],
+  "state": {
+    "checked": 2,
+    "failures": [
+      {
+        "file": "pkg/billing/handler.go",
+        "message": "ineffectual assignment to err"
+      }
+    ]
+  }
+}

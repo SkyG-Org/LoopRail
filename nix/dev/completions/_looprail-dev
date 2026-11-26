@@ -259,7 +259,7 @@ _looprail_dev() {
             "${watch_flags[@]}" \
             '1:generator:(spec pages all)' ;;
         demo)
-          _arguments '1:demo:(home parallel foreach wave)' ;;
+          _arguments '1:demo:(home parallel foreach wave state)' ;;
         hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release| atlas)
           _looprail_dev_use $words[1] ;;
       esac ;;

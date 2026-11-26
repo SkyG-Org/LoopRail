@@ -1,0 +1,2 @@
+{"v":1,"seq":29,"at":"2026-11-26T00:45:04.761974051Z","session":1,"source":"shell","kind":"call","step":"clean","loop":1,"item":null,"block":"29","text":"test \"$(jq '.errors | length' $LOOPRAIL_STATE)\" = 0","data":{"index":0}}
+{"v":1,"seq":31,"at":"2026-11-26T00:45:04.767640226Z","session":1,"source":"shell","kind":"result","step":"clean","loop":1,"item":null,"block":"29","text":"exit 0","data":{"index":0,"exit":0}}

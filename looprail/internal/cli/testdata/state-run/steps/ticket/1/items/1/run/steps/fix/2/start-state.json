@@ -1,0 +1,1 @@
+{"ci_green":false,"errors":[{"file":"pkg/billing/currency.go","message":"cannot use float64 as int64 value"},{"file":"pkg/billing/tax.go","message":"undefined: roundCents"},{"file":"pkg/billing/invoice_test.go","message":"TestRounding: expected 10.05, got 10.04"}],"mode":"quick","passes":2,"pr_url":""}

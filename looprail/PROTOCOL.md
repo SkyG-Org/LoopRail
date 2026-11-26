@@ -30,6 +30,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
 | `proceed` | Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. |
 | `step` | A step, or one item of a for_each step, changed state. |
+| `state` | A run's [state] started or changed. |
 | `question` | A human step, or a failover, asks a person. |
 | `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
 | `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step, or, once the run ended with turns still queued, it asked whether to finish them and heard the answer. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
@@ -67,6 +68,18 @@ Once, before anything else the run sends and before its first step: the looprail
   },
   "looprail": "change",
   "path": "/w/.agents/looprails/change.toml",
+  "state": [
+    {
+      "default": "quick",
+      "description": "How careful the review is.",
+      "name": "mode",
+      "type": "enum",
+      "values": [
+        "quick",
+        "deep"
+      ]
+    }
+  ],
   "steps": [
     {
       "agents": [
@@ -87,9 +100,38 @@ Once, before anything else the run sends and before its first step: the looprail
       "runs": {
         "description": "Reviews one part.",
         "looprail": "review",
-        "path": "/w/.agents/looprails/review.toml"
+        "path": "/w/.agents/looprails/review.toml",
+        "state": [
+          {
+            "description": "The problems not yet fixed.",
+            "items": [
+              {
+                "name": "file",
+                "type": "string"
+              },
+              {
+                "name": "message",
+                "type": "string"
+              }
+            ],
+            "name": "errors",
+            "type": "list"
+          }
+        ],
+        "state_outputs": {
+          "open": "errors"
+        }
       },
-      "step": "review"
+      "state": [
+        "mode"
+      ],
+      "step": "review",
+      "takes": [
+        {
+          "output": "parts",
+          "step": "code"
+        }
+      ]
     },
     {
       "agents": [
@@ -99,6 +141,9 @@ Once, before anything else the run sends and before its first step: the looprail
       "description": "Checks the part.",
       "kind": "agent-gate",
       "on_fail": "review/fix",
+      "state": [
+        "errors"
+      ],
       "step": "review/check"
     },
     {
@@ -109,6 +154,16 @@ Once, before anything else the run sends and before its first step: the looprail
         "review/check"
       ],
       "step": "review/fix"
+    },
+    {
+      "description": "Passes once no problem is left.",
+      "kind": "shell-gate",
+      "needs": [
+        "review/fix"
+      ],
+      "on_fail": "review/check",
+      "state_file": true,
+      "step": "review/clean"
     }
   ]
 }
@@ -129,6 +184,17 @@ Once, before anything else the run sends and before its first step: the looprail
 | `limits` | object | The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. A --limit is not in it; the limits event shows the caps the run counts against. Absent when no file sets one. |
 | `looprail` | string | The looprail's name. |
 | `path` | string | The looprail file's absolute path. |
+| `state` | array | The entries of the looprail's [state], in the file's order. Absent when it declares none. |
+| `state.default` | any | The value the run starts the entry with. Absent when the file sets none, and the entry starts as its type's empty value. |
+| `state.description` | string | What the entry holds. |
+| `state.items` | array | The fields every item of a list holds, in name order. Absent when the list does not declare them. |
+| `state.items.description` | string | What the field holds. Absent when it has no description. |
+| `state.items.name` | string | The field's name. |
+| `state.items.type` | string | The field's type. |
+| `state.items.values` | array of string | An enum field's values. Absent for any other type. |
+| `state.name` | string | The entry's name, as {{ state.<name> }} references it. |
+| `state.type` | string | The entry's type: string, int, float, bool, enum or list. |
+| `state.values` | array of string | An enum's values. Absent for any other type. |
 | `steps` | array | Every step, in the file's order, each looprail step followed by the steps of the looprail it runs. |
 | `steps.agents` | array of string | The named agents the step and its overrides use. Absent when it names none. |
 | `steps.brief` | string | The absolute path of the step's brief file. Absent when it has none. |
@@ -141,7 +207,24 @@ Once, before anything else the run sends and before its first step: the looprail
 | `steps.runs.description` | string | Its description. Absent when it has none. |
 | `steps.runs.looprail` | string | Its name. |
 | `steps.runs.path` | string | Its file's absolute path. |
+| `steps.runs.state` | array | The entries of its [state], as state holds the looprail's own. Absent when it declares none. |
+| `steps.runs.state.default` | any | As state.default. |
+| `steps.runs.state.description` | string | As state.description. |
+| `steps.runs.state.items` | array | As state.items. |
+| `steps.runs.state.items.description` | string | As state.items.description. |
+| `steps.runs.state.items.name` | string | As state.items.name. |
+| `steps.runs.state.items.type` | string | As state.items.type. |
+| `steps.runs.state.items.values` | array of string | As state.items.values. |
+| `steps.runs.state.name` | string | As state.name. |
+| `steps.runs.state.type` | string | As state.type. |
+| `steps.runs.state.values` | array of string | As state.values. |
+| `steps.runs.state_outputs` | object | Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is. |
+| `steps.state` | array of string | The state entries the step's text references as {{ state.<name> }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none. |
+| `steps.state_file` | boolean | True on a shell or shell-gate step whose run names $LOOPRAIL_STATE or ${LOOPRAIL_STATE}, the file that holds the state. Writing $LOOPRAIL_STATE_UPDATES alone does not set it. Absent otherwise. |
 | `steps.step` | string | The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step. |
+| `steps.takes` | array | The step outputs the step's text references as {{ steps.<step>.outputs.<name> }}, each once, in the order of the steps they come from. Absent when it references none. |
+| `steps.takes.output` | string | The output's name. |
+| `steps.takes.step` | string | The step the output comes from, named as steps.step names it. |
 
 ### `run`
 
@@ -381,6 +464,7 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
 | `run_changes.removed` | integer | Lines the run's edits removed so far. |
 | `session` | string | Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, the live row hit a usage limit, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first. |
+| `start_state` | string | For a looprail that declares [state]: the start-state.json, relative to the run folder, that holds the run's state as the step's latest run, or the item's, saw it at its start, as a JSON object. Absent wherever log is absent, and for a file that declares no [state]. |
 | `started_at` | string | When the step started, RFC 3339. |
 | `status` | string | The step's status: pending, running, passed, failed or skipped. |
 | `step` | string | The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step. |
@@ -390,6 +474,48 @@ A step, or one item of a for_each step, changed state. finished_at is set only o
 | `tokens.out` | integer | Output tokens of the turns that ended. |
 | `tools` | integer | How many tool calls the step's agents started over every loop so far; on an item's event, the item's. Absent before the first. |
 | `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
+
+### `state`
+
+A run's [state] started or changed. Only a looprail that declares [state] sends it, and each looprail step's run of a file that declares one: once as the run's steps start, with the state it starts from, and after each change a step makes, with the change. A continued run sends the run's first state event again, with the state its checkpoint kept. Each run of a looprail step has its own, with its own loop_path, so a looprail step that ran three times sends three that start from the defaults. The events of one run go out in the order it applied the changes.
+
+```json
+{
+  "change": {
+    "at": "2026-11-09T10:00:00Z",
+    "loop": 1,
+    "name": "failures",
+    "op": "append",
+    "step": "ticket[1]/checks/lint"
+  },
+  "event": "state",
+  "loop_path": "ticket@1[1]/checks@2/",
+  "run": "ticket[1]/checks/",
+  "values": {
+    "checked": 1,
+    "failures": [
+      {
+        "file": "cmd/billing/main.go",
+        "message": "imported and not used: fmt"
+      }
+    ]
+  }
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `change` | object | The change that made values. Absent on the run's first state event of a session, which holds the state it starts from. |
+| `change.at` | string | When the run applied it, RFC 3339 in UTC. |
+| `change.item` | integer | The for_each item that made it, from 0. Absent for a step that does not run per item. |
+| `change.loop` | integer | The run of the step that made it, from 1, as the step's loops counts them. |
+| `change.name` | string | The entry it changed. |
+| `change.op` | string | set, which replaced the entry, or append, which added to a list. |
+| `change.step` | string | The step that made the change, named as its step events name it. |
+| `event` | string | Always state. |
+| `loop_path` | string | On a looprail step's run: how its step events' loop_path starts, as ticket@1[1]/checks@2/, which tells the runs of a looprail step that runs more than once apart. Absent for the run itself. |
+| `run` | string | The run whose state it is: the prefix its steps show under, as the keys of the run event's inputs, as ticket[1]/checks/. Empty for the run itself. |
+| `values` | object | The run's whole state now, each entry by its name. |
 
 ### `question`
 

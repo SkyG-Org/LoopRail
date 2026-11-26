@@ -4,7 +4,9 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -13,7 +15,8 @@ import (
 // Design is the design event of f: its steps and those of the looprails its
 // looprail steps run, its named agents and its limits.
 func Design(f *spec.File, base string) events.Design {
-	d := events.Design{Event: "design", Looprail: f.Name, Description: f.Description, Path: absPath(f.Path, "."), Steps: []events.DesignStep{}}
+	d := events.Design{Event: "design", Looprail: f.Name, Description: f.Description, Path: absPath(f.Path, "."),
+		State: designState(f), Steps: []events.DesignStep{}}
 	d.Steps = designSteps(d.Steps, f, base, "")
 	d.Agents = designAgents(f, base)
 	if l := spec.ResolveLimits(f.Limits, f.ChildLimits(), nil); len(l) > 0 {
@@ -26,7 +29,8 @@ func Design(f *spec.File, base string) events.Design {
 // steps of the looprail it runs, every name and reference under prefix.
 func designSteps(out []events.DesignStep, f *spec.File, base, prefix string) []events.DesignStep {
 	for _, st := range f.Steps {
-		ds := events.DesignStep{Step: prefix + st.Name, Kind: st.Kind, Description: st.Description, ForEach: st.ForEach, Agents: stepAgents(st)}
+		ds := events.DesignStep{Step: prefix + st.Name, Kind: st.Kind, Description: st.Description, ForEach: st.ForEach, Agents: stepAgents(st),
+			State: stepState(f, st), StateFile: readsStateFile(st), Takes: stepTakes(f, st, prefix)}
 		for _, n := range st.Needs {
 			ds.Needs = append(ds.Needs, prefix+n)
 		}
@@ -37,12 +41,106 @@ func designSteps(out []events.DesignStep, f *spec.File, base, prefix string) []e
 			ds.Brief = absPath(st.Brief, f.Dir)
 		}
 		if st.Child != nil {
-			ds.Runs = &events.DesignRuns{Looprail: st.Child.Name, Description: st.Child.Description, Path: absPath(st.Child.Path, base)}
+			ds.Runs = &events.DesignRuns{Looprail: st.Child.Name, Description: st.Child.Description, Path: absPath(st.Child.Path, base),
+				State: designState(st.Child), StateOutputs: stateOutputs(st.Child)}
 		}
 		out = append(out, ds)
 		if st.Child != nil {
 			out = designSteps(out, st.Child, base, prefix+st.Name+"/")
 		}
+	}
+	return out
+}
+
+// designState is the entries of f's [state], in file order.
+func designState(f *spec.File) []events.DesignState {
+	var out []events.DesignState
+	for _, s := range f.State {
+		ds := events.DesignState{Name: s.Name, Type: s.Type, Description: s.Description, Default: s.Default, Values: s.Values}
+		for _, name := range slices.Sorted(maps.Keys(s.Items)) {
+			it := s.Items[name]
+			ds.Items = append(ds.Items, events.DesignItem{Name: name, Type: it.Type, Description: it.Description, Values: it.Values})
+		}
+		out = append(out, ds)
+	}
+	return out
+}
+
+// stateOutputs maps each of f's [outputs] taken from its state to the
+// entry it is taken from.
+func stateOutputs(f *spec.File) map[string]string {
+	var out map[string]string
+	for _, o := range f.Outputs {
+		if p := o.Ref.Parts; len(p) == 2 && p[0] == spec.StateNamespace {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[o.Name] = p[1]
+		}
+	}
+	return out
+}
+
+// stepState names the state entries st's text references, each once, in
+// the order f's [state] declares them.
+func stepState(f *spec.File, st *spec.Step) []string {
+	refs := map[string]bool{}
+	for _, r := range st.Refs() {
+		if len(r.Parts) >= 2 && r.Parts[0] == spec.StateNamespace {
+			refs[r.Parts[1]] = true
+		}
+	}
+	var out []string
+	for _, s := range f.State {
+		if refs[s.Name] {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}
+
+// stateFileVar matches $LOOPRAIL_STATE or ${LOOPRAIL_STATE}, and not
+// $LOOPRAIL_STATE_UPDATES.
+var stateFileVar = regexp.MustCompile(`\$\{LOOPRAIL_STATE\}|\$LOOPRAIL_STATE(?:[^A-Za-z0-9_]|$)`)
+
+// readsStateFile says a shell or shell-gate step's run names the file that
+// holds the state.
+func readsStateFile(st *spec.Step) bool {
+	if st.Kind != spec.KindShell && st.Kind != spec.KindShellGate {
+		return false
+	}
+	return slices.ContainsFunc(st.Run, stateFileVar.MatchString)
+}
+
+// stepTakes are the step outputs st's text references, each once, in the
+// order of f's steps and then by output name, every step under prefix.
+func stepTakes(f *spec.File, st *spec.Step, prefix string) []events.DesignTake {
+	type take struct {
+		at     int
+		step   string
+		output string
+	}
+	var takes []take
+	for _, r := range st.Refs() {
+		p := r.Parts
+		if len(p) < 4 || p[0] != "steps" || p[2] != "outputs" {
+			continue
+		}
+		at := slices.IndexFunc(f.Steps, func(s *spec.Step) bool { return s.Name == p[1] })
+		t := take{at: at, step: p[1], output: p[3]}
+		if !slices.Contains(takes, t) {
+			takes = append(takes, t)
+		}
+	}
+	slices.SortStableFunc(takes, func(a, b take) int {
+		if a.at != b.at {
+			return a.at - b.at
+		}
+		return strings.Compare(a.output, b.output)
+	})
+	var out []events.DesignTake
+	for _, t := range takes {
+		out = append(out, events.DesignTake{Step: prefix + t.step, Output: t.output})
 	}
 	return out
 }

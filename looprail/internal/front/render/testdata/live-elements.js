@@ -2,8 +2,10 @@
 // element of the web inventory, and checks each is found by its data-el:
 // the run bar, header, controls, line, run switcher, rows, detail,
 // outline, requests, failure view, operator status, operator view, notes,
-// margin notes, trail, setup and version. The chooser is a folder's,
-// which testdata/page.js finds.
+// margin notes, trail, setup, State view and version. The chooser is a
+// folder's, which testdata/page.js finds. rows.toml keeps no state, so the
+// State view is there but hidden, with no link to it: live-state-view.js
+// checks it shown.
 document.addEventListener('DOMContentLoaded', async function () {
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, s)).toISOString();
  const found = name => $$('[data-el="' + name + '"]');
@@ -39,6 +41,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  one('detail', e => e.tagName === 'ASIDE');
  one('requests', e => e.id === 'requests');
  one('setup', e => e.classList.contains('setup'));
+ one('state-view', e => e.classList.contains('stview') && e.hidden);
+ check(!$('.modes [data-to="state"]'), 'a looprail with no state has a State link');
  await until(() => found('notes').length, 'the operator\'s note on plan');
  await until(() => found('margin-notes').length, 'the margin notes');
  await until(() => found('trail').length, 'the trail');

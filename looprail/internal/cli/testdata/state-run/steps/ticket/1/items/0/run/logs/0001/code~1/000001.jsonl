@@ -1,0 +1,2 @@
+{"v":1,"seq":2,"at":"2026-11-26T00:44:57.683390394Z","session":1,"source":"shell","kind":"call","step":"code","loop":1,"item":null,"block":"2","text":"sh state.sh code '412' 'quick'","data":{"index":0}}
+{"v":1,"seq":4,"at":"2026-11-26T00:44:59.696141022Z","session":1,"source":"shell","kind":"result","step":"code","loop":1,"item":null,"block":"2","text":"exit 0","data":{"index":0,"exit":0}}

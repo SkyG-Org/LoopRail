@@ -288,7 +288,9 @@ window.LooprailKit.ready(function () {
       }
       if (swap(host, html)) changed = true;
     });
-    if (changed) line.draw();
+    // looprail-rows-drawn tells the scripts that add to the rows they were
+    // drawn anew, as a filter does with no event of its own.
+    if (changed) { line.draw(); document.dispatchEvent(new Event('looprail-rows-drawn')); }
   }
 
   L.onPaint(paint);
