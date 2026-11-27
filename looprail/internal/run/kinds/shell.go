@@ -84,12 +84,23 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
 	// A run started from a shell step inherits that step's StateUpdatesEnv,
 	// which a gate of this run must not get.
-	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
-	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	r.env = append(withoutEnv(os.Environ(), StateUpdatesEnv), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
 	}
 	return attempts(ctx, t, r.attempt)
+}
+
+// withoutEnv is env without the entries of name, so a step run inside
+// another run does not inherit that run's file of state changes.
+func withoutEnv(env []string, name string) []string {
+	out := make([]string, 0, len(env))
+	for _, e := range env {
+		if !strings.HasPrefix(e, name+"=") {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // OutputLog is the file in a shell step's folder that holds the output of
