@@ -9,6 +9,8 @@ export extern "looprail-dev" []
 export extern "looprail-dev check" [
   name?: string@"nu-complete looprail-dev check"
   --staged
+  --json
+  --state
 ]
 export extern "looprail-dev check list" []
 export extern "looprail-dev hook" []
@@ -26,6 +28,8 @@ export extern "looprail-dev test" [
   --run (-r): string
   --count (-n): int
   --verbose (-v)
+  --json
+  --state
   ...pkgs: string
 ]
 export extern "looprail-dev gen" [

@@ -71,7 +71,24 @@ agent = { name = "operator" }
 # Loop State
 # ===============
 #
-[state]
+[state.notes]
+type = "list"
+description = "Feedback on work already done in the checkout, each with where it came from, input, merge or review, and its text; empty when the task is new, and when it is not, the coder fixes only what it names."
+items = { from = { type = "enum", values = ["input", "merge", "review"] }, text = { type = "string" } }
+
+[state.blocked]
+type = "string"
+description = "What the coder needs from a person and why, when it stopped without implementing the task; empty while it can go on."
+
+[state.test_failure]
+type = "list"
+description = "The failure of the tests' last run, as one entry with the name tests and the output as its report; empty when they passed."
+items = { name = { type = "string" }, report = { type = "string" } }
+
+[state.failures]
+type = "list"
+description = "The checks that failed in this round, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
+items = { name = { type = "string" }, report = { type = "string" } }
 
 
 # ===============
@@ -87,10 +104,28 @@ agent = {
   name = "coder"
 }
 brief = "briefs/code.md"
-
-[step.code.outputs]
-summary = {
-  type = "string",
-  description = "What the coder changed and why.",
-  min_length = 1
+outputs = {
+    summary = {
+      type = "string",
+      description = "What the coder changed and why.",
+      min_length = 1
+    },
+    blocked = {
+      type = "string",
+      description = "What the coder needs from a person and why, or an empty string if the task is unblocked."
+    }
 }
+
+[[step.unblocked]]
+kind = "shell-gate"
+description = "Passes when the coder's blocked output is empty."
+needs = ["code"]
+cwd = "{{ inputs.worktree }}"
+run = ["test -z {{ steps.code.outputs.blocked }}"]
+accept_exit = [0]
+
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
+needs = ["unblocked"]
+looprail = ".agents/looprails/auto-fixes.toml"

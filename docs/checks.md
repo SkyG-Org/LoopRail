@@ -7,6 +7,12 @@ Enter `nix develop`, then run:
 - `looprail-dev check <name>` for one check.
 - `looprail-dev check all` for all of them. It reports every failure.
 
+With `--json`, a named check prints one object, such as `{"name":"docs","status":"passed","report":""}`. Running all checks prints `{"checks":[...]}` in execution order. Progress and tool output go to stderr.
+
+The `report` string is empty for `passed`, holds the first failure for `flaky` (the retry passed), and holds the retry's failure for `failed`. The command exits 1 if any result is `failed` and 0 otherwise.
+
+`--state` is for a looprail's shell step. It appends each `failed` result to the looprail's `failures` state, and exits 0 even when a check failed. The output stays as it is without it; add `--json` for the document.
+
 What runs them:
 
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.

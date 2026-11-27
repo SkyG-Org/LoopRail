@@ -1,5 +1,6 @@
 # Go tests, including the ones a change reaches.
 use shared.nu *
+use looprail_state_handlers.nu *
 
 # A change to one of these runs every test.
 const changes_everything = ["looprail/go.mod" "looprail/go.sum" "flake.nix" "flake.lock"]
@@ -39,6 +40,65 @@ def affected-packages [] {
   affected-selection $files $pkgs $read_by_tests $module
 }
 
+# Go emits events for every subtest and every repetition of a test. Keep those
+# diagnostics together under the top-level test that ran them.
+def test-results [events: list, stderr: string, exit_code: int] {
+  let builds = $events | where {|e| $e.Action == "build-output" } | group-by ImportPath
+  let packages = $events | where {|e| $e.Package? != null } | group-by Package
+  mut results = []
+  for package in ($packages | transpose name events) {
+    let tests = $package.events | where {|e| $e.Test? != null } | group-by {|e| $e.Test | split row "/" | first }
+    mut test_failed = false
+    for test in ($tests | transpose name events) {
+      let actions = $test.events | where Test == $test.name | get Action
+      let status = if "fail" in $actions { "failed" } else if "pass" in $actions { "passed" } else if "skip" in $actions { "skipped" } else { "failed" }
+      let report = if $status == "passed" { "" } else { $test.events | get --optional Output | compact | str join }
+      $results = ($results | append { name: $"($package.name).($test.name)", status: $status, report: $report })
+      if $status == "failed" { $test_failed = true }
+    }
+    let package_events = $package.events | where {|e| $e.Test? == null }
+    let failures = $package_events | where Action == fail
+    if ($failures | is-not-empty) and not $test_failed {
+      let build = $failures | first | get --optional FailedBuild
+      let build_output = if $build != null { $builds | get --optional ([$build] | into cell-path) | default [] } else { [] }
+      let report = $build_output ++ $package_events | get --optional Output | compact | str join
+      $results = ($results | append { name: $package.name, status: failed, report: $report })
+    }
+  }
+  if $exit_code != 0 and ($results | where status == failed | is-empty) {
+    $results = ($results | append { name: "go test", status: failed, report: $stderr })
+  }
+  $results
+}
+
+# What go test prints, from its events: without -v, no output of a test that
+# did not fail.
+def plain-output [events: list, failed: list, verbose: bool] {
+  $events
+  | where {|e| $verbose or $e.Test? == null or $"($e.Package).($e.Test | split row '/' | first)" in $failed }
+  | get --optional Output | compact | str join
+}
+
+def json-tests [args: list, filtered: bool, verbose: bool, json: bool, state: bool] {
+  let run = ^go test -json ...$args | complete
+  print --stderr --no-newline $run.stderr
+  let events = $run.stdout | lines | each {|line| $line | from json }
+  let tests = test-results $events $run.stderr $run.exit_code
+  let failed = $tests | where status == failed
+  if $json {
+    if $verbose { print --stderr --no-newline ($events | get --optional Output | compact | str join) }
+    let output = if $filtered and ($tests | length) == 1 { $tests | first } else { { tests: $tests } }
+    print ($output | to json --raw)
+  } else {
+    print --no-newline (plain-output $events ($failed | get --optional name | default []) $verbose)
+  }
+  if $state {
+    for result in $failed { lr-append-state failures ($result | to json --raw) }
+    return
+  }
+  if $run.exit_code != 0 { exit $run.exit_code }
+}
+
 # Run tests. MODE is unit, affected, race or all.
 #
 #   unit      go test ./... from looprail/
@@ -50,6 +110,8 @@ export def "main test" [
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)
+  --json # write the test results as JSON on stdout
+  --state # append the failed results to a looprail's failures state and exit 0
   ...pkgs: string # go packages instead of the mode's own selection
 ] {
   let extra = [
@@ -58,23 +120,20 @@ export def "main test" [
     ...(if $verbose { ["-v"] } else { [] })
   ]
   cd (go-dir)
-  match $mode {
-    "unit" => {
-      let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }
-      ^go test ...$extra ...$sel
-    }
-    "affected" | "race" => {
-      let sel = if ($pkgs | is-empty) { affected-packages } else { $pkgs }
-      if ($sel | is-empty) { print "No packages to test."; return }
-      print ($sel | str join "\n")
-      let race = if $mode == "race" { ["-race"] } else { [] }
-      ^go test ...$race ...$extra ...$sel
-    }
-    "all" => {
-      let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }
-      ^go test -count=1 ...$extra ...$sel
-    }
+  let affected = $mode in [affected race]
+  let flags = match $mode {
+    "unit" | "affected" => { [] }
+    "race" => { ["-race"] }
+    "all" => { ["-count=1"] }
     _ => { error make --unspanned { msg: $"unknown test mode '($mode)': use unit, affected, race or all" } }
   }
+  let sel = if ($pkgs | is-not-empty) { $pkgs } else if $affected { affected-packages } else { ["./..."] }
+  if ($sel | is-empty) {
+    print --stderr=$json "No packages to test."
+    if $json { print ({ tests: [] } | to json --raw) }
+    return
+  }
+  if $affected { print --stderr=$json ($sel | str join "\n") }
+  let args = $flags ++ $extra ++ $sel
+  if $json or $state { json-tests $args ($run != null) $verbose $json $state } else { ^go test ...$args }
 }
-
