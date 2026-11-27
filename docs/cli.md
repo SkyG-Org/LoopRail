@@ -53,7 +53,7 @@ Flags and the two arguments can come in any order.
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
-| 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid.   | The invocation or the file was wrong. |
+| 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -61,9 +61,14 @@ Flags and the two arguments can come in any order.
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
 
-`telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
+| Exit | `runs resume` | `status` | `render` | `telemetry` |
+| ---- | ------------- | -------- | -------- | ----------- |
+| 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
+| 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
+| 2    | The invocation was wrong, no resumable run matched, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
+| 130  |  | Ctrl-C stopped watching. The run goes on. |  |  |
 
-Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer`, `ask`, `reflect` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
+`runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
 
 ## The Nix dev shell
 
@@ -111,11 +116,12 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
 - With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
 - Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs.
+- When nothing was answered, the message says why.
 
 | Exit | `answer` |
 | ---- | -------- |
 | 0    | The run took the answer and recorded it. |
-| 1    | Nothing was answered: no process runs the run, no runner runs it, nothing waits, the id is not open, more than one question waits with no `--id`, the question does not offer the action, or the run refused it. The message says which. |
+| 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and `--id` was left out, the question does not offer the action, or the run refused it. |
 | 2    | The invocation was wrong, or the run folder could not be found or read. |
 
 ## ask
@@ -140,8 +146,8 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 | Exit | `ask` | `reflect` |
 | ---- | ----- | --------- |
 | 0    | The operator answered, and the answer was printed. | The operator reflected, and the reflection was printed. |
-| 1    | No answer: the looprail has no enabled operator, or the operator failed or gave no answer. | No reflection: the run is still going, the looprail has no enabled operator, or the operator failed or wrote none. |
-| 2    | The invocation was wrong, or the run folder could not be found or read. | The same. |
+| 1    | No answer: the run's looprail has no enabled operator, or the operator failed or gave no answer. | No reflection: the run is still going, its looprail has no enabled operator, or the operator failed or wrote none. |
+| 2    | The invocation was wrong, or the run folder could not be found or read. | The invocation was wrong, or the run folder could not be found or read. |
 
 ## validate
 
@@ -210,7 +216,6 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 
 - Subfolders are left out. The page is named after the folder.
 - A file that does not load is listed with its errors, which also go to stderr.
-- It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
 The Line view shows how the steps run. The Setup view shows their configuration.
