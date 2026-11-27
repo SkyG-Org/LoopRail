@@ -159,6 +159,13 @@ func TestGrokCompactionsAreHeard(t *testing.T) {
 		{"a fall after one is not another", []string{"usage:150000:200000",
 			grokUpdate(`{"sessionUpdate":"auto_compact_completed","tokens_before":150000,"tokens_after":40000}`), "usage:40000:200000"},
 			[]Compaction{{Status: CompactionCompleted, Before: 150000, After: 40000}}},
+		{"a fall after one's end and a usage is another", []string{"usage:150000:200000",
+			grokUpdate(`{"sessionUpdate":"auto_compact_completed","tokens_before":150000,"tokens_after":40000}`), "usage:40000:200000",
+			"usage:160000:200000", "usage:30000:200000"},
+			[]Compaction{{Status: CompactionCompleted, Before: 150000, After: 40000}, {Status: CompactionCompleted, Before: 160000, After: 30000, Inferred: true}}},
+		{"a fall while one runs is not another", []string{"usage:150000:200000", started, "usage:40000:200000",
+			grokUpdate(`{"sessionUpdate":"auto_compact_completed","tokens_before":150000,"tokens_after":40000}`)},
+			[]Compaction{{Status: CompactionStarted}, {Status: CompactionCompleted, Before: 150000, After: 40000}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, stderr, heard, err := compactTurn(t, true, "{}", "-before", acptest.Script(tt.script...))
@@ -236,6 +243,29 @@ func TestAFallingContextIsACompaction(t *testing.T) {
 			[]Compaction{
 				{ID: "c-1", Status: CompactionStarted},
 				{ID: "c-1", Status: CompactionCompleted, Trigger: "auto", Before: 182000, After: 41000, Duration: 12300 * time.Millisecond},
+			}},
+		{"during a compaction call", acptest.Script("usage:150000:200000", "compact:codex:c-1", "usage:40000:200000", "compacted:c-1:completed"),
+			[]Compaction{{ID: "c-1", Status: CompactionStarted}, {ID: "c-1", Status: CompactionCompleted}}},
+		{"a call, then an automatic one with none", acptest.Script("usage:150000:200000", "compact:codex:c-1", "compacted:c-1:completed",
+			"usage:40000:200000", "usage:160000:200000", "usage:30000:200000"),
+			[]Compaction{
+				{ID: "c-1", Status: CompactionStarted},
+				{ID: "c-1", Status: CompactionCompleted},
+				{Status: CompactionCompleted, Before: 160000, After: 30000, Inferred: true},
+			}},
+		{"a call with no fall, then an automatic one with none", acptest.Script("usage:150000:200000", "compact:codex:c-1", "compacted:c-1:completed",
+			"usage:150000:200000", "usage:40000:200000"),
+			[]Compaction{
+				{ID: "c-1", Status: CompactionStarted},
+				{ID: "c-1", Status: CompactionCompleted},
+				{Status: CompactionCompleted, Before: 150000, After: 40000, Inferred: true},
+			}},
+		{"an automatic one with none, then a call", acptest.Script("usage:150000:200000", "usage:40000:200000", "usage:160000:200000",
+			"compact:codex:c-1", "compacted:c-1:completed", "usage:30000:200000"),
+			[]Compaction{
+				{Status: CompactionCompleted, Before: 150000, After: 40000, Inferred: true},
+				{ID: "c-1", Status: CompactionStarted},
+				{ID: "c-1", Status: CompactionCompleted},
 			}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

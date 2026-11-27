@@ -107,7 +107,8 @@ func (c *client) HandleExtensionMethod(_ context.Context, method string, params 
 	if method == grokNotification {
 		if cp, ok := grokCompaction(params); ok {
 			c.mu.Lock()
-			c.compactionCalls = true
+			c.grokCompacting = cp.Status == CompactionStarted
+			c.covered = true
 			c.mu.Unlock()
 			c.compacted(cp)
 		}
