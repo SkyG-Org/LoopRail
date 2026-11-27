@@ -516,10 +516,10 @@ func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 // episodes, the notes, the for_each items by name and the question to
 // answer on the page.
 func TestStatusWebPageDrawsTheRun(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
 	p := startParity(t)
 	agreed(t, "while the run asks", p.run.url, p.status.url, keptLines(searchRecords(t, p.run.url)))
-	drawStatus(t, browser, p.status.url, "testdata/status.js")
+	drawStatus(t, p.status.url, "testdata/status.js")
 	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
 	if res := p.run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
@@ -532,24 +532,25 @@ func TestStatusWebPageDrawsTheRun(t *testing.T) {
 // and in the failure modal, whole and with the choices that answer it,
 // which the step's button opens too.
 func TestStatusWebPageDrawsAFailure(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
 	dir := filepath.Join(t.TempDir(), "run")
 	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
 	asked := follow(t, run.url).findRequest(t, "question")
 	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
 	agreed(t, "while the run asks", run.url, status.url, keptLines(searchRecords(t, run.url)))
-	drawStatus(t, browser, status.url, "testdata/status-failure.js")
+	drawStatus(t, status.url, "testdata/status-failure.js")
 	run.post(map[string]any{"id": asked["id"], "action": "skip"})
 	if res := run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
 	}
 }
 
-// drawStatus loads the page status --web serves at url in browser, fed its
+// drawStatus loads the page status --web serves at url in the test
+// binary's headless browser, fed its
 // snapshot as window.statusFed.snapshot and its records, oldest first, as
 // window.statusFed.records, and fails unless script's checks pass.
-func drawStatus(t *testing.T, browser, url, script string) {
+func drawStatus(t *testing.T, url, script string) {
 	t.Helper()
 	snap := snapshotOf(t, url)
 	records := searchRecords(t, url)
@@ -572,17 +573,11 @@ func drawStatus(t *testing.T, browser, url, script string) {
 		}
 		scripts += "<script>" + string(b) + "</script>"
 	}
-	tmp, err := os.MkdirTemp("/tmp", "lr-status-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
-	file := filepath.Join(tmp, "status.html")
+	file := filepath.Join(t.TempDir(), "status.html")
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+scripts, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	browsertest.Browse(t, 20*time.Second, browser, filepath.Join(tmp, "profile"), "1440,1000", "file://"+file)
+	browsertest.Browse(t, 20*time.Second, "1440,1000", "file://"+file)
 }
 
 // TestStatusWebPageDrawsARunWhoseFileIsGone deletes a run's looprail file once
@@ -590,7 +585,7 @@ func drawStatus(t *testing.T, browser, url, script string) {
 // status --web serves still draws the Line and the Setup, from the run's
 // design event.
 func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
 	wf := writeLooprail(t, `
 [metadata]
 spec_version = "0.1.0"
@@ -619,7 +614,7 @@ ask = "Go on?"
 	}
 	status := startStatusWeb(t, nil, dir)
 	follow(t, status.url).findRequest(t, "question")
-	drawStatus(t, browser, status.url, "testdata/status-gone.js")
+	drawStatus(t, status.url, "testdata/status-gone.js")
 	run.post(map[string]any{"id": asked["id"], "text": "yes"})
 	if res := run.exit(); res.code != 0 {
 		t.Fatalf("run exit %d: %s", res.code, res.stderr)
