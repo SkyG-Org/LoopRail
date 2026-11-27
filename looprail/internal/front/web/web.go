@@ -57,11 +57,14 @@ type AfterEnd struct {
 }
 
 // Page is what the page shows beyond the run's events: the home's kind
-// limits, which its Setup view shows, and the static inputs the invocation
-// gave, which the inputs form shows. Both may be nil.
+// limits, which its Setup view shows, the static inputs the invocation
+// gave, which the inputs form shows, and Root, the absolute folder the run
+// started in, which the header's paths are shown relative to. Each may be
+// empty.
 type Page struct {
 	Kinds map[string]int
 	Given map[string]any
+	Root  string
 }
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -87,10 +90,11 @@ type Web struct {
 	looprail string
 	// design is the run's design event, nil until it came.
 	design *events.Design
-	// kinds are the home's kind limits, and given the inputs the
-	// invocation gave.
+	// kinds are the home's kind limits, given the inputs the invocation
+	// gave, and root the folder the run started in.
 	kinds map[string]int
 	given map[string]any
+	root  string
 	after AfterEnd
 	// reply appends a reply to the run's replies, and reader reads what
 	// the events point to; both nil until Attached.
@@ -194,7 +198,8 @@ func (w *Web) Begin(p Page) error {
 		return err
 	}
 	w.mu.Lock()
-	w.page, w.kinds, w.given = page, p.Kinds, p.Given
+	w.page, w.kinds, w.given, w.root = page, p.Kinds, p.Given, p.Root
+	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {
 		w.ready(w.url)

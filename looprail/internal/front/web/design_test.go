@@ -51,10 +51,11 @@ func TestWebServesTheLivePage(t *testing.T) {
 }
 
 // The design event reaches the page as it came, in the snapshot and as a
-// design message, with the home's kind limits.
+// design message, with the home's kind limits and the folder the run
+// started in.
 func TestThePageGetsTheDesign(t *testing.T) {
 	a := attachTo(t, t.TempDir())
-	if err := a.w.Begin(Page{Kinds: map[string]int{"agent": 3}}); err != nil {
+	if err := a.w.Begin(Page{Kinds: map[string]int{"agent": 3}, Root: "/w"}); err != nil {
 		t.Fatal(err)
 	}
 	page := a.page()
@@ -80,8 +81,8 @@ func TestThePageGetsTheDesign(t *testing.T) {
 	if k, _ := snap["kinds"].(map[string]any); k["agent"] != float64(3) {
 		t.Errorf("the snapshot's kind limits %v", snap["kinds"])
 	}
-	if run := snap["run"].(map[string]any); run["loop"] != "ship" {
-		t.Errorf("the run is not named by its design: %v", run)
+	if run := snap["run"].(map[string]any); run["loop"] != "ship" || run["root"] != "/w" {
+		t.Errorf("the run is not named by its design, or has not its root: %v", run)
 	}
 }
 

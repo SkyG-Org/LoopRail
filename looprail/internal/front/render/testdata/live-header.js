@@ -1,0 +1,182 @@
+// live-header.js feeds the live page of ship.toml the run of a busy
+// looprail and checks its header. The meters: shell 4/4 with 19 waiting
+// first, in the one colour of a saturated limit, the idle dimmed, the
+// agent. prefix dropped, and what a screen reader hears. The stat groups
+// of the steps, the tokens and the code. The identity line: the short run
+// id, no absolute path in the text, the chips that show a path relative
+// to the folder the run started in and copy the absolute one, and the
+// description that opens to its full text. Then the edge cases of the bar
+// and each state of the run, at every width with no overflow, in both
+// themes.
+window.testDesign.description = 'Takes every open issue whose project Status is Planned Next, has one agent sort each into simple, complex, needs-scoping or later, moves each ticket where it belongs, and runs the simple ones and then the complex ones, one wave at a time, until none is left.';
+const copied = [];
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
+
+document.addEventListener('DOMContentLoaded', async function () {
+ const live = window.looprailLive;
+ const visible = e => !!e && e.getClientRects().length > 0;
+ const style = e => getComputedStyle(e);
+ const words = () => $('#runbar .runtext').textContent, pill = () => $('#runbar .runstate');
+ const meters = () => $$('#runbar .meter');
+ const meter = key => $('#runbar .meter[data-limit="' + key + '"]');
+ const stat = name => ($('#runbar .stat[data-stat="' + name + '"]') || { textContent: '' }).textContent;
+ const head = () => $$('.vtitle').find(visible);
+ const chip = name => /** @type {HTMLButtonElement} */ ($('.pathchip[data-chip="' + name + '"]', head()));
+ const narrow = innerWidth < 900;
+ const fits = what => {
+  check(document.documentElement.scrollWidth <= innerWidth, what + ': the page is ' + document.documentElement.scrollWidth + 'px wide in ' + innerWidth + 'px');
+  const top = $('header.top');
+  check(top.scrollWidth <= top.clientWidth + 1, what + ': the header overflows: ' + top.scrollWidth + ' > ' + top.clientWidth);
+ };
+ await until(() => document.body.dataset.rail === 'on', 'the Line view');
+
+ const root = '/home/ari/Projects/SkyG/looprails', dir = root + '/.tmp/agents/looprail/runs/planned-next-74d1034453af', checkpoint = dir + '/checkpoint.json';
+ const steps = [];
+ const add = (status, n) => { for (let i = 0; i < n; i++) steps.push({ name: status + i, path: status + i, kind: 'agent', status }); };
+ add('running', 31);
+ add('passed', 260);
+ add('skipped', 27);
+ steps[0].tokens = { in: 39.7e6, out: 459.3e3, context: 419.5e3 };
+ const limits = {
+  'agent.claude-agent-acp': { max: 8, in_use: 3 }, 'agent.codex-acp': { max: 8, in_use: 0 }, 'agent.grok': { max: 8, in_use: 0 },
+  operator: { max: 5, in_use: 0 }, shell: { max: 4, in_use: 4, waiting: 19 },
+ };
+ const run = { state: 'running', loop: 'planned-next', root, dir, checkpoint, changes: { added: 2677, removed: 196, files_edited: 59, files_read: 95 } };
+ await send({ type: 'snapshot', run, steps, requests: [], limits });
+
+ // The meters: shell, saturated, first and loudest; the idle dimmed.
+ const names = meters().map(m => $('.mname', m).textContent);
+ check(names.join() === 'shell,claude-agent-acp,codex-acp,grok,operator', 'the meters read ' + names);
+ const shell = meter('shell'), claude = meter('agent.claude-agent-acp');
+ check(shell.classList.contains('full') && $('.mcount', shell).textContent === '4/4' && $('.mwait', shell).textContent === '+19', 'shell is not shown full with 19 waiting: ' + shell.textContent);
+ check(claude.title === 'agent.claude-agent-acp' && !claude.classList.contains('full') && !claude.classList.contains('idle'), 'claude-agent-acp is ' + claude.className + ', titled ' + claude.title);
+ ['agent.codex-acp', 'agent.grok', 'operator'].forEach(k => check(meter(k).classList.contains('idle'), k + ' is not dimmed'));
+ check(style($('.mcount', shell)).color !== style($('.mcount', claude)).color, 'shell is the colour of a meter in use');
+ check(style($('.mcount', meter('agent.grok'))).color !== style($('.mcount', claude)).color, 'an idle meter is the colour of one in use');
+ check(style($('.mfill', shell)).backgroundColor === style($('.mwait', shell)).backgroundColor, 'the full bar and its badge are not one colour');
+ check(style($('.mfill', shell)).backgroundColor !== style($('.mfill', claude)).backgroundColor, 'the full bar is the colour of a bar in use');
+ check($('.mfill', shell).style.width === '100%' && $('.mfill', claude).style.width === '38%', 'the bars fill ' + $('.mfill', shell).style.width + ' and ' + $('.mfill', claude).style.width);
+ check(style($('.mcount', shell)).fontVariantNumeric.includes('tabular-nums'), 'the meters\' numbers are not tabular');
+ // A screen reader reads each meter's name, used, max and waiting, and
+ // none of what only shows it.
+ check($('.sronly', shell).textContent === ', 4 of 4 in use, 19 waiting' && $('.sronly', claude).textContent === ', 3 of 8 in use, 0 waiting', 'a screen reader hears ' + $('.sronly', shell).textContent);
+ ['.mbar', '.mcount', '.mwait'].forEach(sel => check($(sel, shell).getAttribute('aria-hidden') === 'true', sel + ' is read out'));
+ check($('#runbar .runmeters').getAttribute('role') === 'list' && shell.getAttribute('role') === 'listitem', 'the meters are no list');
+
+ // The stat groups, and no text in the bar beside them.
+ check(stat('steps') === 'steps 31 running · 260 passed · 27 skipped', 'STEPS reads ' + stat('steps'));
+ check($$('#runbar .s-steps .seg > span').map(s => s.className + ':' + s.style.flexGrow).join() === 'st-running:31,st-passed:260,st-skipped:27', 'the steps bar is ' + $('#runbar .s-steps .seg').innerHTML);
+ check(stat('tokens') === 'tokens 39.70M in · 459.3k out · 419.5k ctx', 'TOKENS reads ' + stat('tokens'));
+ check(stat('code') === 'code +2677 −196 · 59 edited · 95 read', 'CODE reads ' + stat('code'));
+ check(!visible($('#runbar .runtext')), 'the bar says ' + words() + ' beside its meters');
+ const groups = $$('#runbar .stat');
+ if (narrow) {
+  check($('#runbar .runmeters').getBoundingClientRect().top >= pill().getBoundingClientRect().bottom - 1, 'the meters do not wrap under the pill');
+  check(groups[1].getBoundingClientRect().top >= groups[0].getBoundingClientRect().bottom - 1, 'the stat groups do not stack');
+ } else {
+  check(Math.abs(shell.getBoundingClientRect().top - pill().getBoundingClientRect().top) < 12, 'the meters are not beside the pill');
+  check(Math.abs(groups[1].getBoundingClientRect().top - groups[0].getBoundingClientRect().top) < 2, 'the stat groups do not share a row');
+ }
+ fits('the busy run');
+
+ // The identity line: name, short id and no absolute path.
+ check(visible($('h1', head())) && $('.runid code', head()).textContent === '74d1034' && $('.runid', head()).title === 'run 74d1034453af', 'the run id reads ' + $('.runid', head()).textContent);
+ check(!$('header.top').textContent.includes(root) && !$('header.top').textContent.includes('checkpoint.json'), 'the header shows a path: ' + $('header.top').textContent);
+ check(!$('.runcheckpoint') && !$('.rundir'), 'the header still has the old path text');
+
+ // The chips are buttons with the path relative to the root, which shows
+ // on focus and on hover, and a click copies the absolute path.
+ ['toml', 'run', 'checkpoint'].forEach(n => check(visible(chip(n)) && chip(n).tagName === 'BUTTON' && chip(n).type === 'button' && chip(n).tabIndex === 0, 'the ' + n + ' chip is no button'));
+ const rs = ['toml', 'run', 'checkpoint'].map(n => chip(n).getBoundingClientRect());
+ const apart = (a, b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+ check(apart(rs[0], rs[1]) && apart(rs[1], rs[2]) && apart(rs[0], rs[2]) && rs[0].left < rs[1].left && rs[1].left < rs[2].left, 'the chips overlap: ' + rs.map(r => Math.round(r.left) + '..' + Math.round(r.right)).join(', '));
+ check(rs.every(r => r.left >= 0 && r.right <= innerWidth), 'a chip runs off the page');
+ check(chip('run').dataset.rel === '.tmp/agents/looprail/runs/planned-next-74d1034453af' && chip('checkpoint').dataset.rel === '.tmp/agents/looprail/runs/planned-next-74d1034453af/checkpoint.json', 'the chips are relative as ' + chip('run').dataset.rel);
+ check(chip('toml').dataset.rel === '…/looprails/ship.toml', 'a looprail file outside the root shows as ' + chip('toml').dataset.rel);
+ check(chip('run').getAttribute('aria-label') === 'run: copy the absolute path of the run folder, .tmp/agents/looprail/runs/planned-next-74d1034453af', 'the run chip is labelled ' + chip('run').getAttribute('aria-label'));
+ const tip = $('.chiptip', head());
+ chip('checkpoint').focus();
+ check(visible(tip) && tip.textContent === chip('checkpoint').dataset.rel, 'focusing the checkpoint chip shows ' + tip.textContent);
+ const tb = tip.getBoundingClientRect();
+ check(tb.left >= 0 && tb.right <= innerWidth + 1, 'the tip runs off the page: ' + tb.left + '..' + tb.right);
+ chip('checkpoint').blur();
+ check(!visible(tip), 'the tip stays once the chip lost the focus');
+ chip('run').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+ check(visible(tip) && tip.textContent === chip('run').dataset.rel, 'hovering the run chip shows ' + tip.textContent);
+ chip('run').dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+ check(!visible(tip), 'the tip stays once the pointer left');
+ click(chip('run'));
+ await until(() => copied.length === 1, 'the run folder copied');
+ check(copied[0] === dir, 'the run chip copied ' + copied[0]);
+ await until(() => chip('run').textContent === 'copied', 'the run chip to flash copied');
+ check(chip('run').classList.contains('copied') && $('.chipsaid', head()).textContent === 'Copied the absolute path of the run folder.', 'a screen reader hears ' + $('.chipsaid', head()).textContent);
+ await until(() => chip('run').textContent === 'run' && !chip('run').classList.contains('copied'), 'the run chip to read run again');
+ click(chip('checkpoint'));
+ click(chip('toml'));
+ await until(() => copied.length === 3, 'the checkpoint and the looprail file copied');
+ check(copied[1] === checkpoint && copied[2] === live.design().path && live.design().path.endsWith('/ship.toml'), 'the chips copied ' + copied.join(', '));
+
+ // The description is one line until a click or Enter opens it.
+ const lead = $('.lead', head());
+ check(lead.title === window.testDesign.description && lead.getAttribute('aria-expanded') === 'false', 'the description has no title to fall back on');
+ const shut = lead.getBoundingClientRect().height;
+ check(style(lead).whiteSpace === 'nowrap' && lead.scrollWidth > lead.clientWidth, 'the description is not one cut line: ' + style(lead).whiteSpace + ' ' + lead.scrollWidth + ' ' + lead.clientWidth + ' ' + innerWidth);
+ click(lead);
+ check(lead.getAttribute('aria-expanded') === 'true' && lead.getBoundingClientRect().height > shut * 1.5, 'a click did not open the description');
+ lead.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+ check(lead.getAttribute('aria-expanded') === 'false' && lead.getBoundingClientRect().height === shut, 'Enter did not close the description');
+ check(lead.tabIndex === 0 && lead.getAttribute('role') === 'button', 'the description takes no focus');
+
+ // Both themes: the saturated colour stands out in each.
+ for (const theme of ['light', 'dark']) {
+  document.documentElement.dataset.theme = theme;
+  check(style($('.mcount', shell)).color !== style($('.mcount', claude)).color, 'in the ' + theme + ' theme shell is the colour of a meter in use');
+ }
+ const dark = style($('.mwait', shell)).backgroundColor;
+ document.documentElement.dataset.theme = 'light';
+ check(style($('.mwait', shell)).backgroundColor !== dark, 'the badge is one colour in both themes');
+ delete document.documentElement.dataset.theme;
+
+ // The edge cases: a key with no cap shows no meter, a key with steps
+ // waiting is saturated with slots free, saturated keys sort by name, a
+ // huge count of tokens, and no changes.
+ steps[0].tokens = { in: 3.2e9, out: 12, context: 0 };
+ await send({ type: 'snapshot', run: Object.assign({}, run, { changes: undefined }), steps, requests: [],
+  limits: { zeta: { max: 0, in_use: 3 }, 'agent.b': { max: 4, in_use: 1, waiting: 2 }, a: { max: 2, in_use: 2 }, c: { max: 2, in_use: 1 } } });
+ check(meters().map(m => m.dataset.limit).join() === 'a,agent.b,c', 'the meters are ' + meters().map(m => m.dataset.limit));
+ check(meter('agent.b').classList.contains('full') && $('.mwait', meter('agent.b')).textContent === '+2' && $('.mcount', meter('agent.b')).textContent === '1/4', 'a key with steps waiting and slots free is not saturated');
+ check(stat('tokens') === 'tokens 3.20B in · 12 out', 'TOKENS of a huge run reads ' + stat('tokens'));
+ check(!$('#runbar .stat[data-stat="code"]'), 'a run with no changes shows CODE');
+ await send({ type: 'limits', limits: {} });
+ check(!visible($('#runbar .runmeters')) && !meters().length, 'a run with no limits shows meters');
+ await send({ type: 'step', step: { name: 'passed0', path: 'passed0', kind: 'agent', status: 'failed' } });
+ check(stat('steps') === 'steps 31 running · 259 passed · 1 failed · 27 skipped', 'STEPS with a failure reads ' + stat('steps'));
+ fits('the edge cases');
+
+ // Each state of the run keeps its words.
+ await send({ type: 'limits', limits });
+ await send({ type: 'run', run: Object.assign({}, run, { pause: 'pausing' }) });
+ check(pill().textContent === 'pausing' && words() === 'pausing: the running steps finish, and no new step starts' && visible($('#runbar .runtext')), 'the pausing bar says ' + words());
+ check(meters().length === 5, 'the pausing bar shows no meters');
+ await send({ type: 'run', run: Object.assign({}, run, { pause: 'paused' }) });
+ await send({ type: 'request', request: { id: 'r1', kind: 'question', step: 'review', path: 'review', ask: 'Ship it?' } });
+ await send({ type: 'request', request: { id: 'r2', kind: 'question', step: 'docs', path: 'docs', ask: 'Ship it?' } });
+ check(words() === 'paused: no step runs until the run is resumed · the run waits for 2 answers', 'the paused bar says ' + words());
+ fits('the paused run');
+ await send({ type: 'closed', id: 'r1' });
+ await send({ type: 'closed', id: 'r2' });
+ await send({ type: 'run', run });
+ check(!visible($('#runbar .runtext')), 'the bar still says ' + words());
+ window.feed.onerror();
+ await until(() => pill().textContent === 'reconnecting', 'the bar to say it reconnects');
+ check(words() === 'Lost the connection to the run. Reconnecting.' && !visible($('#runbar .runmeters')) && !visible($('#runbar .runstats')), 'the reconnecting bar shows ' + $('#runbar').textContent);
+ await send({ type: 'snapshot', run, steps, requests: [], limits });
+ check(pill().textContent === 'running' && meters().length === 5, 'the bar did not come back');
+ const resume = 'looprail resume ' + dir;
+ await send({ type: 'run', run: Object.assign({}, run, { state: 'done', exit: 0, verdict: 'passed', resume }) });
+ check(pill().textContent === 'run over' && pill().classList.contains('st-passed'), 'the ended bar shows ' + pill().textContent);
+ check(words().startsWith('The run is over: exit 0, passed. Changes: +2677 -196, 59 files edited, 95 files read. To continue it, run ') && $('#runbar .runtext code').textContent === resume, 'the ended bar says ' + words());
+ check(!visible($('#runbar .runmeters')) && !visible($('#runbar .runstats')), 'the ended bar still shows its meters');
+ fits('the ended run');
+ pass();
+});
