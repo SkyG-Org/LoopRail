@@ -408,16 +408,19 @@ func TestAFailoverAgentStartsNoExhaustedRow(t *testing.T) {
 }
 
 func TestACrashMentioningAQuotaDoesNotSwitch(t *testing.T) {
-	text := strings.Replace(limitFile(), "on_fail = \"code\"\n", "", 1)
+	text := strings.Replace(limitFile(), "on_fail = \"code\"\n", "on_fail = \"code\"\nmax_loops = 1\n", 1)
 	r := runSessions(t, text, map[string][]string{
 		"CLAUDE": {"-models", "default,opus", "-error", "upstream answered 429: you've hit your quota"},
 		"CODEX":  {"-reply", `{"message":"codex"}`},
 	}, nil)
 	st := r.st.get("code")
-	if st.Status != engine.Failed || st.Outcome != "" {
+	if st.Status != engine.Failed || st.Outcome != "" || st.Returns != 1 {
 		t.Fatalf("%+v", st)
 	}
 	if count(r.calls, "session/new") != 1 {
 		t.Errorf("a crash switched rows: %q", r.calls)
+	}
+	if len(r.prompts) != 3 || !strings.HasPrefix(r.prompts[2], "This step failed: ") {
+		t.Errorf("on_fail did not loop on a crash, then summarise: %q", r.prompts)
 	}
 }

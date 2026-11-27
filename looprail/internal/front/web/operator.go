@@ -39,6 +39,7 @@ var (
 	errRunGoes     = errors.New("the run is still going: Self-reflect looks back at a run once it ended")
 	errReflecting  = errors.New("a reflection is running already")
 	errNoReflect   = errors.New("this page no longer offers a Self-reflect: run looprail reflect on the run folder")
+	errNoAsk       = errors.New("this page no longer asks the operator: run looprail ask on the run folder")
 	errNoQuestion  = errors.New(`a question to the operator is posted as {"question": "..."}`)
 	errNoNoteFound = errors.New("the operator wrote no note on that step")
 	errNoStop      = errors.New("this page cannot stop the operator: no runner runs the run")
@@ -223,7 +224,7 @@ type operatorReply struct {
 func operatorCode(err error) int {
 	var r refusal
 	switch {
-	case errors.Is(err, errNoOperator), errors.Is(err, errRunGoes), errors.Is(err, errReflecting), errors.Is(err, errNoReflect),
+	case errors.Is(err, errNoOperator), errors.Is(err, errRunGoes), errors.Is(err, errReflecting), errors.Is(err, errNoReflect), errors.Is(err, errNoAsk),
 		errors.Is(err, errNotWaiting), errors.Is(err, errReadOnly), errors.As(err, &r):
 		return http.StatusConflict
 	case errors.Is(err, errNoNoteFound):
@@ -358,15 +359,28 @@ func (w *Web) ask(ctx context.Context, question string) (*turnView, string, stri
 	w.awaitEnd(ctx)
 	w.mu.Lock()
 	live, after, ended, reader := w.runnerTakes(), w.after.Ask, w.over && w.exit != nil && w.view.operated, w.reader
-	w.mu.Unlock()
 	switch {
 	case live:
+		w.mu.Unlock()
 		return w.askTurn(ctx, events.OperatorAsk, question)
+	case ended && after != nil && reader != nil && w.lingered:
+		w.mu.Unlock()
+		return nil, "", "", errNoAsk
 	case ended && after != nil && reader != nil:
+		w.asking++
+		w.stir()
+		w.mu.Unlock()
+		defer func() {
+			w.mu.Lock()
+			w.asking--
+			w.stir()
+			w.mu.Unlock()
+		}()
 		asked := time.Now().UTC()
 		answer, path, err := after(ctx, reader.Dir(), question)
 		return w.newestTurn(turnAnswer, asked), answer, path, err
 	}
+	w.mu.Unlock()
 	return nil, "", "", errNoOperator
 }
 
@@ -406,16 +420,13 @@ func (w *Web) reflect(ctx context.Context) (*turnView, string, string, error) {
 	done := make(chan struct{})
 	w.reflecting = done
 	w.refreshRun()
-	select {
-	case <-w.begun:
-	default:
-		close(w.begun)
-	}
+	w.stir()
 	w.mu.Unlock()
 	defer func() {
 		w.mu.Lock()
 		w.reflecting = nil
 		w.refreshRun()
+		w.stir()
 		w.mu.Unlock()
 		close(done)
 	}()
@@ -431,40 +442,70 @@ func (w *Web) ended() bool {
 	return w.view.state == events.RunDone
 }
 
-// Linger keeps the page up after the run ended while a Self-reflect is
-// asked for or runs: for up to reflectWait, when the page offers one and a
-// page heard the run end, for a person to ask for it, then until the
-// reflection returns. It returns at once otherwise, and when ctx ends.
+// Linger keeps the server up after the run ended, when the page offers
+// to ask the operator or have it reflect: while a page is connected, or a
+// question or a reflection runs here, and once none is, for reflectWait
+// more, for a page to connect or reconnect. It returns at once when the
+// page offers neither, and when ctx ends. Once it returns, a question or a
+// Self-reflect a page posts is refused, and the page, whose events end as
+// the server stops, greys both out.
 func (w *Web) Linger(ctx context.Context) {
 	if !w.Offers() {
 		return
 	}
-	wait := time.NewTimer(w.reflectWait)
-	defer wait.Stop()
-	select {
-	case <-ctx.Done():
-	case <-wait.C:
-	case <-w.begun:
-	}
-	w.mu.Lock()
-	w.lingered = true
-	running := w.reflecting
-	w.mu.Unlock()
-	if running == nil {
-		return
-	}
-	select {
-	case <-ctx.Done():
-	case <-running:
+	for {
+		w.mu.Lock()
+		busy := w.keptUp()
+		w.held = busy
+		stirred := w.stirred
+		w.mu.Unlock()
+		var grace <-chan time.Time
+		var t *time.Timer
+		if !busy {
+			t = time.NewTimer(w.reflectWait)
+			grace = t.C
+		}
+		ended := false
+		select {
+		case <-ctx.Done():
+			ended = w.stopLingering(true)
+		case <-stirred:
+		case <-grace:
+			ended = w.stopLingering(false)
+		}
+		if t != nil {
+			t.Stop()
+		}
+		if ended {
+			return
+		}
 	}
 }
 
-// Offers says the run ended, a page heard it end and the page offers a
-// Self-reflect, so Linger waits for one.
+// keptUp says a page is connected, or a question or a reflection runs
+// here, which keeps the server up. w.mu must be held.
+func (w *Web) keptUp() bool {
+	return w.watching > 0 || w.reflecting != nil || w.asking > 0
+}
+
+// stopLingering ends Linger's offer, unless something keeps the server up
+// and not now says so. It says whether it ended it.
+func (w *Web) stopLingering(now bool) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !now && w.keptUp() {
+		return false
+	}
+	w.lingered, w.held = true, false
+	return true
+}
+
+// Offers says the run ended and the page offers to ask its operator or
+// have it reflect, in this process, so Linger keeps the server up for it.
 func (w *Web) Offers() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.after.Reflect != nil && w.view.operated && w.heard && w.exit != nil && !w.lingered
+	return (w.after.Reflect != nil || w.after.Ask != nil) && w.view.operated && w.reader != nil && w.exit != nil && !w.lingered
 }
 
 // askReply puts the question a page posts as {"reply": "operator",

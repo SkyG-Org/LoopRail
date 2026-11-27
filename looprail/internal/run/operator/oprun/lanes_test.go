@@ -495,6 +495,8 @@ func TestARunThatEndsWithTurnsQueuedAsksAndFinishesThem(t *testing.T) {
 	a := &asker{}
 	a.answer = func(q engine.Question) (engine.Answer, error) {
 		r.open()
+		// The turn records its end before the operator clears it from the
+		// running turns, so the wait covers both.
 		waitfor.WaitFor(t, "the running turn to end", func() bool {
 			turns := r.turns()
 			o.mu.Lock()
