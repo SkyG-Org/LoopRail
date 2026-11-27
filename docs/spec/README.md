@@ -23,7 +23,9 @@ These pages are generated from the code:
 
 - `looprail spec --json` prints the format as a JSON Schema, for editors and validators.
 - It is committed as [`looprail.schema.json`](../../looprail/looprail.schema.json).
-
+- Its `$id` is `https://looprails.skyg.ca/looprail-<major>.schema.json`, now `looprail-0.schema.json`. The spec's major picks it, not the file's name, and the website serves the schema there.
+- An editor with a TOML language server that reads JSON Schema completes and checks a looprail as you type. Tombi, for VS Code and Zed, reads TOML 1.1, so it takes an inline table written across lines. Taplo reads only TOML 1.0 and reports such a table as a syntax error.
+- The repository's `tombi.toml` and `.taplo.toml` give its looprails the schema. Elsewhere, put `#:schema https://looprails.skyg.ca/looprail-0.schema.json` on the file's first line.
 - A file the schema accepts can still fail to load: see [What the schema can't check](rules/README.md#what-the-schema-cant-check).
 
 ## Changing the format
@@ -48,6 +50,7 @@ The spec is the file and what a run of it means to its author. It leaves how loo
 Where a field's meaning depends on one of these, the spec states what an author sees and not how. The user docs describe the current implementation.
 
 ## A first looprail
+
 
 <a id="example-smallest"></a>**The smallest looprail: one shell step.** (`smallest`) Loads.
 
@@ -194,84 +197,84 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 
 ## Pages
 
-| To read                   | Command                                              | Over MCP                                                                |
-| ------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| This index                | `looprail spec`                                      | `get_looprail_file_spec`, or the resource `looprail://spec`             |
-| One page                  | `looprail spec <page>`, as `looprail spec kinds/api` | `get_looprail_file_spec` with `page`, or the resource in the page's row |
-| All pages as one document | `looprail spec --all`                                |                                                                         |
+| To read | Command | Over MCP |
+|---|---|---|
+| This index | `looprail spec` | `get_looprail_file_spec`, or the resource `looprail://spec` |
+| One page | `looprail spec <page>`, as `looprail spec kinds/api` | `get_looprail_file_spec` with `page`, or the resource in the page's row |
+| All pages as one document | `looprail spec --all` | |
 
-| Page                                                     | `page`                  | Resource                                | What it holds                                                                                                                                |
-| -------------------------------------------------------- | ----------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [The file](file.md)                                      | `file`                  | `looprail://spec/file`                  | The top level of a looprail file, its `[metadata]` table and spec versions, its `[config]` table, its JSON form, and how errors name fields. |
-| [Inputs](inputs.md)                                      | `inputs`                | `looprail://spec/inputs`                | The static inputs a caller passes, and the derived inputs worked out from them.                                                              |
-| [Types](types.md)                                        | `types`                 | `looprail://spec/types`                 | The types of inputs, outputs and list items, their bounds and their descriptions.                                                            |
-| [Steps](steps.md)                                        | `steps`                 | `looprail://spec/steps`                 | The fields every step shares, `needs`, and the kinds at a glance.                                                                            |
-| [`agent` steps](kinds/agent.md)                          | `kinds/agent`           | `looprail://spec/kinds/agent`           | Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with.                        |
-| [`shell` steps](kinds/shell.md)                          | `kinds/shell`           | `looprail://spec/kinds/shell`           | Runs `run`, each command through `sh -c`.                                                                                                    |
-| [`agent-gate` steps](kinds/agent-gate.md)                | `kinds/agent-gate`      | `looprail://spec/kinds/agent-gate`      | An agent that judges and changes nothing.                                                                                                    |
-| [`shell-gate` steps](kinds/shell-gate.md)                | `kinds/shell-gate`      | `looprail://spec/kinds/shell-gate`      | Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`.                        |
-| [`decision-model` steps](kinds/decision-model.md)        | `kinds/decision-model`  | `looprail://spec/kinds/decision-model`  | Asks the decision model that `decision-model` names the `questions` about `state`.                                                           |
-| [`human` steps](kinds/human.md)                          | `kinds/human`           | `looprail://spec/kinds/human`           | Asks a person `ask`, offering `choices` when it has them.                                                                                    |
-| [`api` steps](kinds/api.md)                              | `kinds/api`             | `looprail://spec/kinds/api`             | Sends one HTTP request to `url`, with `method`, `headers` and `body`.                                                                        |
-| [`mcp` steps](kinds/mcp.md)                              | `kinds/mcp`             | `looprail://spec/kinds/mcp`             | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`.                                                 |
-| [`looprail` steps](kinds/looprail.md)                    | `kinds/looprail`        | `looprail://spec/kinds/looprail`        | Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes.   |
-| [Agents](agents.md)                                      | `agents`                | `looprail://spec/agents`                | Inline agents, named agents, their llm rows and sessions.                                                                                    |
-| [Providers](providers.md)                                | `providers`             | `looprail://spec/providers`             | Who runs an agent's model: extra ACP harnesses, HTTP backends and local models.                                                              |
-| [Briefs](briefs.md)                                      | `briefs`                | `looprail://spec/briefs`                | The file an agent step's prompt comes from, and how a changed brief stops a run from continuing.                                             |
-| [Outputs](outputs.md)                                    | `outputs`               | `looprail://spec/outputs`               | What a step sets for later steps to read, and how each kind sets it.                                                                         |
-| [Looprail outputs](looprail-outputs.md)                  | `looprail-outputs`      | `looprail://spec/looprail-outputs`      | What a looprail hands back to the looprail step that runs it: the top-level `[outputs]` table.                                               |
-| [State](state.md)                                        | `state`                 | `looprail://spec/state`                 | Values that live for the whole run, which steps read and agent and shell steps change: the top-level `[state]` table.                        |
-| [References](references.md)                              | `references`            | `looprail://spec/references`            | References in templates, `when` and `for_each`.                                                                                              |
-| [Shell quoting](shell-quoting.md)                        | `shell-quoting`         | `looprail://spec/shell-quoting`         | How a reference becomes one word of a shell command, and the forms that fail.                                                                |
-| [Failure](failure.md)                                    | `failure`               | `looprail://spec/failure`               | What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead.                                         |
-| [Limits](limits.md)                                      | `limits`                | `looprail://spec/limits`                | How many steps of each sort run at once.                                                                                                     |
-| [Operator](operator.md)                                  | `operator`              | `looprail://spec/operator`              | The agent that watches a run, investigates its failures and proposes answers: the top-level `[operator]` table.                              |
-| [Load rules](rules/README.md)                            | `rules`                 | `looprail://spec/rules`                 | Every load rule, the file most of their examples build on, and what the schema can't check.                                                  |
-| [Rules for the file](rules/file.md)                      | `rules/file`            | `looprail://spec/rules/file`            | Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.                                               |
-| [Rules for inputs](rules/inputs.md)                      | `rules/inputs`          | `looprail://spec/rules/inputs`          | Derived inputs, and the defaults of static ones.                                                                                             |
-| [Rules for types](rules/types.md)                        | `rules/types`           | `looprail://spec/rules/types`           | The declarations of inputs, outputs and item fields: their types, bounds and defaults.                                                       |
-| [Rules for steps](rules/steps.md)                        | `rules/steps`           | `looprail://spec/rules/steps`           | A step's name, kind and description, and the fields each kind needs, may set and may not.                                                    |
-| [Rules for named agents](rules/agents.md)                | `rules/agents`          | `looprail://spec/rules/agents`          | Named agents, their llm rows, harnesses, and the agent a step names.                                                                         |
-| [Rules for decision models](rules/decision-models.md)    | `rules/decision-models` | `looprail://spec/rules/decision-models` | Decision models, their llm rows, and the decision model a step names.                                                                        |
-| [Rules for needs and loops](rules/loops.md)              | `rules/loops`           | `looprail://spec/rules/loops`           | `needs`, `on_fail`, `max_loops` and `max_retries`.                                                                                           |
-| [Rules for templates](rules/templates.md)                | `rules/templates`       | `looprail://spec/rules/templates`       | The form of a `{{ }}` template and the expression it holds.                                                                                  |
-| [Rules for references](rules/references.md)              | `rules/references`      | `looprail://spec/rules/references`      | What a reference may name, and where it may appear.                                                                                          |
-| [Rules for `when`](rules/when.md)                        | `rules/when`            | `looprail://spec/rules/when`            | The expression of `when` and the types it compares.                                                                                          |
-| [Rules for `for_each`](rules/for-each.md)                | `rules/for-each`        | `looprail://spec/rules/for-each`        | `for_each`, `each` and the fields of an item.                                                                                                |
-| [Rules for shell quoting](rules/shell.md)                | `rules/shell`           | `looprail://spec/rules/shell`           | Where a reference may sit in a shell command.                                                                                                |
-| [Rules for looprail steps](rules/looprail-steps.md)      | `rules/looprail-steps`  | `looprail://spec/rules/looprail-steps`  | Looprail steps, the files they run, and their overrides.                                                                                     |
-| [Rules for limits](rules/limits.md)                      | `rules/limits`          | `looprail://spec/rules/limits`          | The `[limits]` table.                                                                                                                        |
-| [Rules for briefs](rules/briefs.md)                      | `rules/briefs`          | `looprail://spec/rules/briefs`          | Reading a step's brief.                                                                                                                      |
-| [Rules for the operator](rules/operator.md)              | `rules/operator`        | `looprail://spec/rules/operator`        | The `[operator]` table: its agent, its `stuck_after` and its budget.                                                                         |
-| [Rules for run state](rules/state.md)                    | `rules/state`           | `looprail://spec/rules/state`           | The `[state]` table: its entries' names and defaults.                                                                                        |
-| [Proposals](proposals/README.md)                         | `proposals`             | `looprail://spec/proposals`             | Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions.                             |
-| [LRP-0000: Spec proposals](proposals/0000.md)            | `proposals/0000`        | `looprail://spec/proposals/0000`        | An implemented clarification proposal, since 0.1.0.                                                                                          |
-| [LRP-0001: Spec versioning](proposals/0001.md)           | `proposals/0001`        | `looprail://spec/proposals/0001`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0002: The file format](proposals/0002.md)           | `proposals/0002`        | `looprail://spec/proposals/0002`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0003: Config](proposals/0003.md)                    | `proposals/0003`        | `looprail://spec/proposals/0003`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0004: Inputs](proposals/0004.md)                    | `proposals/0004`        | `looprail://spec/proposals/0004`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0005: Types](proposals/0005.md)                     | `proposals/0005`        | `looprail://spec/proposals/0005`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0006: Steps](proposals/0006.md)                     | `proposals/0006`        | `looprail://spec/proposals/0006`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0007: Agent steps](proposals/0007.md)               | `proposals/0007`        | `looprail://spec/proposals/0007`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0008: Shell steps](proposals/0008.md)               | `proposals/0008`        | `looprail://spec/proposals/0008`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0009: Agent-gate steps](proposals/0009.md)          | `proposals/0009`        | `looprail://spec/proposals/0009`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0010: Shell-gate steps](proposals/0010.md)          | `proposals/0010`        | `looprail://spec/proposals/0010`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0011: Decision-model steps](proposals/0011.md)      | `proposals/0011`        | `looprail://spec/proposals/0011`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0012: Human steps](proposals/0012.md)               | `proposals/0012`        | `looprail://spec/proposals/0012`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0013: API steps](proposals/0013.md)                 | `proposals/0013`        | `looprail://spec/proposals/0013`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0014: MCP steps](proposals/0014.md)                 | `proposals/0014`        | `looprail://spec/proposals/0014`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0015: Looprail steps](proposals/0015.md)            | `proposals/0015`        | `looprail://spec/proposals/0015`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0016: Agents](proposals/0016.md)                    | `proposals/0016`        | `looprail://spec/proposals/0016`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0017: Outputs](proposals/0017.md)                   | `proposals/0017`        | `looprail://spec/proposals/0017`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0018: Templates and references](proposals/0018.md)  | `proposals/0018`        | `looprail://spec/proposals/0018`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0019: Conditional steps](proposals/0019.md)         | `proposals/0019`        | `looprail://spec/proposals/0019`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0020: For each](proposals/0020.md)                  | `proposals/0020`        | `looprail://spec/proposals/0020`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0021: Shell quoting](proposals/0021.md)             | `proposals/0021`        | `looprail://spec/proposals/0021`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0022: Failure](proposals/0022.md)                   | `proposals/0022`        | `looprail://spec/proposals/0022`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0023: Limits](proposals/0023.md)                    | `proposals/0023`        | `looprail://spec/proposals/0023`        | An implemented feature proposal, since 0.1.0.                                                                                                |
-| [LRP-0024: Outputs of a looprail](proposals/0024.md)     | `proposals/0024`        | `looprail://spec/proposals/0024`        | An implemented feature proposal, since 0.2.0.                                                                                                |
-| [LRP-0025: The operator](proposals/0025.md)              | `proposals/0025`        | `looprail://spec/proposals/0025`        | An implemented feature proposal, since 0.3.0.                                                                                                |
-| [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026`        | `looprail://spec/proposals/0026`        | An implemented feature proposal, since 0.4.0.                                                                                                |
-| [LRP-0029: Run state](proposals/0029.md)                 | `proposals/0029`        | `looprail://spec/proposals/0029`        | An implemented feature proposal, since 0.5.0.                                                                                                |
-| [LRP-0030: Deprecate inline agents](proposals/0030.md)   | `proposals/0030`        | `looprail://spec/proposals/0030`        | A draft change proposal.                                                                                                                     |
-| [Changelog](CHANGELOG.md)                                | `changelog`             | `looprail://spec/changelog`             | The LRPs each version of the spec implemented, the newest first.                                                                             |
+| Page | `page` | Resource | What it holds |
+|---|---|---|---|
+| [The file](file.md) | `file` | `looprail://spec/file` | The top level of a looprail file, its `[metadata]` table and spec versions, its `[config]` table, its JSON form, and how errors name fields. |
+| [Inputs](inputs.md) | `inputs` | `looprail://spec/inputs` | The static inputs a caller passes, and the derived inputs worked out from them. |
+| [Types](types.md) | `types` | `looprail://spec/types` | The types of inputs, outputs and list items, their bounds and their descriptions. |
+| [Steps](steps.md) | `steps` | `looprail://spec/steps` | The fields every step shares, `needs`, and the kinds at a glance. |
+| [`agent` steps](kinds/agent.md) | `kinds/agent` | `looprail://spec/kinds/agent` | Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. |
+| [`shell` steps](kinds/shell.md) | `kinds/shell` | `looprail://spec/kinds/shell` | Runs `run`, each command through `sh -c`. |
+| [`agent-gate` steps](kinds/agent-gate.md) | `kinds/agent-gate` | `looprail://spec/kinds/agent-gate` | An agent that judges and changes nothing. |
+| [`shell-gate` steps](kinds/shell-gate.md) | `kinds/shell-gate` | `looprail://spec/kinds/shell-gate` | Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. |
+| [`decision-model` steps](kinds/decision-model.md) | `kinds/decision-model` | `looprail://spec/kinds/decision-model` | Asks the decision model that `decision-model` names the `questions` about `state`. |
+| [`human` steps](kinds/human.md) | `kinds/human` | `looprail://spec/kinds/human` | Asks a person `ask`, offering `choices` when it has them. |
+| [`api` steps](kinds/api.md) | `kinds/api` | `looprail://spec/kinds/api` | Sends one HTTP request to `url`, with `method`, `headers` and `body`. |
+| [`mcp` steps](kinds/mcp.md) | `kinds/mcp` | `looprail://spec/kinds/mcp` | Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. |
+| [`looprail` steps](kinds/looprail.md) | `kinds/looprail` | `looprail://spec/kinds/looprail` | Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. |
+| [Agents](agents.md) | `agents` | `looprail://spec/agents` | Inline agents, named agents, their llm rows and sessions. |
+| [Providers](providers.md) | `providers` | `looprail://spec/providers` | Who runs an agent's model: extra ACP harnesses, HTTP backends and local models. |
+| [Briefs](briefs.md) | `briefs` | `looprail://spec/briefs` | The file an agent step's prompt comes from, and how a changed brief stops a run from continuing. |
+| [Outputs](outputs.md) | `outputs` | `looprail://spec/outputs` | What a step sets for later steps to read, and how each kind sets it. |
+| [Looprail outputs](looprail-outputs.md) | `looprail-outputs` | `looprail://spec/looprail-outputs` | What a looprail hands back to the looprail step that runs it: the top-level `[outputs]` table. |
+| [State](state.md) | `state` | `looprail://spec/state` | Values that live for the whole run, which steps read and agent and shell steps change: the top-level `[state]` table. |
+| [References](references.md) | `references` | `looprail://spec/references` | References in templates, `when` and `for_each`. |
+| [Shell quoting](shell-quoting.md) | `shell-quoting` | `looprail://spec/shell-quoting` | How a reference becomes one word of a shell command, and the forms that fail. |
+| [Failure](failure.md) | `failure` | `looprail://spec/failure` | What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead. |
+| [Limits](limits.md) | `limits` | `looprail://spec/limits` | How many steps of each sort run at once. |
+| [Operator](operator.md) | `operator` | `looprail://spec/operator` | The agent that watches a run, investigates its failures and proposes answers: the top-level `[operator]` table. |
+| [Load rules](rules/README.md) | `rules` | `looprail://spec/rules` | Every load rule, the file most of their examples build on, and what the schema can't check. |
+| [Rules for the file](rules/file.md) | `rules/file` | `looprail://spec/rules/file` | Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers. |
+| [Rules for inputs](rules/inputs.md) | `rules/inputs` | `looprail://spec/rules/inputs` | Derived inputs, and the defaults of static ones. |
+| [Rules for types](rules/types.md) | `rules/types` | `looprail://spec/rules/types` | The declarations of inputs, outputs and item fields: their types, bounds and defaults. |
+| [Rules for steps](rules/steps.md) | `rules/steps` | `looprail://spec/rules/steps` | A step's name, kind and description, and the fields each kind needs, may set and may not. |
+| [Rules for named agents](rules/agents.md) | `rules/agents` | `looprail://spec/rules/agents` | Named agents, their llm rows, harnesses, and the agent a step names. |
+| [Rules for decision models](rules/decision-models.md) | `rules/decision-models` | `looprail://spec/rules/decision-models` | Decision models, their llm rows, and the decision model a step names. |
+| [Rules for needs and loops](rules/loops.md) | `rules/loops` | `looprail://spec/rules/loops` | `needs`, `on_fail`, `max_loops` and `max_retries`. |
+| [Rules for templates](rules/templates.md) | `rules/templates` | `looprail://spec/rules/templates` | The form of a `{{ }}` template and the expression it holds. |
+| [Rules for references](rules/references.md) | `rules/references` | `looprail://spec/rules/references` | What a reference may name, and where it may appear. |
+| [Rules for `when`](rules/when.md) | `rules/when` | `looprail://spec/rules/when` | The expression of `when` and the types it compares. |
+| [Rules for `for_each`](rules/for-each.md) | `rules/for-each` | `looprail://spec/rules/for-each` | `for_each`, `each` and the fields of an item. |
+| [Rules for shell quoting](rules/shell.md) | `rules/shell` | `looprail://spec/rules/shell` | Where a reference may sit in a shell command. |
+| [Rules for looprail steps](rules/looprail-steps.md) | `rules/looprail-steps` | `looprail://spec/rules/looprail-steps` | Looprail steps, the files they run, and their overrides. |
+| [Rules for limits](rules/limits.md) | `rules/limits` | `looprail://spec/rules/limits` | The `[limits]` table. |
+| [Rules for briefs](rules/briefs.md) | `rules/briefs` | `looprail://spec/rules/briefs` | Reading a step's brief. |
+| [Rules for the operator](rules/operator.md) | `rules/operator` | `looprail://spec/rules/operator` | The `[operator]` table: its agent, its `stuck_after` and its budget. |
+| [Rules for run state](rules/state.md) | `rules/state` | `looprail://spec/rules/state` | The `[state]` table: its entries' names and defaults. |
+| [Proposals](proposals/README.md) | `proposals` | `looprail://spec/proposals` | Every proposal to change the format, an LRP, with its status, and the migration guides of the breaking versions. |
+| [LRP-0000: Spec proposals](proposals/0000.md) | `proposals/0000` | `looprail://spec/proposals/0000` | An implemented clarification proposal, since 0.1.0. |
+| [LRP-0001: Spec versioning](proposals/0001.md) | `proposals/0001` | `looprail://spec/proposals/0001` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0002: The file format](proposals/0002.md) | `proposals/0002` | `looprail://spec/proposals/0002` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0003: Config](proposals/0003.md) | `proposals/0003` | `looprail://spec/proposals/0003` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0004: Inputs](proposals/0004.md) | `proposals/0004` | `looprail://spec/proposals/0004` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0005: Types](proposals/0005.md) | `proposals/0005` | `looprail://spec/proposals/0005` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0006: Steps](proposals/0006.md) | `proposals/0006` | `looprail://spec/proposals/0006` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0007: Agent steps](proposals/0007.md) | `proposals/0007` | `looprail://spec/proposals/0007` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0008: Shell steps](proposals/0008.md) | `proposals/0008` | `looprail://spec/proposals/0008` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0009: Agent-gate steps](proposals/0009.md) | `proposals/0009` | `looprail://spec/proposals/0009` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0010: Shell-gate steps](proposals/0010.md) | `proposals/0010` | `looprail://spec/proposals/0010` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0011: Decision-model steps](proposals/0011.md) | `proposals/0011` | `looprail://spec/proposals/0011` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0012: Human steps](proposals/0012.md) | `proposals/0012` | `looprail://spec/proposals/0012` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0013: API steps](proposals/0013.md) | `proposals/0013` | `looprail://spec/proposals/0013` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0014: MCP steps](proposals/0014.md) | `proposals/0014` | `looprail://spec/proposals/0014` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0015: Looprail steps](proposals/0015.md) | `proposals/0015` | `looprail://spec/proposals/0015` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0016: Agents](proposals/0016.md) | `proposals/0016` | `looprail://spec/proposals/0016` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0017: Outputs](proposals/0017.md) | `proposals/0017` | `looprail://spec/proposals/0017` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0018: Templates and references](proposals/0018.md) | `proposals/0018` | `looprail://spec/proposals/0018` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0019: Conditional steps](proposals/0019.md) | `proposals/0019` | `looprail://spec/proposals/0019` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0020: For each](proposals/0020.md) | `proposals/0020` | `looprail://spec/proposals/0020` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0021: Shell quoting](proposals/0021.md) | `proposals/0021` | `looprail://spec/proposals/0021` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0022: Failure](proposals/0022.md) | `proposals/0022` | `looprail://spec/proposals/0022` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0023: Limits](proposals/0023.md) | `proposals/0023` | `looprail://spec/proposals/0023` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0024: Outputs of a looprail](proposals/0024.md) | `proposals/0024` | `looprail://spec/proposals/0024` | An implemented feature proposal, since 0.2.0. |
+| [LRP-0025: The operator](proposals/0025.md) | `proposals/0025` | `looprail://spec/proposals/0025` | An implemented feature proposal, since 0.3.0. |
+| [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026` | `looprail://spec/proposals/0026` | An implemented feature proposal, since 0.4.0. |
+| [LRP-0029: Run state](proposals/0029.md) | `proposals/0029` | `looprail://spec/proposals/0029` | An implemented feature proposal, since 0.5.0. |
+| [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | A draft change proposal. |
+| [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

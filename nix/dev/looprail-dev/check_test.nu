@@ -46,6 +46,23 @@ def "test check list names every registered check" [] {
   assert equal $listed (registry | columns)
 }
 
+def "test named check JSON on stdout and exit status" [] {
+  let top = repo
+  let cli = $looprail_dev | path join main.nu
+  let passed = do { cd $top; ^nu --no-config-file $cli check docs --json --staged | complete }
+  assert equal $passed.exit_code 0
+  assert equal ($passed.stdout | from json) { name: docs, status: passed, report: "" }
+  assert str contains $passed.stderr "==> docs"
+
+  1..301 | each { "line" } | str join "\n" | save ($top | path join long.md)
+  let failed = do { cd $top; ^nu --no-config-file $cli check docs --json | complete }
+  assert equal $failed.exit_code 1
+  let result = $failed.stdout | from json
+  assert equal $result { name: docs, status: failed, report: (open --raw (failure-dir $top | path join docs.failure)) }
+  assert str contains $result.report "long.md"
+  rm --recursive --force $top
+}
+
 def "test a failure writes its file and a pass removes it" [] {
   let top = repo
   let dir = failure-dir $top
@@ -59,7 +76,11 @@ def "test a failure writes its file and a pass removes it" [] {
   assert equal $failed [vet]
   assert equal (open --raw ($dir | path join vet.failure)) "diagnostic output\nvet: boom\n"
   assert not ($dir | path join tidy.failure | path exists)
-  assert equal (check-runs $top [vet tidy] --registry $fake) [{ name: vet, report: "diagnostic output\nvet: boom\n" }]
+  let results = check-runs $top [vet tidy] --registry $fake
+  assert equal (results-json all $results | from json) { checks: [
+    { name: vet, status: failed, report: "diagnostic output\nvet: boom\n" }
+    { name: tidy, status: passed, report: "" }
+  ] }
   rm --recursive --force $top
 }
 
@@ -81,7 +102,8 @@ def "test a check that fails once and passes its rerun is flaky, not failed" [] 
       }
     }
   }
-  assert equal (run-checks $top [vet] --registry $fake) []
+  let results = check-runs $top [vet] --registry $fake
+  assert equal (results-json vet $results | from json) { name: vet, status: flaky, report: "first output\nvet: boom\n" }
   assert not ($dir | path join vet.failure | path exists)
   assert equal (open --raw ($dir | path join vet.flaky)) "first output\nvet: boom\n"
   assert equal (run-checks $top [vet] --registry $fake) []
@@ -450,6 +472,68 @@ def "test test affected and race run go test on what the changes of the branch r
   rm --recursive --force $top $origin $go
 }
 
+def "test check --state records a failed result and exits 0" [] {
+  let top = repo
+  let cli = $looprail_dev | path join main.nu
+  let updates = $top | path join state-updates
+  1..301 | each { "line" } | str join "\n" | save ($top | path join long.md)
+  let run = do { cd $top; with-env { LOOPRAIL_STATE_UPDATES: $updates } { ^nu --no-config-file $cli check docs --state | complete } }
+  assert equal $run.exit_code 0
+  assert str contains $run.stdout "==> docs"
+  let recorded = open --raw $updates | lines | each {|l| $l | str replace "failures+=" "" | from json }
+  assert equal ($recorded | select name status) [{ name: docs, status: failed }]
+  rm --recursive --force $top
+}
+
+def "test Go test JSON includes outcomes and diagnostics" [] {
+  let top = repo
+  let module = $top | path join looprail
+  mkdir $module
+  "module example.com/testjson\ngo 1.25\n" | save ($module | path join go.mod)
+  [
+    'package fixture'
+    'import "testing"'
+    'func TestPass(t *testing.T) {}'
+    'func TestSkip(t *testing.T) { t.Skip("skip reason") }'
+    'func TestFail(t *testing.T) { t.Run("child", func(t *testing.T) { t.Fatal("child failure") }) }'
+  ] | str join "\n" | save ($module | path join fixture_test.go)
+  let cli = $looprail_dev | path join main.nu
+  let run = {|args| cd $top; ^nu --no-config-file $cli test ...$args --json | complete }
+  let passed = do $run [affected --run "^TestPass$" --count 2 -v .]
+  assert equal $passed.exit_code 0
+  assert equal ($passed.stdout | from json) { name: example.com/testjson.TestPass, status: passed, report: "" }
+  assert str contains $passed.stderr "TestPass"
+
+  let mixed = do $run [all]
+  assert equal $mixed.exit_code 1
+  let tests = $mixed.stdout | from json | get tests
+
+  let updates = $top | path join state-updates
+  let recorded = do { cd $top; with-env { LOOPRAIL_STATE_UPDATES: $updates } { ^nu --no-config-file $cli test all --state | complete } }
+  assert equal $recorded.exit_code 0
+  assert str contains $recorded.stdout "child failure"
+  assert str contains $recorded.stdout "FAIL\texample.com/testjson"
+  assert not ($recorded.stdout | str contains "TestPass")
+  let failures = open --raw $updates | lines | each {|l| $l | str replace "failures+=" "" | from json }
+  assert equal ($failures | select name status) [{ name: example.com/testjson.TestFail, status: failed }]
+  assert equal $tests.status [passed skipped failed]
+  assert str contains $tests.1.report "skip reason"
+  assert str contains $tests.2.report "child failure"
+
+  let empty = do $run [unit --run NoMatch .]
+  assert equal $empty.exit_code 0
+  assert equal ($empty.stdout | from json) { tests: [] }
+
+  "package fixture\nvar _ = missingName\n" | save ($module | path join broken.go)
+  let broken = do $run [unit]
+  assert equal $broken.exit_code 1
+  let failure = $broken.stdout | from json | get tests.0
+  assert equal $failure.name "example.com/testjson"
+  assert equal $failure.status failed
+  assert str contains $failure.report "missingName"
+  rm --recursive --force $top
+}
+
 def format-repo [] {
   let top = repo
   let files = {
@@ -572,6 +656,7 @@ def "test branch update-main fast-forwards main" [] {
 
 def main [] {
   let tests = [
+    { name: "named check JSON on stdout and exit status", run: { test named check JSON on stdout and exit status } }
     { name: "check list names every registered check", run: { test check list names every registered check } }
     { name: "a failure writes its file and a pass removes it", run: { test a failure writes its file and a pass removes it } }
     { name: "a check that fails once and passes its rerun is flaky, not failed", run: { test a check that fails once and passes its rerun is flaky, not failed } }
@@ -587,6 +672,8 @@ def main [] {
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
+    { name: "check --state records a failed result and exits 0", run: { test check --state records a failed result and exits 0 } }
+    { name: "Go test JSON includes outcomes and diagnostics", run: { test Go test JSON includes outcomes and diagnostics } }
     { name: "affected selects the package a change is in and its importers, and no other", run: { test affected selects the package a change is in and its importers, and no other } }
     { name: "affected selects what a read_by_tests file or folder names, and less without the entry", run: { test affected selects what a read_by_tests file or folder names, and less without the entry } }
     { name: "affected selects everything for the module and flake files and with no merge base", run: { test affected selects everything for the module and flake files and with no merge base } }

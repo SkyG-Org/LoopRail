@@ -10,10 +10,4 @@ The task is between the markers.
 - Otherwise, implement the task.
 - When the task lists the files it owns, keep its changes to them, and leave the docs not in its list to the docs task.
 
-Your temp folder is `{{ steps.init.outputs.tmpdir }}`, on disk and short enough for Chromium's socket path. Run `go` with `TMPDIR={{ steps.init.outputs.tmpdir }} GOTMPDIR={{ steps.init.outputs.tmpdir }}`.
-
-If you must stop without implementing the task, as the code persona says, set the state's `blocked` with `state_set` to what you need from a person and why.
-
-When you finish, the formatting, `go mod tidy` and the generated files are fixed for you, then every check and all the tests run, and what fails comes back to you. Run `looprail-dev gen` while you work only when you need the generated files up to date.
-
-End with a JSON object holding `summary`: a few sentences on what you changed and why.
+End with a JSON object containing both `summary` and `blocked`. In `summary`, describe what you changed and why. If you must stop because you need help from a person, explain in `blocked` what you need and why. Otherwise, set `blocked` to `""`.
