@@ -223,7 +223,8 @@ export def size-warnings [plan: record] {
 # Otherwise it prints the plan as Markdown on stderr, with a warning under
 # "Warnings" for each task far bigger than the others of its wave, which does
 # not fail the plan, and prints {"waves": <n>, "tasks": <n>, "plan": <the
-# Markdown>}.
+# Markdown>, "wave_json": [<each wave of the checked plan as compact JSON>]},
+# the strings wave start takes as its waves.
 export def "main scope print" [
   source: string = "text" # where the task came from: text, or #<issue>
   --title: string = "" # the plan's title
@@ -243,7 +244,8 @@ export def "main scope print" [
     [(plan-markdown $plan $source) "## Warnings" ($warnings | each {|w| $"- ($w)" } | str join "\n")] | str join "\n\n"
   }
   print --stderr $text
-  { waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text } | to json --raw
+  let wave_json = $plan.waves | each {|w| $w | to json --raw }
+  { waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text, wave_json: $wave_json } | to json --raw
 }
 
 def add-sub-issue [parent: int, child: int] {

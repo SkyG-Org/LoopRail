@@ -230,9 +230,10 @@ func (t *typedLines) ask() (<-chan string, func()) {
 }
 
 // serveWeb serves the page, on addr while follow feeds it, and ends the
-// page with the exit code follow returns. A page that offers a Self-reflect
-// stays up while one is asked for or runs, until ctx ends. what says what
-// the page is for.
+// page with the exit code follow returns. A page that offers to ask the
+// operator or have it reflect stays up while a page is open, or a question
+// or a reflection runs, and for a grace period after, until ctx ends. what
+// says what the page is for.
 func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
 	addr, err := webAddr(addr)
 	if err != nil {
@@ -279,9 +280,10 @@ func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHoo
 	code := follow(w)
 	w.Done(code)
 	if w.Offers() {
-		fmt.Fprintf(stderr, "looprail: the run is over; the page offers a Self-reflect for a while, press Ctrl-C to end now\n")
+		fmt.Fprintf(stderr, "looprail: the run is over; the page stays up while it is open, to Self-reflect or ask the operator; press Ctrl-C to end now\n")
 	}
 	w.Linger(ctx)
+	w.Close()
 	shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if srv.Shutdown(shutdown) != nil {

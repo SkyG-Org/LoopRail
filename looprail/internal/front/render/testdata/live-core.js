@@ -1,7 +1,8 @@
 // live-core.js feeds the live page of ship.toml a faked run and
 // checks what live.js holds and shows: the run bar, the run folder and
 // checkpoint, window.looprailLive, one paint per frame, a dropped
-// connection, a run that ended, and the hooks line.js and page.js fire.
+// connection, a run that ended, looprail gone once it ended, and the
+// hooks line.js and page.js fire.
 let linesDrawn = 0;
 const cardsShown = [];
 document.addEventListener('looprail-line-drawn', () => linesDrawn++);
@@ -138,6 +139,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('#runbar .runtext code').textContent === resume, 'the bar does not show how to continue the run');
  check($('#runbar .runclock').textContent === '1m 5s', 'the ended run took ' + $('#runbar .runclock').textContent);
  check($('#runbar .freshness').textContent === 'Run ended', 'the bar does not say the run ended');
- check(window.feed.readyState === 2, 'the page still follows an ended run');
+ check(window.feed.readyState === 1 && !live.gone(), 'the page stopped following an ended run that looprail still serves');
+
+ // Once the run ended, its events dropping says looprail stopped serving
+ // the page: it does not reconnect, and the bar says so.
+ window.feed.onerror();
+ await until(() => live.gone(), 'the page to mark looprail gone');
+ check(window.feed.readyState === 2, 'the page reconnects once looprail stopped serving it');
+ await until(() => words().includes('looprail stopped serving this page.'), 'the bar to say looprail stopped');
+ has(words(), 'The run is over: exit 1, failed: review rejected.');
+ check($('#runbar .freshness').textContent === 'Run ended · looprail stopped', 'the bar says ' + $('#runbar .freshness').textContent);
+ check(document.body.classList.contains('gone'), 'the page is not marked gone');
  pass();
 });

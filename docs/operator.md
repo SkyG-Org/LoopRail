@@ -106,6 +106,7 @@ Once a run has ended, whatever its outcome, the operator can reflect on it. It t
 - It needs no git and opens no pull request. A person applies a change.
 - A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.
 - `looprail reflect` and the MCP tool `reflect` ask for it, for any ended run whose folder still exists; [Command line](cli.md) lists the command.
+- The page of `run --web` and `status --web` offers it while looprail serves the page, which it does for as long as the page is open; [In a browser](running.md#in-a-browser) says how long, and how the page greys it out once looprail stopped.
 
 ## Where each run mode shows it
 
@@ -119,17 +120,17 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | The response to a failure | Under the question, above the choices. | The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
 | The `fix` choice | Run fix-`<n>` in the failure's choices runs the fix as proposed. To run an edited one, answer `fix` with text through `looprail answer`, or on the page. | Run fix-`<n>` in the decision bar, with the command or brief in a field you can edit, and Undo my edit. | Answer `fix`, with text to edit it, through `looprail answer` or `provide_looprail_input`. |
 | Asking it | Enter on Ask the operator about the run… in the Operator view, or that action in Ctrl-P, then the question. | The box in the Ask Operator view, with a status line and `✕ stop` until the answer, then the answer under Past questions. | `looprail ask`, MCP `ask_operator`. |
-| Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. | `looprail reflect`, MCP `reflect`. |
+| Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. Greyed out, with the ask box, once looprail stopped serving the page. | `looprail reflect`, MCP `reflect`. |
 | What it does now | The Operator view: Now, each turn it takes with its live lines, Queued, Past questions and History. | The Ask Operator view: each turn it takes now with its live trail and its own `✕ stop`, its queue, and its past turns. A note turn on several steps names them. | Nothing: the live trail is not on `--std` or MCP. |
 | The question of the turns queued at the end | In the box, titled "The run ended: finish the operator's queued turns?", with `finish` and `close` as a list. | A card under "The run asks", with Finish the turns and Close the run. | `question` with `about` `operator_queue` and no step on `--std`, answered `finish` or `close` by `looprail answer` or `provide_looprail_input`; `get_looprail_status` says it is the run's operator's. |
 | Stopping a turn | `x` on the selected turn, or in a failure's box. | `✕ stop` on the turn, running, starting or queued, and Stop investigating in the failure modal. | Nothing. |
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status` and the status call. On `--std`, `failure.operator.verdict` is `stopped`. |
 
 - Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others.
-- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as `run --web` does. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
+- `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as `run --web` does. On a run that ended, it stays up while its page is open, as [In a browser](running.md#in-a-browser) says. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
 - A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn.
-- Once the run ended, the page hears no more events and never learns the id of an ask or a Self-reflect it posts, so its `✕ stop` aborts the page's own request, which ends the turn.
+- Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its `✕ stop` aborts the page's own request, which ends the turn.
 - On `--std` the operator's work is `operator` events, and [PROTOCOL.md](../looprail/PROTOCOL.md) lists them.
 
 ## Its budget and its slot
