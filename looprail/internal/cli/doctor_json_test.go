@@ -151,6 +151,9 @@ func TestDoctorJSONGlobal(t *testing.T) {
 		t.Errorf("providers %v", r["providers"])
 	}
 
+	// doctor_test.go never runs doctor with no looprail, so it asserts none
+	// of these lines: its jev line is the step's FAIL line, not this
+	// provider line of the global report.
 	var out bytes.Buffer
 	if code := Run(context.Background(), []string{"doctor"}, nil, &out, &bytes.Buffer{}); code != 0 ||
 		!strings.Contains(out.String(), "ok    claude-agent-acp: fake 1, models small, big, default small") ||

@@ -120,6 +120,10 @@ func TestTelemetryRecordsTheRulesAnInvalidFileBreaks(t *testing.T) {
 	}
 }
 
+// TestRecordInvalidFileCountsEachRuleOnceAndAtMostTen covers recordInvalidFile,
+// the invalid-file event of validate. TestRunTelemetryCapsInvalidFileRules in
+// the runner package covers the same cap in runTelemetry.invalidFile, the
+// event of a run.
 func TestRecordInvalidFileCountsEachRuleOnceAndAtMostTen(t *testing.T) {
 	telemetryOn(t)
 	var errs []catalog.LoadError
