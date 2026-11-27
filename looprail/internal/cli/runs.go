@@ -220,9 +220,17 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 // resumeCmd continues a run from its checkpoint: looprail run --continue with
 // the run's folder, looprail file and static inputs.
 func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return resumeWith(ctx, args, stdin, stdout, stderr, runCmd)
+}
+
+// resumeWith is resumeCmd, which hands the run command it builds to start.
+func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
 	fs := newFlags("runs resume", stderr)
 	dir := fs.String("dir", ".", "`path` the project, whose .looprail/runs holds the runs")
-	std := fs.Bool("std", false, "use --std events instead of the terminal UI")
+	web := fs.Bool("web", false, "follow and answer the run in the browser, as run --web does")
+	tui := fs.Bool("tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
+	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
+	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
 	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
 	var redo []string
 	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
@@ -232,8 +240,12 @@ func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	pos, err := parseFlags(fs, args)
 	if err != nil || len(pos) > 1 {
 		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--std] [--force] [--redo step] [--dir d] [run]")
+			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web | --tui | --std | --detach] [--force] [--redo step] [--dir d] [run]")
 		}
+		return 2
+	}
+	if err := modeConflict(*web, *tui, *std, *detach); err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
 	project, err := filepath.Abs(*dir)
@@ -287,16 +299,18 @@ func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return 2
 	}
 	runArgs := []string{"--continue", "--dir", run.Dir}
-	if *std {
-		runArgs = append(runArgs, "--std")
-	}
-	if *force {
-		runArgs = append(runArgs, "--force")
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{{"--web", *web}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}} {
+		if f.set {
+			runArgs = append(runArgs, f.name)
+		}
 	}
 	for _, s := range redo {
 		runArgs = append(runArgs, "--redo", s)
 	}
-	return runCmd(ctx, append(runArgs, file, string(inputs)), stdin, stdout, stderr)
+	return start(ctx, append(runArgs, file, string(inputs)), stdin, stdout, stderr)
 }
 
 // pickRun finds the run named by a prefix, or asks for one: on a terminal

@@ -6,33 +6,6 @@ description = "Has a Fable planner split a task into waves of tasks, implements 
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command"}'
-#   looprail run .agents/looprails/wave-implement.toml '{"task": "Add a --json flag to every command", "base": "origin/next"}'
-# prepare names the scope folder, in this run's folder, and plan-waves.toml
-# scopes the task there into waves of tasks, each easy or hard, that touch no
-# file in common within a wave, so runs at the same time never read each
-# other's plan. start makes the work branch,
-# branch or feature/<the plan's title as a slug>, and its worktree from base,
-# the branch on origin to start from, or keeps the worktree the branch has.
-# next picks the first wave not yet merged, and w runs parallel-implement.toml
-# on its tasks, which merges them into the branch; overlaps keeps the files
-# its tasks changed outside their plan and its merge conflicts in this run's
-# state, tagged with the wave; more sends the run back to next while a wave
-# is left, so each wave starts from the branch the one before it left. Then
-# review.toml reviews the branch against main, and its must_fix findings go
-# to implement.toml, whose rounds run the auto-fixes,
-# every check and the tests on the fix, then to review again, at most twice;
-# findings left after that ask a person. The fixes are committed and
-# merge-main.toml merges origin/main into the branch. With land (the
-# default), land merges the branch into main with a merge commit, pushes main
-# and deletes the branch on origin, a push main moved under going back to
-# merge-main at most twice, and cleanup removes the worktree and branch,
-# leaving the local main and the main checkout alone; without it, both are
-# left for the looprail that runs this one, as single-ticket-wave does. With
-# push_remote, the branch is pushed after each wave, after the fixes and after
-# the merge with main. No pull request is opened.
-
 [inputs.static]
 task = {
   type = "string",
@@ -67,9 +40,15 @@ worktrees_root = {
   default = ".worktrees"
 }
 
-# Each wave's strays and conflicts, which parallel-implement hands back, kept
-# across the waves of this run. Which waves are merged stays in the
-# worktree's done.json, since it must outlive a fresh run on the branch.
+[state.plan]
+type = "list"
+description = "The plan's waves, from plan-waves, each with its number, title, goal and tasks."
+items = { number = { type = "int" }, title = { type = "string" }, goal = { type = "string" }, tasks = { type = "list" } }
+
+[state.done]
+type = "list"
+description = "The numbers of the waves of the plan merged into the branch so far."
+
 [state.strays]
 type = "list"
 description = "The files each task changed that its files did not cover, as {wave, task, files}."
@@ -80,9 +59,11 @@ type = "list"
 description = "Each merge conflict a wave hit, in order, as {wave, task, files}."
 items = { wave = { type = "int" }, task = { type = "string" }, files = { type = "list" } }
 
-# One coder per task of a wave, each holding its slot while its checks run.
-# Each harness the agents' llm rows name gets the same cap; these win over
-# parallel-implement's own.
+[state.review_feedback]
+type = "list"
+description = "The last review's must_fix findings, each as a {from, text} entry with the finding's title as a heading and then its body; empty when it left none."
+items = { from = { type = "enum", values = ["review"] }, text = { type = "string" } }
+
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 
@@ -95,9 +76,6 @@ max_parallel = 8
 [limits.shell]
 max_parallel = 4
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -114,42 +92,16 @@ llm = [
 [operator]
 agent = { name = "operator" }
 
-[[step.prepare]]
-kind = "shell"
-description = "Names the scope folder, in this run's folder, that plan-waves plans the task in."
-run = ["looprail-dev wave prepare {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
-
-[step.prepare.outputs]
-dir = {
-  type = "string",
-  description = "The scope folder's absolute path.",
-  min_length = 1
-}
-items = {
-  type = "list",
-  description = "One item with the task and the scope folder, which plan-waves takes as inputs.",
-  items = {
-    task = {
-      type = "string"
-    },
-    scope_dir = {
-      type = "string"
-    }
-  }
-}
-
 [[step.scope]]
 kind = "looprail"
 description = "A Fable planner scopes the task into waves of easy and hard tasks that can be worked on at the same time."
-needs = ["prepare"]
-for_each = "{{ steps.prepare.outputs.items }}"
 looprail = ".agents/looprails/plan-waves.toml"
 
 [[step.start]]
 kind = "shell"
-description = "Makes the work branch and its worktree from the starting branch, and saves the plan in it."
-needs = ["prepare", "scope"]
-run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} --branch {{ inputs.branch }} --scope {{ steps.prepare.outputs.dir }} --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
+description = "Makes the work branch and its worktree from the starting branch, and sets the state's plan to the plan plan-waves handed back, given one wave as JSON per argument."
+needs = ["scope"]
+run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} {{ steps.scope.outputs.plan }} --title {{ steps.scope.outputs.title }} --summary {{ steps.scope.outputs.summary }} --branch {{ inputs.branch }} --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
 
 [step.start.outputs]
 branch = {
@@ -177,7 +129,7 @@ items = {
 
 [[step.next]]
 kind = "shell"
-description = "Picks the first wave not yet merged into the branch and turns its tasks into parallel-implement's inputs."
+description = "Picks the first wave of the state's plan not in its done and turns its tasks into parallel-implement's inputs."
 needs = ["start"]
 run = ["looprail-dev wave next {{ steps.start.outputs.worktree }} {{ inputs.worktrees_root }} {{ inputs.push_remote }} > $LOOPRAIL_OUTPUTS"]
 
@@ -218,45 +170,49 @@ for_each = "{{ steps.w.outputs }}"
 when = "{{ steps.next.outputs.wave != 0 }}"
 run = ["looprail-dev wave overlaps {{ steps.next.outputs.wave }} {{ each.overlaps }}"]
 
-# The cap is above the most waves a plan has, so a past-the-cap ask can only
-# mean a loop that is not making progress.
+[[step.finish]]
+kind = "shell"
+description = "Records the wave as merged in the state's done."
+needs = ["overlaps"]
+when = "{{ steps.next.outputs.wave != 0 }}"
+run = ["looprail-dev wave finish {{ steps.next.outputs.wave }}"]
+
 [[step.more]]
 kind = "shell-gate"
-description = "Records the wave as merged, and sends the run back to next while a later wave is left."
-needs = ["overlaps"]
-run = ["looprail-dev wave finish {{ steps.start.outputs.worktree }} {{ steps.next.outputs.wave }}"]
+description = "Sends the run back to next while a wave of the state's plan is not in its done."
+needs = ["finish"]
+run = ["looprail-dev wave more"]
 accept_exit = [0]
 on_fail = "next"
 max_loops = 60
 
 [[step.pending]]
 kind = "shell"
-description = "Lists the fix for the must_fix findings the last review left on the branch, if any."
+description = "Lists the fix for the must_fix findings the last review left in the state's review_feedback, if any, and empties it."
 needs = ["more"]
 cwd = "{{ steps.start.outputs.worktree }}"
-run = ["looprail-dev review findings --json --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev task round --noted --task {{ inputs.task }} --worktree {{ steps.start.outputs.worktree }} > $LOOPRAIL_OUTPUTS"]
 
 [step.pending.outputs]
-open = {
-  type = "bool",
-  description = "Whether the last review left must_fix findings."
-}
 items = {
   type = "list",
-  description = "One item when the last review left must_fix findings, with the task and the branch's worktree, which implement takes as inputs; otherwise empty.",
+  description = "One item when the last review left must_fix findings, with the task, the branch's worktree, no feedback and the findings as JSON, which implement takes as inputs; otherwise empty.",
   items = {
     task = {
       type = "string"
     },
     worktree = {
       type = "string"
+    },
+    feedback = {
+      type = "string"
+    },
+    handed_notes = {
+      type = "string"
     }
   }
 }
 
-# implement's task init takes .tmp/review/findings.md over as the coder's
-# feedback, and its rounds run the auto-fixes, every check and the tests on
-# the fix until they pass.
 [[step.fix]]
 kind = "looprail"
 description = "The implement loop fixes the must_fix findings the last review left, until every check and the tests pass."
@@ -266,17 +222,25 @@ looprail = ".agents/looprails/implement.toml"
 
 [[step.review]]
 kind = "looprail"
-description = "Reviews the branch against main and writes its must_fix findings."
+description = "Reviews the branch against main and hands back its must_fix findings."
 needs = ["fix"]
 for_each = "{{ steps.start.outputs.items }}"
 looprail = ".agents/looprails/review.toml"
 
+[[step.findings]]
+kind = "shell"
+description = "Sets the state's review_feedback to the must_fix findings the review handed back."
+needs = ["review"]
+for_each = "{{ steps.review.outputs }}"
+cwd = "{{ steps.start.outputs.worktree }}"
+run = ["looprail-dev review feedback {{ each.must_fix }}"]
+
 [[step.reviewed]]
 kind = "shell-gate"
-description = "Passes when the review left no must_fix findings, and otherwise sends them to the implement loop."
-needs = ["review"]
+description = "Passes when the state's review_feedback is empty, and otherwise sends the findings to the implement loop."
+needs = ["findings"]
 cwd = "{{ steps.start.outputs.worktree }}"
-run = ["looprail-dev review findings --exit-code"]
+run = ["looprail-dev task feedback review_feedback"]
 accept_exit = [0]
 on_fail = "pending"
 max_loops = 2

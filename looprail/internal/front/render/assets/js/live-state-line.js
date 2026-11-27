@@ -25,11 +25,13 @@
 //              it. A trace asked for from another view shows the Line.
 //
 // A looprail whose run, and every looprail it runs, declares no state
-// shows none of it. live-state.js is carried after this script, so
+// shows none of it. A page looprail render wrote shows the same for a
+// looprail that keeps state, as for a run that changed none of it: no
+// write chip and no pip. live-state.js is carried after this script, so
 // looprailState is read inside the functions, never as the script loads.
 window.LooprailKit.ready(function () {
   'use strict';
-  var L = window.looprailLive, line = window.looprailLine, root = document.querySelector('.railhost .line');
+  var L = window.looprailLive || window.looprailStateFile, line = window.looprailLine, root = document.querySelector('.railhost .line');
   if (!L || !line || !root) return;
   var bar = null;
 
@@ -288,8 +290,7 @@ window.LooprailKit.ready(function () {
   function showLine() {
     var h = window.looprailHash ? window.looprailHash() : null;
     if (document.body.dataset.mode === 'line' && (!h || h.mode !== 'state')) return;
-    var v = /** @type {HTMLElement} */ (document.querySelector('.view[data-view]'));
-    location.hash = '#' + (v ? v.dataset.view : 'overview') + '~line';
+    location.hash = '#' + S().here() + '~line';
   }
 
   function onTrace(e) {

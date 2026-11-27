@@ -6,30 +6,6 @@ description = "Implements a list of tasks at once, each in its own worktree with
 [config]
 enable_nix = true
 
-# Run inside nix develop, from the main checkout:
-#   looprail run .agents/looprails/parallel-implement.toml '{"branch": "feature/json-flags", "tasks": "[{\"task\": \"Add --json to validate\", \"category\": \"easy\"}, {\"task\": \"Add --json to run\", \"category\": \"hard\"}]"}'
-# tasks is a JSON list of {"task", "category": "easy" or "hard", "id"?,
-# "files"?}, up to 50. A task's files are the paths it owns, a folder ending
-# in / for every file in it; its coder gets them, and the files the other
-# tasks own, after its text. branch's worktree, <worktrees_root>/<branch as
-# one folder name>, is made from origin/main, or kept when it exists, as for
-# a later wave of wave-implement. Each task gets the branch <branch>--<id>
-# (its place in the list, from 1, without an id) from branch, in a worktree
-# of its own, and implement.toml runs on every task at once, with the hard
-# or the easy coder in place of implement's own. find-strays records in the state
-# the files each task with files changed outside them. Then merge commits
-# each task's worktree and merges its branch into branch, in the list's
-# order, with a merge commit. A merge that conflicts stops there and goes to
-# the merge-resolve agent; merged then sends the run back to merge, which
-# commits the resolution and goes on with the next task. Each conflict is
-# recorded in the state, and the merge-resolve agent reads both lists. Once
-# every task is merged, their worktrees and branches are removed, and
-# verify.toml runs the auto-fixes, every check and the tests on the branch,
-# with implement.toml fixing what fails; commit commits what they changed.
-# With push_remote, the branch is then pushed to origin; nothing else is
-# pushed. overlaps hands both lists back as one JSON text too, for a shell
-# step of the looprail that runs this one.
-
 [inputs.static]
 tasks = {
   type = "string",
@@ -53,11 +29,11 @@ push_remote = {
   default = false
 }
 
-# What the run learns about the tasks' overlaps, for the merge-resolve
-# agent, the steps after it and the person. State belongs to one run: each
-# task's implement run has its own, and reads none of this run's, nor its
-# siblings'. So it does not let the coders see each other's work while they
-# code; it records what happened once they are done.
+[state.task_worktrees]
+type = "list"
+description = "The tasks in the order they merge, each with its id, title, files, branch, the branch it merges into as base, its worktree and that worktree's absolute path as dir."
+items = { id = { type = "string" }, title = { type = "string" }, files = { type = "list" }, branch = { type = "string" }, base = { type = "string" }, worktree = { type = "string" }, dir = { type = "string" } }
+
 [state.strays]
 type = "list"
 description = "The files each task changed that its files did not cover, as {task, files}."
@@ -68,9 +44,6 @@ type = "list"
 description = "Each merge conflict hit, in order, as {task, files}: the task whose merge conflicted and its conflicted files."
 items = { task = { type = "string" }, files = { type = "list" } }
 
-# One coder per task, each holding its slot while its checks run. Each harness
-# the agents' llm rows name gets the same cap. A looprail that runs this one
-# sets its own, which wins.
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 
@@ -161,9 +134,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -182,7 +152,7 @@ agent = { name = "operator" }
 
 [[step.plan]]
 kind = "shell"
-description = "Checks the tasks, makes the branch's worktree, and names a branch and worktree from it for each task."
+description = "Checks the tasks, makes the branch's worktree, names a branch and worktree from it for each task, and sets the state's task_worktrees to them."
 run = ["looprail-dev parallel plan {{ inputs.tasks }} {{ inputs.branch }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"]
 
 [step.plan.outputs]
@@ -264,18 +234,16 @@ agent = {
   name = "easy-coder"
 }
 
-# It reads the task worktrees before merge commits them, so it sees their
-# uncommitted work too.
 [[step.find-strays]]
 kind = "shell"
-description = "Records in the state the files each task changed that its files do not cover."
+description = "Records in the state's strays the files each task of the state's task_worktrees changed that its files do not cover."
 needs = ["implement"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel strays"]
 
 [[step.merge]]
 kind = "shell"
-description = "Commits each task's worktree and merges its branch into the branch in order, stopping at a conflict and recording it in the state."
+description = "Commits each task's worktree and merges its branch into the branch in the order of the state's task_worktrees, stopping at a conflict and recording it in the state's conflicts."
 needs = ["find-strays"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel merge > $LOOPRAIL_OUTPUTS"]
@@ -312,11 +280,9 @@ summary = {
   min_length = 1
 }
 
-# The cap is above the most tasks plan takes, so a past-the-cap ask can only
-# mean a merge that does not move on.
 [[step.merged]]
 kind = "shell-gate"
-description = "Passes once every task is merged, and otherwise sends the run back to merge."
+description = "Passes once every task of the state's task_worktrees is merged, and otherwise sends the run back to merge."
 needs = ["resolve"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel merged"]
@@ -326,13 +292,11 @@ max_loops = 60
 
 [[step.cleanup]]
 kind = "shell"
-description = "Removes each merged task's worktree and branch."
+description = "Removes the worktree and branch of each task of the state's task_worktrees that is merged."
 needs = ["merged"]
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev parallel cleanup"]
 
-# The tasks' own checks passed in their worktrees, but not on the branch that
-# merges them, and the merge-resolve agent changed code that nothing checked.
 [[step.verify]]
 kind = "looprail"
 description = "Auto-fixes the merged branch, runs every check and the tests on it, and has the implement loop fix what fails."
@@ -355,8 +319,6 @@ when = "{{ inputs.push_remote }}"
 cwd = "{{ steps.plan.outputs.worktree }}"
 run = ["looprail-dev branch push"]
 
-# A shell command cannot take a list of objects, such as strays or conflicts
-# in a for_each entry, as its words; this text it takes as one word.
 [[step.overlaps]]
 kind = "shell"
 description = "Hands back the run's strays and conflicts as one JSON text."

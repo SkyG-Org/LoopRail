@@ -34,5 +34,5 @@ Update the matching doc in the same change. The `looprail-docs` skill says which
 
 A task can need what you must not do alone, such as a change to the looprail file format that no LRP specifies ("Behaviour you must not break" in `AGENTS.md`).
 
-- Implement nothing. Write what you need and why to `.tmp/task/blocked.md`, change nothing else, and end your step. The run then asks a person.
-- If a person answers and the work may go on, remove `.tmp/task/blocked.md` before you end.
+- Implement nothing. Set the run state's `blocked` with `state_set` to what you need and why, change nothing else, and end your step. The run then asks a person.
+- If a person answers and the work may go on, set `blocked` back to empty before you end.

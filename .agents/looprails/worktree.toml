@@ -1,18 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "worktree"
 description = "Makes the worktree and branch for a change from an up-to-date origin/main, or from base, or keeps the one an earlier run made."
 
 [config]
 enable_nix = true
-
-# Run from the main checkout, inside nix develop:
-#   looprail run .agents/looprails/worktree.toml '{"branch": "feature/123/live-trace"}'
-# The worktree is made at <worktrees_root>/<branch>, with every run of
-# characters a folder name should not hold turned into a dash:
-# .worktrees/feature-123-live-trace here. The branch does not track
-# its base. A folder there that is not a worktree on branch fails the run
-# rather than being reused.
 
 [inputs.static]
 branch = {
@@ -33,9 +25,6 @@ base = {
   default = "origin/main"
 }
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

@@ -7,7 +7,9 @@
 <link rel="icon" href="{{ .Favicon }}">
 <script>{{ .ThemeJS }}</script>
 <style>{{ .CSS }}</style>
-<script>{{ .JS }}</script>{{ if .Live }}
+<script>{{ .JS }}</script>{{ with .StateJS }}
+<style>{{ $.StateCSS }}</style>
+<script>{{ . }}</script>{{ end }}{{ if .Live }}
 <style>{{ .LiveCSS }}</style>
 <script>{{ .LiveJS }}</script>{{ end }}
 </head>
@@ -42,7 +44,7 @@
 </div>
 {{- end }}
 {{- range .Views }}
-<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a></nav>
+<nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a>{{ if .State }}<a class="stmode" href="#{{ .ID }}~state" data-to="state" title="The values the run keeps across its steps, for the run and each looprail it runs">State<span class="stcount">0</span></a>{{ end }}</nav>
 {{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" data-el="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -128,6 +130,9 @@
 <ol class="stepdata" hidden>
 {{- template "steps" .Flow }}
 </ol>
+{{- with .State }}
+<script type="application/json" class="statedata">{{ .StateJSON }}</script>
+{{- end }}
 </div>
 {{- end }}
 <section class="railhost" data-el="line" aria-label="The steps as one line">
@@ -162,7 +167,7 @@
 </html>
 {{- define "steps" }}
 {{- range .Nodes }}
-<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .ForEach }} data-foreach{{ end }}>
+<li data-id="{{ .ID }}" data-name="{{ .Name }}" data-kind="{{ .Kind }}" data-layer="{{ .Layer }}"{{ with .Note }} data-note="{{ . }}"{{ end }}{{ with .Needs }} data-needs="{{ range . }}{{ . }} {{ end }}"{{ end }}{{ if .Fail }} data-fail="{{ .Fail }}" data-fail-label="{{ .FailLabel }}"{{ end }}{{ with .ForEach }} data-foreach{{ end }}{{ with .StatePath }} data-path="{{ . }}"{{ end }}>
 {{- with .Flow }}{{ if .Nodes }}<ol>{{ template "steps" . }}
 </ol>{{ end }}{{ end }}</li>
 {{- end }}

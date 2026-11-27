@@ -1,4 +1,8 @@
-package std
+// Package design builds the design event of a looprail file: its steps and
+// those of the looprails its looprail steps run, its state, its named
+// agents and its limits. The --std protocol sends it as a run starts, and
+// the page looprail render writes draws the file's state from it.
+package design
 
 import (
 	"maps"
@@ -12,9 +16,10 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// Design is the design event of f: its steps and those of the looprails its
-// looprail steps run, its named agents and its limits.
-func Design(f *spec.File, base string) events.Design {
+// Of is the design event of f: its steps and those of the looprails its
+// looprail steps run, its state, its named agents and its limits. base is
+// the folder f's looprail steps name their files from.
+func Of(f *spec.File, base string) events.Design {
 	d := events.Design{Event: "design", Looprail: f.Name, Description: f.Description, Path: absPath(f.Path, "."),
 		State: designState(f), Steps: []events.DesignStep{}}
 	d.Steps = designSteps(d.Steps, f, base, "")

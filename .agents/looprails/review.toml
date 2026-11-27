@@ -1,26 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "review"
-description = "Reviews the worktree's change once against main and sorts the findings into must_fix, optional_fix and ignore, all locally."
+description = "Reviews the worktree's change once against main, sorts the findings into must_fix, optional_fix and ignore, all locally, and hands back the must_fix ones."
 
 [config]
 enable_nix = true
-
-# The audit leaves the findings in the worktree's .tmp/review/:
-#   findings.md           the must_fix findings of this pass (gone when there
-#                         are none)
-#   optional-findings.md  the optional_fix findings. It is kept between runs: a
-#                         finding already in it is known, and the audit leaves
-#                         it out when the review finds it again.
-#   ignored-findings.md   the ignore findings, with why, kept between runs like
-#                         optional-findings.md (single-ticket files all three
-#                         in one follow-up issue).
-#   looprail run .agents/looprails/review.toml '{"worktree": ".worktrees/live-trace", "task": "Add a --json flag to looprail validate"}'
-# task is the task the change implements, which the reviewer and the auditor
-# get in their briefs. The looprail that runs this one hands it down; with
-# none, the review skips its check against the task.
-# Findings never fail the run: the review is an agent step, not a gate,
-# because a gate that rejects with nowhere to send the rejection asks a person.
 
 [inputs.static]
 worktree = {
@@ -34,6 +18,11 @@ task = {
   description = "The task the change implements, which the review checks it against; empty skips that check.",
   default = ""
 }
+
+[state.must_fix]
+type = "list"
+description = "The findings the audit sorted into must_fix, each with a title and a body; empty when the review found nothing or the audit kept none."
+items = { title = { type = "string" }, body = { type = "string" } }
 
 [agents.reviewer]
 lifetime = "step"
@@ -87,9 +76,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -207,3 +193,15 @@ ignore = {
     }
   }
 }
+
+[[step.kept]]
+kind = "shell"
+description = "Sets the state's must_fix to the audit's must_fix findings."
+needs = ["audit"]
+when = "{{ steps.review.outputs.clean == false }}"
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev review must-fix {{ steps.audit.outputs.must_fix }}"]
+
+[outputs.must_fix]
+description = "The findings the audit sorted into must_fix, each with a title and a body; empty when there are none."
+from = "{{ state.must_fix }}"

@@ -4,6 +4,24 @@ use shared.nu *
 # A change to one of these runs every test.
 const changes_everything = ["looprail/go.mod" "looprail/go.sum" "flake.nix" "flake.lock"]
 
+# The Go packages whose tests the changed FILES reach, as import paths, or
+# ./... when FILES is null (no merge base) or holds a file that changes
+# everything. PKGS is [{path, dir, deps}], with dir relative to the repo root;
+# READ_BY_TESTS maps a file, or a folder ending in /, to the package folders
+# whose tests read it; MODULE is the Go module path.
+export def affected-selection [files: any, pkgs: list, read_by_tests: record, module: string] {
+  if $files == null or ($files | any {|f| $f in $changes_everything }) { return ["./..."] }
+  let owners = $files | each {|f|
+    let readers = $read_by_tests | transpose key dirs | where {|r|
+      if ($r.key | str ends-with "/") { $f | str starts-with $r.key } else { $f == $r.key }
+    } | get dirs | flatten
+    let owner = $pkgs | where {|p| $f == $p.dir or ($f | str starts-with $"($p.dir)/") } | sort-by {|p| $p.dir | str length } | last
+    $readers ++ (if $owner == null { [] } else { [$owner.dir] })
+  } | flatten | uniq | each {|d| if $d == "looprail" { $module } else { $"($module)/($d | str replace 'looprail/' '')" } }
+  if ($owners | is-empty) { return [] }
+  $pkgs | where {|p| $p.path in $owners or ($p.deps | any {|d| $d in $owners }) } | get path
+}
+
 # The Go packages whose tests the branch's changes reach, as import paths. When
 # it can't be sure, it is ./... .
 def affected-packages [] {
@@ -18,15 +36,7 @@ def affected-packages [] {
     let f = $l | split row " "
     { path: $f.0, dir: ($f.1 | path relative-to $top), deps: ($f.2? | default "" | split row "," | where {|d| $d != "" }) }
   }
-  let owners = $files | each {|f|
-    let readers = $read_by_tests | transpose key dirs | where {|r|
-      if ($r.key | str ends-with "/") { $f | str starts-with $r.key } else { $f == $r.key }
-    } | get dirs | flatten
-    let owner = $pkgs | where {|p| $f == $p.dir or ($f | str starts-with $"($p.dir)/") } | sort-by {|p| $p.dir | str length } | last
-    $readers ++ (if $owner == null { [] } else { [$owner.dir] })
-  } | flatten | uniq | each {|d| if $d == "looprail" { $module } else { $"($module)/($d | str replace 'looprail/' '')" } }
-  if ($owners | is-empty) { return [] }
-  $pkgs | where {|p| $p.path in $owners or ($p.deps | any {|d| $d in $owners }) } | get path
+  affected-selection $files $pkgs $read_by_tests $module
 }
 
 # Run tests. MODE is unit, affected, race or all.
@@ -35,14 +45,17 @@ def affected-packages [] {
 #   affected  go test of the packages the branch's changes reach
 #   race      go test -race of the affected packages
 #   all       go test ./... with -count=1, so nothing comes from the cache
-#             (--failure-file also saves a failure's output to .tmp/tests.failure,
-#             which stays until go test passes, so a run that dies keeps it)
+#             (--state, in a step of the implement or verify looprail, sets
+#             the run state's test_failure to [{"name": "tests", "report":
+#             <the output>}] when go test fails, and to [] when it passes,
+#             and exits 0, since a step that fails applies no change to the
+#             state)
 export def "main test" [
   mode: string = "unit"
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)
-  --failure-file # all mode: write the output to .tmp/tests.failure, which only a pass removes
+  --state # all mode: record a failure in the run state's test_failure and exit 0
   ...pkgs: string # go packages instead of the mode's own selection
 ] {
   let extra = [
@@ -65,23 +78,17 @@ export def "main test" [
     }
     "all" => {
       let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }
-      if not $failure_file {
+      if not $state {
         ^go test -count=1 ...$extra ...$sel
         return
       }
-      let file = tests-failure-file (root)
-      mkdir ($file | path dirname)
-      # Written first, so a run that dies before go test ends still fails the gate.
-      $"tests: go test -count=1 ($sel | str join ' ') did not finish\n" | save --raw --force $file
       let result = ^go test -count=1 ...$extra ...$sel | complete
       print --no-newline $result.stdout
       print --stderr --no-newline $result.stderr
-      if $result.exit_code == 0 {
-        rm --force $file
-      } else {
-        $"tests: go test -count=1 ($sel | str join ' ') failed\n($result.stdout)($result.stderr)" | save --raw --force $file
-        exit 1
+      let failure = if $result.exit_code == 0 { [] } else {
+        [{ name: tests, report: $"tests: go test -count=1 ($sel | str join ' ') failed\n($result.stdout)($result.stderr)" }]
       }
+      state-set test_failure $failure
     }
     _ => { error make --unspanned { msg: $"unknown test mode '($mode)': use unit, affected, race or all" } }
   }
