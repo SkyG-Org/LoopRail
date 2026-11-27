@@ -9,7 +9,8 @@
 // alone hold the ask box, and an answer as its turn's record brings it;
 // and, once the run ended and its events with it, the Self-reflect and a
 // question, each shown as waiting with a Stop that ends it, and then from
-// the turn the reply names.
+// the turn the reply names; and, once the events drop, both greyed out
+// with a note that names looprail reflect and looprail ask.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const item = path => $('.railhost .rl-item[data-path="' + path + '"]');
@@ -222,5 +223,23 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.lop-what', newest).textContent === 'and now?' && $('.lop-out', newest).textContent === 'answered' && $$('.lop-past .lop-done', panel).length === 3, 'Past questions show ' + $('.lop-past', panel).textContent);
  newest.open = true;
  check($('.lop-a', newest).textContent.includes('It failed on review.'), 'the answer shows as ' + newest.textContent);
+
+ // Once looprail stopped serving the page, its events drop: Self-reflect
+ // and the ask box are greyed out, with a tooltip and a note that name
+ // looprail reflect and looprail ask, and nothing posts.
+ const gone = () => $('.lop-gone', panel);
+ check(!visible(gone()) && !reflect.disabled && !box.disabled, 'the page is greyed out while looprail serves it');
+ window.feed.onerror();
+ await until(() => reflect.disabled, 'Self-reflect greyed out');
+ const ask = $('.lop-ask button[type="submit"]', panel);
+ check(visible(reflect) && reflect.title.includes('looprail reflect /tmp/runs/ship-1'), 'Self-reflect\'s tooltip is ' + reflect.title);
+ check(visible(box) && box.disabled && ask.disabled && ask.title.includes('looprail ask'), 'the ask box once looprail stopped: ' + box.disabled + ' ' + ask.disabled + ' ' + ask.title);
+ check(visible(gone()) && gone().textContent === 'looprail stopped serving this page. Run looprail reflect /tmp/runs/ship-1 (or looprail ask) instead.', 'the note says ' + (gone() && gone().textContent));
+ box.value = 'still there?';
+ click(reflect);
+ click(ask);
+ await new Promise(resolve => requestAnimationFrame(resolve));
+ check(reflected === 2 && asked.length === 3, 'a greyed-out button posted: ' + reflected + ' reflections, ' + asked.length + ' questions');
+ check(!panel.textContent.includes('TypeError'), 'the view shows ' + panel.textContent);
  pass();
 });
