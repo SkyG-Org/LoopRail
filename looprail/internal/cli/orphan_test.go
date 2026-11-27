@@ -63,6 +63,10 @@ agent = { command = %s }
 	t.Cleanup(func() {
 		cmd.Process.Kill()
 		<-ended
+		// The run goes in a runner, a second process, which ends the run in
+		// its folder once it sees this one gone, and gives the folder back
+		// last. The folder is removed after this cleanup.
+		waitfor.WaitFor(t, "the runner to give the run folder back", func() bool { return !rundir.Running(runDir) })
 		if t.Failed() {
 			t.Logf("stderr of the run: %s", stderr.String())
 			events, err := os.ReadFile(filepath.Join(runDir, rundir.EventsFile))
