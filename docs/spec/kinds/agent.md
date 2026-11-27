@@ -5,7 +5,7 @@
 Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. When that message has none, its JSON does not parse or it does not match the outputs, the step asks the agent for it again in the same session, with the reason, up to 2 times before it fails.
 
 - **Needs:** `kind`, `description`, `agent` and `brief`.
-- **May set:** `env` and `idle_limit`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `env` and `idle_limit`, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** none.

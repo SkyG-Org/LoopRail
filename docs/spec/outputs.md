@@ -2,7 +2,7 @@
 
 # Outputs
 
-Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`.
+Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and the step's own `state_update` may put them into the run's state: see [State from outputs](state.md#state-from-outputs).
 
 ## Declared outputs
 

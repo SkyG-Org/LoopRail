@@ -5,7 +5,7 @@
 Asks the decision model that `decision-model` names the `questions` about `state`. Each question sets an output of the same name, and a `choice` or a `score` sets more. No provider is built yet, so the step always fails when it runs.
 
 - **Needs:** `kind`, `description`, `decision-model`, `state` and `questions`.
-- **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** no.
 - **Sets outputs itself:** one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`.

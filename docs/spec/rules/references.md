@@ -30,7 +30,7 @@ description = "Runs a."
 run = ["echo {{ inputs }}"]
 ```
 
-<a id="namespace"></a>**`namespace`**: A reference starts with something other than `inputs`, `steps`, `state`, `each` or `env`. This file fails with `step.a.run[0]: {{ vars.HOME }}: "vars" is not a namespace; use inputs, steps, state, each or env`:
+<a id="namespace"></a>**`namespace`**: A reference starts with something other than `inputs`, `steps`, `state`, `each`, `env` or `outputs`. This file fails with `step.a.run[0]: {{ vars.HOME }}: "vars" is not a namespace; use inputs, steps, state, each or env`:
 
 ```toml
 [metadata]
@@ -54,7 +54,29 @@ description = "Runs a."
 run = ["echo {{ inputs.title }}"]
 ```
 
-<a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have. The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`. The example [`looprail-output-missing`](../looprail-outputs.md#example-looprail-output-missing) fails with `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`. The example [`looprail-output-unknown`](../looprail-outputs.md#example-looprail-output-unknown) fails with `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`.
+<a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have. The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`. The example [`looprail-output-missing`](../looprail-outputs.md#example-looprail-output-missing) fails with `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`. The example [`looprail-output-unknown`](../looprail-outputs.md#example-looprail-output-unknown) fails with `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`. This file fails with `step.note.state_update.set.last: {{ outputs.title }}: step "note" has no output "title" (it has found, lines, summary)`:
+
+```toml
+[metadata]
+spec_version = "0.1.5"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { last = "{{ outputs.title }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
 
 <a id="no-such-state"></a>**`no-such-state`**: A reference names a state entry the file's `[state]` does not declare. This file fails with `step.check.run[0]: {{ state.nope }}: no state is named "nope"`:
 
@@ -97,6 +119,29 @@ kind = "shell"
 description = "Runs b."
 needs = ["a"]
 run = ["echo {{ steps.a.outputs }}"]
+```
+
+<a id="outputs-ref-place"></a>**`outputs-ref-place`**: An `outputs` reference sits anywhere but a value of a step's `state_update`. This file fails with `step.note.run[0]: {{ outputs.summary }}: outputs may only be referenced in a step's state_update; reference a step's output as steps.<name>.outputs.<output>`:
+
+```toml
+[metadata]
+spec_version = "0.1.5"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["echo {{ outputs.summary }}"]
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
 ```
 
 <a id="state-ref-form"></a>**`state-ref-form`**: A state reference is not `state.<name>`: `state` on its own, or a reference past the entry. This file fails with `step.check.run[0]: {{ state }}: write a value of the state as state.<name>`:
