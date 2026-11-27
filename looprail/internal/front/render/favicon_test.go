@@ -51,6 +51,7 @@ func TestEveryPageHasTheFavicon(t *testing.T) {
 // The live page's tab shows the bot while it connects, then the run
 // icon of what the run does, as testdata/live-favicon.js checks.
 func TestLiveFaviconFollowsTheRun(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-favicon.js")
 }
 
