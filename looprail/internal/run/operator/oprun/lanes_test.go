@@ -490,9 +490,14 @@ func TestARunThatEndsWithTurnsQueuedAsksAndFinishesThem(t *testing.T) {
 	a := &asker{}
 	a.answer = func(q engine.Question) (engine.Answer, error) {
 		r.open()
-		waitfor.WaitFor(t, "the running turn to end", func() bool {
+		waitfor.WaitFor(t, "the running turn to end and leave the running turns", func() bool {
 			turns := r.turns()
-			return len(turns) == 1 && turns[0].Ended != nil
+			if len(turns) != 1 || turns[0].Ended == nil {
+				return false
+			}
+			o.mu.Lock()
+			defer o.mu.Unlock()
+			return len(o.running) == 0
 		})
 		o.mu.Lock()
 		queued, running := len(o.queued()), len(o.running)
