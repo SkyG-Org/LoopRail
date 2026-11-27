@@ -219,7 +219,22 @@ brief = "brief.md"
   - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](spec/limits.md).
   - An HTTP backend has the limits of ollama: no tools, no `config`, and a reply that ends with the step's JSON.
 
-## A tool call that waits for a person
+## When a harness compacts
+
+A [harness](glossary.md#harness) compacts a long session's conversation by itself. looprail asks for no compaction and sets nothing, and a read-only session, such as the [operator](operator.md#its-sessions)'s, goes on through one. Each compaction is a `looprail: compaction ...` line in the step's log, or in the operator's `harness.log`.
+
+| Harness | How looprail learns of a compaction | The harness's own setting |
+| ------- | ----------------------------------- | ------------------------- |
+| claude | The `compact` call of claude-agent-acp, with its trigger, the tokens before and after, and its duration | `DISABLE_AUTO_COMPACT`, in [Claude Code's environment variables](https://code.claude.com/docs/en/env-vars) |
+| codex | The `Compact conversation` call of codex-acp, with the same figures | `model_auto_compact_token_limit`, the token threshold, in the [Codex config reference](https://developers.openai.com/codex/config-reference). It documents no key that turns auto-compaction off |
+| grok | A fall in the context size it reports | None the docs of [grok](https://docs.x.ai/build/cli/headless-scripting) document |
+| goose | A fall in the context size it reports | `GOOSE_AUTO_COMPACT_THRESHOLD`, the share of the model's window, `0.0` turns it off, in goose's [smart context management](https://goose-docs.ai/docs/guides/sessions/smart-context-management) |
+| pi | A fall in the context size it reports | `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in `~/.pi/agent/settings.json`, as [pi's compaction doc](https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/docs/compaction.md) says |
+
+- A compaction seen only from the context size is a report under two thirds of the one before, and at least 10000 tokens lower. It has no duration and no trigger, and looprail does not see it start.
+- pi's and codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
+- A `[harnesses.<name>]` row is covered by the context-size rule only, whatever its harness does.
+- A step sets a harness's variable through its [`env`](spec/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.
 
 A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail times nothing inside a turn, so any cap on the call is the harness's own. The `*BlockingTool` [contract tests](checks.md#harness-contract-tests) prove how long each harness lets the call run.
 
