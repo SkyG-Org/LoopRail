@@ -527,7 +527,7 @@ func TestEverySinceIsChecked(t *testing.T) {
 		{"no such place", func(m map[string]spec.Since) { m["step.owner"] = spec.Since{Version: "0.1.0", LRP: 1} }, "SinceTable in spec/since.go has step.owner, which is no field or kind"},
 		{"no such LRP", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.0", LRP: 999} }, "the since of step.when names LRP-0999, which does not exist"},
 		{"a bad version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1", LRP: 1} }, `the since of step.when: "0.1" is not MAJOR.MINOR.PATCH`},
-		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.6.0", LRP: 1} }, "spec.Version is " + spec.Version + ", lower than 0.6.0, the since of step.when; raise it"},
+		{"above spec.Version", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: exNextMinor, LRP: 1} }, "spec.Version is " + spec.Version + ", lower than " + exNextMinor + ", the since of step.when; raise it"},
 	} {
 		table := maps.Clone(spec.SinceTable)
 		tt.edit(table)

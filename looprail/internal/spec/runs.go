@@ -81,7 +81,8 @@ func (f *File) loadRuns(base string, chain []string) Errors {
 
 // childRefs checks again, now that the looprails the file runs have
 // loaded, what refers to their outputs: the references of the steps that
-// name a looprail step, and the entries of [outputs].
+// name a looprail step, the state_update of each looprail step, and the
+// entries of [outputs].
 func (f *File) childRefs() Errors {
 	v := &validator{f: f, byName: map[string]*Step{}}
 	for _, s := range f.Steps {
@@ -94,6 +95,9 @@ func (f *File) childRefs() Errors {
 	for _, s := range f.Steps {
 		if slices.ContainsFunc(s.Refs(), v.namesLooprail) {
 			v.refs(s)
+		}
+		if s.Child != nil {
+			v.stateUpdate(s)
 		}
 	}
 	v.fileOutputs()

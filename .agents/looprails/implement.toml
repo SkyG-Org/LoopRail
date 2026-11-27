@@ -129,3 +129,9 @@ kind = "looprail"
 description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
 needs = ["unblocked"]
 looprail = ".agents/looprails/auto-fixes.toml"
+
+[[step.checks]]
+kind = "looprail"
+description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
+needs = ["auto-fixes"]
+looprail = ".agents/looprails/checks.toml"

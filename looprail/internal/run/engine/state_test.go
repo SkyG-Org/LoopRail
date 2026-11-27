@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -410,5 +411,379 @@ func TestEachUnitKeepsTheStateItStartedWith(t *testing.T) {
 		if !reflect.DeepEqual(&c, w) {
 			t.Errorf("change %d: %+v, want %+v", i+1, c, *w)
 		}
+	}
+}
+
+// loadUpdates loads a file of this spec with stateDecls, as a step with a
+// state_update needs.
+func loadUpdates(t *testing.T, text string) *spec.File {
+	t.Helper()
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+stateDecls+text), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+const fileList = `{ type = "list", description = "Files.", items = { file = { type = "string" } } }`
+
+// files is a list of the items {file: name}, one per name.
+func files(names ...string) []any {
+	out := []any{}
+	for _, n := range names {
+		out = append(out, map[string]any{"file": n})
+	}
+	return out
+}
+
+// gateStep is a shell-gate step name with body after its own fields and an
+// output findings, a list of files.
+func gateStep(name, body string) string {
+	return "\n[[step." + name + "]]\nkind = \"shell-gate\"\ndescription = \"Gates.\"\nrun = [\"true\"]\naccept_exit = [0]\n" + body +
+		"\n[step." + name + ".outputs]\nfindings = " + fileList + "\n"
+}
+
+func rejected(found ...string) Result {
+	return Result{Err: errors.New("exit 1 is not in accept_exit"), Rejected: true, Outputs: map[string]any{"findings": files(found...)}}
+}
+
+func accepted(found ...string) Result {
+	return Result{Accepted: true, Outputs: map[string]any{"findings": files(found...)}}
+}
+
+// changes are the changes the observer heard, their times dropped.
+func (s *stateSeen) changes() []StateChange {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []StateChange
+	for _, by := range s.by {
+		if by != nil {
+			c := *by
+			c.At = time.Time{}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// stateRecords are the texts of the state records of the run folder dir, as
+// step~loop: text, or step~loop~item: text.
+func stateRecords(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	for _, r := range unitRecords(t, dir) {
+		if r.Kind != logs.KindState {
+			continue
+		}
+		at := fmt.Sprintf("%s~%d", r.Step, r.Loop)
+		if r.Item != nil {
+			at += fmt.Sprintf("~%d", *r.Item)
+		}
+		out = append(out, at+": "+r.Text)
+	}
+	return out
+}
+
+func TestAPassingStepPutsItsOutputsInTheState(t *testing.T) {
+	f := loadUpdates(t, shell("check", `state_update = { set = { errors = "{{ outputs.checks }}", passes = "{{ outputs.count }}" }, append = [{ errors = "{{ outputs.tests }}" }] }
+[step.check.outputs]
+checks = `+fileList+`
+tests = `+fileList+`
+count = { type = "int", description = "How many ran." }`)+shell("after", `needs = ["check"]`))
+	fk := newFake()
+	fk.fn["check"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"checks": files("a.go"), "tests": files("a_test.go"), "count": int64(2)}}
+	}
+	var afterSaw map[string]any
+	fk.fn["after"] = func(_ context.Context, tk *Task, _ int) Result {
+		afterSaw = tk.State.All()
+		return Result{}
+	}
+	seen := &stateSeen{}
+	sv := &saves{}
+	dir := t.TempDir()
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk}, Observer: seen, RunDir: dir, Checkpoints: sv}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	want := map[string]any{"errors": files("a.go", "a_test.go"), "passes": int64(2), "ready": false}
+	if !reflect.DeepEqual(afterSaw, want) {
+		t.Errorf("after saw %v, want %v: set first, then append", afterSaw, want)
+	}
+	if !reflect.DeepEqual(sv.last.State, want) {
+		t.Errorf("the checkpoint holds %v, want %v", sv.last.State, want)
+	}
+	wantBy := []StateChange{
+		{Step: "check", Loop: 1, Op: spec.StateSet, Name: "errors"},
+		{Step: "check", Loop: 1, Op: spec.StateSet, Name: "passes"},
+		{Step: "check", Loop: 1, Op: spec.StateAppend, Name: "errors"},
+	}
+	if got := seen.changes(); !reflect.DeepEqual(got, wantBy) {
+		t.Errorf("heard the changes %+v, want %+v", got, wantBy)
+	}
+	if len(seen.list) != 4 || !reflect.DeepEqual(seen.list[1]["errors"], files("a.go")) {
+		t.Errorf("the observer heard %v; want each change with the state it left", seen.list)
+	}
+	wantLog := []string{`check~1: set errors [{"file":"a.go"}]`, "check~1: set passes 2", `check~1: append errors [{"file":"a_test.go"}]`}
+	if got := stateRecords(t, dir); !reflect.DeepEqual(got, wantLog) {
+		t.Errorf("state records %q, want %q", got, wantLog)
+	}
+}
+
+func TestARejectedGateUpdatesTheStateBeforeOnFailSendsTheRunBack(t *testing.T) {
+	f := loadUpdates(t, shell("code", "")+gateStep("review", `needs = ["code"]
+on_fail = "code"
+max_loops = 2
+state_update = { set = { errors = "{{ outputs.findings }}" } }`))
+	fk := newFake()
+	var saw []any
+	fk.fn["code"] = func(_ context.Context, tk *Task, _ int) Result {
+		v, _ := tk.State.Get("errors")
+		saw = append(saw, v)
+		return Result{}
+	}
+	fk.fn["review"] = func(_ context.Context, _ *Task, call int) Result {
+		if call == 1 {
+			return rejected("a.go")
+		}
+		return accepted()
+	}
+	seen := &stateSeen{}
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk, spec.KindShellGate: fk}, Observer: seen, RunDir: t.TempDir()}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if want := []any{files(), files("a.go")}; !reflect.DeepEqual(saw, want) {
+		t.Errorf("code saw errors %v, want %v: the rejection's findings, then", saw, want)
+	}
+	if got := seen.last()["errors"]; !reflect.DeepEqual(got, files()) {
+		t.Errorf("errors %v at the end, want the passing review's none", got)
+	}
+	if got := len(seen.changes()); got != 2 {
+		t.Errorf("heard %d changes, want one per review", got)
+	}
+}
+
+func TestAGateSendingItsRejectionAheadUpdatesTheState(t *testing.T) {
+	f := loadUpdates(t, gateStep("review", `on_fail = "fix"
+max_loops = 1
+state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`)+shell("fix", `needs = ["review"]`))
+	fk := newFake()
+	var saw []any
+	fk.fn["fix"] = func(_ context.Context, tk *Task, _ int) Result {
+		v, _ := tk.State.Get("errors")
+		saw = append(saw, v)
+		return Result{}
+	}
+	fk.fn["review"] = func(_ context.Context, _ *Task, call int) Result {
+		if call == 1 {
+			return rejected("a.go")
+		}
+		return accepted("b.go")
+	}
+	h := &harness{t: t, f: f, fake: fk, ev: &events{}}
+	if code := h.run(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if want := []any{files("a.go"), files("a.go", "b.go")}; !reflect.DeepEqual(saw, want) {
+		t.Errorf("fix saw errors %v, want %v", saw, want)
+	}
+}
+
+func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
+	const update = `state_update = { set = { passes = "{{ outputs.count }}" }, append = [{ errors = "{{ outputs.findings }}" }] }`
+	const count = `count = { type = "int", description = "How many ran." }`
+	bad := map[string]any{"count": int64(3), "findings": []any{map[string]any{"line": int64(1)}}}
+
+	t.Run("a gate's rejection", func(t *testing.T) {
+		f := loadUpdates(t, gateStep("review", "on_fail = \"fix\"\nmax_loops = 1\n"+update)+count+"\n"+shell("fix", `needs = ["review"]`))
+		var asked []Question
+		h := &harness{t: t, f: f, fake: newFake(), ev: &events{}, att: answering(&asked)}
+		h.fake.fn["review"] = func(context.Context, *Task, int) Result {
+			return Result{Err: errors.New("exit 1 is not in accept_exit"), Rejected: true, Outputs: bad}
+		}
+		seen := &stateSeen{}
+		e := h.engine()
+		e.Observer = seen
+		if code := e.Run(context.Background()); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		var review StepState
+		for _, ev := range seen.events {
+			if ev.Step == "review" {
+				review = StepState{Status: ev.Status, Outcome: ev.Outcome, Error: ev.Error}
+			}
+		}
+		if review.Status != Failed || review.Outcome != "" || !strings.Contains(review.Error, "step.review.state_update.append[0].errors: state errors is a list: item 0 has no file") {
+			t.Errorf("review %+v, want failed, not rejected, naming the update", review)
+		}
+		if h.fake.calls["fix"] != 0 || len(asked) != 1 {
+			t.Errorf("fix ran %d times and a person was asked %d times; want the failure to go to failover", h.fake.calls["fix"], len(asked))
+		}
+		if got := seen.last(); got["passes"] != int64(0) || len(seen.changes()) != 0 {
+			t.Errorf("state %v after %d changes; want none, the set before the broken append included", got, len(seen.changes()))
+		}
+	})
+
+	t.Run("a passing step", func(t *testing.T) {
+		f := loadUpdates(t, shell("check", update+"\n[step.check.outputs]\nfindings = "+fileList+"\n"+count)+shell("after", `needs = ["check"]`))
+		fk := newFake()
+		fk.fn["check"] = func(context.Context, *Task, int) Result { return Result{Outputs: bad} }
+		seen := &stateSeen{}
+		e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk}, Observer: seen, RunDir: t.TempDir()}
+		if code := e.Run(context.Background()); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if fk.calls["after"] != 0 || len(seen.changes()) != 0 || seen.last()["passes"] != int64(0) {
+			t.Errorf("after ran %d times, state %v; want check failed and nothing changed", fk.calls["after"], seen.last())
+		}
+	})
+}
+
+func TestAForEachStepAppendsInItemOrder(t *testing.T) {
+	f := loadUpdates(t, shell("list", "[step.list.outputs]\npackages = { type = \"list\", description = \"The packages.\", items = { path = { type = \"string\" } } }")+
+		shell("lint", `needs = ["list"]
+for_each = "{{ steps.list.outputs.packages }}"
+when = "{{ each.path != 'b' }}"
+state_update = { append = [{ errors = "{{ outputs.found }}" }, { errors = "{{ outputs.warned }}" }] }
+[step.lint.outputs]
+found = `+fileList+`
+warned = `+fileList))
+	fk := newFake()
+	fk.fn["list"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"packages": []any{map[string]any{"path": "a"}, map[string]any{"path": "b"}, map[string]any{"path": "c"}, map[string]any{"path": "d"}}}}
+	}
+	lastDone := make(chan struct{})
+	fk.fn["lint"] = func(ctx context.Context, tk *Task, _ int) Result {
+		p := tk.Item.(map[string]any)["path"].(string)
+		switch p {
+		case "a":
+			select {
+			case <-lastDone:
+			case <-ctx.Done():
+			}
+		case "c":
+			return Result{Outputs: map[string]any{"found": files("c.go")}}
+		case "d":
+			defer close(lastDone)
+		}
+		return Result{Outputs: map[string]any{"found": files(p + ".go"), "warned": files(p + ".warn")}}
+	}
+	seen := &stateSeen{}
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk}, Observer: seen, RunDir: t.TempDir()}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got, want := seen.last()["errors"], files("a.go", "a.warn", "c.go", "d.go", "d.warn"); !reflect.DeepEqual(got, want) {
+		t.Errorf("errors %v, want %v: by item, the skipped b and c's missing warnings left out", got, want)
+	}
+	var items []int
+	for _, c := range seen.changes() {
+		items = append(items, *c.Item)
+	}
+	if want := []int{0, 0, 2, 3, 3}; !slices.Equal(items, want) {
+		t.Errorf("the changes came from the items %v, want %v", items, want)
+	}
+}
+
+func TestARunThatStopsAppliesNoRejection(t *testing.T) {
+	f := loadUpdates(t, gateStep("review", `state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fk := newFake()
+	fk.fn["review"] = func(context.Context, *Task, int) Result {
+		cancel()
+		return rejected("a.go")
+	}
+	seen := &stateSeen{}
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShellGate: fk}, Observer: seen, RunDir: t.TempDir()}
+	if code := e.Run(ctx); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if len(seen.changes()) != 0 {
+		t.Errorf("a stopped run heard the changes %+v", seen.changes())
+	}
+}
+
+// takeOver is an agent-gate runner whose failover passes with the findings
+// it is given.
+type takeOver struct {
+	*fake
+	findings []string
+}
+
+func (o takeOver) Failover(context.Context, *Task, error) Result {
+	return accepted(o.findings...)
+}
+
+func TestAPersonsRetrySkipAndATakeOverApplyOncePerRun(t *testing.T) {
+	gate := `max_retries = 1
+state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`
+	for _, c := range []struct {
+		name   string
+		answer string
+		step   func(call int) Result
+		want   []any
+	}{
+		{"retry after a rejection", ActionRetry, func(call int) Result {
+			if call == 1 {
+				return rejected("a.go")
+			}
+			return accepted("b.go")
+		}, files("a.go", "b.go")},
+		{"skip after a rejection", ActionSkip, func(int) Result { return rejected("a.go") }, files("a.go")},
+		{"skip after a crash", ActionSkip, func(int) Result {
+			return Result{Err: errors.New("the harness exited"), Outputs: map[string]any{"findings": files("a.go")}}
+		}, files()},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := loadUpdates(t, gateStep("review", gate))
+			h := &harness{t: t, f: f, fake: newFake(), ev: &events{}}
+			h.fake.fn["review"] = func(_ context.Context, _ *Task, call int) Result { return c.step(call) }
+			var asked []Question
+			h.att = answering(&asked, Answer{Action: c.answer})
+			seen := &stateSeen{}
+			e := h.engine()
+			e.Observer = seen
+			if code := e.Run(context.Background()); code != 0 {
+				t.Fatalf("exit %d", code)
+			}
+			if got := seen.last()["errors"]; !reflect.DeepEqual(got, c.want) {
+				t.Errorf("errors %v, want %v", got, c.want)
+			}
+		})
+	}
+
+	for _, c := range []struct {
+		name string
+		res  Result
+		want []any
+	}{
+		{"a takeover after a rejection", rejected("a.go"), files("a.go")},
+		{"a takeover after a crash", Result{Err: errors.New("the harness exited")}, files("fixed.go")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := writeFile(filepath.Join(dir, "b.md"), "review it"); err != nil {
+				t.Fatal(err)
+			}
+			text := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"t\"\n" + stateDecls +
+				"\n[[step.review]]\nkind = \"agent-gate\"\ndescription = \"Reviews.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\naccept = \"accept\"\nfailover = \"agent\"\n" +
+				"state_update = { append = [{ errors = \"{{ outputs.findings }}\" }] }\n[step.review.outputs]\nfindings = " + fileList + "\n"
+			f, err := spec.Parse([]byte(text), spec.Source{Dir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fk := newFake()
+			fk.fn["review"] = func(context.Context, *Task, int) Result { return c.res }
+			seen := &stateSeen{}
+			e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindAgentGate: takeOver{fk, []string{"fixed.go"}}}, Observer: seen, RunDir: t.TempDir()}
+			if code := e.Run(context.Background()); code != 0 {
+				t.Fatalf("exit %d", code)
+			}
+			if got := seen.last()["errors"]; !reflect.DeepEqual(got, c.want) {
+				t.Errorf("errors %v, want %v", got, c.want)
+			}
+		})
 	}
 }
