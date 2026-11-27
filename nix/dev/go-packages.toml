@@ -65,7 +65,7 @@ web = [
     packages = ["./internal/front/render"]
   },
   {
-    run = "^(TestRender|TestWebShowsWhereTheRunIs|TestStatusWebPageDraws)",
+    run = "^(TestRender|TestWebServesAWaitingRun|TestStatusWebPageDraws|TestStatusWebShowsWhatRunWebShows|TestStatusWebShowsAFailureAsRunWebDoes)",
     packages = ["./internal/cli"]
   },
 ]
