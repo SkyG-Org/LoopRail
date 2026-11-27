@@ -314,10 +314,14 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 		}
 	}
 	ev := follow(t, r.url)
-	snap := ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	if run := snap["run"].(map[string]any); run["loop"] != "web" {
-		t.Errorf("snapshot run %v", run)
-	}
+	ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	// The page names the looprail from the run's design, which can come
+	// after the page connected, so the snapshot or a later run message
+	// holds the name.
+	ev.find(t, "the run named web", func(m map[string]any) bool {
+		run, _ := m["run"].(map[string]any)
+		return (m["type"] == "snapshot" || m["type"] == "run") && run["loop"] == "web"
+	})
 	// The page draws its steps from the run's design, which the snapshot
 	// or a design message holds, the looprail step's own steps among them.
 	design := ev.find(t, "the design", func(m map[string]any) bool { return m["design"] != nil })["design"].(map[string]any)
