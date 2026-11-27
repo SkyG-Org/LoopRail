@@ -39,8 +39,6 @@ const (
 	StateUpdatesEnv = "LOOPRAIL_STATE_UPDATES"
 )
 
-const killWait = 5 * time.Second
-
 // Shell runs shell and shell-gate steps: each command in order through
 // sh -c, stopping at the first that fails, and all of them again for each
 // retry the step has.
@@ -48,6 +46,9 @@ type Shell struct {
 	// grace is how long a timed-out command's process group has between
 	// SIGTERM and SIGKILL. Zero is termGrace.
 	grace time.Duration
+	// within makes each attempt's context under its timeout. Nil is
+	// withTimeLimit.
+	within timeLimit
 }
 
 func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -82,25 +83,18 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	defer log.Close()
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	// A run started from a shell step inherits that step's StateUpdatesEnv,
-	// which a gate of this run must not get.
-	r.env = append(withoutEnv(os.Environ(), StateUpdatesEnv), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	// A run started by another run's shell step inherits that step's
+	// StateUpdatesEnv, which a gate must not get.
+	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
+	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
 	}
-	return attempts(ctx, t, r.attempt)
-}
-
-// withoutEnv is env without the entries of name, so a step run inside
-// another run does not inherit that run's file of state changes.
-func withoutEnv(env []string, name string) []string {
-	out := make([]string, 0, len(env))
-	for _, e := range env {
-		if !strings.HasPrefix(e, name+"=") {
-			out = append(out, e)
-		}
+	within := sh.within
+	if within == nil {
+		within = withTimeLimit
 	}
-	return out
+	return attempts(ctx, t, within, r.attempt)
 }
 
 // OutputLog is the file in a shell step's folder that holds the output of
@@ -278,10 +272,8 @@ type ran struct {
 // end of ctx, its whole output, as output.log holds it, goes into the log
 // as one block of output records.
 //
-// The command runs in a procgroup.Group, which dies with looprail. A stop
-// of the run kills the group at once. A timeout sends the group SIGTERM,
-// SIGKILL when the command has not exited after the grace period, and
-// SIGKILL to what of the group is left once it has.
+// The command runs in a procgroup.Group, which dies with looprail, and a
+// stopper ends the group as ctx ends.
 func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) ran {
 	t := r.t
 	group, err := procgroup.New()
@@ -306,26 +298,13 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	cmd := exec.CommandContext(ctx, "sh", "-c", line)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, r.env, out, out
 	group.Join(cmd)
-	stop := newStopper(group, r.grace)
-	var stopping bool
-	cmd.Cancel = func() error {
-		if !timedOut(ctx) {
-			return group.Kill()
-		}
-		stopping = true
-		return stop.term()
-	}
-	cmd.WaitDelay = killWait
+	var grace time.Duration
 	if a.timeout != "" {
-		cmd.WaitDelay += r.grace
+		grace = r.grace
 	}
+	stop := stopGroup(ctx, cmd, group, grace, a.stopped)
 	err = cmd.Run()
-	close(stop.exited)
-	if stopping {
-		// What of a timed-out command's group outlived it goes with it.
-		<-stop.done
-		group.Kill()
-	}
+	stop.ended()
 	group.Release()
 	closeLog(file)
 	res := ran{}
@@ -335,7 +314,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	case timedOut(ctx):
 		res.code, res.timedOut = -1, "timed out after "+a.timeout
 		text = res.timedOut
-		if stop.killed {
+		if stop.killed == killedAfterGrace {
 			text += fmt.Sprintf("; SIGKILL after %s, as SIGTERM did not stop it", r.grace)
 		}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
