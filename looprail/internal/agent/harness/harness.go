@@ -64,6 +64,9 @@ type Spec struct {
 	// OnCompaction hears each compaction of the context, as it starts and as
 	// it ends, also one the harness makes between turns. A harness that
 	// reports none is taken to have compacted when its context falls sharply.
+	// One that sends a compaction's figures after its end, as claude-agent-acp
+	// does, has it heard ended twice, with the same ID: first with no
+	// figures, then with them.
 	OnCompaction func(Compaction)
 	// OnChange hears what each tool call that changed or read files did,
 	// once it completed.
@@ -99,6 +102,9 @@ type Spec struct {
 	OnWaiting func(string)
 	// OnTask hears each background task update.
 	OnTask func(bgtask.Update)
+	// wire hears every byte the harness writes to stdout, as it comes, for
+	// the contract tests to name what a harness sent.
+	wire io.Writer
 }
 
 // MCPServer is a stdio MCP server the harness starts for the session, with
@@ -284,7 +290,11 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		cmd.Wait()
 		close(s.exited)
 	}()
-	gate := &gatedReader{r: newUpdateFilter(stdout), open: make(chan struct{})}
+	var out io.Reader = stdout
+	if spec.wire != nil {
+		out = io.TeeReader(stdout, spec.wire)
+	}
+	gate := &gatedReader{r: newUpdateFilter(out), open: make(chan struct{})}
 	s.conn = acp.NewClientSideConnection(s.client, stdin, gate)
 	s.conn.SetLogger(slog.New(slog.NewTextHandler(stderr, nil)))
 	close(gate.open)
@@ -716,9 +726,11 @@ type client struct {
 	calls map[acp.ToolCallId]*toolCall
 	// compacting holds the compaction calls still running, for the whole
 	// session, and compactionCalls is set once the harness reported one, so
-	// a falling context is not counted again. lastUsed is the context size
-	// the harness last reported.
+	// a falling context is not counted again. unfigured holds the calls that
+	// ended with no figures, with the status they ended with, until an update
+	// gives them. lastUsed is the context size the harness last reported.
 	compacting      map[acp.ToolCallId]bool
+	unfigured       map[acp.ToolCallId]acp.ToolCallStatus
 	compactionCalls bool
 	lastUsed        int
 }
@@ -927,10 +939,7 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 		c.onContext(h.used, h.size)
 	}
 	for _, cp := range h.compactions {
-		fmt.Fprintf(c.log, "looprail: %s\n", cp.Line())
-		if c.onCompaction != nil {
-			c.onCompaction(cp)
-		}
+		c.compacted(cp)
 	}
 	te := c.toolEvent(n.Update)
 	if te.counts() && c.onChange != nil {
@@ -951,6 +960,15 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 		c.onMessage(u.Content.Text.Text)
 	}
 	return nil
+}
+
+// compacted passes on a compaction the harness reported: to the log and to
+// onCompaction.
+func (c *client) compacted(cp Compaction) {
+	fmt.Fprintf(c.log, "looprail: %s\n", cp.Line())
+	if c.onCompaction != nil {
+		c.onCompaction(cp)
+	}
 }
 
 // heard is what one session update said that SessionUpdate passes on: the
@@ -982,7 +1000,7 @@ func (c *client) update(n acp.SessionNotification) heard {
 		c.fresh = true
 		tc := u.ToolCall
 		if isCompaction(&tc.Kind, tc.Title, tc.Meta) {
-			h.compactions = c.compactionCall(tc.ToolCallId, tc.Status, tc.RawOutput, true)
+			h.compactions = c.compactionCall(tc.ToolCallId, tc.Status, compactionFigures(tc.RawOutput, tc.Meta), true)
 		}
 		// A call is announced before its permission is asked. It fails the
 		// step only once it runs: a refused one is rejected and never does.
@@ -995,8 +1013,11 @@ func (c *client) update(n acp.SessionNotification) heard {
 	case u.ToolCallUpdate != nil:
 		c.fresh = true
 		up := u.ToolCallUpdate
+		figures := compactionFigures(up.RawOutput, up.Meta)
 		if c.compacting[up.ToolCallId] && up.Status != nil {
-			h.compactions = c.compactionCall(up.ToolCallId, *up.Status, up.RawOutput, false)
+			h.compactions = c.compactionCall(up.ToolCallId, *up.Status, figures, false)
+		} else if ended, ok := c.unfigured[up.ToolCallId]; ok {
+			h.compactions = c.lateFigures(up.ToolCallId, cmp.Or(derefStatus(up.Status), ended), figures)
 		}
 		if c.readOnly && c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) && c.refuse != nil {
 			c.refuse(&PermissionError{Tool: "tool call " + string(up.ToolCallId), Why: c.gateOnly() + ", and it ran without being allowed"})
@@ -1019,17 +1040,45 @@ func (c *client) update(n acp.SessionNotification) heard {
 func (c *client) compactionCall(id acp.ToolCallId, status acp.ToolCallStatus, raw any, announced bool) []Compaction {
 	c.compactionCalls = true
 	if c.compacting == nil {
-		c.compacting = map[acp.ToolCallId]bool{}
+		c.compacting, c.unfigured = map[acp.ToolCallId]bool{}, map[acp.ToolCallId]acp.ToolCallStatus{}
 	}
 	if terminal(status) {
 		delete(c.compacting, id)
-		return []Compaction{compactionEnd(id, status, raw)}
+		end := compactionEnd(id, status, raw)
+		if !end.figured() {
+			c.unfigured[id] = status
+		}
+		return []Compaction{end}
 	}
 	if !announced || c.compacting[id] {
 		return nil
 	}
 	c.compacting[id] = true
 	return []Compaction{{ID: string(id), Status: CompactionStarted}}
+}
+
+// lateFigures records an update of a compaction call that ended with no
+// figures: claude-agent-acp ends it, then sends its figures in an update of
+// their own, with no status. When the update gives figures, the compaction
+// is heard ended again, with them, and with its status, or the one it ended
+// with when the update gives none that ends it. c.mu must be held.
+func (c *client) lateFigures(id acp.ToolCallId, status acp.ToolCallStatus, raw any) []Compaction {
+	if !terminal(status) {
+		status = c.unfigured[id]
+	}
+	end := compactionEnd(id, status, raw)
+	if !end.figured() {
+		return nil
+	}
+	delete(c.unfigured, id)
+	return []Compaction{end}
+}
+
+func derefStatus(s *acp.ToolCallStatus) acp.ToolCallStatus {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (c *client) ReadTextFile(_ context.Context, p acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
