@@ -144,6 +144,9 @@ func TestTheRunStartedPromptLeavesAPersonsTitleAlone(t *testing.T) {
 // TestATitleEventDropsControlCharacters reads a title entry that carries
 // escape codes, as a journal written by other than the tool could, and
 // emits only its printable text.
+// TestATitleEventDropsControlCharacters adds to the operator package's
+// TestTitleDropsControlCharacters: the event cleans a journal's title, which
+// a hand-edited journal could fill with escape codes, and hides a secret in it.
 func TestATitleEventDropsControlCharacters(t *testing.T) {
 	ts := &turnState{hide: func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") }}
 	ev, ok := ts.event(operator.Entry{Kind: operator.EntryTitle, Title: &operator.Title{Text: "\x1b[2JFix\nit s3cret"}})
