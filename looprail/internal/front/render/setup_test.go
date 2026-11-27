@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -188,7 +187,7 @@ run = ["true"]
 // and goes back to the Line; without the script the Setup is part of the
 // plain page.
 func TestSetupInTheBrowser(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browserTest(t)
 	script, err := os.ReadFile("testdata/setup.js")
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +200,8 @@ func TestSetupInTheBrowser(t *testing.T) {
 	}
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
+			t.Parallel()
+			browse(t, size, "file://"+file)
 		})
 	}
 }
@@ -211,5 +211,6 @@ func TestSetupInTheBrowser(t *testing.T) {
 // message, shows a key --limit set that the files do not, and the home's
 // kind limits, as testdata/live-setup.js checks.
 func TestLiveSetup(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "setup.toml", "live-setup.js")
 }
