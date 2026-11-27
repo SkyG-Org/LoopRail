@@ -1,0 +1,96 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "Implement Code Change"
+spec_version = "0.5.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The checkout to work in, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.coder]
+lifetime = "item"
+llm = [
+    {
+        provider = "claude",
+        model = "claude-sonnet-5-5",
+        config = { effort = "high" }
+    },
+    {
+      provider = "codex",
+      model = "gpt-6.2-astra",
+      config = { reasoning_effort = "high" }
+    },
+    {
+      provider = "grok",
+      model = "grok-4.7",
+      config = { reasoning_effort = "high" }
+    },
+]
+
+[agents.operator]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-haiku-5-5"
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.5"
+  },
+]
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state]
+
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.code]]
+kind = "agent"
+description = "The coder implements the task, or fixes the feedback."
+needs = ["init"]
+cwd = "{{ inputs.worktree }}"
+agent = {
+  name = "coder"
+}
+brief = "briefs/code.md"
+
+[step.code.outputs]
+summary = {
+  type = "string",
+  description = "What the coder changed and why.",
+  min_length = 1
+}

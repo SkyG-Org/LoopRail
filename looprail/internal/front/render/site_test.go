@@ -3,6 +3,7 @@ package render
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"html"
 	"maps"
 	"net/http"
@@ -262,6 +263,31 @@ func TestSiteInstallCommandIsInstallScripts(t *testing.T) {
 	want := "curl -fsSL " + string(m[1]) + "/install.sh | sh"
 	if !strings.Contains(sitePage(t), `<code id="install-cmd">`+want+"\n") {
 		t.Errorf("the page's install command is not %q", want)
+	}
+}
+
+func TestSiteServesTheSchemasID(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(siteRoot, "nix/packages/install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`base=(\S+)/downloads`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("install.sh sets no base")
+	}
+	b, err = os.ReadFile(filepath.Join(siteRoot, "looprail/looprail.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		ID string `json:"$id"`
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("%s/looprail-%d.schema.json", m[1], spec.Current().Major)
+	if schema.ID != want {
+		t.Errorf("the schema's $id is %q, want %q", schema.ID, want)
 	}
 }
 
