@@ -80,7 +80,7 @@ body.over .runbar .runtext { color: var(--fg) }
 .pathchip.copied { color: var(--st-running); border-color: var(--st-running) }
 .pathchip.uncopied { color: var(--st-failed); border-color: var(--st-failed) }
 .chiptip {
-  position: absolute; top: calc(100% + .35rem); right: 0; z-index: 6; width: max-content; max-width: min(36rem, calc(100vw - 2rem));
+  position: absolute; top: calc(100% + .35rem); left: 0; z-index: 6; width: max-content; max-width: min(36rem, 100%);
   padding: .25rem .5rem; font: .72rem var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line);
   border-radius: 4px; box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 20%, transparent); overflow-wrap: anywhere; pointer-events: none;
 }
@@ -96,5 +96,4 @@ body.over .runbar .runtext { color: var(--fg) }
   .runmeters { order: 1; flex: 1 1 100%; padding-left: 0; border-left: 0 }
   .runstats { order: 2; flex-direction: column; gap: .25rem }
   .runchips { margin-left: 0 }
-  .chiptip { right: auto; left: 0; max-width: 100% }
 }
