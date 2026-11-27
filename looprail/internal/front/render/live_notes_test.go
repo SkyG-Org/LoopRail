@@ -1,8 +1,6 @@
 package render
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
@@ -15,22 +13,16 @@ import (
 // their node when clicked, and turn off and on with a toggle kept over a
 // reload, as testdata/live-notes.js checks.
 func TestLiveNotes(t *testing.T) {
-	tmp, err := os.MkdirTemp("/tmp", "lr-notes-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
-	browser := browsertest.Chromium(t)
+	browserTest(t)
 	file := liveFile(t, "rows.toml", "live-notes.js")
-	dir := filepath.Dir(file)
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			// The reload is a second browser on the same profile, as in
+			t.Parallel()
+			// The reload is a second tab in the same profile, as in
 			// TestLivePanel.
-			profile := filepath.Join(dir, "profile-"+size)
-			browse(t, browser, profile, size, "file://"+file)
-			browse(t, browser, profile, size, "file://"+file+"?phase=reload")
+			profile := browsertest.NewProfile(t)
+			browseIn(t, profile, size, "file://"+file)
+			browseIn(t, profile, size, "file://"+file+"?phase=reload")
 		})
 	}
 }

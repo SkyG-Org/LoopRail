@@ -1,7 +1,6 @@
 package render
 
 import (
-	"os"
 	"testing"
 )
 
@@ -15,11 +14,6 @@ import (
 // and stays within its bounds with 300 items, as testdata/live-trail.js
 // checks.
 func TestLiveTrail(t *testing.T) {
-	tmp, err := os.MkdirTemp("/tmp", "lr-trail-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
+	browserTest(t)
 	liveScenario(t, "rows.toml", "live-trail.js")
 }
