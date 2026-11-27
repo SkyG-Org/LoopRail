@@ -39,8 +39,7 @@ def lint-pattern [target: string] {
 #
 # The formatters are the auto-fix registry's go-format and nix-format, which
 # rewrite files in place. go vet and staticcheck have no fixer, so they only
-# report. The looprails run `looprail-dev auto-fix` instead, and the vet and
-# staticcheck checks.
+# report.
 export def "main lint" [
   target: string = "all" # go, nix or all
   --watch (-w) # rerun on every change

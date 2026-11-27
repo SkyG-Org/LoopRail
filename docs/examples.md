@@ -23,7 +23,7 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 
 ## implement-review
 
-[`implement-review`](examples/implement-review/implement-review.toml) is a cut-down version of the loops this repo builds itself with, [`implement`, `review` and `code`](repo-looprails.md). A coder implements a task. Tests that fail send it back to the coder. A reviewer's must-fix findings send it back once more, and after that a person decides.
+[`implement-review`](examples/implement-review/implement-review.toml) shows how to implement and review a change. A coder implements a task. Tests that fail send it back to the coder. A reviewer's must-fix findings send it back once more, and after that a person decides.
 
 <img src="../assets/diagrams/implement-review.svg" alt="The implement-review steps: code, then checks, then review, each needing the one before. Failed tests go back to code up to 5 times, must-fix findings go back once, and a second rejection asks a person.">
 
