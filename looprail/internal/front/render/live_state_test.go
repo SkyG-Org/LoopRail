@@ -2,30 +2,25 @@ package render
 
 import (
 	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
 // liveScenarioWith draws the live page of fixture with each of scripts
 // from testdata, as liveFile does, and runs it in headless Chromium at a
-// phone's size and a desktop's, as liveScenario does with one.
+// phone's size and a desktop's, side by side, as liveScenario does with
+// one.
 func liveScenarioWith(t *testing.T, fixture string, scripts ...string) {
 	t.Helper()
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
+	browsertest.Chromium(t)
 	file := liveFile(t, fixture, scripts...)
-	dir := filepath.Dir(file)
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
+			t.Parallel()
+			browse(t, size, "file://"+file)
 		})
 	}
 }
@@ -37,12 +32,14 @@ func liveScenarioWith(t *testing.T, fixture string, scripts ...string) {
 // testdata/live-state.js checks on a run of testdata/looprails/state.toml
 // that testdata/live-state-run.js sets.
 func TestLiveState(t *testing.T) {
+	browserTest(t)
 	liveScenarioWith(t, "state.toml", "live-state-run.js", "live-state.js")
 }
 
 // A looprail that declares no state has looprailState say so, and the
 // page shows nothing of it.
 func TestLiveStateOfALooprailWithNone(t *testing.T) {
+	browserTest(t)
 	liveScenarioWith(t, "ship.toml", "live-state.js")
 }
 

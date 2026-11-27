@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -91,7 +92,7 @@ func TestMain(m *testing.M) {
 		telemetrytest.ApplyEnv()
 	}
 	if _, ok := os.LookupEnv(rundir.RunDirEnv); ok {
-		os.Exit(m.Run())
+		os.Exit(browsertest.Run(m))
 	}
 	dir, err := os.MkdirTemp("", "looprail-runs-")
 	if err != nil {
@@ -99,7 +100,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv(rundir.RunDirEnv, dir)
-	code := m.Run()
+	code := browsertest.Run(m)
 	os.RemoveAll(dir)
 	os.Exit(code)
 }
