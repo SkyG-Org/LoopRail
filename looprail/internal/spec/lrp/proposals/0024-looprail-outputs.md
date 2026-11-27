@@ -4,7 +4,7 @@ title: Outputs of a looprail
 author: Ariel Sosnovsky
 status: implemented
 type: feature
-since: 0.2.0
+since: 0.1.1
 supersedes:
 migration:
 ---
@@ -27,7 +27,7 @@ A looprail step runs another looprail as one node, but gets nothing back from it
 
 ```toml
 [metadata]
-spec_version = "0.2.0"
+spec_version = "0.1.1"
 name = "build"
 description = "Builds the release archive."
 
@@ -58,7 +58,7 @@ from = "{{ steps.build.outputs.files }}"
 
 ```toml
 [metadata]
-spec_version = "0.2.0"
+spec_version = "0.1.1"
 name = "release"
 description = "Builds, checks and publishes a release."
 
