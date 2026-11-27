@@ -5,7 +5,8 @@
 // set to another value, as from --limit; and the home's kind limits show.
 // Each named agent is one card: its steps as a badge, the folder of its
 // files once and a chip for each, a +N more chip past five, and its llm
-// rows on one line, as an operator defined in 15 files checks.
+// rows on one line, as an operator defined in 15 files checks. The modal
+// of a step shows its agent's files, every one, and its llm line.
 const looprails = '/home/someone/project/.agents/looprails/';
 window.testDesign.agents.push({ name: 'operator', lifetime: 'run', llm: [{ provider: 'claude', model: 'claude-haiku-5-5' }, { provider: 'grok', model: 'grok-4.5' }],
  files: Array.from({ length: 15 }, (_, i) => looprails + 'f' + i + '.toml') });
@@ -39,6 +40,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(op.getBoundingClientRect().height < 200, 'the operator\'s card is ' + op.getBoundingClientRect().height + 'px high');
  $('.schip.more', op).click();
  check(shown().length === 15 && !$('.schip.more', op), 'the operator shows ' + shown().length + ' files after +10 more');
+ location.hash = '#overview';
+ await until(() => document.body.dataset.mode !== 'setup' && $('.rl-item[data-path="code"] .rl-iob'), 'the In and out button of code');
+ click($('.rl-item[data-path="code"] .rl-iob'));
+ const sec = $$('.lio-sec').filter(s => $('h3', s).textContent === 'Agent')[0];
+ check(sec && $('.sllm', sec) && $('.schip.own', sec) && !$('.schips li[hidden]', sec) && !$('button', sec), 'the modal of code does not show the coder\'s files and models: ' + (sec && sec.textContent));
+ click($('.lio-x'));
+ location.hash = '#overview~setup';
+ await until(() => document.body.dataset.mode === 'setup', 'the Setup view again');
  check($('[data-el="setup"]') === $('.setup'), 'the Setup is not found by its data-el');
 
  await send({ type: 'snapshot', run: { state: 'running', loop: 'setup' }, steps: [], requests: [], limits: { shell: { max: 2, in_use: 2, waiting: 1 } }, kinds: { agent: 30, shell: 80 } });
