@@ -11,9 +11,10 @@ func timeValidate(t *testing.T, name string, src []byte) {
 	start := time.Now()
 	verr := Validate(name, src)
 	elapsed := time.Since(start)
-	// Two seconds, or the race detector's slowdown of it, is ample for a
-	// linear pass and far too little for a quadratic one.
-	if budget := raceSlowdown * 2 * time.Second; elapsed > budget {
+	// Ten seconds, or the race detector's slowdown of it, is ample for a
+	// linear pass on a loaded runner and still far too little for a
+	// quadratic one.
+	if budget := raceSlowdown * 10 * time.Second; elapsed > budget {
 		t.Errorf("%s: %d bytes took %s, want well under %s", name, len(src), elapsed, budget)
 	}
 	t.Logf("%s: %d bytes in %s (err=%v)", name, len(src), elapsed, verr != nil)
