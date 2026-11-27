@@ -207,6 +207,7 @@ run = ["true", "cat `+lines+` >> $LOOPRAIL_STATE_UPDATES", "echo after"]
 }
 
 func TestShellGateReadsButCannotChangeTheState(t *testing.T) {
+	t.Setenv(StateUpdatesEnv, "")
 	code, st, out := runState(t, stateDecls+`
 [[step.gate]]
 kind = "shell-gate"

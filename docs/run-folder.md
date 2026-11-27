@@ -226,7 +226,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no `events.jsonl`, and a run an older looprail ran in its own process.
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
 - [`looprail answer`](cli.md#answer) answers a question too, while a [runner](#the-runner) holds `run.lock`.
-- A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it.
+- A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it, except a descendant that left the process group, as [the process group's limit](running.md#in-a-browser) says.
 - A runner ignores SIGUSR1, which an older looprail sent to ask a run for a control. That signal does not end the run.
 
 ## Runs whose process died
