@@ -290,7 +290,8 @@ func typeCheck(tsc string, files []string) ([]byte, error) {
 }
 
 func TestPageInTheBrowser(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
+	t.Parallel()
 	script, err := os.ReadFile("testdata/page.js")
 	if err != nil {
 		t.Fatal(err)
@@ -307,9 +308,9 @@ func TestPageInTheBrowser(t *testing.T) {
 	folder, file := fixture("folder.html", folderPage(t)), fixture("file.html", filePage(t))
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			profile := filepath.Join(dir, "profile-"+size)
-			browse(t, browser, profile, size, "file://"+folder)
-			browse(t, browser, filepath.Join(dir, "profile-file-"+size), size, "file://"+file+"?page=file")
+			t.Parallel()
+			browse(t, size, "file://"+folder)
+			browse(t, size, "file://"+file+"?page=file")
 		})
 	}
 }
@@ -318,7 +319,8 @@ func TestPageInTheBrowser(t *testing.T) {
 // sends its rejection on to a later step, and gates and on_fail steps
 // around and inside a split.
 func TestLineReturnPaths(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
+	t.Parallel()
 	script, err := os.ReadFile("testdata/returns.js")
 	if err != nil {
 		t.Fatal(err)
@@ -326,6 +328,7 @@ func TestLineReturnPaths(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"ahead", "lanes"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			page, err := HTML(loadFixture(t, name+".toml"))
 			if err != nil {
 				t.Fatal(err)
@@ -335,7 +338,7 @@ func TestLineReturnPaths(t *testing.T) {
 			if err := os.WriteFile(file, page, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			browse(t, browser, filepath.Join(dir, "profile-"+name), "1440,1000", "file://"+file+"?page="+name)
+			browse(t, "1440,1000", "file://"+file+"?page="+name)
 		})
 	}
 }
@@ -345,7 +348,8 @@ func TestLineReturnPaths(t *testing.T) {
 // with no rail above the first spur or below the last, as the live page
 // does and testdata/splits.js checks.
 func TestLineSplits(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
+	t.Parallel()
 	script, err := os.ReadFile("testdata/splits.js")
 	if err != nil {
 		t.Fatal(err)
@@ -362,22 +366,25 @@ func TestLineSplits(t *testing.T) {
 	}
 	for _, size := range []string{"390,844", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
+			t.Parallel()
+			browse(t, size, "file://"+file)
 		})
 	}
 }
 
-// browse opens url in a headless browser with its own profile and fails
-// unless the page marks its body data-test="passed", as
-// browsertest.Browse does, within a virtual time budget of 20 seconds.
-func browse(t *testing.T, browser, profile, size, url string, flags ...string) {
+func browse(t *testing.T, size, url string, opts ...browsertest.Option) {
 	t.Helper()
-	browseWithin(t, 20*time.Second, browser, profile, size, url, flags...)
+	browseWithin(t, 20*time.Second, size, url, opts...)
+}
+
+func browseIn(t *testing.T, p *browsertest.Profile, size, url string) {
+	t.Helper()
+	p.Browse(t, 20*time.Second, size, url)
 }
 
 // browseWithin is browse with a virtual time budget of its own, for a page
 // whose checks need longer. The deadline grows with the budget.
-func browseWithin(t *testing.T, budget time.Duration, browser, profile, size, url string, flags ...string) {
+func browseWithin(t *testing.T, budget time.Duration, size, url string, opts ...browsertest.Option) {
 	t.Helper()
-	browsertest.Browse(t, budget, browser, profile, size, url, flags...)
+	browsertest.Browse(t, budget, size, url, opts...)
 }
