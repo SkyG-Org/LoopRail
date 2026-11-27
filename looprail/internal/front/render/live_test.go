@@ -101,20 +101,20 @@ func liveFile(t *testing.T, fixture string, scripts ...string) string {
 
 // liveScenario draws the live page of fixture, as liveFile does, with
 // testdata/script, and runs it in headless Chromium at a phone's size and
-// a desktop's.
+// a desktop's, side by side.
 func liveScenario(t *testing.T, fixture, script string) {
 	t.Helper()
-	browser := browsertest.Chromium(t)
-	file := liveFile(t, fixture, script)
-	dir := filepath.Dir(file)
-	for _, size := range []string{"390,844", "1440,1000"} {
-		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
-		})
-	}
+	liveScenarioWith(t, fixture, script)
+}
+
+func browserTest(t *testing.T) {
+	t.Helper()
+	browsertest.Chromium(t)
+	t.Parallel()
 }
 
 func TestLiveCore(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-core.js")
 }
 
@@ -122,11 +122,13 @@ func TestLiveCore(t *testing.T) {
 // server offers them, post their action, and the pill says pausing and
 // paused, as testdata/live-control.js checks.
 func TestLiveControl(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-control.js")
 }
 
 // Every element of the web inventory on the live page is found by its
 // data-el, as testdata/live-elements.js checks.
 func TestLiveElementsAreFoundByTheirName(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "rows.toml", "live-elements.js")
 }
