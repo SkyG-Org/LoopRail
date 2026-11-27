@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/design"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
 // stateDataEl finds the state data of each view of a page, after its id.
@@ -143,7 +142,7 @@ func stateFolder(t *testing.T) []byte {
 // testdata/live-state-render.js checks on both, and on a folder that
 // holds it.
 func TestThePageDrawsTheStateAsTheLivePage(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browserTest(t)
 	file, err := HTML(loadFixture(t, "state.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +174,8 @@ func TestThePageDrawsTheStateAsTheLivePage(t *testing.T) {
 	for _, size := range []string{"390,844", "1440,1000"} {
 		for name, url := range pages {
 			t.Run(name+"-"+size, func(t *testing.T) {
-				browse(t, browser, filepath.Join(dir, "profile-"+name+"-"+size), size, url)
+				t.Parallel()
+				browse(t, size, url)
 			})
 		}
 	}

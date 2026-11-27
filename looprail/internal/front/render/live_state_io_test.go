@@ -2,8 +2,6 @@ package render
 
 import (
 	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,18 +12,11 @@ import (
 // small laptop and a desktop's, with query in its address.
 func stateIOScenario(t *testing.T, fixture, query string, scripts ...string) {
 	t.Helper()
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
 	file := liveFile(t, fixture, scripts...)
-	dir := filepath.Dir(file)
 	for _, size := range []string{"390,844", "820,1000", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file+query)
+			t.Parallel()
+			browse(t, size, "file://"+file+query)
 		})
 	}
 }
@@ -36,17 +27,20 @@ func stateIOScenario(t *testing.T, fixture, query string, scripts ...string) {
 // a looprail step and its item with the state of their runs and Open in
 // State, as testdata/live-state-io.js checks on state.toml.
 func TestLiveStateIO(t *testing.T) {
+	browserTest(t)
 	stateIOScenario(t, "state.toml", "", "live-state-run.js", "live-state-io.js")
 }
 
 // An agent step that changes state shows what it saw and changed as a
 // shell step does: fix of state.toml, made an agent step by ?agent.
 func TestLiveStateIOOfAnAgentStep(t *testing.T) {
+	browserTest(t)
 	stateIOScenario(t, "state.toml", "?agent", "live-state-run.js", "live-state-io.js")
 }
 
 // A looprail with no state, running none that has, shows no State part.
 func TestLiveStateIOOfALooprailWithNone(t *testing.T) {
+	browserTest(t)
 	stateIOScenario(t, "ship.toml", "", "live-state-io.js")
 }
 
