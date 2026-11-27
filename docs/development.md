@@ -7,16 +7,13 @@ This page covers working on this repo's code: the environment, where code goes, 
 `nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
 
 - `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
-- It also holds every command a looprail's shell steps run, such as `atlas scan` and `atlas report`, which [the code atlas looprail](repo-looprails.md#the-code-atlas-looprail) runs. The steps call nothing else.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
-- Looprails run inside `nix develop`.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its many launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 
 `looprail-dev` is the build from when the shell was entered.
 
 - After changing `nix/dev/looprail-dev/*.nu`, or pulling such a change, re-enter `nix develop` or run `direnv reload`.
-- Otherwise a loop runs the old command and fails with errors such as `output clean is missing`.
 - A new `.nu` file must be added to Git first, because the flake sees only tracked files.
 
 ## Where code goes
@@ -64,7 +61,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
-- A `looprail-dev` use with one action of its own is a top-level command. Others nest their commands, as `export def "main worktree add"`.
+- A `looprail-dev` use with one action of its own is a top-level command. Others nest their commands, as `export def "main hook pre-commit"`.
 - After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
 
 ## Code style
@@ -91,7 +88,7 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |
 | `unit`     | `go test ./...` from `looprail/`                            | While editing.                              |
-| `affected` | The packages the branch's changes reach.                    | On a change made outside a looprail. The pre-push hook runs it. |
+| `affected` | The packages the branch's changes reach.                    | After changing the code. The pre-push hook runs it. |
 | `race`     | `affected` with `-race`                                     | To prove a race fix on the test itself.     |
 | `all`      | `go test -count=1 ./...`                                    | A full run with nothing from the cache.     |
 
@@ -174,7 +171,6 @@ Update the matching doc in the same change.
 | Install or upgrade | [Installing looprail](looprail-install.md) |
 | A harness or provider looprail knows | [Setting up agents](agent-setup.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
-| A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in the `direct-persona` skill when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](glossary.md) |

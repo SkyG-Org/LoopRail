@@ -392,20 +392,9 @@ export def run-checks [top: path, names: list<string>, --staged, --registry: rec
   $failed | get --optional name | default []
 }
 
-# List the checks as JSON for a looprail's list output.
-#
-# Prints {"checks": [{"name": ...}]}, or no checks with RUN false, so a step
-# that runs once per check is skipped, as on a merge that is not open. With
-# --state, in the step of a looprail that runs each check with `check <name>
-# --state` next, it also empties the run state's failures, so a round of
-# checks starts with none.
-export def "main check list" [
-  run: bool = true # whether to list the checks; false lists none
-  --state # empty the run state's failures for a new round of checks
-] {
-  if $state { state-set failures [] }
-  let names = if $run { registry | columns } else { [] }
-  { checks: ($names | each {|name| { name: $name } }) } | to json --raw
+# List registered checks as JSON.
+export def "main check list" [] {
+  { checks: (registry | columns | each {|name| { name: $name } }) } | to json --raw
 }
 
 # Run a read-only named check, or all checks. See docs/checks.md for coverage.
@@ -413,14 +402,10 @@ export def "main check list" [
 # A failed check runs once more; failing again, it writes
 # .tmp/checks/<name>.failure with its output, for a person, and exits 1.
 # Passing only on the rerun, it writes .tmp/checks/<name>.flaky with the
-# first failure instead, and passes. With --state, in a step of the checks
-# looprail, it appends each failed check to the run state's failures as
-# {"name", "report"}, the report being its output, and exits 0, since a step
-# that fails applies no change to the state.
+# first failure instead, and passes.
 export def "main check" [
   name: string = "all"
   --staged # check an isolated export of the Git index
-  --state # record the failures in the run state's failures and pass
 ] {
   let names = if $name == "all" { registry | columns } else { [$name] }
   let unknown = $names | where {|n| $n not-in (registry | columns) }
@@ -429,10 +414,6 @@ export def "main check" [
     exit 1
   }
   let failed = check-runs (root) $names --staged=$staged
-  if $state {
-    state-append failures $failed
-    return
-  }
   if ($failed | is-not-empty) {
     print --stderr $"Failed: ($failed | get name | str join ', ')"
     exit 1

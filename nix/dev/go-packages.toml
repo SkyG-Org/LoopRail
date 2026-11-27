@@ -20,7 +20,7 @@ page_sources = [
   "looprail/lrinfo",
 ]
 
-# looprail-dev run, demo and release build build the looprail binary from this target.
+# looprail-dev run and demo build the looprail binary from this target.
 binary = "./cmd/looprail"
 
 # looprail-dev demo runs the dummy looprails in this folder.
@@ -73,7 +73,6 @@ web = [
 # Repo files that a package's tests read, besides the package that owns them,
 # for looprail-dev test affected. A key ending in / covers everything below it.
 [read_by_tests]
-".agents/looprails/" = ["looprail/internal/cli", "looprail/internal/docgen/specdoc", "looprail/internal/run/engine"]
 "looprail/internal/front/render/testdata/live-prelude.js" = ["looprail/internal/cli", "looprail/internal/front/parity", "looprail/internal/front/web"]
 "looprail/internal/front/render/testdata/live-parity.js" = ["looprail/internal/front/parity"]
 "looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
