@@ -11,6 +11,7 @@ description: Use when choosing which tests to run for a change to the Looprail r
 | How do I keep a test deterministic under `-race`? | The rules at the end of the same section |
 | How does a test keep telemetry off, or turn it on against a fake collector? | The telemetry line of "Where code goes" in `docs/development.md` |
 | Why did a contract or live test skip, and how do I make a skip fail? | "Harness contract tests", "HTTP contract tests" and "System One live tests" in `docs/checks.md` |
+| What does a green run not prove? | "What the tests leave out" in `docs/checks.md` |
 
 Run tests inside `nix develop`, through `looprail-dev test <mode>`.
 
