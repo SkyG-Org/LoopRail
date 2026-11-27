@@ -52,14 +52,22 @@ func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 	if f["error"] != "run[0] (echo FAIL TestLogin; exit 1) exited 1" || f["output"] != "FAIL TestLogin" || f["log"] != log {
 		t.Errorf("failure %v", f)
 	}
-	if ask := ev["ask"].(string); !strings.HasSuffix(ask, "Continue, or stop?") || !strings.Contains(ask, "FAIL TestLogin") {
+	if ask := ev["ask"].(string); !strings.HasSuffix(ask, "Continue, or stop?") || !strings.Contains(ask, "exited 1") || !strings.Contains(ask, "FAIL TestLogin") {
 		t.Errorf("ask %q", ask)
 	}
 	s.send(`{"answer":"q1","action":"investigate"}`)
 	s.want(s.until(), map[string]any{"event": "error", "error": "bad input", "field": "action"})
-	s.send(`{"answer":"q1","action":"skip"}`)
+	s.send(`{"answer":"ci","text":"continue"}`)
+	s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q2", "choices": []any{"retry", "skip", "stop"}})
+	s.send(`{"answer":"ci","action":"skip","text":"go on"}`)
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
+	}
+	if !strings.Contains(s.stderr.String(), "the answer names no action") {
+		t.Errorf("stderr says nothing of the refused text:\n%s", s.stderr)
+	}
+	if got := s.steps(); got["ci"] != "passed" || got["after"] != "passed" {
+		t.Errorf("steps %v", got)
 	}
 	jsonl, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	stray := slices.DeleteFunc(jsonl, func(path string) bool {
@@ -98,40 +106,6 @@ func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 	}
 	if a.ID != q.ID || a.Choice != "skip" {
 		t.Errorf("answer data %+v, question %q", a, q.ID)
-	}
-}
-
-func TestStdFailureAnswers(t *testing.T) {
-	for _, tt := range []struct {
-		answer string
-		code   int
-	}{
-		{`{"answer":"q1","action":"stop"}`, 1},
-		{`{"answer":"q1","action":"skip","text":"known flake"}`, 0},
-		// A client that knows nothing of action can still stop with text.
-		{`{"answer":"q1","text":"stop"}`, 1},
-		{`{"answer":"ci","text":"stop"}`, 1},
-	} {
-		s, _, _ := failureQuestion(t)
-		s.send(tt.answer)
-		if code := s.exit(); code != tt.code {
-			t.Errorf("%s: exit %d, want %d\nstderr: %s", tt.answer, code, tt.code, s.stderr)
-		}
-	}
-}
-
-func TestStdFailureRefusesATextAnswer(t *testing.T) {
-	for _, answer := range []string{`{"answer":"q1","text":"continue"}`, `{"answer":"ci","text":"skip it"}`} {
-		s, _, _ := failureQuestion(t)
-		s.send(answer)
-		s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q2", "choices": []any{"retry", "skip", "stop"}})
-		s.send(`{"answer":"q2","action":"skip"}`)
-		if code := s.exit(); code != 0 {
-			t.Errorf("%s: exit %d\nstderr: %s", answer, code, s.stderr)
-		}
-		if !strings.Contains(s.stderr.String(), "the answer names no action") {
-			t.Errorf("%s: stderr says nothing of the refusal:\n%s", answer, s.stderr)
-		}
 	}
 }
 

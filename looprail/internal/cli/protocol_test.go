@@ -56,8 +56,13 @@ ask = "Review {{ each }}?"
 	}
 }
 
-func limitsLooprail(t *testing.T) string {
-	wf := writeLooprail(t, fmt.Sprintf(limitsText, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+// limitsLooprail runs two shell steps that wait for a file go in the work
+// folder, one at a time; with an agent, an agent step beside them.
+func limitsLooprail(t *testing.T, agent bool) string {
+	if !agent {
+		return writeLooprail(t, limitsText)
+	}
+	wf := writeLooprail(t, limitsText+fmt.Sprintf(limitsAgentText, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	return wf
 }
@@ -84,7 +89,9 @@ kind = "shell"
 description = "Runs b."
 cwd = "{{ inputs.work }}"
 run = ["while [ ! -f go ]; do sleep 0.05; done"]
+`
 
+const limitsAgentText = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
@@ -119,7 +126,7 @@ func agentKey(limits map[string]any) string {
 
 func TestStdLimitsEvent(t *testing.T) {
 	work := t.TempDir()
-	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), limitsLooprail(t), fmt.Sprintf(`{"work":%q}`, work))
+	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), limitsLooprail(t, true), fmt.Sprintf(`{"work":%q}`, work))
 	s.untilLimits(func(l map[string]any) bool {
 		return reflect.DeepEqual(l["shell"], map[string]any{"max": 1.0, "in_use": 1.0, "waiting": 1.0})
 	})
@@ -143,7 +150,7 @@ func TestStdLimitsEvent(t *testing.T) {
 func TestStdLimitsAfterCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := startCtx(t, ctx, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), limitsLooprail(t), fmt.Sprintf(`{"work":%q}`, t.TempDir()))
+	s := startCtx(t, ctx, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), limitsLooprail(t, false), fmt.Sprintf(`{"work":%q}`, t.TempDir()))
 	s.untilLimits(func(l map[string]any) bool {
 		return reflect.DeepEqual(l["shell"], map[string]any{"max": 1.0, "in_use": 1.0, "waiting": 1.0})
 	})
@@ -172,24 +179,13 @@ name = "changes"
 
 [[step.a]]
 kind = "agent"
-description = "Edits."
+description = "Edits and reads."
 agent = { command = %s }
 brief = "brief.md"
 
 [step.a.outputs]
 message = { type = "string", description = "The message." }
-
-[[step.b]]
-kind = "agent"
-description = "Reads."
-needs = ["a"]
-agent = { command = %s }
-brief = "brief.md"
-
-[step.b.outputs]
-message = { type = "string", description = "The message." }
-`, agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF)),
-		agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(readF, readG, readGDone, create, createDone, failed, failedDone))))
+`, agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF, readG, readGDone, create, createDone, failed, failedDone))))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	dir := filepath.Join(t.TempDir(), "run")
 	s := start(t, nil, "run", "--std", "--dir", dir, wf)
@@ -217,7 +213,7 @@ message = { type = "string", description = "The message." }
 			runs = append(runs, ev["run_changes"])
 		}
 	}
-	want := map[string]any{"a": changes(2, 1, 1, 1), "b": changes(2, 0, 1, 2)}
+	want := map[string]any{"a": changes(4, 1, 2, 2)}
 	if !reflect.DeepEqual(last, want) {
 		t.Errorf("the steps' last changes are %v, want %v", last, want)
 	}
