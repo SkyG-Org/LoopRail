@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const opTop = "[metadata]\nspec_version = \"0.3.0\"\nname = \"x\"\n" + shellStep
+const opTop = "[metadata]\nspec_version = \"0.1.2\"\nname = \"x\"\n" + shellStep
 
 func TestAFileWithoutAnOperatorHasNone(t *testing.T) {
 	f, err := parse(t, opTop)
@@ -98,7 +98,7 @@ func TestOperatorRules(t *testing.T) {
 }
 
 func TestOperatorNeedsSpec030(t *testing.T) {
-	text := strings.Replace(opTop, "0.3.0", "0.2.0", 1) + "\n[operator]\nagent = { command = [\"x\"] }\n\n[operator.budget]\nmax_turn_seconds = 5\n"
+	text := strings.Replace(opTop, "0.1.2", "0.1.1", 1) + "\n[operator]\nagent = { command = [\"x\"] }\n\n[operator.budget]\nmax_turn_seconds = 5\n"
 	_, err := parse(t, text)
 	errs, _ := err.(Errors)
 	for _, field := range []string{"operator", "operator.agent", "operator.budget", "operator.budget.max_turn_seconds"} {
@@ -122,7 +122,7 @@ func TestANamedAgentTheOperatorNamesIsUsed(t *testing.T) {
 func TestAChildLooprailWithAnOperatorLoads(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"parent.toml": opTop + "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n",
-		"child.toml":  "[metadata]\nspec_version = \"0.3.0\"\nname = \"child\"\n" + shellStep + watcher + "\n[operator]\nagent = { name = \"watcher\" }\n",
+		"child.toml":  "[metadata]\nspec_version = \"0.1.2\"\nname = \"child\"\n" + shellStep + watcher + "\n[operator]\nagent = { name = \"watcher\" }\n",
 	})
 	f, err := loadWithRuns(t, dir, "parent.toml")
 	if err != nil {

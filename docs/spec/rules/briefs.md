@@ -23,7 +23,7 @@ This file fails with `operator.brief: open briefs/operator.md: <the system's err
 
 ```toml
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.1.2"
 name = "x"
 [[step.a]]
 kind = "shell"

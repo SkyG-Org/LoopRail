@@ -57,16 +57,16 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	20: {"step.for_each"},
 	22: {"step.on_fail", "step.failover", "step.max_loops", "step.max_retries"},
 	23: {"limits", "limits.agent", "limits.shell", "limits.decision-model", "limit.max_parallel"},
-}, "0.2.0": {
+}, "0.1.1": {
 	24: {"outputs", "looprail-output.description", "looprail-output.from"},
-}, "0.3.0": {
+}, "0.1.2": {
 	25: {
 		"operator", "operator.enabled", "operator.agent", "operator.brief", "operator.stuck_after", "operator.budget",
 		"operator-budget.max_turn_seconds", "operator-budget.max_tokens_per_investigation",
 	},
-}, "0.4.0": {
+}, "0.1.3": {
 	26: {"step.timeout", "step.retries", "step.retry_delay"},
-}, "0.5.0": {
+}, "0.1.4": {
 	29: {"state", "state-value.type", "state-value.description", "state-value.default"},
 }})
 
