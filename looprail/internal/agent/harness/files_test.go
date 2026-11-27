@@ -1,0 +1,114 @@
+package harness
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	acp "github.com/coder/acp-go-sdk"
+)
+
+func TestReadTextFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f.txt")
+	if err := os.WriteFile(path, []byte("one\ntwo\nthree\nfour\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	num := func(n int) *int { return &n }
+	for _, c := range []struct {
+		name        string
+		path        string
+		line, limit *int
+		want        string
+		wantErr     string
+	}{
+		{name: "relative path", path: "f.txt", wantErr: "path must be absolute: f.txt"},
+		{name: "missing file", path: filepath.Join(dir, "gone.txt"), wantErr: "no such file"},
+		{name: "whole file", path: path, want: "one\ntwo\nthree\nfour\n"},
+		{name: "line", path: path, line: num(3), want: "three\nfour\n"},
+		{name: "line one is the start", path: path, line: num(1), want: "one\ntwo\nthree\nfour\n"},
+		{name: "limit", path: path, limit: num(2), want: "one\ntwo\n"},
+		{name: "line and limit", path: path, line: num(2), limit: num(2), want: "two\nthree\n"},
+		{name: "line past the end", path: path, line: num(99), want: ""},
+		{name: "limit past the end", path: path, limit: num(99), want: "one\ntwo\nthree\nfour\n"},
+		{name: "line and limit past the end", path: path, line: num(4), limit: num(99), want: "four\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := (&client{}).ReadTextFile(context.Background(), acp.ReadTextFileRequest{Path: c.path, Line: c.line, Limit: c.limit})
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want one with %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Content != c.want {
+				t.Errorf("content %q, want %q", got.Content, c.want)
+			}
+		})
+	}
+}
+
+func TestWriteTextFile(t *testing.T) {
+	dir := t.TempDir()
+	deep := filepath.Join(dir, "a", "b", "f.txt")
+	nested := filepath.Join(dir, "ro", "f.txt")
+	for _, c := range []struct {
+		name     string
+		client   *client
+		path     string
+		content  string
+		wantErr  string
+		wantPerm bool
+		wantFile bool
+	}{
+		{name: "relative path", client: &client{}, path: "f.txt", wantErr: "path must be absolute: f.txt"},
+		{name: "creates the folders and the file", client: &client{}, path: deep, content: "hello\n", wantFile: true},
+		{name: "overwrites", client: &client{}, path: deep, content: "again\n", wantFile: true},
+		{name: "a folder in the way", client: &client{}, path: filepath.Join(deep, "g.txt"), wantErr: "not a directory"},
+		{name: "read-only", client: &client{readOnly: true}, path: nested, content: "no", wantErr: nested, wantPerm: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := c.client.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: c.path, Content: c.content})
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want one with %q", err, c.wantErr)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			var perr *PermissionError
+			if errors.As(err, &perr) != c.wantPerm {
+				t.Errorf("permission error %v, want %v", perr, c.wantPerm)
+			}
+			if c.wantFile {
+				b, err := os.ReadFile(c.path)
+				if err != nil || string(b) != c.content {
+					t.Errorf("file %q, err %v, want %q", b, err, c.content)
+				}
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Dir(nested)); !os.IsNotExist(err) {
+		t.Errorf("the read-only write made %s: %v", filepath.Dir(nested), err)
+	}
+}
+
+func TestAReadOnlyWriteFailsTheSession(t *testing.T) {
+	var failed error
+	c := &client{readOnly: true, refuse: func(err error) { failed = err }}
+	path := filepath.Join(t.TempDir(), "f.txt")
+	_, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "x"})
+	var perr *PermissionError
+	if !errors.As(err, &perr) || failed != err {
+		t.Fatalf("err %v, the session was told %v", err, failed)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the file exists: %v", err)
+	}
+}

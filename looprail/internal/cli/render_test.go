@@ -175,57 +175,6 @@ func TestRenderShowsTheGateTheLoopAndTheEdges(t *testing.T) {
 	}
 }
 
-// writeAheadLooprail writes a looprail whose gate sends its rejection on
-// to a later step, which then returns the run to the gate.
-func writeAheadLooprail(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "review.md"), "Review the change.\n")
-	file := filepath.Join(dir, "ahead.toml")
-	writeFile(t, file, `
-[metadata]
-spec_version = "0.1.0"
-name = "ahead"
-
-[[step.code]]
-kind = "shell"
-description = "Builds the change."
-run = ["make"]
-
-[[step.review]]
-kind = "agent-gate"
-description = "Reviews the change."
-needs = ["code"]
-agent = { command = ["claude-agent-acp"] }
-brief = "review.md"
-accept = "accept"
-on_fail = "push-fix"
-max_loops = 2
-
-[[step.push-fix]]
-kind = "shell"
-description = "Pushes a fix for what the review rejected."
-needs = ["review"]
-run = ["true"]
-
-[[step.ship]]
-kind = "shell"
-description = "Ships the change."
-needs = ["push-fix"]
-run = ["true"]
-`)
-	return file
-}
-
-func TestRenderDrawsAGateThatSendsItsRejectionAhead(t *testing.T) {
-	page := renderPage(t, writeAheadLooprail(t))
-	for _, want := range []string{`data-fail="step-push-fix" data-fail-label="on_fail x2"`, "a rejection goes on to this step, and the run then returns to the gate"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the page does not show %q", want)
-		}
-	}
-}
-
 func TestRenderNestsTheChildUnderTheLooprailStep(t *testing.T) {
 	page := renderPage(t, writeRenderLooprail(t))
 	box := element(t, page, `<li data-id="step-checks" data-name=`, "li")

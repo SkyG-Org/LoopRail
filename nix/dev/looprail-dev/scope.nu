@@ -6,29 +6,17 @@ use issue.nu [areas]
 # Commands for scoping a task into waves of parallel tasks.
 export def "main scope" [] { help main scope }
 
-# The folder that holds the task and the plan: DIR when given, else the scope
-# folder of the run it is a step of, else .tmp/scope. A run of its own keeps
-# runs started at the same time from reading or clearing each other's plan.
-export def scope-dir [dir: string = ""] {
-  if ($dir | is-not-empty) { return ($dir | path expand) }
-  let run = $env.LOOPRAIL_CURRENT_RUN_DIR? | default ""
-  if ($run | is-not-empty) { return ($run | path join scope) }
-  root | path join .tmp scope
-}
-
 const types = { feature: "Feature", bug: "Bug", chore: "Task" }
 
 # Read the task to scope: TASK as text, or --issue, an open GitHub issue with
 # its comments. Give one of them.
 #
-# Writes it to task.md in the scope folder (--dir, else the run's own, else
-# .tmp/scope) and removes the plan of an earlier run there. Prints {"source":
-# "text" or "#<n>", "title": <the issue's title, or the task's first line>,
-# "dir": <the scope folder's absolute path>}.
+# Sets the run state's scoped_task to [{"source", "title", "text"}], the task for
+# the planner. Prints {"source": "text" or "#<n>", "title": <the issue's
+# title, or the task's first line>}.
 export def "main scope read" [
   task: string = "" # the task, as text
   --issue: int = 0 # the number of an open GitHub issue to scope instead
-  --dir: string = "" # the scope folder; empty uses the run's own
 ] {
   if ($task | str trim | is-empty) == ($issue == 0) {
     error make --unspanned { msg: "Give the task as text, or --issue <n>: one of them, not both." }
@@ -43,11 +31,8 @@ export def "main scope read" [
     }
     { source: $"#($found.number)", title: $found.title, text: (issue-text $found) }
   }
-  let dir = scope-dir $dir
-  mkdir $dir
-  $work.text | save --raw --force ($dir | path join task.md)
-  for name in [plan.json plan.md plan.failure] { rm --force ($dir | path join $name) }
-  $work | reject text | insert dir $dir | to json --raw
+  state-set scoped_task [$work]
+  $work | reject text | to json --raw
 }
 
 # VALUE trimmed when it is a string, and "" when it is anything else.
@@ -182,20 +167,17 @@ export def plan-problems [plan: any] {
   $problems
 }
 
-# The plan the planner wrote to plan.json in the scope folder DIR, checked.
-export def load-plan [dir: path] {
-  let file = $dir | path join plan.json
-  if not ($file | path exists) {
-    error make --unspanned { msg: $"($file) is missing: the planner did not write the plan." }
-  }
-  let plan = try { open --raw $file | from json } catch {|e|
-    error make --unspanned { msg: $"($file) is not valid JSON: ($e.msg)" }
-  }
-  let problems = plan-problems $plan
-  if ($problems | is-not-empty) {
-    error make --unspanned { msg: ([$"($file) is not a valid plan:" ...($problems | each {|p| $"- ($p)" })] | str join "\n") }
-  }
+# PLAN, a record of its title, summary and waves, when it is valid; fails
+# with what is wrong otherwise.
+export def checked-plan [plan: record] {
+  fail-on "The plan is not valid:" (plan-problems $plan)
   $plan
+}
+
+# The plan the planner set in the run state's plan, its waves, with TITLE and
+# SUMMARY, the planner's, as one record {"title", "summary", "waves"}.
+export def state-plan [title: string, summary: string] {
+  { title: $title, summary: $summary, waves: (state-get plan | default []) }
 }
 
 def task-count [plan: record] { $plan.waves | get tasks | flatten | length }
@@ -232,34 +214,38 @@ export def size-warnings [plan: record] {
   } | flatten
 }
 
-# Check the plan the planner wrote to plan.json in the scope folder and print it.
+# Check the plan the planner set in the run state's plan and print it.
 #
-# Writes it as Markdown to plan.md beside it and prints it, with a warning
-# under "Warnings" for each task far bigger than the others of its wave,
-# which does not fail the plan. A plan that is
-# missing or wrong fails, and what is wrong goes to plan.failure there for
-# the planner's next turn. Prints {"file": <path>, "waves": <n>,
-# "tasks": <n>, "plan": <the Markdown>}.
+# The plan is its waves there, with --title and --summary, the planner's. A
+# plan that breaks a rule fails, naming what is wrong. With --record it only
+# sets the state's plan_problems to what is wrong, empty when nothing is,
+# and passes, so the planner can read them once the next run entry fails.
+# Otherwise it prints the plan as Markdown on stderr, with a warning under
+# "Warnings" for each task far bigger than the others of its wave, which does
+# not fail the plan, and prints {"waves": <n>, "tasks": <n>, "plan": <the
+# Markdown>, "wave_json": [<each wave of the checked plan as compact JSON>]},
+# the strings wave start takes as its waves.
 export def "main scope print" [
   source: string = "text" # where the task came from: text, or #<issue>
-  --dir: string = "" # the scope folder; empty uses the run's own
+  --title: string = "" # the plan's title
+  --summary: string = "" # the plan's summary
+  --record # only record what is wrong in the state's plan_problems
 ] {
-  let dir = scope-dir $dir
-  let failure = $dir | path join plan.failure
-  let plan = try { load-plan $dir } catch {|e|
-    mkdir $dir
-    $e.msg | save --raw --force $failure
-    error make --unspanned { msg: $e.msg }
+  let plan = state-plan $title $summary
+  if $record {
+    let problems = plan-problems $plan
+    state-set plan_problems $problems
+    print $"The plan has ($problems | length) problem\(s\)."
+    return
   }
-  rm --force $failure
+  let plan = checked-plan $plan
   let warnings = size-warnings $plan
   let text = if ($warnings | is-empty) { plan-markdown $plan $source } else {
     [(plan-markdown $plan $source) "## Warnings" ($warnings | each {|w| $"- ($w)" } | str join "\n")] | str join "\n\n"
   }
-  let file = $dir | path join plan.md
-  $text | save --raw --force $file
   print --stderr $text
-  { file: $file, waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text } | to json --raw
+  let wave_json = $plan.waves | each {|w| $w | to json --raw }
+  { waves: ($plan.waves | length), tasks: (task-count $plan), plan: $text, wave_json: $wave_json } | to json --raw
 }
 
 def add-sub-issue [parent: int, child: int] {
@@ -292,8 +278,6 @@ def plan-ref [plan: record] { $"the plan \"($plan.title)\"" }
 
 def task-key [t: record] { $"task-($t.id)" }
 
-def filed-dir [dir: path] { $dir | path join filed }
-
 # The issues that file PLAN, as file-issue.toml takes them, each with the key
 # scope filed records its number under: the parent, then each wave and its
 # tasks. Until they are filed, the waves and tasks name the plan by its title.
@@ -324,34 +308,32 @@ export def plan-issues [plan: record, source: string] {
   [$parent ...$rest]
 }
 
-# List the issues that file the plan in the scope folder's plan.json, for
-# file-issue.toml: a parent issue, one per wave and one per task.
+# List the issues that file the plan in the run state, for file-issue.toml:
+# a parent issue, one per wave and one per task.
 #
-# A task's issue takes its type (feature, bug or chore) and area (the plan's,
-# else repo-quality); the parent and the waves are features, in the area most
-# of their tasks have. Clears what an earlier run recorded as filed there.
-# Prints {"items": [{"key", "title", "body", "area", "type"}]}.
+# The plan is read as `scope print` reads it. A task's issue takes its type
+# (feature, bug or chore) and area (the plan's, else repo-quality); the
+# parent and the waves are features, in the area most of their tasks have.
+# Empties the state's filed. Prints {"items": [{"key", "title", "body",
+# "area", "type"}]}.
 export def "main scope issues" [
   source: string = "text" # where the task came from: text, or #<issue>, which the parent names
-  --dir: string = "" # the scope folder; empty uses the run's own
+  --title: string = "" # the plan's title
+  --summary: string = "" # the plan's summary
 ] {
-  let dir = scope-dir $dir
-  let plan = load-plan $dir
-  rm --recursive --force (filed-dir $dir)
+  let plan = checked-plan (state-plan $title $summary)
+  state-set filed []
   { items: (plan-issues $plan $source) } | to json --raw
 }
 
-# Record the issue file-issue.toml filed for KEY, an item of scope issues, in
-# the scope folder, for scope link.
+# Record the issue file-issue.toml filed for KEY, an item of scope issues:
+# append {"key", "number", "url"} to the run state's filed, for scope link.
 export def "main scope filed" [
   key: string # the item's key: parent, wave-<n> or task-<id>
   number: int # the issue's number
   url: string # the issue's URL
-  --dir: string = "" # the scope folder; empty uses the run's own
 ] {
-  let filed = filed-dir (scope-dir $dir)
-  mkdir $filed
-  { number: $number, url: $url } | to json --raw | save --raw --force ($filed | path join $"($key).json")
+  state-append filed [{ key: $key, number: $number, url: $url }]
 }
 
 # Replace FROM with TO in issue NUMBER's body, leaving the rest as filed,
@@ -373,7 +355,8 @@ def edit-body [number: int, from: string, to: string, --before: string = ""] {
 }
 
 # Link the plan's issues, which file-issue.toml filed and scope filed
-# recorded: each wave a sub-issue of the parent, and each task of its wave.
+# recorded in the run state's filed: each wave a sub-issue of the parent,
+# and each task of its wave. The plan is read as `scope print` reads it.
 #
 # Names the parent and the wave by number in the waves' and tasks' bodies,
 # and lists every wave and task in the parent's. Prints {"url": <the parent's
@@ -381,17 +364,17 @@ def edit-body [number: int, from: string, to: string, --before: string = ""] {
 # 16,17;19,20,21>}.
 export def "main scope link" [
   source: string = "text" # where the task came from: text, or #<issue>
-  --dir: string = "" # the scope folder; empty uses the run's own
+  --title: string = "" # the plan's title
+  --summary: string = "" # the plan's summary
 ] {
-  let dir = scope-dir $dir
-  let plan = load-plan $dir
-  let filed = filed-dir $dir
+  let plan = checked-plan (state-plan $title $summary)
+  let filed = state-get filed | default []
   let keys = plan-issues $plan $source | get key
-  let missing = $keys | where {|k| not ($filed | path join $"($k).json" | path exists) }
+  let missing = $keys | where {|k| $k not-in ($filed | get --optional key | default []) }
   if ($missing | is-not-empty) {
     error make --unspanned { msg: $"The plan's issues are not all filed: none recorded for ($missing | str join ', ')." }
   }
-  let issue = {|key| open --raw ($filed | path join $"($key).json") | from json }
+  let issue = {|key| $filed | where key == $key | first }
   let parent = do $issue "parent"
   let waves = $plan.waves | each {|w|
     let wave = do $issue $"wave-($w.number)"

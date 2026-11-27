@@ -2,11 +2,10 @@
 
 _looprail_dev_check() {
   if [[ $words[2] == list ]]; then
-    shift words; (( CURRENT-- ))
-    _arguments '--failed[list only the checks whose last run failed]' '--exit-code[with --failed, exit 1 when any check failed]'
+    _arguments '--state[empty the failures in the run state for a new round of checks]' '2:run:(true false)'
     return
   fi
-  _arguments '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
+  _arguments '--staged[check an isolated export of the index]' '--state[record the failures in the run state and pass]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
 }
 
 _looprail_dev_use() {
@@ -18,9 +17,11 @@ _looprail_dev_use() {
       'pre-push:run the push tier of checks and the affected tests'
     ) ;;
     diff) subcommands=('compute:write the change in the checkout as a diff') ;;
-    task) subcommands=('init:write the task for the coder and record where the checkout starts' 'failures:list the checks and tests that failed' 'broken:list the fix for the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
+    task) subcommands=('init:set the feedback for the coder and record where the checkout starts' 'round:hand implement the inputs of this round with the feedback in the state' 'feedback:fail while a list of feedback in the state is not empty' 'failures:list the checks and tests that failed' 'broken:list the fix for the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
     review) subcommands=(
       'findings:print the must_fix findings of the last review'
+      'must-fix:set must_fix in the state to the findings of the audit'
+      'feedback:set review_feedback in the state to the findings of the review'
       'followup:list the follow-up issue to file with the review findings'
     ) ;;
     worktree) subcommands=(
@@ -32,7 +33,7 @@ _looprail_dev_use() {
       'broken:list the fix for checks a clean merge broke'
       'commit:commit the open merge'
       'early:commit the work and merge origin/main in before the review'
-      'settle:commit the early merge or send it back to the coder'
+      'settle:commit the early merge or record the task for the coder in the state'
     ) ;;
     branch) subcommands=(
       'update-main:fast-forward the local main to origin/main'
@@ -56,11 +57,11 @@ _looprail_dev_use() {
       'plan:plan the first wave with an open ticket'
       'done:exit 1 when the next wave should run'
       'report:report the waves and their tickets'
-      'prepare:name the scope folder plan-waves plans a task in'
-      'start:start wave-implement on the plan in a scope folder'
+      'start:start wave-implement on the plan plan-waves handed back'
       'next:turn the next wave of the plan into parallel-implement inputs'
       'overlaps:append the strays and conflicts of a wave to the run state'
-      'finish:record a wave as merged and exit 1 while one is left'
+      'finish:record a wave as merged in the run state'
+      'more:exit 1 while a wave of the plan is not merged'
     ) ;;
     parallel) subcommands=(
       'plan:make the branch worktree and plan a worktree per task'
@@ -107,7 +108,11 @@ _looprail_dev_use() {
     args)
       case "$use $words[1]" in
         'task init')
-          _arguments '--feedback=[review feedback on work already done]:feedback:' ;;
+          _arguments '--feedback=[review feedback on work already done]:feedback:' '--notes=[the feedback handed on, as JSON]:notes:' ;;
+        'task round')
+          _arguments '--task=[the task the change implements]:task:' '--worktree=[the checkout]:worktree:_files -/' '--feedback=[review feedback on work already done]:feedback:' '--noted[hand on no item when the state holds no feedback]' ;;
+        'task feedback')
+          _arguments '1:name:(merge_feedback review_feedback)' ;;
         'task failures')
           _arguments '--exit-code[exit 1 when a check or the tests failed]' '--report[print only whether anything failed and the failures as text]' ;;
         'diff compute')
@@ -115,7 +120,9 @@ _looprail_dev_use() {
         'task broken')
           _arguments '--task=[the task the branch implements]:task:' ;;
         'review findings')
-          _arguments '--clear[remove the findings of an earlier review]' '--exit-code[exit 1 when there are findings]' '--json[print whether there are findings and the fix to run, as JSON]' '--task=[the task the branch implements]:task:' ;;
+          _arguments '--clear[remove the findings of an earlier review]' ;;
+        'review must-fix' | 'review feedback')
+          _arguments '*:finding:' ;;
         'review followup')
           _arguments '1:issue:' '2:title:' '3:pr:' ;;
         'worktree add')
@@ -152,26 +159,24 @@ _looprail_dev_use() {
           _arguments '1:waves:' '2:wave:' ;;
         'wave report')
           _arguments '1:waves:' ;;
-        'wave prepare')
-          _arguments '1:task:' ;;
         'wave start')
-          _arguments '--branch=[the branch to work on]:branch:' '--scope=[the scope folder plan-waves planned in]:scope:_files -/' '--task=[the task the branch implements]:task:' '1:base:' '2:root:_files -/' ;;
+          _arguments '--title=[the plan title]:title:' '--summary=[the plan summary]:summary:' '--branch=[the branch to work on]:branch:' '--task=[the task the branch implements]:task:' '1:base:' '2:root:_files -/' '*:wave:' ;;
         'wave next')
           _arguments '1:worktree:_files -/' '2:root:_files -/' '3:push_remote:(true false)' ;;
         'wave overlaps')
           _arguments '1:wave:' '*:entry:' ;;
         'wave finish')
-          _arguments '1:worktree:_files -/' '2:wave:' ;;
+          _arguments '1:wave:' ;;
         'parallel plan')
           _arguments '1:tasks:' '2:branch:' '3:root:_files -/' ;;
         'scope read')
-          _arguments '--issue=[the open issue to scope instead of the text]:issue:' '--dir=[the scope folder]:dir:_files -/' '1:task:' ;;
-        'scope print' | 'scope issues')
-          _arguments '--dir=[the scope folder]:dir:_files -/' '1:source:' ;;
+          _arguments '--issue=[the open issue to scope instead of the text]:issue:' '1:task:' ;;
+        'scope print')
+          _arguments '--title=[the plan title]:title:' '--summary=[the plan summary]:summary:' '--record[only record the problems in the run state]' '1:source:' ;;
+        'scope issues' | 'scope link')
+          _arguments '--title=[the plan title]:title:' '--summary=[the plan summary]:summary:' '1:source:' ;;
         'scope filed')
-          _arguments '--dir=[the scope folder]:dir:_files -/' '1:key:' '2:number:' '3:url:' ;;
-        'scope link')
-          _arguments '--dir=[the scope folder]:dir:_files -/' '1:source:' ;;
+          _arguments '1:key:' '2:number:' '3:url:' ;;
         'issue create')
           _arguments '--area=[the area]:area:(engine spec cli web mcp agents install telemetry docs repo-quality)' '--type=[the type]:type:(bug feature chore follow-up needs-scoping)' '--related=[the related issues, as a Markdown list]:related:' '1:title:' '2:body:' ;;
         'project set')
@@ -179,11 +184,9 @@ _looprail_dev_use() {
         'project file')
           _arguments '1:number:' '2:type:(bug feature chore follow-up needs-scoping)' ;;
         'project read')
-          _arguments '--dir=[the folder to write in]:dir:_files -/' '1:status:' ;;
-        'project verdicts')
-          _arguments '--dir=[the folder read wrote in]:dir:_files -/' ;;
-        'project waves')
-          _arguments '--dir=[the folder read wrote in]:dir:_files -/' '1:root:_files -/' ;;
+          _arguments '*:status:' ;;
+        'project verdicts' | 'project waves')
+          _arguments '--record[only record the problems in the run state]' '1:root:_files -/' ;;
         'project move')
           _arguments '1:number:' '2:status:' '3:comment:' ;;
         'issue fields')
@@ -247,6 +250,7 @@ _looprail_dev() {
             '(-r --run)'{-r+,--run=}'[go test -run pattern]:pattern:' \
             '(-n --count)'{-n+,--count=}'[go test -count]:count:' \
             '(-v --verbose)'{-v,--verbose}'[go test -v]' \
+            '--state[all mode: record a failure in the run state and pass]' \
             '1:mode:(unit affected race all)' \
             '*:package:' ;;
         gen)

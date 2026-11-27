@@ -58,7 +58,7 @@ func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
 	if err != nil {
 		return fmt.Errorf("looprail: entering the Nix shell: %w", err)
 	}
-	argv := entry.Wrap(slices.Concat([]string{self, "run"}, withPicked(args, *opts)))
+	argv := entry.Wrap(slices.Concat([]string{self, "run"}, withMode(withPicked(args, *opts), *opts)))
 	bin, err := exec.LookPath(argv[0])
 	if err != nil {
 		return fmt.Errorf("looprail: entering the Nix shell: %w", err)

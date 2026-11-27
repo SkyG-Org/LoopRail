@@ -55,8 +55,17 @@ func TestChecksLooprail(t *testing.T) {
 	if s := f.Step("check"); s == nil || s.ForEach != "{{ steps.list.outputs.checks }}" {
 		t.Errorf("check does not run once per listed check: %+v", s)
 	}
-	if f.Step("failures") == nil {
-		t.Error("checks has no failures step")
+	if f.StateDecl("failures") == nil {
+		t.Error("checks keeps no failures in its state")
+	}
+	var from string
+	for _, o := range f.Outputs {
+		if o.Name == "failures" {
+			from = o.From
+		}
+	}
+	if from != "{{ state.failures }}" {
+		t.Errorf("checks hands back its failures from %q, not from its state", from)
 	}
 }
 

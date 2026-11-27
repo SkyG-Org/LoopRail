@@ -19,7 +19,7 @@ An api step sends one HTTP request. It needs no agent, so a scheduled looprail c
 - **Body.** A string is sent as written. A table, or any other value, is sent as JSON.
 - **Templates in `body`.** Each string is a template. A string that is one reference alone keeps the value's type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
 - **Failure.** A status outside 2xx fails the step. The error holds the start of the answer.
-- **Timeout and retries.** `timeout` caps the request, and `retries` sends it again when it fails: see [Timeouts and retries](../failure.md#timeouts-and-retries).
+- **Timeout and retries.** `timeout` caps the request, and `retries` sends it again when it fails: see [Timeouts and retries](../failure.md#timeouts-and-retries). `retries` sends the request again whatever its method, after a failure to send, a timeout, a dropped answer or a status outside 2xx, so a `POST` that timed out may already have been applied and is then applied twice. Set `retries` on a request that is not idempotent only when the server deduplicates it, for example by an idempotency key header.
 - **Outputs.** `status_code`, an int, and `body`, the answer as text. Declared outputs are picked by name from the answer's JSON object, and its other fields are left out.
 - **Log.** The request, as `<METHOD> <url>`, and its status are `call` and `result` records in the step run's log. The body of the answer is kept, as an `output` record, only when the status is outside 2xx, and the failure names the log's folder.
 
