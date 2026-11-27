@@ -533,7 +533,7 @@ func TestWebUsage(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"run", "--web", "--std", "wf.toml"}, "pass --web or --std, not both"},
+		{[]string{"run", "--web", "--std", "wf.toml"}, "pass one of --web, --tui, --std and --detach, not two"},
 		{[]string{"run", "--addr", "8080", "wf.toml"}, "--addr goes with --web"},
 		{[]string{"run", "--web", "--addr", "0.0.0.0:8080", "wf.toml"}, "is not a loopback address"},
 	} {
