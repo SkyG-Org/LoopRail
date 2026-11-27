@@ -81,7 +81,11 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	defer log.Close()
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
+	// A gate of a looprail run from a shell step of another must not see
+	// that step's updates file, nor write the other run's state through it.
+	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, StateUpdatesEnv+"=")
+	})
 	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
