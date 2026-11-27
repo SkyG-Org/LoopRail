@@ -27,7 +27,7 @@ func (API) Run(ctx context.Context, t *engine.Task) engine.Result {
 		return engine.Result{Err: err}
 	}
 	t.Log.Hide(sec.Hide)
-	return sec.result(attempts(ctx, t, func(ctx context.Context, a attempt) (engine.Result, bool) {
+	return sec.result(attempts(ctx, t, withTimeLimit, func(ctx context.Context, a attempt) (engine.Result, bool) {
 		return request(ctx, t, sec, a)
 	}))
 }

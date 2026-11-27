@@ -4,6 +4,24 @@ use shared.nu *
 # A change to one of these runs every test.
 const changes_everything = ["looprail/go.mod" "looprail/go.sum" "flake.nix" "flake.lock"]
 
+# The Go packages whose tests the changed FILES reach, as import paths, or
+# ./... when FILES is null (no merge base) or holds a file that changes
+# everything. PKGS is [{path, dir, deps}], with dir relative to the repo root;
+# READ_BY_TESTS maps a file, or a folder ending in /, to the package folders
+# whose tests read it; MODULE is the Go module path.
+export def affected-selection [files: any, pkgs: list, read_by_tests: record, module: string] {
+  if $files == null or ($files | any {|f| $f in $changes_everything }) { return ["./..."] }
+  let owners = $files | each {|f|
+    let readers = $read_by_tests | transpose key dirs | where {|r|
+      if ($r.key | str ends-with "/") { $f | str starts-with $r.key } else { $f == $r.key }
+    } | get dirs | flatten
+    let owner = $pkgs | where {|p| $f == $p.dir or ($f | str starts-with $"($p.dir)/") } | sort-by {|p| $p.dir | str length } | last
+    $readers ++ (if $owner == null { [] } else { [$owner.dir] })
+  } | flatten | uniq | each {|d| if $d == "looprail" { $module } else { $"($module)/($d | str replace 'looprail/' '')" } }
+  if ($owners | is-empty) { return [] }
+  $pkgs | where {|p| $p.path in $owners or ($p.deps | any {|d| $d in $owners }) } | get path
+}
+
 # The Go packages whose tests the branch's changes reach, as import paths. When
 # it can't be sure, it is ./... .
 def affected-packages [] {
@@ -18,15 +36,7 @@ def affected-packages [] {
     let f = $l | split row " "
     { path: $f.0, dir: ($f.1 | path relative-to $top), deps: ($f.2? | default "" | split row "," | where {|d| $d != "" }) }
   }
-  let owners = $files | each {|f|
-    let readers = $read_by_tests | transpose key dirs | where {|r|
-      if ($r.key | str ends-with "/") { $f | str starts-with $r.key } else { $f == $r.key }
-    } | get dirs | flatten
-    let owner = $pkgs | where {|p| $f == $p.dir or ($f | str starts-with $"($p.dir)/") } | sort-by {|p| $p.dir | str length } | last
-    $readers ++ (if $owner == null { [] } else { [$owner.dir] })
-  } | flatten | uniq | each {|d| if $d == "looprail" { $module } else { $"($module)/($d | str replace 'looprail/' '')" } }
-  if ($owners | is-empty) { return [] }
-  $pkgs | where {|p| $p.path in $owners or ($p.deps | any {|d| $d in $owners }) } | get path
+  affected-selection $files $pkgs $read_by_tests $module
 }
 
 # Run tests. MODE is unit, affected, race or all.

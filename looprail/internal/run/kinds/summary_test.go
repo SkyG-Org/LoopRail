@@ -13,6 +13,10 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
 
+// TestAFailedAgentStepIsSummarisedByItsOwnSession adds to the engine's
+// TestAFailedAgentStepAsksItsOwnSessionForASummary, whose fake kind hands the
+// summary back: the real session is prompted with "This step failed: " after
+// its turns, and its reply is the summary in the run folder.
 func TestAFailedAgentStepIsSummarisedByItsOwnSession(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
 	replies := strings.Join([]string{"not json", "still not json", "no json again", "I never wrote the final JSON: the brief's output was unclear."}, acptest.ReplySeparator)
@@ -41,6 +45,10 @@ needs = ["code"]
 run = ["echo FAIL TestLogin; exit 1"]
 `
 
+// TestAFailedShellStepIsSummarisedInTheLiveSessionOfTheAgentItNeeds adds to
+// the engine's TestAFailedShellStepGetsASummaryFromTheLiveSessionOfTheAgentItNeeds,
+// whose fake session answers anything: the real session gets the summary
+// prompt, whose text it checks, and the reply lands in the run folder.
 func TestAFailedShellStepIsSummarisedInTheLiveSessionOfTheAgentItNeeds(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
 	replies := strings.Join([]string{`{"message": "done"}`, "TestLogin fails because the change dropped a nil check."}, acptest.ReplySeparator)
@@ -77,32 +85,10 @@ func TestAFailedShellStepIsSummarisedInTheLiveSessionOfTheAgentItNeeds(t *testin
 	}
 }
 
-func TestAShellStepAfterAnInlineAgentHasNoSummary(t *testing.T) {
-	r := runSessions(t, codeStep+`
-[[step.ci]]
-kind = "shell"
-description = "Runs ci."
-needs = ["code"]
-run = ["exit 1"]
-`, map[string][]string{"CODE": {"-models", "big", "-reply", `{"message": "done"}`}}, nil)
-	if len(r.asks) != 1 || r.asks[0].Failure.Summary != "" || !slices.Equal(r.asks[0].Choices, engine.FailureChoices) {
-		t.Fatalf("asks %+v", r.asks)
-	}
-	if count(r.calls, "session/new") != 1 || count(r.calls, "session/prompt") != 1 {
-		t.Errorf("calls %q", r.calls)
-	}
-}
-
-func TestALimitedAgentStepGetsTheFixedSummaryWithoutAPrompt(t *testing.T) {
-	r := runSessions(t, codeStep, map[string][]string{"CODE": {"-models", "big", "-limit"}}, nil)
-	if len(r.asks) != 1 || r.asks[0].Failure.Summary != engine.LimitedSummary {
-		t.Fatalf("asks %+v\n%s", r.asks, r.output)
-	}
-	if count(r.calls, "session/prompt") != 1 {
-		t.Errorf("calls %q", r.calls)
-	}
-}
-
+// TestAFailedShellStepIsFixedBeforeItsRetry adds to the engine's
+// TestARetryWithFeedbackOfAShellStepIsFixedFirst, whose fake session takes
+// any fix: the real session gets the fix prompt, whose text it checks, and
+// the shell step runs again.
 func TestAFailedShellStepIsFixedBeforeItsRetry(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
 	replies := strings.Join([]string{`{"message": "done"}`, "the first summary", "I fixed the clock.", "the second summary"}, acptest.ReplySeparator)

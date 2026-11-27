@@ -30,8 +30,9 @@ const (
 	trailLines   = 10
 	clientBuffer = 1024
 	keepAlive    = 15 * time.Second
-	// reflectWait is how long the page stays up after the run ended for a
-	// person to ask the operator for a Self-reflect.
+	// reflectWait is how long the server stays up after the run ended, with
+	// no page open, for a page to connect or reconnect and ask the operator
+	// or have it reflect.
 	reflectWait = 2 * time.Minute
 	// tailEvery is how often the server reads the run's logs and the
 	// operator's running turns, which no event carries.
@@ -71,8 +72,8 @@ type Web struct {
 	ready func(url string)
 	url   string
 	// flushWait bounds how long the end waits for the pages to get the last
-	// event, reflectWait how long Linger waits for a Self-reflect, and
-	// tailEvery how often the logs are read.
+	// event, reflectWait how long Linger waits for a page while none is
+	// open, and tailEvery how often the logs are read.
 	flushWait   time.Duration
 	reflectWait time.Duration
 	tailEvery   time.Duration
@@ -134,13 +135,16 @@ type Web struct {
 	records ring
 	tail    *tailer
 
-	clients  map[*client]bool
+	clients map[*client]bool
+	// pages counts the pages that followed the run before it ended and
+	// did not get its end yet.
 	pages    sync.WaitGroup
 	finished chan struct{}
-	// watching counts the pages following the events, and heard says some
-	// page was following when the run ended.
+	// closing is closed by Close, which ends the events of every page.
+	closing chan struct{}
+	// watching counts the pages following the events, before and after the
+	// run ended.
 	watching int
-	heard    bool
 	// over says the page ended: the run's end or Left. exit and verdict are
 	// what it shows, and resume overrides the run's own command.
 	over    bool
@@ -153,11 +157,17 @@ type Web struct {
 	// waiters wait for the outcome of a reply a post appended.
 	waiters []*waiter
 	// reflecting is closed when the running reflection returns, nil while
-	// none runs; begun is closed once the first one starts, and lingered
-	// once Linger stopped waiting for one.
+	// none runs, and asking counts the questions this process puts to the
+	// operator of a run that ended. lingered is set once Linger stopped
+	// keeping the server up, and held while Linger waits for a page, a
+	// question or a reflection that keeps it up. stirred is closed, and
+	// made again, whenever watching, reflecting or asking changes, so
+	// Linger looks again.
 	reflecting chan struct{}
-	begun      chan struct{}
+	asking     int
 	lingered   bool
+	held       bool
+	stirred    chan struct{}
 }
 
 // New makes the front end for a server listening on addr, a loopback
@@ -169,7 +179,7 @@ func New(addr, token string, ready func(url string)) *Web {
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
 		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, shellCalls: map[string][]shellCallOf{},
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
-		begun: make(chan struct{}), attached: make(chan struct{}),
+		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
 	}
 	w.model = attach.Adapt(w)
 	w.view.run = runView{State: events.RunRunning}
@@ -281,8 +291,9 @@ func (w *Web) Stopped(resume string) {
 	w.refreshRun()
 }
 
-// Done ends the pages with the run's end, and waits until each page that
-// is connected got it, or flushWait passed.
+// Done sends the pages the run's end, and waits until each page that is
+// connected got it, or flushWait passed. The pages stay connected until
+// they leave or Close ends them.
 func (w *Web) Done(exit int) {
 	w.end(&exit, verdict(exit))
 }
@@ -301,7 +312,6 @@ func (w *Web) end(exit *int, why string) {
 		return
 	}
 	w.over, w.exit, w.verdict = true, exit, why
-	w.heard = w.watching > 0
 	w.requests = nil
 	w.refreshRun()
 	w.wake(nil)
@@ -316,6 +326,26 @@ func (w *Web) end(exit *int, why string) {
 	case <-flushed:
 	case <-time.After(w.flushWait):
 	}
+}
+
+// Close ends the events of every page, so each says looprail stopped
+// serving it. The server calls it before it shuts down: once the run
+// ended, no page's events end on their own.
+func (w *Web) Close() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	select {
+	case <-w.closing:
+	default:
+		close(w.closing)
+	}
+}
+
+// stir wakes Linger to look again at what keeps the server up. w.mu must
+// be held.
+func (w *Web) stir() {
+	close(w.stirred)
+	w.stirred = make(chan struct{})
 }
 
 func verdict(exit int) string {
