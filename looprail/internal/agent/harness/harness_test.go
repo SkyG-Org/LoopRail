@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -153,23 +154,6 @@ func TestNoModelOption(t *testing.T) {
 	}
 }
 
-func TestReadOnlyRefusesEditAndGoesOn(t *testing.T) {
-	s, stderr, err := start(t, "", true, "-edit", "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	turn, err := s.Prompt(context.Background(), "review")
-	if err != nil {
-		t.Fatalf("a refused call ended the turn: %v", err)
-	}
-	if turn.Text != "{}" && !strings.Contains(turn.Text, "{}") {
-		t.Errorf("last message %q", turn.Text)
-	}
-	if !strings.Contains(stderr.String(), `looprail: refused "Edit main.go": a gate may only read, search and fetch`) {
-		t.Errorf("the refusal was not logged: %s", stderr)
-	}
-}
-
 func TestEditAllowedOutsideGate(t *testing.T) {
 	s, _, err := start(t, "", false, "-edit", "-reply", "{}")
 	if err != nil {
@@ -177,22 +161,6 @@ func TestEditAllowedOutsideGate(t *testing.T) {
 	}
 	if _, err := s.Prompt(context.Background(), "code"); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestReadOnlyRefusesWrite(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "f")
-	s, _, err := start(t, "", true, "-write", path, "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = s.Prompt(context.Background(), "review")
-	var perr *PermissionError
-	if !errors.As(err, &perr) {
-		t.Fatalf("err %v", err)
-	}
-	if _, err := os.Stat(path); err == nil {
-		t.Error("the gate wrote the file")
 	}
 }
 
@@ -280,126 +248,6 @@ func TestCrash(t *testing.T) {
 	}
 }
 
-func TestReadOnlyRefusesAllButReading(t *testing.T) {
-	for _, kind := range []string{"execute", "edit", "delete", "move", "other", "think", "switch_mode", "none"} {
-		t.Run(kind, func(t *testing.T) {
-			s, stderr, err := start(t, "", true, "-ask", kind, "-reply", "{}")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.Prompt(context.Background(), "review"); err != nil {
-				t.Fatalf("asking: %v", err)
-			}
-			if !strings.Contains(stderr.String(), "looprail: refused") {
-				t.Errorf("the call was not refused: %s", stderr)
-			}
-			for name, flags := range map[string][]string{
-				"started without asking":           {"-call", kind},
-				"run although refused":             {"-ask", kind, "-run-anyway"},
-				"asked for past the refusal limit": {"-ask", kind, "-ask-times", fmt.Sprint(gateRefusals + 1)},
-			} {
-				s, _, err := start(t, "", true, append(flags, "-reply", "{}")...)
-				if err != nil {
-					t.Fatal(err)
-				}
-				began := time.Now()
-				_, err = s.Prompt(context.Background(), "review")
-				var perr *PermissionError
-				if !errors.As(err, &perr) || !strings.Contains(err.Error(), "may only read, search and fetch") {
-					t.Errorf("%s: err %v", name, err)
-				}
-				if time.Since(began) > 10*time.Second {
-					t.Errorf("%s: the refusal took %v", name, time.Since(began))
-				}
-			}
-		})
-	}
-}
-
-func TestReadOnlyGoesOnUpToTheRefusalLimit(t *testing.T) {
-	s, _, err := start(t, "", true, "-ask", "execute", "-ask-times", fmt.Sprint(gateRefusals), "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Prompt(context.Background(), "review"); err != nil {
-		t.Fatalf("%d refusals ended the turn: %v", gateRefusals, err)
-	}
-}
-
-func TestGateWithCommandsRunsThemButNoEdits(t *testing.T) {
-	gate := Spec{ReadOnly: true, Commands: true}
-	s, stderr, err := startSpec(t, gate, "-ask", "execute", "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Prompt(context.Background(), "review"); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(stderr.String(), "refused") {
-		t.Errorf("the command was refused: %s", stderr)
-	}
-	s, _, err = startSpec(t, gate, "-ask", "execute", "-announce-as", "other", "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Prompt(context.Background(), "review"); err != nil {
-		t.Errorf("a command announced as another kind, then allowed: %v", err)
-	}
-	s, stderr, err = startSpec(t, gate, "-edit", "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Prompt(context.Background(), "review"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(stderr.String(), `looprail: refused "Edit main.go": a gate may only read, search, fetch and run commands`) {
-		t.Errorf("the edit was not refused: %s", stderr)
-	}
-	path := filepath.Join(t.TempDir(), "f")
-	s, _, err = startSpec(t, gate, "-write", path, "-reply", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var perr *PermissionError
-	if _, err := s.Prompt(context.Background(), "review"); !errors.As(err, &perr) {
-		t.Errorf("writing: err %v", err)
-	}
-	if _, err := os.Stat(path); err == nil {
-		t.Error("the gate wrote the file")
-	}
-}
-
-func TestPersonOverridesARefusal(t *testing.T) {
-	for _, tt := range []struct {
-		answer   Allowance
-		asked    int
-		refusals int
-	}{
-		{answer: AllowOnce, asked: 3},
-		{answer: AllowKind, asked: 1},
-		{answer: Refuse, asked: 3, refusals: 3},
-	} {
-		var asked []RefusedCall
-		gate := Spec{ReadOnly: true, Override: func(_ context.Context, c RefusedCall) (Allowance, error) {
-			asked = append(asked, c)
-			return tt.answer, nil
-		}}
-		s, stderr, err := startSpec(t, gate, "-ask", "execute", "-ask-times", "3", "-reply", "{}")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.Prompt(context.Background(), "review"); err != nil {
-			t.Errorf("answer %d: %v", tt.answer, err)
-		}
-		if len(asked) != tt.asked || asked[0].Kind != "execute" || asked[0].Tool != `"Use execute"` {
-			t.Errorf("answer %d: asked %+v", tt.answer, asked)
-		}
-		if n := strings.Count(stderr.String(), "looprail: refused"); n != tt.refusals {
-			t.Errorf("answer %d: %d refusals: %s", tt.answer, n, stderr)
-		}
-	}
-}
-
 func TestOnContextHearsTheContextSize(t *testing.T) {
 	heard := make(chan [2]int, 4)
 	s, _, err := startSpec(t, Spec{OnContext: func(used, size int) { heard <- [2]int{used, size} }}, "-context", "4321", "-reply", "{}")
@@ -468,18 +316,6 @@ func TestCommandsAllowedOutsideGate(t *testing.T) {
 	}
 }
 
-func TestReadOnlyAllowsReading(t *testing.T) {
-	for _, kind := range []string{"read", "search", "fetch"} {
-		s, _, err := start(t, "", true, "-ask", kind, "-reply", "{}")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.Prompt(context.Background(), "review"); err != nil {
-			t.Errorf("%s: %v", kind, err)
-		}
-	}
-}
-
 func TestAHarnessThatExitsAtOnceFailsToStart(t *testing.T) {
 	for range 20 {
 		_, err := Start(context.Background(), Spec{Command: []string{"/bin/sh", "-c", "exit 3"}, Cwd: t.TempDir()})
@@ -489,34 +325,170 @@ func TestAHarnessThatExitsAtOnceFailsToStart(t *testing.T) {
 	}
 }
 
-func TestReadOnlyAllowsToolSearch(t *testing.T) {
-	s, _, err := start(t, "", true, "-tool-search", "-reply", "{}")
+func TestReadOnlyRefusesAllButReading(t *testing.T) {
+	s, stderr, err := start(t, "", true, "-edit", "-ask-times", fmt.Sprint(gateRefusals), "-reply", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := s.Prompt(context.Background(), "review")
+	if err != nil {
+		t.Fatalf("%d refused calls ended the turn: %v", gateRefusals, err)
+	}
+	if !strings.Contains(turn.Text, "{}") {
+		t.Errorf("last message %q", turn.Text)
+	}
+	if n := strings.Count(stderr.String(), `looprail: refused "Edit main.go": a gate may only read, search and fetch`); n != gateRefusals {
+		t.Errorf("%d refusals logged, want %d: %s", n, gateRefusals, stderr)
+	}
+	path := filepath.Join(t.TempDir(), "f")
+	for _, tt := range []struct {
+		name  string
+		flags []string
+	}{
+		{"started without asking", []string{"-call", "edit"}},
+		{"run although refused", []string{"-edit", "-run-anyway"}},
+		{"asked for past the refusal limit", []string{"-edit", "-ask-times", fmt.Sprint(gateRefusals + 1)}},
+		{"a file written", []string{"-write", path}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, _, err := start(t, "", true, append(tt.flags, "-reply", "{}")...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			began := time.Now()
+			_, err = s.Prompt(context.Background(), "review")
+			var perr *PermissionError
+			if !errors.As(err, &perr) || !strings.Contains(err.Error(), "may only read, search and fetch") {
+				t.Errorf("err %v", err)
+			}
+			if time.Since(began) > 10*time.Second {
+				t.Errorf("the refusal took %v", time.Since(began))
+			}
+		})
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("the gate wrote the file")
+	}
+}
+
+func TestGateWithCommandsRunsACommandAnnouncedAsAnotherKind(t *testing.T) {
+	s, stderr, err := startSpec(t, Spec{ReadOnly: true, Commands: true}, "-ask", "execute", "-announce-as", "other", "-reply", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Prompt(context.Background(), "review"); err != nil {
-		t.Fatalf("a gate was refused ToolSearch: %v", err)
+		t.Errorf("a command announced as another kind, then allowed: %v", err)
+	}
+	if strings.Contains(stderr.String(), "refused") {
+		t.Errorf("the command was refused: %s", stderr)
 	}
 }
 
-func TestGateMayOnlyToolSearchByName(t *testing.T) {
+func TestPersonOverridesARefusal(t *testing.T) {
+	var asked []RefusedCall
+	gate := Spec{ReadOnly: true, Override: func(_ context.Context, c RefusedCall) (Allowance, error) {
+		asked = append(asked, c)
+		return AllowKind, nil
+	}}
+	s, stderr, err := startSpec(t, gate, "-ask", "execute", "-ask-times", "3", "-reply", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Prompt(context.Background(), "review"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0].Kind != "execute" || asked[0].Tool != `"Use execute"` {
+		t.Errorf("asked %+v", asked)
+	}
+	if got := stderr.String(); strings.Contains(got, "looprail: refused") || !strings.Contains(got, "looprail: a person allowed") {
+		t.Errorf("stderr %q", got)
+	}
+}
+
+func TestGateMay(t *testing.T) {
 	kind := func(k acp.ToolKind) *acp.ToolKind { return &k }
+	for k, want := range map[*acp.ToolKind]bool{
+		kind(acp.ToolKindRead): true, kind(acp.ToolKindSearch): true, kind(acp.ToolKindFetch): true,
+		kind(acp.ToolKindExecute): false, kind(acp.ToolKindEdit): false, kind(acp.ToolKindDelete): false, kind(acp.ToolKindMove): false,
+		kind(acp.ToolKindOther): false, kind(acp.ToolKindThink): false, kind(acp.ToolKindSwitchMode): false, kind(""): false, nil: false,
+	} {
+		if readOnlyKind(k) != want || (&client{}).gateMay(k, "Use "+kindName(k), nil) != want {
+			t.Errorf("kind %s: want %v", kindName(k), want)
+		}
+	}
+	gate, commands := &client{}, &client{commands: true}
+	allowed := &client{allowed: map[string]bool{"execute": true, "none": true}}
 	for _, c := range []struct {
+		name  string
+		c     *client
 		kind  *acp.ToolKind
 		title string
 		want  bool
 	}{
-		{kind(acp.ToolKindOther), "ToolSearch", true},
-		{nil, "ToolSearch", true},
-		{kind(acp.ToolKindExecute), "ToolSearch", false},
-		{kind(acp.ToolKindEdit), "ToolSearch", false},
-		{kind(acp.ToolKindOther), "toolsearch", false},
-		{kind(acp.ToolKindOther), "mcp__x__ToolSearch", false},
-		{kind(acp.ToolKindOther), "Skill", false},
-		{kind(acp.ToolKindRead), "Read", true},
+		{"gate", gate, kind(acp.ToolKindOther), "ToolSearch", true},
+		{"gate", gate, nil, "ToolSearch", true},
+		{"gate", gate, kind(acp.ToolKindExecute), "ToolSearch", false},
+		{"gate", gate, kind(acp.ToolKindEdit), "ToolSearch", false},
+		{"gate", gate, kind(acp.ToolKindOther), "toolsearch", false},
+		{"gate", gate, kind(acp.ToolKindOther), "mcp__x__ToolSearch", false},
+		{"gate", gate, kind(acp.ToolKindOther), "Skill", false},
+		{"commands", commands, kind(acp.ToolKindExecute), "Bash", true},
+		{"commands", commands, kind(acp.ToolKindEdit), "Edit main.go", false},
+		{"commands", commands, kind(acp.ToolKindOther), "Use other", false},
+		{"commands", commands, nil, "Use none", false},
+		{"allowed", allowed, kind(acp.ToolKindExecute), "Bash", true},
+		{"allowed", allowed, nil, "Use none", true},
+		{"allowed", allowed, kind(""), "Use none", true},
+		{"allowed", allowed, kind(acp.ToolKindEdit), "Edit main.go", false},
 	} {
-		if got := (&client{}).gateMay(c.kind, c.title, nil); got != c.want {
-			t.Errorf("gateMay(%v, %q) = %v", c.kind, c.title, got)
+		if got := c.c.gateMay(c.kind, c.title, nil); got != c.want {
+			t.Errorf("%s gateMay(%s, %q) = %v", c.name, kindName(c.kind), c.title, got)
+		}
+	}
+	if got := commands.gateOnly(); got != "a gate may only read, search, fetch and run commands" {
+		t.Errorf("gateOnly with commands %q", got)
+	}
+}
+
+func TestAGateAsksThePersonOnlyWhatItWouldRefuse(t *testing.T) {
+	ask := func(c *client, kind acp.ToolKind, times int) (refused int) {
+		title := "Use " + string(kind)
+		for i := range times {
+			resp, err := c.RequestPermission(context.Background(), acp.RequestPermissionRequest{
+				ToolCall: acp.ToolCallUpdate{ToolCallId: acp.ToolCallId(fmt.Sprint(i)), Title: &title, Kind: &kind},
+				Options: []acp.PermissionOption{
+					{OptionId: "allow", Kind: acp.PermissionOptionKindAllowOnce},
+					{OptionId: "reject", Kind: acp.PermissionOptionKindRejectOnce},
+				},
+			})
+			if err != nil || resp.Outcome.Selected == nil {
+				t.Fatalf("%s: %+v %v", kind, resp, err)
+			}
+			if resp.Outcome.Selected.OptionId == "reject" {
+				refused++
+			}
+		}
+		return refused
+	}
+	for _, tt := range []struct {
+		answer   Allowance
+		kind     acp.ToolKind
+		asked    int
+		refusals int
+	}{
+		{answer: AllowOnce, kind: acp.ToolKindExecute, asked: 3},
+		{answer: AllowKind, kind: acp.ToolKindExecute, asked: 1},
+		{answer: Refuse, kind: acp.ToolKindExecute, asked: 3, refusals: 3},
+		{answer: Refuse, kind: acp.ToolKindRead},
+	} {
+		asked := 0
+		c := &client{readOnly: true, log: io.Discard, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, banned: map[acp.ToolCallId]bool{},
+			override: func(context.Context, RefusedCall) (Allowance, error) {
+				asked++
+				return tt.answer, nil
+			}}
+		if n := ask(c, tt.kind, 3); asked != tt.asked || n != tt.refusals {
+			t.Errorf("answer %d to %s: asked %d times, %d refused", tt.answer, tt.kind, asked, n)
 		}
 	}
 }
