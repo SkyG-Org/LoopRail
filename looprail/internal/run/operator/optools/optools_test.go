@@ -306,7 +306,12 @@ func TestNotesTools(t *testing.T) {
 	}
 }
 
-func TestNotesTitleSetsReplacesAndCutsTheTitle(t *testing.T) {
+// TestNotesTitleSetsAndReplacesTheTitle leaves the cut and the control
+// characters to the operator package's TestTitleIsSetReplacedAndCut and
+// TestTitleDropsControlCharacters, and checks what the tool adds: the
+// refusal with no turn, the path it answers with, and a journal entry per
+// title holding the cleaned text.
+func TestNotesTitleSetsAndReplacesTheTitle(t *testing.T) {
 	f := newFixture(t)
 	c := connect(t, f.runDir)
 	if msg := c.fails("notes.title", map[string]any{"title": "x"}); !strings.Contains(msg, "no operator turn") {
@@ -318,20 +323,16 @@ func TestNotesTitleSetsReplacesAndCutsTheTitle(t *testing.T) {
 	if out.Title != "Fix flaky trail test" || out.Path != "operator/title.txt" {
 		t.Errorf("notes.title = %+v", out)
 	}
-	c.call("notes.title", map[string]any{"title": "\x1b[2JIssue #1\x1b[0m"}, &out)
-	if out.Title != "[2JIssue #1[0m" {
-		t.Errorf("notes.title kept a control character: %q", out.Title)
-	}
-	c.call("notes.title", map[string]any{"title": strings.Repeat("a", 200)}, &out)
-	if len(out.Title) != operator.TitleLimit {
-		t.Errorf("a long title came back %d characters", len(out.Title))
+	c.call("notes.title", map[string]any{"title": "Issue #1"}, &out)
+	if out.Title != "Issue #1" {
+		t.Errorf("notes.title again = %+v", out)
 	}
 	b, err := os.ReadFile(filepath.Join(f.runDir, "operator", "title.txt"))
-	if err != nil || string(b) != out.Title+"\n" {
+	if err != nil || string(b) != "Issue #1\n" {
 		t.Errorf("title.txt = %q, %v", b, err)
 	}
 	entries := journal(t, f.runDir, turn)
-	if len(entries) != 3 || entries[0].Kind != operator.EntryTitle || entries[0].Title.Text != "Fix flaky trail test" || entries[1].Title.Text != "[2JIssue #1[0m" || entries[2].Title.Text != out.Title {
+	if len(entries) != 2 || entries[0].Kind != operator.EntryTitle || entries[0].Title.Text != "Fix flaky trail test" || entries[1].Title.Text != "Issue #1" {
 		t.Errorf("journal = %+v", entries)
 	}
 	if msg := c.fails("notes.title", map[string]any{"title": " "}); !strings.Contains(msg, "needs text") {
