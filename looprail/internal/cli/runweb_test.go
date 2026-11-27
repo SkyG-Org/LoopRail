@@ -314,13 +314,12 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 		}
 	}
 	ev := follow(t, r.url)
+	// The page can be served before the runner's design names the looprail,
+	// so the snapshot or a later run message names it.
 	ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	// The page names the looprail from the run's design, which can come
-	// after the page connected, so the snapshot or a later run message
-	// holds the name.
 	ev.find(t, "the run named web", func(m map[string]any) bool {
-		run, _ := m["run"].(map[string]any)
-		return (m["type"] == "snapshot" || m["type"] == "run") && run["loop"] == "web"
+		r, _ := m["run"].(map[string]any)
+		return (m["type"] == "snapshot" || m["type"] == "run") && r["loop"] == "web"
 	})
 	// The page draws its steps from the run's design, which the snapshot
 	// or a design message holds, the looprail step's own steps among them.

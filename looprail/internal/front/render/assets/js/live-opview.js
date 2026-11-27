@@ -14,10 +14,12 @@
 // what it gave.
 // Every finished turn folds its transcript under How the operator got
 // there. A question waiting shows under the ask box and never in Queued.
-// Once the run ended its events end too, so the page shows a question or a
-// reflection it posted as waiting until the reply comes, and keeps the
-// turn the reply names; its Stop aborts the page's post, which ends the
-// turn on the server, and the turn shows as stopped.
+// Once the run ended no event names the operator's turns, so the page
+// shows a question or a reflection it posted as waiting until the reply
+// comes, and keeps the turn the reply names; its Stop aborts the page's
+// post, which ends the turn on the server, and the turn shows as stopped.
+// Once looprail stopped serving the page, the ask box and Self-reflect are
+// greyed out, with a note that names looprail reflect and looprail ask.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -25,7 +27,8 @@
   var view = null, state = null, runNote = null, nowBody = null, queueBox = null, queueList = null;
   var form = null, box = null, send = null, said = null, pending = null;
   var reflectBox = null, reflectBtn = null, reflectSaid = null, reflectWait = null, reflection = null;
-  var pastBox = null, pastList = null, histBox = null, histList = null;
+  var pastBox = null, pastList = null, histBox = null, histList = null, goneNote = null, goneSig = '';
+  var REFLECT_TIP = 'Have the operator look back at the run and say how the looprail could be faster or more reliable';
   var asking = false, reflecting = false, nowSig = '', reflectSig = '';
   // posted are the turns this page asked for whose reply has not come,
   // shown as waiting once the run's events ended, by kind.
@@ -100,9 +103,17 @@
     if (t) live.keepTurn(t);
   }
 
+  // gone says looprail stopped serving the page, so nothing here posts.
+  function gone() { return !!(live.gone && live.gone()); }
+
+  // folder is the run folder the commands of the gone note name.
+  function folder() { return live.run().dir || '<run folder>'; }
+
+  function goneTip(cmd) { return 'looprail stopped serving this page: run looprail ' + cmd + ' ' + folder() + ' instead'; }
+
   function ask() {
     var q = box.value;
-    if (asking || !q.trim()) return;
+    if (asking || gone() || !q.trim()) return;
     asking = true;
     said.textContent = '';
     var signal = post('answer', q);
@@ -112,7 +123,7 @@
       var b = res.body || {};
       replied('answer', res, b.answer);
       if (res.status === 200) box.value = '';
-      else if (!/stopped by you/.test(b.error || '')) said.textContent = b.error || 'The operator did not answer (' + res.status + ').';
+      else if (!b.gone && !/stopped by you/.test(b.error || '')) said.textContent = b.error || 'The operator did not answer (' + res.status + ').';
       paint();
     });
   }
@@ -127,7 +138,7 @@
       var b = res.body || {};
       reflecting = false;
       replied('reflection', res, b.reflection);
-      if (res.status !== 200 && !/stopped by you/.test(b.error || '')) reflectSaid.textContent = b.error || 'The operator did not reflect (' + res.status + ').';
+      if (res.status !== 200 && !b.gone && !/stopped by you/.test(b.error || '')) reflectSaid.textContent = b.error || 'The operator did not reflect (' + res.status + ').';
       paint();
     });
   }
@@ -165,7 +176,7 @@
     reflectBox = el('div', 'lop-reflect');
     reflectBtn = el('button', 'btn', 'Self-reflect');
     reflectBtn.type = 'button';
-    reflectBtn.title = 'Have the operator look back at the run and say how the looprail could be faster or more reliable';
+    reflectBtn.title = REFLECT_TIP;
     reflectSaid = el('p', 'lrq-msg');
     reflectSaid.setAttribute('role', 'alert');
     reflectWait = el('div', 'lop-pending');
@@ -178,7 +189,10 @@
     histBox = section('lop-hist', 'History');
     histList = el('div', 'lop-list');
     histBox.append(histList);
-    view.append(head, runNote, now, queueBox, form, reflectBox, pastBox, histBox);
+    goneNote = el('p', 'lop-gone');
+    goneNote.setAttribute('role', 'status');
+    goneNote.hidden = true;
+    view.append(head, runNote, now, queueBox, goneNote, form, reflectBox, pastBox, histBox);
     requests.after(view);
     form.addEventListener('submit', function (e) { e.preventDefault(); ask(); });
     box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); } });
@@ -325,10 +339,26 @@
       }
       reflection.hidden = !(last && last.result);
     }
-    var ended = live.over() && live.run().exit !== undefined && live.run().exit !== null;
+    var ended = live.over() && live.run().exit !== undefined && live.run().exit !== null, off = gone();
     reflectBtn.hidden = !(o.ask && ended);
-    reflectBtn.disabled = reflecting || waiting.length > 0 || !!o.reflecting;
+    reflectBtn.disabled = off || reflecting || waiting.length > 0 || !!o.reflecting;
+    reflectBtn.title = off ? goneTip('reflect') : REFLECT_TIP;
     reflectBox.hidden = reflectBtn.hidden && reflection.hidden && !waiting.length;
+  }
+
+  // paintGone greys out the ask box once looprail stopped serving the
+  // page, and says what to run instead in a note above it.
+  function paintGone(o) {
+    var off = gone() && !!o.ask;
+    box.disabled = off;
+    send.title = off ? goneTip('ask') : '';
+    form.classList.toggle('is-gone', off);
+    goneNote.hidden = !off;
+    var sig = off ? folder() : '';
+    if (sig === goneSig) return;
+    goneSig = sig;
+    goneNote.replaceChildren();
+    if (off) goneNote.append('looprail stopped serving this page. Run ', el('code', '', 'looprail reflect ' + folder()), ' (or ', el('code', '', 'looprail ask'), ') instead.');
   }
 
   function paint() {
@@ -350,7 +380,8 @@
     if (live.over()) all = all.concat([posted.answer, posted.reflection].filter(Boolean));
     paintQueue(o, (w.queue || []).filter(function (t) { return !ASKED[t.kind]; }));
     form.hidden = !o.ask;
-    send.disabled = asking;
+    send.disabled = asking || gone();
+    paintGone(o);
     keepStatus(pending, all.filter(function (t) { return t.kind === 'answer'; }), o, function (t) { return t.ask || ''; });
     var turns = live.turns();
     paintReflection(o, all.filter(function (t) { return t.kind === 'reflection'; }), turns.filter(function (t) { return t.kind === 'reflection'; }));

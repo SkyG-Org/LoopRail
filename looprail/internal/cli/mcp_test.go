@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -197,14 +196,6 @@ func writeProjectLooprail(t *testing.T, dir, name, text string) string {
 	return path
 }
 
-// gone says no process has the id pid, a zombie included.
-func gone(pid int) bool {
-	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
-		return false
-	}
-	return true
-}
-
 func readPID(t *testing.T, path string) int {
 	t.Helper()
 	var pid int
@@ -276,7 +267,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 	if text := h.ok("get_looprail_cli", map[string]any{"command": "runs resume"}, nil); text != help.String() {
 		t.Errorf("get_looprail_cli runs resume is not what looprail help --json runs resume prints: %q", text)
 	}
-	if text := h.fails("get_looprail_cli", map[string]any{"command": "nope"}); !strings.Contains(text, `"nope" is not a command; the commands are run, runs,`) {
+	if text := h.fails("get_looprail_cli", map[string]any{"command": "nope"}); !strings.Contains(text, `"nope" is not a command; the commands are `+strings.Join(commandNames(), ", ")) {
 		t.Errorf("an unknown command: %q", text)
 	}
 	for _, p := range pages {
@@ -372,7 +363,7 @@ func TestMCPOverStdio(t *testing.T) {
 	if code := cmd.ProcessState.ExitCode(); code != 0 {
 		t.Errorf("the server exited %d\nstderr: %s", code, stderr)
 	}
-	if !gone(pid) {
+	if !waitfor.Gone(pid) {
 		t.Errorf("the run's process %d is still there after the server's stdin closed", pid)
 	}
 	if !strings.Contains(stderr.String(), "ended cancelled") {
@@ -569,8 +560,8 @@ func TestMCPCancelThenResume(t *testing.T) {
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Fatal("the cancelled run has no checkpoint")
 	}
-	if !gone(pid) || !gone(shell) {
-		t.Errorf("after the cancel: looprail run gone %v, its shell gone %v", gone(pid), gone(shell))
+	if !waitfor.Gone(pid) || !waitfor.Gone(shell) {
+		t.Errorf("after the cancel: looprail run gone %v, its shell gone %v", waitfor.Gone(pid), waitfor.Gone(shell))
 	}
 	h.fails("cancel_looprail", map[string]any{"run_id": st.ID})
 	h.fails("cancel_looprail", map[string]any{"run_id": "nope"})
@@ -882,7 +873,7 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 	shell := readPID(t, filepath.Join(work, "shellpid"))
 	cmd.Process.Kill()
 	waitfor.WaitFor(t, "the run and its shell to stop after their server was killed", func() bool {
-		return gone(st.PID) && gone(shell)
+		return waitfor.Gone(st.PID) && waitfor.Gone(shell)
 	})
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Error("the run left no checkpoint")
@@ -914,7 +905,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 	}
 	waitFile(t, filepath.Join(work, "waiting"))
 	cmd.Process.Kill()
-	waitfor.WaitFor(t, "the run to stop after its server was killed", func() bool { return gone(st.PID) })
+	waitfor.WaitFor(t, "the run to stop after its server was killed", func() bool { return waitfor.Gone(st.PID) })
 
 	h := startMCP(t, project)
 	got := h.status(st.ID)

@@ -42,13 +42,13 @@ func TestWaitKillsWhatTheChildLeftInItsGroup(t *testing.T) {
 			if err := p.wait(cmd); err != nil {
 				t.Fatal(err)
 			}
-			waitfor.WaitFor(t, "the process left in the group to die", func() bool { return gone(left) })
+			waitfor.WaitFor(t, "the process left in the group to die", func() bool { return exited(left) })
 		})
 	}
 }
 
-// gone says whether pid has exited, reaped or not.
-func gone(pid int) bool {
+// exited says whether pid has exited, reaped or not.
+func exited(pid int) bool {
 	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if errors.Is(err, os.ErrNotExist) {
 		return true
