@@ -13,7 +13,7 @@ import (
 
 func parseFile(t *testing.T, text string) *spec.File {
 	t.Helper()
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.3.0\"\nname = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.2\"\nname = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

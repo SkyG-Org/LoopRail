@@ -110,14 +110,14 @@ func TestLRP0025ExamplesLoad(t *testing.T) {
 	for k, v := range spec.Files {
 		specFiles[k] = v
 	}
-	withOperator := strings.Replace(spec.TOML, `spec_version = "0.1.0"`, `spec_version = "0.3.0"`, 1) + "\n" + operator
+	withOperator := strings.Replace(spec.TOML, `spec_version = "0.1.0"`, `spec_version = "0.1.2"`, 1) + "\n" + operator
 
 	got, err := checkExamples([]example{
 		{Name: "lrp change", TOML: "\n" + change, Files: briefs},
 		{Name: "spec change", TOML: withOperator, Files: specFiles},
 		{
-			Name: "too old", TOML: "\n" + strings.Replace(change, `spec_version = "0.3.0"`, `spec_version = "0.2.0"`, 1), Files: briefs,
-			Rule: "spec-since", Err: "operator: needs spec_version 0.3.0; this file declares 0.2.0",
+			Name: "too old", TOML: "\n" + strings.Replace(change, `spec_version = "0.1.2"`, `spec_version = "0.1.1"`, 1), Files: briefs,
+			Rule: "spec-since", Err: "operator: needs spec_version 0.1.2; this file declares 0.1.1",
 		},
 		{
 			Name: "no brief", TOML: "\n" + change, Files: map[string]string{"briefs/code.md": "Fix the issue.\n"},
@@ -176,14 +176,14 @@ func TestLRP0029ExamplesLoad(t *testing.T) {
 	}
 }
 
-// LRP-0026's examples load under a [metadata] of 0.4.0, with the steps they
+// LRP-0026's examples load under a [metadata] of 0.1.3, with the steps they
 // name added, and each bad step fails as its comment says.
 func TestLRP0026ExamplesLoad(t *testing.T) {
 	files := lrpFiles(t, 26)
 	if len(files) != 3 {
 		t.Fatalf("LRP-0026 has %d TOML examples, want the build, the call and the bad steps", len(files))
 	}
-	const top = "\n[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n"
+	const top = "\n[metadata]\nspec_version = \"0.1.3\"\nname = \"x\"\n"
 	const code = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Codes.\"\nrun = [\"true\"]\n\n[step.code.outputs]\nsummary = { type = \"string\", description = \"What changed.\" }\n"
 	build := strings.Replace(files[0], "[[step.lint]]\n", "[[step.lint]]\nneeds = [\"code\"]\n", 1)
 	notify := strings.Replace(files[1], "[[step.notify]]\n", "[[step.notify]]\nneeds = [\"code\"]\n", 1)
@@ -195,7 +195,7 @@ func TestLRP0026ExamplesLoad(t *testing.T) {
 	got, err := checkExamples([]example{
 		{Name: "build", TOML: top + code + "\n" + build},
 		{Name: "notify", TOML: top + code + "\n" + notify},
-		{Name: "too old", TOML: strings.Replace(top, "0.4.0", "0.3.0", 1) + code + "\n" + build, Rule: "spec-since", Err: "step.lint.timeout: needs spec_version 0.4.0; this file declares 0.3.0"},
+		{Name: "too old", TOML: strings.Replace(top, "0.1.3", "0.1.2", 1) + code + "\n" + build, Rule: "spec-since", Err: "step.lint.timeout: needs spec_version 0.1.3; this file declares 0.1.2"},
 		{Name: "bad timeout", TOML: top + "\n" + bad[0], Rule: "timeout", Err: `step.bad-timeout.timeout: "0s" is not a duration above zero`},
 		{Name: "bad retries", TOML: top + "\n[[step." + bad[1] + coder, Files: map[string]string{"briefs/fix.md": "Fix the build.\n"}, Rule: "kind-has-no", Err: "step.bad-retries.retries: an agent step has no retries"},
 		{Name: "bad delay", TOML: top + "\n[[step." + bad[2], Rule: "retry-delay-alone", Err: "step.bad-delay.retry_delay: there is no retry to pause before"},

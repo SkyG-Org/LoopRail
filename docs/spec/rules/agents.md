@@ -83,7 +83,7 @@ This file fails with `operator.agent.name: no named agent is named "watcher"`:
 
 ```toml
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.1.2"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -126,7 +126,7 @@ This file fails with `operator.agent: set name, for a named agent, or provider o
 
 ```toml
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.1.2"
 name = "x"
 [[step.a]]
 kind = "shell"

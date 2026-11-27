@@ -35,7 +35,7 @@ description = "Whether the work is ready."
 
 func loadState(t *testing.T, text string) *spec.File {
 	t.Helper()
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.4\"\nname = \"t\"\n"+stateDecls+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

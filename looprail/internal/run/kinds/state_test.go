@@ -52,11 +52,11 @@ func (s *stateStates) last() map[string]any {
 	return s.state
 }
 
-// runState runs a looprail of spec 0.5.0 with the runners given over the
+// runState runs a looprail of spec 0.1.4 with the runners given over the
 // real ones, and returns its exit, what it wrote and its last state.
 func runState(t *testing.T, text string, over map[string]engine.Runner) (int, *stateStates, string) {
 	t.Helper()
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+text), spec.Source{Dir: briefDir(t)})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.4\"\nname = \"t\"\n"+text), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ brief = "brief.md"
 }
 
 func TestAnAgentGateGetsNoStateTools(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+`
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.4\"\nname = \"t\"\n"+stateDecls+`
 [[step.fix]]
 kind = "agent"
 description = "Fixes."
@@ -397,7 +397,7 @@ accept = "yes"
 }
 
 func TestStateToolsJoinTheSession(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.4\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

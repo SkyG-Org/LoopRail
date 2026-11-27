@@ -580,11 +580,11 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   assert str contains $none "No new LRP was added"
   edit $top docs/spec/rules/file.md "<a id" "<a id=\"timeout-range\"></a>**`timeout-range`**: Out of range.\n\n<a id"
   assert str contains (do $problems) "  docs/spec/rules/file.md"
-  edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
+  edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
   let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
-  "---\nlrp: 1\nsince: 0.1.1\n---\n" | save $lrp
-  assert str contains (do $problems) "No new LRP has since: 0.2.0, the new spec.Version: looprail/internal/spec/lrp/proposals/0001-timeouts.md has since: 0.1.1"
-  "---\nlrp: 1\nsince: 0.2.0\n---\n" | save --force $lrp
+  "---\nlrp: 1\nsince: 0.2.0\n---\n" | save $lrp
+  assert str contains (do $problems) "No new LRP has since: 0.1.1, the new spec.Version: looprail/internal/spec/lrp/proposals/0001-timeouts.md has since: 0.2.0"
+  "---\nlrp: 1\nsince: 0.1.1\n---\n" | save --force $lrp
   assert equal (do $problems) "" "a format change with a new LRP and the bump passes, untracked or not"
   ^git -C $top add -A
   ^git -C $top commit -q -m timeouts
@@ -609,14 +609,14 @@ def "test the lrp check takes a draft LRP that the change implements" [] {
   let problems = {|| lrp-problems $top $top false | str join "\n" }
   assert equal (do $problems) ""
   edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
-  edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
+  edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
   edit $top looprail/internal/spec/lrp/proposals/0000-proposals.md "More." "Edited."
   assert str contains (do $problems) "No new LRP was added" "an edit to an implemented LRP does not count"
   "---\nlrp: 1\nstatus: draft\nsince:\n---\n\nEdited.\n" | save --force $lrp
   assert str contains (do $problems) "No new LRP was added" "an edit to a draft that leaves it a draft does not count"
-  "---\nlrp: 1\nstatus: implemented\nsince: 0.1.1\n---\n" | save --force $lrp
-  assert str contains (do $problems) "No new LRP has since: 0.2.0"
   "---\nlrp: 1\nstatus: implemented\nsince: 0.2.0\n---\n" | save --force $lrp
+  assert str contains (do $problems) "No new LRP has since: 0.1.1"
+  "---\nlrp: 1\nstatus: implemented\nsince: 0.1.1\n---\n" | save --force $lrp
   assert equal (do $problems) "" "implementing a draft LRP from main passes"
   rm --recursive --force $top $r.origin
 }

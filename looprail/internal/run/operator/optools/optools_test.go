@@ -138,7 +138,7 @@ func TestRunTools(t *testing.T) {
 
 	var file fileOut
 	c.call("run.file", nil, &file)
-	if file.Total != 3 || file.Lines.Lines[1].Text != `spec_version = "0.3.0"` || file.Changed {
+	if file.Total != 3 || file.Lines.Lines[1].Text != `spec_version = "0.1.2"` || file.Changed {
 		t.Errorf("run.file = %+v", file)
 	}
 	writeFile(t, filepath.Join(f.project, fixtureFile), fixtureLoop+"# edited\n")

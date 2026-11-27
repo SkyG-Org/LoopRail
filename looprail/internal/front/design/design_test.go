@@ -93,7 +93,7 @@ func loadFiles(t *testing.T, files ...[2]string) *spec.File {
 }
 
 const stateMain = `[metadata]
-spec_version = "0.5.0"
+spec_version = "0.1.4"
 name = "main"
 
 [state.passes]
@@ -129,7 +129,7 @@ needs = ["clean"]
 `
 
 const stateChild = `[metadata]
-spec_version = "0.5.0"
+spec_version = "0.1.4"
 name = "child"
 
 [state.errors]
@@ -168,7 +168,7 @@ from = "{{ steps.checks.outputs.failures }}"
 `
 
 const stateGrand = `[metadata]
-spec_version = "0.5.0"
+spec_version = "0.1.4"
 name = "grand"
 
 [state.count]
@@ -251,7 +251,7 @@ func TestOnlyTheStateFileItselfSetsStateFile(t *testing.T) {
 // had before the design carried the state.
 func TestADesignWithNoStateIsAsBefore(t *testing.T) {
 	const main = `[metadata]
-spec_version = "0.5.0"
+spec_version = "0.1.4"
 name = "main"
 
 [inputs.static]
@@ -269,7 +269,7 @@ looprail = "child.toml"
 needs = ["plan"]
 `
 	const child = `[metadata]
-spec_version = "0.5.0"
+spec_version = "0.1.4"
 name = "child"
 
 [[step.check]]
