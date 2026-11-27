@@ -234,13 +234,13 @@ func TestFreshKeepsTheOldCheckpoint(t *testing.T) {
 
 func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 	sp := stopMidway(t, checkpointLooprail)
+	refused := func(inputs, why string) {
+		t.Helper()
+		wantRefused(t, start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, inputs), why)
+	}
 
 	other, _ := json.Marshal(map[string]any{"work": t.TempDir()})
-	s := start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, string(other))
-	declineProceed(t, s, "the inputs differ from the checkpoint's")
-	if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), "the inputs differ from the checkpoint's") {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
+	refused(string(other), "the inputs differ from the checkpoint's")
 
 	f, err := os.OpenFile(sp.wf, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -248,23 +248,8 @@ func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 	}
 	f.WriteString("# changed\n")
 	f.Close()
-	s = start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, sp.inputs)
-	declineProceed(t, s, "the looprail file changed since the checkpoint")
-	if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), "the looprail file changed since the checkpoint") {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-	for _, ev := range s.seen {
-		if ev["event"] == "step" {
-			t.Errorf("a refused continue ran a step: %v", ev)
-		}
-	}
-	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\n" {
-		t.Errorf("log %q", got)
-	}
-}
+	refused(sp.inputs, "the looprail file changed since the checkpoint")
 
-func TestContinueRefusalNamesBothSpecVersions(t *testing.T) {
-	sp := stopMidway(t, checkpointLooprail)
 	path := filepath.Join(sp.dir, rundir.CheckpointFile)
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -274,17 +259,17 @@ func TestContinueRefusalNamesBothSpecVersions(t *testing.T) {
 	if err := json.Unmarshal(b, &ck); err != nil {
 		t.Fatal(err)
 	}
-	ck["spec_version"], ck["hash"] = "0.0.1", "older"
+	ck["spec_version"] = "0.0.1"
 	if b, err = json.Marshal(ck); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := start(t, nil, "run", "--std", "--continue", "--dir", sp.dir, sp.wf, sp.inputs)
-	declineProceed(t, s, "the looprail changed from spec 0.0.1 to 0.1.0 since the checkpoint")
-	if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), "the looprail changed from spec 0.0.1 to 0.1.0 since the checkpoint") {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
+	refused(sp.inputs, "the looprail changed from spec 0.0.1 to 0.1.0 since the checkpoint")
+
+	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\n" {
+		t.Errorf("log %q", got)
 	}
 }
 
