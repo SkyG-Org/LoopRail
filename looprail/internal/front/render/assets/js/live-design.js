@@ -186,11 +186,13 @@
 
   // sources are the files that define the agent: their folder once, cut in
   // the middle when it does not fit, then a chip for each file below it,
-  // .toml dropped, the first SHOWN and a +N more chip for the rest.
+  // .toml dropped, the first SHOWN and a +N more chip for the rest. Files
+  // that share no folder draw no folder line.
   function sources(d, files) {
     if (!files.length) return '';
-    var dir = shared(files), cut = Math.max(0, dir.length - 28);
-    var h = '<div class="ssrc">\n<p class="sdir" title="' + E(dir) + '"><span class="sdir-a">' + E(dir.slice(0, cut)) + '</span><span class="sdir-b">' + E(dir.slice(cut)) + '</span></p>\n<ul class="schips">';
+    var dir = shared(files), cut = Math.max(0, dir.length - 28), h = '<div class="ssrc">\n';
+    if (dir) h += '<p class="sdir" title="' + E(dir) + '"><span class="sdir-a">' + E(dir.slice(0, cut)) + '</span><span class="sdir-b">' + E(dir.slice(cut)) + '</span></p>\n';
+    h += '<ul class="schips">';
     h += files.map(function (f, i) {
       var own = f === d.path, rest = f.slice(dir.length).replace(/\.toml$/, '');
       return '<li' + (i >= SHOWN ? ' hidden' : '') + '><code class="schip' + (own ? ' own' : '') + '" title="' + E(own ? f + ': this looprail' : f) + '">' + E(rest) + '</code></li>';
