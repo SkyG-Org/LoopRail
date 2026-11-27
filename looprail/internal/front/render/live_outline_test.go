@@ -6,5 +6,6 @@ import "testing"
 // Line, and the step list beside a step's details shows each step's state,
 // as testdata/live-outline.js checks.
 func TestLiveOutline(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-outline.js")
 }

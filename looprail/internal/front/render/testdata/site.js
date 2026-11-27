@@ -1,7 +1,7 @@
 // site.js drives the landing page, site/index.html, in a headless browser
 // and marks the body data-test="passed" when every check holds. The query
-// says what the browser was started with: dark (--force-dark-mode),
-// reduced (--force-prefers-reduced-motion) and phone (the page sits in a
+// says what the tab emulates: dark (browsertest.Dark), reduced
+// (browsertest.ReducedMotion) and phone (the page sits in a
 // 375 px frame, as a headless window is never narrower than 500 px). A
 // window over 1500 px tall shows several sections at the top of the page.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
