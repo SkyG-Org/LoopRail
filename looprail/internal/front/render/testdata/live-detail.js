@@ -91,6 +91,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  has(lv('lint'), 'passed', 'lint');
  check(text($('.lv-vals code', lv('lint'))) === 'clean' && $('.lv-vals pre.lv-block', lv('lint')), 'lint does not show its outputs');
  has(lv('lint'), '1.2k in / 300 out', 'lint');
+ // A billion tokens or more read the same in the step and in the run bar.
+ await send({ type: 'step', step: Object.assign({}, lint, { tokens: { in: 1.5e9, out: 2.25e9, context: 1e9 } }) });
+ has(lv('lint'), '1.50B in / 2.25B out, 1.00B context', 'lint with a billion tokens');
+ const runTokens = $('#runbar .stat[data-stat="tokens"]');
+ check(text(runTokens) === 'tokens 1.50B in · 2.25B out · 1.00B ctx', 'the run bar\'s TOKENS reads ' + text(runTokens));
+ await send({ type: 'step', step: lint });
+ has(lv('lint'), '1.2k in / 300 out', 'lint again');
  has(lv('lint'), '+3 -1, 1 file edited, 2 files read', 'lint');
 
  // A passed shell step shows its output's lines, and reads its whole

@@ -552,6 +552,15 @@ window.LooprailKit = (function () {
     return typeof path === 'string' ? path : parts.join('/');
   }
 
+  // count(n) -> a count of tokens as the page shows it: as it is under
+  // 1000, then in k, M and B.
+  function count(n) {
+    if (n < 1000) return String(n);
+    if (n < 1e6) return (n / 1000).toFixed(1) + 'k';
+    if (n < 1e9) return (n / 1e6).toFixed(2) + 'M';
+    return (n / 1e9).toFixed(2) + 'B';
+  }
+
   // copy(text) -> a promise of whether text reached the clipboard: through
   // the clipboard API, else, on a page it refuses, through a selected field.
   // The field goes beside what has the focus, so a dialog that keeps the
@@ -573,7 +582,7 @@ window.LooprailKit = (function () {
     try { return navigator.clipboard.writeText(text).then(function () { return true; }, field); } catch (e) { return Promise.resolve(field()); }
   }
 
-  return { mini: mini, icon: icon, defs: defs, esc: esc, short: short, copy: copy, ready: ready, start: start };
+  return { mini: mini, icon: icon, defs: defs, esc: esc, short: short, count: count, copy: copy, ready: ready, start: start };
 })();
 </script>
 <script>
