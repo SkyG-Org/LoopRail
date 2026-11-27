@@ -14,9 +14,9 @@ import (
 // rows, and the trace of errors of single-ticket, which Clear, the same
 // chip and Esc end.
 func TestStatusWebPageShowsTheStateOnTheLine(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
 	r := serveStateRun(t)
-	drawStatus(t, browser, r.url, "../front/render/testdata/live-state-line.js")
+	drawStatus(t, r.url, "../front/render/testdata/live-state-line.js")
 	r.release()
 	if code := r.exit(t); code != 0 {
 		t.Errorf("status --web exit %d: %s", code, r.stderr.String())
