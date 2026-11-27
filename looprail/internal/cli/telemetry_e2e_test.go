@@ -713,22 +713,15 @@ func TestASessionQueuesNoContent(t *testing.T) {
 	}
 }
 
-// TestEveryOffSwitchLeavesNoTrace runs the session under each switch that
-// turns telemetry off, and checks it left every folder it could write
-// telemetry to as it was and opened no connection. The first case, on,
-// shows the session would.
+// TestEveryOffSwitchLeavesNoTrace runs the session with telemetry turned
+// off, and checks it left every folder it could write telemetry to as it
+// was and opened no connection. The first case, on, shows the session
+// would. TestSwitches in internal/telemetry checks every other switch; here
+// one env switch shows the session's processes heed it, and no home that a
+// process with no home to resolve writes nowhere else.
 func TestEveryOffSwitchLeavesNoTrace(t *testing.T) {
 	setenv := func(k, v string) func(t *testing.T) {
 		return func(t *testing.T) { t.Setenv(k, v) }
-	}
-	writeConfig := func(body string) func(t *testing.T) {
-		return func(t *testing.T) {
-			dir, err := telemetry.Dir()
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, filepath.Join(dir, "config.json"), body)
-		}
 	}
 	cases := []struct {
 		name  string
@@ -737,12 +730,6 @@ func TestEveryOffSwitchLeavesNoTrace(t *testing.T) {
 	}{
 		{"on", func(*testing.T) {}, true},
 		{"env off", setenv(telemetry.EnvTelemetry, "off"), true},
-		{"env 0", setenv(telemetry.EnvTelemetry, "0"), true},
-		{"env false", setenv(telemetry.EnvTelemetry, "false"), true},
-		{"do not track", setenv(telemetry.EnvDoNotTrack, "1"), true},
-		{"config off", writeConfig(`{"off":true}`), true},
-		{"disabled version", writeConfig(`{"disabled_version":"` + telemetrytest.Version + `"}`), true},
-		{"dev version", func(*testing.T) { telemetry.SetVersion("dev") }, true},
 		{"no home", setenv("HOME", ""), false},
 	}
 	for _, tc := range cases {
