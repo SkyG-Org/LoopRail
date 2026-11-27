@@ -1,7 +1,6 @@
 package render
 
 import (
-	"os"
 	"testing"
 )
 
@@ -11,11 +10,6 @@ import (
 // trail; and hovering either side lights the other, through repaints and
 // on a second view, as testdata/live-link.js checks.
 func TestLiveLink(t *testing.T) {
-	tmp, err := os.MkdirTemp("/tmp", "lr-link-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
+	browserTest(t)
 	liveScenario(t, "rows.toml", "live-link.js")
 }

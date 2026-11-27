@@ -65,37 +65,7 @@ The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web`
 - A looprail step that runs more than once, as one a gate sends the run back to, shows one group per loop, `loop 1` on, each with how it ended, how many `for_each` items it ran, and when it started and ended. The latest is open and the ones before are folded, and each opens to its steps, their logs and outputs. Once the step runs again, the steps of its new loop wait until they start, and never show the loop before's state. A looprail step that ran once shows no groups.
 - A step's Files lists stop at 200 entries and say how many they left out.
 - A link such as `#step-w.ci` opens a step.
-- The server answers four routes under the address, and any other is status 404:
-
-| Route | What it is |
-| --- | --- |
-| `GET <address>` | The page. |
-| `GET <address>events` | The run's state, then each change, as server-sent events. |
-| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `operator` or `title`. |
-| `GET <address>content?of=<what>` | What the events point to: `search`, a page of the log records; `note`, the operator's note; `transcript` and `lines`, a turn's; `output`, a shell step's `output.log`; `brief`, a brief the design names; `state`, what a step run saw of the [run state](glossary.md#run-state) at its start. |
-
-- A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
-- For a looprail that declares [run state](glossary.md#run-state), or runs one that does, the page also gets `states`: the state of each run that has one, the run's own and that of each run of a looprail step and of its items. Each starts or changes as a `state` event. One holds the run's `key`, the `loop_path` of its [`state` events](../looprail/PROTOCOL.md#events), and `prefix`, the prefix its steps show under; `values`, the whole state now; `changes`, how many changes it had since the run started; `entries`, each entry a step changed, with its count of changes, the steps seen writing it and its last change; and `units`, each run of a step or an item that changed it, with its changes by entry. A looprail step that runs again starts a new run, with a new key, from the defaults. Every other run sends none.
-- Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
-- A record of a looprail step's run also has `loop_path`, its step with the loop of each looprail step above it, as the [step event](../looprail/PROTOCOL.md#events)'s `loop_path`. A record of a loop before the latest one has that loop path as its `step`, which names the step of that loop on the page.
-- `GET <address>content?of=search` gives a page of the run's log records, read from the run folder's `logs/`. It takes:
-
-| Parameter | Meaning |
-| --- | --- |
-| `q` | Text found in the record's `text`, whatever its case. |
-| `step` | The step, or anything inside it. A step with its loops, as `w@2[0]/probe`, picks that loop's records only, and a step of a looprail step's latest loop picks that loop's. |
-| `item`, `loop` | A number: the records whose `item` or `loop` is it. |
-| `source`, `kind` | One value or several split by commas. A leading `!` makes it every record but these, as `kind=!step,stderr`. |
-| `limit` | 1 to 1000, 100 by default. |
-| `before`, `after`, `around` | At most one, a record `id`: the matches older than it, the `limit` matches just newer than it, or the matches around it, about half each side, the record among them when it matches. |
-| `count` | `1` asks for the count of matches. |
-
-- The answer is `{"records": [...], "before": "...", "after": "..."}`, with `"count"` and `"capped"` when asked. The records are newest first.
-- `before` is the `id` of the page's oldest record and `after` that of its newest, each `""` when no match lies beyond. Passing them back walks the matches both ways with no gap and no repeat.
-- `count` is how many records match in the whole run, whatever the page. The server stops counting at 10000 and then says `capped: true`.
-- Two of `before`, `after` and `around`, a value that is no record `id`, or an `item`, `loop` or `count` that is not a number is status 400 with `{"error": "..."}`.
-- A control is `{"reply": "control", "action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
-- `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, with `&item=<n>` an item's, `content?of=brief&path=<path>` a brief the design names as `{"brief": "..."}`, and `content?of=state&path=<start_state>` the `start-state.json` a step event named in `start_state` as `{"state": {...}}`, what that run of the step, or of an item, saw at its start. Each is status 404 for a file the run does not name.
+- The server answers four routes under the address, as [The `--web` server](web-server.md) says, with every reply and content the page uses.
 - When the run ends, looprail waits up to five seconds for open pages to get the last event. Then it exits with the run's exit code.
 - A run that ends with operator turns still queued writes its exit code and outputs first. Its runner then stays up, and a front end stays attached, to answer the operator's question to finish them or close the run, for 30 seconds if no one answers. See [When the run ends with turns queued](operator.md#when-the-run-ends-with-turns-queued).
 - At a terminal, Ctrl-C asks whether the run keeps going, as [leaving a run](#leaving-a-run) says. Away from one, Ctrl-C stops the run and keeps its checkpoint.
@@ -129,15 +99,8 @@ How the controls differ from Ctrl-C:
 - A step that runs past its [`timeout`](spec/failure.md#timeouts-and-retries) is stopped by its process group: looprail sends SIGTERM to the group, waits up to 5 seconds for the command to exit, then sends SIGKILL to what of the group is still running. The group's guard ignores the SIGTERM. The step's log records the attempt as `timed out after <duration>`, and whether SIGKILL was needed.
 - The controls also work from `status --web` (see [watching a run](run-folder.md#watching-a-run)), for any run a runner runs.
 
-The operator's replies and content, each reply refused from elsewhere as an answer is:
+The operator on the page once the run ended:
 
-- `{"reply": "operator", "operator": "ask", "question": "..."}` puts the question to the operator through the run's replies, and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
-- `{"reply": "operator", "operator": "reflect"}` answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
-- Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. Once the run ended no event names the operator's turns, so the page shows a question or reflection asked after the end from the reply.
-- `GET <address>content?of=note&step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
-- `{"reply": "operator", "operator": "stop", "id": "..."}`, the id the page has for a turn running or queued, stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when no runner runs the run.
-- `{"reply": "title", "title": "..."}` sets the run's [title](operator.md#the-runs-title), or clears a person's with an empty title, and answers `{"ok": true}`. It goes through the runner while the run goes. Once the run ended, `status --web` writes it to the run folder itself. It is status 400 with no `title` field, and 409 when it is refused or when no runner runs the run and the page cannot write the folder (503 when the request is cancelled).
-- `GET <address>content?of=transcript&n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`, and `content?of=lines&n=<n>` its lines as `{"lines": [...]}`. Each is status 404 when there is none.
 - Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail ask`](cli.md#ask) and `looprail reflect` do.
 - Once a run with an operator ended, the server stays up while a page of it is open, whose events stay open after the end, and while an ask or a Self-reflect runs. With no page open, it waits two minutes for one to connect or reconnect, then exits. looprail says so on stderr, and Ctrl-C ends it at once.
 - Once looprail stopped serving it, as when the process exited or was killed, the page says so in the run bar and greys out Self-reflect, the ask box and the title, with a tooltip and a note to run `looprail reflect <run folder>` or `looprail ask` instead. It does not reconnect.
