@@ -734,7 +734,7 @@ func TestMCPStartContinue(t *testing.T) {
 func TestMCPCapacity(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	wf := limitsLooprail(t)
+	wf := writeLooprail(t, shellLimitsText)
 	h := startMCP(t, project, "--kind-limit", "shell=4")
 	works := []string{t.TempDir(), t.TempDir()}
 	var ids []string
@@ -777,6 +777,9 @@ func TestMCPCapacity(t *testing.T) {
 		t.Errorf("after the runs: %+v", c)
 	}
 }
+
+// shellLimitsText is limitsText without its agent step.
+var shellLimitsText = limitsText[:strings.Index(limitsText, "[[step.code]]")]
 
 func TestMCPStatusWaits(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
