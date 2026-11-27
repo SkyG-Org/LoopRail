@@ -96,6 +96,12 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 - `affected` runs everything when `go.mod`, `go.sum` or the flake changed.
 - Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode.
 
+With `--json`, stdout contains one document, `{"tests":[...]}`, with one result per package-qualified top-level test. If `--run` selects one result, stdout contains that object directly. An empty selection gives `{"tests":[]}`.
+
+Each object has `name`, `status` and `report`. A passed test has an empty report, and a failed or skipped test includes its Go output, including subtests. A package that fails to build or fails outside an individual test gets a failure result. Go's exit code is preserved.
+
+`--state` is for a looprail's shell step. It appends each `failed` result to the looprail's `failures` state, and exits 0 even when a test failed. Add `--json` for the document. Without it, the output is what `go test` prints, rebuilt from its events, and comes when the run ends.
+
 Tests stay deterministic under `-race`:
 
 - Call `t.Error` and `t.Fatal` only from the test's own goroutine. Cleanups count. A goroutine sends its result over a channel, and the test checks it. A goroutine that waits uses `waitfor.Until`, which takes no `t`, and sends what it returns.

@@ -8,13 +8,13 @@ description: Use when you need to format, lint, vet, staticcheck, test or regene
 `looprail-dev` is in `nix develop` (source: `nix/dev/looprail-dev/`, nushell modules). Run it from anywhere in the repo. Use it instead of typing `gofmt`, `staticcheck` or `go run` of the generator by hand, so you run the same steps the local gates do.
 
 ```
-looprail-dev check <name>|all [--staged]
+looprail-dev check <name>|all [--staged] [--json] [--state]
 looprail-dev check list
 looprail-dev hook pre-commit|pre-push
 looprail-dev auto-fix list|all|<group>|<fixer>
 looprail-dev branch update-main
 looprail-dev lint go|nix|all [--watch]
-looprail-dev test unit|affected|race|all
+looprail-dev test unit|affected|race|all [--json] [--state]
 looprail-dev gen spec|pages|all [--check]
 looprail-dev gen pages --watch
 looprail-dev run <looprail args>

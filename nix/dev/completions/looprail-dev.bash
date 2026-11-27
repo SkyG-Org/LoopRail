@@ -4,20 +4,20 @@ _looprail_dev() {
     opts="check hook auto-fix lint test gen run demo branch"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged" ;;
+      check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged --json --state" ;;
       hook) opts="pre-commit pre-push" ;;
       auto-fix) opts="list all go nix go-format tidy generated nix-format" ;;
       lint) opts="go nix all --watch -w" ;;
-      test) opts="unit affected race all --run --count --verbose -r -n -v" ;;
+      test) opts="unit affected race all --json --state --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
       demo) opts="home parallel foreach wave state" ;;
       branch) opts="update-main" ;;
     esac
   else
     case "$cmd $sub" in
-      check\ *) opts="--staged" ;;
+      check\ *) opts="--staged --json --state" ;;
       lint\ *) opts="go nix all --watch -w" ;;
-      test\ *) opts="unit affected race all --run --count --verbose -r -n -v" ;;
+      test\ *) opts="unit affected race all --json --state --run --count --verbose -r -n -v" ;;
       "gen pages")
         if [ "$COMP_CWORD" -eq 3 ]; then
           opts="--check --watch -w"
