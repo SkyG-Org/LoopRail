@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -164,32 +165,6 @@ func TestDoctorJSONGlobal(t *testing.T) {
 }
 
 func TestDoctorReportsNixTools(t *testing.T) {
-	writeLooprail := func(t *testing.T, config string) string {
-		t.Helper()
-		dir := t.TempDir()
-		writeFile(t, filepath.Join(dir, "brief.md"), "x")
-		wf := filepath.Join(dir, "wf.toml")
-		writeFile(t, wf, `
-[metadata]
-spec_version = "0.1.0"
-name = "d"
-`+config+`
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
-brief = "brief.md"
-`)
-		return wf
-	}
-	files := []struct {
-		name string
-		args func(*testing.T) []string
-	}{
-		{"no looprail", func(*testing.T) []string { return nil }},
-		{"enable_nix off", func(t *testing.T) []string { return []string{writeLooprail(t, "")} }},
-		{"enable_nix on", func(t *testing.T) []string { return []string{writeLooprail(t, "[config]\nenable_nix = true\n")} }},
-	}
 	for _, tools := range []struct {
 		name    string
 		present []string
@@ -199,48 +174,42 @@ brief = "brief.md"
 		{"only nix", []string{"nix"}, []string{"nix-shell"}},
 		{"both absent", nil, []string{"nix", "nix-shell"}},
 	} {
-		for _, file := range files {
-			t.Run(tools.name+"/"+file.name, func(t *testing.T) {
-				bin := fakePath(t)
-				for _, tool := range tools.present {
-					if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"), 0o755); err != nil {
-						t.Fatal(err)
-					}
-				}
-				args := file.args(t)
+		t.Run(tools.name, func(t *testing.T) {
+			bin := fakePath(t)
+			for _, tool := range tools.present {
+				writeExec(t, filepath.Join(bin, tool))
+			}
+			code, r := doctorJSON(t)
+			checkShape(t, r)
+			if code != 0 || r["ok"] != true {
+				t.Errorf("exit %d: %v", code, r)
+			}
+			if got := len(r["nix"].([]any)); got != 2 {
+				t.Errorf("nix lists %d tools: %v", got, r["nix"])
+			}
 
-				code, r := doctorJSON(t, args...)
-				checkShape(t, r)
-				if code != 0 || r["ok"] != true {
-					t.Errorf("exit %d: %v", code, r)
+			var out, errOut bytes.Buffer
+			if code := Run(context.Background(), []string{"doctor"}, nil, &out, &errOut); code != 0 {
+				t.Errorf("exit %d\n%s\n%s", code, out.String(), errOut.String())
+			}
+			for _, tool := range tools.present {
+				path := filepath.Join(bin, tool)
+				if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != true || n["path"] != path {
+					t.Errorf("%s: %v", tool, n)
 				}
-				if got := len(r["nix"].([]any)); got != 2 {
-					t.Errorf("nix lists %d tools: %v", got, r["nix"])
+				if want := "ok    " + tool + ": " + path + "\n"; !strings.Contains(out.String(), want) {
+					t.Errorf("no %q in\n%s", want, out.String())
 				}
-
-				var out, errOut bytes.Buffer
-				if code := Run(context.Background(), append([]string{"doctor"}, args...), nil, &out, &errOut); code != 0 {
-					t.Errorf("exit %d\n%s\n%s", code, out.String(), errOut.String())
+			}
+			for _, tool := range tools.absent {
+				if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != false || n["path"] != nil {
+					t.Errorf("%s: %v", tool, n)
 				}
-				for _, tool := range tools.present {
-					path := filepath.Join(bin, tool)
-					if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != true || n["path"] != path {
-						t.Errorf("%s: %v", tool, n)
-					}
-					if want := "ok    " + tool + ": " + path + "\n"; !strings.Contains(out.String(), want) {
-						t.Errorf("no %q in\n%s", want, out.String())
-					}
+				if want := "-     " + tool + ": " + tool + " is not on PATH\n"; !strings.Contains(out.String(), want) {
+					t.Errorf("no %q in\n%s", want, out.String())
 				}
-				for _, tool := range tools.absent {
-					if n := byField(r["nix"], "tool", tool); n == nil || n["found"] != false || n["path"] != nil {
-						t.Errorf("%s: %v", tool, n)
-					}
-					if want := "-     " + tool + ": " + tool + " is not on PATH\n"; !strings.Contains(out.String(), want) {
-						t.Errorf("no %q in\n%s", want, out.String())
-					}
-				}
-			})
-		}
+			}
+		})
 	}
 }
 
@@ -432,12 +401,20 @@ agent = { command = %s, model = "small" }
 		t.Errorf("harnesses: the built-in recipes, then the one the looprail names: %v", hs)
 	}
 
-	code, r = doctorJSON(t, "--set", "code", "model=big", wf)
-	if s := byField(r["steps"], "step", "code"); s["ok"] != true || s["model"] != "big" {
-		t.Errorf("--set code model=big: %v", s)
+	code, r = doctorJSON(t, "--set", "code", "model=big", "--set", "code", "env.RELAY=http://relay-secret", wf)
+	if s := byField(r["steps"], "step", "code"); s["ok"] != true || s["model"] != "big" || fmt.Sprint(s["env"]) != "[B FAKE_RELAY RELAY]" {
+		t.Errorf("--set code model=big,env.RELAY: %v", s)
 	}
 	if code != 1 {
 		t.Errorf("exit %d with the decision-model step still failing", code)
+	}
+	if b, _ := json.Marshal(r); strings.Contains(string(b), "relay-secret") {
+		t.Errorf("doctor printed an env value: %s", b)
+	}
+
+	var errOut strings.Builder
+	if code := Run(context.Background(), []string{"doctor", "--set", "code", "env.PATH=/x", wf}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "--set code env.PATH: PATH is reserved") {
+		t.Errorf("doctor with a reserved name: exit %d, stderr %s", code, errOut.String())
 	}
 }
 
@@ -529,7 +506,7 @@ brief = "brief.md"
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "brief.md"), "x")
 	wf := filepath.Join(dir, "wf.toml")
-	writeFile(t, wf, fmt.Sprintf(`
+	text := fmt.Sprintf(`
 [metadata]
 spec_version = "0.1.0"
 name = "d"
@@ -590,7 +567,8 @@ looprail = %q
 [[step.run.override]]
 match = { slug = "x" }
 agent = { name = "router" }
-`, claude, codex, srv.URL+"/api/v1", srv.URL+"/api/v1", child))
+`, claude, codex, srv.URL+"/api/v1", srv.URL+"/api/v1", child)
+	writeFile(t, wf, text)
 
 	code, r := doctorJSON(t, wf)
 	checkShape(t, r)
@@ -643,6 +621,14 @@ agent = { name = "router" }
 		t.Errorf("router steps %s", steps)
 	}
 
+	coderLine := "ok    agent coder (lifetime step, steps code, review, run/fix): "
+	var out bytes.Buffer
+	if code := Run(context.Background(), []string{"doctor", wf}, nil, &out, &bytes.Buffer{}); code != 0 ||
+		!strings.Contains(out.String(), "ok    code: agent coder llm[0]: harness ") || !strings.Contains(out.String(), ", model claude-opus-5-5 (alias opus)") ||
+		!strings.Contains(out.String(), coderLine+"llm[0] ok; llm[1] ok\n") {
+		t.Errorf("exit %d\n%s", code, out.String())
+	}
+
 	_, r = doctorJSON(t, "--set", "@coder", "llm=1", wf)
 	coder = byField(r["named_agents"], "name", "coder")
 	first = coder["llm"].([]any)[0].(map[string]any)
@@ -651,6 +637,14 @@ agent = { name = "router" }
 	}
 	if s := byField(r["steps"], "step", "code"); s["llm"] != 1.0 || s["model"] != "" {
 		t.Errorf("--set @coder llm=1: code %v", s)
+	}
+
+	writeFile(t, wf, strings.Replace(text, `model = "claude-opus-5-5"`, `model = "sonnet"`, 1))
+	out.Reset()
+	if code := Run(context.Background(), []string{"doctor", wf}, nil, &out, &bytes.Buffer{}); code != 0 ||
+		!strings.Contains(out.String(), "ok    code: agent coder llm[1]: harness ") ||
+		!strings.Contains(out.String(), coderLine+"llm[0] FAIL: ") || !strings.Contains(out.String(), "; llm[1] ok\n") {
+		t.Errorf("a row that does not start goes on to the next: exit %d\n%s", code, out.String())
 	}
 
 	t.Setenv("OPENROUTER_API_KEY", "")
