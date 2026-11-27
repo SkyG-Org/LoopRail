@@ -1,9 +1,6 @@
 package render
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -14,18 +11,11 @@ import (
 // desktop's.
 func stateViewScenario(t *testing.T, fixture string, scripts ...string) {
 	t.Helper()
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("chromium not found; nix develop provides it")
-		}
-		t.Skip("chromium not found; run the test in nix develop")
-	}
 	file := liveFile(t, fixture, scripts...)
-	dir := filepath.Dir(file)
 	for _, size := range []string{"390,844", "820,1000", "1440,1000"} {
 		t.Run(size, func(t *testing.T) {
-			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
+			t.Parallel()
+			browse(t, size, "file://"+file)
 		})
 	}
 }
@@ -37,12 +27,14 @@ func stateViewScenario(t *testing.T, fixture string, scripts ...string) {
 // reload opens the same run, as testdata/live-state-view.js checks on the
 // run testdata/live-state-run.js sets.
 func TestLiveStateView(t *testing.T) {
+	browserTest(t)
 	stateViewScenario(t, "state.toml", "live-state-run.js", "live-state-view.js")
 }
 
 // A looprail that declares no state, and runs none that does, has no State
 // link, and an address that names the State view opens the Line.
 func TestLiveStateViewOfALooprailWithNone(t *testing.T) {
+	browserTest(t)
 	stateViewScenario(t, "ship.toml", "live-state-view.js")
 }
 

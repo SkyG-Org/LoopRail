@@ -22,5 +22,6 @@ func TestLiveRequestsAssets(t *testing.T) {
 // proceed and failed steps through the failure bar and modal, as
 // testdata/live-requests.js says.
 func TestLiveRequests(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-requests.js")
 }
