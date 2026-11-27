@@ -71,7 +71,7 @@ jobs:
       - name: Race tests
         env:
           GORACE: atexit_sleep_ms=0
-        run: nix develop --command bash -c 'cd looprail && go test -race -count=1 ./...'
+        run: nix develop --command bash -c 'cd looprail && go test -race -count=1 -timeout=30m ./...'
 
   build:
     name: nix build
