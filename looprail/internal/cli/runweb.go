@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -133,7 +134,8 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 }
 
 // webPage is what run --web's page shows beyond the run's events: the
-// home's kind limits and the inputs given. The looprail is loaded as the
+// home's kind limits, the inputs given and the working directory, the
+// folder the run starts in. The looprail is loaded as the
 // runner loads it only to say what is wrong with it before a page opens;
 // the page draws the looprail from the run's design event.
 func webPage(opts runOptions) (web.Page, error) {
@@ -152,6 +154,7 @@ func webPage(opts runOptions) (web.Page, error) {
 		return web.Page{}, err
 	}
 	var page web.Page
+	page.Root, _ = filepath.Abs(".")
 	if ks := runner.KindSlots(opts.kinds); ks != nil {
 		page.Kinds = ks.Limits
 	}

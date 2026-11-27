@@ -563,8 +563,8 @@ func TestWebShowsWhereTheRunIs(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
-		t.Errorf("the page has no place for the run folder and checkpoint")
+	if !bytes.Contains(page, []byte(`class="runchips"`)) || !bytes.Contains(page, []byte(`chip('checkpoint', 'the checkpoint')`)) {
+		t.Errorf("the page has no chips for the run folder and checkpoint")
 	}
 	if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-toggle"`)) {
 		t.Error("run --web did not serve the live Line page")
@@ -574,6 +574,9 @@ func TestWebShowsWhereTheRunIs(t *testing.T) {
 	dir, _ := run["dir"].(string)
 	if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
 		t.Errorf("snapshot run %v", run)
+	}
+	if wd, _ := filepath.Abs("."); run["root"] != wd {
+		t.Errorf("the run's root is %v, not the folder it started in, %s", run["root"], wd)
 	}
 	r.post(map[string]any{"id": q["id"], "text": "yes"})
 	if res := r.exit(); res.code != 0 {

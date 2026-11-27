@@ -41,6 +41,10 @@ type runView struct {
 	// absolute.
 	Dir        string `json:"dir,omitempty"`
 	Checkpoint string `json:"checkpoint,omitempty"`
+	// Root is the absolute folder the run started in, which the page
+	// shows the looprail file, the run folder and the checkpoint relative
+	// to; empty when the page was not told it.
+	Root string `json:"root,omitempty"`
 	// State is running until the page ends, then done.
 	State   string `json:"state"`
 	Exit    *int   `json:"exit,omitempty"`
@@ -331,7 +335,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
-	r.Looprail = w.looprail
+	r.Looprail, r.Root = w.looprail, w.root
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""
