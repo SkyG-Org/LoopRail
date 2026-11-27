@@ -53,6 +53,12 @@
 //   requests()            The open requests, in the order they arrived.
 //   limits()              The limits in use.
 //   over()                Whether the run ended or looprail left.
+//   gone()                Whether looprail stopped serving the page: its
+//                         events, which stay open after the run ended,
+//                         dropped once it was over, or a post or a read
+//                         failed to reach it then. The page never
+//                         reconnects, and the scripts grey out what
+//                         would post.
 //   following()           Whether Follow live is on.
 //   onPaint(fn)           Registers fn(paths, all), called once per animation
 //                         frame after any change, with the set of paths that
@@ -61,7 +67,10 @@
 //                         path, so a painter of requests reads requests().
 //   answer(id, body)      Posts body with the id to reply as an answer, as
 //                         JSON, and resolves to { status, body }. It never
-//                         throws.
+//                         throws. A post of any kind that cannot reach
+//                         looprail once the run is over marks the page
+//                         gone, and resolves to status 0 with body.gone
+//                         set.
 //   control(action)       Posts { action } to reply as a control, as pause,
 //                         resume or kill, and resolves to { status, body }.
 //                         It never throws.
@@ -167,7 +176,7 @@
 (function () {
   'use strict';
   var steps = new Map(), byPath = new Map(), open = new Map(), painters = [];
-  var run = { state: 'starting' }, limits = {}, over = false, follow = true;
+  var run = { state: 'starting' }, limits = {}, over = false, gone = false, follow = true;
   var seen = false, connected = false, lost = false, lastEvent = 0, src = null;
   var dirty = new Set(), all = false, queued = false;
   var bar = null, pill = null, text = null, clock = null, freshness = null;
@@ -188,7 +197,10 @@
   // onState.
   var states = new Map(), stateHearers = [];
 
-  var label = { asking: 'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
+  // GONE is what the page says once looprail stopped serving it.
+  var GONE = 'looprail stopped serving this page.';
+
+  var label = { asking:'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
   function says(status) { return label[status] || status; }
   function again(v) { return !!v && ((v.attempts || []).length > 0 || !!v.dropped || (v.cut || []).length > 0); }
@@ -487,7 +499,20 @@
     if (!drawn) begin();
     Array.from(open.keys()).forEach(closeRequest);
     document.body.classList.add('over');
+  }
+
+  // unserved marks the page as no longer served: once the run is over, its
+  // events dropping, or a post failing to reach looprail, says the process
+  // is gone. The page does not reconnect.
+  function unserved() {
+    if (gone) return;
+    gone = true;
+    connected = false;
     if (src) src.close();
+    document.body.classList.add('gone');
+    paintIcon();
+    repaint();
+    opTouch();
   }
 
   function receive(m) {
@@ -528,8 +553,10 @@
       // for.
       paintIcon();
     };
+    // The events stay open after the run ended, while looprail serves the
+    // page, so an error once it is over says looprail is gone.
     src.onerror = function () {
-      if (over) return;
+      if (over) { unserved(); return; }
       connected = false;
       lost = src.readyState === EventSource.CLOSED;
       paintIcon();
@@ -573,7 +600,7 @@
   function paintBar() {
     clock.textContent = runTime();
     clock.hidden = !clock.textContent;
-    freshness.textContent = over ? 'Run ended' : connected ? 'Connected' : seen ? 'Disconnected · reconnecting' : 'Connecting';
+    freshness.textContent = gone ? 'Run ended · looprail stopped' : over ? 'Run ended' : connected ? 'Connected' : seen ? 'Disconnected · reconnecting' : 'Connecting';
     freshness.dataset.connected = connected ? 'yes' : 'no';
     if (!connected && !over) {
       pill.className = 'runstate st-pending';
@@ -589,6 +616,7 @@
       text.textContent = left ? (run.verdict || 'looprail stopped following the run') + '.' : 'The run is over: exit ' + run.exit + ', ' + run.verdict + '.';
       if (run.changes) text.append(' Changes: ' + changes(run.changes) + '.');
       if (run.resume) text.append(' To continue it, run ', el('code', '', run.resume));
+      if (gone) text.append(' ' + GONE);
       return;
     }
     if (run.pause) pill.className = 'runstate st-asking';
@@ -643,6 +671,9 @@
       })
       .catch(function (e) {
         if (signal && signal.aborted) return { status: 0, body: { error: 'stopped by you', aborted: true } };
+        // fetch fails only when it reaches no server: once the run is
+        // over, looprail is gone.
+        if (over) { unserved(); return { status: 0, body: { error: GONE, gone: true } }; }
         return { status: 0, body: { error: 'Could not post the ' + what + ': ' + e } };
       });
   }
@@ -668,7 +699,10 @@
       .then(function (res) {
         return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
       })
-      .catch(function (e) { return { status: 0, body: { error: 'Could not read the ' + what + ': ' + e } }; });
+      .catch(function (e) {
+        if (over) unserved();
+        return { status: 0, body: { error: 'Could not read the ' + what + ': ' + e } };
+      });
   }
 
   // content reads what the events point to, of a kind, with params.
@@ -701,6 +735,7 @@
     requests: function () { return Array.from(open.values()); },
     limits: function () { return limits; },
     over: function () { return over; },
+    gone: function () { return gone; },
     following: function () { return follow; },
     onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },
     answer: answer,

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,9 +25,23 @@ func TestStatusWebAnswersARunStdRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(self, "run", "--std", "--dir", dir, writeLooprail(t, failingLooprail))
+	// The step after the failure waits for release, so the run, and the
+	// status --web following it, cannot end before the test has posted to
+	// the other page.
+	release := filepath.Join(t.TempDir(), "release")
+	held := strings.Replace(failingLooprail, `run = ["true"]`, fmt.Sprintf(`run = ["until [ -e '%s' ]; do sleep 0.01; done"]`, release), 1)
+	if held == failingLooprail {
+		t.Fatal("the looprail has no step after the failure to hold")
+	}
+	cmd := exec.Command(self, "run", "--std", "--dir", dir, writeLooprail(t, held))
 	cmd.Env = append(os.Environ(), asCLIEnv+"=1")
 	stdout, wait := startAnother(t, cmd)
+	releaseRun := func() {
+		if err := os.WriteFile(release, nil, 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(releaseRun)
 	waitfor.WaitFor(t, "the failure question", func() bool { return strings.Contains(stdout.String(), `"event":"question"`) })
 
 	one, other := startStatusWeb(t, nil, dir), startStatusWeb(t, nil, dir)
@@ -42,6 +57,7 @@ func TestStatusWebAnswersARunStdRun(t *testing.T) {
 	if code, _ := (&webRun{t: t, url: other.url}).post(map[string]any{"id": q["id"], "action": "retry"}); code != http.StatusConflict {
 		t.Errorf("an answer to the question the other page answered: %d", code)
 	}
+	releaseRun()
 	otherPage.find(t, "the step after the failure to pass", stepIs("after", "passed"))
 	if err := wait(); err != nil {
 		t.Fatalf("the run went on and failed: %v\nstdout %s", err, stdout.String())
