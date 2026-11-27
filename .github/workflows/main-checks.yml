@@ -69,6 +69,8 @@ jobs:
       - name: Unit tests
         run: nix develop --command looprail-dev test all
       - name: Race tests
+        env:
+          GORACE: atexit_sleep_ms=0
         run: nix develop --command bash -c 'cd looprail && go test -race -count=1 ./...'
 
   build:
