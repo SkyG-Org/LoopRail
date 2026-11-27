@@ -1,12 +1,7 @@
 package oprun
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
-	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +10,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
@@ -191,36 +187,14 @@ func (o *Operator) stepFacts(ev engine.Event) string {
 // summaries are the latest failure summaries the run wrote for step, as
 // log.summary reads them, oldest first.
 func (o *Operator) summaries(step string) []string {
-	var found []string
-	root := filepath.Join(o.dir, "steps", url.PathEscape(step))
-	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil && errors.Is(err, fs.ErrNotExist):
-			return nil
-		case err != nil:
-			return err
-		case d.IsDir() && d.Name() == "run":
-			// A looprail step's run folder holds its own steps' summaries.
-			return filepath.SkipDir
-		case !d.IsDir() && d.Name() == engine.FailureSummaryFile:
-			found = append(found, path)
-		}
+	found, err := optools.FailureSummaries(o.dir, step, factSummaries)
+	if err != nil {
 		return nil
-	})
-	at := map[string]time.Time{}
-	for _, p := range found {
-		if info, err := os.Stat(p); err == nil {
-			at[p] = info.ModTime()
-		}
-	}
-	slices.SortFunc(found, func(a, b string) int { return at[a].Compare(at[b]) })
-	if len(found) > factSummaries {
-		found = found[len(found)-factSummaries:]
 	}
 	var out []string
-	for _, p := range found {
-		if b, err := os.ReadFile(p); err == nil && strings.TrimSpace(string(b)) != "" {
-			out = append(out, string(b))
+	for _, s := range found {
+		if strings.TrimSpace(s.Text) != "" {
+			out = append(out, s.Text)
 		}
 	}
 	return out
