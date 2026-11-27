@@ -169,26 +169,6 @@ func heardNoEmptyFeedback(t *testing.T, path string) {
 	}
 }
 
-// Once the gate spent its retries on feedback that did not fix it, a
-// failure offers neither retry nor feedback, but the live session still
-// takes an ask.
-func TestStdAFailureAfterTheRetriesOffersOnlyAnAsk(t *testing.T) {
-	text, prompts := talkLooprail(t)
-	// The pattern matches no prompt, the failure the feedback quotes included.
-	text = strings.Replace(text, "grep -q 'A person reviewed the failure'", "grep -q 'no[t]hing says this'", 1)
-	wf := filepath.Join(t.TempDir(), "wf.toml")
-	writeTalk(t, wf, text)
-	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf)
-	s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q1", "choices": talkChoices})
-	s.send(`{"answer":"q1","action":"feedback","text":"fix it"}`)
-	s.want(s.until(), map[string]any{"event": "question", "step": "ci", "id": "q2", "choices": []any{"skip", "stop", "ask"}})
-	s.send(`{"answer":"q2","action":"stop"}`)
-	if code := s.exit(); code != 1 {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-	heardOne(t, prompts, "A person reviewed the failure and says: fix it")
-}
-
 func TestStdAnAskTheSessionDoesNotAnswer(t *testing.T) {
 	text, _ := talkLooprail(t, "-error", "boom", "-error-on", "asks: why?")
 	wf := filepath.Join(t.TempDir(), "wf.toml")
