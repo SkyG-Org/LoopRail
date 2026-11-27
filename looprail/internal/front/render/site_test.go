@@ -331,7 +331,7 @@ setInterval(function () {
 // testdata/site.js checks. The checks wait for the hero's tour, a whole loop
 // of the mock and a ride to each chip, so they get a longer budget.
 func TestSiteInTheBrowser(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browserTest(t)
 	script, err := os.ReadFile("testdata/site.js")
 	if err != nil {
 		t.Fatal(err)
@@ -344,20 +344,21 @@ func TestSiteInTheBrowser(t *testing.T) {
 		}
 	}
 	server := httptest.NewServer(http.FileServer(http.Dir(dir)))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	cases := []struct {
 		name, size, path string
-		flags            []string
+		opts             []browsertest.Option
 	}{
 		{"1200-light", "1200,900", "index.html", nil},
-		{"1200-dark", "1200,900", "index.html?dark", []string{"--force-dark-mode"}},
+		{"1200-dark", "1200,900", "index.html?dark", []browsertest.Option{browsertest.Dark}},
 		{"375-light", "500,800", "frame.html", nil},
-		{"375-dark", "500,800", "frame.html?dark", []string{"--force-dark-mode"}},
-		{"reduced-motion", "1200,900", "index.html?reduced", []string{"--force-prefers-reduced-motion"}},
+		{"375-dark", "500,800", "frame.html?dark", []browsertest.Option{browsertest.Dark}},
+		{"reduced-motion", "1200,900", "index.html?reduced", []browsertest.Option{browsertest.ReducedMotion}},
 		{"1200-tall", "1200,2057", "index.html", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			path := c.path
 			if strings.HasPrefix(path, "frame.html?") {
 				// The frame passes the query on to the page.
@@ -368,7 +369,7 @@ func TestSiteInTheBrowser(t *testing.T) {
 				}
 				path = name
 			}
-			browseWithin(t, 36*time.Second, browser, filepath.Join(dir, "profile-"+c.name), c.size, server.URL+"/"+path, c.flags...)
+			browseWithin(t, 36*time.Second, c.size, server.URL+"/"+path, c.opts...)
 		})
 	}
 }

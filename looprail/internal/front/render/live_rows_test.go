@@ -1,7 +1,6 @@
 package render
 
 import (
-	"os"
 	"testing"
 )
 
@@ -11,12 +10,7 @@ import (
 // items as tracks that open their own lines in place, as
 // testdata/live-rows.js checks.
 func TestLiveRows(t *testing.T) {
-	tmp, err := os.MkdirTemp("/tmp", "lr-rows-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
+	browserTest(t)
 	liveScenario(t, "rows.toml", "live-rows.js")
 }
 
@@ -24,12 +18,7 @@ func TestLiveRows(t *testing.T) {
 // Line view, the latest open, each openable to its rows and steps, and a
 // new loop's steps wait until they start, as testdata/live-loops.js checks.
 func TestLiveLoops(t *testing.T) {
-	tmp, err := os.MkdirTemp("/tmp", "lr-loops-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
+	browserTest(t)
 	liveScenario(t, "rows.toml", "live-loops.js")
 	liveScenario(t, "ship.toml", "live-loops-line.js")
 }
