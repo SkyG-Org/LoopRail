@@ -207,6 +207,9 @@ run = ["true", "cat `+lines+` >> $LOOPRAIL_STATE_UPDATES", "echo after"]
 }
 
 func TestShellGateReadsButCannotChangeTheState(t *testing.T) {
+	// A run of looprail inside another one inherits its LOOPRAIL_STATE_UPDATES, which
+	// a gate must not be given of its own.
+	t.Setenv(StateUpdatesEnv, "")
 	code, st, out := runState(t, stateDecls+`
 [[step.gate]]
 kind = "shell-gate"
