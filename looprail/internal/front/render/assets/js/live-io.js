@@ -185,7 +185,7 @@ window.looprailIO = (function () {
       var agent = r.label === 'agent', m = section(agent ? 'Agent' : 'Decision model'), name = txt(r.dd.querySelector('code'));
       m.append(list([r]));
       var def = (!agent || /a named agent/.test(r.dd.textContent)) && named(card, agent ? 'agent' : 'model', name);
-      if (def) def.querySelectorAll(':scope > .inhead, :scope > .from, :scope > ol.llm, :scope > dl').forEach(function (e) { m.append(copy(e)); });
+      if (def) def.querySelectorAll(':scope > .inhead, :scope > .from, :scope > ol.llm, :scope > .sllm, :scope > dl').forEach(function (e) { m.append(copy(e)); });
       out.append(m);
     });
     if (rest.length) { var c = section('Configuration'); c.append(list(rest)); out.append(c); }
