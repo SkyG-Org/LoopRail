@@ -44,7 +44,7 @@ func TestLivePage(t *testing.T) {
 
 func TestStaticPageIsNotLive(t *testing.T) {
 	for name, page := range map[string]string{"file": filePage(t), "folder": folderPage(t)} {
-		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runwhere", "runtitle", "EventSource", "--web"} {
+		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runchips", "runtitle", "EventSource", "--web"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the static %s page has %.80s", name, gone)
 			}
@@ -101,13 +101,16 @@ func liveFile(t *testing.T, fixture string, scripts ...string) string {
 
 // liveScenario draws the live page of fixture, as liveFile does, with
 // testdata/script, and runs it in headless Chromium at a phone's size and
-// a desktop's.
-func liveScenario(t *testing.T, fixture, script string) {
+// a desktop's, or at sizes.
+func liveScenario(t *testing.T, fixture, script string, sizes ...string) {
 	t.Helper()
 	browser := browsertest.Chromium(t)
 	file := liveFile(t, fixture, script)
 	dir := filepath.Dir(file)
-	for _, size := range []string{"390,844", "1440,1000"} {
+	if len(sizes) == 0 {
+		sizes = []string{"390,844", "1440,1000"}
+	}
+	for _, size := range sizes {
 		t.Run(size, func(t *testing.T) {
 			browse(t, browser, filepath.Join(dir, "profile-"+size), size, "file://"+file)
 		})
@@ -116,6 +119,16 @@ func liveScenario(t *testing.T, fixture, script string) {
 
 func TestLiveCore(t *testing.T) {
 	liveScenario(t, "ship.toml", "live-core.js")
+}
+
+// The header of a busy run: the meters, saturated first and the idle
+// dimmed, with what a screen reader hears; the stat groups; the identity
+// line with its short run id, its path chips that copy the absolute path,
+// and its description that opens; the bar's edge cases and every state of
+// the run, at a phone's width, about 900px and a desktop's, in both
+// themes, as testdata/live-header.js checks.
+func TestLiveHeader(t *testing.T) {
+	liveScenario(t, "ship.toml", "live-header.js", "390,844", "900,900", "1400,1000")
 }
 
 // The run bar's Pause, Resume and Kill show only while the run goes and the

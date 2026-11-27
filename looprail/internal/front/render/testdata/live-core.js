@@ -1,6 +1,7 @@
 // live-core.js feeds the live page of ship.toml a faked run and
-// checks what live.js holds and shows: the run bar, the run folder and
-// checkpoint, window.looprailLive, one paint per frame, a dropped
+// checks what live.js holds and shows: the run bar, its meters and stat
+// groups, the path chips of the run folder and checkpoint,
+// window.looprailLive, one paint per frame, a dropped
 // connection, a run that ended, looprail gone once it ended, and the
 // hooks line.js and page.js fire.
 let linesDrawn = 0;
@@ -14,6 +15,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent;
  const has = (text, part) => check(text.includes(part), JSON.stringify(text) + ' does not say ' + part);
+ const stat = name => ($('#runbar .stat[data-stat="' + name + '"]') || { textContent: '' }).textContent;
+ const meter = key => $('#runbar .meter[data-limit="' + key + '"]');
 
  // The hooks: a row of the Line view has its path, and drawing the line
  // and showing a card each tell the live page. Pressing a stop opens
@@ -50,17 +53,21 @@ document.addEventListener('DOMContentLoaded', async function () {
   limits: { agents: { max: 2, in_use: 1 } }, trail: [{ step: 'code', kind: 'log', text: 'ignored' }] };
  await send(snapshot);
  check(pill().textContent === 'running' && pill().classList.contains('st-running'), 'the bar does not show the run running');
- has(words(), '1 passed');
- has(words(), '1.2k in / 300 out');
- has(words(), 'agents 1/2');
+ has(stat('steps'), '1 passed');
+ has(stat('tokens'), '1.2k in · 300 out');
+ check(!$('#runbar .stat[data-stat="code"]'), 'a run with no changes shows a CODE group');
+ check(meter('agents') && $('.mcount', meter('agents')).textContent === '1/2' && !$('.mwait', meter('agents')), 'the bar does not show agents 1/2');
+ check(!words(), 'the bar says ' + words() + ' beside its meters');
  check($('#runbar .runclock').textContent !== '', 'the bar shows no elapsed time');
  check($('#runbar .freshness').textContent === 'Connected', 'the bar does not say it is connected');
  check(live.run().dir === dir && live.run().loop === 'ship' && live.limits().agents.max === 2, 'looprailLive does not hold the run');
  check(live.status('code') === 'passed' && live.status('lint') === null, 'status reads ' + live.status('code') + ', ' + live.status('lint'));
  check(live.executions('code').length === 1 && live.step('code').tokens.in === 1200 && live.step('nope') === null, 'the snapshot steps are not kept');
  check(calls.length === 1 && calls[0].all && calls[0].paths.includes('code'), 'the snapshot painted ' + JSON.stringify(calls));
- check($$('.rundir').some(e => visible(e) && e.textContent === dir), 'the run folder does not show in the header');
- check($$('.runcheckpoint').some(e => visible(e) && e.textContent === checkpoint), 'the checkpoint does not show in the header');
+ const chip = name => $$('.vtitle .pathchip[data-chip="' + name + '"]').find(visible);
+ check(chip('run') && chip('run').dataset.path === dir, 'the run folder has no chip in the header');
+ check(chip('checkpoint') && chip('checkpoint').dataset.path === checkpoint, 'the checkpoint has no chip in the header');
+ check(!$('header.top').textContent.includes(dir), 'the header shows the run folder as text');
 
  // A step and two chunks of its message arrive in one frame and paint once.
  n = calls.length;
@@ -73,7 +80,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(recent.length === 1 && recent[0].text === 'Hello', 'the chunks did not join: ' + JSON.stringify(recent));
  await send({ type: 'live', name: 'lint', line: { kind: 'log', text: 'ok' } });
  check(live.step('lint').recent.length === 2, 'a log line did not join the recent lines');
- has(words(), '1 running');
+ has(stat('steps'), '1 running');
 
  // The items of a looprail step run its steps once each, at one path.
  await send({ type: 'step', step: { name: 'docs[0]/stale', path: 'docs/stale', kind: 'decision-model', status: 'failed' } });
@@ -110,7 +117,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  n = calls.length;
  await send({ type: 'limits', limits: { agents: { max: 2, in_use: 2, waiting: 1 } } });
  check(calls[n].all, 'a limits change did not paint everything');
- has(words(), 'agents 2/2, 1 waiting');
+ check($('.mcount', meter('agents')).textContent === '2/2' && $('.mwait', meter('agents')).textContent === '+1' && meter('agents').classList.contains('full'), 'the bar does not show agents full with 1 waiting');
+ has(meter('agents').textContent, '2 of 2 in use, 1 waiting');
 
  // Follow live turns off and on.
  click($('#runbar .follow input'));
