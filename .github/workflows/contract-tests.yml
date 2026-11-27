@@ -76,7 +76,7 @@ jobs:
               "tool": "claude",
               "npm": "@agentclientprotocol/claude-agent-acp@latest",
               "packages": "./internal/agent/harness/",
-              "run": "^TestACPContractClaude$"
+              "run": "^(TestACPContractClaude|TestACPContractClaudeCompaction)$"
             },
             {
               "tool": "codex",

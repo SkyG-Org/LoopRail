@@ -76,6 +76,102 @@ func TestAReadOnlySessionCompacts(t *testing.T) {
 	}
 }
 
+// airCompactionUpdate is an update of claude-agent-acp's compaction call as
+// it sends it to an AIR client: _meta.jetbrains.air.contextCompaction holds
+// the figures, and the call has no tool name and no rawOutput.
+func airCompactionUpdate(kind, status, figures string) string {
+	u := `{"sessionUpdate":"` + kind + `","toolCallId":"c-1"`
+	if kind == "tool_call" {
+		u += `,"title":"Compact conversation","kind":"think"`
+	}
+	if status != "" {
+		u += `,"status":"` + status + `"`
+	}
+	return "raw:" + u + `,"_meta":{"jetbrains":{"air":{"version":1,"contextCompaction":{"version":1` + figures + `}}}}}`
+}
+
+// TestAnAIRCompactionCarriesItsFigures runs the updates claude-agent-acp
+// 0.100.0 sent TestACPContractClaudeCompaction, and their variants: the
+// figures in the end's _meta, or in an update of their own after it.
+func TestAnAIRCompactionCarriesItsFigures(t *testing.T) {
+	const figures = `,"trigger":"manual","preTokens":15,"postTokens":2903,"durationMs":46`
+	started := Compaction{ID: "c-1", Status: CompactionStarted}
+	bare := Compaction{ID: "c-1", Status: CompactionCompleted}
+	figured := Compaction{ID: "c-1", Status: CompactionCompleted, Trigger: "manual", Before: 15, After: 2903, Duration: 46 * time.Millisecond}
+	for _, tt := range []struct {
+		name   string
+		script []string
+		want   []Compaction
+	}{
+		{"the figures after the end", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:completed",
+			airCompactionUpdate("tool_call_update", "", figures)}, []Compaction{started, bare, figured}},
+		{"the figures in the end", []string{airCompactionUpdate("tool_call", "in_progress", ""),
+			airCompactionUpdate("tool_call_update", "completed", figures)}, []Compaction{started, figured}},
+		{"an end with its figures, then one without", []string{airCompactionUpdate("tool_call", "in_progress", ""),
+			airCompactionUpdate("tool_call_update", "completed", figures), "compacted:c-1:completed"}, []Compaction{started, figured}},
+		{"an update after the end with no figures", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:completed",
+			airCompactionUpdate("tool_call_update", "", "")}, []Compaction{started, bare}},
+		{"a failure's error after the end", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:failed",
+			airCompactionUpdate("tool_call_update", "", `,"error":"the prompt is too long"`)},
+			[]Compaction{started, {ID: "c-1", Status: CompactionFailed}, {ID: "c-1", Status: CompactionFailed, Error: "the prompt is too long"}}},
+		{"a first report that ends it", []string{airCompactionUpdate("tool_call", "completed", figures)}, []Compaction{figured}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			turn, stderr, heard, err := compactTurn(t, true, "{}", "-before", acptest.Script(tt.script...))
+			if err != nil {
+				t.Fatalf("the compaction ended the turn: %v\n%s", err, stderr)
+			}
+			if strings.Contains(stderr, "looprail: refused") {
+				t.Errorf("the compaction was refused: %s", stderr)
+			}
+			if turn.Text != "Done.\n{}" {
+				t.Errorf("last message %q", turn.Text)
+			}
+			if !equalCompactions(heard, tt.want) {
+				t.Errorf("heard %+v, want %+v", heard, tt.want)
+			}
+		})
+	}
+}
+
+// grokUpdate is grok's extension notification of a session update, as grok
+// 1.0.77 sent TestACPContractGrokCompaction.
+func grokUpdate(update string) string {
+	return "notify:" + grokNotification + `:{"sessionId":"s","update":` + update + `,"_meta":{"eventId":"e-1"}}`
+}
+
+func TestGrokCompactionsAreHeard(t *testing.T) {
+	started := grokUpdate(`{"sessionUpdate":"auto_compact_started","tokens_used":230000,"context_window":256000,"percentage":89}`)
+	for _, tt := range []struct {
+		name   string
+		script []string
+		want   []Compaction
+	}{
+		{"a /compact, as it was sent", []string{grokUpdate(`{"sessionUpdate":"auto_compact_completed","tokens_before":18734,"tokens_after":18734,"summary_preview":null}`)},
+			[]Compaction{{Status: CompactionCompleted, Before: 18734, After: 18734}}},
+		{"an automatic one", []string{started, grokUpdate(`{"sessionUpdate":"auto_compact_completed","tokens_before":230000,"tokens_after":40000,"elapsed_ms":9100}`)},
+			[]Compaction{{Status: CompactionStarted}, {Status: CompactionCompleted, Before: 230000, After: 40000, Duration: 9100 * time.Millisecond}}},
+		{"a failed one", []string{started, grokUpdate(`{"sessionUpdate":"auto_compact_failed","error":"the summary is too long"}`)},
+			[]Compaction{{Status: CompactionStarted}, {Status: CompactionFailed, Error: "the summary is too long"}}},
+		{"a cancelled one", []string{started, grokUpdate(`{"sessionUpdate":"auto_compact_cancelled"}`)},
+			[]Compaction{{Status: CompactionStarted}, {Status: CompactionFailed, Error: "cancelled"}}},
+		{"another update", []string{grokUpdate(`{"sessionUpdate":"turn_completed","stop_reason":"end_turn"}`)}, nil},
+		{"a fall after one is not another", []string{"usage:150000:200000",
+			grokUpdate(`{"sessionUpdate":"auto_compact_completed","tokens_before":150000,"tokens_after":40000}`), "usage:40000:200000"},
+			[]Compaction{{Status: CompactionCompleted, Before: 150000, After: 40000}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, stderr, heard, err := compactTurn(t, true, "{}", "-before", acptest.Script(tt.script...))
+			if err != nil {
+				t.Fatalf("turn: %v\n%s", err, stderr)
+			}
+			if !equalCompactions(heard, tt.want) {
+				t.Errorf("heard %+v, want %+v", heard, tt.want)
+			}
+		})
+	}
+}
+
 func TestACompactionEnds(t *testing.T) {
 	for _, tt := range []struct {
 		name string
@@ -195,6 +291,7 @@ func TestGateMayCompact(t *testing.T) {
 	named := func(tool string) map[string]any {
 		return map[string]any{"claudeCode": map[string]any{"toolName": tool}}
 	}
+	air := map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "contextCompaction": map[string]any{"version": 1}}}}
 	for _, c := range []struct {
 		name  string
 		kind  *acp.ToolKind
@@ -204,6 +301,9 @@ func TestGateMayCompact(t *testing.T) {
 	}{
 		{"claude's shape", &think, "Compact conversation", named("compact"), true},
 		{"codex's shape", &think, "Compact conversation", nil, true},
+		{"claude's shape for AIR", &think, "Compact conversation", air, true},
+		{"AIR's compaction under another title", &think, "Compacting", air, true},
+		{"AIR's compaction of another kind", &execute, "Compact conversation", air, false},
 		{"a think call named Agent", &think, "Explore the code", named("Agent"), false},
 		{"a task tool", &think, "Compact conversation", named("TaskCreate"), false},
 		{"another kind", &execute, "Compact conversation", nil, false},
