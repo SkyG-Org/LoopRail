@@ -102,6 +102,17 @@ type outcome struct {
 	res     Result
 	entries []any
 	skipped bool
+	// items are the outputs of each for_each item that ran, in item order,
+	// nil for a step with no for_each.
+	items []unitOutputs
+}
+
+// units are the outputs each of the step's units ended with.
+func (o outcome) units() []unitOutputs {
+	if o.items != nil {
+		return o.items
+	}
+	return []unitOutputs{{outputs: o.res.Outputs}}
 }
 
 type run struct {
@@ -585,7 +596,7 @@ func forEachList(s *spec.Step, sc *scope) ([]any, error) {
 // outputs the step added for it. The step is rejected when the item that
 // failed first, at firstAt, was: the others it stopped did not crash.
 func collect(list []any, results []*Result, first error, firstAt int) outcome {
-	out := outcome{entries: make([]any, len(list)), skipped: true, res: Result{Accepted: true, Err: first}}
+	out := outcome{entries: make([]any, len(list)), skipped: true, res: Result{Accepted: true, Err: first}, items: []unitOutputs{}}
 	if firstAt >= 0 && results[firstAt] != nil {
 		out.res.Rejected = results[firstAt].Rejected
 	}
@@ -606,6 +617,7 @@ func collect(list []any, results []*Result, first error, firstAt int) outcome {
 			for k, v := range res.Outputs {
 				entry[k] = v
 			}
+			out.items = append(out.items, unitOutputs{item: &i, outputs: res.Outputs})
 		}
 		out.entries[i] = entry
 	}
@@ -682,6 +694,11 @@ func (r *run) handle(m msg) {
 func (r *run) finish(n *node, out outcome) {
 	res := out.res
 	n.st.Outputs, n.st.Entries, n.st.Accepted, n.st.Usage = res.Outputs, out.entries, res.Accepted, res.Usage
+	if r.endsWithOutputs(n, out) {
+		if err := r.update(n, out.units()); err != nil {
+			res = updateFailed(res, err)
+		}
+	}
 	switch {
 	case res.Err != nil && res.Rejected && n.step.Ahead && !r.stopping:
 		n.st.Status, n.st.Error, n.st.Outcome = Passed, res.Err.Error(), Rejected
@@ -1046,6 +1063,14 @@ func (r *run) afterFailover(n *node, res Result, note string, retry *Retry, fix 
 		r.launch(n, r.scope(), retry)
 		r.resolved(n)
 		return
+	}
+	// The updates of a failure that kept its outputs were applied as it
+	// failed: a person who continues past it applies none, and an agent
+	// that takes over applies them only when it did not.
+	if res.Err == nil && n.step.Failover == "agent" && (n.fc == nil || !keepsOutputs(n, n.fc.failed)) {
+		if err := r.update(n, []unitOutputs{{outputs: res.Outputs}}); err != nil {
+			res = updateFailed(res, err)
+		}
 	}
 	if res.Err != nil {
 		n.st.Status, n.st.Error, n.st.Outcome = Failed, res.Err.Error(), outcomeOf(res)

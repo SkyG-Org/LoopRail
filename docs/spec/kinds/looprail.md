@@ -5,7 +5,7 @@
 Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).
 
 - **Needs:** `kind`, `description` and `looprail`.
-- **May set:** `override`, and of the fields every kind shares, `needs` and `for_each`.
+- **May set:** `override`, and of the fields every kind shares, `needs`, `for_each` and `state_update`.
 - **May not set:** `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, nor any field of another kind.
 - **Declares outputs:** no.
 - **Sets outputs itself:** none.
@@ -21,6 +21,7 @@ A looprail step runs another looprail file.
 - **Failure.** A looprail that fails fails its item.
 - **Limits.** The step takes no slot of the [limits](../limits.md). The looprail's steps share this run's slots.
 - **Outputs.** The step declares none. Its outputs are the `[outputs]` of the looprail it runs: see [Looprail outputs](../looprail-outputs.md).
+- **State.** Its `state_update` puts those outputs into the state of this file, not the looprail's: see [State from outputs](../state.md#state-from-outputs).
 - **Not allowed:** `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, and `outputs`.
 
 ## Inputs of the looprail

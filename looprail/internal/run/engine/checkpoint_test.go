@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
@@ -106,5 +107,54 @@ func TestAResetOfAUnitsCommandsLeavesOnlyWhatComesAfter(t *testing.T) {
 	}
 	if mid == nil || !reflect.DeepEqual(mid.Commands, []int{0}) || mid.Outputs != "x=2\n" {
 		t.Errorf("after the reset the checkpoint holds %+v, want only command 0 and its outputs", mid)
+	}
+}
+
+// everySave keeps every checkpoint saved.
+type everySave struct {
+	mu  sync.Mutex
+	all []Checkpoint
+}
+
+func (s *everySave) Save(cp Checkpoint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.all = append(s.all, cp)
+	return nil
+}
+
+func TestAContinuedRunAppliesEachUpdateOnce(t *testing.T) {
+	const update = `state_update = { append = [{ errors = "{{ outputs.found }}" }] }`
+	out := "\n[step.%s.outputs]\nfound = " + fileList
+	f := loadUpdates(t, shell("a", update+fmt.Sprintf(out, "a"))+shell("b", "needs = [\"a\"]\n"+update+fmt.Sprintf(out, "b")))
+	fk := newFake()
+	fk.fn["a"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"found": files("a.go")}}
+	}
+	fk.fn["b"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("broke"), Stop: true} }
+	sv := &everySave{}
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk}, RunDir: t.TempDir(), Checkpoints: sv}
+	if code := e.Run(context.Background()); code == 0 {
+		t.Fatal("the run passed; b fails")
+	}
+	for i, cp := range sv.all {
+		kept, _ := cp.State["errors"].([]any)
+		if passed := cp.Steps["a"].Finished(); passed != (len(kept) == 1) {
+			t.Errorf("save %d: a finished %v, errors %v; want a and its update in the same save", i, passed, kept)
+		}
+	}
+	last := sv.all[len(sv.all)-1]
+
+	again := newFake()
+	again.fn["b"] = func(context.Context, *Task, int) Result {
+		return Result{Outputs: map[string]any{"found": files("b.go")}}
+	}
+	seen := &stateSeen{}
+	e = &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: again}, Observer: seen, RunDir: t.TempDir(), Resume: &last, Checkpoints: &saves{}}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("continue: exit %d", code)
+	}
+	if got := seen.last()["errors"]; again.calls["a"] != 0 || !reflect.DeepEqual(got, files("a.go", "b.go")) {
+		t.Errorf("continued run: a ran %d times, errors %v; want a's update kept once and b's applied", again.calls["a"], got)
 	}
 }
