@@ -4,6 +4,8 @@
 // the run has none, opens a one-line field. Enter posts the title through
 // looprailLive.title, an empty one handing the title back to the operator;
 // Escape cancels; a refusal shows beside the field, which stays open.
+// Once looprail stopped serving the page, the title no longer opens, and
+// the pencil is greyed out with a tooltip that says why.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -60,8 +62,13 @@
     return p;
   }
 
+  // gone says looprail stopped serving the page.
+  function gone() { return !!(live.gone && live.gone()); }
+
+  var GONE = "looprail stopped serving this page: the run's title can no longer be set here";
+
   function open(head) {
-    if (!live.run().retitle || busy) return;
+    if (!live.run().retitle || gone() || busy) return;
     editing = head;
     refused = '';
     var p = parts(head);
@@ -85,14 +92,14 @@
     paint();
     live.title(title).then(function (r) {
       busy = false;
-      if (r.status === 200) { close(); return; }
+      if (r.status === 200 || (r.body && r.body.gone)) { close(); return; }
       refused = (r.body && r.body.error) || 'The run did not take the title.';
       paint();
     });
   }
 
   function paint() {
-    var run = live.run(), may = !!run.retitle;
+    var run = live.run(), off = !!run.retitle && gone(), may = !!run.retitle && !off;
     if (!may) editing = null;
     document.querySelectorAll('.vtitle').forEach(function (head) {
       var shown = /** @type {HTMLElement | null} */ (head.querySelector('.runtitle'));
@@ -102,7 +109,10 @@
       p.field.disabled = busy;
       p.note.textContent = refused;
       p.note.hidden = !isOpen || !refused;
-      p.pen.hidden = !may || isOpen || !!run.title;
+      p.pen.hidden = !(may || off) || isOpen || !!run.title;
+      p.pen.disabled = off;
+      p.pen.title = off ? GONE : "Set the run's title";
+      p.pen.setAttribute('aria-label', p.pen.title);
       shown.hidden = isOpen || !run.title;
       shown.classList.toggle('editable', may);
       if (may) {
@@ -112,7 +122,8 @@
       } else {
         shown.removeAttribute('tabindex');
         shown.removeAttribute('role');
-        shown.removeAttribute('title');
+        if (off) shown.title = GONE;
+        else shown.removeAttribute('title');
       }
     });
   }
