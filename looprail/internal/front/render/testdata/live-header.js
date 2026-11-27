@@ -4,7 +4,9 @@
 // agent. prefix dropped, and what a screen reader hears. The stat groups
 // of the steps, the tokens and the code. The identity line: the short run
 // id, no absolute path in the text, the chips that show a path relative
-// to the folder the run started in and copy the absolute one, and the
+// to the folder the run started in, in a tip under the chip that stays
+// while it has the focus, and copy the absolute one through the page's
+// one clipboard helper, and the
 // description that opens to its full text. Then the edge cases of the bar
 // and each state of the run, at every width with no overflow, in both
 // themes.
@@ -93,6 +95,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(rs.every(r => r.left >= 0 && r.right <= innerWidth), 'a chip runs off the page');
  check(chip('run').dataset.rel === '.tmp/agents/looprail/runs/planned-next-74d1034453af' && chip('checkpoint').dataset.rel === '.tmp/agents/looprail/runs/planned-next-74d1034453af/checkpoint.json', 'the chips are relative as ' + chip('run').dataset.rel);
  check(chip('toml').dataset.rel === '…/looprails/ship.toml', 'a looprail file outside the root shows as ' + chip('toml').dataset.rel);
+ // A path outside the root is short as every short path of the page is.
+ const K = window.LooprailKit;
+ check(chip('toml').dataset.rel === K.short(live.design().path) && K.short('/tmp/x') === '/tmp/x' && K.short(['a', 'b', 'c']) === '…/b/c', 'the header shortens a path its own way: ' + K.short('/tmp/x'));
  check(chip('run').getAttribute('aria-label') === 'run: copy the absolute path of the run folder, .tmp/agents/looprail/runs/planned-next-74d1034453af', 'the run chip is labelled ' + chip('run').getAttribute('aria-label'));
  const tip = $('.chiptip', head());
  chip('checkpoint').focus();
@@ -105,6 +110,27 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(visible(tip) && tip.textContent === chip('run').dataset.rel, 'hovering the run chip shows ' + tip.textContent);
  chip('run').dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
  check(!visible(tip), 'the tip stays once the pointer left');
+ // The tip sits under the chip it is for, moved left only as far as the
+ // identity line needs it to be.
+ const line = $('.idline', head()).getBoundingClientRect();
+ for (const n of ['toml', 'run', 'checkpoint']) {
+  chip(n).focus();
+  const cb = chip(n).getBoundingClientRect(), b = tip.getBoundingClientRect(), left = Math.max(line.left, Math.min(cb.left, line.right - b.width));
+  check(visible(tip) && tip.textContent === chip(n).dataset.rel, 'focusing the ' + n + ' chip shows ' + tip.textContent);
+  check(Math.abs(b.left - left) < 2 && b.top >= cb.bottom - 1 && b.top - cb.bottom < 16, 'the ' + n + ' tip is at ' + Math.round(b.left) + ',' + Math.round(b.top) + ', not under its chip at ' + Math.round(cb.left) + ',' + Math.round(cb.bottom));
+  check(b.left >= line.left - 1 && b.right <= line.right + 1, 'the ' + n + ' tip leaves the identity line: ' + Math.round(b.left) + '..' + Math.round(b.right));
+ }
+ // A focused chip keeps its tip once the pointer left it, or left another
+ // chip that showed its own.
+ chip('checkpoint').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+ chip('checkpoint').dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+ check(visible(tip) && tip.textContent === chip('checkpoint').dataset.rel, 'the focused checkpoint chip lost its tip when the pointer left it');
+ chip('run').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+ check(visible(tip) && tip.textContent === chip('run').dataset.rel, 'hovering the run chip beside the focused one shows ' + tip.textContent);
+ chip('run').dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+ check(visible(tip) && tip.textContent === chip('checkpoint').dataset.rel && Math.abs(tip.getBoundingClientRect().top - chip('checkpoint').getBoundingClientRect().bottom) < 16, 'the focused checkpoint chip did not get its tip back: ' + tip.textContent);
+ chip('checkpoint').blur();
+ check(!visible(tip), 'the tip stays once the chip lost the focus and the pointer');
  click(chip('run'));
  await until(() => copied.length === 1, 'the run folder copied');
  check(copied[0] === dir, 'the run chip copied ' + copied[0]);
@@ -115,6 +141,17 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(chip('toml'));
  await until(() => copied.length === 3, 'the checkpoint and the looprail file copied');
  check(copied[1] === checkpoint && copied[2] === live.design().path && live.design().path.endsWith('/ship.toml'), 'the chips copied ' + copied.join(', '));
+ // On a page the clipboard API refuses, a chip copies through the page's
+ // one clipboard helper, and says so when that fails too.
+ const clipboard = navigator.clipboard, execCommand = document.execCommand, picked = [];
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } });
+ document.execCommand = cmd => { const f = document.activeElement; picked.push(cmd + ':' + (f instanceof HTMLTextAreaElement ? f.value : '')); return false; };
+ click(chip('run'));
+ await until(() => chip('run').textContent === 'not copied', 'the run chip to say it did not copy');
+ check(picked.join() === 'copy:' + dir && chip('run').classList.contains('uncopied') && $('.chipsaid', head()).textContent === 'Could not copy the path of the run folder: ' + dir, 'a chip the clipboard refused says ' + $('.chipsaid', head()).textContent + ' after ' + picked.join());
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+ document.execCommand = execCommand;
+ await until(() => chip('run').textContent === 'run', 'the run chip to read run again');
 
  // The description is one line until a click or Enter opens it.
  const lead = $('.lead', head());

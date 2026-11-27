@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 // servedPage is the page w serves after Begin.
@@ -83,6 +85,32 @@ func TestThePageGetsTheDesign(t *testing.T) {
 	}
 	if run := snap["run"].(map[string]any); run["loop"] != "ship" || run["root"] != "/w" {
 		t.Errorf("the run is not named by its design, or has not its root: %v", run)
+	}
+}
+
+// A page told no root takes the Project the run's record names, not the
+// folder this process is in, once the record is written.
+func TestThePageTakesItsRootFromTheRecord(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	if err := a.w.Begin(Page{}); err != nil {
+		t.Fatal(err)
+	}
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir})
+	if run := a.snapshot(t)["run"].(map[string]any); run["root"] != nil {
+		t.Errorf("a run with no record yet has the root %v", run["root"])
+	}
+	project := filepath.Join(t.TempDir(), "elsewhere")
+	rec, err := json.Marshal(rundir.State{Looprail: "ship", Project: project, Started: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), rec, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir})
+	if run := a.snapshot(t)["run"].(map[string]any); run["root"] != project {
+		t.Errorf("the run's root is %v, not the Project its record names, %s", run["root"], project)
 	}
 }
 

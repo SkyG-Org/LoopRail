@@ -131,7 +131,9 @@ func TestLiveCore(t *testing.T) {
 
 // The header of a busy run: the meters, saturated first and the idle
 // dimmed, with what a screen reader hears; the stat groups; the identity
-// line with its short run id, its path chips that copy the absolute path,
+// line with its short run id, its path chips that show their relative
+// path in a tip under the chip and copy the absolute one, falling back
+// when the clipboard refuses,
 // and its description that opens; the bar's edge cases and every state of
 // the run, at a phone's width, about 900px and a desktop's, in both
 // themes, as testdata/live-header.js checks.
