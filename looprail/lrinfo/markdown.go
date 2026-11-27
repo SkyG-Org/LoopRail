@@ -243,7 +243,7 @@ func (r pageRenderer) code(w util.BufWriter, src []byte, node ast.Node, entering
 		lang = string(f.Language(src))
 	}
 	body := strings.TrimSuffix(string(node.Lines().Value(src)), "\n")
-	_, _ = w.WriteString(CodeOpen(lang) + html.EscapeString(body) + "</code></pre>\n")
+	_, _ = w.WriteString(CodeOpen(lang) + html.EscapeString(body) + CodeClose(lang) + "\n")
 	return ast.WalkSkipChildren, nil
 }
 
@@ -312,7 +312,9 @@ func (r pageRenderer) table(w util.BufWriter, _ []byte, _ ast.Node, entering boo
 var imgRE = regexp.MustCompile(`^<img src="([^"]+\.svg)" alt="([^"]*)"[^>]*>$`)
 
 // picture is the SVG a line that is only an <img> of a known .svg file
-// draws, as a figure the alt text labels, or "" for any other line.
+// draws, as a figure the alt text captions, or "" for any other line. The
+// caption is the picture's one label, so the SVG is hidden from a screen
+// reader rather than named a second time.
 func (m MD) picture(line string) string {
 	found := imgRE.FindStringSubmatch(strings.TrimSpace(line))
 	if found == nil {
@@ -323,14 +325,15 @@ func (m MD) picture(line string) string {
 		return ""
 	}
 	label := html.UnescapeString(found[2])
-	svg = strings.Replace(svg, "<svg ", "<svg role=\"img\" aria-label=\""+Esc(label)+"\" ", 1)
+	svg = strings.Replace(svg, "<svg ", "<svg aria-hidden=\"true\" ", 1)
 	return "<figure class=\"diagram\">" + strings.TrimSpace(svg) + "<figcaption>" + Esc(label) + "</figcaption></figure>"
 }
 
 var langNames = map[string]string{"toml": "TOML", "json": "JSON", "markdown": "Markdown", "ini": "INI", "sh": "Shell", "bash": "Shell", "go": "Go"}
 
-// CodeOpen starts a code block in lang, "" for plain text: a figure named
-// for its language, so a screen reader says what the block holds.
+// CodeOpen starts a code block in lang, "" for plain text. A block in a
+// language sits in a figure named for it, so a screen reader says what the
+// block holds. CodeClose(lang) ends what CodeOpen(lang) starts.
 func CodeOpen(lang string) string {
 	if lang == "" {
 		return "<pre><code>"
@@ -339,7 +342,15 @@ func CodeOpen(lang string) string {
 	if name == "" {
 		name = lang
 	}
-	return "<pre role=\"figure\" aria-label=\"" + Esc(name) + " code\"><code class=\"language-" + Esc(lang) + "\">"
+	return "<figure class=\"code\" aria-label=\"" + Esc(name) + " code\"><pre><code class=\"language-" + Esc(lang) + "\">"
+}
+
+// CodeClose ends the code block CodeOpen(lang) starts.
+func CodeClose(lang string) string {
+	if lang == "" {
+		return "</code></pre>"
+	}
+	return "</code></pre></figure>"
 }
 
 var slotRE = regexp.MustCompile(`^<div data-slot="([a-z -]+)"></div>$`)
