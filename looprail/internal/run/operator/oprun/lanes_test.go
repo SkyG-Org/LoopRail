@@ -490,15 +490,20 @@ func TestARunThatEndsWithTurnsQueuedAsksAndFinishesThem(t *testing.T) {
 	a := &asker{}
 	a.answer = func(q engine.Question) (engine.Answer, error) {
 		r.open()
+		// The turn's record ends before the operator clears it from its
+		// running turns, so both are waited for.
 		waitfor.WaitFor(t, "the running turn to end", func() bool {
 			turns := r.turns()
-			return len(turns) == 1 && turns[0].Ended != nil
+			o.mu.Lock()
+			running := len(o.running)
+			o.mu.Unlock()
+			return len(turns) >= 1 && turns[0].Ended != nil && running == 0
 		})
 		o.mu.Lock()
-		queued, running := len(o.queued()), len(o.running)
+		queued := len(o.queued())
 		o.mu.Unlock()
-		if queued != 15 || running != 0 {
-			t.Errorf("while the question is open, %d turns queued and %d running", queued, running)
+		if turns := len(r.turns()); queued != 15 || turns != 1 {
+			t.Errorf("while the question is open, %d turns queued and %d started", queued, turns)
 		}
 		return engine.Answer{Action: engine.OperatorFinish}, nil
 	}
