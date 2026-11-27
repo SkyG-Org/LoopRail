@@ -81,11 +81,18 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	defer log.Close()
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	r.env = append(withoutEnv(os.Environ(), StateUpdatesEnv), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
 	}
 	return attempts(ctx, t, r.attempt)
+}
+
+// withoutEnv is ENV without the variable NAME, so a value looprail itself
+// inherited, such as the StateUpdatesEnv of a run it runs inside, never
+// reaches a step that must not get it.
+func withoutEnv(env []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, name+"=") })
 }
 
 // OutputLog is the file in a shell step's folder that holds the output of
