@@ -76,12 +76,38 @@ func isCompaction(kind *acp.ToolKind, title string, meta map[string]any) bool {
 		return false
 	}
 	name := toolName(meta)
-	return name == compactTool || name == "" && title == compactTitle
+	return name == compactTool || name == "" && (title == compactTitle || airCompaction(meta) != nil)
 }
 
-// compactionEnd is the end of a compaction call, from the rawOutput of the
-// update that ended it: {trigger, preTokens, postTokens, durationMs, error}.
-// A missing rawOutput, or one of another shape, gives zero figures.
+// airCompaction is _meta.jetbrains.air.contextCompaction, nil when the
+// update has none. claude-agent-acp takes looprail, which declares AIR's
+// _meta for its asyncTasks, for JetBrains AIR, and gives its compaction call
+// no tool name and no rawOutput: its figures are there instead, in the
+// shape rawOutput has.
+func airCompaction(meta map[string]any) any {
+	jetbrains, _ := meta["jetbrains"].(map[string]any)
+	air, _ := jetbrains["air"].(map[string]any)
+	return air["contextCompaction"]
+}
+
+// compactionFigures are the figures of an update of a compaction call: its
+// rawOutput, or else its airCompaction.
+func compactionFigures(raw any, meta map[string]any) any {
+	if raw != nil {
+		return raw
+	}
+	return airCompaction(meta)
+}
+
+// figured reports whether the harness gave any of the compaction's figures.
+func (c Compaction) figured() bool {
+	return c.Trigger != "" || c.Before > 0 || c.After > 0 || c.Duration > 0 || c.Error != ""
+}
+
+// compactionEnd is the end of a compaction call, from the figures of the
+// update that ended it, as compactionFigures finds them: {trigger,
+// preTokens, postTokens, durationMs, error}. None, or figures of another
+// shape, give zero figures.
 func compactionEnd(id acp.ToolCallId, status acp.ToolCallStatus, raw any) Compaction {
 	type output struct {
 		Trigger    string  `json:"trigger"`
@@ -95,20 +121,65 @@ func compactionEnd(id acp.ToolCallId, status acp.ToolCallStatus, raw any) Compac
 		out = output{}
 	}
 	c := Compaction{ID: string(id), Status: CompactionCompleted, Trigger: out.Trigger, Before: int(out.PreTokens), After: int(out.PostTokens),
-		Duration: time.Duration(out.DurationMs * float64(time.Millisecond))}
-	switch e := out.Error.(type) {
-	case nil:
-	case string:
-		c.Error = e
-	default:
-		if b, err := json.Marshal(e); err == nil {
-			c.Error = string(b)
-		}
-	}
+		Duration: time.Duration(out.DurationMs * float64(time.Millisecond)), Error: errorText(out.Error)}
 	if status == acp.ToolCallStatusFailed || c.Error != "" {
 		c.Status = CompactionFailed
 	}
 	return c
+}
+
+// errorText is an error a harness gave as a string, or as any other JSON
+// value, which it is written as.
+func errorText(e any) string {
+	switch e := e.(type) {
+	case nil:
+		return ""
+	case string:
+		return e
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// grokNotification is the extension notification grok sends its own
+// session updates in, those of its compactions among them.
+const grokNotification = "_x.ai/session_notification"
+
+// grokCompaction is the compaction the params of a grokNotification report,
+// and false when they report none. grok 1.0.77 reports a compaction, a
+// /compact's too, only this way: auto_compact_started, then
+// auto_compact_completed with tokens_before, tokens_after and elapsed_ms,
+// auto_compact_failed with its error, or auto_compact_cancelled. It sends no
+// usage_update, so a fall of its context is never seen either.
+func grokCompaction(params json.RawMessage) (Compaction, bool) {
+	var n struct {
+		Update struct {
+			Kind      string  `json:"sessionUpdate"`
+			Before    float64 `json:"tokens_before"`
+			After     float64 `json:"tokens_after"`
+			ElapsedMs float64 `json:"elapsed_ms"`
+			Error     any     `json:"error"`
+		} `json:"update"`
+	}
+	if json.Unmarshal(params, &n) != nil {
+		return Compaction{}, false
+	}
+	u := n.Update
+	switch u.Kind {
+	case "auto_compact_started":
+		return Compaction{Status: CompactionStarted}, true
+	case "auto_compact_completed":
+		return Compaction{Status: CompactionCompleted, Before: int(u.Before), After: int(u.After),
+			Duration: time.Duration(u.ElapsedMs * float64(time.Millisecond))}, true
+	case "auto_compact_failed":
+		return Compaction{Status: CompactionFailed, Error: errorText(u.Error)}, true
+	case "auto_compact_cancelled":
+		return Compaction{Status: CompactionFailed, Error: "cancelled"}, true
+	}
+	return Compaction{}, false
 }
 
 const (

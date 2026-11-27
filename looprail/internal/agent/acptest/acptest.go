@@ -126,6 +126,7 @@ const ScriptSeparator = " || "
 //	                            {"trigger":"auto","preTokens":182000,"postTokens":41000,"durationMs":12300}
 //	usage:<used>:<size>         a usage_update with this context size and window
 //	raw:<json>                  any update object
+//	notify:<method>:<json>      a notification of any method, with the JSON as its params
 func Script(updates ...string) string { return strings.Join(updates, ScriptSeparator) }
 
 // output serializes what the fake writes, so raw updates go out whole
@@ -218,6 +219,16 @@ func (a *agent) script(id acp.SessionId, script string) error {
 			if err := json.Unmarshal([]byte(rest), &u); err != nil {
 				return err
 			}
+		case "notify":
+			method, params, _ := strings.Cut(rest, ":")
+			b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": json.RawMessage(params)})
+			if err != nil {
+				return err
+			}
+			if _, err := a.out.Write(append(b, '\n')); err != nil {
+				return err
+			}
+			continue
 		default:
 			return fmt.Errorf("unknown script update %q", line)
 		}
