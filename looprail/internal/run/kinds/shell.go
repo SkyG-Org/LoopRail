@@ -32,7 +32,8 @@ const CurrentRunDirEnv = "LOOPRAIL_CURRENT_RUN_DIR"
 // StateEnv names the file holding the run's state as one JSON object, and
 // StateUpdatesEnv the file a shell step's commands write their changes of
 // it to, as KEY=value and KEY+=value lines. A file with no [state] gets
-// both, empty. A shell-gate gets no StateUpdatesEnv.
+// both, empty. A shell-gate gets no StateUpdatesEnv, not even one looprail
+// inherited from a step of another run.
 const (
 	StateEnv        = "LOOPRAIL_STATE"
 	StateUpdatesEnv = "LOOPRAIL_STATE_UPDATES"
@@ -81,7 +82,8 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	defer log.Close()
 	r := &shellRun{t: t, outFile: outFile, grace: grace, gate: gate, stateFile: stateFile, updates: updates, log: log, secrets: sec}
-	r.env = append(os.Environ(), OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
+	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
+	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
 	}
