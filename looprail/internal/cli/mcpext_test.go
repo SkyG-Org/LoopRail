@@ -312,8 +312,8 @@ func TestMCPTasksCancelKeepsTheCheckpoint(t *testing.T) {
 	if task.Status != "cancelled" || task.Meta[mcpserver.MetaRetryable] != true {
 		t.Errorf("tasks/cancel %+v", task)
 	}
-	if !gone(st.PID) || !gone(shell) {
-		t.Errorf("after tasks/cancel: looprail run gone %v, its shell gone %v", gone(st.PID), gone(shell))
+	if !waitfor.Gone(st.PID) || !waitfor.Gone(shell) {
+		t.Errorf("after tasks/cancel: looprail run gone %v, its shell gone %v", waitfor.Gone(st.PID), waitfor.Gone(shell))
 	}
 	if !rundir.HasCheckpoint(st.Dir) {
 		t.Error("the cancelled task left no checkpoint")

@@ -141,8 +141,7 @@ func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Wr
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.Stderr = t.Cwd, harness.MergeEnv(os.Environ(), t.Step.Env), stderr
 	group.Join(cmd)
-	cmd.Cancel = group.Kill
-	cmd.WaitDelay = killWait
+	stopGroup(ctx, cmd, group, 0, nil)
 	return &mcp.CommandTransport{Command: cmd}, strings.Join(argv, " "), group.Release, nil
 }
 

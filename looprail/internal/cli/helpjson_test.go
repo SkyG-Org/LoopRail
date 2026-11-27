@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"maps"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -119,28 +122,272 @@ func TestHelpJSONOutputSchemasAreValid(t *testing.T) {
 	}
 }
 
-// TestHelpJSONOutputSchemasFitTheOutput checks what some commands print
-// with --json against the schema help --json gives for it.
+// outputCase is one call of a command with --json: what it sets up, and
+// the fields of its output that must not be empty, so the case shows the
+// schema of a list or an object with something in it. An empty field name
+// is the output itself.
+type outputCase struct {
+	name     string
+	args     func(t *testing.T) []string
+	nonEmpty []string
+}
+
+// outputCases are the real-output cases of each command with a --json
+// output. TestHelpJSONOutputSchemasFitTheOutput fails on a command that has
+// a json_output and none.
+var outputCases = map[string][]outputCase{
+	"validate": {
+		{"not valid", func(t *testing.T) []string {
+			bad := filepath.Join(t.TempDir(), "bad.toml")
+			writeFile(t, bad, "nope = 1\n")
+			return []string{"validate", "--json", bad}
+		}, []string{"errors"}},
+		{"valid", func(t *testing.T) []string {
+			return []string{"validate", "--json", writeLooprail(t, schemaLooprail)}
+		}, nil},
+	},
+	"list": {
+		{"no looprails", func(t *testing.T) []string {
+			t.Setenv("HOME", t.TempDir())
+			return []string{"list", "--json", "--dir", t.TempDir()}
+		}, nil},
+		{"one loads and one does not", func(t *testing.T) []string {
+			t.Setenv("HOME", t.TempDir())
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, ".agents", "looprails", "good.toml"), schemaLooprail)
+			writeFile(t, filepath.Join(dir, ".agents", "looprails", "bad.toml"), "nope = 1\n")
+			return []string{"list", "--json", "--dir", dir}
+		}, []string{"loops"}},
+	},
+	"runs": {
+		{"no runs", func(t *testing.T) []string {
+			p := t.TempDir()
+			projectRuns(t, p)
+			return []string{"runs", "--json", "--dir", p}
+		}, nil},
+		{"two runs", func(t *testing.T) []string {
+			p := t.TempDir()
+			projectRuns(t, p)
+			writeRun(t, p, "x-old", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[{"name":"a","status":"passed"}]}`, false)
+			writeRun(t, p, "x-new", `{"loop":"x","file":"x.toml","inputs":{"k":"v"},"started":"2026-11-09T10:00:00Z","exit":1,"steps":[{"name":"a","status":"failed"}]}`, true)
+			return []string{"runs", "--json", "--dir", p}
+		}, []string{""}},
+	},
+	"status": {
+		{"a recorded run with a checkpoint", func(t *testing.T) []string {
+			dir := filepath.Join(t.TempDir(), "state-run")
+			if err := os.CopyFS(dir, os.DirFS(stateRunDir)); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "checkpoint.json"), `{"loop":"ship-tickets","hash":"h","briefs":{},"inputs":{},"saved":"2026-11-26T00:45:23Z","steps":{"plan":{"status":"passed","loops":1}}}`)
+			return []string{"status", "--json", dir}
+		}, []string{"state.steps", "checkpoint.finished"}},
+		{"a run waiting on a question", func(t *testing.T) []string {
+			dir, _, _ := runInAnother(t, `
+[metadata]
+spec_version = "0.1.0"
+name = "fails"
+
+[[step.ci]]
+kind = "shell"
+description = "Always fails."
+run = ["exit 1"]
+`)
+			waitOpen(t, dir, 1)
+			return []string{"status", "--json", dir}
+		}, []string{"state.steps", "waiting"}},
+	},
+	"doctor": {
+		{"no looprail", func(t *testing.T) []string {
+			fakePath(t, "-models", "small,big")
+			return []string{"doctor", "--json"}
+		}, []string{"harnesses", "providers", "nix"}},
+		{"a looprail with a named agent", func(t *testing.T) []string {
+			fakePath(t)
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "brief.md"), "x")
+			wf := filepath.Join(dir, "wf.toml")
+			writeFile(t, wf, fmt.Sprintf(`
+[metadata]
+spec_version = "0.1.0"
+name = "d"
+
+[harnesses.claude]
+command = %s
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { name = "coder" }
+brief = "brief.md"
+`, agentVector(t, "-models", "small")))
+			return []string{"doctor", "--json", wf}
+		}, []string{"harnesses", "steps", "named_agents"}},
+	},
+	"install": {
+		{"a project", func(t *testing.T) []string {
+			f := newInstallFixture(t)
+			return []string{"install", "--json", "--dir", f.project}
+		}, []string{"args", "files", "notes"}},
+	},
+	"spec": {
+		{"the format", func(*testing.T) []string { return []string{"spec", "--json"} }, nil},
+	},
+}
+
+// schemaLooprail is a looprail file that loads, with an input and a step.
+const schemaLooprail = `
+[metadata]
+spec_version = "0.1.0"
+name = "good"
+description = "Says hello."
+
+[inputs.who]
+type = "enum"
+values = ["you", "me"]
+default = "you"
+
+[[step.hello]]
+kind = "shell"
+description = "Says hello."
+run = ["echo hello"]
+`
+
+// TestHelpJSONOutputSchemasFitTheOutput checks what each command with a
+// json_output prints with --json against the schema help --json gives for
+// it. The schema of spec is a $ref to the draft 2020-12 metaschema, which
+// the test cannot load, so spec's output is instead checked to be a JSON
+// Schema that resolves.
 func TestHelpJSONOutputSchemasFitTheOutput(t *testing.T) {
-	dir := t.TempDir()
-	bad := dir + "/bad.toml"
-	writeFile(t, bad, "nope = 1\n")
 	schemas := map[string]*jsonschema.Schema{}
 	for _, c := range helpJSONDoc(t, "--json").Commands {
-		schemas[c.Name] = c.JSONOutput
+		if c.JSONOutput != nil {
+			schemas[c.Name] = c.JSONOutput
+		}
 	}
-	for _, args := range [][]string{{"validate", "--json", bad}, {"list", "--json", "--dir", dir}, {"runs", "--json", "--dir", dir}} {
-		_, out, _ := runCLI(t, args...)
-		var got any
-		if err := json.Unmarshal([]byte(out), &got); err != nil {
-			t.Fatalf("%v: %v", args, err)
+	for _, name := range slices.Sorted(maps.Keys(schemas)) {
+		if len(outputCases[name]) == 0 {
+			t.Errorf("%s has a json_output and no case in outputCases", name)
 		}
-		r, err := schemas[args[0]].Resolve(nil)
-		if err != nil {
-			t.Fatalf("%v: %v", args, err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(outputCases)) {
+		for _, c := range outputCases[name] {
+			t.Run(name+"/"+c.name, func(t *testing.T) {
+				args := c.args(t)
+				_, out, errOut := runCLI(t, args...)
+				if name == "spec" {
+					var s jsonschema.Schema
+					if err := json.Unmarshal([]byte(out), &s); err != nil {
+						t.Fatalf("%v is not a JSON Schema: %v\n%s", args, err, errOut)
+					}
+					if _, err := s.Resolve(nil); err != nil {
+						t.Errorf("%v does not resolve: %v", args, err)
+					}
+					return
+				}
+				var got any
+				if err := json.Unmarshal([]byte(out), &got); err != nil {
+					t.Fatalf("%v: %v\n%s%s", args, err, out, errOut)
+				}
+				for _, field := range c.nonEmpty {
+					if !nonEmptyAt(got, field) {
+						t.Errorf("%v: %q is empty, so the case does not show it\n%s", args, field, out)
+					}
+				}
+				schema, ok := schemas[name]
+				if !ok {
+					t.Fatalf("%s has a case and no json_output", name)
+				}
+				r, err := schema.Resolve(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := r.Validate(got); err != nil {
+					t.Errorf("%v does not fit its schema: %v\n%s", args, err, out)
+				}
+			})
 		}
-		if err := r.Validate(got); err != nil {
-			t.Errorf("%v does not fit its schema: %v\n%s", args, err, out)
+	}
+}
+
+// nonEmptyAt says whether the dotted path in v holds a list or an object
+// with something in it.
+func nonEmptyAt(v any, path string) bool {
+	if path != "" {
+		for key := range strings.SplitSeq(path, ".") {
+			m, ok := v.(map[string]any)
+			if !ok {
+				return false
+			}
+			v = m[key]
+		}
+	}
+	switch v := v.(type) {
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	}
+	return false
+}
+
+// TestHelpJSONOutputArraysAreNotNull checks that no json_output lets a
+// list be null, since no command prints null for one.
+func TestHelpJSONOutputArraysAreNotNull(t *testing.T) {
+	_, out, _ := runCLI(t, "help", "--json")
+	var doc struct {
+		Commands []struct {
+			Name       string         `json:"name"`
+			JSONOutput map[string]any `json:"json_output"`
+		} `json:"commands"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(command, path string, s map[string]any)
+	walk = func(command, path string, s map[string]any) {
+		if types, ok := s["type"].([]any); ok && slices.Contains(types, "array") && slices.Contains(types, "null") {
+			t.Errorf("%s: %s may be null: %v", command, path, types)
+		}
+		for _, key := range []string{"items", "additionalProperties"} {
+			if sub, ok := s[key].(map[string]any); ok {
+				walk(command, path+"/"+key, sub)
+			}
+		}
+		for _, key := range []string{"properties", "$defs"} {
+			subs, _ := s[key].(map[string]any)
+			for _, name := range slices.Sorted(maps.Keys(subs)) {
+				if sub, ok := subs[name].(map[string]any); ok {
+					walk(command, path+"/"+key+"/"+name, sub)
+				}
+			}
+		}
+	}
+	for _, c := range doc.Commands {
+		if c.JSONOutput != nil {
+			walk(c.Name, "#", c.JSONOutput)
+		}
+	}
+	runs := helpJSONDoc(t, "--json", "runs").Commands[0].JSONOutput
+	if runs.Type != "array" || runs.Types != nil {
+		t.Errorf("runs: the root's type is %q %v, want array", runs.Type, runs.Types)
+	}
+}
+
+func TestHelpJSONResumeStdNeedsTheRun(t *testing.T) {
+	c := helpJSONDoc(t, "--json", "runs", "resume").Commands[0]
+	if len(c.Arguments) != 1 || !strings.Contains(c.Arguments[0].Description, "Needed with --std.") {
+		t.Errorf("arguments %+v", c.Arguments)
+	}
+	for _, f := range c.Flags {
+		if f.Name == "--std" && !strings.Contains(f.Description, "needs the run named") {
+			t.Errorf("--std: %q", f.Description)
 		}
 	}
 }

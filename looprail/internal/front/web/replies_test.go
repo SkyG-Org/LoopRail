@@ -1,11 +1,13 @@
 package web
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -451,29 +453,133 @@ func TestTheNoteAndTheTranscriptAreReadFromTheRunFolder(t *testing.T) {
 	}
 }
 
-// ended is an attached Web whose run, with an operator, ended, which a
-// page heard, and whose Self-reflect is reflect.
-func ended(t *testing.T, reflect func(ctx context.Context, dir string) (string, string, error)) *attached {
+// ended is an attached Web whose run, with an operator, ended, which no
+// page follows, and whose Self-reflect is reflect. Linger waits wait for a
+// page once none is connected.
+func ended(t *testing.T, wait time.Duration, reflect func(ctx context.Context, dir string) (string, string, error)) *attached {
 	t.Helper()
 	dir := t.TempDir()
 	a := attachTo(t, dir)
-	a.w.flushWait, a.w.reflectWait = 0, time.Hour
+	a.w.flushWait, a.w.reflectWait = 0, wait
 	a.w.SetAfterEnd(AfterEnd{Reflect: reflect})
 	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir, Operator: true},
 		events.Run{Event: "run", State: events.RunDone, Dir: dir, Operator: true}, events.Done{Event: "done", Exit: 1})
-	a.w.mu.Lock()
-	a.w.watching = 1
-	a.w.mu.Unlock()
 	a.w.Done(1)
 	return a
 }
 
+// linger runs Linger with ctx, and closes the channel it returns once
+// Linger returned.
+func linger(ctx context.Context, w *Web) <-chan struct{} {
+	out := make(chan struct{})
+	go func() {
+		w.Linger(ctx)
+		close(out)
+	}()
+	return out
+}
+
+// awaitHeld waits until Linger waits for what keeps the server up, and
+// fails when it returned first.
+func awaitHeld(t *testing.T, w *Web, lingered <-chan struct{}) {
+	t.Helper()
+	waitfor.WaitFor(t, "Linger to hold the server up", func() bool {
+		select {
+		case <-lingered:
+			t.Fatal("Linger returned while something keeps the server up")
+		default:
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.held
+	})
+}
+
+func returned(t *testing.T, what string, lingered <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-lingered:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("Linger did not return %s", what)
+	}
+}
+
+// eventStream is a page following w's events over HTTP, as a browser's
+// EventSource does.
+type eventStream struct {
+	msgs   chan map[string]any
+	closed chan struct{}
+	cancel context.CancelFunc
+}
+
+func streamOf(t *testing.T, w *Web) *eventStream {
+	t.Helper()
+	srv := httptest.NewServer(w.Handler())
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/test/events", nil)
+	req.Host = "127.0.0.1:1"
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		cancel()
+		t.Fatalf("GET events: %s", resp.Status)
+	}
+	s := &eventStream{msgs: make(chan map[string]any, 100), closed: make(chan struct{}), cancel: cancel}
+	go func() {
+		defer close(s.closed)
+		defer resp.Body.Close()
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(make([]byte, 64<<10), 4<<20)
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				var m map[string]any
+				if json.Unmarshal([]byte(data), &m) == nil {
+					s.msgs <- m
+				}
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-s.closed
+	})
+	return s
+}
+
+// find waits for the first message match accepts.
+func (s *eventStream) find(t *testing.T, what string, match func(map[string]any) bool) map[string]any {
+	t.Helper()
+	deadline := time.After(30 * time.Second)
+	for {
+		select {
+		case m := <-s.msgs:
+			if match(m) {
+				return m
+			}
+		case <-s.closed:
+			t.Fatalf("the events ended before %s", what)
+		case <-deadline:
+			t.Fatalf("no %s", what)
+		}
+	}
+}
+
+func runDone(m map[string]any) bool {
+	run, _ := m["run"].(map[string]any)
+	return run["state"] == events.RunDone
+}
+
 // Once the run ended, a Self-reflect runs the function the command line
-// gave, in this process, and Linger keeps the page up while it runs.
+// gave, in this process, and Linger keeps the server up while it runs,
+// with no page connected.
 func TestASelfReflectAfterTheEndRunsHere(t *testing.T) {
 	hold := make(chan struct{})
 	var reflected string
-	a := ended(t, func(_ context.Context, dir string) (string, string, error) {
+	a := ended(t, 0, func(_ context.Context, dir string) (string, string, error) {
 		reflected = dir
 		<-hold
 		now := time.Now().UTC()
@@ -484,7 +590,7 @@ func TestASelfReflectAfterTheEndRunsHere(t *testing.T) {
 		t.Errorf("the ended run's operator %v", run["operator"])
 	}
 	if !a.w.Offers() {
-		t.Fatal("a page heard the run end, and the page offers no Self-reflect")
+		t.Fatal("the run with an operator ended, and the page offers no Self-reflect")
 	}
 	got := a.post("reflect", `{}`, nil)
 	waitfor.WaitFor(t, "the reflection to run", func() bool {
@@ -495,28 +601,15 @@ func TestASelfReflectAfterTheEndRunsHere(t *testing.T) {
 	if p := answer(t, a.post("reflect", `{}`, nil)); p.code != http.StatusConflict {
 		t.Errorf("a second reflection: %d %v", p.code, p.body)
 	}
-	lingered := make(chan struct{})
-	go func() {
-		a.w.Linger(context.Background())
-		close(lingered)
-	}()
-	waitfor.WaitFor(t, "Linger to wait for the reflection", func() bool {
-		a.w.mu.Lock()
-		defer a.w.mu.Unlock()
-		return a.w.lingered
-	})
-	select {
-	case <-lingered:
-		t.Fatal("Linger returned while the reflection runs")
-	default:
-	}
+	lingered := linger(context.Background(), a.w)
+	awaitHeld(t, a.w, lingered)
 	close(hold)
 	p := answer(t, got)
 	turn, _ := p.body["turn"].(map[string]any)
 	if p.code != http.StatusOK || p.body["reflection"] != "# Reflection" || turn["result"] != "# Reflection" || reflected != a.dir {
 		t.Errorf("the reflection: %d %v, in %s", p.code, p.body, reflected)
 	}
-	<-lingered
+	returned(t, "once the reflection returned", lingered)
 	if a.replied() != 0 {
 		t.Error("a Self-reflect after the end went to the run's replies")
 	}
@@ -525,22 +618,91 @@ func TestASelfReflectAfterTheEndRunsHere(t *testing.T) {
 	}
 }
 
-func TestLingerEndsAtOnceWithNoPageOrNoReflect(t *testing.T) {
-	for name, a := range map[string]*attached{
-		"no reflect": ended(t, nil),
-		"no page": func() *attached {
-			a := ended(t, func(context.Context, string) (string, string, error) { return "", "", errors.New("unused") })
-			a.w.mu.Lock()
-			a.w.heard = false
-			a.w.mu.Unlock()
-			return a
-		}(),
-	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		a.w.Linger(ctx)
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			t.Errorf("%s: Linger waited", name)
-		}
-		cancel()
+// A page that connects after the run ended gets its snapshot and stays
+// connected, and Linger keeps the server up while it does, past the grace
+// period. Once it leaves, the grace period runs.
+func TestAPageConnectedAfterTheEndKeepsTheServerUp(t *testing.T) {
+	a := ended(t, 0, func(context.Context, string) (string, string, error) { return "", "", errors.New("unused") })
+	page := streamOf(t, a.w)
+	page.find(t, "the ended run's snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" && runDone(m) })
+	lingered := linger(context.Background(), a.w)
+	awaitHeld(t, a.w, lingered)
+	page.cancel()
+	returned(t, "once the page left", lingered)
+	if p := answer(t, a.post("reflect", `{}`, nil)); p.code != http.StatusConflict {
+		t.Errorf("a reflection once Linger returned: %d %v", p.code, p.body)
+	}
+}
+
+// Linger ends at once when its ctx ends, as Ctrl-C ends it, while a page
+// is connected.
+func TestLingerEndsWithItsContext(t *testing.T) {
+	a := ended(t, time.Hour, func(context.Context, string) (string, string, error) { return "", "", errors.New("unused") })
+	page := streamOf(t, a.w)
+	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	ctx, cancel := context.WithCancel(context.Background())
+	lingered := linger(ctx, a.w)
+	awaitHeld(t, a.w, lingered)
+	cancel()
+	returned(t, "once its ctx ended", lingered)
+}
+
+// With no page connected, Linger keeps the server up for the grace period
+// only, and the page offers no Self-reflect after.
+func TestLingerEndsAfterTheGraceWithNoPage(t *testing.T) {
+	a := ended(t, 20*time.Millisecond, func(context.Context, string) (string, string, error) { return "", "", errors.New("unused") })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	a.w.Linger(ctx)
+	if ctx.Err() != nil {
+		t.Fatal("Linger waited past its grace period with no page")
+	}
+	if a.w.Offers() {
+		t.Error("the page offers a Self-reflect once Linger returned")
+	}
+	if p := answer(t, a.post("reflect", `{}`, nil)); p.code != http.StatusConflict || !strings.Contains(fmt.Sprint(p.body["error"]), "looprail reflect") {
+		t.Errorf("a reflection after the grace period: %d %v", p.code, p.body)
+	}
+}
+
+func TestLingerEndsAtOnceWithNoReflect(t *testing.T) {
+	a := ended(t, time.Hour, nil)
+	page := streamOf(t, a.w)
+	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	a.w.Linger(ctx)
+	if ctx.Err() != nil {
+		t.Error("Linger waited for a run whose page offers no Self-reflect")
+	}
+}
+
+// A page that followed the run gets its end and stays connected; Close
+// ends its events.
+func TestAPageKeepsItsEventsAfterTheEndUntilClose(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir})
+	page := streamOf(t, a.w)
+	page.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	a.feed(t, events.Run{Event: "run", State: events.RunDone, Dir: dir}, events.Done{Event: "done", Exit: 0})
+	a.w.Done(0)
+	page.find(t, "the run's end", func(m map[string]any) bool { return m["type"] == "run" && runDone(m) })
+	a.w.mu.Lock()
+	watching := a.w.watching
+	a.w.mu.Unlock()
+	if watching != 1 {
+		t.Errorf("%d pages follow the events once the run ended, want 1", watching)
+	}
+	select {
+	case <-page.closed:
+		t.Fatal("the events ended with the run")
+	default:
+	}
+	a.w.Close()
+	select {
+	case <-page.closed:
+	case <-time.After(30 * time.Second):
+		t.Fatal("Close did not end the page's events")
 	}
 }
