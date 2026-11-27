@@ -62,8 +62,9 @@ type Spec struct {
 	// harness does not say.
 	OnContext func(used, size int)
 	// OnCompaction hears each compaction of the context, as it starts and as
-	// it ends, also one the harness makes between turns. A harness that
-	// reports none is taken to have compacted when its context falls sharply.
+	// it ends, also one the harness makes between turns. A sharp fall of the
+	// context that no compaction the harness reported covers is taken to be
+	// a compaction of its own.
 	// One that sends a compaction's figures after its end, as claude-agent-acp
 	// does, has it heard ended twice, with the same ID: first with no
 	// figures, then with them.
@@ -725,14 +726,18 @@ type client struct {
 	// calls holds the tool calls still running, to count what each did.
 	calls map[acp.ToolCallId]*toolCall
 	// compacting holds the compaction calls still running, for the whole
-	// session, and compactionCalls is set once the harness reported one, so
-	// a falling context is not counted again. unfigured holds the calls that
-	// ended with no figures, with the status they ended with, until an update
-	// gives them. lastUsed is the context size the harness last reported.
-	compacting      map[acp.ToolCallId]bool
-	unfigured       map[acp.ToolCallId]acp.ToolCallStatus
-	compactionCalls bool
-	lastUsed        int
+	// session, and grokCompacting is set while grok reports one running.
+	// unfigured holds the calls that ended with no figures, with the status
+	// they ended with, until an update gives them. lastUsed is the context
+	// size the harness last reported. covered is set while a compaction the
+	// harness reported runs, and from its end to the next context size, so
+	// the fall that compaction makes is not counted again; a fall no reported
+	// compaction covers is one of its own.
+	compacting     map[acp.ToolCallId]bool
+	unfigured      map[acp.ToolCallId]acp.ToolCallStatus
+	grokCompacting bool
+	covered        bool
+	lastUsed       int
 }
 
 // gateRefusals is how many calls a gate may be refused in one turn and go
@@ -1024,10 +1029,11 @@ func (c *client) update(n acp.SessionNotification) heard {
 		}
 	case u.UsageUpdate != nil:
 		used := u.UsageUpdate.Used
-		if !c.compactionCalls && compactedTo(c.lastUsed, used) {
+		if !c.covered && compactedTo(c.lastUsed, used) {
 			h.compactions = []Compaction{{Status: CompactionCompleted, Before: c.lastUsed, After: used, Inferred: true}}
 		}
 		c.lastUsed = used
+		c.covered = len(c.compacting) > 0 || c.grokCompacting
 		c.usage.ContextUsed = used
 		h.context, h.used, h.size = true, used, u.UsageUpdate.Size
 	}
@@ -1038,7 +1044,7 @@ func (c *client) update(n acp.SessionNotification) heard {
 // when announced is set, or a later update, and returns the compactions it
 // started or ended. c.mu must be held.
 func (c *client) compactionCall(id acp.ToolCallId, status acp.ToolCallStatus, raw any, announced bool) []Compaction {
-	c.compactionCalls = true
+	c.covered = true
 	if c.compacting == nil {
 		c.compacting, c.unfigured = map[acp.ToolCallId]bool{}, map[acp.ToolCallId]acp.ToolCallStatus{}
 	}

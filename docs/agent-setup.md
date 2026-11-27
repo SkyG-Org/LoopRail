@@ -227,14 +227,18 @@ A [harness](glossary.md#harness) compacts a long session's conversation by itsel
 | ------- | ----------------------------------- | ------------------------- |
 | claude | The `compact` call of claude-agent-acp, with its trigger, the tokens before and after, and its duration | `DISABLE_AUTO_COMPACT`, in [Claude Code's environment variables](https://code.claude.com/docs/en/env-vars) |
 | codex | The `Compact conversation` call of codex-acp, with the same figures | `model_auto_compact_token_limit`, the token threshold, in the [Codex config reference](https://developers.openai.com/codex/config-reference). It documents no key that turns auto-compaction off |
-| grok | A fall in the context size it reports | None the docs of [grok](https://docs.x.ai/build/cli/headless-scripting) document |
-| goose | A fall in the context size it reports | `GOOSE_AUTO_COMPACT_THRESHOLD`, the share of the model's window, `0.0` turns it off, in goose's [smart context management](https://goose-docs.ai/docs/guides/sessions/smart-context-management) |
-| pi | A fall in the context size it reports | `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in `~/.pi/agent/settings.json`, as [pi's compaction doc](https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/docs/compaction.md) says |
+| grok | grok's `_x.ai/session_notification` extension: `auto_compact_started`, then `auto_compact_completed` with the tokens before and after, `auto_compact_failed` with its error, or `auto_compact_cancelled`. grok 1.0.77 sends no context size at all | None the docs of [grok](https://docs.x.ai/build/cli/headless-scripting) document |
+| goose | Unverified. Only a fall in the context size it reports, and no contract run has passed: with the `claude-acp` provider, goose 1.51.0 answered that `/compact` is not available | `GOOSE_AUTO_COMPACT_THRESHOLD`, the share of the model's window, `0.0` turns it off, in goose's [smart context management](https://goose-docs.ai/docs/guides/sessions/smart-context-management) |
+| pi | Unverified. Only a fall in the context size it reports, and its contract test has never run, as `pi-acp` was not on PATH | `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in `~/.pi/agent/settings.json`, as [pi's compaction doc](https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/docs/compaction.md) says |
 
-- A compaction seen only from the context size is a report under two thirds of the one before, and at least 10000 tokens lower. It has no duration and no trigger, and looprail does not see it start.
+- A grok compaction shows as `looprail: compaction started`, then `looprail: compaction completed: <before> to <after> tokens`, with its duration when grok gives one, or `looprail: compaction failed: <error>`. grok gives no trigger, and `cancelled` is the error of a cancelled one.
+- A fall in the context size that no compaction the harness reported covers counts as a compaction too: a report under two thirds of the one before, and at least 10000 tokens lower. A fall while a reported compaction runs, or at the first report after it ends, is that compaction's. One seen this way shows as `looprail: compaction seen: the context fell from <before> to <after> tokens`. It has no duration and no trigger, and looprail does not see it start.
+- goose and pi are listed as unverified because only that context-size rule covers them, and no contract test has shown that they report a context size that falls when they compact. [The harness contract tests](checks.md#harness-contract-tests) have what each harness sent.
 - pi's and codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
 - A `[harnesses.<name>]` row is covered by the context-size rule only, whatever its harness does.
 - A step sets a harness's variable through its [`env`](spec/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.
+
+## A tool call that waits for a person
 
 A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail times nothing inside a turn, so any cap on the call is the harness's own. The `*BlockingTool` [contract tests](checks.md#harness-contract-tests) prove how long each harness lets the call run.
 
