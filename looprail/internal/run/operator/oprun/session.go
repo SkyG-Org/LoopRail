@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -27,6 +28,10 @@ const (
 // startTries is how many sessions in a row may fail to start before the
 // operator fails for the run.
 const startTries = 3
+
+// startBackoff is how long a worker waits before it starts a session again
+// after one failed to start. Each failure in a row doubles it.
+const startBackoff = time.Second
 
 // jobTries is how many sessions take a job whose turn fails on an error:
 // once more in a new one, then it is recorded as failed.
@@ -153,9 +158,10 @@ func (s *session) spent() string {
 }
 
 // start opens a session for a worker of the live operator. A session that
-// fails to start is tried again; once startTries in a row failed, across
-// every worker, the operator fails for the run. The first session to start
-// records that the operator started.
+// fails to start is tried again after a wait that grows with the failures in
+// a row; once startTries in a row failed, across every worker, the operator
+// fails for the run. The first session to start records that the operator
+// started.
 func (o *Operator) start() (*session, error) {
 	for {
 		s, err := o.open(o.ctx)
@@ -172,6 +178,9 @@ func (o *Operator) start() (*session, error) {
 				o.fail(err)
 				return nil, err
 			}
+			if !o.backoff(fails) {
+				return nil, errStopped
+			}
 			continue
 		}
 		o.startFails = 0
@@ -182,6 +191,26 @@ func (o *Operator) start() (*session, error) {
 			o.emit(engine.OperatorEvent{Kind: engine.OperatorStarted, Text: "the operator started"})
 		}
 		return s, nil
+	}
+}
+
+// startWait is how long a worker waits before the next start once fails
+// sessions in a row failed to start: the operator's backoff after the first,
+// twice that after the second.
+func (o *Operator) startWait(fails int) time.Duration {
+	return o.startBackoff << (fails - 1)
+}
+
+// backoff waits startWait(fails), and is false when the operator stopped
+// first.
+func (o *Operator) backoff(fails int) bool {
+	t := time.NewTimer(o.startWait(fails))
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-o.ctx.Done():
+		return false
 	}
 }
 
