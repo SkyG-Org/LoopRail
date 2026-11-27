@@ -10,6 +10,13 @@ func TestLiveOperator(t *testing.T) {
 	liveScenario(t, "ship.toml", "live-operator.js")
 }
 
+// Once a post of a run that ended reaches no server, the live page says
+// looprail stopped serving it and greys out Self-reflect, the ask box and
+// the title, as testdata/live-gone.js checks.
+func TestLiveGone(t *testing.T) {
+	liveScenario(t, "ship.toml", "live-gone.js")
+}
+
 // The live page shows the run's title its operator set above the
 // looprail's name, and its header as before while there is none, as
 // testdata/live-title.js checks.
