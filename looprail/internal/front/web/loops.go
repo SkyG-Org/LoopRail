@@ -31,6 +31,12 @@ func (w *Web) moved(mv model.Move) {
 			delete(w.outputLogs, k)
 		}
 	}
+	for k, calls := range w.shellCalls {
+		if rest, ok := ownKey(k, from); ok {
+			w.shellCalls[to+rest] = calls
+			delete(w.shellCalls, k)
+		}
+	}
 	if note, ok := w.sent["note "+from]; ok {
 		w.sent["note "+to] = note
 		delete(w.sent, "note "+from)
