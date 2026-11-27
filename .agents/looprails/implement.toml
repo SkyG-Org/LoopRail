@@ -71,25 +71,18 @@ agent = { name = "operator" }
 # Loop State
 # ===============
 #
-[state.notes]
-type = "list"
-description = "Feedback on work already done in the checkout, each with where it came from, input, merge or review, and its text; empty when the task is new, and when it is not, the coder fixes only what it names."
-items = { from = { type = "enum", values = ["input", "merge", "review"] }, text = { type = "string" } }
-
 [state.blocked]
 type = "string"
 description = "What the coder needs from a person and why, when it stopped without implementing the task; empty while it can go on."
 
-[state.test_failure]
-type = "list"
-description = "The failure of the tests' last run, as one entry with the name tests and the output as its report; empty when they passed."
-items = { name = { type = "string" }, report = { type = "string" } }
-
 [state.failures]
 type = "list"
-description = "The checks that failed in this round, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
-items = { name = { type = "string" }, report = { type = "string" } }
-
+description = "The checks and tests that failed, each with its name and its output as its report."
+items = {
+    name = { type = "string" },
+    status = { type = "enum", values = ["passed", "failed"] },
+    report = { type = "string" }
+}
 
 # ===============
 # Actual Loop
@@ -135,3 +128,15 @@ kind = "looprail"
 description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
 needs = ["auto-fixes"]
 looprail = ".agents/looprails/checks.toml"
+state_update = {
+    set = { failures = "{{ outputs.failures }}" }
+}
+
+[[step.passing]]
+kind = "shell-gate"
+description = "Passes when no check or test failed, and otherwise sends the failures back to the coder."
+needs = ["checks"]
+run = ["test \"$(jq '.failures | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 20

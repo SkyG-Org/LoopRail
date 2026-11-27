@@ -6,8 +6,10 @@ The task is between the markers.
 {{ inputs.task }}
 </task>
 
-- Read the run state's `notes` with `state_get`: the feedback on work already done. When it is not empty, the task is already implemented in this checkout, and a review, a merge of origin/main or the run that started this one left work on it. Do not start over or redo what is there. Read the change (`git status`, `git diff`), then do only what the feedback names.
+- Read the run state's `failures` with `state_get`: the checks and tests that failed on your last change, each with its `name` and its output as its `report`. When it is not empty, you already implemented the task in this checkout. Do not start over or redo what is there. Read the change (`git status`, `git diff`), then fix only what the failures name.
 - Otherwise, implement the task.
 - When the task lists the files it owns, keep its changes to them, and leave the docs not in its list to the docs task.
+
+When you finish, the formatting, `go mod tidy` and the generated files are fixed for you, then every check and the tests run, and what fails comes back to you in `failures`.
 
 End with a JSON object containing both `summary` and `blocked`. In `summary`, describe what you changed and why. If you must stop because you need help from a person, explain in `blocked` what you need and why. Otherwise, set `blocked` to `""`.

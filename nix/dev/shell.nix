@@ -36,6 +36,8 @@ pkgs.mkShell {
     looprailDev
     # The nushell looprail-dev runs on, so `nu` and the tooling check match it.
     nushell
+    # The repo's looprail gates read $LOOPRAIL_STATE with jq.
+    jq
     # The doctor and acp tests talk to the real Claude Code agent. codex-acp,
     # grok, goose, pi-acp and ollama stay out of the shell: the scheduled
     # contract-tests workflow installs their latest releases, unpinned, and
