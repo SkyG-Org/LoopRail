@@ -109,6 +109,13 @@ func (c *Collector) Reply(r Reply) {
 	c.mu.Unlock()
 }
 
+// Release fails every send at once: the hung ones lose their connection,
+// and the later ones are reset.
+func (c *Collector) Release() {
+	c.Reply(Reset)
+	c.server.CloseClientConnections()
+}
+
 // Batches returns the requests received so far.
 func (c *Collector) Batches() []Batch {
 	c.mu.Lock()
