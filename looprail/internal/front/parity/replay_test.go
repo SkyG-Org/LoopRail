@@ -257,7 +257,7 @@ func differences(els []element, page, screen shown) []string {
 // same facts in each element and its pane: while each of its questions
 // waits, and at its end.
 func TestTheSameRunShowsTheSameFacts(t *testing.T) {
-	browser := browsertest.Chromium(t)
+	browsertest.Chromium(t)
 	els := compared(t)
 	names := fixtureNames(t)
 	if len(names) < 3 {
@@ -271,7 +271,7 @@ func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 				t.Run(c.name, func(t *testing.T) {
 					dir := runFolder(t, fixture, lines, c)
 					screen := screenFacts(t, dir, els)
-					page := pageFacts(t, browser, dir, els)
+					page := pageFacts(t, dir, els)
 					if len(page["line"]["steps"]) == 0 || len(screen["steps"]["steps"]) == 0 {
 						t.Fatalf("no step shows: the page %q, the TUI %q", page["line"]["steps"], screen["steps"]["steps"])
 					}
@@ -522,7 +522,7 @@ var screenReaders = map[string]func(rows []string) []string{
 // snapshot a page that connects gets and every record of the run, feeds
 // them to the live page in headless Chromium through the live prelude, and
 // has live-parity.js read each fact off the element that shows it.
-func pageFacts(t *testing.T, browser, dir string, els []element) shown {
+func pageFacts(t *testing.T, dir string, els []element) shown {
 	t.Helper()
 	snapshot, records := served(t, dir)
 	page, err := render.Live()
@@ -564,7 +564,7 @@ func pageFacts(t *testing.T, browser, dir string, els []element) shown {
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+head.String(), 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dump := browsertest.Browse(t, 20*time.Second, browser, filepath.Join(tmp, "profile"), "1440,1000", "file://"+file)
+	dump := browsertest.Browse(t, 20*time.Second, "1440,1000", "file://"+file)
 	m := regexp.MustCompile(`data-facts="([^"]*)"`).FindStringSubmatch(regexp.MustCompile(`<body[^>]*>`).FindString(dump))
 	if m == nil {
 		t.Fatal("the page put no facts on its body")
