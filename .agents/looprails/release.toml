@@ -1,22 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "release"
 description = "Releases looprail from main when it changed since the last looprail release: syncs and pushes the docs, writes the notes, builds the binaries and publishes a GitHub release."
 
 [config]
 enable_nix = true
-
-
-# Run inside nix develop, from the main checkout on a clean main, with gh logged in:
-#   looprail run .agents/looprails/release.toml
-#   looprail run .agents/looprails/release.toml '{"since": "053ea786"}'
-# It fast-forwards main first. When nothing looprail is built or documented
-# from (looprail/, docs/looprail-install.md, flake.nix, flake.lock, nix/)
-# changed since the last published looprail release, every step after check is
-# skipped and the run passes. Otherwise docs-sync runs against that release,
-# its changes are committed and pushed to main, and the release is tagged
-# looprail-<version>, the version nix/packages/version.nix gives main's commit.
-# It carries the static binaries built here, the only place they are built.
 
 [inputs.static]
 since = {
@@ -52,9 +40,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--std | --web [--addr address]] [--detach] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std | --detach] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent|[operator] key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
@@ -15,7 +15,7 @@ looprail answer [--project path] [--id question] <run folder | run id> <action> 
 looprail ask [--project path] <run folder | run id> <question>
 looprail reflect [--project path] <run folder | run id>
 looprail runs [--json] [--dir path]
-looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
+looprail runs resume [--web | --tui | --std | --detach] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 looprail install [--json] [--dir path] [--global]
 looprail statusline
@@ -43,9 +43,9 @@ Flags and the two arguments can come in any order.
 - An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
 - A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
-- `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, whatever `--std` or `--web` say, and is exit 2 for a run that needs inputs it was not given.
-- A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory.
-- If both folders have the name, `run` asks which, and `--std` fails at once.
+- `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, and is exit 2 for a run that needs inputs it was not given.
+- A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
+- `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices.
 
 ## Exit codes
 
@@ -53,7 +53,7 @@ Flags and the two arguments can come in any order.
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
-| 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid.   | The invocation or the file was wrong. |
+| 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -61,9 +61,14 @@ Flags and the two arguments can come in any order.
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
 
-`telemetry` exits 0 when done, 1 when it could not write its switch, and 2 for a missing or bad subcommand or flag.
+| Exit | `runs resume` | `status` | `render` | `telemetry` |
+| ---- | ------------- | -------- | -------- | ----------- |
+| 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
+| 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
+| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
+| 130  |  | Ctrl-C stopped watching. The run goes on. |  |  |
 
-Any other command exits 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `render`, `answer`, `ask`, `reflect` and `status` have their own rules, below and in [The run folder](run-folder.md#watching-a-run).
+`runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
 
 ## The Nix dev shell
 
@@ -111,11 +116,12 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
 - With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
 - Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs.
+- When nothing was answered, the message says why.
 
 | Exit | `answer` |
 | ---- | -------- |
 | 0    | The run took the answer and recorded it. |
-| 1    | Nothing was answered: no process runs the run, no runner runs it, nothing waits, the id is not open, more than one question waits with no `--id`, the question does not offer the action, or the run refused it. The message says which. |
+| 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and `--id` was left out, the question does not offer the action, or the run refused it. |
 | 2    | The invocation was wrong, or the run folder could not be found or read. |
 
 ## ask
@@ -140,8 +146,8 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 | Exit | `ask` | `reflect` |
 | ---- | ----- | --------- |
 | 0    | The operator answered, and the answer was printed. | The operator reflected, and the reflection was printed. |
-| 1    | No answer: the looprail has no enabled operator, or the operator failed or gave no answer. | No reflection: the run is still going, the looprail has no enabled operator, or the operator failed or wrote none. |
-| 2    | The invocation was wrong, or the run folder could not be found or read. | The same. |
+| 1    | No answer: the run's looprail has no enabled operator, or the operator failed or gave no answer. | No reflection: the run is still going, its looprail has no enabled operator, or the operator failed or wrote none. |
+| 2    | The invocation was wrong, or the run folder could not be found or read. | The invocation was wrong, or the run folder could not be found or read. |
 
 ## validate
 
@@ -210,7 +216,6 @@ Given a folder, `render` draws its `.toml` and `.json` files on one page, with a
 
 - Subfolders are left out. The page is named after the folder.
 - A file that does not load is listed with its errors, which also go to stderr.
-- It exits 0 when at least one looprail rendered. It exits 2 when none did, or the folder holds no looprail file.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
 The Line view shows how the steps run. The Setup view shows their configuration.
@@ -228,10 +233,11 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
   - Inline agents: each agent and [agent-gate](glossary.md#agent-gate) step's provider, command, model and limit key `agent.<command[0]>`.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
+- **State.** A looprail that declares [run state](glossary.md#run-state), or runs one that does, shows it as the live pages do, from the same part of the [`design`](../looprail/PROTOCOL.md) event: state chips on the Line's stops, Its state on a looprail stop, and a State link beside Setup, `#<looprail>~state`. [The State view](state-view.md) says what each shows. A file with no `[state]` draws none of it.
 - **Live pages.** `run --web` and `status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../looprail/PROTOCOL.md) event, not the file, so a file changed or deleted since the run started changes nothing. The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits. So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models, inline agents and a looprail's inputs show on `render`'s page only.
-- **Setup, live.** The Limits table holds the limits the design resolved, a key the run's `--limit` set once the run reports its slots, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and, on `run --web`, the home's kind limits.
+- **Setup, live.** Each named agent is one card. Its header holds the name, the `lifetime` and `unused` or `N steps`, a button that shows the links to those steps. Under it, the folder of the files that define the agent shows once, cut in the middle when it does not fit, with the full path on hover. Each file then shows as a chip with `.toml` dropped: the first 5, and a `+N more` chip that shows the rest. The `llm` rows show on one line in the order a session tries them, as `claude / opus → grok / grok-4.5`. The Limits table holds the limits the design resolved, a key the run's `--limit` set once the run reports its slots, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and, on `run --web`, the home's kind limits.
 - **Line, live.** On `run --web` and `status --web` the Line also shows the run.
-- **State, live.** A looprail that declares [run state](glossary.md#run-state) adds state chips to the Line's stops, pips to the small nodes of its item rows, and Its state to a looprail stop. [The State view](state-view.md) says what each shows.
+- **State, live.** The run's values and changes fill in the state chips, the State view and Its state, and the small nodes of a looprail step's item rows get pips. [The State view](state-view.md) says what each shows.
 - **Controls, live.** On `run --web`, and on `status --web` while a runner holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [in a browser](running.md#in-a-browser).
   - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
   - A plain step's row is the item's label, state, time and last line.
@@ -240,7 +246,7 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - A `for_each` stop in a lane sums its items up on its own line: a strip of one cell per item in its state, once the list is known and while it has at most 40 items, a count such as `7/9`, and Rows, which opens its rows under the line, inside the lane's card. Its rows start folded, and open once an item asks or failed. What a person chose holds over a repaint.
   - In and out is the one way to a node's details: the button on every stop, row and nested stop, and a stop on a track, opens them in a modal. Pressing a stop or a row opens nothing under it, a looprail step is gone into and never opens in place, and a stop has no Show brief button and no link to a page of its own.
   - The modal shows what the node does in the run: its state, stream, outputs, files, items and attempts, with the values the run gave the inputs of its run. An item's shows its stream, its `each` value and outputs, and a looprail item's its run inputs and what it gave back.
-  - Under them it shows what the design says of the step: its flow, the looprail it runs, its brief, and its named agents with their `llm` rows.
+  - Under them it shows what the design says of the step: its flow, the looprail it runs, its brief, and its named agents with every file that defines them and their `llm` rows on one line.
   - A click in the trail shows its node on the Line. `o` or Enter there, and a click on a margin note's line, open the node's modal at that record.
   - A gate that sent the run back says once why and where to, and how often. Its `on_fail` path is drawn solid and marked taken, and a path never used is faint.
   - A stop that ran again has a switch of its runs, each by the engine's number for it. An earlier run shows its items, rows and log as they ended. The server keeps a stop's first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.

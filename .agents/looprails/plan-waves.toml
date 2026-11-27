@@ -1,30 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "plan-waves"
-description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan and, when asked, files it as a parent issue with a sub-issue per wave and per task."
+description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, hands it back as one JSON string per wave and, when asked, files it as a parent issue with a sub-issue per wave and per task."
 
 [config]
 enable_nix = true
-
-# Run inside nix develop, from the main checkout, with gh logged in:
-#   looprail run .agents/looprails/plan-waves.toml '{"task": "Add a --json flag to every command"}'
-#   looprail run .agents/looprails/plan-waves.toml '{"issue": 123, "create_issue": true}'
-# Give the task as text or as an open issue, not both. The task and the plan
-# live in the scope folder: scope_dir, or scope in this run's folder, so
-# runs at the same time never share one. The planner reads the code and
-# writes plan.json there: tasks, each the work of one
-# single-ticket run naming the files it touches, in waves. The tasks of a
-# wave touch no file in common, a folder a task names counting as every file
-# in it, and can run at the same time; tasks whose files overlap go in
-# successive waves or become one task, and the plan's summary says why. A
-# wave starts once the one before it is on main. print checks the plan, writes it as
-# Markdown to plan.md beside it and prints it; a plan that breaks a rule goes
-# back to the planner, with what is wrong, at most 3 times. With
-# create_issue, it files it: a parent issue, a sub-issue per wave and a
-# sub-issue of the wave's per task, each through file-issue.toml, which may
-# ask a person about a likely duplicate. issues then links them and gives the
-# task issues back as the waves string wave-tickets takes. Nothing else is
-# changed, committed or pushed.
 
 [inputs.static]
 task = {
@@ -43,14 +23,26 @@ create_issue = {
   description = "Whether to file the plan as a new GitHub issue with a sub-issue per wave and per task.",
   default = false
 }
-scope_dir = {
-  type = "string",
-  description = "The folder the task and the plan are written in, as an absolute path. Empty uses scope in this run's folder.",
-  default = ""
-}
 
-# Each issue file-issue.toml files runs three Haiku agents; at most six run
-# at once.
+[state.scoped_task]
+type = "list"
+description = "The task to scope, as one entry with where it came from, its title and its text: the text given, or the issue's body and comments."
+items = { source = { type = "string" }, title = { type = "string" }, text = { type = "string" } }
+
+[state.plan]
+type = "list"
+description = "The planner's waves, in order, each with its number, title, goal and tasks, each task with its id, title, body, type, category, files and, if it has one, its area."
+items = { number = { type = "int" }, title = { type = "string" }, goal = { type = "string" }, tasks = { type = "list", items = { id = { type = "string" }, title = { type = "string" }, body = { type = "string" }, type = { type = "enum", values = ["feature", "bug", "chore"] }, category = { type = "enum", values = ["easy", "hard"] }, files = { type = "list" } } } }
+
+[state.plan_problems]
+type = "list"
+description = "What was wrong with the last plan, one line each; empty when it was valid."
+
+[state.filed]
+type = "list"
+description = "The issues file-issue filed for the plan, each with the key of its item, its number and its URL."
+items = { key = { type = "string" }, number = { type = "int" }, url = { type = "string" } }
+
 [limits.agent.claude-agent-acp]
 max_parallel = 6
 
@@ -80,9 +72,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [
@@ -101,8 +90,8 @@ agent = { name = "operator" }
 
 [[step.read]]
 kind = "shell"
-description = "Reads the task from its text or from the open issue with its comments, and writes it for the planner."
-run = ["looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} --dir {{ inputs.scope_dir }} > $LOOPRAIL_OUTPUTS"]
+description = "Reads the task from its text or from the open issue with its comments, and sets the state's scoped_task to it for the planner."
+run = ["looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"]
 
 [step.read.outputs]
 source = {
@@ -115,22 +104,17 @@ title = {
   description = "The issue's title, or the task's first line.",
   min_length = 1
 }
-dir = {
-  type = "string",
-  description = "The scope folder's absolute path, which holds task.md and the plan.",
-  min_length = 1
-}
 
-[[step.plan]]
+[[step.planner]]
 kind = "agent"
-description = "The planner reads the code and scopes the task into tasks, and waves of tasks that can be worked on at the same time."
+description = "The planner reads the code and scopes the task into tasks, and waves of tasks that can be worked on at the same time, in the state's plan."
 needs = ["read"]
 agent = {
   name = "planner"
 }
 brief = "briefs/plan-waves.md"
 
-[step.plan.outputs]
+[step.planner.outputs]
 title = {
   type = "string",
   description = "The plan's title, in one line.",
@@ -154,18 +138,16 @@ tasks = {
 
 [[step.print]]
 kind = "shell"
-description = "Checks the plan, writes it as Markdown and prints it; a plan that breaks a rule goes back to the planner with what is wrong."
-needs = ["plan"]
-run = ["looprail-dev scope print {{ steps.read.outputs.source }} --dir {{ steps.read.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
-on_fail = "plan"
+description = "Checks the plan, records what is wrong with it in the state's plan_problems, and prints it as Markdown and each wave as JSON; a plan that breaks a rule goes back to the planner."
+needs = ["planner"]
+run = [
+  "looprail-dev scope print --record --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }}",
+  "looprail-dev scope print {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS",
+]
+on_fail = "planner"
 max_loops = 3
 
 [step.print.outputs]
-file = {
-  type = "string",
-  description = "The path of the plan as Markdown.",
-  min_length = 1
-}
 waves = {
   type = "int",
   description = "How many waves the plan has.",
@@ -181,13 +163,17 @@ plan = {
   description = "The plan as Markdown: the summary, then each wave with its tasks.",
   min_length = 1
 }
+wave_json = {
+  type = "list",
+  description = "The checked plan's waves, in order, at least one, each a string holding the wave as compact JSON with its number, title, goal and tasks."
+}
 
 [[step.list]]
 kind = "shell"
 description = "Lists the issues that file the plan, a parent, one per wave and one per task, when create_issue is set."
 needs = ["print"]
 when = "{{ inputs.create_issue }}"
-run = ["looprail-dev scope issues {{ steps.read.outputs.source }} --dir {{ steps.read.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev scope issues {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 items = {
@@ -221,19 +207,19 @@ needs = ["list"]
 for_each = "{{ steps.list.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
 
-[[step.filed]]
+[[step.record]]
 kind = "shell"
-description = "Records each filed issue's number under its key in the scope folder."
+description = "Records each filed issue's number and URL under its key in the state's filed."
 needs = ["file"]
 for_each = "{{ steps.file.outputs }}"
-run = ["looprail-dev scope filed {{ each.key }} {{ each.number }} {{ each.url }} --dir {{ steps.read.outputs.dir }}"]
+run = ["looprail-dev scope filed {{ each.key }} {{ each.number }} {{ each.url }}"]
 
 [[step.issues]]
 kind = "shell"
 description = "Makes each wave's issue a sub-issue of the parent and each task's one of its wave's, and names them in the bodies, when create_issue is set."
-needs = ["filed"]
+needs = ["record"]
 when = "{{ inputs.create_issue }}"
-run = ["looprail-dev scope link {{ steps.read.outputs.source }} --dir {{ steps.read.outputs.dir }} > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev scope link {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"]
 
 [step.issues.outputs]
 url = {
@@ -246,3 +232,15 @@ waves = {
   description = "The task issues as wave-tickets takes them: commas between tasks, semicolons between waves, such as 16,17;19,20,21.",
   min_length = 1
 }
+
+[outputs.plan]
+description = "The checked plan's waves, in order, one string per wave holding it as JSON with its number, title, goal and tasks, so a shell command takes each wave as an argument of its own."
+from = "{{ steps.print.outputs.wave_json }}"
+
+[outputs.title]
+description = "The plan's title, in one line."
+from = "{{ steps.planner.outputs.title }}"
+
+[outputs.summary]
+description = "How the work was split and why, in a few sentences."
+from = "{{ steps.planner.outputs.summary }}"

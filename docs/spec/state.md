@@ -4,6 +4,8 @@
 
 A run keeps what it learns as it goes in its state: named, typed values that live for the whole run, declared in the file's top-level `[state]` table. Any step reads them, and agent and shell steps change them while they run.
 
+Keep what steps share in the state rather than in files a step writes and a later one reads, in the run's folder or the checkout. A value in the state is typed and checked when it is set, an agent reads and changes it through its tools instead of being told a path, a resumed run picks it up, and a person sees it on the run's page. Keep a file only for what something outside the run reads, such as a report for a person.
+
 ### State value fields
 
 Written as `[state.<name>]`. One value of the run's state, declared as an output is, which lives for the whole run.
@@ -11,7 +13,7 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `type` | string | yes | [0.5.0](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's type. Must not be blank. |
+| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value. Must not be blank. |
 | `default` | a value of the declared type |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
 | `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
 | `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
@@ -109,7 +111,7 @@ run = ["review {{ each.path }}"]
 
 Only agent and shell steps change the state. A change either sets a value or appends entries to a list. Each is checked against its declaration first, and a change that fails changes nothing.
 
-- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt lists the state with each description. A session over HTTP or on a local model gets no tools, so it reads the state only through its brief.
+- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt names each value with its type and description, but does not hold the value: the agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt. A session over HTTP or on a local model gets no tools, so it reads the state only through its brief.
 - **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON. After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again, so the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change. A line that fails the check fails the step at that entry, naming the line, the state and the rule.
 - **Gates** read the state and do not change it: an agent-gate gets no state tools, and a shell-gate gets `$LOOPRAIL_STATE` but no `$LOOPRAIL_STATE_UPDATES`. Other kinds read it through references only.
 - Changes apply in the order they reach the run. Two steps that set the same value at once leave the last one's, and two that append to the same list leave both their entries.

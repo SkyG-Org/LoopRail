@@ -1,17 +1,10 @@
 [metadata]
-spec_version = "0.3.0"
+spec_version = "0.5.0"
 name = "docs-sync"
 description = "Checks a checkout's change against the docs and updates the ones it makes out of date."
 
 [config]
 enable_nix = true
-
-# Run inside nix develop, from the main checkout, on its own change or on a
-# worktree's:
-#   looprail run .agents/looprails/docs-sync.toml
-#   looprail run .agents/looprails/docs-sync.toml '{"against": ""}'
-#   looprail run .agents/looprails/docs-sync.toml '{"against": "looprail-2026.11.01-abc1234", "worktree": ".worktrees/feature-1-x"}'
-# It edits files only; nothing is committed or pushed.
 
 [inputs.static]
 against = {
@@ -82,9 +75,6 @@ llm = [
   },
 ]
 
-# The operator runs on Claude Haiku, or on Grok 4.5 when Haiku does not
-# start. It runs only for the top run, so in a looprail another one runs,
-# this table counts only when the file is run on its own.
 [agents.operator]
 lifetime = "run"
 llm = [

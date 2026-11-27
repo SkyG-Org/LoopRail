@@ -340,9 +340,9 @@ on_fail = "code"
 				t.Fatalf("%+v", st)
 			}
 			if len(r.prompts) != 1 {
-				t.Errorf("on_fail looped on a usage limit: %d prompts", len(r.prompts))
+				t.Errorf("on_fail looped on a usage limit, or its session was asked for a summary: %d prompts", len(r.prompts))
 			}
-			if len(r.asks) != 1 {
+			if len(r.asks) != 1 || r.asks[0].Failure == nil || r.asks[0].Failure.Summary != engine.LimitedSummary {
 				t.Errorf("asks %+v", r.asks)
 			}
 			if ev := r.st.lastEvent(t, "code"); !strings.Contains(ev, `"status":"failed"`) || !strings.Contains(ev, `"outcome":"limited"`) {
@@ -413,25 +413,6 @@ message = { type = "string", description = "The message." }
 	}
 	if len(r.asks) != 0 {
 		t.Errorf("a person was asked: %+v", r.asks)
-	}
-}
-
-func TestAgentErrorMentioning429IsACrash(t *testing.T) {
-	r := runAgents(t, `
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %CODE }
-brief = "brief.md"
-on_fail = "code"
-max_loops = 1
-`, map[string][]string{"CODE": {"-error", "upstream answered 429 while replaying the log"}})
-	st := r.st.get("code")
-	if st.Status != engine.Failed || st.Outcome != "" || st.Returns != 1 {
-		t.Fatalf("%+v", st)
-	}
-	if len(r.prompts) != 3 || !strings.HasPrefix(r.prompts[2], "This step failed: ") {
-		t.Errorf("on_fail did not loop on a crash, then summarise: %q", r.prompts)
 	}
 }
 

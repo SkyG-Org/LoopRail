@@ -12,34 +12,67 @@ const categories = [
   { name: "ignore", file: "ignored-findings.md", heading: "ignore" }
 ]
 
-# Print the review's must_fix findings, from .tmp/review/findings.md.
+# Print the review's must_fix findings, from .tmp/review/findings.md, for a
+# person.
 #
 # Prints nothing when the last review found none. --clear removes the file
-# before a review starts. --exit-code exits 1 when there are findings, for a gate.
-# --json prints only {"open": <whether there are findings>, "items": [...]},
-# for a step's outputs: items holds one item when there are findings, with
-# --task and the checkout as `worktree`, the inputs implement.toml takes to
-# fix them, and is empty otherwise.
+# before a review starts. No looprail step reads it: code.toml and
+# wave-implement hand the findings on through their run state's
+# review_feedback, which `review feedback` sets.
 export def "main review findings" [
   --clear # remove the findings of an earlier review
-  --exit-code # exit 1 when there are findings
-  --json # print whether there are findings, and the fix to run, as JSON
-  --task: string = "" # with --json, the task the branch implements
 ] {
-  let top = root
-  let file = findings-file $top
+  let file = findings-file (root)
   if $clear {
     rm --force $file
     return
   }
-  if $json {
-    let open = $file | path exists
-    let task = if ($task | str trim | is-empty) { "No task was given for this branch's change: fix only the review's findings." } else { $task }
-    return ({ open: $open, items: (if $open { [{ task: $task, worktree: $top }] } else { [] }) } | to json --raw)
-  }
   if not ($file | path exists) { return }
   print (open --raw $file)
-  if $exit_code { exit 1 }
+}
+
+# FINDINGS, each a JSON {"title", "body"}, as records. Fails, naming the
+# finding, on any other shape.
+export def parsed-findings [findings: list<string>] {
+  mut found = []
+  for e in ($findings | enumerate) {
+    let parsed = try { $e.item | from json --strict } catch {|err|
+      error make --unspanned { msg: $"The finding ($e.index) is not valid JSON: ($err.msg)" }
+    }
+    if not (record-of $parsed [title body]) {
+      error make --unspanned { msg: $"The finding ($e.index) is not a record with a string title and body: (json-cut $parsed)" }
+    }
+    $found = $found | append { title: $parsed.title, body: $parsed.body }
+  }
+  $found
+}
+
+# Set the run state's must_fix to the audit's must_fix findings, for
+# review.toml to hand back.
+#
+# FINDINGS are the audit's must_fix output, one word per finding, each a JSON
+# {"title", "body"}. Prints how many it set.
+export def "main review must-fix" [
+  ...findings: string # the must_fix findings, each as JSON
+] {
+  let found = parsed-findings $findings
+  state-set must_fix $found
+  $"The audit kept ($found | length) must_fix findings."
+}
+
+# Set the run state's review_feedback to the review's must_fix findings.
+#
+# FINDINGS are review.toml's must_fix output, one word per finding, each a
+# JSON {"title", "body"}. Each becomes one {"from": "review", "text"} entry,
+# its text the title as a `##` heading and then its body, and none empties
+# the list. `task feedback review_feedback` then fails the gate while it holds
+# any, and `task round` hands them to implement.toml. Prints how many it set.
+export def "main review feedback" [
+  ...findings: string # the must_fix findings, each as JSON
+] {
+  let notes = parsed-findings $findings | each {|f| { from: review, text: $"## ($f.title)\n\n($f.body)" } }
+  state-set review_feedback $notes
+  $"The review left ($notes | length) must_fix findings."
 }
 
 # Every category's findings the reviews left in TOP, empty ones left out.

@@ -23,8 +23,12 @@ const overviewID = "overview"
 // own, which no looprail or step may take.
 const indexID = "index"
 
-// setupMode is the mode of the address that opens a view's Setup.
-const setupMode = "setup"
+// setupMode is the mode of the address that opens a view's Setup, and
+// stateMode the one that opens its State view.
+const (
+	setupMode = "setup"
+	stateMode = "state"
+)
 
 var pageIDs = append([]string{indexID, overviewID, "prev", "next", "counter", "picker", "arrow", "arrow-fail", "arrow-hot"}, iconIDs()...)
 
@@ -66,6 +70,11 @@ type doc struct {
 	LiveJS  template.JS
 	// ThemeJS applies a page's saved theme before it paints.
 	ThemeJS template.JS
+	// StateCSS and StateJS draw the [state] of the looprails a page
+	// looprail render wrote shows, as the live page draws a run's. They are
+	// set only when one of its looprails, or one they run, declares state.
+	StateCSS template.CSS
+	StateJS  template.JS
 }
 
 type folder struct {
@@ -91,6 +100,9 @@ type view struct {
 	FirstID string
 	RunBy   []runBy
 	Setup   *setup
+	// State is the state part of the looprail's design event, nil when
+	// neither it nor a looprail it runs declares state.
+	State *stateData
 }
 
 type runBy struct {
@@ -160,7 +172,10 @@ type card struct {
 	// and, in a looprail step's looprail, the inputs of the looprails above
 	// that the block passes on.
 	Keys []string
-	step *spec.Step
+	// StatePath is the step's name as the design event names it, as
+	// docs/stale, set only in a view whose looprail keeps state.
+	StatePath string
+	step      *spec.Step
 	// file is the looprail the step is in, and where its path within the
 	// looprail shown, as docs/stale.
 	file  *spec.File
@@ -242,7 +257,7 @@ func newBuilder(base string) *builder {
 func newDoc(f *spec.File) *doc {
 	b := newBuilder(".")
 	out := pageDoc(f.Name)
-	out.Views = []*view{b.view(f, overviewID, "step-")}
+	out.Views = []*view{b.view(f, overviewID, "step-", stateOf(f, b.base))}
 	return out
 }
 
@@ -272,15 +287,20 @@ type Entry struct {
 func newFolderDoc(path, base string, entries []Entry) *doc {
 	b := newBuilder(base)
 	ids := make([]string, len(entries))
+	states := make([]*stateData, len(entries))
 	for i, e := range entries {
 		if e.File == nil {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(e.Path), filepath.Ext(e.Path))
 		ids[i] = b.id(slug(name, "looprail"))
-		// The address names a view's Setup as <view>~setup, which no step
-		// of it may take.
+		// The address names a view's Setup as <view>~setup, and the State
+		// view of one that keeps state as <view>~state, which no step of
+		// it may take.
 		b.ids[ids[i]+"~"+setupMode] = true
+		if states[i] = stateOf(e.File, base); states[i] != nil {
+			b.ids[ids[i]+"~"+stateMode] = true
+		}
 		if abs, err := filepath.Abs(e.Path); err == nil {
 			b.views[abs] = ids[i]
 		}
@@ -291,7 +311,7 @@ func newFolderDoc(path, base string, entries []Entry) *doc {
 	for i, e := range entries {
 		en := &entry{Path: e.Path, Errors: e.Errors}
 		if e.File != nil {
-			en.View = b.view(e.File, ids[i], ids[i]+"~")
+			en.View = b.view(e.File, ids[i], ids[i]+"~", states[i])
 			d.Views = append(d.Views, en.View)
 			byID[en.View.ID] = en.View
 			d.Folder.Loaded++
@@ -310,10 +330,19 @@ func newFolderDoc(path, base string, entries []Entry) *doc {
 	return d
 }
 
-func (b *builder) view(f *spec.File, id, stepPrefix string) *view {
+// view draws f as the view id, its steps' ids starting with stepPrefix,
+// and st the state part of its design, nil when it keeps none.
+func (b *builder) view(f *spec.File, id, stepPrefix string, st *stateData) *view {
 	u := b.looprail(f, stepPrefix, "", []link{{ID: id, Name: f.Name}})
-	v := &view{ID: id, Root: u.Info, Flow: u.Flow, Outline: u.Items, Setup: b.setupOf(f, u)}
+	v := &view{ID: id, Root: u.Info, Flow: u.Flow, Outline: u.Items, Setup: b.setupOf(f, u), State: st}
 	v.number(u.Items)
+	if v.State != nil {
+		for _, c := range v.Cards {
+			if c.Kind != inputsKind {
+				c.StatePath = c.where
+			}
+		}
+	}
 	for _, c := range v.Cards {
 		if c.Kind == inputsKind {
 			continue

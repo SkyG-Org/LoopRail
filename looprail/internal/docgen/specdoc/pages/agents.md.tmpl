@@ -3,6 +3,8 @@ An [`agent`](#agent-steps) or [`agent-gate`](#agent-gate-steps) step prompts an 
 - **Inline**: written on the step. A new session per prompt.
 - **Named**: an `[agents.<name>]` table. Its session can span steps.
 
+Prefer named agents. A named agent is declared once and named by every step that uses it, and by the looprails this one runs. Its `llm` rows give it models to fall back on, in order, and its `lifetime` lets one session carry its conversation across steps. Changing its models is then one edit. Keep an inline agent for a one-off step in a small file.
+
 ## Inline agents
 
 Set `agent.provider`, `agent.command` or both.
