@@ -139,7 +139,7 @@ operator/
   turns/<n>/lines.jsonl  each turn's lines as they come, to follow it while it runs
   turns/<n>/             the transcript of each of its turns
   turns/current-<id>.json  the turn in progress of its session <id>, while it runs
-  harness.log            what its sessions' harnesses wrote
+  harness.log            what its sessions' harnesses wrote, and their compactions
 ```
 
 - The run's secrets are hidden in every file of `operator/`, as `[env.<NAME>]`: the scripts and their runs too, and `harness.log` line by line. In a proposal's commands and brief a hidden secret is `${<NAME>}` instead, so the fix step reads it from its environment.
@@ -148,7 +148,7 @@ operator/
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
 - `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `steps` of a note turn that took several, the `session` that took it, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died. Several turns run at once, each in a session of its own.
 - `current-<id>.json` marks the turn in progress of the operator's session `<id>`, the process id of looprail and a count, as `{"n": <n>, "kind": <kind>}`: the session's tool server, given `<id>` in `LOOPRAIL_OPERATOR_SESSION`, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.
-- `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
+- `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`, which holds a session's compactions) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
 
 ## Checkpoints
 
