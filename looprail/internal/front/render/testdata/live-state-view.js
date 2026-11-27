@@ -10,7 +10,7 @@
 //     keyboard, light and dark and the narrow layout, and a reload that
 //     opens the same run with the same values;
 //   - the recorded run status --web serves (window.statusFed, from
-//     internal/cli's statusweb_state_view_test.go): its three tickets with
+//     internal/cli's statusweb_state_pages_test.go): its three tickets with
 //     their checks, ticket 415's 13 changes of errors in its History, and
 //     the three runs of its checks.
 document.addEventListener('DOMContentLoaded', async function () {

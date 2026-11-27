@@ -162,7 +162,9 @@ func jsonOf(v any) any {
 // records the trail and the notes are drawn from. Both read the run's
 // events and logs, so they differ only in what logs/ does not keep, the
 // text of a file an agent read or wrote, and when the page heard an item
-// start. The status page answers the question, which closes on the run
+// start. It checks with testdata/status.js that the status page draws the
+// episodes, the notes, the for_each items by name and the question to
+// answer. The status page answers the question, which closes on the run
 // page, and the run goes on to its end.
 func TestStatusWebShowsWhatRunWebShows(t *testing.T) {
 	p := startParity(t)
@@ -185,6 +187,7 @@ func TestStatusWebShowsWhatRunWebShows(t *testing.T) {
 	if run, _ := statusSnap["run"].(map[string]any); run["controls"] != true {
 		t.Errorf("the status page offers no controls: %v", run)
 	}
+	drawStatusIn(t, p.status.url, "testdata/status.js")
 
 	if code, body := (&webRun{t: t, url: p.status.url}).post(map[string]any{"id": reqs[0].(map[string]any)["id"], "text": "yes"}); code != http.StatusOK {
 		t.Fatalf("an answer posted to the status page: %d %v", code, body)
@@ -486,7 +489,10 @@ func differ(path string, a, b any, diffs *[]string) {
 // TestStatusWebShowsAFailureAsRunWebDoes follows a run that stops on a
 // failed step on both pages: the status page's failure question carries all
 // the run page's does, its error, the end of its output and its log
-// folder, and the status page answers it.
+// folder. It checks with testdata/status-failure.js that the failure shows
+// in the failure bar and in the failure modal, whole and with the choices
+// that answer it, which the step's button opens too, and the status page
+// answers it.
 func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
 	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
@@ -499,6 +505,7 @@ func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 		t.Errorf("the status page's failure question %v", got)
 	}
 	agreed(t, "while the run asks", run.url, status.url, keptLines(searchRecords(t, run.url)))
+	drawStatusIn(t, status.url, "testdata/status-failure.js")
 	if code, body := (&webRun{t: t, url: status.url}).post(map[string]any{"id": got["id"], "action": "skip"}); code != http.StatusOK {
 		t.Fatalf("the status page's skip: %d %v", code, body)
 	}
@@ -510,40 +517,13 @@ func TestStatusWebShowsAFailureAsRunWebDoes(t *testing.T) {
 	}
 }
 
-// TestStatusWebPageDrawsTheRun loads the page status --web serves in a
-// headless browser, fed the snapshot and the records it gives for a run
-// that asks, and checks with testdata/status.js that it draws the
-// episodes, the notes, the for_each items by name and the question to
-// answer on the page.
-func TestStatusWebPageDrawsTheRun(t *testing.T) {
-	browsertest.Chromium(t)
-	p := startParity(t)
-	agreed(t, "while the run asks", p.run.url, p.status.url, keptLines(searchRecords(t, p.run.url)))
-	drawStatus(t, p.status.url, "testdata/status.js")
-	p.run.post(map[string]any{"id": p.question["id"], "text": "yes"})
-	if res := p.run.exit(); res.code != 0 {
-		t.Fatalf("run exit %d: %s", res.code, res.stderr)
-	}
-}
-
-// TestStatusWebPageDrawsAFailure loads the page status --web serves
-// for a run that stops on a failed step, and checks with
-// testdata/status-failure.js that the failure shows in the failure bar
-// and in the failure modal, whole and with the choices that answer it,
-// which the step's button opens too.
-func TestStatusWebPageDrawsAFailure(t *testing.T) {
-	browsertest.Chromium(t)
-	dir := filepath.Join(t.TempDir(), "run")
-	run := startWeb(t, context.Background(), "--dir", dir, writeLooprail(t, failingLooprail))
-	asked := follow(t, run.url).findRequest(t, "question")
-	status := startStatusWeb(t, nil, dir)
-	follow(t, status.url).findRequest(t, "question")
-	agreed(t, "while the run asks", run.url, status.url, keptLines(searchRecords(t, run.url)))
-	drawStatus(t, status.url, "testdata/status-failure.js")
-	run.post(map[string]any{"id": asked["id"], "action": "skip"})
-	if res := run.exit(); res.code != 0 {
-		t.Fatalf("run exit %d: %s", res.code, res.stderr)
-	}
+// drawStatusIn is drawStatus in a subtest that skips without Chromium.
+func drawStatusIn(t *testing.T, url, script string) {
+	t.Helper()
+	t.Run("the page draws it", func(t *testing.T) {
+		browsertest.Chromium(t)
+		drawStatus(t, url, script)
+	})
 }
 
 // drawStatus loads the page status --web serves at url in the test
