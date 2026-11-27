@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,12 +158,15 @@ run = ["true"]
 	if started := events(recs, engine.OperatorStarted); len(started) != 1 {
 		t.Errorf("started %+v", started)
 	}
+	// A step's time in its note is rounded to the second, and a slow machine
+	// can round a short step up.
+	took := regexp.MustCompile(` in [0-9]+s,`)
 	var notes []string
 	for _, n := range events(recs, engine.OperatorNote) {
-		notes = append(notes, n.Step+": "+n.Text)
+		notes = append(notes, n.Step+": "+took.ReplaceAllString(n.Text, " in Ns,"))
 	}
 	slices.Sort(notes)
-	if want := []string{": The run passed.", ": The run started.", "a: a passed on its first loop in 0s, with no retry and no error.", "b: b passed on its first loop in 0s, with no retry and no error."}; !slices.Equal(notes, want) {
+	if want := []string{": The run passed.", ": The run started.", "a: a passed on its first loop in Ns, with no retry and no error.", "b: b passed on its first loop in Ns, with no retry and no error."}; !slices.Equal(notes, want) {
 		t.Errorf("notes %q, want %q", notes, want)
 	}
 	st, err := rundir.Read(r.dir)
@@ -423,12 +427,14 @@ run = ["exit 3"]
 	for _, on := range []bool{false, true} {
 		r := newOpRun(t)
 		table := "[operator]\nenabled = false\nagent = { command = [\"true\"] }\n"
+		var seat func(OperatorSeat) Operator
 		if on {
 			table = fmt.Sprintf("[operator]\nagent = { command = [%q] }\n", filepath.Join(t.TempDir(), "no-such-harness"))
+			seat = seatOperator(oprun.Config{StartBackoff: time.Millisecond}, make(chan *oprun.Operator, 1))
 		}
 		f := r.file(table + steps)
 		front := &childFront{outputs: map[string]map[string]any{}, inputs: map[string]map[string]any{}}
-		code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard})
+		code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard, operator: seat})
 		if err != nil {
 			t.Fatal(err)
 		}
