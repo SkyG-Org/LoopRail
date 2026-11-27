@@ -162,29 +162,82 @@
     }).join('\n');
   }
 
-  // users are the steps that name the agent, as links.
-  function users(m, name) {
+  // SHOWN is how many of an agent's files show before its +N more chip.
+  var SHOWN = 5;
+
+  // badge is the agent's steps in its header: unused, or a button that
+  // shows the links to the steps that name it.
+  function badge(m, name) {
     var on = m.order.filter(function (s) { return (s.d.agents || []).indexOf(name) >= 0; });
-    if (!on.length) return '<p class="used">Used by no step.</p>';
-    return '<p class="used">Used by ' + on.map(function (s) { return '<a href="#' + E(s.id) + '"><code>' + E(s.path) + '</code></a>'; }).join(', ') + '</p>';
+    if (!on.length) return { head: '<span class="sbadge">unused</span>', list: '' };
+    return {
+      head: '<button class="sbadge on" type="button" aria-expanded="false" title="' + E(on.map(function (s) { return s.path; }).join(', ')) + '">' + count(on.length, 'step') + '</button>',
+      list: '<p class="used" hidden>Used by ' + on.map(function (s) { return '<a href="#' + E(s.id) + '"><code>' + E(s.path) + '</code></a>'; }).join(', ') + '</p>\n'
+    };
   }
+
+  // shared is the folder every path sits in, with its last slash.
+  function shared(paths) {
+    if (!paths.length) return '';
+    var dir = up(paths[0]) + '/';
+    paths.forEach(function (p) { while (dir && p.indexOf(dir) !== 0) dir = dir.length > 1 ? up(dir.slice(0, -1)) + '/' : ''; });
+    return dir;
+  }
+
+  // sources are the files that define the agent: their folder once, cut in
+  // the middle when it does not fit, then a chip for each file below it,
+  // .toml dropped, the first SHOWN and a +N more chip for the rest. Files
+  // that share no folder draw no folder line.
+  function sources(d, files) {
+    if (!files.length) return '';
+    var dir = shared(files), cut = Math.max(0, dir.length - 28), h = '<div class="ssrc">\n';
+    if (dir) h += '<p class="sdir" title="' + E(dir) + '"><span class="sdir-a">' + E(dir.slice(0, cut)) + '</span><span class="sdir-b">' + E(dir.slice(cut)) + '</span></p>\n';
+    h += '<ul class="schips">';
+    h += files.map(function (f, i) {
+      var own = f === d.path, rest = f.slice(dir.length).replace(/\.toml$/, '');
+      return '<li' + (i >= SHOWN ? ' hidden' : '') + '><code class="schip' + (own ? ' own' : '') + '" title="' + E(own ? f + ': this looprail' : f) + '">' + E(rest) + '</code></li>';
+    }).join('');
+    if (files.length > SHOWN) h += '<li><button class="schip more" type="button">+' + (files.length - SHOWN) + ' more</button></li>';
+    return h + '</ul>\n</div>\n';
+  }
+
+  // models are the agent's llm rows on one line, in the order a session
+  // tries them.
+  function models(llm) {
+    if (!llm.length) return '';
+    return '<p class="sllm">' + llm.map(function (l) {
+      var who = l.command ? '<code>' + E(l.command.join(' ')) + '</code>' : E(l.provider || '');
+      return who + ' / ' + (l.model ? '<code>' + E(l.model) + '</code>' : '<span class="note">the harness\'s default</span>');
+    }).join('<span class="sarrow" aria-hidden="true">→</span>') + '</p>\n';
+  }
+
+  // The buttons of the agents' cards: +N more shows the rest of the files,
+  // and a steps badge the links to the steps.
+  document.addEventListener('click', function (e) {
+    var t = /** @type {HTMLElement} */ (e.target), b = t && t.closest ? t.closest('.setup .schip.more, .setup .sbadge.on') : null;
+    if (!b) return;
+    var item = b.closest('.sitem');
+    if (!item) return;
+    if (b.classList.contains('more')) {
+      item.querySelectorAll('.schips > li[hidden]').forEach(function (li) { li.removeAttribute('hidden'); });
+      var li = b.closest('li');
+      if (li) li.remove();
+      return;
+    }
+    var used = item.querySelector('.used'), open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', String(open));
+    if (used) used.toggleAttribute('hidden', !open);
+  });
 
   function setup(m) {
     var d = m.d, h = '<section class="setup" data-el="setup" aria-label="How the looprail is set up to run">\n<h2>Setup</h2>\n';
-    h += '<p class="desc">The named agents the looprail and the looprails it runs define, and the limits that cap how many of its steps run at once, as the run\'s design gives them.</p>\n';
+    h += '<p class="desc">Agents and concurrency limits this run is designed with.</p>\n';
     h += '<div class="group sagents">\n<h3>Named agents</h3>\n';
     if ((d.agents || []).length) {
       h += '<ul class="list">\n' + d.agents.map(function (a) {
-        var where = (a.files || []).map(function (f) { return f === d.path ? 'this looprail' : '<span class="path">' + E(f) + '</span>'; }).join(' and ');
-        var llm = (a.llm || []).map(function (l, i) {
-          var rows = [];
-          if (l.provider) rows.push(['provider', '<code>' + E(l.provider) + '</code>']);
-          if (l.command) rows.push(['command', '<code>' + E(l.command.join(' ')) + '</code>']);
-          rows.push(['model', l.model ? '<code>' + E(l.model) + '</code>' : '<span class="note">the harness\'s default</span>']);
-          return '<li><h4>llm ' + i + '</h4>' + dl(rows) + '</li>';
-        }).join('\n');
-        return '<li class="sitem" data-agent="' + E(a.name) + '">\n<div class="inhead"><code class="inname">' + E(a.name) + '</code><span class="type">lifetime ' + E(a.lifetime) + '</span></div>\n' +
-          (where ? '<p class="from">Defined in ' + where + '</p>\n' : '') + '<ol class="llm">\n' + llm + '\n</ol>\n' + users(m, a.name) + '\n</li>';
+        var u = badge(m, a.name);
+        return '<li class="sitem" data-agent="' + E(a.name) + '">\n<div class="inhead"><code class="inname">' + E(a.name) + '</code><span class="stag">lifetime ' + E(a.lifetime) + '</span>' + u.head + '</div>\n' +
+          sources(d, a.files || []) + models(a.llm || []) + u.list + '</li>';
       }).join('\n') + '\n</ul>\n';
     } else h += '<p class="empty">Defines no named agent.</p>\n';
     h += '</div>\n<div class="group slimits">\n<h3>Limits</h3>\n<div class="stable"><table class="limits">\n';
