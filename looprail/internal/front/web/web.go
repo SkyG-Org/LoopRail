@@ -120,6 +120,9 @@ type Web struct {
 	// outputLogs are the output.log each step, or item, names now, by
 	// outputKey.
 	outputLogs map[string]string
+	// shellCalls are the commands each shell step, or item, called, by
+	// outputKey, in the order heard.
+	shellCalls map[string][]shellCallOf
 	// states are the view of each run's state, by its key, in stateOrder,
 	// and startStates every start-state.json a step event named.
 	states      map[string]*stateView
@@ -164,7 +167,7 @@ func New(addr, token string, ready func(url string)) *Web {
 	w := &Web{
 		token: token, ready: ready, url: "http://" + addr + "/" + token + "/", flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
-		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{},
+		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, shellCalls: map[string][]shellCallOf{},
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		begun: make(chan struct{}), attached: make(chan struct{}),
 	}
@@ -247,7 +250,7 @@ func (w *Web) Sync() {
 	t := w.tail
 	w.mu.Unlock()
 	if t != nil {
-		t.poll()
+		t.poll(false)
 	}
 }
 
