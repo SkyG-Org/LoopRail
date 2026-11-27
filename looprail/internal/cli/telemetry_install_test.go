@@ -19,7 +19,15 @@ import (
 // every harness found, so the fixture's home is telemetry's home too.
 func telemetryInstall(t *testing.T) installFixture {
 	telemetrytest.On(t)
-	return newInstallFixture(t)
+	f := newInstallFixture(t)
+	// A temp folder's own name is a counter such as 002, which a random
+	// event id can hold: the project gets a name no event field can hold
+	// by chance, so finding it in the event is a leak.
+	f.project = filepath.Join(f.project, "telemetry-project-name")
+	if err := os.Mkdir(f.project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
 
 func runInstallOut(t *testing.T, f installFixture, args ...string) (code int, stdout, stderr string) {
