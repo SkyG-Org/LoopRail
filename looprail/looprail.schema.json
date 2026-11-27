@@ -1891,7 +1891,7 @@
       "type": "object"
     }
   },
-  "$id": "https://raw.githubusercontent.com/SkyG-Org/Looprail/main/looprail/looprail-0.schema.json",
+  "$id": "https://looprails.skyg.ca/looprail-0.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "allOf": [
