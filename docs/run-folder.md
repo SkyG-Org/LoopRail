@@ -107,7 +107,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 
 ## The runner
 
-Every run is run by a second looprail process, the [runner](glossary.md#runner). `run` at a terminal, `run --std`, `run --web` and `run --detach` start one and attach to it, as `status` attaches to a run that exists, and `looprail mcp` starts one for each of its runs and attaches the same way. The runner speaks only `--std`, through `events.jsonl` and `replies.jsonl`. No front end runs a step, and no `looprail` process runs a looprail in its own process any more.
+Every run is run by a second looprail process, the [runner](glossary.md#runner). `run --tui`, `run --std`, `run --web` and `run --detach` start one and attach to it, as `status` attaches to a run that exists, and `looprail mcp` starts one for each of its runs and attaches the same way. The runner speaks only `--std`, through `events.jsonl` and `replies.jsonl`. No front end runs a step, and no `looprail` process runs a looprail in its own process any more.
 
 - The runner holds `run.lock` with its PID from its start to its last event, past the end of the record, so a reader of `events.jsonl` that sees the lock free has every line.
 - Until the inputs name the run folder, it writes its events in a starting folder, `.start-<n>` under the runs folder, which holds no `state.json`, so no listing shows it.
@@ -179,6 +179,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 `runs` lists the run folders in the runs folder, newest first. `runs resume` continues one that has a checkpoint.
 
 - Name the run or a prefix of it. With no name, at a terminal, `runs resume` asks you to pick.
+- `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
 - At a terminal, `runs` opens a list titled with how many runs it shows, such as `Runs (7 of 42) · state: failed · sort: started ↓`.
 - Each input takes one line of the table, its value cut to 100 characters. A run's page shows it in full.
 - A search looks in each run's id, looprail, file, state and full input values. It ignores case unless it has an uppercase letter.
@@ -214,7 +215,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - In the trail, `j` and `k` move, and PgUp and PgDn move a page. `g` and `G` go to the first and the newest record, and `G` follows the run again. The trail sticks to the newest record until you move off it. It holds the latest 400 records, and moving past either end reads the next ones from `logs/`. `z` folds or opens an episode, and Enter or `o` opens a record whole, until Esc. `/` searches every record in the scope, `n` and `N` move to older and newer hits, and Esc clears the search.
 - The Operator view shows what the page's Ask Operator view shows: the operator's state and its note on the run, Now with the live lines of each turn it takes, Queued, Ask, Past questions and History. Under them is the operator's note on each step, on one line. Its `j` and `k` move between the rows. Enter opens a finished turn to what it gave and its transcript, and a note to the whole note and the issues it saw. `x` stops the selected turn. Enter on Ask the operator about the run…, or that action in Ctrl-P, opens a line to ask a question: Enter sends it and Esc closes it. The answer shows once the turn that answers it ends. Once the run ended, Enter on its row or `r` has the operator self-reflect. A run with no operator has no Operator view.
 - The Setup view shows the looprail's agents, with the harness and model of each llm row, and its limits, with each cap and the units that use and wait for it. It never shows a key's value or a command's arguments. While the run takes controls, `p` pauses it, or resumes it once it is paused, and `K` kills it after a confirm that says the run keeps its checkpoint, with Cancel selected first. A refusal, such as a pause of a paused run, shows on the controls line. An ended run, one no runner holds and one replayed from its record offer no controls, and the keys do nothing.
-- `looprail run` at a terminal shows the same terminal UI on the run it starts, which closes once the run is over, as [In a terminal](running.md#in-a-terminal) says.
+- `looprail run --tui` shows the same terminal UI on the run it starts, which closes once the run is over, as [In a terminal](running.md#in-a-terminal) says. With no mode flag, `run` prompts for one, as [Ways to run one](running.md#ways-to-run-one) says.
 - `--watch` attaches to the run as `run --std` does: it follows the run's `events.jsonl`, never `state.json`, and shows each change as its event comes. A run folder with no `events.jsonl` is followed from its record, as [the runner](#the-runner) says.
 - At a terminal `--watch` redraws the steps on each change, and shows the run's last 10 log records under them, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, and no log records.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` exits the same way.
@@ -226,7 +227,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no `events.jsonl`, and a run an older looprail ran in its own process.
 - `--web` takes `--addr` as `run --web` does. Combining it with `--json` or `--watch` is exit 2.
 - [`looprail answer`](cli.md#answer) answers a question too, while a [runner](#the-runner) holds `run.lock`.
-- A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it.
+- A control, an answer or a question from another process is a reply appended to `replies.jsonl`, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in `events.jsonl`. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it, except a descendant that left the process group, as [the process group's limit](running.md#in-a-browser) says.
 - A runner ignores SIGUSR1, which an older looprail sent to ask a run for a control. That signal does not end the run.
 
 ## Runs whose process died

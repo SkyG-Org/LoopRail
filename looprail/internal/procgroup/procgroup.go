@@ -1,5 +1,7 @@
 // Package procgroup runs a step's processes in a process group that dies
-// with looprail, also when looprail is killed with SIGKILL.
+// with looprail, also when looprail is killed with SIGKILL. The guard's kill
+// reaches the process group only, so a descendant that leaves the group with
+// setsid or setpgid, such as a tool that daemonizes, is not killed.
 package procgroup
 
 import (

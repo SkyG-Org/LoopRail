@@ -22,6 +22,7 @@ import (
 type runOptions struct {
 	std    bool
 	web    bool
+	tui    bool
 	detach bool
 	addr   string
 	dir    string
@@ -37,6 +38,9 @@ type runOptions struct {
 	redo     []string
 	// picked is the bare name the person chose a file for.
 	picked string
+	// chosen is the mode flag, without its dashes, the person picked at
+	// the prompt when no flag gave one.
+	chosen string
 	// loaded is the looprail when it was already read, as it may not be
 	// readable twice.
 	loaded *runner.Loaded
@@ -58,6 +62,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on a page served on 127.0.0.1")
 	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
@@ -90,9 +95,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	if err := parseSets(); err != nil {
 		return opts, err
 	}
+	if err := modeConflict(opts.web, opts.tui, opts.std, opts.detach); err != nil {
+		return opts, err
+	}
 	switch {
-	case opts.web && opts.std:
-		return opts, errors.New("pass --web or --std, not both")
 	case opts.addr != "" && !opts.web:
 		return opts, errors.New("--addr goes with --web")
 	case opts.force && !cont:
@@ -236,6 +242,11 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	if err := pickMode(ctx, &opts, stdin, stdout); err != nil {
+		recordError(telemetry.ClassInvalidInvocation, whereRun)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	if err := enterNixShell(&opts, args, stdin); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -243,11 +254,17 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
 	// the process that runs the steps, so no step inherits it.
 	os.Unsetenv(telemetry.EnvVia)
+	return runMode(ctx, opts, stdin, stdout, stderr, webHooks{})
+}
+
+// runMode runs the run in the mode opts picks: detached, on the web page
+// with the hooks h, with --std, or in the terminal UI.
+func runMode(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stderr io.Writer, h webHooks) int {
 	if opts.detach {
 		return runDetach(opts, stdin, stdout, stderr)
 	}
 	if opts.web {
-		return runWeb(ctx, opts, stdin, stderr, webHooks{})
+		return runWeb(ctx, opts, stdin, stderr, h)
 	}
 	if !opts.std {
 		return runTUI(ctx, opts, stdin, stdout, stderr)

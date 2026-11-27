@@ -62,6 +62,11 @@ func TestTheClientDeclaresAsyncTasks(t *testing.T) {
 	}
 }
 
+// bgtask's TestBackgroundTaskThenAutonomousTurn runs this on the tracker with
+// updates fed by hand. This one adds the wiring over a real ACP session:
+// Session.Prompt waits on the tracker after end_turn, returns the autonomous
+// turn's text instead of the first reply's, and reports the task to OnWaiting
+// and OnTask.
 func TestTheTurnWaitsForABackgroundTaskAndItsAutonomousTurn(t *testing.T) {
 	w := &waits{}
 	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute}), "-air",
@@ -91,6 +96,10 @@ func TestTheTurnWaitsForABackgroundTaskAndItsAutonomousTurn(t *testing.T) {
 
 // The order of the issue: the task is heard of only after end_turn, and the
 // autonomous turn's message comes before the task's end.
+//
+// bgtask's tests feed the tracker updates in that order. This one adds that a
+// real ACP session delivers them so, after end_turn, and that Session.Prompt
+// still returns the message that ends in the JSON.
 func TestTheTurnWaitsForATaskReportedAfterEndTurn(t *testing.T) {
 	w := &waits{}
 	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute}), "-air",
@@ -108,6 +117,9 @@ func TestTheTurnWaitsForATaskReportedAfterEndTurn(t *testing.T) {
 	}
 }
 
+// bgtask's TestWaitFailsWhenIdle checks the tracker's IdleError. This one adds
+// that Session.Prompt surfaces it to the caller with the tasks named, within
+// the limit, and that OnWaiting hears the wait begin and end.
 func TestATaskThatNeverEndsFailsAfterTheIdleLimit(t *testing.T) {
 	w := &waits{}
 	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: 300 * time.Millisecond}), "-air",
@@ -173,6 +185,9 @@ func TestCancellingEndsTheWaitAtOnce(t *testing.T) {
 	}
 }
 
+// bgtask's tests end a wait with nothing live on the tracker alone. This one
+// adds that Session.Prompt over a real ACP session returns the turn at once,
+// with no wait and no error, when the reply has no JSON and no task is live.
 func TestNoJSONAndNothingLiveEndsTheTurn(t *testing.T) {
 	s, _, err := startSpec(t, (&waits{}).spec(Spec{IdleLimit: time.Hour}), "-air", "-reply", "I give up.")
 	if err != nil {

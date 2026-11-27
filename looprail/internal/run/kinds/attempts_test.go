@@ -197,17 +197,35 @@ func gone(t *testing.T, path string) {
 	})
 }
 
+// afterReady is a time limit that starts once the file path exists, so an
+// attempt cannot time out before its command wrote it.
+func afterReady(path string) timeLimit {
+	return func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		actx, cancel := context.WithCancelCause(ctx)
+		go func() {
+			waitfor.Until(func() bool {
+				_, err := os.Stat(path)
+				return err == nil || actx.Err() != nil
+			})
+			time.AfterFunc(limit, func() { cancel(errTimedOut) })
+		}()
+		return actx, func() { cancel(context.Canceled) }
+	}
+}
+
 func TestATimedOutCommandsGroupGetsSIGTERM(t *testing.T) {
 	work := t.TempDir()
+	runners := Runners()
+	runners[spec.KindShell] = Shell{within: afterReady(filepath.Join(work, "ready"))}
 	start := time.Now()
-	r := runLooprail(t, `
+	r := runLooprailWith(t, `
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 cwd = "{{ inputs.work }}"
-run = ["trap 'echo got TERM; exit 3' TERM; sleep 30 & echo $! > child; wait", "touch after"]
+run = ["trap 'echo got TERM; exit 3' TERM; sleep 30 & echo $! > child; touch ready; wait", "touch after"]
 timeout = "300ms"
-`, map[string]any{"work": work})
+`, map[string]any{"work": work}, nil, runners)
 	a := r.st.get("a")
 	if r.code != 1 || a.Status != engine.Failed {
 		t.Fatalf("exit %d: %+v", r.code, a)
@@ -219,7 +237,7 @@ timeout = "300ms"
 	if _, err := os.Stat(filepath.Join(work, "after")); err == nil {
 		t.Error("the command after the timed-out one ran")
 	}
-	if !strings.HasPrefix(a.Error, "run[0] (trap 'echo got TERM; exit 3' TERM; sleep 30 & echo $! > child; wait) timed out after 300ms\ngot TERM") || strings.Contains(a.Error, "log: ") {
+	if !strings.HasPrefix(a.Error, "run[0] (trap 'echo got TERM; exit 3' TERM; sleep 30 & echo $! > child; touch ready; wait) timed out after 300ms\ngot TERM") || strings.Contains(a.Error, "log: ") {
 		t.Errorf("error %q", a.Error)
 	}
 	got := shellLines(t, r, "a~1")
@@ -231,14 +249,14 @@ timeout = "300ms"
 func TestATimedOutGroupThatIgnoresSIGTERMGetsSIGKILLAfterTheGrace(t *testing.T) {
 	work := t.TempDir()
 	runners := Runners()
-	runners[spec.KindShell] = Shell{grace: 300 * time.Millisecond}
+	runners[spec.KindShell] = Shell{grace: 300 * time.Millisecond, within: afterReady(filepath.Join(work, "ready"))}
 	start := time.Now()
 	r := runLooprailWith(t, `
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 cwd = "{{ inputs.work }}"
-run = ["trap '' TERM; sleep 30 & echo $! > child; wait"]
+run = ["trap '' TERM; sleep 30 & echo $! > child; touch ready; wait"]
 timeout = "200ms"
 `, map[string]any{"work": work}, nil, runners)
 	if r.code != 1 {
@@ -250,6 +268,51 @@ timeout = "200ms"
 	gone(t, filepath.Join(work, "child"))
 	got := shellLines(t, r, "a~1")
 	if len(got) < 2 || got[1] != `result timed out after 200ms; SIGKILL after 300ms, as SIGTERM did not stop it {"index":0,"exit":-1}` {
+		t.Errorf("records %q", got)
+	}
+}
+
+func TestAStopDuringTheGraceKillsTheGroupAtOnce(t *testing.T) {
+	work := t.TempDir()
+	runners := Runners()
+	runners[spec.KindShell] = Shell{grace: 2 * time.Minute, within: afterReady(filepath.Join(work, "ready"))}
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+`
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+cwd = "`+work+`"
+run = ["trap 'touch termed' TERM; (trap '' TERM; exec sleep 30) & echo $! > child; touch ready; wait; wait"]
+timeout = "200ms"
+`), spec.Source{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDir := t.TempDir()
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: runners, Observer: &states{}, RunDir: runDir, Output: io.Discard}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.Run(ctx)
+	}()
+	waitfor.WaitFor(t, "the timed-out command's SIGTERM", func() bool {
+		_, err := os.Stat(filepath.Join(work, "termed"))
+		return err == nil
+	})
+	stopped := time.Now()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the stopped run waited out the grace")
+	}
+	if took := time.Since(stopped); took > 10*time.Second {
+		t.Errorf("the run took %v to stop", took)
+	}
+	gone(t, filepath.Join(work, "child"))
+	got := shellLines(t, runResult{runDir: runDir}, "a~1")
+	if len(got) < 2 || got[1] != `result timed out after 200ms {"index":0,"exit":-1}` {
 		t.Errorf("records %q", got)
 	}
 }
@@ -349,7 +412,7 @@ func TestAStopDuringTheRetryDelayStopsAtOnce(t *testing.T) {
 	runs := 0
 	done := make(chan engine.Result, 1)
 	go func() {
-		done <- attempts(ctx, &engine.Task{Step: f.Step("a"), Output: io.Discard}, func(context.Context, attempt) (engine.Result, bool) {
+		done <- attempts(ctx, &engine.Task{Step: f.Step("a"), Output: io.Discard}, withTimeLimit, func(context.Context, attempt) (engine.Result, bool) {
 			runs++
 			cancel()
 			return engine.Result{Err: errors.New("failed")}, true
@@ -371,7 +434,7 @@ func TestATimedOutAttemptIsRetriedWithATimeoutOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seen []string
-	res := attempts(context.Background(), &engine.Task{Step: f.Step("a"), Output: io.Discard}, func(ctx context.Context, a attempt) (engine.Result, bool) {
+	res := attempts(context.Background(), &engine.Task{Step: f.Step("a"), Output: io.Discard}, withTimeLimit, func(ctx context.Context, a attempt) (engine.Result, bool) {
 		<-ctx.Done()
 		seen = append(seen, strconv.Itoa(a.n)+" "+strconv.FormatBool(timedOut(ctx)))
 		return engine.Result{Err: errors.New("timed out")}, true

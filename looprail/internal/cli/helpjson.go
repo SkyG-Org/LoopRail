@@ -65,7 +65,7 @@ var (
 	exitsRun = []exitCode{
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
-		{2, "The invocation or the file was wrong, or the run could not start."},
+		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
 	}
 )
 
@@ -76,7 +76,7 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
 		},
-		conflicts: [][]string{{"std", "web"}, {"continue", "fresh"}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}},
 		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}},
 		exits:     exitsRun,
 	},
@@ -85,10 +85,11 @@ var commandDetails = map[string]commandDetail{
 		output: outputOf[[]runInfo],
 	},
 	"runs resume": {
-		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out."}},
+		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
-			{2, "The invocation was wrong, no resumable run matched, or the run could not continue, as when its looprail changed without --force."},
+			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force."},
 		},
 	},
 	"status": {
@@ -467,24 +468,40 @@ func outputOf[T any]() (*jsonschema.Schema, error) {
 		}
 		s.Defs = map[string]*jsonschema.Schema{"load_error": le}
 	}
-	openProperties(s)
+	walkSchema(s, openProperties)
+	walkSchema(s, arraysNotNull)
 	return s, nil
 }
 
-// openProperties drops every additionalProperties: false in s.
-func openProperties(s *jsonschema.Schema) {
+// walkSchema calls fn on s and then on every schema under it that outputOf
+// builds: its additional properties, items, properties and $defs.
+func walkSchema(s *jsonschema.Schema, fn func(*jsonschema.Schema)) {
 	if s == nil {
 		return
 	}
+	fn(s)
+	walkSchema(s.AdditionalProperties, fn)
+	walkSchema(s.Items, fn)
+	for _, p := range s.Properties {
+		walkSchema(p, fn)
+	}
+	for _, d := range s.Defs {
+		walkSchema(d, fn)
+	}
+}
+
+// openProperties drops an additionalProperties: false.
+func openProperties(s *jsonschema.Schema) {
 	if a := s.AdditionalProperties; a != nil && a.Not != nil && reflect.ValueOf(*a.Not).IsZero() {
 		s.AdditionalProperties = nil
 	}
-	openProperties(s.AdditionalProperties)
-	openProperties(s.Items)
-	for _, p := range s.Properties {
-		openProperties(p)
-	}
-	for _, d := range s.Defs {
-		openProperties(d)
+}
+
+// arraysNotNull turns the ["null", "array"] jsonschema.For gives a slice
+// into "array". Every command's --json prints a list it has nothing in as
+// [], or leaves it out when it is omitempty, and never prints null for it.
+func arraysNotNull(s *jsonschema.Schema) {
+	if slices.Equal(s.Types, []string{"null", "array"}) {
+		s.Type, s.Types = "array", nil
 	}
 }

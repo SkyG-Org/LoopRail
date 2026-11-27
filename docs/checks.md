@@ -182,6 +182,18 @@ Nothing calls api.openai.com, OpenRouter or Command Code.
 - With `LOOPRAIL_HARNESS_TESTS=1`, every skip except `-short` is a failure.
 - The weekly contract-tests workflow does not run them, because its jobs have no API key.
 
+## What the tests leave out
+
+These areas are accepted as untested: no job and no measure covers them. A change of mind means adding the job or the measure and taking the line out of this table.
+
+| Area | Not tested | Why it is accepted | What covers part of it |
+| ---- | ---------- | ------------------ | ---------------------- |
+| Platforms | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `.github/workflows/main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_linux.go` and its test are Linux only, and `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file |
+| goinfer without a model | `TestGoinfer*` skip without a GGUF file, so `goinfer.go` is nearly unreached on a push | The model is too big for each push | The weekly `goinfer` job of the contract workflow supplies one, as [goinfer generation tests](#goinfer-generation-tests) says |
+| System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet | No API key in CI | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
+| The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check |
+| Smaller | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none | A short script, and a loader the format tests already pin | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl` |
+
 ## Scheduled contract job
 
 `.github/workflows/contract-tests.yml` runs the contract tests.
