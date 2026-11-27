@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  document.addEventListener('looprail-panel', e => told.push(e.detail));
  let drawn = 0;
  document.addEventListener('looprail-line-drawn', () => drawn++);
+ const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
  const pointer = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, {
   bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y
  }));
@@ -91,6 +92,10 @@ document.addEventListener('DOMContentLoaded', async function () {
   // The Line's column is 720 px at most, so its track is drawn again once
   // the Line is narrower than that.
   const track = () => { const w = box($('.rl-body')).width; return w < 700 && w <= box(line).width && Math.abs(+$('.rl-svg').getAttribute('width') - w) <= 1; };
+  // The track redraws from a ResizeObserver and then a frame, and a busy
+  // machine paints frames further apart than until's virtual time allows.
+  await frame();
+  await frame();
   await until(() => drawn > n && track(), 'the track of the Line redrawn while the grip is dragged');
   pointer(grip, 'pointermove', x0 + 190, y);
   check(P.width() === 300 && !P.collapsed() && /min/.test(badge.textContent), 'a drag just under the minimum gives ' + P.width());
