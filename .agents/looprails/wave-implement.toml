@@ -99,7 +99,7 @@ looprail = ".agents/looprails/plan-waves.toml"
 
 [[step.start]]
 kind = "shell"
-description = "Makes the work branch and its worktree from the starting branch, and sets the state's plan to the plan plan-waves handed back."
+description = "Makes the work branch and its worktree from the starting branch, and sets the state's plan to the plan plan-waves handed back, given one wave as JSON per argument."
 needs = ["scope"]
 run = ["looprail-dev wave start {{ inputs.base }} {{ inputs.worktrees_root }} {{ steps.scope.outputs.plan }} --title {{ steps.scope.outputs.title }} --summary {{ steps.scope.outputs.summary }} --branch {{ inputs.branch }} --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
 

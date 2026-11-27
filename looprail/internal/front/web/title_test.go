@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
@@ -49,7 +50,7 @@ func TestATitleIsAReplyWhileTheRunGoes(t *testing.T) {
 // Once the run ended, a title goes to the function the command line gave,
 // in this process, and the page shows the title in force it returns.
 func TestATitleAfterTheEndIsWrittenHere(t *testing.T) {
-	a := ended(t, nil)
+	a := ended(t, time.Hour, nil)
 	if run := a.snapshot(t)["run"].(map[string]any); run["retitle"] != nil {
 		t.Errorf("a page with nothing to write a title with offers one: %v", run)
 	}

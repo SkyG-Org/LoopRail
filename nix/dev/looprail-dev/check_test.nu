@@ -631,6 +631,107 @@ def "test test all records a failure of the tests in the state and passes" [] {
   rm --recursive --force $go
 }
 
+const affected_module = "example.com/lr"
+
+# A made-up package list, as affected-selection takes it: a is imported by b,
+# b by c, a/sub and d import nothing, and the module's root package imports d.
+def affected-pkgs [] {
+  let p = {|d| $"($affected_module)/internal/($d)" }
+  [
+    { path: $affected_module, dir: "looprail", deps: [(do $p d)] }
+    { path: (do $p a), dir: "looprail/internal/a", deps: [] }
+    { path: (do $p a/sub), dir: "looprail/internal/a/sub", deps: [] }
+    { path: (do $p b), dir: "looprail/internal/b", deps: [(do $p a)] }
+    { path: (do $p c), dir: "looprail/internal/c", deps: [(do $p b) (do $p a)] }
+    { path: (do $p d), dir: "looprail/internal/d", deps: [] }
+  ]
+}
+
+def affected-reads [] { { "docs/cli.md": ["looprail/internal/b"], "docs/spec/": ["looprail/internal/d"] } }
+
+def affected [files: any, reads: record = {}] { affected-selection $files (affected-pkgs) $reads $affected_module }
+
+def "test affected selects the package a change is in and its importers, and no other" [] {
+  let m = $affected_module
+  assert equal (affected [looprail/internal/a/a.go] (affected-reads)) [$"($m)/internal/a" $"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [looprail/internal/a/sub/s.go] (affected-reads)) [$"($m)/internal/a/sub"]
+  assert equal (affected [looprail/internal/c/c_test.go looprail/internal/c/testdata/x.json]) [$"($m)/internal/c"]
+  assert equal (affected [looprail/internal/d/d.go]) [$m $"($m)/internal/d"]
+  assert equal (affected [looprail/main.go]) [$m]
+}
+
+def "test affected selects what a read_by_tests file or folder names, and less without the entry" [] {
+  let m = $affected_module
+  let reads = affected-reads
+  assert equal (affected [docs/cli.md] $reads) [$"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [docs/cli.md] ($reads | reject "docs/cli.md")) []
+  assert equal (affected [docs/spec/rules/file.md] $reads) [$m $"($m)/internal/d"]
+  assert equal (affected [docs/spec/rules/file.md] ($reads | reject "docs/spec/")) []
+  assert equal (affected [docs/spec.md docs/cli.md.orig] $reads) [] "a key matches only its own file or what is below its folder"
+  assert equal (affected [docs/cli.md looprail/internal/a/sub/s.go] $reads) [$"($m)/internal/a/sub" $"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [docs/cli.md looprail/internal/a/sub/s.go] ($reads | reject "docs/cli.md")) [$"($m)/internal/a/sub"]
+}
+
+def "test affected selects everything for the module and flake files and with no merge base" [] {
+  for f in [looprail/go.mod looprail/go.sum flake.nix flake.lock] {
+    assert equal (affected [docs/other.md $f] (affected-reads)) ["./..."] $"($f) does not select everything"
+  }
+  assert equal (affected null (affected-reads)) ["./..."]
+  assert equal (affected [nix/flake.nix docs/flake.lock]) [] "only the files at their own paths change everything"
+}
+
+def "test affected selects nothing for a change that reaches no package" [] {
+  assert equal (affected [] (affected-reads)) []
+  assert equal (affected [docs/development.md README.md nix/dev/looprail-dev/test.nu] (affected-reads)) []
+}
+
+def "test test affected and race run go test on what the changes of the branch reach" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top fetch -q origin
+  ^git -C $top switch -q -c feature/x
+  mkdir ($top | path join nix dev) ($top | path join looprail internal a) ($top | path join docs)
+  "[read_by_tests]\n\"docs/cli.md\" = [\"looprail/internal/b\"]\n" | save ($top | path join $packages_file)
+  let go = ^mktemp -d -t looprail-go.XXXXXX | str trim
+  let calls = $go | path join calls
+  let fake = [
+    '#!/bin/sh'
+    'if [ "$1" = list ] && [ "$2" = -m ]; then echo example.com/lr; exit 0; fi'
+    'if [ "$1" = list ]; then'
+    '  d=$(pwd -P)'
+    '  echo "example.com/lr $d"'
+    '  echo "example.com/lr/internal/a $d/internal/a"'
+    '  echo "example.com/lr/internal/b $d/internal/b example.com/lr/internal/a"'
+    '  exit 0'
+    'fi'
+    'echo "$*" >> "$GO_CALLS"'
+  ]
+  $fake | str join "\n" | save ($go | path join go)
+  ^chmod +x ($go | path join go)
+  let run = {|mode|
+    rm --force $calls
+    with-env { PATH: ($env.PATH | prepend $go), GO_CALLS: $calls } { do { cd $top; main test $mode } }
+    if ($calls | path exists) { open --raw $calls | lines } else { [] }
+  }
+  "package a\n" | save ($top | path join looprail internal a a.go)
+  assert equal (do $run affected) ["test example.com/lr/internal/a example.com/lr/internal/b"]
+  assert equal (do $run race) ["test -race example.com/lr/internal/a example.com/lr/internal/b"]
+  rm ($top | path join looprail internal a a.go)
+  "# CLI\n" | save ($top | path join docs cli.md)
+  assert equal (do $run affected) ["test example.com/lr/internal/b"]
+  rm ($top | path join docs cli.md)
+  "# Other\n" | save ($top | path join docs other.md)
+  assert equal (do $run affected) [] "a change that reaches nothing runs no go test"
+  "go 1.25\n" | save ($top | path join looprail go.mod)
+  assert equal (do $run affected) ["test ./..."]
+  rm ($top | path join looprail go.mod)
+  ^git -C $top remote remove origin
+  assert equal (do $run affected) ["test ./..."] "with no merge base it tests everything"
+  rm --recursive --force $top $origin $go
+}
+
 def "test task blocked fails the gate with the coder note and task init clears it" [] {
   let top = repo
   let clear = gate-in-state $top { blocked: "" } task.nu "main task blocked"
@@ -1004,6 +1105,23 @@ def "test scope read sets the task in the state and scope print records what is 
   assert error { in-state { plan: $bad } { main scope print --title "A plan" --summary "" } }
   assert error { in-state {} { main scope print --title "A plan" --summary "Why." } }
   rm --recursive --force $top
+}
+
+def "test scope print gives each wave of the plan as JSON, which wave start takes" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  let task = {|id| { id: $id, title: $"T($id)", body: "B", type: "feature", category: "easy", files: [$"($id).go"] } }
+  let waves = [{ number: 1, title: "One", goal: "G", tasks: [(do $task "1.1")] } { number: 2, title: "Two", goal: "G", tasks: [(do $task "2.1") (do $task "2.2")] }]
+  let printed = (in-state { plan: $waves } { main scope print --title "A plan" --summary "Why." }).out | from json
+  assert equal ($printed.wave_json | length) 2
+  assert equal ($printed.wave_json | each {|w| $w | describe }) ["string" "string"]
+  assert equal ($printed.wave_json | each {|w| $w | from json }) $waves
+  assert not ($printed.wave_json | any {|w| $w | str contains "\n" })
+  let started = in-state { plan: [], done: [] } { do { cd $top; main wave start main .worktrees ...$printed.wave_json --title "A plan" --summary "Why." } | from json }
+  assert equal $started.state.plan $waves
+  rm --recursive --force $top $origin
 }
 
 def "test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone" [] {
@@ -1832,6 +1950,11 @@ def main [] {
     { name: "task init empties a scratch folder in the cache that looprail-dev then uses", run: { test task init empties a scratch folder in the cache that looprail-dev then uses } }
     { name: "task failures lists failed checks and tests and fails the gate", run: { test task failures lists failed checks and tests and fails the gate } }
     { name: "test all records a failure of the tests in the state and passes", run: { test test all records a failure of the tests in the state and passes } }
+    { name: "affected selects the package a change is in and its importers, and no other", run: { test affected selects the package a change is in and its importers, and no other } }
+    { name: "affected selects what a read_by_tests file or folder names, and less without the entry", run: { test affected selects what a read_by_tests file or folder names, and less without the entry } }
+    { name: "affected selects everything for the module and flake files and with no merge base", run: { test affected selects everything for the module and flake files and with no merge base } }
+    { name: "affected selects nothing for a change that reaches no package", run: { test affected selects nothing for a change that reaches no package } }
+    { name: "test affected and race run go test on what the changes of the branch reach", run: { test test affected and race run go test on what the changes of the branch reach } }
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
     { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
@@ -1849,6 +1972,7 @@ def main [] {
     { name: "the follow-up groups every finding the reviews left by category", run: { test the follow-up groups every finding the reviews left by category } }
     { name: "waves plan the first open wave and go on only once it is closed", run: { test waves plan the first open wave and go on only once it is closed } }
     { name: "scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it", run: { test scope read sets the task in the state and scope print records what is wrong with a plan, then fails on it } }
+    { name: "scope print gives each wave of the plan as JSON, which wave start takes", run: { test scope print gives each wave of the plan as JSON, which wave start takes } }
     { name: "branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone", run: { test branch update-main fast-forwards main, branch commit commits only changes and worktree remove needs the merge into origin/main and leaves main alone } }
     { name: "a release compares main with since, the last release or the first commit", run: { test a release compares main with since, the last release or the first commit } }
     { name: "release docs pushes main and publishing needs every binary of the HEAD version", run: { test release docs pushes main and publishing needs every binary of the HEAD version } }
