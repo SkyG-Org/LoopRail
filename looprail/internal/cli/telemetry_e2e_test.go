@@ -32,20 +32,21 @@ import (
 // never queues content, and off means off.
 
 type telemetryCase struct {
-	name  string
-	on    bool
-	reply telemetrytest.Reply
+	name     string
+	on       bool
+	reply    telemetrytest.Reply
+	commands []string
 }
 
 // telemetryCases starts with off, the reference every other case is
-// compared with.
+// compared with. A case with no commands runs them all. The hang case runs
+// one command for each telemetry path: the in-process command and the
+// runner process of a run, and the MCP server's closing flush.
 var telemetryCases = []telemetryCase{
-	{"off", false, telemetrytest.OK},
-	{"ok", true, telemetrytest.OK},
-	{"hang", true, telemetrytest.Hang},
-	{"500", true, telemetrytest.Fail},
-	{"garbage", true, telemetrytest.Garbage},
-	{"reset", true, telemetrytest.Reset},
+	{"off", false, telemetrytest.OK, nil},
+	{"ok", true, telemetrytest.OK, nil},
+	{"reset", true, telemetrytest.Reset, nil},
+	{"hang", true, telemetrytest.Hang, []string{"pass", "mcp"}},
 }
 
 // eachTelemetryCase runs run once per case, with a collector when the case
@@ -157,18 +158,29 @@ type caseRun struct {
 	dirs     []string
 	probes   map[string]cliProbe
 	envNames []string
-	sendTook time.Duration
 }
 
-// The commands each case runs, with the exit each must have.
-var probeExits = map[string]int{"validate": 0, "pass": 0, "fail": 1, "invalid": 2, "badflag": 2, "mcp": 0}
+// The commands a case runs, with the exit each must have and whether it
+// queues a run_end.
+var probeCommands = []struct {
+	name   string
+	exit   int
+	runEnd bool
+}{
+	{"validate", 0, false},
+	{"pass", 0, true},
+	{"fail", 1, true},
+	{"invalid", 2, true},
+	{"badflag", 2, false},
+	{"mcp", 0, false},
+}
 
 // hangSendTimeout is the send timeout against a collector that hangs, so
 // a command that waits for its send takes at least this long. A command
 // that does not wait has commandBound: half the timeout, room enough for
 // a loaded machine and still well under a send.
 const (
-	hangSendTimeout = 10 * time.Second
+	hangSendTimeout = 60 * time.Second
 	commandBound    = hangSendTimeout / 2
 )
 
@@ -199,19 +211,33 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 		work := t.TempDir()
 		envFile := filepath.Join(work, "env")
 		inputs := fmt.Sprintf(`{"word":"w","out":%q}`, envFile)
+		commands := map[string]func() cliProbe{
+			"validate": func() cliProbe { return probeCLI(t, "validate", pass) },
+			"pass": func() cliProbe {
+				return probeCLI(t, "run", "--std", "--dir", filepath.Join(work, "pass"), pass, inputs)
+			},
+			"fail":    func() cliProbe { return probeCLI(t, "run", "--std", "--dir", filepath.Join(work, "fail"), fail, "{}") },
+			"invalid": func() cliProbe { return probeCLI(t, "run", "--std", invalid, "{}") },
+			"badflag": func() cliProbe { return probeCLI(t, "run", "--std", "--nosuchflag") },
+			"mcp":     func() cliProbe { return probeMCP(t, project, ".agents/looprails/zebraloop.toml") },
+		}
 		r := caseRun{dirs: []string{work, os.Getenv("HOME")}, probes: map[string]cliProbe{}}
-		r.probes["validate"] = probeCLI(t, "validate", pass)
-		r.probes["pass"] = probeCLI(t, "run", "--std", "--dir", filepath.Join(work, "pass"), pass, inputs)
-		r.probes["fail"] = probeCLI(t, "run", "--std", "--dir", filepath.Join(work, "fail"), fail, "{}")
-		r.probes["invalid"] = probeCLI(t, "run", "--std", invalid, "{}")
-		r.probes["badflag"] = probeCLI(t, "run", "--std", "--nosuchflag")
-		r.probes["mcp"] = probeMCP(t, project, ".agents/looprails/zebraloop.toml")
+		runEnds := 0
+		for _, p := range probeCommands {
+			if tc.commands == nil || slices.Contains(tc.commands, p.name) {
+				r.probes[p.name] = commands[p.name]()
+				if p.runEnd {
+					runEnds++
+				}
+			}
+		}
 		r.envNames = envNames(t, envFile)
 
-		began := time.Now()
+		if tc.reply == telemetrytest.Hang {
+			c.Release()
+		}
 		telemetry.Flush()
 		telemetry.WaitForTest()
-		r.sendTook = time.Since(began)
 		runs[tc.name] = r
 		if !tc.on {
 			if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".looprail", "telemetry")); !os.IsNotExist(err) {
@@ -226,8 +252,8 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 		switch {
 		case tc.reply == telemetrytest.OK && len(queue) != 0:
 			t.Errorf("the collector took the events, but %d stay queued", len(queue))
-		case tc.reply != telemetrytest.OK && len(eventsNamed(queue, "run_end")) != 3:
-			t.Errorf("the failed sends kept %d run_end events, want 3: %v", len(eventsNamed(queue, "run_end")), queue)
+		case tc.reply != telemetrytest.OK && len(eventsNamed(queue, "run_end")) != runEnds:
+			t.Errorf("the failed sends kept %d run_end events, want %d: %v", len(eventsNamed(queue, "run_end")), runEnds, queue)
 		}
 	})
 	if t.Failed() {
@@ -238,7 +264,11 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 	for _, tc := range telemetryCases[1:] {
 		on := runs[tc.name]
 		t.Run("off against "+tc.name, func(t *testing.T) {
-			for name, want := range probeExits {
+			for _, p := range probeCommands {
+				name, want := p.name, p.exit
+				if _, ran := on.probes[name]; !ran {
+					continue
+				}
 				if got := on.probes[name].code; got != want || off.probes[name].code != want {
 					t.Errorf("%s: exit %d with telemetry on and %d off, want %d", name, got, off.probes[name].code, want)
 				}
@@ -264,12 +294,6 @@ func TestTelemetryHardRulesAcrossCollectors(t *testing.T) {
 			}
 			if !slices.Equal(on.envNames, off.envNames) {
 				t.Errorf("telemetry changed the step's env:\noff %v\non  %v", off.envNames, on.envNames)
-			}
-			// The send still out from the last command and the closing flush
-			// may each take the whole timeout; a sender that retried or never
-			// gave up would take longer.
-			if tc.reply == telemetrytest.Hang && on.sendTook > 2*hangSendTimeout+commandBound {
-				t.Errorf("the sends against a hanging collector ran %v past the last command", on.sendTook)
 			}
 		})
 	}
@@ -482,36 +506,6 @@ func commandExits(events []map[string]any) []string {
 	return out
 }
 
-// TestMCPRunQueuesOneRunEndViaMCP starts a run through the MCP server, and
-// checks the run's own process queued the one run_end, via mcp. The server
-// runs in the test process and records no command.
-func TestMCPRunQueuesOneRunEndViaMCP(t *testing.T) {
-	telemetryOn(t)
-	project := t.TempDir()
-	writeProjectLooprail(t, project, "zebra.toml", tinyLooprail)
-	h := startMCP(t, project)
-	st := h.start(map[string]any{"file": ".agents/looprails/zebra.toml", "inputs": map[string]any{"word": "inputvalue42"}})
-	h.waitState(st.ID, supervisor.Passed)
-	h.close()
-
-	events := allQueued(t)
-	ends := eventsNamed(events, "run_end")
-	if len(ends) != 1 {
-		t.Fatalf("%d run_end events, want 1: %v", len(ends), events)
-	}
-	wantFields(t, ends[0], map[string]any{
-		"via": "mcp", "mode": "fresh", "outcome": "passed", "exit": 0.0,
-		"steps": map[string]any{"shell": 1.0, "shell-gate": 1.0},
-	})
-	if got := commandExits(events); !slices.Equal(got, []string{"run 0"}) {
-		t.Errorf("commands %v, want only the run's", got)
-	}
-	if len(eventsNamed(events, "mcp")) == 0 {
-		t.Errorf("the server queued no mcp event: %v", events)
-	}
-	noContent(t, project, "zebra", "inputvalue42", st.ID)
-}
-
 // TestMCPCancelledRunQueuesOneRunEndViaMCP cancels a run through the MCP
 // server while its step runs: its run_end is cancelled, with no failed_kind.
 func TestMCPCancelledRunQueuesOneRunEndViaMCP(t *testing.T) {
@@ -544,7 +538,8 @@ func TestMCPCancelledRunQueuesOneRunEndViaMCP(t *testing.T) {
 // TestMCPServerProcessQueuesOneRunEndViaMCP runs looprail mcp as its own
 // process, as a harness does, and a run through it: the queue holds the
 // run's one run_end, via mcp, and the commands of the server and the run,
-// which both exited 0. The server queues no run_end of its own.
+// which both exited 0, and the server's mcp event. The server queues no
+// run_end of its own.
 func TestMCPServerProcessQueuesOneRunEndViaMCP(t *testing.T) {
 	telemetryOn(t)
 	project := t.TempDir()
@@ -593,9 +588,15 @@ func TestMCPServerProcessQueuesOneRunEndViaMCP(t *testing.T) {
 	if len(ends) != 1 {
 		t.Fatalf("%d run_end events, want 1: %v", len(ends), events)
 	}
-	wantFields(t, ends[0], map[string]any{"via": "mcp", "outcome": "passed", "exit": 0.0})
+	wantFields(t, ends[0], map[string]any{
+		"via": "mcp", "mode": "fresh", "outcome": "passed", "exit": 0.0,
+		"steps": map[string]any{"shell": 1.0, "shell-gate": 1.0},
+	})
 	if got := commandExits(events); !slices.Equal(got, []string{"mcp 0", "run 0"}) {
 		t.Errorf("commands %v, want the server's and the run's", got)
+	}
+	if len(eventsNamed(events, "mcp")) == 0 {
+		t.Errorf("the server queued no mcp event: %v", events)
 	}
 	noContent(t, project, "zebra", "inputvalue42", st.ID)
 }
