@@ -78,7 +78,7 @@ func group(t *testing.T, work, step string) int {
 // groupEnds waits until no process of the group survives.
 func groupEnds(t *testing.T, step string, pgid int) {
 	t.Helper()
-	waitfor.WaitFor(t, "the processes of "+step+" to end", func() bool { return gone(-pgid) })
+	waitfor.WaitFor(t, "the processes of "+step+" to end", func() bool { return waitfor.Gone(-pgid) })
 }
 
 // control posts action to page's reply as a control, from the page's
